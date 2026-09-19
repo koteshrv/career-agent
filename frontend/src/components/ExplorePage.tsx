@@ -274,7 +274,7 @@ if (data && data.excludes) {
         {/* Exact Keywords */}
         <div className="mb-8">
           <div className="flex justify-between items-end mb-3">
-            <h3 className="text-sm font-bold text-foreground">Exact API search keywords</h3>
+            <h3 className="text-sm font-bold text-foreground">Exact search keywords</h3>
             <span className="text-xs text-muted-foreground italic">Additional precise ATS filtering keywords.</span>
           </div>
           <div 

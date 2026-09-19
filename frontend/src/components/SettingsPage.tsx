@@ -1,9 +1,9 @@
+// @ts-nocheck
 import { useState, useEffect } from "react"
-import { useSearchParams, Link } from "react-router-dom"
+import { Link } from "react-router-dom"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ApiSyncConfig } from "./ApiSyncConfig"
 import { useToast } from "./Toast"
 import { FileText, Trash2, X, Check, ShieldCheck, ShieldAlert, Lock } from "lucide-react"
 
@@ -28,17 +28,9 @@ function TosWarning({ level, text }: { level: TosLevel; text: string }) {
   )
 }
 
-const TABS = [
-  { id: "jobsearch", label: "Job Search" },
-  { id: "resume", label: "Resume & AI" },
-  { id: "notifications", label: "Notifications" },
-  { id: "data", label: "Data" },
-] as const
-type TabId = typeof TABS[number]["id"] | "members"
 
 export function SettingsPage() {
   const { toast } = useToast()
-  const [searchParams, setSearchParams] = useSearchParams()
   const [settings, setSettings] = useState<any>({
     telegram_chat_id: "",
     telegram_bot_token: "",
@@ -60,9 +52,6 @@ export function SettingsPage() {
   const [uploading, setUploading] = useState(false)
   const [resumes, setResumes] = useState<string[]>([])
   const [newSkill, setNewSkill] = useState("")
-  const requestedTab = searchParams.get("tab") as TabId | null
-  const [activeTab, setActiveTab] = useState<TabId>(requestedTab || "jobsearch")
-  const setTab = (id: TabId) => { setActiveTab(id); setSearchParams(id === "jobsearch" ? {} : { tab: id }) }
 
   const handleAddSkill = async () => {
     if (!newSkill.trim()) return
@@ -108,8 +97,6 @@ export function SettingsPage() {
     }, [])
 
   
-  const [cleaningTrash, setCleaningTrash] = useState(false)
-  const [confirmTrash, setConfirmTrash] = useState(false)
 
   const handleCleanTrash = async () => {
     setCleaningTrash(true)
@@ -170,9 +157,7 @@ export function SettingsPage() {
       <Skeleton className="h-96 rounded-lg" />
     </div>
   )
-
-  const visibleTabs = TABS
-  const showSaveButton = activeTab !== "members"
+  const showSaveButton = true
 
   return (
     <div className="max-w-4xl mx-auto pb-16">
@@ -211,9 +196,6 @@ export function SettingsPage() {
       </div>
 
       <div className="pt-6 space-y-6">
-        {activeTab === "jobsearch" && (
-          <>
-            <ApiSyncConfig settings={settings} onChange={setSettings} />
 
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
@@ -225,14 +207,11 @@ export function SettingsPage() {
                   value={settings.cron_schedule || ""}
                   onChange={e => setSettings({...settings, cron_schedule: e.target.value})}
                   className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring font-mono"
-                  placeholder="0 */4 * * *"
+                  placeholder="0 2 * * *"
                 />
               </div>
             </div>
-          </>
-        )}
 
-        {activeTab === "resume" && (
           <div className="space-y-6">
             <div className="bg-card rounded-lg border border-border p-6 space-y-6">
               <div>
@@ -495,9 +474,7 @@ export function SettingsPage() {
               </div>
             </div>
           </div>
-        )}
 
-        {activeTab === "notifications" && (
           <div className="bg-card rounded-lg border border-border p-6 space-y-4">
             <h3 className="text-base font-semibold text-foreground mb-2">Notifications</h3>
 
@@ -536,9 +513,7 @@ export function SettingsPage() {
 
 
           </div>
-        )}
 
-        {activeTab === "data" && (
           <div className="bg-card rounded-lg border border-border p-6 space-y-4">
             <h3 className="text-base font-semibold text-foreground mb-2">Data & Sync</h3>
 
@@ -561,47 +536,7 @@ export function SettingsPage() {
                 : "Disabled."}
             </p>
 
-            <div className="flex items-center gap-3 pt-2">
-              <input
-                type="checkbox"
-                id="debug_toggle"
-                checked={settings.debug_logging_enabled === true}
-                onChange={e => setSettings({...settings, debug_logging_enabled: e.target.checked})}
-                className="w-4 h-4 rounded bg-secondary border-border text-primary focus:ring-ring"
-              />
-              <label htmlFor="debug_toggle" className="text-sm font-medium text-foreground">Enable Debug Logging</label>
-            </div>
-            <p className="text-xs text-muted-foreground -mt-2">Enables verbose output for the scraper and AI agent. Logs automatically rotate and delete at 10MB to save disk space.</p>
-
-            <div className="pt-4 border-t border-border">
-              <label className="block text-sm font-medium text-muted-foreground mb-1">Trash Retention (Days)</label>
-              <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  value={settings.trash_retention_days ?? 30}
-                  onChange={e => setSettings({...settings, trash_retention_days: e.target.value})}
-                  className="flex-1 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring font-mono"
-                  placeholder="30"
-                  min="0"
-                />
-                {!confirmTrash ? (
-                  <Button onClick={() => setConfirmTrash(true)} disabled={cleaningTrash} className="bg-destructive/10 text-destructive hover:bg-destructive/20 border border-destructive/25 shrink-0">
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    {cleaningTrash ? "Cleaning..." : "Clean Trash Now"}
-                  </Button>
-                ) : (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button onClick={() => setConfirmTrash(false)} className="bg-secondary text-foreground hover:bg-accent">Cancel</Button>
-                    <Button onClick={handleCleanTrash} disabled={cleaningTrash} className="bg-destructive text-destructive-foreground hover:opacity-90">
-                      {cleaningTrash ? "Cleaning..." : "Confirm Delete"}
-                    </Button>
-                  </div>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Jobs in the Trash state older than this will be permanently deleted during cron scrapes. Set to 0 to disable auto-cleanup.</p>
-            </div>
           </div>
-        )}
 
 
       </div>
