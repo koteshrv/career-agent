@@ -2,7 +2,7 @@ import json
 import asyncio
 from typing import List, Dict, Any
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from backend.database.database import get_db, SessionLocal
@@ -78,6 +78,9 @@ def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: 
 
 
 def run_health_check_task(task_id: str, user_id: int):
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"Starting health check task {task_id} for user {user_id}")
     db = SessionLocal()
     try:
         targets = load_targets()
@@ -92,9 +95,8 @@ def run_health_check_task(task_id: str, user_id: int):
             
             task_manager.update_task(task_id, description=f"Checking {company}...", progress=int((idx / total) * 100))
             
-            # We invoke bridge.mjs directly without keywords to test liveness
             payload = dict(target)
-            payload["keywords"] = []  # no filters
+            payload["keywords"] = []
             
             status = "ERROR"
             message = None
@@ -104,7 +106,7 @@ def run_health_check_task(task_id: str, user_id: int):
                 result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
                 
                 if result.returncode != 0:
-                    message = "Bridge script crashed or returned non-zero"
+                    message = f"Bridge script crashed: {result.stderr}"
                 else:
                     data = json.loads(result.stdout)
                     if "error" in data:
@@ -133,11 +135,14 @@ def run_health_check_task(task_id: str, user_id: int):
             
         task_manager.update_task(task_id, description="Health check complete.", progress=100)
         task_manager.complete_task(task_id, success=True)
+    except Exception as e:
+        logger.error(f"Health check task failed: {e}", exc_info=True)
+        task_manager.complete_task(task_id, success=False, error=str(e))
     finally:
         db.close()
 
 @router.post("/health")
-def trigger_health_check(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+def trigger_health_check(background_tasks: BackgroundTasks, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     task_id = task_manager.start_task("Portal Health Check", "Starting background health scan...", user_id=user.id)
-    asyncio.create_task(asyncio.to_thread(run_health_check_task, task_id, user.id))
+    background_tasks.add_task(run_health_check_task, task_id, user.id)
     return {"task_id": task_id}
