@@ -41,14 +41,14 @@ def load_locations(db: Session, user_id: int) -> List[str]:
 DEFAULT_KEYWORDS = ["software", "engineer", "developer", "backend", "frontend", "python"]
 
 def load_keywords(db: Session, user_id: int) -> List[str]:
-    # Pull the exact 'roles' the user seeded on the Explore page!
+    # Use explicit search keywords if defined, otherwise empty to pull completely unfiltered
     if db is not None:
         from backend.database import models
-        user = db.query(models.User).filter(models.User.id == user_id).first()
-        if user and user.target_roles:
+        settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
+        if settings and settings.search_keywords:
             try:
                 import json
-                parsed = json.loads(user.target_roles)
+                parsed = json.loads(settings.search_keywords)
                 kws = [k.strip() for k in parsed if k and k.strip()] if isinstance(parsed, list) else []
                 if kws:
                     return kws
