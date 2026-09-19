@@ -2,7 +2,8 @@ import { getToken } from "@/lib/api";
 import { useState, useEffect, useRef } from "react"
 import { useTasks, clearTask } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
-import { Search, Filter, ChevronDown, X } from "lucide-react"
+import { Search, Filter, ChevronDown, X, Loader2, Database, Zap } from "lucide-react"
+import { CompanyLogo } from "./CompanyLogo"
 import { useToast } from "./Toast"
 
 export function ExplorePage() {
@@ -182,6 +183,16 @@ if (data && data.excludes) {
     }
   }
 
+
+  const extractCompany = (desc: string) => {
+    if (!desc) return null;
+    const m1 = desc.match(/Walking (.*?)\.\.\./);
+    if (m1) return m1[1];
+    const m2 = desc.match(/Syncing (.*?)\.\.\./);
+    return m2 ? m2[1] : null;
+  }
+  const currentCompany = syncTask ? extractCompany(syncTask.description) : null;
+
   if (syncTask) {
     return (
       <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4">
@@ -210,7 +221,7 @@ if (data && data.excludes) {
             {syncTask.status !== "RUNNING" ? (
               <div className="flex flex-col items-center gap-4 mt-8">
                 <div className={`px-4 py-2 rounded-md text-sm font-medium ${syncTask.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-destructive/10 text-destructive'}`}>
-                  {syncTask.status === 'SUCCESS' ? 'Scrape Completed!' : 'Scrape Failed'}
+                  {syncTask.status === 'SUCCESS' ? 'Sync Completed!' : 'Sync Failed'}
                   {syncTask.error && <p className="text-xs mt-1 opacity-80">{syncTask.error}</p>}
                 </div>
                 <button 
@@ -221,11 +232,32 @@ if (data && data.excludes) {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-4 w-full opacity-50">
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse"></div>
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.2s' }}></div>
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.4s' }}></div>
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.6s' }}></div>
+              <div className="flex flex-col items-center w-full mt-8 space-y-6">
+                <div className="relative">
+                  <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping opacity-75"></div>
+                  <div className="relative bg-background border-2 border-primary/50 w-24 h-24 rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(var(--primary),0.3)] z-10 overflow-hidden">
+                    {currentCompany ? (
+                      <CompanyLogo name={currentCompany} size={56} className="rounded-full" />
+                    ) : (
+                      <Database className="w-10 h-10 text-primary animate-pulse" />
+                    )}
+                  </div>
+                </div>
+                
+                <div className="flex flex-wrap justify-center gap-3 w-full max-w-md">
+                  <div className="flex items-center gap-2 bg-secondary/80 border border-border px-3 py-1.5 rounded-md text-xs text-foreground shadow-sm">
+                    <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" />
+                    Pulling Live Listings
+                  </div>
+                  <div className="flex items-center gap-2 bg-secondary/80 border border-border px-3 py-1.5 rounded-md text-xs text-foreground shadow-sm opacity-80" style={{ animationDelay: '0.5s', animationFillMode: 'both' }}>
+                    <Filter className="w-3.5 h-3.5 text-blue-500 animate-pulse" />
+                    Applying Exclusion Rules
+                  </div>
+                  <div className="flex items-center gap-2 bg-secondary/80 border border-border px-3 py-1.5 rounded-md text-xs text-foreground shadow-sm opacity-60" style={{ animationDelay: '1s', animationFillMode: 'both' }}>
+                    <Zap className="w-3.5 h-3.5 text-yellow-500 animate-pulse" />
+                    Checking Skill Matches
+                  </div>
+                </div>
               </div>
             )}
           </div>
