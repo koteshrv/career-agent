@@ -64,13 +64,13 @@ def test_send_uses_db_value(db_session):
     assert "fake-token" in url
 
 
-# ── notify_scrape_run_failed ────────────────────────────────────────────────
+# ── notify_sync_run_failed ────────────────────────────────────────────────
 
-def test_notify_scrape_run_failed_sends_message(db_session):
+def test_notify_sync_run_failed_sends_message(db_session):
     _enable_telegram(db_session)
     mock_resp = MagicMock(status_code=200)
     with patch("backend.notifications.requests.post", return_value=mock_resp) as mock_post:
-        notifications.notify_scrape_run_failed(db_session, USER, "Playwright crashed", "CRON")
+        notifications.notify_sync_run_failed(db_session, USER, "Playwright crashed", "CRON")
     text = mock_post.call_args[1]["json"]["text"]
     assert "Scrape Run Failed" in text
     assert "CRON" in text
@@ -83,7 +83,7 @@ def _make_scraper_log(db, days_ago, detailed_logs, user_id=USER):
     import json
     from datetime import datetime, timedelta, timezone
     from backend import models
-    log = models.ScraperLog(
+    log = models.SyncLog(
         user_id=user_id,
         timestamp=datetime.now(timezone.utc) - timedelta(days=days_ago),
         jobs_found=0, status="SUCCESS", trigger_source="CRON",

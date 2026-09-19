@@ -816,18 +816,18 @@ function showToast(message, duration = 4000) {
 // ----------------------------------------------------------------------
 // Auto-Scraper Logic
 // ----------------------------------------------------------------------
-let isAutoScraping = false;
+let isAutoSyncing = false;
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'START_AUTO_SCRAPE') {
-    if (!isAutoScraping) startAutoScrape();
+    if (!isAutoSyncing) startAutoScrape();
     sendResponse({ started: true });
     return true;
   }
   
   if (request.action === 'STOP_AUTO_SCRAPE') {
-    isAutoScraping = false;
-    chrome.storage.local.set({ isScraping: false, pagesScraped: 0 });
+    isAutoSyncing = false;
+    chrome.storage.local.set({ isSyncing: false, pagesScraped: 0 });
     showToast('🛑 Auto-Scrape Stopped.');
     sendResponse({ stopped: true });
     return true;
@@ -835,7 +835,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 async function startAutoScrape() {
-  isAutoScraping = true;
+  isAutoSyncing = true;
   
   const res = await new Promise(resolve => chrome.storage.local.get(['targetPages', 'pagesScraped'], resolve));
   const targetPages = res.targetPages || 5;
@@ -858,7 +858,7 @@ async function startAutoScrape() {
   
   // Scrape up to 50 jobs at a time to avoid bans
   for (let i = 0; i < buttons.length && i < 50; i++) {
-    if (!isAutoScraping) break; // Check if user stopped it
+    if (!isAutoSyncing) break; // Check if user stopped it
     
     const btn = buttons[i];
     
@@ -866,7 +866,7 @@ async function startAutoScrape() {
     btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await delay(800); // Small pause after scrolling
     
-    if (!isAutoScraping) break;
+    if (!isAutoSyncing) break;
     
     // Check if it's already queued (safety check)
     if (btn.style.pointerEvents === 'none') continue;
@@ -879,7 +879,7 @@ async function startAutoScrape() {
     await delay(humanDelay);
   }
   
-  if (isAutoScraping) {
+  if (isAutoSyncing) {
     const newPagesScraped = (res.pagesScraped || 0) + 1;
     
     if (newPagesScraped < targetPages) {
@@ -914,7 +914,7 @@ async function startAutoScrape() {
            const unclickedButtons = document.querySelectorAll('.ca-save-btn:not([style*="pointer-events: none"])');
            if (unclickedButtons.length > 0 || attempts > 15) {
              clearInterval(checkReady);
-             if (isAutoScraping) startAutoScrape(); // Restart the scraping engine for the new page
+             if (isAutoSyncing) startAutoScrape(); // Restart the syncing engine for the new page
            }
          }, 1000);
          
@@ -922,25 +922,25 @@ async function startAutoScrape() {
 
       } else {
          showToast(`🛑 No 'Next' button found! Stopping auto-scrape.`);
-         isAutoScraping = false;
-         chrome.storage.local.set({ isScraping: false, pagesScraped: 0 });
+         isAutoSyncing = false;
+         chrome.storage.local.set({ isSyncing: false, pagesScraped: 0 });
       }
     } else {
       showToast(`🎉 Auto-Scrape complete! Scraped ${targetPages} pages.`);
-      isAutoScraping = false;
-      chrome.storage.local.set({ isScraping: false, pagesScraped: 0 });
+      isAutoSyncing = false;
+      chrome.storage.local.set({ isSyncing: false, pagesScraped: 0 });
     }
   }
   
   // Only reset if we didn't return early (e.g., manually stopped or finished)
-  if (!isAutoScraping) {
-    chrome.storage.local.set({ isScraping: false });
+  if (!isAutoSyncing) {
+    chrome.storage.local.set({ isSyncing: false });
   }
 }
 
-// Auto-resume scraping if page navigates while isScraping is active
-chrome.storage.local.get(['isScraping'], (res) => {
-  if (res.isScraping) {
+// Auto-resume syncing if page navigates while isSyncing is active
+chrome.storage.local.get(['isSyncing'], (res) => {
+  if (res.isSyncing) {
     let attempts = 0;
     const checkReady = setInterval(() => {
       attempts++;
@@ -948,7 +948,7 @@ chrome.storage.local.get(['isScraping'], (res) => {
       // Wait for at least one button to be injected, or timeout after 15 seconds
       if (buttons.length > 0 || attempts > 15) {
         clearInterval(checkReady);
-        if (!isAutoScraping) startAutoScrape();
+        if (!isAutoSyncing) startAutoScrape();
       }
     }, 1000);
   }

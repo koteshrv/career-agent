@@ -74,7 +74,7 @@ def clean_old_trash(db: Session, user_id: int, retention_days: int) -> int:
 
     # created_at/updated_at are written by func.now(), which SQLite records in UTC — a naive
     # local datetime.now() here would shift the cutoff by the server's UTC offset and delete
-    # trash early (or late). Matches delete_old_scraper_logs below.
+    # trash early (or late). Matches delete_old_sync_logs below.
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
     count = db.query(models.Job).filter(
         models.Job.user_id == user_id,
@@ -160,24 +160,24 @@ def mark_jobs_crowdsource_pushed(db: Session, user_id: int, job_ids: list) -> No
     ).update({models.Job.crowdsource_pushed_at: datetime.now(timezone.utc)}, synchronize_session=False)
     db.commit()
 
-def has_running_scrape(db: Session, user_id: int) -> bool:
+def has_running_sync(db: Session, user_id: int) -> bool:
     """True if this user already has a scrape in flight (cron and manual can otherwise
     overlap). Per-user: one user's scrape no longer blocks another's."""
-    return db.query(models.ScraperLog).filter(
-        models.ScraperLog.user_id == user_id, models.ScraperLog.status == "RUNNING"
+    return db.query(models.SyncLog).filter(
+        models.SyncLog.user_id == user_id, models.SyncLog.status == "RUNNING"
     ).first() is not None
 
-def get_scraper_logs(db: Session, user_id: int, limit: int = 50):
+def get_sync_logs(db: Session, user_id: int, limit: int = 50):
     return (
-        db.query(models.ScraperLog)
-        .filter(models.ScraperLog.user_id == user_id)
-        .order_by(models.ScraperLog.timestamp.desc())
+        db.query(models.SyncLog)
+        .filter(models.SyncLog.user_id == user_id)
+        .order_by(models.SyncLog.timestamp.desc())
         .limit(limit)
         .all()
     )
 
-def create_scraper_log(db: Session, user_id: int, log: schemas.ScraperLogBase):
-    db_log = models.ScraperLog(**log.model_dump(), user_id=user_id)
+def create_sync_log(db: Session, user_id: int, log: schemas.SyncLogBase):
+    db_log = models.SyncLog(**log.model_dump(), user_id=user_id)
     db.add(db_log)
     db.commit()
     db.refresh(db_log)
@@ -187,7 +187,7 @@ def fail_orphaned_running_logs(db: Session) -> int:
     """Mark any lingering RUNNING logs as FAILED, across every user. A RUNNING log at
     startup means a previous process died mid-scrape, so it would otherwise hang forever —
     this is a global maintenance sweep, not scoped to a single request's user."""
-    orphans = db.query(models.ScraperLog).filter(models.ScraperLog.status == "RUNNING").all()
+    orphans = db.query(models.SyncLog).filter(models.SyncLog.status == "RUNNING").all()
     for log in orphans:
         log.status = "FAILED"
         log.error_message = "Interrupted — the server restarted while this run was in progress."
@@ -195,8 +195,8 @@ def fail_orphaned_running_logs(db: Session) -> int:
         db.commit()
     return len(orphans)
 
-def update_scraper_log(db: Session, log_id: int, status: str = None, jobs_found: int = None, error_message: str = None, detailed_logs: str = None, raw_logs: str = None) -> models.ScraperLog:
-    log = db.query(models.ScraperLog).filter(models.ScraperLog.id == log_id).first()
+def update_scraper_log(db: Session, log_id: int, status: str = None, jobs_found: int = None, error_message: str = None, detailed_logs: str = None, raw_logs: str = None) -> models.SyncLog:
+    log = db.query(models.SyncLog).filter(models.SyncLog.id == log_id).first()
     if log:
         if status is not None:
             log.status = status
@@ -212,10 +212,10 @@ def update_scraper_log(db: Session, log_id: int, status: str = None, jobs_found:
         db.refresh(log)
     return log
 
-def delete_old_scraper_logs(db: Session, user_id: int, days: int = 14) -> int:
+def delete_old_sync_logs(db: Session, user_id: int, days: int = 14) -> int:
     cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
-    old_logs = db.query(models.ScraperLog).filter(
-        models.ScraperLog.user_id == user_id, models.ScraperLog.timestamp < cutoff_date
+    old_logs = db.query(models.SyncLog).filter(
+        models.SyncLog.user_id == user_id, models.SyncLog.timestamp < cutoff_date
     ).all()
     count = len(old_logs)
     if count > 0:
@@ -225,7 +225,7 @@ def delete_old_scraper_logs(db: Session, user_id: int, days: int = 14) -> int:
     return count
 
 def delete_all_scraper_logs(db: Session, user_id: int) -> int:
-    count = db.query(models.ScraperLog).filter(models.ScraperLog.user_id == user_id).delete()
+    count = db.query(models.SyncLog).filter(models.SyncLog.user_id == user_id).delete()
     db.commit()
     return count
 
@@ -244,9 +244,9 @@ def get_target_health(db: Session, user_id: int, run_limit: int = 20) -> list:
     a run of SUCCESS-but-0-jobs for a company that normally finds some.
     """
     logs = (
-        db.query(models.ScraperLog)
-        .filter(models.ScraperLog.user_id == user_id, models.ScraperLog.detailed_logs.isnot(None))
-        .order_by(models.ScraperLog.timestamp.desc())
+        db.query(models.SyncLog)
+        .filter(models.SyncLog.user_id == user_id, models.SyncLog.detailed_logs.isnot(None))
+        .order_by(models.SyncLog.timestamp.desc())
         .limit(run_limit)
         .all()
     )

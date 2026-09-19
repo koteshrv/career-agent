@@ -8,7 +8,7 @@ from backend.core import log_context
 from backend.database.database import get_db, SessionLocal
 from backend.database.models import ScraperHealth
 from backend.database.schemas import ScraperHealth as ScraperHealthSchema
-from backend.services.scraper_core import run_scraper
+from backend.services.api_engine import run_api_sync
 import logging
 
 logger = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ def run_health_check_background(user_id: int, target_name: str = None):
     log_context.set_current_user(user_id)
     db = SessionLocal()
     try:
-        run_scraper(db, user_id, target_name=target_name, ignore_active_filter=True)
+        run_api_sync(db, user_id, target_name=target_name, ignore_active_filter=True)
     except Exception as e:
         logger.error(f"On-Demand check failed: {e}")
     finally:

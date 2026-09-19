@@ -1,5 +1,5 @@
 // Ported from the retired tests/test_scraper_heuristics.py once
-// check_liveness/compute_simhash moved from Python (backend/scraper_core.py)
+// check_liveness/compute_simhash moved from Python (backend/api_engine.py)
 // to backend/universal/process-content.mjs. Run with:
 //   node --test tests/universal/process-content.test.mjs
 import { test } from 'node:test';
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { computeSimhash, classifyLiveness } from '../../backend/universal/process-content.mjs';
 
 // Test-local only — hamming_distance itself stays in Python
-// (backend/scraper_core.py: pure arithmetic on two already-computed
+// (backend/api_engine.py: pure arithmetic on two already-computed
 // fingerprints, not ATS/network content processing) — this is just what the
 // similarity assertions below need.
 function hammingDistance(hex1, hex2) {

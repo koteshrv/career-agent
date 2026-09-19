@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { X } from "lucide-react"
 
-export function ScrapeConfig({ settings, onChange }: { settings: any, onChange: (s: any) => void }) {
+export function ApiSyncConfig({ settings, onChange }: { settings: any, onChange: (s: any) => void }) {
   const [keywordInput, setKeywordInput] = useState("")
 
   const parseList = (raw: string | null | undefined): string[] => {
@@ -37,7 +37,7 @@ export function ScrapeConfig({ settings, onChange }: { settings: any, onChange: 
   return (
     <div className="bg-card rounded-lg border border-border p-6 space-y-6">
       <div>
-        <h3 className="text-base font-semibold text-foreground">Scrape Configuration</h3>
+        <h3 className="text-base font-semibold text-foreground">API Sync Configuration</h3>
         <p className="text-sm text-muted-foreground mt-1">Keywords and limits for the background scraper. (Target companies are managed in the Portals page).</p>
       </div>
 

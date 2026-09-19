@@ -1,7 +1,7 @@
-from backend.scraper_core import hamming_distance
+from backend.api_engine import hamming_distance
 
 # hamming_distance is pure arithmetic on two already-computed SimHash hex
-# strings — it stays Python (see backend/scraper_core.py's docstring on it).
+# strings — it stays Python (see backend/api_engine.py's docstring on it).
 # The fingerprints themselves are computed in Node now
 # (backend/universal/process-content.mjs / tests/universal/process-content.test.mjs);
 # these fixed hex pairs stand in for that so this test needs no subprocess.

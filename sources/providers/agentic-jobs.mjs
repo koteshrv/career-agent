@@ -4,7 +4,7 @@
 import { decodeEntities } from './_html-entities.mjs';
 
 // Agentic Engineering Jobs provider — queries the site's public, documented
-// REST API instead of scraping HTML. The previous scraper parsed
+// REST API instead of syncing HTML. The previous scraper parsed
 // `data-impression-slug` card containers out of the server-rendered listing;
 // the site markup changed and the containers no longer exist, breaking the
 // scraper outright (#2143). The API is the stable integration point going

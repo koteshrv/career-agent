@@ -7,13 +7,13 @@ from backend.database import crud
 from backend.core import auth
 from backend.database import models
 from backend.database.database import get_db
-from backend.services.scraper_core import load_targets
+from backend.services.api_engine import load_targets
 
 router = APIRouter(tags=["History & Companies"])
 
-@router.get("/api/history", response_model=List[schemas.ScraperLog])
+@router.get("/api/history", response_model=List[schemas.SyncLog])
 def get_history(limit: int = 50, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    return crud.get_scraper_logs(db, current_user.id, limit=limit)
+    return crud.get_sync_logs(db, current_user.id, limit=limit)
 
 @router.delete("/api/history")
 def clear_history(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):

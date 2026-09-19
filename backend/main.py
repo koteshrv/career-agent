@@ -44,7 +44,7 @@ from backend.core import auth
 from backend.services import notifications
 from backend.core import log_context
 from backend.database.database import engine, get_db, SessionLocal
-from backend.services.scraper_core import run_scraper
+from backend.services.api_engine import run_api_sync
 
 logger = logging.getLogger(__name__)
 
@@ -248,15 +248,15 @@ def bg_scrape_task(user_id: int):
     capture_handler.setLevel(logging.INFO)
     logging.getLogger().addHandler(capture_handler)
     try:
-        log = crud.create_scraper_log(db, user_id, schemas.ScraperLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
+        log = crud.create_sync_log(db, user_id, schemas.SyncLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
         try:
-            deleted_logs = crud.delete_old_scraper_logs(db, user_id, 14)
+            deleted_logs = crud.delete_old_sync_logs(db, user_id, 14)
             if deleted_logs > 0:
                 logger.info(f"Cleaned up {deleted_logs} old scraper logs.")
 
-            new_jobs, company_logs = run_scraper(db, user_id)
+            new_jobs, company_logs = run_api_sync(db, user_id)
 
-            logger.info(f"Background scrape completed successfully. Found {len(new_jobs)} new jobs.")
+            logger.info(f"Background API sync completed successfully. Found {len(new_jobs)} new jobs.")
             raw_logs_str = "\n".join(capture_handler.logs)
             crud.update_scraper_log(db, log.id, jobs_found=len(new_jobs), status="SUCCESS", detailed_logs=json.dumps(company_logs), raw_logs=raw_logs_str)
             notifications.notify_broken_targets(db, user_id)
@@ -268,15 +268,15 @@ def bg_scrape_task(user_id: int):
         except Exception as e:
             raw_logs_str = "\n".join(capture_handler.logs)
             crud.update_scraper_log(db, log.id, status="FAILED", error_message=str(e), raw_logs=raw_logs_str)
-            logger.error(f"Background scrape failed: {e}")
-            notifications.notify_scrape_run_failed(db, user_id, str(e), "MANUAL")
+            logger.error(f"Background API sync failed: {e}")
+            notifications.notify_sync_run_failed(db, user_id, str(e), "MANUAL")
     finally:
         logging.getLogger().removeHandler(capture_handler)
         db.close()
 
-@app.post("/api/run-scraper")
-def trigger_scraper(background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    if crud.has_running_scrape(db, current_user.id):
+@app.post("/api/run-sync")
+def trigger_api_sync(background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+    if crud.has_running_sync(db, current_user.id):
         raise HTTPException(status_code=409, detail="A scrape is already running.")
     background_tasks.add_task(bg_scrape_task, current_user.id)
     return {"message": "Scraper started in background"}

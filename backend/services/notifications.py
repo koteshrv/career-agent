@@ -81,8 +81,8 @@ def send_telegram_message(db: Session, user_id: int, text: str) -> bool:
         return False
 
 
-def notify_scrape_run_failed(db: Session, user_id: int, error_message: str, trigger_source: str) -> None:
-    """Alert on a full scrape-run crash (an exception that escaped run_scraper entirely) —
+def notify_sync_run_failed(db: Session, user_id: int, error_message: str, trigger_source: str) -> None:
+    """Alert on a full scrape-run crash (an exception that escaped run_api_sync entirely) —
     the "cron silently died" failure mode, which per-target health can't detect."""
     text = (
         f"🚨 *CareerAgent — Scrape Run Failed* ({escape_md(trigger_source)})\n\n"
@@ -98,7 +98,7 @@ def notify_broken_targets(db: Session, user_id: int) -> None:
         healthy history (crud.get_target_health's possibly_silent_failure signal) — the
         failure mode that never raises an exception, so the first check alone can't see it.
 
-    Must be called AFTER the current run's ScraperLog.detailed_logs has been persisted —
+    Must be called AFTER the current run's SyncLog.detailed_logs has been persisted —
     get_target_health reads from the DB, so calling this before that write would evaluate
     on stale, one-run-old data.
     """

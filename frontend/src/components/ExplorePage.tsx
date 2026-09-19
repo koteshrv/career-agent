@@ -17,9 +17,7 @@ export function ExplorePage() {
       .flatMap(r => r.toLowerCase().split(/\W+/))
       .filter(t => t && !['senior', 'junior', 'staff', 'lead', 'manager', 'principal', 'head'].includes(t))
   )];
-  const defaultPlaceholder = extractedDefaults.length > 0 
-    ? `Default: ${extractedDefaults.slice(0, 5).join(', ')}... (type to override)` 
-    : "Add exact API search keywords...";
+
   
   
   
@@ -283,19 +281,27 @@ if (data && data.excludes) {
             onClick={() => exactInputRef.current?.focus()}
             className="flex flex-wrap items-center gap-2 p-3 bg-transparent border border-border rounded-lg cursor-text focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all"
           >
-            {exactKeywords.map(kw => (
-              <div key={kw} className="flex items-center gap-1.5 bg-accent text-accent-foreground border border-border px-2.5 py-1 rounded-md text-xs font-medium group hover:bg-accent/80">
-                {kw}
-                <button onClick={(e) => { 
-                  e.stopPropagation(); 
-                  const updated = exactKeywords.filter(k => k !== kw);
-                  setExactKeywords(updated);
-                  saveSettings(updated);
-                }} className="opacity-50 group-hover:opacity-100 hover:text-foreground transition-opacity">
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
+            {exactKeywords.length > 0 ? (
+              exactKeywords.map(kw => (
+                <div key={kw} className="flex items-center gap-1.5 bg-accent text-accent-foreground border border-border px-2.5 py-1 rounded-md text-xs font-medium group hover:bg-accent/80">
+                  {kw}
+                  <button onClick={(e) => { 
+                    e.stopPropagation(); 
+                    const updated = exactKeywords.filter(k => k !== kw);
+                    setExactKeywords(updated);
+                    saveSettings(updated);
+                  }} className="opacity-50 group-hover:opacity-100 hover:text-foreground transition-opacity">
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))
+            ) : (
+              extractedDefaults.map(kw => (
+                <div key={kw} title="Auto-extracted default. Add exact keywords to override." className="flex items-center gap-1.5 bg-primary/10 text-primary border border-primary/20 px-2.5 py-1 rounded-md text-xs font-medium opacity-60 cursor-default">
+                  {kw}
+                </div>
+              ))
+            )}
             <input 
               ref={exactInputRef}
               type="text" 
@@ -312,7 +318,7 @@ if (data && data.excludes) {
                   setNewExactKeyword("");
                 }
               }}
-              placeholder={exactKeywords.length === 0 ? defaultPlaceholder : ""} 
+              placeholder=""  
               className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none border-none focus:ring-0 flex-1 min-w-[200px] py-1"
             />
           </div>

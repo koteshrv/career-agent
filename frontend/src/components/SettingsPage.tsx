@@ -3,7 +3,7 @@ import { useSearchParams, Link } from "react-router-dom"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ScrapeConfig } from "./ScrapeConfig"
+import { ApiSyncConfig } from "./ApiSyncConfig"
 import { useToast } from "./Toast"
 import { FileText, Trash2, X, Check, ShieldCheck, ShieldAlert, Lock } from "lucide-react"
 
@@ -213,11 +213,11 @@ export function SettingsPage() {
       <div className="pt-6 space-y-6">
         {activeTab === "jobsearch" && (
           <>
-            <ScrapeConfig settings={settings} onChange={setSettings} />
+            <ApiSyncConfig settings={settings} onChange={setSettings} />
 
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
-                <h3 className="text-base font-semibold text-foreground mb-1">Scraping Schedule</h3>
+                <h3 className="text-base font-semibold text-foreground mb-1">Syncing Schedule</h3>
                 <p className="text-sm text-muted-foreground mb-4">Set how often the background scraper runs automatically.</p>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">Cron Schedule</label>
                 <input

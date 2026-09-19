@@ -146,7 +146,7 @@ class Settings(SettingsBase):
     class Config:
         from_attributes = True
 
-class ScraperLogBase(BaseModel):
+class SyncLogBase(BaseModel):
     jobs_found: int
     status: str
     error_message: Optional[str] = None
@@ -154,7 +154,7 @@ class ScraperLogBase(BaseModel):
     detailed_logs: Optional[str] = None
     raw_logs: Optional[str] = None
 
-class ScraperLog(ScraperLogBase):
+class SyncLog(SyncLogBase):
     id: int
     timestamp: datetime
     class Config:

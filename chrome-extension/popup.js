@@ -281,8 +281,8 @@ document.addEventListener('DOMContentLoaded', () => {
   
   if (autoScrapeBtn && stopScrapeBtn) {
     // Check initial state when popup opens
-    chrome.storage.local.get(['isScraping'], (res) => {
-      if (res.isScraping) {
+    chrome.storage.local.get(['isSyncing'], (res) => {
+      if (res.isSyncing) {
         autoScrapeBtn.style.display = 'none';
         stopScrapeBtn.style.display = 'flex';
       }
@@ -303,17 +303,17 @@ document.addEventListener('DOMContentLoaded', () => {
         autoScrapeBtn.style.display = 'none';
         stopScrapeBtn.style.display = 'flex';
         chrome.storage.local.set({ 
-          isScraping: true,
+          isSyncing: true,
           targetPages: pagesToScrape,
           pagesScraped: 0
         });
         
         chrome.tabs.sendMessage(tab.id, { action: 'START_AUTO_SCRAPE' }, (response) => {
           if (chrome.runtime.lastError) {
-            showStatus("Please refresh the page before scraping.", "error");
+            showStatus("Please refresh the page before syncing.", "error");
             autoScrapeBtn.style.display = 'flex';
             stopScrapeBtn.style.display = 'none';
-            chrome.storage.local.set({ isScraping: false });
+            chrome.storage.local.set({ isSyncing: false });
             return;
           }
         });
@@ -328,7 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         autoScrapeBtn.style.display = 'flex';
         stopScrapeBtn.style.display = 'none';
-        chrome.storage.local.set({ isScraping: false });
+        chrome.storage.local.set({ isSyncing: false });
         showStatus("Auto-scrape stopped.", "success");
       });
     });

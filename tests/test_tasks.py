@@ -9,14 +9,14 @@ OTHER_USER = 2
 
 def test_get_all_tasks_unfiltered_returns_everyone():
     tm = TaskManager()
-    tm.start_task("Scraper Run", user_id=USER)
+    tm.start_task("API Sync Run", user_id=USER)
     tm.start_task("Crowdsource Push", user_id=OTHER_USER)
     assert len(tm.get_all_tasks()) == 2
 
 
 def test_get_all_tasks_filters_active_tasks_by_user():
     tm = TaskManager()
-    mine = tm.start_task("Scraper Run", user_id=USER)
+    mine = tm.start_task("API Sync Run", user_id=USER)
     tm.start_task("Crowdsource Push", user_id=OTHER_USER)
 
     mine_tasks = tm.get_all_tasks(USER)
@@ -25,7 +25,7 @@ def test_get_all_tasks_filters_active_tasks_by_user():
 
 def test_get_all_tasks_filters_completed_tasks_by_user():
     tm = TaskManager()
-    mine = tm.start_task("Scraper Run", user_id=USER)
+    mine = tm.start_task("API Sync Run", user_id=USER)
     theirs = tm.start_task("Crowdsource Push", user_id=OTHER_USER)
     tm.complete_task(mine, success=True)
     tm.complete_task(theirs, success=True)

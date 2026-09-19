@@ -1,5 +1,5 @@
 from backend import models
-from backend.scraper_core import (
+from backend.api_engine import (
     check_keywords_and_location,
     record_job,
     has_been_notified,
@@ -83,7 +83,7 @@ def test_has_been_notified_false_for_trashed_job(db_session):
     assert has_been_notified(db_session, USER, "https://acme.com/jobs/4") is False
 
 def test_record_job_and_has_been_notified_are_isolated_per_user(db_session):
-    # Two different users scraping the exact same posting URL must not collide or leak.
+    # Two different users syncing the exact same posting URL must not collide or leak.
     record_job(db_session, USER, "Acme", "Backend Engineer", "https://acme.com/jobs/shared", "Remote")
     db_session.commit()
     assert has_been_notified(db_session, USER, "https://acme.com/jobs/shared") is True

@@ -434,7 +434,7 @@ Dev loop: `node test-all.mjs --only providers/{name}`. Before a PR: the full
 |---|---|
 | Simple JSON API, no pagination | `providers/greenhouse.mjs` + `tests/providers/greenhouse.test.mjs` |
 | Pagination honoring `ctx.maxPages` | `providers/workday.mjs` |
-| HTML scraping with the shared `decodeEntities` | `providers/icims.mjs` |
+| HTML syncing with the shared `decodeEntities` | `providers/icims.mjs` |
 | SSR JSON inside HTML (`__NEXT_DATA__`) | `providers/join.mjs` |
 | RSS parsed in-process | `providers/larajobs.mjs` |
 | `job.url` from a host-controlled `id` / `slug` via `safeEncodeURIComponent` | `providers/phenom.mjs`, `providers/bamboohr.mjs` |

@@ -7,28 +7,28 @@ USER = 1
 OTHER_USER = 2
 
 
-def test_has_running_scrape_false_when_none_running(db_session):
-    assert crud.has_running_scrape(db_session, USER) is False
+def test_has_running_sync_false_when_none_running(db_session):
+    assert crud.has_running_sync(db_session, USER) is False
 
-def test_has_running_scrape_true_when_one_is_running(db_session):
-    crud.create_scraper_log(db_session, USER, schemas.ScraperLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
-    assert crud.has_running_scrape(db_session, USER) is True
+def test_has_running_sync_true_when_one_is_running(db_session):
+    crud.create_sync_log(db_session, USER, schemas.SyncLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
+    assert crud.has_running_sync(db_session, USER) is True
 
-def test_has_running_scrape_false_once_completed(db_session):
-    log = crud.create_scraper_log(db_session, USER, schemas.ScraperLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
+def test_has_running_sync_false_once_completed(db_session):
+    log = crud.create_sync_log(db_session, USER, schemas.SyncLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
     crud.update_scraper_log(db_session, log.id, status="SUCCESS")
-    assert crud.has_running_scrape(db_session, USER) is False
+    assert crud.has_running_sync(db_session, USER) is False
 
-def test_has_running_scrape_is_isolated_per_user(db_session):
-    crud.create_scraper_log(db_session, USER, schemas.ScraperLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
-    assert crud.has_running_scrape(db_session, USER) is True
-    assert crud.has_running_scrape(db_session, OTHER_USER) is False
+def test_has_running_sync_is_isolated_per_user(db_session):
+    crud.create_sync_log(db_session, USER, schemas.SyncLogBase(jobs_found=0, status="RUNNING", trigger_source="MANUAL"))
+    assert crud.has_running_sync(db_session, USER) is True
+    assert crud.has_running_sync(db_session, OTHER_USER) is False
 
 def test_fail_orphaned_running_logs(db_session):
-    crud.create_scraper_log(db_session, USER, schemas.ScraperLogBase(jobs_found=0, status="RUNNING", trigger_source="CRON"))
+    crud.create_sync_log(db_session, USER, schemas.SyncLogBase(jobs_found=0, status="RUNNING", trigger_source="CRON"))
     n = crud.fail_orphaned_running_logs(db_session)
     assert n == 1
-    assert crud.has_running_scrape(db_session, USER) is False
+    assert crud.has_running_sync(db_session, USER) is False
 
 
 # ── Settings secrets are encrypted at rest, decrypted on read ──────────────
@@ -70,7 +70,7 @@ def test_settings_are_isolated_per_user(db_session):
 # ── get_target_health ───────────────────────────────────────────────────────
 
 def _make_scraper_log(db, days_ago, detailed_logs, user_id=USER):
-    log = models.ScraperLog(
+    log = models.SyncLog(
         user_id=user_id,
         timestamp=datetime.now(timezone.utc) - timedelta(days=days_ago),
         jobs_found=0,
@@ -117,7 +117,7 @@ def test_get_target_health_sorts_worst_offenders_first(db_session):
     assert [h["company"] for h in health] == ["Broken", "Healthy"]
 
 def test_get_target_health_ignores_logs_without_detailed_logs(db_session):
-    log = models.ScraperLog(user_id=USER, timestamp=datetime.now(timezone.utc), jobs_found=0, status="FAILED", trigger_source="MANUAL")
+    log = models.SyncLog(user_id=USER, timestamp=datetime.now(timezone.utc), jobs_found=0, status="FAILED", trigger_source="MANUAL")
     db_session.add(log)
     db_session.commit()
     assert crud.get_target_health(db_session, USER) == []

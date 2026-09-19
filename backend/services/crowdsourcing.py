@@ -23,7 +23,7 @@ from backend.database import crud
 from backend.database import models
 from backend.core.config import config
 from backend.services.common import record_job
-from backend.services.scraper_core import bulk_evaluate_jobs
+from backend.services.api_engine import bulk_evaluate_jobs
 from backend.services.tasks import task_manager
 
 logger = logging.getLogger(__name__)

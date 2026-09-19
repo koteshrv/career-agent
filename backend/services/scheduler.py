@@ -12,7 +12,7 @@ from backend.services import notifications
 from backend.services import crowdsourcing
 from backend.database import models
 from backend.core import log_context
-from backend.services.scraper_core import run_scraper
+from backend.services.api_engine import run_api_sync
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,7 @@ class RunLogCaptureHandler(logging.Handler):
             pass
 
 
-def _scheduled_scrape(user_id: int):
+def _scheduled_sync(user_id: int):
     """Run the scraper for one user from a self-managed DB session (no request context)."""
     log_context.set_current_user(user_id)
     db = SessionLocal()
@@ -45,12 +45,12 @@ def _scheduled_scrape(user_id: int):
     # A manual run (or a previous cron tick that's still going) can otherwise overlap
     # with this one and hit SQLite write contention / duplicate job commits. Per-user:
     # one user's scrape no longer blocks another's.
-    if crud.has_running_scrape(db, user_id):
+    if crud.has_running_sync(db, user_id):
         logger.warning(f"Skipping scheduled scrape for user {user_id} — a scrape is already RUNNING.")
         db.close()
         return
 
-    log = crud.create_scraper_log(db, user_id, schemas.ScraperLogBase(jobs_found=0, status="RUNNING", trigger_source="CRON"))
+    log = crud.create_sync_log(db, user_id, schemas.SyncLogBase(jobs_found=0, status="RUNNING", trigger_source="CRON"))
 
     capture_handler = RunLogCaptureHandler()
     capture_handler.setLevel(logging.INFO)
@@ -58,18 +58,18 @@ def _scheduled_scrape(user_id: int):
 
     try:
         settings = crud.get_settings(db, user_id)
-        # Clean old trash before scraping
+        # Clean old trash before syncing
         if settings.trash_retention_days > 0:
             deleted_trash = crud.clean_old_trash(db, user_id, settings.trash_retention_days)
             if deleted_trash > 0:
                 logger.info(f"Cleaned up {deleted_trash} old trash items for user {user_id}.")
 
         # Clean old scraper logs (14 days)
-        deleted_logs = crud.delete_old_scraper_logs(db, user_id, 14)
+        deleted_logs = crud.delete_old_sync_logs(db, user_id, 14)
         if deleted_logs > 0:
             logger.info(f"Cleaned up {deleted_logs} old scraper logs for user {user_id}.")
 
-        new_jobs, company_logs = run_scraper(db, user_id)
+        new_jobs, company_logs = run_api_sync(db, user_id)
 
         logger.info(f"Scheduled scrape complete for user {user_id}. Found {len(new_jobs)} new jobs.")
         raw_logs_str = "\n".join(capture_handler.logs)
@@ -80,14 +80,14 @@ def _scheduled_scrape(user_id: int):
         raw_logs_str = "\n".join(capture_handler.logs)
         crud.update_scraper_log(db, log.id, status="FAILED", error_message=str(e), raw_logs=raw_logs_str)
         logger.error(f"Scheduled scrape failed for user {user_id}: {e}")
-        notifications.notify_scrape_run_failed(db, user_id, str(e), "CRON")
+        notifications.notify_sync_run_failed(db, user_id, str(e), "CRON")
         notifications.ping_healthcheck(db, user_id, False)
     finally:
         logging.getLogger().removeHandler(capture_handler)
         db.close()
 
 def _scheduled_crowdsource_push(user_id: int):
-    """Runs on its own DB session (no request context), like _scheduled_scrape. Errors are
+    """Runs on its own DB session (no request context), like _scheduled_sync. Errors are
     logged, never raised — a crowdsourcing hiccup must not affect anything else running on
     this scheduler."""
     log_context.set_current_user(user_id)
@@ -124,8 +124,8 @@ def reschedule(cron_expr: str, user_id: int) -> bool:
     except Exception as e:
         logger.error(f"Invalid cron expression '{cron_expr}' for user {user_id}: {e}")
         return False
-    scheduler.add_job(functools.partial(_scheduled_scrape, user_id), trigger,
-                       id=f"scheduled_scrape_{user_id}", name=f"scheduled_scrape_{user_id}", replace_existing=True)
+    scheduler.add_job(functools.partial(_scheduled_sync, user_id), trigger,
+                       id=f"scheduled_sync_{user_id}", name=f"scheduled_sync_{user_id}", replace_existing=True)
     logger.info(f"Scheduled scraper for user {user_id} with cron '{cron_expr}'.")
     return True
 

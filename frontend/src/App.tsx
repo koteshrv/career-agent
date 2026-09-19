@@ -26,7 +26,7 @@ const NAV = [
   { to: "/app/portals", label: "Portals", title: "Portals", subtitle: "The companies career-ops watches for new roles.", icon: Database },
   { to: "/app/quick-generate", label: "Quick Generate", title: "Quick Generate", subtitle: "Instantly generate a tailored resume or cover letter without tracking the job in your pipeline.", icon: Zap },
   { to: "/app/analytics", label: "Analytics", title: "Analytics", subtitle: "Insights and metrics on your job search progress.", icon: LineChart },
-  { to: "/app/history", label: "Run History", title: "Run History", subtitle: "View the status and logs of your background scraping tasks.", icon: History },
+  { to: "/app/history", label: "Run History", title: "Run History", subtitle: "View the status and logs of your background syncing tasks.", icon: History },
   { to: "/app/settings", label: "Settings", title: "Settings", subtitle: "Manage your API keys, resume templates, integrations, and preferences.", icon: Settings },
 ]
 

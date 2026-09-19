@@ -3,7 +3,7 @@
 Every bug covered here was silently broken in production behaviour while looking correct
 on the page — the alerting path 404'd on an encrypted token, the 24h cooldown expired after
 a single cycle, and the first failure a provider recorded raised TypeError. None of it threw
-anywhere visible, because scraper_core wraps update_health in a bare `except Exception`.
+anywhere visible, because api_engine wraps update_health in a bare `except Exception`.
 """
 from datetime import datetime, timezone, timedelta
 from unittest.mock import patch
@@ -137,7 +137,7 @@ def _block(db, user_id=USER, company="Acme", hours_ago=4):
 
 
 def test_skipped_run_does_not_end_the_cooldown(db_session):
-    """The core regression: scraper_core logs a cooldown skip, and feeding that back into
+    """The core regression: api_engine logs a cooldown skip, and feeding that back into
     update_health used to flip BLOCKED -> BROKEN (the skip message matches no BLOCKED
     keyword), after which is_provider_blocked stopped matching and the target was retried
     on the very next cycle instead of 24h later."""
@@ -170,8 +170,8 @@ def test_is_provider_blocked_is_isolated_per_user(db_session):
 def test_skipped_runs_excluded_from_target_health(db_session):
     """get_target_health drives the alert thresholds and the health UI — counting skipped
     runs would drag down success_rate and break zero_streak on runs that never happened."""
-    log = crud.create_scraper_log(
-        db_session, USER, schemas.ScraperLogBase(jobs_found=0, status="SUCCESS", trigger_source="CRON")
+    log = crud.create_sync_log(
+        db_session, USER, schemas.SyncLogBase(jobs_found=0, status="SUCCESS", trigger_source="CRON")
     )
     crud.update_scraper_log(db_session, log.id, detailed_logs=
         '[{"company":"Acme","status":"SKIPPED","jobs_found":0,"message":"BLOCKED (Cooldown active)"},'

@@ -3,7 +3,7 @@
 
 Every name imported below is re-exported from this module for backward
 compatibility — main.py, scheduler.py, and tests/check_targets.py all import
-scraper functions directly from `backend.scraper_core`.
+scraper functions directly from `backend.api_engine`.
 """
 import asyncio
 import logging
@@ -174,10 +174,10 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
     task_manager.complete_task(task_id, success=True)
 
 
-def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_active_filter: bool = False):
-    task_id = task_manager.start_task("Scraper Run", f"Scraping targets...", user_id)
+def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_active_filter: bool = False):
+    task_id = task_manager.start_task("API Sync Run", f"Syncing targets...", user_id)
     logger.info("=" * 60)
-    logger.info("Starting Backend ATS API Engine...")
+    logger.info("Starting Backend API Sync Engine...")
     targets = load_targets()
     keywords = load_keywords(db, user_id)
     locations = load_locations(db, user_id)
@@ -190,20 +190,20 @@ def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_activ
 
     if target_name:
         targets = [t for t in targets if t.get("company") == target_name]
-        logger.info(f"Scraping SINGLE requested company: {target_name}")
+        logger.info(f"Syncing SINGLE requested company: {target_name}")
     elif ignore_active_filter:
-        logger.info("Health Check mode: Scraping ALL companies, bypassing active company filter.")
+        logger.info("Health Check mode: Syncing ALL companies, bypassing active company filter.")
     else:
         active = get_active_companies(db, user_id)
         if active == ["__NONE__"]:
             targets = []
-            logger.info("Scraping 0 companies (user explicitly disabled all).")
+            logger.info("Syncing 0 companies (user explicitly disabled all).")
         elif active:
             targets = [t for t in targets if t.get("company") in active]
-            logger.info(f"Scraping {len(targets)} selected companies: {active}")
+            logger.info(f"Syncing {len(targets)} selected companies: {active}")
         else:
             targets = targets[:scan_depth]
-            logger.info(f"Scraping {len(targets)} companies (capped by scan_depth)")
+            logger.info(f"Syncing {len(targets)} companies (capped by scan_depth)")
 
     # Filter out BLOCKED targets for cooldown
     from backend.core.health_manager import is_provider_blocked, update_health
@@ -223,7 +223,7 @@ def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_activ
     total_targets = len(targets)
     for idx, target in enumerate(targets):
         company = target.get("company", "Unknown")
-        logger.info(f"[{company}] Scraping via {target.get('provider') or 'auto-detect'}...")
+        logger.info(f"[{company}] Syncing via {target.get('provider') or 'auto-detect'}...")
         
         # Stream UI update
         task_manager.update_task(task_id, description=f"Walking {company}...", progress=int((idx / total_targets) * 100) if total_targets > 0 else 100)
