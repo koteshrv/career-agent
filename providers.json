@@ -455,7 +455,7 @@
   {
     "company": "Diabolocom",
     "url": "https://jobs.eu.lever.co/diabolocom",
-    "notes": "Paris FR. AI-native contact center (CCaaS) platform — Frost & Sullivan 2026 AI CX Leader in Europe; hybrid LLM/SLM architecture powering Agent Assist, Voice Analytics, and automated QA."
+    "notes": "Paris FR. AI-native contact center (CCaaS) platform \u2014 Frost & Sullivan 2026 AI CX Leader in Europe; hybrid LLM/SLM architecture powering Agent Assist, Voice Analytics, and automated QA."
   },
   {
     "company": "Wayve",
@@ -728,9 +728,9 @@
     "company": "Apple",
     "domain": "big-tech",
     "provider": "apple",
-    "careers_url": "https://jobs.apple.com",
+    "careers_url": "https://jobs.apple.com/en-in/search",
     "apple": {
-      "location": "india-IND"
+      "location": "india-INDC"
     }
   }
 ]

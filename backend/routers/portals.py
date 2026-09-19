@@ -168,7 +168,10 @@ def run_health_check_task(task_id: str, user_id: int):
                     logger.error(f"[{company}] " + message)
                 else:
                     data = json.loads(stdout_data)
-                    logger.info(f"[{company}] Successfully scraped {len(data.get('jobs', []))} jobs.")
+                    if "error" in data:
+                        logger.error(f"[{company}] Scraper returned error: {data['error']}")
+                    else:
+                        logger.info(f"[{company}] Successfully scraped {len(data.get('jobs', []))} jobs.")
                     if "error" in data:
                         message = data["error"]
                     else:
