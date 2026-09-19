@@ -29,7 +29,7 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
     try:
         result = subprocess.run(
             ["node", "sources/bridge.mjs", json.dumps(entry)],
-            capture_output=True, text=True, timeout=120,
+            capture_output=True, text=True, timeout=300,
         )
 
         if result.returncode != 0:
