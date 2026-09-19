@@ -1,11 +1,58 @@
 import json
 import logging
 import subprocess
+import threading
+import sys
 from typing import List
 from sqlalchemy.orm import Session
 from backend.services.common import check_keywords_and_location, has_been_notified
 
 logger = logging.getLogger(__name__)
+
+def _stream_logs(stream, prefix=""):
+    for line in iter(stream.readline, ''):
+        line = line.strip()
+        if line:
+            logger.info(f"[{prefix}] {line}")
+
+
+
+def _run_node_script(cmd, timeout=300, prefix=""):
+    import subprocess, threading
+    
+    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    
+    stdout_chunks = []
+    
+    def stream_stderr():
+        for line in iter(process.stderr.readline, ''):
+            if line:
+                logger.info(f"[{prefix}] {line.strip()}")
+                
+    def stream_stdout():
+        for line in iter(process.stdout.readline, ''):
+            if line:
+                stdout_chunks.append(line)
+                
+    t_err = threading.Thread(target=stream_stderr)
+    t_err.daemon = True
+    t_err.start()
+    
+    t_out = threading.Thread(target=stream_stdout)
+    t_out.daemon = True
+    t_out.start()
+    
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+        
+    t_err.join()
+    t_out.join()
+    
+    return process.returncode, "".join(stdout_chunks)
 
 def process_universal_api(db: Session, user_id: int, target: dict, keywords: List[str], locations: List[str], new_jobs: list, company_logs: list):
     company = target.get("company", "Unknown")
@@ -27,17 +74,14 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
     entry = {**target, "name": company, "careers_url": url or target.get("careers_url"), "keywords": keywords}
 
     try:
-        result = subprocess.run(
-            ["node", "sources/bridge.mjs", json.dumps(entry)],
-            capture_output=True, text=True, timeout=300,
-        )
+        returncode, stdout_data = _run_node_script(["node", "sources/bridge.mjs", json.dumps(entry)], timeout=300, prefix=company)
 
-        if result.returncode != 0:
-            logger.error(f"[{company}] bridge.mjs failed: {result.stderr}")
+        if returncode != 0:
+            logger.error(f"[{company}] bridge.mjs failed with code {returncode}")
             company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "Bridge execution failed"})
             return
             
-        data = json.loads(result.stdout)
+        data = json.loads(stdout_data)
         if "error" in data:
             logger.error(f"[{company}] universal engine error: {data['error']}")
             company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": data['error']})

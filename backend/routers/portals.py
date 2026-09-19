@@ -11,6 +11,7 @@ from backend.core.auth import get_current_user
 from backend.services.common import get_active_companies, load_targets
 from backend.services.tasks import task_manager
 import subprocess
+import threading
 
 router = APIRouter(prefix="/api/portals", tags=["portals"])
 
@@ -76,6 +77,45 @@ def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: 
     db.commit()
     return {"status": "success", "is_active": (len(active) == 0) or (company in active)}
 
+
+
+def _run_node_script(cmd, timeout=300, prefix=""):
+    import subprocess, threading, logging
+    logger = logging.getLogger(__name__)
+    
+    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    
+    stdout_chunks = []
+    
+    def stream_stderr():
+        for line in iter(process.stderr.readline, ''):
+            if line:
+                logger.info(f"[{prefix}] {line.strip()}")
+                
+    def stream_stdout():
+        for line in iter(process.stdout.readline, ''):
+            if line:
+                stdout_chunks.append(line)
+                
+    t_err = threading.Thread(target=stream_stderr)
+    t_err.daemon = True
+    t_err.start()
+    
+    t_out = threading.Thread(target=stream_stdout)
+    t_out.daemon = True
+    t_out.start()
+    
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+        
+    t_err.join()
+    t_out.join()
+    
+    return process.returncode, "".join(stdout_chunks)
 
 def run_health_check_task(task_id: str, user_id: int):
     import logging

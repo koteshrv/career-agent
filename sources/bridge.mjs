@@ -12,6 +12,10 @@ import { buildTitleFilter } from './title-keywords.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+// Redirect all internal console.log/warn/error to stderr so they stream to the Python logger
+const originalLog = console.log;
+console.log = console.error;
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function main() {
@@ -19,7 +23,7 @@ async function main() {
   try {
     entry = JSON.parse(process.argv[2] || '');
   } catch {
-    console.log(JSON.stringify({ error: "argv[2] must be a JSON PortalEntry object" }));
+    originalLog(JSON.stringify({ error: "argv[2] must be a JSON PortalEntry object" }));
     return;
   }
   if (!entry || typeof entry !== 'object') {
@@ -31,7 +35,7 @@ async function main() {
   const resolved = resolveProvider(entry, providers);
 
   if (!resolved || !resolved.provider) {
-    console.log(JSON.stringify({ error: resolved?.error || "No provider found" }));
+    originalLog(JSON.stringify({ error: resolved?.error || "No provider found" }));
     return;
   }
 
@@ -50,9 +54,9 @@ async function main() {
       jobs = jobs.filter(j => matchTitle(j.title));
     }
     
-    console.log(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount }));
+    originalLog(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount }));
   } catch (err) {
-    console.log(JSON.stringify({ error: err.message }));
+    originalLog(JSON.stringify({ error: err.message }));
   }
 }
 
