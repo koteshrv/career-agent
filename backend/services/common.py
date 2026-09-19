@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 
 
 def load_locations(db: Session, user_id: int) -> List[str]:
-    default_locs = ["remote"]
+    # Default to empty (allow all) if no explicit location prefs
+    default_locs = []
     if db is not None:
         from backend.database import models
         user = db.query(models.User).filter(models.User.id == user_id).first()
@@ -117,7 +118,11 @@ def check_keywords_and_location(title: str, location: str, keywords: List[str], 
     # We NO LONGER require a strict substring match on keywords (e.g. "software").
     # If the title is "SDE", a strict keyword match fails. We let Gemini evaluate it.
 
-    location_match = any(l in loc_lower for l in locations) or not location
+    if not locations:
+        location_match = True
+    else:
+        location_match = any(l in loc_lower for l in locations) or not location
+        
     return location_match
 
 def get_active_companies(db: Session, user_id: int) -> List[str]:
