@@ -55,8 +55,13 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
                 if not has_been_notified(db, user_id, job_url):
                     new_jobs.append({"company": company, "title": title, "url": job_url, "location": location})
                     jobs_found_count += 1
-                    
-        company_logs.append({"company": company, "status": f"SUCCESS ({provider})", "jobs_found": jobs_found_count})
+
+        total_jobs_returned = len(data.get("jobs", []))
+        if total_jobs_returned > 0 and jobs_found_count == 0:
+            logger.info(f"[{company}] Fetched {total_jobs_returned} jobs, but ALL were skipped (already in DB or filtered by location).")
+        
+        # Report the TOTAL raw jobs pulled from the portal so the user knows the scraper actually worked!
+        company_logs.append({"company": company, "status": f"SUCCESS ({provider})", "jobs_found": total_jobs_returned})
         
     except Exception as e:
         logger.error(f"[{company}] Error integrating universal engine: {e}")

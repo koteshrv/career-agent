@@ -230,7 +230,7 @@ def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_activ
         if company_logs and company_logs[-1].get("company") == company:
             status = company_logs[-1].get("status")
             links_found = company_logs[-1].get("jobs_found", 0)
-            logger.info(f"[{company}] Done → {status}, {links_found} candidate links collected")
+            logger.info(f"[{company}] Done → {status}, {links_found} raw links pulled")
 
         if new_jobs:
             if commit_jobs(db, user_id, new_jobs):
@@ -242,6 +242,7 @@ def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_activ
             new_jobs.clear()
 
     
-    task_manager.update_task(task_id, description=f"Found {len(all_new_jobs)} fresh roles.", progress=100)
+    total_raw = sum(log.get("jobs_found", 0) for log in company_logs)
+    task_manager.update_task(task_id, description=f"Walked {total_raw} portal listings, found {len(all_new_jobs)} new matching roles.", progress=100)
     task_manager.complete_task(task_id, success=True)
     return all_new_jobs, company_logs
