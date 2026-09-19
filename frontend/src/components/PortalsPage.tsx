@@ -128,7 +128,7 @@ export function PortalsPage() {
       <div className="flex items-start justify-between">
         <div>
           <p className="text-sm text-muted-foreground max-w-2xl">
-            Select which companies you want to actively scrape for jobs. You can also run health checks to identify broken career pages that might be silently failing.
+            Select which companies you want to actively sync via API. You can also run health checks to identify broken career pages that might be silently failing.
           </p>
         </div>
         
@@ -162,7 +162,7 @@ export function PortalsPage() {
               <span className={`w-4 h-4 rounded-sm border flex items-center justify-center ${portals.every(p => p.is_active) ? "bg-primary border-primary" : "border-border"}`}>
                 {portals.every(p => p.is_active) && <Check className="w-3 h-3 text-primary-foreground" />}
               </span>
-              All (scrape everything)
+              All (sync everything)
             </button>
 
             {groupedByDomain.map(([domain, domainPortals]) => {

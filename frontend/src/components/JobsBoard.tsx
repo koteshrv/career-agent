@@ -197,7 +197,7 @@ export function JobsBoard() {
 
   const fetchJobs = async () => {
     try {
-      const { data } = await api.get("/api/jobs?limit=500")
+      const { data } = await api.get("/api/jobs?limit=5000")
       const mapped = data.map((j: Job) => ({...j, status: j.status || 'NEW'}))
       globalJobsCache = mapped
       setJobs(mapped)

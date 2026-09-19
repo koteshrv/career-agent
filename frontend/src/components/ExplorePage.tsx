@@ -10,6 +10,16 @@ export function ExplorePage() {
   const [exactKeywords, setExactKeywords] = useState<string[]>([])
   const [newExactKeyword, setNewExactKeyword] = useState("")
   const exactInputRef = useRef<HTMLInputElement>(null)
+
+  // Calculate the default extraction the backend would use
+  const extractedDefaults = [...new Set(
+    roles
+      .flatMap(r => r.toLowerCase().split(/\W+/))
+      .filter(t => t && !['senior', 'junior', 'staff', 'lead', 'manager', 'principal', 'head'].includes(t))
+  )];
+  const defaultPlaceholder = extractedDefaults.length > 0 
+    ? `Default: ${extractedDefaults.slice(0, 5).join(', ')}... (type to override)` 
+    : "Add exact API search keywords...";
   
   
   
@@ -266,7 +276,7 @@ if (data && data.excludes) {
         {/* Exact Keywords */}
         <div className="mb-8">
           <div className="flex justify-between items-end mb-3">
-            <h3 className="text-sm font-bold text-foreground">Exact scraper keywords</h3>
+            <h3 className="text-sm font-bold text-foreground">Exact API search keywords</h3>
             <span className="text-xs text-muted-foreground italic">Overrides auto-extraction. Use for precise ATS filtering.</span>
           </div>
           <div 
@@ -302,7 +312,7 @@ if (data && data.excludes) {
                   setNewExactKeyword("");
                 }
               }}
-              placeholder={exactKeywords.length === 0 ? "Add exact keywords (e.g. 'devops', 'backend')..." : ""} 
+              placeholder={exactKeywords.length === 0 ? defaultPlaceholder : ""} 
               className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none border-none focus:ring-0 flex-1 min-w-[200px] py-1"
             />
           </div>

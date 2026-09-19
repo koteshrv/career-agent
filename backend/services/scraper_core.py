@@ -177,7 +177,7 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
 def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_active_filter: bool = False):
     task_id = task_manager.start_task("Scraper Run", f"Scraping targets...", user_id)
     logger.info("=" * 60)
-    logger.info("Starting Backend Scraper Engine...")
+    logger.info("Starting Backend ATS API Engine...")
     targets = load_targets()
     keywords = load_keywords(db, user_id)
     locations = load_locations(db, user_id)
