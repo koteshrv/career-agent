@@ -4,16 +4,134 @@
     "description": "Postman collection for testing the Career Agent API locally.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "item": [],
+  "item": [
+    {
+      "name": "API Info",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            ""
+          ]
+        },
+        "description": "Unauthenticated. Basic metadata and links \u2014 not part of the versioned API surface."
+      },
+      "response": []
+    },
+    {
+      "name": "Push Jobs",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"jobs\": [\n        {\n            \"company\": \"TechCorp\",\n            \"title\": \"Software Engineer\",\n            \"location\": \"Remote\",\n            \"url\": \"https://techcorp.com/jobs/1\"\n        },\n        {\n            \"company\": \"InnoSys\",\n            \"title\": \"Frontend Developer\",\n            \"location\": \"New York, NY\",\n            \"url\": \"https://innosys.com/jobs/2\"\n        }\n    ]\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/jobs/push",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "push"
+          ]
+        },
+        "description": "Uploads scraped jobs to the public database. URLs must match ATS whitelist."
+      },
+      "response": []
+    },
+    {
+      "name": "Pull Jobs",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/jobs/pull?limit=5",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "pull"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "5"
+            }
+          ]
+        },
+        "description": "Pulls random unflagged jobs from the database."
+      },
+      "response": []
+    },
+    {
+      "name": "Report a Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"job_id\": \"PASTE_JOB_ID_FROM_PULL\",\n    \"reason\": \"dead_link\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/jobs/report",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "report"
+          ]
+        },
+        "description": "Report a pulled job as fake or dead. 3 distinct reports from different IPs will flag it."
+      },
+      "response": []
+    },
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Unauthenticated liveness probe; also verifies the PostgreSQL database responds."
+      },
+      "response": []
+    }
+  ],
   "variable": [
     {
       "key": "base_url",
       "value": "http://localhost:3000",
-      "type": "string"
-    },
-    {
-      "key": "target_job_id",
-      "value": "",
       "type": "string"
     }
   ]
