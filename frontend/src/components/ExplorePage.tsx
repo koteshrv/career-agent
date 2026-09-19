@@ -15,7 +15,7 @@ export function ExplorePage() {
   const extractedDefaults = [...new Set(
     roles
       .flatMap(r => r.toLowerCase().split(/\W+/))
-      .filter(t => t && !['senior', 'junior', 'staff', 'lead', 'manager', 'principal', 'head'].includes(t))
+      .filter(t => t && !['senior', 'junior', 'staff', 'lead', 'manager', 'principal', 'head', 'director', 'vp', 'president', 'architect'].includes(t))
   )];
 
   
@@ -275,33 +275,30 @@ if (data && data.excludes) {
         <div className="mb-8">
           <div className="flex justify-between items-end mb-3">
             <h3 className="text-sm font-bold text-foreground">Exact API search keywords</h3>
-            <span className="text-xs text-muted-foreground italic">Overrides auto-extraction. Use for precise ATS filtering.</span>
+            <span className="text-xs text-muted-foreground italic">Additional precise ATS filtering keywords.</span>
           </div>
           <div 
             onClick={() => exactInputRef.current?.focus()}
             className="flex flex-wrap items-center gap-2 p-3 bg-transparent border border-border rounded-lg cursor-text focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all"
           >
-            {exactKeywords.length > 0 ? (
-              exactKeywords.map(kw => (
-                <div key={kw} className="flex items-center gap-1.5 bg-accent text-accent-foreground border border-border px-2.5 py-1 rounded-md text-xs font-medium group hover:bg-accent/80">
-                  {kw}
-                  <button onClick={(e) => { 
-                    e.stopPropagation(); 
-                    const updated = exactKeywords.filter(k => k !== kw);
-                    setExactKeywords(updated);
-                    saveSettings(updated);
-                  }} className="opacity-50 group-hover:opacity-100 hover:text-foreground transition-opacity">
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))
-            ) : (
-              extractedDefaults.map(kw => (
-                <div key={kw} title="Auto-extracted default. Add exact keywords to override." className="flex items-center gap-1.5 bg-primary/10 text-primary border border-primary/20 px-2.5 py-1 rounded-md text-xs font-medium opacity-60 cursor-default">
-                  {kw}
-                </div>
-              ))
-            )}
+            {extractedDefaults.map(kw => (
+              <div key={kw} title="Auto-extracted from your Roles to find." className="flex items-center gap-1.5 bg-primary/10 text-primary border border-primary/20 px-2.5 py-1 rounded-md text-xs font-medium opacity-60 cursor-default">
+                {kw}
+              </div>
+            ))}
+            {exactKeywords.map(kw => (
+              <div key={`exact-${kw}`} className="flex items-center gap-1.5 bg-accent text-accent-foreground border border-border px-2.5 py-1 rounded-md text-xs font-medium group hover:bg-accent/80">
+                {kw}
+                <button onClick={(e) => { 
+                  e.stopPropagation(); 
+                  const updated = exactKeywords.filter(k => k !== kw);
+                  setExactKeywords(updated);
+                  saveSettings(updated);
+                }} className="opacity-50 group-hover:opacity-100 hover:text-foreground transition-opacity">
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
             <input 
               ref={exactInputRef}
               type="text" 

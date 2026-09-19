@@ -42,41 +42,40 @@ def load_locations(db: Session, user_id: int) -> List[str]:
 DEFAULT_KEYWORDS = ["software", "engineer", "developer", "backend", "frontend", "python"]
 
 def load_keywords(db: Session, user_id: int) -> List[str]:
-    # Use explicit search keywords if defined
+    final_keywords = set()
     if db is not None:
         from backend.database import models
-        settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
-        if settings and settings.search_keywords:
-            try:
-                import json
-                parsed = json.loads(settings.search_keywords)
-                kws = [k.strip() for k in parsed if k and k.strip()] if isinstance(parsed, list) else []
-                if kws:
-                    return kws
-            except Exception:
-                pass
-                
-        # Fallback: extract broad tokens from the semantic target_roles for efficient ATS regex filtering
+        import json
+        import re
+        
+        # 1. Extract broad tokens from semantic target_roles
         user = db.query(models.User).filter(models.User.id == user_id).first()
         if user and user.target_roles:
             try:
-                import json
-                import re
                 roles = json.loads(user.target_roles)
                 stop_words = {"senior", "junior", "lead", "staff", "principal", "manager", "director", "head", "vp", "president", "architect"}
-                tokens = set()
                 for role in roles:
                     if not isinstance(role, str): continue
                     words = re.findall(r'\b[a-zA-Z]{2,}\b', role.lower())
                     for w in words:
                         if w not in stop_words:
-                            tokens.add(w)
-                if tokens:
-                    return list(tokens)
+                            final_keywords.add(w)
             except Exception:
                 pass
                 
-    return []
+        # 2. Append explicit search keywords if defined
+        settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
+        if settings and settings.search_keywords:
+            try:
+                parsed = json.loads(settings.search_keywords)
+                if isinstance(parsed, list):
+                    for k in parsed:
+                        if k and k.strip():
+                            final_keywords.add(k.strip())
+            except Exception:
+                pass
+                
+    return list(final_keywords)
 
 def load_targets() -> List[Dict[str, Any]]:
     try:
