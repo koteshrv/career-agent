@@ -3,8 +3,10 @@ import { useState, useEffect, useRef } from "react"
 import { useTasks, clearTask } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
 import { Search, Filter, ChevronDown, X } from "lucide-react"
+import { useToast } from "./Toast"
 
 export function ExplorePage() {
+  const { toast } = useToast()
   const [roles, setRoles] = useState<string[]>([])
   const [excludes, setExcludes] = useState<string[]>([])
   const [exactKeywords, setExactKeywords] = useState<string[]>([])
@@ -159,18 +161,28 @@ if (data && data.excludes) {
 
 
   const { tasks } = useTasks()
-  const scraperTask = tasks.find(t => t.title === "Scraper Run")
+  const syncTask = tasks.find(t => t.title === "API Sync Run")
   
   const handleDiscover = async () => {
     try {
-      await fetch("/api/run-sync", {
+      const res = await fetch("/api/run-sync", {
         method: "POST",
         headers: { "Authorization": `Bearer ${getToken()}` }
       })
-    } catch (e) { console.error(e) }
+      if (res.status === 409) {
+        toast("A sync is already running in the background")
+      } else if (!res.ok) {
+        toast("Failed to start sync", "error")
+      } else {
+        toast("Background API sync started", "success")
+      }
+    } catch (e) { 
+      toast("Failed to start sync", "error")
+      console.error(e) 
+    }
   }
 
-  if (scraperTask) {
+  if (syncTask) {
     return (
       <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4">
         <div className="flex-1 bg-card/10 rounded-xl flex flex-col items-center justify-center p-12 text-center border border-border border-dashed relative overflow-hidden">
@@ -184,25 +196,25 @@ if (data && data.excludes) {
             </div>
             
             <div className="space-y-2">
-              <h1 className="text-7xl font-display font-light text-foreground">{scraperTask.progress}%</h1>
-              <p className="text-sm text-muted-foreground">{scraperTask.description}</p>
+              <h1 className="text-7xl font-display font-light text-foreground">{syncTask.progress}%</h1>
+              <p className="text-sm text-muted-foreground">{syncTask.description}</p>
             </div>
             
             <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
               <div 
                 className="h-full bg-primary transition-all duration-300 ease-out" 
-                style={{ width: `${scraperTask.progress}%` }}
+                style={{ width: `${syncTask.progress}%` }}
               ></div>
             </div>
             
-            {scraperTask.status !== "RUNNING" ? (
+            {syncTask.status !== "RUNNING" ? (
               <div className="flex flex-col items-center gap-4 mt-8">
-                <div className={`px-4 py-2 rounded-md text-sm font-medium ${scraperTask.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-destructive/10 text-destructive'}`}>
-                  {scraperTask.status === 'SUCCESS' ? 'Scrape Completed!' : 'Scrape Failed'}
-                  {scraperTask.error && <p className="text-xs mt-1 opacity-80">{scraperTask.error}</p>}
+                <div className={`px-4 py-2 rounded-md text-sm font-medium ${syncTask.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-destructive/10 text-destructive'}`}>
+                  {syncTask.status === 'SUCCESS' ? 'Scrape Completed!' : 'Scrape Failed'}
+                  {syncTask.error && <p className="text-xs mt-1 opacity-80">{syncTask.error}</p>}
                 </div>
                 <button 
-                  onClick={() => clearTask(scraperTask.id)}
+                  onClick={() => clearTask(syncTask.id)}
                   className="px-6 py-2 bg-secondary hover:bg-accent text-foreground rounded-md text-sm font-medium transition-colors border border-border"
                 >
                   Dismiss & Return
