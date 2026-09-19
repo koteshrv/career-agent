@@ -134,6 +134,6 @@ def run_health_check_task(task_id: str, db: Session, user_id: int):
 
 @router.post("/health")
 def trigger_health_check(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    task_id = task_manager.create_task(user.id, "PORTAL_HEALTH")
+    task_id = task_manager.start_task("Portal Health Check", "Starting background health scan...", user_id=user.id)
     asyncio.create_task(asyncio.to_thread(run_health_check_task, task_id, db, user.id))
     return {"task_id": task_id}
