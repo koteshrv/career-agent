@@ -310,6 +310,7 @@ app.include_router(extension.router)
 app.include_router(onboarding.router)
 app.include_router(knowledge.router)
 from backend.routers import health
+from backend.routers import portals
 app.include_router(health.router)
 from backend.routers import crowdsourcing as crowdsourcing_router
 app.include_router(crowdsourcing_router.router)
