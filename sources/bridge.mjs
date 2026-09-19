@@ -8,6 +8,7 @@
 // Usage: node bridge.mjs '{"name":"IBM","provider":"ibm","ibm":{"country":"India"}}'
 import { loadProviders, resolveProvider } from './providers/_registry.mjs';
 import { makeHttpCtx } from './providers/_http.mjs';
+import { buildTitleFilter } from './title-keywords.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -37,8 +38,17 @@ async function main() {
   const ctx = makeHttpCtx();
   try {
     const detectResult = resolved.provider.detect ? resolved.provider.detect(entry) : null;
-    const resolvedEntry = detectResult ? { ...entry, ...detectResult } : entry;
-    const jobs = await resolved.provider.fetch(resolvedEntry, ctx);
+    // Remove keywords from the entry so providers pull completely unfiltered!
+    const entryWithoutKeywords = { ...entry, keywords: [] };
+    const resolvedEntry = detectResult ? { ...entryWithoutKeywords, ...detectResult } : entryWithoutKeywords;
+    let jobs = await resolved.provider.fetch(resolvedEntry, ctx);
+    
+    // Apply career-ops title filtering natively
+    if (entry.keywords && entry.keywords.length > 0) {
+      const matchTitle = buildTitleFilter({ positive: entry.keywords });
+      jobs = jobs.filter(j => matchTitle(j.title));
+    }
+    
     console.log(JSON.stringify({ provider: resolved.provider.id, jobs }));
   } catch (err) {
     console.log(JSON.stringify({ error: err.message }));

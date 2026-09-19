@@ -24,7 +24,7 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
     # common.load_keywords) — keyword-required providers (api-post,
     # tech-mahindra, zwayam, and career-ops's own vdab/mycareersfuture/
     # jobbankca) read it directly; providers that don't care simply ignore it.
-    entry = {**target, "name": company, "careers_url": url, "keywords": []} # career-ops pulls all without filter
+    entry = {**target, "name": company, "careers_url": url or target.get("careers_url"), "keywords": keywords}
 
     try:
         result = subprocess.run(
