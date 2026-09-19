@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from backend.database.database import get_db
 from backend.database import models
-from backend.auth import get_current_user
+from backend.core.auth import get_current_user
 from backend.services.common import get_active_companies, load_targets
 from backend.services.tasks import task_manager
 import subprocess
