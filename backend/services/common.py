@@ -1,3 +1,4 @@
+import re
 """Shared helpers used across every scraper source: link filtering against
 already-scraped jobs, dedup against the DB, and the target/keyword config
 loaders. Candidate-link validation and job-sniffing heuristics
@@ -93,11 +94,34 @@ def check_keywords_and_location(title: str, location: str, keywords: List[str], 
     if any(x in title_lower for x in ["intern", "manager", "director", "vp", "president", "principal", "lead", "head"]):
         return False
 
-    # We NO LONGER require a strict substring match on keywords (e.g. "software").
-    # If the title is "SDE", a strict keyword match fails. We let Gemini evaluate it.
+    # career-ops filters locally using regex based on the keywords
+    keyword_match = True
+    if keywords:
+        matched = False
+        for k in keywords:
+            kw = k.strip().lower()
+            if kw.startswith("word:"):
+                bare = kw[5:].strip()
+                if bare and re.search(rf'(?<!\w){re.escape(bare)}(?!\w)', title_lower, re.IGNORECASE):
+                    matched = True
+                    break
+            elif kw.startswith("stem:"):
+                bare = kw[5:].strip()
+                if bare and re.search(rf'(?<!\w){re.escape(bare)}', title_lower, re.IGNORECASE):
+                    matched = True
+                    break
+            elif re.match(r'^[a-z]{2,3}$', kw):
+                if re.search(rf'(?<!\w){re.escape(kw)}(?!\w)', title_lower, re.IGNORECASE):
+                    matched = True
+                    break
+            else:
+                if re.search(re.escape(kw), title_lower, re.IGNORECASE):
+                    matched = True
+                    break
+        keyword_match = matched
 
     location_match = any(l in loc_lower for l in locations) or not location
-    return location_match
+    return keyword_match and location_match
 
 def get_active_companies(db: Session, user_id: int) -> List[str]:
     """Return the list of companies the user enabled in Settings, or [] for 'all'."""
