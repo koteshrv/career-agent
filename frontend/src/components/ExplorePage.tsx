@@ -163,7 +163,7 @@ if (data && data.excludes) {
   
   const handleDiscover = async () => {
     try {
-      await fetch("/api/run-scraper", {
+      await fetch("/api/run-sync", {
         method: "POST",
         headers: { "Authorization": `Bearer ${getToken()}` }
       })
