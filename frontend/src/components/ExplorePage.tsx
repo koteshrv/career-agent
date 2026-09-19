@@ -2,7 +2,7 @@ import { getToken } from "@/lib/api";
 import { useState, useEffect, useRef } from "react"
 import { useTasks, clearTask } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
-import { Search, Filter, ChevronDown, X, Loader2, Database, Zap } from "lucide-react"
+import { Search, Filter, ChevronDown, X, Loader2, Database, Check } from "lucide-react"
 import { CompanyLogo } from "./CompanyLogo"
 import { useToast } from "./Toast"
 
@@ -196,69 +196,79 @@ if (data && data.excludes) {
   if (syncTask) {
     return (
       <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4">
-        <div className="flex-1 bg-card/10 rounded-xl flex flex-col items-center justify-center p-12 text-center border border-border border-dashed relative overflow-hidden">
+        <div className="flex-1 bg-card/5 rounded-xl flex flex-col items-center justify-center p-8 border border-border border-dashed relative overflow-hidden">
+          <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary/5 via-background to-background opacity-50"></div>
           
-          <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary/10 via-background to-background opacity-50"></div>
-          
-          <div className="z-10 flex flex-col items-center w-full max-w-lg mx-auto space-y-8">
-            <div className="bg-primary/20 text-primary border border-primary/30 px-4 py-1.5 rounded-full text-xs font-semibold tracking-widest uppercase mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-              0 tokens • $0.00
+          <div className="z-10 w-full max-w-sm bg-card border border-border/50 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-sm flex flex-col">
+            
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-border/50 bg-secondary/20">
+              <div className="flex items-center gap-2 text-[11px] font-bold text-muted-foreground tracking-widest uppercase">
+                <span className={`w-1.5 h-1.5 rounded-full ${syncTask.status === 'RUNNING' ? 'bg-primary animate-pulse' : syncTask.status === 'SUCCESS' ? 'bg-emerald-500' : 'bg-destructive'}`}></span>
+                {syncTask.status === 'RUNNING' ? 'Engine Active' : syncTask.status === 'SUCCESS' ? 'Complete' : 'Failed'}
+              </div>
+              <div className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                0 tokens • $0.00
+              </div>
+            </div>
+
+            {/* Main Content */}
+            <div className="p-8 flex flex-col items-center text-center">
+              <div className="relative mb-6 group cursor-default">
+                {syncTask.status === 'RUNNING' && (
+                  <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping opacity-75"></div>
+                )}
+                <div className="relative bg-background border-2 border-primary/20 w-24 h-24 rounded-full flex items-center justify-center shadow-lg z-10 overflow-hidden">
+                  {currentCompany ? (
+                    <CompanyLogo name={currentCompany} size={64} className="rounded-full" />
+                  ) : syncTask.status === 'SUCCESS' ? (
+                    <Check className="w-10 h-10 text-emerald-500" />
+                  ) : (
+                    <Database className="w-10 h-10 text-primary animate-pulse" />
+                  )}
+                  
+                  {/* Overlay progress percentage */}
+                  <div className="absolute inset-0 bg-background/90 backdrop-blur-[2px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    <span className="text-xl font-display font-bold text-foreground">{syncTask.progress}%</span>
+                  </div>
+                </div>
+              </div>
+              
+              <h2 className="text-3xl font-display font-semibold text-foreground mb-1 tracking-tight">
+                {syncTask.progress}%
+              </h2>
+              
+              <div className="h-12 flex items-center justify-center w-full px-4">
+                <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">
+                  {syncTask.description}
+                </p>
+              </div>
             </div>
             
-            <div className="space-y-2">
-              <h1 className="text-7xl font-display font-light text-foreground">{syncTask.progress}%</h1>
-              <p className="text-sm text-muted-foreground">{syncTask.description}</p>
-            </div>
-            
-            <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+            {/* Progress Bar attached to bottom/middle */}
+            <div className="w-full h-1.5 bg-secondary overflow-hidden">
               <div 
-                className="h-full bg-primary transition-all duration-300 ease-out" 
+                className={`h-full transition-all duration-300 ease-out ${syncTask.status === 'SUCCESS' ? 'bg-emerald-500' : syncTask.status === 'FAILED' ? 'bg-destructive' : 'bg-primary'}`}
                 style={{ width: `${syncTask.progress}%` }}
               ></div>
             </div>
             
+            {/* Footer actions / logs */}
             {syncTask.status !== "RUNNING" ? (
-              <div className="flex flex-col items-center gap-4 mt-8">
-                <div className={`px-4 py-2 rounded-md text-sm font-medium ${syncTask.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-destructive/10 text-destructive'}`}>
-                  {syncTask.status === 'SUCCESS' ? 'Sync Completed!' : 'Sync Failed'}
-                  {syncTask.error && <p className="text-xs mt-1 opacity-80">{syncTask.error}</p>}
-                </div>
+              <div className="p-4 bg-secondary/10 flex flex-col items-center gap-3">
+                {syncTask.error && <p className="text-xs text-destructive opacity-90 text-center px-4">{syncTask.error}</p>}
                 <button 
                   onClick={() => clearTask(syncTask.id)}
-                  className="px-6 py-2 bg-secondary hover:bg-accent text-foreground rounded-md text-sm font-medium transition-colors border border-border"
+                  className="w-full py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-sm font-semibold transition-colors shadow-sm"
                 >
-                  Dismiss & Return
+                  Return to Dashboard
                 </button>
               </div>
             ) : (
-              <div className="flex flex-col items-center w-full mt-8 space-y-6">
-                <div className="relative">
-                  <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping opacity-75"></div>
-                  <div className="relative bg-background border-2 border-primary/50 w-24 h-24 rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(var(--primary),0.3)] z-10 overflow-hidden">
-                    {currentCompany ? (
-                      <CompanyLogo name={currentCompany} size={56} className="rounded-full" />
-                    ) : (
-                      <Database className="w-10 h-10 text-primary animate-pulse" />
-                    )}
-                  </div>
-                </div>
-                
-                <div className="flex flex-wrap justify-center gap-3 w-full max-w-md">
-                  <div className="flex items-center gap-2 bg-secondary/80 border border-border px-3 py-1.5 rounded-md text-xs text-foreground shadow-sm">
-                    <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" />
-                    Pulling Live Listings
-                  </div>
-                  <div className="flex items-center gap-2 bg-secondary/80 border border-border px-3 py-1.5 rounded-md text-xs text-foreground shadow-sm opacity-80" style={{ animationDelay: '0.5s', animationFillMode: 'both' }}>
-                    <Filter className="w-3.5 h-3.5 text-blue-500 animate-pulse" />
-                    Applying Exclusion Rules
-                  </div>
-                  <div className="flex items-center gap-2 bg-secondary/80 border border-border px-3 py-1.5 rounded-md text-xs text-foreground shadow-sm opacity-60" style={{ animationDelay: '1s', animationFillMode: 'both' }}>
-                    <Zap className="w-3.5 h-3.5 text-yellow-500 animate-pulse" />
-                    Checking Skill Matches
-                  </div>
-                </div>
-              </div>
+               <div className="px-4 py-3.5 bg-secondary/10 flex items-center justify-center gap-2 text-xs text-muted-foreground font-mono">
+                  <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" />
+                  <span className="opacity-80">Processing network requests...</span>
+               </div>
             )}
           </div>
         </div>
