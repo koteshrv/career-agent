@@ -126,7 +126,7 @@ def check_keywords_and_location(title: str, location: str, keywords: List[str], 
     return location_match
 
 def get_active_companies(db: Session, user_id: int) -> List[str]:
-    """Return the list of companies the user enabled in Settings, or [] for 'all'."""
+    """Return the list of companies the user enabled in Settings, or [] for 'all'. Returns ['__NONE__'] if explicitly 0."""
     settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
     if not settings or not settings.active_companies:
         return []

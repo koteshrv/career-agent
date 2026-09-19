@@ -2,7 +2,7 @@ import { getToken } from "@/lib/api";
 import { useState, useEffect, useRef } from "react"
 import { useTasks, clearTask } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
-import { Search, Sparkles, Filter, ChevronDown, Rocket, X, Zap } from "lucide-react"
+import { Search, Sparkles, Filter, ChevronDown, X } from "lucide-react"
 
 export function ExplorePage() {
   const [roles, setRoles] = useState<string[]>([])

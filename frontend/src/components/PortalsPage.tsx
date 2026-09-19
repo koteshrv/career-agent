@@ -1,15 +1,42 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { api } from "@/lib/api"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { useToast } from "./Toast"
-import { RefreshCw, Database, Activity, ToggleLeft, ToggleRight, CheckCircle2, AlertCircle, XCircle } from "lucide-react"
+import { useTasks } from "@/lib/useTasks"
+import { CompanyLogo } from "./CompanyLogo"
+import { RefreshCw, Database, Activity, CheckCircle2, AlertCircle, XCircle, Minus, Check } from "lucide-react"
+
+
+const DOMAIN_LABELS: Record<string, string> = {
+  "ai-ml": "AI / ML",
+  "voice-conversational-ai": "Voice & Conversational AI",
+  "dev-tools-infra": "Dev Tools & Infra",
+  "customer-engagement": "Customer Engagement",
+  "automation-agentic": "Automation & Agentic",
+  "fintech-payments": "Fintech & Payments",
+  "banking-finance": "Banking & Finance",
+  "it-services": "IT Services",
+  "big-tech": "Big Tech",
+  "ecommerce-retail": "E-commerce & Retail",
+  "automotive-industrial": "Automotive & Industrial",
+  "enterprise-saas": "Enterprise SaaS",
+  "gaming": "Gaming",
+  "security": "Security",
+  "telecom": "Telecom",
+  "other": "Other",
+}
+const domainLabel = (d: string) => DOMAIN_LABELS[d] || d.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase())
 
 export function PortalsPage() {
   const { toast } = useToast()
   const [portals, setPortals] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [healthChecking, setHealthChecking] = useState(false)
+  const { activeTasks } = useTasks()
+  const healthTask = activeTasks.find(t => t.title === "Portal Health Check")
+  // description looks like "Checking Stripe..."
+  const currentCheckingCompany = healthTask?.description.match(/Checking (.+)\.\.\./)?.[1]
 
   const fetchPortals = async () => {
     setLoading(true)
@@ -26,6 +53,15 @@ export function PortalsPage() {
     fetchPortals()
   }, [])
 
+
+  const groupedByDomain = useMemo(() => {
+    const groups: Record<string, any[]> = {}
+    for (const p of portals) {
+      (groups[p.domain] ||= []).push(p)
+    }
+    return Object.entries(groups).sort(([a], [b]) => domainLabel(a).localeCompare(domainLabel(b)))
+  }, [portals])
+
   const handleHealthCheck = async () => {
     setHealthChecking(true)
     try {
@@ -41,10 +77,39 @@ export function PortalsPage() {
   const handleToggle = async (company: string) => {
     try {
       const res = await api.post("/api/portals/toggle", { company })
-      setPortals(portals.map(p => p.company === company ? { ...p, is_active: res.data.is_active } : p))
-      toast(`${company} has been ${res.data.is_active ? 'enabled' : 'disabled'}.`, "success")
+      const activeList = res.data.active || []
+      setPortals(portals.map(p => ({ ...p, is_active: activeList.includes(p.company) })))
     } catch (e) {
       toast("Failed to toggle provider.", "error")
+    }
+  }
+
+  const toggleDomain = async (domainPortals: any[]) => {
+    const names = domainPortals.map(p => p.company)
+    const selectedCount = names.filter(n => portals.find(p => p.company === n)?.is_active).length
+    const targetState = selectedCount < names.length
+    
+    try {
+      const res = await api.post("/api/portals/toggle", { companies: names, target_state: targetState })
+      const activeList = res.data.active || []
+      setPortals(portals.map(p => ({ ...p, is_active: activeList.includes(p.company) })))
+      toast(`${domainLabel(domainPortals[0].domain)} companies ${targetState ? 'enabled' : 'disabled'}.`, "success")
+    } catch (e) {
+      toast("Failed to toggle domain.", "error")
+    }
+  }
+
+  const toggleAll = async () => {
+    const allActive = portals.every(p => p.is_active)
+    const names = portals.map(p => p.company)
+    
+    try {
+      const res = await api.post("/api/portals/toggle", { companies: names, target_state: !allActive })
+      const activeList = res.data.active || []
+      setPortals(portals.map(p => ({ ...p, is_active: activeList.includes(p.company) })))
+      toast(`All companies ${!allActive ? 'enabled' : 'disabled'}.`, "success")
+    } catch (e) {
+      toast("Failed to toggle all.", "error")
     }
   }
 
@@ -57,88 +122,102 @@ export function PortalsPage() {
     }
   }
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'LIVE': return <span className="bg-emerald-500/10 text-emerald-500 text-xs px-2 py-0.5 rounded-full font-medium">Live</span>
-      case 'EMPTY': return <span className="bg-amber-500/10 text-amber-500 text-xs px-2 py-0.5 rounded-full font-medium">Live (Empty)</span>
-      case 'ERROR': return <span className="bg-rose-500/10 text-rose-500 text-xs px-2 py-0.5 rounded-full font-medium">Error</span>
-      default: return <span className="bg-muted text-muted-foreground text-xs px-2 py-0.5 rounded-full font-medium">Unknown</span>
-    }
-  }
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in duration-500">
       <div className="flex items-start justify-between">
         <div>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="p-2.5 bg-primary/10 text-primary rounded-xl">
-              <Database className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-display font-bold text-foreground tracking-tight">Portals</h1>
-              <p className="text-muted-foreground mt-1">The companies career-ops watches for new roles.</p>
-            </div>
-          </div>
-          <p className="text-sm text-muted-foreground mt-4 max-w-2xl">
-            Run a health check to catch company boards that have quietly broken — a broken link means that company silently disappears from every future scan.
+          <p className="text-sm text-muted-foreground max-w-2xl">
+            Manage your target companies and run health checks to catch company boards that have quietly broken. A broken link means that company silently disappears from every future scan.
           </p>
         </div>
         
         <Button 
           onClick={handleHealthCheck} 
-          disabled={healthChecking}
+          disabled={healthChecking || !!healthTask || portals.filter(p => p.is_active).length === 0}
           className="bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
+          title={portals.filter(p => p.is_active).length === 0 ? "Select at least one company to check" : ""}
         >
-          {healthChecking ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Activity className="w-4 h-4" />}
-          Check portal health
+          {(healthChecking || !!healthTask) ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Activity className="w-4 h-4" />}
+          {healthTask ? 'Checking Health...' : 'Check portal health'}
         </Button>
       </div>
 
       <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
         {loading ? (
-          <div className="p-6 space-y-4">
+          <div className="space-y-4">
             {[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}
           </div>
         ) : (
-          <div className="divide-y divide-border">
-            {portals.map(p => (
-              <div key={p.company} className={`p-4 flex items-center justify-between transition-colors hover:bg-accent/5 ${!p.is_active && 'opacity-60 grayscale'}`}>
-                <div className="flex items-center gap-4">
-                  <button onClick={() => handleToggle(p.company)} className="text-muted-foreground hover:text-primary transition-colors">
-                    {p.is_active ? <ToggleRight className="w-8 h-8 text-primary" /> : <ToggleLeft className="w-8 h-8" />}
-                  </button>
-                  <div>
-                    <h3 className="font-semibold text-foreground flex items-center gap-2">
-                      {p.company}
-                      {getStatusBadge(p.health_status)}
-                    </h3>
-                    <div className="text-xs text-muted-foreground mt-1 flex items-center gap-2">
-                      <span className="font-mono bg-muted px-1.5 rounded text-xs">{p.provider}</span>
-                      {p.domain !== 'unknown' && <span>• {p.domain}</span>}
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="flex flex-col items-end text-right">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-sm font-medium text-foreground">
-                      {p.health_status === 'UNKNOWN' ? 'Never checked' : p.health_status === 'ERROR' ? 'Needs attention' : 'Healthy'}
+          <>
+          <div className="p-4 border-b border-border flex items-center justify-between bg-muted/10">
+            <span className="text-sm font-medium text-muted-foreground">{portals.filter(p => p.is_active).length} companies selected</span>
+          </div>
+          <div className="p-4 space-y-6">
+            
+            <button
+              onClick={toggleAll}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors border ${portals.every(p => p.is_active) ? "text-primary bg-primary/10 border-primary/20" : "text-muted-foreground hover:bg-accent border-transparent"}`}
+            >
+              <span className={`w-4 h-4 rounded-sm border flex items-center justify-center ${portals.every(p => p.is_active) ? "bg-primary border-primary" : "border-border"}`}>
+                {portals.every(p => p.is_active) && <Check className="w-3 h-3 text-primary-foreground" />}
+              </span>
+              All (scrape everything)
+            </button>
+
+            {groupedByDomain.map(([domain, domainPortals]) => {
+              const selectedCount = domainPortals.filter(p => p.is_active).length
+              const domainState = selectedCount === 0 ? "none" : selectedCount === domainPortals.length ? "all" : "some"
+              return (
+                <div key={domain} className="mb-4 last:mb-0">
+                  <button
+                    onClick={() => toggleDomain(domainPortals)}
+                    className="w-full flex items-center gap-2 px-2 py-2 rounded text-sm font-semibold text-foreground hover:bg-accent transition-colors"
+                  >
+                    <span className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 ${domainState !== "none" ? "bg-primary border-primary" : "border-border"}`}>
+                      {domainState === "all" && <Check className="w-3 h-3 text-primary-foreground" />}
+                      {domainState === "some" && <Minus className="w-3 h-3 text-primary-foreground" />}
                     </span>
-                    {getStatusIcon(p.health_status)}
+                    {domainLabel(domain)}
+                    <span className="text-muted-foreground font-normal ml-auto">{selectedCount}/{domainPortals.length}</span>
+                  </button>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-0.5 pl-1 mt-1">
+                    {domainPortals.map(p => (
+                      <button
+                        key={p.company}
+                        onClick={() => handleToggle(p.company)}
+                        className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded text-sm font-medium transition-colors hover:bg-accent ${p.is_active ? 'text-foreground' : 'text-muted-foreground'}`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 ${p.is_active ? "bg-primary border-primary" : "border-border"}`}>
+                            {p.is_active && <Check className="w-3 h-3 text-primary-foreground" />}
+                          </span>
+                          <div className="relative">
+                            <CompanyLogo name={p.company} className={`w-6 h-6 rounded shrink-0 shadow-sm border border-border transition-all ${p.company === currentCheckingCompany ? 'opacity-50' : ''}`} />
+                            {p.company === currentCheckingCompany && (
+                              <div className="absolute inset-0 flex items-center justify-center">
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin text-primary drop-shadow-md" />
+                              </div>
+                            )}
+                          </div>
+                          <span className="truncate text-left">{p.company}</span>
+                        </div>
+                        
+                        <div className="flex items-center gap-1.5 shrink-0" title={p.health_message || p.health_status}>
+                          {p.health_status !== 'UNKNOWN' && (
+                            <span className="text-[10px] uppercase font-mono opacity-60 hidden xl:block">
+                              {p.health_status}
+                            </span>
+                          )}
+                          {getStatusIcon(p.health_status)}
+                        </div>
+                      </button>
+                    ))}
                   </div>
-                  {p.health_message && p.health_status === 'ERROR' && (
-                    <p className="text-xs text-rose-500 max-w-[200px] truncate" title={p.health_message}>
-                      {p.health_message}
-                    </p>
-                  )}
-                  {p.last_checked && (
-                    <p className="text-xs text-muted-foreground">
-                      Last checked: {new Date(p.last_checked).toLocaleDateString()}
-                    </p>
-                  )}
                 </div>
-              </div>
-            ))}
+              )
+            })}
             
             {portals.length === 0 && (
               <div className="p-12 text-center text-muted-foreground">
@@ -147,6 +226,7 @@ export function PortalsPage() {
               </div>
             )}
           </div>
+          </>
         )}
       </div>
     </div>
