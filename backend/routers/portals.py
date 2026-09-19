@@ -1,0 +1,139 @@
+import json
+import asyncio
+from typing import List, Dict, Any
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from backend.database.database import get_db
+from backend.database import models
+from backend.auth import get_current_user
+from backend.services.common import get_active_companies, load_targets
+from backend.services.tasks import task_manager
+import subprocess
+
+router = APIRouter(prefix="/api/portals", tags=["portals"])
+
+@router.get("")
+def list_portals(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    targets = load_targets()
+    active = get_active_companies(db, user.id)
+    
+    health_records = db.query(models.ProviderHealth).all()
+    health_map = {h.company: {"status": h.status, "message": h.message, "last_checked": h.last_checked.isoformat() if h.last_checked else None} for h in health_records}
+    
+    portals = []
+    for t in targets:
+        company = t.get("company")
+        if not company: continue
+        health = health_map.get(company, {"status": "UNKNOWN", "message": None, "last_checked": None})
+        portals.append({
+            "company": company,
+            "provider": t.get("provider", "unknown"),
+            "domain": t.get("domain", "unknown"),
+            "is_active": (len(active) == 0) or (company in active),  # empty means all active
+            "health_status": health["status"],
+            "health_message": health["message"],
+            "last_checked": health["last_checked"]
+        })
+        
+    return portals
+
+@router.post("/toggle")
+def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    company = payload.get("company")
+    if not company:
+        raise HTTPException(status_code=400, detail="Missing company")
+        
+    settings = db.query(models.Settings).filter(models.Settings.user_id == user.id).first()
+    if not settings:
+        settings = models.Settings(user_id=user.id, active_companies="[]")
+        db.add(settings)
+        db.commit()
+        
+    active = get_active_companies(db, user.id)
+    
+    # If the user toggles a company, and the list was currently empty (meaning ALL were implicitly active),
+    # we need to initialize the list with all companies EXCEPT the one they just toggled off.
+    # Conversely, if they are toggling, they are managing their own list now.
+    targets = load_targets()
+    all_companies = [t.get("company") for t in targets if t.get("company")]
+    
+    if len(active) == 0:
+        # All were active. The user is turning ONE off.
+        active = all_companies
+        
+    if company in active:
+        active.remove(company)
+    else:
+        active.append(company)
+        
+    # If they activated everyone again, just save empty list for efficiency
+    if set(active) == set(all_companies):
+        active = []
+        
+    settings.active_companies = json.dumps(active)
+    db.commit()
+    return {"status": "success", "is_active": (len(active) == 0) or (company in active)}
+
+
+def run_health_check_task(task_id: str, db: Session, user_id: int):
+    targets = load_targets()
+    active_companies = get_active_companies(db, user_id)
+    if active_companies:
+        targets = [t for t in targets if t.get("company") in active_companies]
+
+    total = len(targets)
+    for idx, target in enumerate(targets):
+        company = target.get("company")
+        if not company: continue
+        
+        task_manager.update_task(task_id, description=f"Checking {company}...", progress=int((idx / total) * 100))
+        
+        # We invoke bridge.mjs directly without keywords to test liveness
+        payload = dict(target)
+        payload["keywords"] = []  # no filters
+        
+        status = "ERROR"
+        message = None
+        
+        try:
+            cmd = ["node", "sources/bridge.mjs", json.dumps(payload)]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            
+            if result.returncode != 0:
+                message = "Bridge script crashed or returned non-zero"
+            else:
+                data = json.loads(result.stdout)
+                if "error" in data:
+                    message = data["error"]
+                else:
+                    jobs = data.get("jobs", [])
+                    raw_count = data.get("raw_network_count", len(jobs))
+                    if raw_count > 0:
+                        status = "LIVE"
+                    else:
+                        status = "EMPTY"
+        except subprocess.TimeoutExpired:
+            message = "Timed out after 120s"
+        except Exception as e:
+            message = str(e)
+            
+        health = db.query(models.ProviderHealth).filter(models.ProviderHealth.company == company).first()
+        if not health:
+            health = models.ProviderHealth(company=company)
+            db.add(health)
+            
+        health.status = status
+        health.message = message
+        health.last_checked = datetime.now()
+        db.commit()
+        
+    task_manager.update_task(task_id, description="Health check complete.", progress=100)
+    task_manager.complete_task(task_id, success=True)
+
+@router.post("/health")
+def trigger_health_check(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    task_id = task_manager.create_task(user.id, "PORTAL_HEALTH")
+    asyncio.create_task(asyncio.to_thread(run_health_check_task, task_id, db, user.id))
+    return {"task_id": task_id}

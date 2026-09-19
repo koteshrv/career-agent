@@ -147,3 +147,13 @@ class ScraperHealth(Base):
     last_run_at = Column(DateTime(timezone=True), nullable=True)
     last_success_at = Column(DateTime(timezone=True), nullable=True)
     consecutive_failures = Column(Integer, default=0)
+
+
+class ProviderHealth(Base):
+    __tablename__ = "provider_health"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company = Column(String, unique=True, index=True)
+    status = Column(String, default="UNKNOWN")  # LIVE, EMPTY, ERROR, UNKNOWN
+    message = Column(String, nullable=True)
+    last_checked = Column(DateTime, nullable=True)
