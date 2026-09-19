@@ -298,7 +298,7 @@ async def websocket_logs(websocket: WebSocket, token: str = ""):
         manager.disconnect(websocket)
 
 # Include Modular Routers
-from backend.routers import onboarding, jobs, settings, generation, playbooks, history, resumes, extension, knowledge
+from backend.routers import onboarding, jobs, settings, generation, playbooks, history, resumes, extension, knowledge, portals
 app.include_router(jobs.router)
 app.include_router(settings.router)
 app.include_router(portals.router)
@@ -310,7 +310,6 @@ app.include_router(extension.router)
 app.include_router(onboarding.router)
 app.include_router(knowledge.router)
 from backend.routers import health
-from backend.routers import portals
 app.include_router(health.router)
 from backend.routers import crowdsourcing as crowdsourcing_router
 app.include_router(crowdsourcing_router.router)

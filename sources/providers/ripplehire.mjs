@@ -1,6 +1,8 @@
 import { fetchJsonWithRetry, sleep } from "./_http.mjs";
 
-export default async function ripplehire(entry, ctx) {
+export default {
+  id: 'ripplehire',
+  fetch: async function(entry, ctx) {
     const jobs = [];
     const keywords = entry.keywords && entry.keywords.length > 0 ? entry.keywords : ['*:*'];
     
@@ -90,4 +92,6 @@ export default async function ripplehire(entry, ctx) {
         }
     }
     return jobs;
+}
+
 }

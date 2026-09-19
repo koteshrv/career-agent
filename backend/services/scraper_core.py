@@ -195,7 +195,10 @@ def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_activ
         logger.info("Health Check mode: Scraping ALL companies, bypassing active company filter.")
     else:
         active = get_active_companies(db, user_id)
-        if active:
+        if active == ["__NONE__"]:
+            targets = []
+            logger.info("Scraping 0 companies (user explicitly disabled all).")
+        elif active:
             targets = [t for t in targets if t.get("company") in active]
             logger.info(f"Scraping {len(targets)} selected companies: {active}")
         else:

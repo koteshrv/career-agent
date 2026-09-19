@@ -42,9 +42,12 @@ def list_portals(db: Session = Depends(get_db), user: models.User = Depends(get_
 
 @router.post("/toggle")
 def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    company = payload.get("company")
-    if not company:
-        raise HTTPException(status_code=400, detail="Missing company")
+    # Support either single 'company' or multiple 'companies' and 'target_state' (bool)
+    companies = payload.get("companies")
+    if not companies and payload.get("company"):
+        companies = [payload.get("company")]
+    if not companies:
+        raise HTTPException(status_code=400, detail="Missing company or companies")
         
     settings = db.query(models.Settings).filter(models.Settings.user_id == user.id).first()
     if not settings:
@@ -53,36 +56,51 @@ def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: 
         db.commit()
         
     active = get_active_companies(db, user.id)
-    
-    # If the user toggles a company, and the list was currently empty (meaning ALL were implicitly active),
-    # we need to initialize the list with all companies EXCEPT the one they just toggled off.
-    # Conversely, if they are toggling, they are managing their own list now.
     targets = load_targets()
     all_companies = [t.get("company") for t in targets if t.get("company")]
     
     if len(active) == 0:
-        # All were active. The user is turning ONE off.
-        active = all_companies
+        active = all_companies.copy()
+    elif "__NONE__" in active:
+        active = []
         
-    if company in active:
-        active.remove(company)
-    else:
-        active.append(company)
-        
-    # If they activated everyone again, just save empty list for efficiency
+    target_state = payload.get("target_state")
+    
+    for c in companies:
+        if target_state is True:
+            if c not in active:
+                active.append(c)
+        elif target_state is False:
+            if c in active:
+                active.remove(c)
+        else:
+            if c in active:
+                active.remove(c)
+            else:
+                active.append(c)
+                
     if set(active) == set(all_companies):
         active = []
+        return_active = all_companies
+    elif len(active) == 0:
+        active = ["__NONE__"]
+        return_active = []
+    else:
+        return_active = active
         
     settings.active_companies = json.dumps(active)
     db.commit()
-    return {"status": "success", "is_active": (len(active) == 0) or (company in active)}
+    
+    # Return updated statuses
+    return {"status": "success", "active": return_active}
 
 
 
 def _run_node_script(cmd, timeout=300, prefix=""):
     import subprocess, threading, logging
-    logger = logging.getLogger(__name__)
+    logger = logging.getLogger("backend.routers.portals")
     
+    logger.info(f"[{prefix}] Running Node scraper...")
     process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     
     stdout_chunks = []
@@ -143,12 +161,14 @@ def run_health_check_task(task_id: str, user_id: int):
             
             try:
                 cmd = ["node", "sources/bridge.mjs", json.dumps(payload)]
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                returncode, stdout_data = _run_node_script(cmd, timeout=300, prefix=company)
                 
-                if result.returncode != 0:
-                    message = f"Bridge script crashed: {result.stderr}"
+                if returncode != 0:
+                    message = f"Bridge script crashed with code {returncode}"
+                    logger.error(f"[{company}] " + message)
                 else:
-                    data = json.loads(result.stdout)
+                    data = json.loads(stdout_data)
+                    logger.info(f"[{company}] Successfully scraped {len(data.get('jobs', []))} jobs.")
                     if "error" in data:
                         message = data["error"]
                     else:

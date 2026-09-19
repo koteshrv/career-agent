@@ -1,6 +1,8 @@
 import { fetchTextWithRetry, sleep } from "./_http.mjs";
 
-export default async function apple(entry, ctx) {
+export default {
+  id: 'apple',
+  fetch: async function(entry, ctx) {
     const jobs = [];
     const keywords = entry.keywords && entry.keywords.length > 0 ? entry.keywords : [''];
     
@@ -90,4 +92,6 @@ export default async function apple(entry, ctx) {
         }
     }
     return jobs;
+}
+
 }

@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
@@ -10,7 +11,7 @@ const { default: App } = await import('./App.tsx')
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter basename={import.meta.env.BASE_URL}>
     <ToastProvider>
-      <App />
+      <ErrorBoundary><App /></ErrorBoundary>
     </ToastProvider>
   </BrowserRouter>
 )

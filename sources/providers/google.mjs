@@ -5,7 +5,9 @@ import { fetchTextWithRetry, sleep } from "./_http.mjs";
  * @param {Object} entry
  * @param {Object} ctx
  */
-export default async function google(entry, ctx) {
+export default {
+  id: 'google',
+  fetch: async function(entry, ctx) {
     const jobs = [];
     const keywords = entry.keywords && entry.keywords.length > 0 ? entry.keywords : [''];
 
@@ -102,4 +104,6 @@ export default async function google(entry, ctx) {
     }
 
     return jobs;
+}
+
 }
