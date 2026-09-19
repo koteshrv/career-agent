@@ -85,7 +85,7 @@ This API is fully containerized and designed to be deployed securely via Docker 
    ```bash
    cp .env.example .env
    ```
-3. Open `.env` and fill in your database passwords, RS256 JWT keys, and OAuth (GitHub/Google) client secrets.
+3. Open `.env` and fill in your database passwords, ADMIN_SECRET key, and OAuth (GitHub/Google) client secrets.
 
 ### 2. Boot the Servers
 Start the API, PostgreSQL, and Redis containers in the background. The API will automatically pull the latest pre-built image from the GitHub Container Registry.
