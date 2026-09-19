@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from backend.database.database import get_db
+from backend.database.database import get_db, SessionLocal
 from backend.database import models
 from backend.core.auth import get_current_user
 from backend.services.common import get_active_companies, load_targets
@@ -77,63 +77,67 @@ def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: 
     return {"status": "success", "is_active": (len(active) == 0) or (company in active)}
 
 
-def run_health_check_task(task_id: str, db: Session, user_id: int):
-    targets = load_targets()
-    active_companies = get_active_companies(db, user_id)
-    if active_companies:
-        targets = [t for t in targets if t.get("company") in active_companies]
+def run_health_check_task(task_id: str, user_id: int):
+    db = SessionLocal()
+    try:
+        targets = load_targets()
+        active_companies = get_active_companies(db, user_id)
+        if active_companies:
+            targets = [t for t in targets if t.get("company") in active_companies]
 
-    total = len(targets)
-    for idx, target in enumerate(targets):
-        company = target.get("company")
-        if not company: continue
-        
-        task_manager.update_task(task_id, description=f"Checking {company}...", progress=int((idx / total) * 100))
-        
-        # We invoke bridge.mjs directly without keywords to test liveness
-        payload = dict(target)
-        payload["keywords"] = []  # no filters
-        
-        status = "ERROR"
-        message = None
-        
-        try:
-            cmd = ["node", "sources/bridge.mjs", json.dumps(payload)]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        total = len(targets)
+        for idx, target in enumerate(targets):
+            company = target.get("company")
+            if not company: continue
             
-            if result.returncode != 0:
-                message = "Bridge script crashed or returned non-zero"
-            else:
-                data = json.loads(result.stdout)
-                if "error" in data:
-                    message = data["error"]
+            task_manager.update_task(task_id, description=f"Checking {company}...", progress=int((idx / total) * 100))
+            
+            # We invoke bridge.mjs directly without keywords to test liveness
+            payload = dict(target)
+            payload["keywords"] = []  # no filters
+            
+            status = "ERROR"
+            message = None
+            
+            try:
+                cmd = ["node", "sources/bridge.mjs", json.dumps(payload)]
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                
+                if result.returncode != 0:
+                    message = "Bridge script crashed or returned non-zero"
                 else:
-                    jobs = data.get("jobs", [])
-                    raw_count = data.get("raw_network_count", len(jobs))
-                    if raw_count > 0:
-                        status = "LIVE"
+                    data = json.loads(result.stdout)
+                    if "error" in data:
+                        message = data["error"]
                     else:
-                        status = "EMPTY"
-        except subprocess.TimeoutExpired:
-            message = "Timed out after 120s"
-        except Exception as e:
-            message = str(e)
+                        jobs = data.get("jobs", [])
+                        raw_count = data.get("raw_network_count", len(jobs))
+                        if raw_count > 0:
+                            status = "LIVE"
+                        else:
+                            status = "EMPTY"
+            except subprocess.TimeoutExpired:
+                message = "Timed out after 300s"
+            except Exception as e:
+                message = str(e)
+                
+            health = db.query(models.ProviderHealth).filter(models.ProviderHealth.company == company).first()
+            if not health:
+                health = models.ProviderHealth(company=company)
+                db.add(health)
+                
+            health.status = status
+            health.message = message
+            health.last_checked = datetime.now()
+            db.commit()
             
-        health = db.query(models.ProviderHealth).filter(models.ProviderHealth.company == company).first()
-        if not health:
-            health = models.ProviderHealth(company=company)
-            db.add(health)
-            
-        health.status = status
-        health.message = message
-        health.last_checked = datetime.now()
-        db.commit()
-        
-    task_manager.update_task(task_id, description="Health check complete.", progress=100)
-    task_manager.complete_task(task_id, success=True)
+        task_manager.update_task(task_id, description="Health check complete.", progress=100)
+        task_manager.complete_task(task_id, success=True)
+    finally:
+        db.close()
 
 @router.post("/health")
 def trigger_health_check(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     task_id = task_manager.start_task("Portal Health Check", "Starting background health scan...", user_id=user.id)
-    asyncio.create_task(asyncio.to_thread(run_health_check_task, task_id, db, user.id))
+    asyncio.create_task(asyncio.to_thread(run_health_check_task, task_id, user.id))
     return {"task_id": task_id}
