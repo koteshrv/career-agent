@@ -137,7 +137,23 @@ models.Base.metadata.create_all(bind=engine)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        import os
         with SessionLocal() as db:
+            # Auto-provision the default local admin if none exists
+            admin = db.query(models.User).filter(models.User.role == "ADMIN", models.User.auth_method == "local").first()
+            if not admin:
+                default_username = os.getenv("ADMIN_USER", "admin")
+                admin = models.User(
+                    id=scheduler.ADMIN_USER_ID,
+                    username=default_username,
+                    role="ADMIN",
+                    status="ACTIVE",
+                    auth_method="local"
+                )
+                db.add(admin)
+                db.commit()
+                db.refresh(admin)
+
             # Process-wide log level, so it's tied to the bootstrap admin's own setting
             # (scheduler.ADMIN_USER_ID) rather than any particular request's user.
             settings = crud.get_settings(db, scheduler.ADMIN_USER_ID)
@@ -206,11 +222,23 @@ app.add_middleware(
 
 @app.post("/api/login")
 def login(creds: schemas.LoginRequest, db: Session = Depends(get_db)):
+    import os
     if not auth.check_credentials(creds.username, creds.password):
         raise HTTPException(status_code=401, detail="Invalid username or password")
     user = db.query(models.User).filter(models.User.role == "ADMIN", models.User.auth_method == "local").first()
     if not user:
-        raise HTTPException(status_code=500, detail="Admin user not found — run backend/migrate_v7_users.py")
+        # Fallback auto-provision if lifespan was bypassed or first run without restart
+        default_username = os.getenv("ADMIN_USER", "admin")
+        user = models.User(
+            id=scheduler.ADMIN_USER_ID,
+            username=default_username,
+            role="ADMIN",
+            status="ACTIVE",
+            auth_method="local"
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
     return {"token": auth.create_token(user)}
 
 def bg_scrape_task(user_id: int):
