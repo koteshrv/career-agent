@@ -217,9 +217,14 @@ def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_activ
             
     targets = filtered_targets
 
-    for target in targets:
+    total_targets = len(targets)
+    for idx, target in enumerate(targets):
         company = target.get("company", "Unknown")
         logger.info(f"[{company}] Scraping via {target.get('provider') or 'auto-detect'}...")
+        
+        # Stream UI update
+        task_manager.update_task(task_id, description=f"Walking {company}...", progress=int((idx / total_targets) * 100) if total_targets > 0 else 100)
+        
         process_universal_api(db, user_id, target, keywords, locations, new_jobs, company_logs)
 
         if company_logs and company_logs[-1].get("company") == company:
@@ -237,4 +242,6 @@ def run_scraper(db: Session, user_id: int, target_name: str = None, ignore_activ
             new_jobs.clear()
 
     
+    task_manager.update_task(task_id, description=f"Found {len(all_new_jobs)} fresh roles.", progress=100)
+    task_manager.complete_task(task_id, success=True)
     return all_new_jobs, company_logs

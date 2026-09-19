@@ -1,5 +1,6 @@
 import { getToken } from "@/lib/api";
 import { useState, useEffect, useRef } from "react"
+import { useTasks } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
 import { Search, Sparkles, Filter, ChevronDown, Rocket, X, Zap } from "lucide-react"
 
@@ -120,6 +121,56 @@ if (data && data.excludes) {
     }
   }
 
+
+
+  const { activeTasks } = useTasks()
+  const scraperTask = activeTasks.find(t => t.title === "Scraper Run")
+  
+  const handleDiscover = async () => {
+    try {
+      await fetch("/api/run-scraper", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${getToken()}` }
+      })
+    } catch (e) { console.error(e) }
+  }
+
+  if (scraperTask) {
+    return (
+      <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4">
+        <div className="flex-1 bg-card/10 rounded-xl flex flex-col items-center justify-center p-12 text-center border border-border border-dashed relative overflow-hidden">
+          
+          <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary/10 via-background to-background opacity-50"></div>
+          
+          <div className="z-10 flex flex-col items-center w-full max-w-lg mx-auto space-y-8">
+            <div className="bg-primary/20 text-primary border border-primary/30 px-4 py-1.5 rounded-full text-xs font-semibold tracking-widest uppercase mb-4 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+              0 tokens • $0.00
+            </div>
+            
+            <div className="space-y-2">
+              <h1 className="text-7xl font-display font-light text-foreground">{scraperTask.progress}%</h1>
+              <p className="text-sm text-muted-foreground">{scraperTask.description}</p>
+            </div>
+            
+            <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+              <div 
+                className="h-full bg-primary transition-all duration-300 ease-out" 
+                style={{ width: `${scraperTask.progress}%` }}
+              ></div>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4 w-full opacity-50">
+              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse"></div>
+              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.2s' }}></div>
+              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.4s' }}></div>
+              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.6s' }}></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4">
@@ -284,7 +335,7 @@ if (data && data.excludes) {
 
         {/* Actions */}
         <div className="flex items-center gap-4 pt-4 border-t border-border">
-          <button className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-6 py-2.5 rounded-md font-semibold text-sm transition-colors shadow-sm">
+          <button onClick={handleDiscover} className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-6 py-2.5 rounded-md font-semibold text-sm transition-colors shadow-sm">
             <Search className="w-4 h-4" /> Discover (free)
           </button>
           <p className="text-xs text-muted-foreground flex items-center gap-1.5">
