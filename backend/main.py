@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, WebSocket, WebSocketDisconnect
-from .tasks import task_manager
-from .config import config
+from backend.services.tasks import task_manager
+from backend.core.config import config
 import asyncio
 from contextlib import asynccontextmanager
 from collections import deque
@@ -27,7 +27,7 @@ console_handler = logging.StreamHandler()
 console_handler.setFormatter(formatter)
 root_logger.addHandler(console_handler)
 
-file_handler = logging.handlers.RotatingFileHandler('backend.log', maxBytes=10*1024*1024, backupCount=5)
+file_handler = logging.handlers.RotatingFileHandler('.data/backend.log', maxBytes=10*1024*1024, backupCount=5)
 file_handler.setFormatter(formatter)
 root_logger.addHandler(file_handler)
 
@@ -36,9 +36,15 @@ if _log_level == logging.DEBUG:
     logging.getLogger("google_genai").setLevel(logging.INFO)
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
-from . import models, schemas, crud, scheduler, auth, notifications, log_context
-from .database import engine, get_db, SessionLocal
-from .scraper_core import run_scraper
+from backend.database import models
+from backend.database import schemas
+from backend.database import crud
+from backend.services import scheduler
+from backend.core import auth
+from backend.services import notifications
+from backend.core import log_context
+from backend.database.database import engine, get_db, SessionLocal
+from backend.services.scraper_core import run_scraper
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +137,23 @@ models.Base.metadata.create_all(bind=engine)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        import os
         with SessionLocal() as db:
+            # Auto-provision the default local admin if none exists
+            admin = db.query(models.User).filter(models.User.role == "ADMIN", models.User.auth_method == "local").first()
+            if not admin:
+                default_username = os.getenv("ADMIN_USER", "admin")
+                admin = models.User(
+                    id=scheduler.ADMIN_USER_ID,
+                    username=default_username,
+                    role="ADMIN",
+                    status="ACTIVE",
+                    auth_method="local"
+                )
+                db.add(admin)
+                db.commit()
+                db.refresh(admin)
+
             # Process-wide log level, so it's tied to the bootstrap admin's own setting
             # (scheduler.ADMIN_USER_ID) rather than any particular request's user.
             settings = crud.get_settings(db, scheduler.ADMIN_USER_ID)
@@ -173,6 +195,7 @@ def health_check():
 # /api/ws/logs is NOT listed here — BaseHTTPMiddleware (below) never sees WebSocket scopes
 # at all regardless of this set, so it's authenticated separately inside websocket_logs().
 PUBLIC_PATHS = {"/api/login", "/healthz"}
+PUBLIC_PATHS = {"/api/login", "/healthz", "/api/logo"}
 
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
@@ -199,11 +222,23 @@ app.add_middleware(
 
 @app.post("/api/login")
 def login(creds: schemas.LoginRequest, db: Session = Depends(get_db)):
+    import os
     if not auth.check_credentials(creds.username, creds.password):
         raise HTTPException(status_code=401, detail="Invalid username or password")
     user = db.query(models.User).filter(models.User.role == "ADMIN", models.User.auth_method == "local").first()
     if not user:
-        raise HTTPException(status_code=500, detail="Admin user not found — run backend/migrate_v7_users.py")
+        # Fallback auto-provision if lifespan was bypassed or first run without restart
+        default_username = os.getenv("ADMIN_USER", "admin")
+        user = models.User(
+            id=scheduler.ADMIN_USER_ID,
+            username=default_username,
+            role="ADMIN",
+            status="ACTIVE",
+            auth_method="local"
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
     return {"token": auth.create_token(user)}
 
 def bg_scrape_task(user_id: int):
@@ -227,7 +262,7 @@ def bg_scrape_task(user_id: int):
             notifications.notify_broken_targets(db, user_id)
 
             # Send Telegram Success Notification
-            from .notifications import send_telegram_message
+            from backend.services.notifications import send_telegram_message
             send_telegram_message(db, user_id, f"✅ Scrape completed successfully. Found {len(new_jobs)} new jobs.")
 
         except Exception as e:
@@ -263,16 +298,23 @@ async def websocket_logs(websocket: WebSocket, token: str = ""):
         manager.disconnect(websocket)
 
 # Include Modular Routers
-from .routers import jobs, settings, generation, playbooks, history, resumes, extension, knowledge
+from backend.routers import onboarding, jobs, settings, generation, playbooks, history, resumes, extension, knowledge
 app.include_router(jobs.router)
 app.include_router(settings.router)
+app.include_router(portals.router)
 app.include_router(generation.router)
 app.include_router(playbooks.router)
 app.include_router(history.router)
 app.include_router(resumes.router)
 app.include_router(extension.router)
+app.include_router(onboarding.router)
 app.include_router(knowledge.router)
-from .routers import health
+from backend.routers import health
+from backend.routers import portals
 app.include_router(health.router)
-from .routers import crowdsourcing as crowdsourcing_router
+from backend.routers import crowdsourcing as crowdsourcing_router
 app.include_router(crowdsourcing_router.router)
+from backend.routers import followups
+app.include_router(followups.router)
+from backend.routers import logo
+app.include_router(logo.router)

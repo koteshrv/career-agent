@@ -2,9 +2,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from typing import List
 
-from .. import schemas, crud, auth, models
-from ..database import get_db
-from ..scraper_core import load_targets
+from backend.database import schemas
+from backend.database import crud
+from backend.core import auth
+from backend.database import models
+from backend.database.database import get_db
+from backend.services.scraper_core import load_targets
 
 router = APIRouter(tags=["History & Companies"])
 
@@ -24,9 +27,11 @@ def get_companies_health(run_limit: int = 20, db: Session = Depends(get_db), cur
 @router.get("/api/companies")
 def get_companies():
     targets = load_targets()
-    seen = []
+    seen = set()
+    companies = []
     for t in targets:
         name = t.get("company")
         if name and name not in seen:
-            seen.append(name)
-    return {"companies": seen}
+            seen.add(name)
+            companies.append({"name": name, "domain": t.get("domain") or "other"})
+    return {"companies": companies}

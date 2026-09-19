@@ -5,10 +5,13 @@ import logging
 logger = logging.getLogger(__name__)
 import asyncio
 
-from .. import schemas, crud, auth, models
-from ..database import get_db
-from ..scraper_core import fetch_job_description
-from .. import ai_agent
+from backend.database import schemas
+from backend.database import crud
+from backend.core import auth
+from backend.database import models
+from backend.database.database import get_db
+from backend.services.common import process_jobs
+from backend.services import ai_agent as agent
 
 router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
 
@@ -59,19 +62,17 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: mod
     if not db_job.url:
         raise HTTPException(status_code=400, detail="Job has no URL")
 
-    try:
-        description = await fetch_job_description(db_job.url)
-    except ValueError as e:
-        raise HTTPException(status_code=403, detail=str(e))
+    results = await process_jobs({db_job.url: None})
+    description = results.get(db_job.url, {}).get("text", "")
 
     settings = crud.get_settings(db, current_user.id)
     api_key = settings.gemini_api_key if settings else None
-    clean_desc = ai_agent.sanitize_job_description(description, api_key, current_user.id)
+    
 
-    db_job = crud.update_job_status(db, current_user.id, job_id, schemas.JobUpdate(description=clean_desc))
-    return {"description": clean_desc}
+    db_job = crud.update_job_status(db, current_user.id, job_id, schemas.JobUpdate(description=description))
+    return {"description": description}
 
-from ..sources import global_scanner
+from backend.services import global_scanner
 
 @router.post("/global-search-test")
 async def test_global_search(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
@@ -93,11 +94,10 @@ class ExtractUrlRequest(BaseModel):
 
 @router.post("/extract")
 async def extract_job_from_url(req: ExtractUrlRequest, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    """Generic fallback scraper using Playwright Compact DOM + Gemini"""
-    from ..sources import playwright_engine
-    
-    compact_text = await playwright_engine.fetch_job_description(req.url)
-    
+    """Generic fallback scraper: process-jobs.mjs + AI extraction (no browser)."""
+    results = await process_jobs({req.url: None})
+    compact_text = results.get(req.url, {}).get("text", "")
+
     settings = crud.get_settings(db, current_user.id)
     api_key = settings.gemini_api_key
     model_name = settings.gemini_model
@@ -114,7 +114,7 @@ Web Page Text:
 {compact_text}
 ---
 """
-    response = await asyncio.to_thread(ai_agent._generate, prompt, api_key, model_name, current_user.id)
+    response = await asyncio.to_thread(agent._generate, prompt, api_key, model_name, current_user.id)
     
     import re
     cleaned_text = response.strip()
@@ -133,23 +133,3 @@ Web Page Text:
         logger.error(f"Failed to parse extraction: {e}")
         return {"title": "Unknown Title", "description": compact_text}
 
-from pydantic import BaseModel
-class AgentTestRequest(BaseModel):
-    url: str
-    keyword: str
-
-@router.post("/agent-test")
-async def test_agentic_scraper(req: AgentTestRequest, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    from ..sources import agentic_scraper
-    
-    settings = crud.get_settings(db, current_user.id)
-    if not settings.gemini_api_key:
-        raise HTTPException(status_code=400, detail="Gemini API Key required for Agent.")
-        
-    try:
-        # Run it in the background thread if it is blocking, wait async_playwright is fully async so we can await it natively!
-        jobs = await agentic_scraper.run_agent_loop(req.url, settings.gemini_api_key, ["gemma-4-31b-it", "gemma-4-26b-a4b-it"], req.keyword)
-        return {"status": "success", "found_jobs": jobs}
-    except Exception as e:
-        logger.error(f"Agent failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e))

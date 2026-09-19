@@ -1,25 +1,32 @@
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Routes, Route, Navigate, NavLink, Outlet, useLocation, useNavigate, Link } from "react-router-dom"
 import { JobsBoard } from "./components/JobsBoard"
 import { HomePage } from "./components/HomePage"
 import { SettingsPage } from "./components/SettingsPage"
+import { ExplorePage } from "./components/ExplorePage"
+import { OnboardingPage } from "./components/OnboardingPage"
 import { HistoryPage } from "./components/HistoryPage"
 import { AnalyticsPage } from "./components/AnalyticsPage"
+import { PortalsPage } from "./components/PortalsPage"
 import Login from "./components/Login"
 import { LandingPage } from "./components/LandingPage"
 import { getToken, clearToken, IS_DEMO, api } from "@/lib/api"
 import { QuickGeneratePage } from "./components/QuickGeneratePage"
 import { KnowledgeBasePage } from "./components/KnowledgeBasePage"
 import { NotificationTray } from "./components/NotificationTray"
-import { Home, Briefcase, Zap, Settings, History, LogOut, LineChart, Database, User, Menu, Sun, Moon } from "lucide-react"
+import { FollowUpsPage } from "./components/FollowUpsPage"
+import { Rocket, Home, Briefcase, Zap, Settings, History, LogOut, LineChart, Database, User, Menu, Sun, Moon, CalendarClock }  from "lucide-react"
 import { useState, useEffect } from "react"
 import type { ReactNode } from "react"
 
 const NAV = [
   { to: "/app/home", label: "Home", title: "Home", subtitle: "What's happening, and what to do next.", icon: Home },
+  { to: "/app/explore", label: "Explore", title: "Explore", subtitle: "Scan the public ATS network — Greenhouse, Lever, Ashby, Workday.", icon: Rocket },
   { to: "/app/applications", label: "Pipeline", title: "Pipeline", subtitle: "Every job you're tracking, in one list.", icon: Briefcase },
+  { to: "/app/followups", label: "Follow-ups", title: "Follow-ups", subtitle: "Applications waiting on a nudge.", icon: CalendarClock },
+  { to: "/app/portals", label: "Portals", title: "Portals", subtitle: "The companies career-ops watches for new roles.", icon: Database },
   { to: "/app/quick-generate", label: "Quick Generate", title: "Quick Generate", subtitle: "Instantly generate a tailored resume or cover letter without tracking the job in your pipeline.", icon: Zap },
   { to: "/app/analytics", label: "Analytics", title: "Analytics", subtitle: "Insights and metrics on your job search progress.", icon: LineChart },
-  { to: "/app/knowledge", label: "Knowledge Base", title: "Career Knowledge Base", subtitle: "Manage your career history for RAG generation.", icon: Database },
   { to: "/app/history", label: "Run History", title: "Run History", subtitle: "View the status and logs of your background scraping tasks.", icon: History },
   { to: "/app/settings", label: "Settings", title: "Settings", subtitle: "Manage your API keys, resume templates, integrations, and preferences.", icon: Settings },
 ]
@@ -83,6 +90,7 @@ function Layout() {
 
   const [accountEmail, setAccountEmail] = useState<string | null>(null)
   const [confirmLogout, setConfirmLogout] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   useEffect(() => {
@@ -123,7 +131,7 @@ function Layout() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar Navigation */}
-        <aside className="w-64 border-r border-border bg-card hidden md:flex flex-col z-40">
+        {location.pathname !== "/app/onboarding" && (<aside className="w-64 border-r border-border bg-card hidden md:flex flex-col z-40">
           <Link to="/app/home" className="h-16 flex items-center px-6 border-b border-border hover:bg-accent/40 transition-colors">
             <div className="flex items-center gap-2"><img src="/favicon.svg" alt="Career Agent" className="w-6 h-6" /><span className="text-lg font-bold tracking-tight text-foreground">Career Agent</span></div>
           </Link>
@@ -131,27 +139,7 @@ function Layout() {
           <nav className="flex-1 px-4 py-6 space-y-1">
             <NavItems />
           </nav>
-
-          {!IS_DEMO && (
-            <div className="px-4 pb-6">
-              <button
-                onClick={handleLogoutClick}
-                className="w-full px-3 py-2.5 rounded-md flex items-center justify-between text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent border border-transparent group transition-colors text-left"
-                title="Logout"
-              >
-                <div className="flex items-center gap-3 overflow-hidden">
-                  <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0 border border-primary/20">
-                    <User className="w-3.5 h-3.5 text-primary" />
-                  </div>
-                  <span className="truncate">
-                    {accountEmail ? accountEmail.split("@")[0] : "Local User"}
-                  </span>
-                </div>
-                <LogOut className="w-4 h-4 text-muted-foreground group-hover:text-destructive shrink-0 transition-colors" />
-              </button>
-            </div>
-          )}
-        </aside>
+          </aside>)}
 
         {/* Mobile nav drawer */}
         {mobileNavOpen && (
@@ -164,24 +152,14 @@ function Layout() {
               <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
                 <NavItems onNavigate={() => setMobileNavOpen(false)} />
               </nav>
-              {!IS_DEMO && (
-                <div className="px-4 pb-6">
-                  <button
-                    onClick={() => { setMobileNavOpen(false); handleLogoutClick() }}
-                    className="w-full px-3 py-2.5 rounded-md flex items-center gap-3 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors text-left"
-                  >
-                    <LogOut className="w-4 h-4" /> Logout
-                  </button>
-                </div>
-              )}
-            </aside>
+              </aside>
           </div>
         )}
 
         {/* Main Content Area */}
         <main className="flex-1 flex flex-col h-screen relative min-w-0">
           {/* Top Header */}
-          <header className="h-16 border-b border-border bg-card flex items-center justify-between px-4 md:px-8 z-[60] sticky top-0 gap-4">
+          {location.pathname !== "/app/onboarding" && (<header className="h-16 border-b border-border bg-card flex items-center justify-between px-4 md:px-8 z-[60] sticky top-0 gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 onClick={() => setMobileNavOpen(true)}
@@ -204,8 +182,48 @@ function Layout() {
                 {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
               <NotificationTray />
+              {!IS_DEMO && (
+                <div className="relative ml-2">
+                  <button
+                    onClick={() => setProfileOpen(!profileOpen)}
+                    className="p-2 rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground focus:outline-none"
+                    title="User Profile"
+                  >
+                    <User className="w-5 h-5" />
+                  </button>
+                  
+                  {profileOpen && (
+                    <>
+                      <div 
+                        className="fixed inset-0 z-40" 
+                        onClick={() => setProfileOpen(false)}
+                      />
+                      <div className="absolute right-0 mt-2 w-48 bg-popover border border-border rounded-md shadow-lg z-50 py-1 overflow-hidden">
+                        <div className="px-4 py-3 border-b border-border">
+                          <p className="text-sm font-medium text-foreground truncate">
+                            {accountEmail ? accountEmail.split("@")[0] : "user"}
+                          </p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {accountEmail || "user@example.com"}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setProfileOpen(false);
+                            handleLogoutClick();
+                          }}
+                          className="w-full text-left px-4 py-2.5 text-sm text-destructive hover:bg-destructive/10 flex items-center gap-2 transition-colors"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          Log out
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
-          </header>
+          </header>)}
 
           {/* Routed Content */}
           <Outlet />
@@ -246,20 +264,64 @@ function Layout() {
   )
 }
 
+
+
+
+function OnboardingGuard({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    if (IS_DEMO) {
+      setLoading(false);
+      return;
+    }
+    fetch("/api/onboarding/me", {
+      headers: { "Authorization": `Bearer ${getToken()}` }
+    })
+    .then(res => {
+        if (!res.ok) throw new Error("Failed");
+        return res.json();
+    })
+    .then(data => {
+        if (!data.onboarding_completed) {
+            setNeedsOnboarding(true);
+        } else {
+            setNeedsOnboarding(false);
+        }
+    })
+    .catch(() => {})
+    .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) return null;
+  if (needsOnboarding && location.pathname !== "/app/onboarding") {
+      return <Navigate to="/app/onboarding" replace />;
+  }
+  
+  
+  return <>{children}</>;
+}
+
+
 function App() {
   return (
     <Routes>
       <Route path="/" element={IS_DEMO ? <LandingPage /> : <Navigate to="/app/home" replace />} />
       <Route path="/login" element={<RedirectIfAuthed><Login /></RedirectIfAuthed>} />
-      <Route path="/app" element={<RequireAuth><Layout /></RequireAuth>}>
+      <Route path="/app" element={<RequireAuth><OnboardingGuard><Layout /></OnboardingGuard></RequireAuth>}>
         <Route index element={<Navigate to="/app/home" replace />} />
+        <Route path="onboarding" element={<OnboardingPage />} />
         <Route path="home" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><HomePage /></div>} />
-        <Route path="applications" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><JobsBoard /></div>} />
+        <Route path="applications" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><ErrorBoundary><JobsBoard /></ErrorBoundary></div>} />
+        <Route path="followups" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><FollowUpsPage /></div>} />
+        <Route path="portals" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><PortalsPage /></div>} />
         <Route path="analytics" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><AnalyticsPage /></div>} />
         <Route path="history" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><HistoryPage /></div>} />
         <Route path="quick-generate" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><QuickGeneratePage /></div>} />
         <Route path="integrations" element={<Navigate to="/app/settings?tab=health" replace />} />
-        <Route path="knowledge" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-6 md:p-8"><KnowledgeBasePage /></div>} />
+        <Route path="explore" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar px-6 md:px-8 pb-6 md:pb-8"><ExplorePage /></div>} />
         <Route path="settings" element={<div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar px-6 md:px-8 pb-6 md:pb-8"><SettingsPage /></div>} />
         <Route path="*" element={<Navigate to="/app/home" replace />} />
       </Route>

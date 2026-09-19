@@ -5,6 +5,7 @@ import { Sparkles, MapPin, Calendar, ExternalLink, X, FileText, Trash2, Download
 import { formatISTDate } from "@/lib/datetime"
 import { api, generateMaterialsStream } from "@/lib/api"
 import { useToast } from "./Toast"
+import { CompanyLogo } from "./CompanyLogo"
 import { ConfirmDialog } from "./ConfirmDialog"
 
 interface JobModalProps {
@@ -31,6 +32,7 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [reportModalOpen, setReportModalOpen] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
+  const [activeTab, setActiveTab] = useState<"overview" | "cover_letter" | "cold_email" | "tailored_resume">("overview")
   
   const [logs, setLogs] = useState<string[]>([])
   const logsEndRef = useRef<HTMLDivElement>(null)
@@ -199,10 +201,15 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
         
         {/* Header */}
         <div className="flex items-start justify-between p-6 border-b border-border">
-          <div>
-            <h2 className="text-xl font-bold text-foreground">{job.title}</h2>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2 text-sm text-muted-foreground">
-              <span className="font-semibold text-status-new">{job.company}</span>
+          <div className="flex gap-4 items-start">
+            <CompanyLogo name={job.company} className="w-14 h-14 rounded-lg shadow-sm border border-border mt-0.5 hidden sm:flex" />
+            <div>
+              <h2 className="text-xl font-bold text-foreground">{job.title}</h2>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-2 text-sm text-muted-foreground">
+                <span className="font-semibold text-status-new flex items-center gap-2">
+                  <CompanyLogo name={job.company} className="w-5 h-5 rounded shadow-sm border border-border sm:hidden" />
+                  {job.company}
+                </span>
               {job.location && (
                 <span className="flex items-center gap-1">
                   {job.location.startsWith("Extension") ? (
@@ -225,6 +232,7 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
               )}
               <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" />{formatISTDate(job.created_at, true)}</span>
             </div>
+          </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -268,6 +276,34 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex border-b border-border bg-card/50">
+          <button 
+            onClick={() => setActiveTab("overview")}
+            className={`flex-1 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${activeTab === "overview" ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Overview
+          </button>
+          <button 
+            onClick={() => setActiveTab("cover_letter")}
+            className={`flex-1 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${activeTab === "cover_letter" ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Cover Letter
+          </button>
+          <button 
+            onClick={() => setActiveTab("cold_email")}
+            className={`flex-1 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${activeTab === "cold_email" ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Cold Email
+          </button>
+          <button 
+            onClick={() => setActiveTab("tailored_resume")}
+            className={`flex-1 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${activeTab === "tailored_resume" ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Tailored Resume
+          </button>
         </div>
 
         {/* Content */}

@@ -1,156 +1,11 @@
-import { useState, useEffect, useRef } from "react"
-import { useSearchParams } from "react-router-dom"
+import { useState, useEffect } from "react"
+import { useSearchParams, Link } from "react-router-dom"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ScrapeConfig } from "./ScrapeConfig"
-import { SystemHealth } from "./SystemHealth"
 import { useToast } from "./Toast"
 import { FileText, Trash2, X, Check, ShieldCheck, ShieldAlert, Lock } from "lucide-react"
-
-// ── Model Priority Picker (drag-to-reorder) ────────────────────────────────────
-type ModelSuggestion = { value: string; label: string; badge?: string }
-
-function ModelPriorityPicker({ label, value, onChange, suggestions }: {
-  label: string; value: string; onChange: (v: string) => void; suggestions: ModelSuggestion[]
-}) {
-  const parseSelected = (v: string) => v.split(",").map(s => s.trim()).filter(Boolean)
-  const [selected, setSelected] = useState<string[]>(() => parseSelected(value))
-  const [dragOver, setDragOver] = useState<number | null>(null)
-  const dragIdx = useRef<number | null>(null)
-
-  useEffect(() => { setSelected(parseSelected(value)) }, [value])
-
-  const emit = (next: string[]) => { setSelected(next); onChange(next.join(", ")) }
-
-  const toggle = (modelValue: string) => {
-    if (selected.includes(modelValue)) emit(selected.filter(s => s !== modelValue))
-    else emit([...selected, modelValue])
-  }
-
-  const moveUp   = (i: number) => { if (i === 0) return; const n=[...selected];[n[i-1],n[i]]=[n[i],n[i-1]]; emit(n) }
-  const moveDown = (i: number) => { if (i===selected.length-1) return; const n=[...selected];[n[i],n[i+1]]=[n[i+1],n[i]]; emit(n) }
-
-  // ── Drag handlers ──
-  const onDragStart = (idx: number) => { dragIdx.current = idx }
-  const onDragOver  = (e: React.DragEvent, idx: number) => { e.preventDefault(); setDragOver(idx) }
-  const onDrop      = (e: React.DragEvent, idx: number) => {
-    e.preventDefault()
-    if (dragIdx.current === null || dragIdx.current === idx) { setDragOver(null); return }
-    const next = [...selected]
-    const [item] = next.splice(dragIdx.current, 1)
-    next.splice(idx, 0, item)
-    dragIdx.current = null
-    setDragOver(null)
-    emit(next)
-  }
-  const onDragEnd = () => { dragIdx.current = null; setDragOver(null) }
-
-  const allModels = [
-    ...suggestions,
-    ...selected
-      .filter(s => !suggestions.some(sg => sg.value === s))
-      .map(s => ({ value: s, label: s, badge: "custom" }))
-  ]
-
-  return (
-    <div>
-      <label className="block text-sm font-medium text-muted-foreground mb-2">{label}</label>
-
-      {/* ── Priority list (draggable) ── */}
-      {selected.length > 0 && (
-        <div className="mb-3 space-y-1.5">
-          {selected.map((modelVal, idx) => {
-            const suggestion = allModels.find(s => s.value === modelVal)
-            const isOver = dragOver === idx
-            return (
-              <div
-                key={modelVal}
-                draggable
-                onDragStart={() => onDragStart(idx)}
-                onDragOver={e => onDragOver(e, idx)}
-                onDrop={e => onDrop(e, idx)}
-                onDragEnd={onDragEnd}
-                className={`flex items-center gap-2 px-3 py-2 rounded-md border transition-all select-none
-                  ${isOver
-                    ? "border-primary/60 bg-primary/10 scale-[1.01]"
-                    : "border-primary/20 bg-primary/5"}`}
-              >
-                {/* Drag handle */}
-                <span
-                  className="text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing shrink-0 transition-colors"
-                  title="Drag to reorder"
-                >
-                  <svg className="w-3.5 h-5" viewBox="0 0 10 16" fill="currentColor">
-                    <circle cx="3" cy="2.5" r="1.2"/><circle cx="7" cy="2.5" r="1.2"/>
-                    <circle cx="3" cy="6.5" r="1.2"/><circle cx="7" cy="6.5" r="1.2"/>
-                    <circle cx="3" cy="10.5" r="1.2"/><circle cx="7" cy="10.5" r="1.2"/>
-                    <circle cx="3" cy="14.5" r="1.2"/><circle cx="7" cy="14.5" r="1.2"/>
-                  </svg>
-                </span>
-
-                {/* Position badge */}
-                <span className="w-5 h-5 flex items-center justify-center rounded-full bg-primary/15 text-primary text-[10px] font-bold shrink-0">
-                  {idx + 1}
-                </span>
-                <span className="flex-1 font-mono text-sm text-foreground truncate">{modelVal}</span>
-                {suggestion?.badge && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent text-muted-foreground shrink-0">{suggestion.badge}</span>
-                )}
-
-                {/* ↑↓ nudge buttons */}
-                <div className="flex flex-col gap-0.5 shrink-0">
-                  <button onClick={() => moveUp(idx)} disabled={idx === 0}
-                    className="w-5 h-4 flex items-center justify-center rounded hover:bg-accent disabled:opacity-20 disabled:cursor-not-allowed text-muted-foreground hover:text-foreground transition-colors"
-                    title="Move up">
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 15l7-7 7 7"/></svg>
-                  </button>
-                  <button onClick={() => moveDown(idx)} disabled={idx === selected.length - 1}
-                    className="w-5 h-4 flex items-center justify-center rounded hover:bg-accent disabled:opacity-20 disabled:cursor-not-allowed text-muted-foreground hover:text-foreground transition-colors"
-                    title="Move down">
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7"/></svg>
-                  </button>
-                </div>
-
-                {/* Remove */}
-                <button onClick={() => toggle(modelVal)}
-                  className="w-5 h-5 flex items-center justify-center rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors shrink-0"
-                  title="Remove">
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )
-          })}
-          <p className="text-[10px] text-muted-foreground pl-1">Drag ⠿ to reorder · #1 is tried first on failure</p>
-        </div>
-      )}
-
-      {/* ── Add Model Input ── */}
-      <div className="mt-2">
-        <input 
-          type="text" 
-          placeholder="+ Type a model name to add and press Enter..." 
-          className="w-full bg-secondary border border-border rounded-md px-3 py-1.5 text-sm font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && e.currentTarget.value.trim()) {
-              e.preventDefault();
-              const val = e.currentTarget.value.trim();
-              if (!selected.includes(val)) emit([...selected, val]);
-              e.currentTarget.value = '';
-            }
-          }}
-          list={`models-${label.replace(/\s+/g, '')}`}
-        />
-        <datalist id={`models-${label.replace(/\s+/g, '')}`}>
-          {suggestions.filter(s => !selected.includes(s.value)).map(s => (
-            <option key={s.value} value={s.value}>{s.badge || ''}</option>
-          ))}
-        </datalist>
-      </div>
-
-    </div>
-  )
-}
 
 // ── TOS / Privacy Warning Banner ──────────────────────────────────────────────
 type TosLevel = "warn" | "ok" | "private"
@@ -178,7 +33,6 @@ const TABS = [
   { id: "resume", label: "Resume & AI" },
   { id: "notifications", label: "Notifications" },
   { id: "data", label: "Data" },
-  { id: "health", label: "System Health" },
 ] as const
 type TabId = typeof TABS[number]["id"] | "members"
 
@@ -297,7 +151,7 @@ export function SettingsPage() {
     formData.append("file", resumeFile)
     if (resumeName.trim()) formData.append("name", resumeName.trim())
     try {
-      await api.post("/api/upload-resume", formData, {
+      await api.post("/api/resumes/upload", formData, {
         headers: { "Content-Type": "multipart/form-data" }
       })
       toast("Resume uploaded! AI cover letters & tailored resumes are now enabled.", "success")
@@ -318,7 +172,7 @@ export function SettingsPage() {
   )
 
   const visibleTabs = TABS
-  const showSaveButton = activeTab !== "health" && activeTab !== "members"
+  const showSaveButton = activeTab !== "members"
 
   return (
     <div className="max-w-4xl mx-auto pb-16">
@@ -361,141 +215,10 @@ export function SettingsPage() {
           <>
             <ScrapeConfig settings={settings} onChange={setSettings} />
 
-            {/* Autonomous Agent Section */}
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4 mb-6 mt-6">
-              <div>
-                <h3 className="text-base font-semibold text-foreground mb-1">Autonomous Agent (Beta)</h3>
-                <p className="text-sm text-muted-foreground">Test the self-driving Playwright agent that uses Gemini to navigate search boxes and click buttons automatically.</p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                <div>
-                  <label className="block text-sm font-medium text-muted-foreground mb-1">Target URL</label>
-                  <input
-                    type="text"
-                    id="agent_url"
-                    placeholder="https://careers.google.com"
-                    className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-muted-foreground mb-1">Target Keyword</label>
-                  <input
-                    type="text"
-                    id="agent_keyword"
-                    placeholder="Software Engineer"
-                    className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
-                <p className="text-xs text-muted-foreground">This runs a headless browser and LLM loop. May take 20-30 seconds.</p>
-                <Button 
-                  onClick={async () => {
-                    const url = (document.getElementById("agent_url") as HTMLInputElement).value
-                    const keyword = (document.getElementById("agent_keyword") as HTMLInputElement).value
-                    if (!url || !keyword) {
-                      toast("Please enter both URL and keyword", "error")
-                      return
-                    }
-                    toast("Agent is navigating...", "success")
-                    try {
-                      const res = await api.post("/api/jobs/agent-test", { url, keyword })
-                      toast(`Agent finished! Found ${res.data.found_jobs?.length || 0} jobs.`, "success")
-                      console.log("Agent results:", res.data.found_jobs)
-                    } catch (e: any) {
-                      toast(e.response?.data?.detail || "Agent failed.", "error")
-                    }
-                  }}
-                  className="bg-primary hover:bg-primary/80 text-foreground h-8 text-xs px-4"
-                >
-                  Test Autonomous Agent
-                </Button>
-              </div>
-            </div>
-
-            {/* Global Search Section */}
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4 mb-6">
-              <div>
-                <h3 className="text-base font-semibold text-foreground mb-1">Reverse ATS Global Search (Beta)</h3>
-                <p className="text-sm text-muted-foreground">Automatically discover fresh postings across thousands of companies on Greenhouse and Lever.</p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="global_search_enabled"
-                  checked={settings.global_search_enabled || false}
-                  onChange={e => setSettings({...settings, global_search_enabled: e.target.checked})}
-                  className="w-4 h-4 text-primary bg-secondary border-border rounded focus:ring-primary focus:ring-2"
-                />
-                <label htmlFor="global_search_enabled" className="text-sm font-medium text-foreground">
-                  Enable Global Search
-                </label>
-              </div>
-
-              {settings.global_search_enabled && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                  <div>
-                    <label className="block text-sm font-medium text-muted-foreground mb-1">Target Titles (comma-separated)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Software Engineer, Frontend"
-                      value={settings.global_search_titles || ""}
-                      onChange={e => setSettings({...settings, global_search_titles: e.target.value})}
-                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-muted-foreground mb-1">Target Locations (comma-separated)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Remote, New York"
-                      value={settings.global_search_locations || ""}
-                      onChange={e => setSettings({...settings, global_search_locations: e.target.value})}
-                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                    />
-                  </div>
-                </div>
-              )}
-              {settings.global_search_enabled && (
-                <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">Run a quick test scan on 10 random ATS boards to see what it finds.</p>
-                  <Button 
-                    onClick={async () => {
-                      toast("Running test global scan...", "success")
-                      try {
-                        const res = await api.post("/api/jobs/global-search-test")
-                        toast(`Scan complete! Found ${res.data.found_jobs} jobs.`, "success")
-                        console.log("Global search sample:", res.data.sample)
-                      } catch (e: any) {
-                        toast(e.response?.data?.detail || "Global search failed.", "error")
-                      }
-                    }}
-                    className="bg-primary hover:bg-primary/80 text-foreground h-8 text-xs px-4"
-                  >
-                    Test Global Search
-                  </Button>
-                </div>
-              )}
-            </div>
-
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Minimum Match Score (%)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={settings.min_match_score ?? 50}
-                  onChange={e => setSettings({...settings, min_match_score: parseInt(e.target.value) || 0})}
-                  className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                />
-                <p className="text-xs text-muted-foreground mt-1.5">Jobs with a match score below this threshold will be automatically marked as Ignored and won't clutter your New Matches.</p>
-              </div>
-
-              <div>
+                <h3 className="text-base font-semibold text-foreground mb-1">Scraping Schedule</h3>
+                <p className="text-sm text-muted-foreground mb-4">Set how often the background scraper runs automatically.</p>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">Cron Schedule</label>
                 <input
                   type="text"
@@ -564,6 +287,17 @@ export function SettingsPage() {
               </div>
             </div>
 
+            
+            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
+              <div>
+                <h4 className="text-base font-semibold text-foreground mb-1">ATS Network Onboarding</h4>
+                <p className="text-sm text-muted-foreground mb-4">You can re-run the initial AI onboarding wizard to automatically extract and seed your Explore filters from a resume.</p>
+                <Link to="/app/onboarding" className="inline-flex items-center justify-center bg-secondary text-secondary-foreground border border-border px-4 py-2 rounded-md text-sm font-medium hover:bg-secondary/80 transition-colors">
+                  Open Onboarding Setup
+                </Link>
+              </div>
+            </div>
+
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
                 <h4 className="text-base font-semibold text-foreground mb-1">Baseline Match Skills</h4>
@@ -616,6 +350,51 @@ export function SettingsPage() {
 
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
+                <h4 className="text-base font-semibold text-foreground mb-1">Extracted Profile Identity</h4>
+                <p className="text-sm text-muted-foreground">This narrative and target role configuration was automatically extracted by the AI when you uploaded your resume. It is injected into all future evaluations and material generation.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-muted-foreground mb-1">Target Roles</label>
+                {(() => {
+                  try {
+                    const roles = settings?.target_roles ? JSON.parse(settings.target_roles) : [];
+                    if (Array.isArray(roles) && roles.length > 0) {
+                      return (
+                        <div className="flex flex-wrap gap-2">
+                          {roles.map((r: string) => (
+                            <span key={r} className="px-2.5 py-1 rounded-md bg-status-interviewing/10 text-status-interviewing border border-status-interviewing/20 text-xs font-medium">
+                              {r}
+                            </span>
+                          ))}
+                        </div>
+                      )
+                    }
+                  } catch (e) {}
+                  return <div className="text-xs text-muted-foreground italic">No target roles extracted.</div>
+                })()}
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-muted-foreground mb-1">Base Salary Expectations</label>
+                <div className="text-sm text-foreground bg-secondary px-3 py-2 rounded-md border border-border">
+                  {settings?.base_salary_expectations || <span className="text-muted-foreground italic">No salary expectation extracted.</span>}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-muted-foreground mb-1">Profile Narrative</label>
+                <textarea
+                  readOnly
+                  value={settings?.profile_narrative || ""}
+                  className="w-full bg-secondary border border-border rounded-md px-4 py-3 text-sm text-foreground focus:outline-none min-h-[120px] resize-y leading-relaxed"
+                  placeholder="Your extracted identity narrative will appear here..."
+                />
+              </div>
+            </div>
+
+            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
+              <div>
                 <h4 className="text-base font-semibold text-foreground mb-1">AI Generation Mode</h4>
                 <p className="text-sm text-muted-foreground">Configure the models used for scoring and formatting.</p>
               </div>
@@ -629,11 +408,24 @@ export function SettingsPage() {
                     }}
                     className="w-full bg-secondary border border-border rounded-md px-4 py-2.5 pr-10 text-foreground appearance-none focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
                   >
-                    <option value="gemini">Google Gemini</option>
-                    <option value="openai" disabled>OpenAI (Coming soon)</option>
-                    <option value="anthropic" disabled>Anthropic Claude (Coming soon)</option>
-                    <option value="grok" disabled>xAI Grok (Coming soon)</option>
-                    <option value="ollama">Local Ollama (Private)</option>
+                    <optgroup label="Cloud Providers">
+                      <option value="gemini">Google Gemini</option>
+                      <option value="openai" disabled>OpenAI (Coming soon)</option>
+                      <option value="anthropic" disabled>Anthropic Claude (Coming soon)</option>
+                      <option value="grok" disabled>xAI Grok (Coming soon)</option>
+                    </optgroup>
+                    <optgroup label="Local CLIs (Zero Configuration)">
+                      <option value="cli_agy">Antigravity CLI (agy)</option>
+                      <option value="cli_claude">Claude Code (claude)</option>
+                      <option value="cli_gemini">Gemini CLI (gemini)</option>
+                      <option value="cli_copilot">GitHub Copilot CLI (copilot)</option>
+                      <option value="cli_opencode">OpenCode (opencode)</option>
+                      <option value="cli_grok">Grok Build CLI (grok)</option>
+                      <option value="cli_qwen">Qwen CLI (qwen)</option>
+                    </optgroup>
+                    <optgroup label="Local Servers">
+                      <option value="ollama">Local Ollama (Private)</option>
+                    </optgroup>
                   </select>
                   <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-muted-foreground">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"/></svg>
@@ -662,18 +454,7 @@ export function SettingsPage() {
                       />
                     </div>
                   </div>
-                  <ModelPriorityPicker
-                    label="Model Priority List (fallbacks in order)"
-                    value={settings.gemini_model || "gemini-3.1-flash-lite, gemini-3.5-flash, gemini-2.5-flash"}
-                    onChange={v => setSettings({...settings, gemini_model: v})}
-                    suggestions={[
-                      { value: "gemini-3.1-flash-lite", label: "gemini-3.1-flash-lite", badge: "500 RPD · High Capacity" },
-                      { value: "gemini-3.5-flash",      label: "gemini-3.5-flash",      badge: "20 RPD · Premium" },
-                      { value: "gemini-3-flash",        label: "gemini-3-flash",        badge: "20 RPD" },
-                      { value: "gemini-2.5-flash",      label: "gemini-2.5-flash",      badge: "20 RPD" },
-                      { value: "gemma-4-31b",           label: "gemma-4-31b",           badge: "1500 RPD · Text Only" },
-                    ]}
-                  />
+                  
                   <TosWarning level="warn" text="Google Free Tier API may use your prompts and outputs for model training. Switch to a paid key or use Local Ollama for full privacy." />
                 </>
               )}
@@ -697,19 +478,7 @@ export function SettingsPage() {
                       placeholder="http://localhost:11434"
                     />
                   </div>
-                  <ModelPriorityPicker
-                    label="Model Priority List (fallbacks in order)"
-                    value={settings.ollama_model || "llama3.1, llama3.2"}
-                    onChange={v => setSettings({...settings, ollama_model: v})}
-                    suggestions={[
-                      { value: "llama3.1", label: "llama3.1", badge: "recommended" },
-                      { value: "llama3.2", label: "llama3.2", badge: "latest" },
-                      { value: "llama3.1:8b", label: "llama3.1:8b", badge: "lighter" },
-                      { value: "deepseek-coder-v2", label: "deepseek-coder-v2", badge: "coding" },
-                      { value: "mistral", label: "mistral", badge: "fast" },
-                      { value: "qwen2.5", label: "qwen2.5", badge: "multilingual" },
-                    ]}
-                  />
+                  
                   <TosWarning level="private" text="100% local. Your data never leaves your machine. Pull models with: ollama pull llama3.1" />
                 </>
               )}
@@ -765,17 +534,7 @@ export function SettingsPage() {
               <label htmlFor="telegram_toggle" className="text-sm font-medium text-foreground">Enable Telegram Push Alerts</label>
             </div>
 
-            <div className="pt-4 border-t border-border">
-              <label className="block text-sm font-medium text-muted-foreground mb-1">Healthcheck Ping URL</label>
-              <input
-                type="text"
-                value={settings.healthcheck_ping_url || ""}
-                onChange={e => setSettings({...settings, healthcheck_ping_url: e.target.value})}
-                className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                placeholder="e.g. https://hc-ping.com/your-uuid"
-              />
-              <p className="text-xs text-muted-foreground mt-1">Pinged after every scheduled (cron) scrape run so a healthchecks.io-compatible service can alert you if the schedule ever stops firing entirely.</p>
-            </div>
+
           </div>
         )}
 
@@ -844,7 +603,6 @@ export function SettingsPage() {
           </div>
         )}
 
-        {activeTab === "health" && <SystemHealth />}
 
       </div>
     </div>

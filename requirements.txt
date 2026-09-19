@@ -5,7 +5,6 @@ APScheduler==3.11.2
 beautifulsoup4==4.15.0
 certifi==2026.6.17
 cffi==2.0.0
-chromadb==1.5.9
 charset-normalizer==3.4.7
 click==8.4.2
 cryptography==49.0.0
@@ -26,8 +25,6 @@ httpcore==1.0.9
 httplib2==0.32.0
 httpx==0.28.1
 idna==3.18
-playwright==1.60.0
-playwright-stealth==2.0.3
 proto-plus==1.28.0
 protobuf==5.29.6
 pyasn1==0.6.3

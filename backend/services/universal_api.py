@@ -1,0 +1,115 @@
+import json
+import logging
+import subprocess
+import threading
+import sys
+from typing import List
+from sqlalchemy.orm import Session
+from backend.services.common import check_keywords_and_location, has_been_notified
+
+logger = logging.getLogger(__name__)
+
+def _stream_logs(stream, prefix=""):
+    for line in iter(stream.readline, ''):
+        line = line.strip()
+        if line:
+            logger.info(f"[{prefix}] {line}")
+
+
+
+def _run_node_script(cmd, timeout=300, prefix=""):
+    import subprocess, threading
+    
+    process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    
+    stdout_chunks = []
+    
+    def stream_stderr():
+        for line in iter(process.stderr.readline, ''):
+            if line:
+                logger.info(f"[{prefix}] {line.strip()}")
+                
+    def stream_stdout():
+        for line in iter(process.stdout.readline, ''):
+            if line:
+                stdout_chunks.append(line)
+                
+    t_err = threading.Thread(target=stream_stderr)
+    t_err.daemon = True
+    t_err.start()
+    
+    t_out = threading.Thread(target=stream_stdout)
+    t_out.daemon = True
+    t_out.start()
+    
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+        
+    t_err.join()
+    t_out.join()
+    
+    return process.returncode, "".join(stdout_chunks)
+
+def process_universal_api(db: Session, user_id: int, target: dict, keywords: List[str], locations: List[str], new_jobs: list, company_logs: list):
+    company = target.get("company", "Unknown")
+    url = target.get("url")
+
+    if not url and not target.get("api") and not target.get("provider"):
+        logger.error(f"[{company}] url, api, or provider required for universal")
+        company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "url, api, or provider required"})
+        return
+
+    # Build a career-ops-style PortalEntry: `target` already carries whatever
+    # explicit `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`,
+    # `ibm: {...}`) this company needs — passed through opaque to bridge.mjs,
+    # same as career-ops's own portals.yml entries. `keywords` is this user's
+    # own (Settings -> keywords.json -> DEFAULT_KEYWORDS, see
+    # common.load_keywords) — keyword-required providers (api-post,
+    # tech-mahindra, zwayam, and career-ops's own vdab/mycareersfuture/
+    # jobbankca) read it directly; providers that don't care simply ignore it.
+    entry = {**target, "name": company, "careers_url": url or target.get("careers_url"), "keywords": keywords}
+
+    try:
+        returncode, stdout_data = _run_node_script(["node", "sources/bridge.mjs", json.dumps(entry)], timeout=300, prefix=company)
+
+        if returncode != 0:
+            logger.error(f"[{company}] bridge.mjs failed with code {returncode}")
+            company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "Bridge execution failed"})
+            return
+            
+        data = json.loads(stdout_data)
+        if "error" in data:
+            logger.error(f"[{company}] universal engine error: {data['error']}")
+            company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": data['error']})
+            return
+            
+        jobs_found_count = 0
+        provider = data.get("provider", "unknown")
+        
+        for job in data.get("jobs", []):
+            title = job.get("title", "")
+            location = job.get("location", "")
+            job_url = job.get("url", "")
+            
+            if check_keywords_and_location(title, location, keywords, locations):
+                if not has_been_notified(db, user_id, job_url):
+                    new_jobs.append({"company": company, "title": title, "url": job_url, "location": location})
+                    jobs_found_count += 1
+
+        total_jobs_returned = len(data.get("jobs", []))
+        # Use raw_network_count from bridge if available, otherwise fallback to jobs length
+        raw_network_count = data.get("raw_network_count", total_jobs_returned)
+        
+        if total_jobs_returned > 0 and jobs_found_count == 0:
+            logger.info(f"[{company}] Fetched {total_jobs_returned} jobs (from {raw_network_count} on network), but ALL were skipped (already in DB or filtered by location).")
+        
+        # Report the TOTAL raw jobs pulled from the portal network so the user knows the scraper actually worked!
+        company_logs.append({"company": company, "status": f"SUCCESS ({provider})", "jobs_found": raw_network_count})
+        
+    except Exception as e:
+        logger.error(f"[{company}] Error integrating universal engine: {e}")
+        company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": str(e)})

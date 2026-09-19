@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useMemo } from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import { useSearchParams } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
 import { formatISTDate } from "@/lib/datetime"
 import { api } from "@/lib/api"
 import { BriefcaseBusiness, Calendar, ExternalLink, ChevronDown, ChevronUp, Search, Trash2, Check, X, Globe, DownloadCloud, Database, RefreshCw, Filter, Inbox } from "lucide-react"
 import { JobModal } from "./JobModal"
+import { CompanyLogo } from "./CompanyLogo"
 import { useToast } from "./Toast"
 import { ConfirmDialog } from "./ConfirmDialog"
 
@@ -84,7 +86,15 @@ export function JobsBoard() {
   }, [activeTab, setSearchParams])
   const [closedFilter, setClosedFilter] = useState<string>("ALL")
   const [groupByCompany, setGroupByCompany] = useState(false)
+  
+  
   const [searchQuery, setSearchQuery] = useState("")
+  const [timeFilter, setTimeFilter] = useState<string | null>(null)
+  const [levelFilter, setLevelFilter] = useState<string | null>(null)
+  const [locationFilter, setLocationFilter] = useState<string | null>(null)
+  
+
+
   const [sortBy, setSortBy] = useState<"date" | "priority">("priority")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
   const [selectedJob, setSelectedJob] = useState<Job | null>(null)
@@ -94,6 +104,8 @@ export function JobsBoard() {
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
   const [stats, setStats] = useState<any>(null)
+  
+
   const [showFilters, setShowFilters] = useState(false)
   const filtersRef = useRef<HTMLDivElement>(null)
 
@@ -230,13 +242,22 @@ export function JobsBoard() {
     setExpandedCompanies(prev => ({ ...prev, [company]: !prev[company] }))
   }
 
-  const renderJobRow = (job: Job, showStatusBadge: boolean) => {
+  const renderJobRow = (job: Job, showStatusBadge: boolean, virtualRow?: any) => {
     const loc = job.location && job.location.trim() !== "" ? job.location : null
     const isSelected = selectedIds.includes(job.id)
     const meta = STATUS_META[job.status] || STATUS_META.NEW
     return (
       <div
         key={job.id}
+        ref={virtualRow ? rowVirtualizer.measureElement : undefined}
+        data-index={virtualRow?.index}
+        style={virtualRow ? {
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          transform: `translateY(${virtualRow.start}px)`,
+        } : undefined}
         onClick={(e) => {
           if (!(e.target as HTMLElement).closest('a') && !(e.target as HTMLElement).closest('[data-select]')) {
             setSelectedJob(job)
@@ -260,12 +281,23 @@ export function JobsBoard() {
             <BriefcaseBusiness className="w-3.5 h-3.5 text-muted-foreground" />
           )}
         </div>
+        <CompanyLogo 
+          name={job.company} 
+          className="w-8 h-8 rounded shrink-0 shadow-sm border border-border" 
+          fallbackIcon={job.external_id ? <Globe className="w-2.5 h-2.5 text-primary" /> : null} 
+        />
 
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-foreground truncate" title={job.title}>{job.title}</p>
-          <p className="text-xs text-muted-foreground truncate">
-            {job.company}{loc ? ` · ${loc}` : ""}
-          </p>
+        <div className="min-w-0 flex-1 flex flex-col justify-center">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-bold text-foreground truncate">
+              {job.company} <span className="text-muted-foreground font-normal">·</span> {job.title}
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
+            {loc && <span className="truncate max-w-[200px]">{loc}</span>}
+            <span className="shrink-0">{formatISTDate(job.created_at).split(' ')[0]}</span>
+            <span className="shrink-0 italic">{job.match_score ? `Score ${job.match_score}` : "not scored"}</span>
+          </div>
         </div>
 
         {job.match_score !== undefined && job.match_score !== null && (
@@ -316,11 +348,47 @@ export function JobsBoard() {
     CLOSED: jobs.filter(j => CLOSED_STATUSES.includes(j.status)).length,
   }
 
+
   let tabJobs = jobs.filter(j => {
     const q = searchQuery.toLowerCase()
     return j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q)
   })
+
+  // Apply new pipeline chips filters
+  if (timeFilter) {
+    const now = Date.now()
+    tabJobs = tabJobs.filter(j => {
+      const created = new Date(j.created_at).getTime()
+      if (timeFilter === "24h") return now - created <= 24 * 60 * 60 * 1000;
+      if (timeFilter === "3d") return now - created <= 3 * 24 * 60 * 60 * 1000;
+      if (timeFilter === "7d") return now - created <= 7 * 24 * 60 * 60 * 1000;
+      return true;
+    })
+  }
+
+  if (levelFilter) {
+    tabJobs = tabJobs.filter(j => {
+      const t = j.title.toLowerCase()
+      if (levelFilter === "Intern") return t.includes("intern")
+      if (levelFilter === "Junior") return t.includes("junior") || t.includes("jr") || t.includes("associate")
+      if (levelFilter === "Mid") return t.includes("mid") || (!t.includes("senior") && !t.includes("lead") && !t.includes("junior") && !t.includes("intern"))
+      if (levelFilter === "Senior") return t.includes("senior") || t.includes("sr") || t.includes("principal")
+      if (levelFilter === "Lead") return t.includes("lead") || t.includes("manager") || t.includes("director") || t.includes("staff")
+      return true;
+    })
+  }
+
+  if (locationFilter) {
+    tabJobs = tabJobs.filter(j => {
+      const loc = (j.location || "").toLowerCase()
+      if (locationFilter === "Remote") return loc.includes("remote") || loc.includes("anywhere")
+      if (locationFilter === "On-site") return !loc.includes("remote") && !loc.includes("anywhere") && loc.trim().length > 0
+      return true;
+    })
+  }
+
   if (tab.statuses) tabJobs = tabJobs.filter(j => tab.statuses!.includes(j.status))
+
   if (activeTab === "CLOSED" && closedFilter !== "ALL") tabJobs = tabJobs.filter(j => j.status === closedFilter)
 
   tabJobs = [...tabJobs].sort((a, b) => {
@@ -335,108 +403,170 @@ export function JobsBoard() {
     }
   })
 
+  
+  const flattenedItems = useMemo(() => {
+    if (!groupByCompany) return tabJobs.map(job => ({ type: 'job', job }));
+    const items: any[] = [];
+    const companies = Array.from(new Set(tabJobs.map(j => j.company)));
+    companies.forEach(company => {
+      items.push({ type: 'header', company });
+      if (expandedCompanies[company] ?? true) {
+        items.push(...tabJobs.filter(j => j.company === company).map(job => ({ type: 'job', job })));
+      }
+    });
+    return items;
+  }, [tabJobs, groupByCompany, expandedCompanies]);
+
+  const parentRef = useRef<HTMLDivElement>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: flattenedItems.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: (i) => flattenedItems[i].type === 'header' ? 45 : 72,
+    overscan: 10,
+  });
+
   const showStatusBadge = activeTab === "ALL" || activeTab === "CLOSED"
 
   return (
     <div className="flex flex-col h-full relative">
 
-      {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
-        <div className="relative max-w-md w-full sm:flex-1 sm:min-w-[240px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search roles, companies..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-secondary border border-border rounded-md pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring transition-colors"
-          />
-        </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-3">
+      {/* Inbox Stats */}
+      <div className="mb-5 flex items-center gap-3">
+        <span className="text-sm font-medium bg-primary/10 text-primary px-2.5 py-1 rounded-md">
+          <span className="tabular-nums font-bold">{jobs.filter(j => j.status === 'NEW').length}</span> in inbox
+        </span>
+        <span className="text-sm font-medium bg-secondary text-muted-foreground px-2.5 py-1 rounded-md">
+          <span className="tabular-nums font-bold">{jobs.filter(j => j.status !== 'NEW' && j.status !== 'TRASH').length}</span> tracked
+        </span>
+      </div>
 
-          <button
-            onClick={() => setConfirmClearOpen(true)}
-            disabled={clearing || jobs.length === 0}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive/20 transition-colors disabled:opacity-40"
-            title="Clear All Jobs"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-
-          <div className="relative z-50" ref={filtersRef}>
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold border transition-colors ${showFilters ? 'bg-accent text-foreground border-border' : 'bg-secondary text-muted-foreground border-border hover:bg-accent'}`}
-            >
-              <Filter className="w-3.5 h-3.5" /> View Options
-            </button>
-
-            {showFilters && (
-              <div className="absolute top-full right-0 mt-2 w-[300px] bg-popover border border-border rounded-md shadow-lg p-5 z-50 flex flex-col gap-5">
-
-                <div className="flex items-center justify-between gap-4 text-sm text-foreground">
-                  <span className="font-medium whitespace-nowrap w-16">Group By</span>
-                  <select
-                    value={groupByCompany.toString()}
-                    onChange={(e) => setGroupByCompany(e.target.value === "true")}
-                    className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
-                  >
-                    <option value="false">None</option>
-                    <option value="true">Company</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 text-sm text-foreground">
-                  <span className="font-medium whitespace-nowrap w-16">Sort By</span>
-                  <select
-                    value={`${sortBy}-${sortOrder}`}
-                    onChange={(e) => {
-                      const [s, o] = e.target.value.split("-")
-                      setSortBy(s as any)
-                      setSortOrder(o as any)
-                    }}
-                    className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
-                  >
-                    <option value="priority-desc">Priority (High &rarr; Low)</option>
-                    <option value="priority-asc">Priority (Low &rarr; High)</option>
-                    <option value="date-desc">Newest First</option>
-                    <option value="date-asc">Oldest First</option>
-                  </select>
-                </div>
-              </div>
-            )}
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col gap-4 mb-4">
+        {/* Search & Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="relative max-w-2xl w-full flex items-center bg-secondary/30 rounded-md border border-border">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Filter by company or role..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-transparent border-0 rounded-md pl-10 pr-16 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-colors placeholder:text-muted-foreground"
+            />
+            <span className="absolute right-4 text-xs font-mono text-muted-foreground">
+              {tabJobs.length}/{jobs.length}
+            </span>
           </div>
 
-          {stats && (
-            <div className="flex items-center bg-secondary border border-border rounded-md px-4 py-2 text-xs font-semibold gap-3">
-              <span className="flex items-center gap-1.5 text-primary" title="Community Credits">
-                <Database className="w-3.5 h-3.5" /> <span className="text-foreground">{stats.current_credits} Credits</span>
-              </span>
-              {stats.current_credits === 0 && (
-                <>
-                  <span className="w-px h-3 bg-border" />
-                  <span className="flex items-center gap-1.5 text-muted-foreground" title="Free Daily Quota">
-                    <DownloadCloud className="w-3.5 h-3.5" /> <span className="text-foreground">{stats.daily_quota_remaining} Free Pulls</span>
-                  </span>
-                </>
+          <div className="flex items-center gap-3">
+            
+            <div className="relative" ref={filtersRef}>
+              <button
+                onClick={() => setShowFilters(!showFilters)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold border transition-colors ${showFilters ? 'bg-accent text-foreground border-border' : 'bg-secondary text-muted-foreground border-border hover:bg-accent'}`}
+              >
+                <Filter className="w-3.5 h-3.5" /> View Options
+              </button>
+              {showFilters && (
+                <div className="absolute top-full right-0 mt-2 w-[300px] bg-popover border border-border rounded-md shadow-lg p-5 z-50 flex flex-col gap-5">
+                  <div className="flex items-center justify-between gap-4 text-sm text-foreground">
+                    <span className="font-medium whitespace-nowrap w-16">Group By</span>
+                    <select
+                      value={groupByCompany.toString()}
+                      onChange={(e) => setGroupByCompany(e.target.value === "true")}
+                      className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
+                    >
+                      <option value="false">None</option>
+                      <option value="true">Company</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 text-sm text-foreground">
+                    <span className="font-medium whitespace-nowrap w-16">Sort By</span>
+                    <select
+                      value={`${sortBy}-${sortOrder}`}
+                      onChange={(e) => {
+                        const [s, o] = e.target.value.split("-")
+                        setSortBy(s as any)
+                        setSortOrder(o as any)
+                      }}
+                      className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
+                    >
+                      <option value="priority-desc">Priority (High &rarr; Low)</option>
+                      <option value="priority-asc">Priority (Low &rarr; High)</option>
+                      <option value="date-desc">Newest First</option>
+                      <option value="date-asc">Oldest First</option>
+                    </select>
+                  </div>
+                </div>
               )}
             </div>
-          )}
+            <button
+              onClick={handleSync}
+              disabled={isSyncing}
+              className="flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition-colors disabled:opacity-40"
+            >
+              {isSyncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              {isSyncing ? 'Syncing...' : 'Sync Jobs'}
+            </button>
+          </div>
+        </div>
 
-          <button
-            onClick={handleSync}
-            disabled={isSyncing}
-            className="flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {isSyncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-            {isSyncing ? 'Syncing...' : 'Sync Jobs'}
-          </button>
+        {/* Pipeline Filter Chips */}
+        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1 mt-1" style={{ WebkitMaskImage: "linear-gradient(to right, black 95%, transparent 100%)", maskImage: "linear-gradient(to right, black 95%, transparent 100%)" }}>
+          <div className="flex items-center gap-1.5 border-r border-border pr-3">
+            {["24h", "3d", "7d"].map(f => {
+            const isActive = timeFilter === f;
+            return (
+              <button
+                key={f}
+                role="switch"
+                aria-checked={isActive}
+                onClick={() => setTimeFilter(isActive ? null : f)}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
+              >
+                {f}
+              </button>
+            );
+          })}
+          </div>
+          <div className="flex items-center gap-1.5 border-r border-border px-3">
+            {["Intern", "Junior", "Mid", "Senior", "Lead"].map(f => {
+            const isActive = levelFilter === f;
+            return (
+              <button
+                key={f}
+                role="switch"
+                aria-checked={isActive}
+                onClick={() => setLevelFilter(isActive ? null : f)}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
+              >
+                {f}
+              </button>
+            );
+          })}
+          </div>
+          <div className="flex items-center gap-1.5 pl-3">
+            {["Remote", "On-site"].map(f => {
+            const isActive = locationFilter === f;
+            return (
+              <button
+                key={f}
+                role="switch"
+                aria-checked={isActive}
+                onClick={() => setLocationFilter(isActive ? null : f)}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
+              >
+                {f}
+              </button>
+            );
+          })}
+          </div>
         </div>
       </div>
 
       {/* Status Tabs */}
-      <div className="flex items-center gap-1 border-b border-border mb-4 overflow-x-auto custom-scrollbar">
+      <div className="flex items-center gap-1 border-b border-border mb-4 overflow-x-auto custom-scrollbar mt-4">
         {TABS.map(t => (
           <button
             key={t.id}
@@ -466,39 +596,89 @@ export function JobsBoard() {
       )}
 
       {/* List */}
-      <div className={`custom-scrollbar bg-card rounded-lg border border-border ${tabJobs.length === 0 ? 'shrink-0' : 'flex-1 overflow-y-auto'}`}>
+      <div ref={parentRef} className={`custom-scrollbar bg-card rounded-lg border border-border ${tabJobs.length === 0 ? 'shrink-0' : 'flex-1 overflow-y-auto relative'}`}>
         {tabJobs.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-10 text-center px-6">
-            <Inbox className="w-5 h-5 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground max-w-sm">{TAB_EMPTY[activeTab]}</p>
-            {jobs.length === 0 && (
-              <button onClick={handleSync} className="mt-1 text-xs font-semibold text-primary hover:underline">
-                Sync Jobs now
-              </button>
+          <div className="flex flex-col items-center justify-center gap-3 py-16 text-center px-6 h-full">
+            <Inbox className="w-8 h-8 text-muted-foreground/50 mb-2" />
+            
+            {(searchQuery || timeFilter || levelFilter || locationFilter) ? (
+              <>
+                <p className="text-base font-semibold text-foreground">No matches found</p>
+                <p className="text-sm text-muted-foreground max-w-sm mb-4">
+                  We couldn't find any jobs matching your current search and filters.
+                </p>
+                <button 
+                  onClick={() => {
+                    setSearchQuery("");
+                    setTimeFilter(null);
+                    setLevelFilter(null);
+                    setLocationFilter(null);
+                  }}
+                  className="px-4 py-2 bg-secondary text-foreground text-sm font-medium rounded-md hover:bg-accent transition-colors"
+                >
+                  Clear all filters
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-base font-semibold text-foreground">Your pipeline is empty</p>
+                <p className="text-sm text-muted-foreground max-w-sm">{TAB_EMPTY[activeTab]}</p>
+                {jobs.length === 0 && (
+                  <button onClick={handleSync} className="mt-4 text-sm font-semibold text-primary hover:underline flex items-center gap-2">
+                    <RefreshCw className="w-4 h-4" /> Sync Jobs now
+                  </button>
+                )}
+              </>
             )}
           </div>
-        ) : groupByCompany ? (
-          Array.from(new Set(tabJobs.map(j => j.company))).map((company) => {
-            const companyJobs = tabJobs.filter(j => j.company === company)
-            const isExpanded = expandedCompanies[company] ?? true
-            return (
-              <div key={company} className="border-b border-border last:border-0">
-                <button
-                  onClick={() => toggleCompany(company)}
-                  className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-accent/40 transition-colors"
-                >
-                  <span className="font-semibold text-sm text-foreground truncate">{company}</span>
-                  <div className="flex items-center gap-2">
-                    <Badge className="bg-status-new/15 text-status-new hover:bg-status-new/25">{companyJobs.length}</Badge>
-                    {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
-                  </div>
-                </button>
-                {isExpanded && companyJobs.map(job => renderJobRow(job, showStatusBadge))}
-              </div>
-            )
-          })
         ) : (
-          tabJobs.map(job => renderJobRow(job, showStatusBadge))
+          <div
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const item = flattenedItems[virtualRow.index];
+              if (item.type === 'header') {
+                const company = item.company;
+                const companyJobs = tabJobs.filter(j => j.company === company);
+                const isExpanded = expandedCompanies[company] ?? true;
+                return (
+                  <div 
+                    key={`header-${company}`}
+                    ref={rowVirtualizer.measureElement}
+                    data-index={virtualRow.index}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                    className="border-b border-border bg-card z-10"
+                  >
+                    <button
+                      onClick={() => toggleCompany(company)}
+                      className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-accent/40 transition-colors"
+                    >
+                      <span className="font-semibold text-sm text-foreground truncate">{company}</span>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CompanyLogo name={company} className="w-6 h-6 rounded shrink-0 shadow-sm border border-border" />
+                        <span className="font-semibold text-sm text-foreground truncate">{company}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge className="bg-status-new/15 text-status-new hover:bg-status-new/25">{companyJobs.length}</Badge>
+                        {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                      </div>
+                    </button>
+                  </div>
+                );
+              }
+              return renderJobRow(item.job, showStatusBadge, virtualRow);
+            })}
+          </div>
         )}
       </div>
 
