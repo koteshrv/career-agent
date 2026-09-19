@@ -57,11 +57,14 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
                     jobs_found_count += 1
 
         total_jobs_returned = len(data.get("jobs", []))
-        if total_jobs_returned > 0 and jobs_found_count == 0:
-            logger.info(f"[{company}] Fetched {total_jobs_returned} jobs, but ALL were skipped (already in DB or filtered by location).")
+        # Use raw_network_count from bridge if available, otherwise fallback to jobs length
+        raw_network_count = data.get("raw_network_count", total_jobs_returned)
         
-        # Report the TOTAL raw jobs pulled from the portal so the user knows the scraper actually worked!
-        company_logs.append({"company": company, "status": f"SUCCESS ({provider})", "jobs_found": total_jobs_returned})
+        if total_jobs_returned > 0 and jobs_found_count == 0:
+            logger.info(f"[{company}] Fetched {total_jobs_returned} jobs (from {raw_network_count} on network), but ALL were skipped (already in DB or filtered by location).")
+        
+        # Report the TOTAL raw jobs pulled from the portal network so the user knows the scraper actually worked!
+        company_logs.append({"company": company, "status": f"SUCCESS ({provider})", "jobs_found": raw_network_count})
         
     except Exception as e:
         logger.error(f"[{company}] Error integrating universal engine: {e}")

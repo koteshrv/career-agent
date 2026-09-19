@@ -43,13 +43,14 @@ async function main() {
     const resolvedEntry = detectResult ? { ...entryWithoutKeywords, ...detectResult } : entryWithoutKeywords;
     let jobs = await resolved.provider.fetch(resolvedEntry, ctx);
     
+    const rawNetworkCount = jobs.length;
     // Apply career-ops title filtering natively
     if (entry.keywords && entry.keywords.length > 0) {
       const matchTitle = buildTitleFilter({ positive: entry.keywords });
       jobs = jobs.filter(j => matchTitle(j.title));
     }
     
-    console.log(JSON.stringify({ provider: resolved.provider.id, jobs }));
+    console.log(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount }));
   } catch (err) {
     console.log(JSON.stringify({ error: err.message }));
   }
