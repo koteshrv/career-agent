@@ -12,11 +12,6 @@
       "type": "string"
     },
     {
-      "key": "admin_secret",
-      "value": "super_secret_admin_key_here",
-      "type": "string"
-    },
-    {
       "key": "target_job_id",
       "value": "",
       "type": "string"

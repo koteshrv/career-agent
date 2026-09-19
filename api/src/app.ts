@@ -64,12 +64,6 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const adminSecretMiddleware = async (request: FastifyRequest, reply: FastifyReply) => {
-  const adminKey = request.headers['x-admin-key'];
-  if (!adminKey || adminKey !== process.env.ADMIN_SECRET) {
-    return reply.status(404).send({ error: 'Not found' });
-  }
-};
 
 const REPORTS_TO_FLAG_JOB = 3;
 const MAX_FIELD_LENGTH = 512;
@@ -253,110 +247,6 @@ app.post('/v1/jobs/report', async (request, reply) => {
     job_flagged: jobFlagged,
   });
 });
-
-async function logAdminAction(
-  adminIp: string,
-  action: string,
-  targetType: 'job',
-  targetId: string,
-  details?: string
-): Promise<void> {
-  await DB.prepare(
-    'INSERT INTO admin_actions (id, admin_ip, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?, ?)'
-  )
-    .bind(crypto.randomUUID(), adminIp, action, targetType, targetId, details ?? null)
-    .run();
-}
-
-app.get(
-  '/v1/admin/jobs/flagged',
-  { preHandler: [adminSecretMiddleware] },
-  async (request, reply) => {
-    const limitParam = parseInt((request.query as any)?.limit || '50', 10);
-    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 200) : 50;
-    const jobs = await DB.prepare(
-      `SELECT id, company, title, location, url, uploader_ip, created_at
-       FROM jobs WHERE is_flagged = true ORDER BY created_at DESC LIMIT ?`
-    )
-      .bind(limit)
-      .all();
-    return reply.send({ jobs: jobs.results });
-  }
-);
-
-app.post(
-  '/v1/admin/jobs/:id/unflag',
-  { preHandler: [adminSecretMiddleware] },
-  async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const adminIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
-    const result = await DB.prepare('UPDATE jobs SET is_flagged = false WHERE id = ?')
-      .bind(id)
-      .run();
-    if (result.meta.changes === 0) {
-      return reply.status(404).send({ error: 'Job not found' });
-    }
-    await logAdminAction(adminIp, 'unflag_job', 'job', id);
-    return reply.send({ success: true });
-  }
-);
-
-app.get(
-  '/v1/admin/jobs/:id/reports',
-  { preHandler: [adminSecretMiddleware] },
-  async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const job = await DB.prepare('SELECT id FROM jobs WHERE id = ?').bind(id).first();
-    if (!job) {
-      return reply.status(404).send({ error: 'Job not found' });
-    }
-    const reports = await DB.prepare(
-      `SELECT reporter_ip, reason, created_at
-       FROM job_reports
-       WHERE job_id = ? ORDER BY created_at ASC`
-    )
-      .bind(id)
-      .all();
-    return reply.send({ job_id: id, reports: reports.results });
-  }
-);
-
-app.get(
-  '/v1/admin/audit-log',
-  { preHandler: [adminSecretMiddleware] },
-  async (request, reply) => {
-    const limitParam = parseInt((request.query as any)?.limit || '50', 10);
-    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 200) : 50;
-    const actions = await DB.prepare(
-      `SELECT id, admin_ip, action, target_type, target_id, details, created_at
-       FROM admin_actions
-       ORDER BY created_at DESC LIMIT ?`
-    )
-      .bind(limit)
-      .all();
-    return reply.send({ actions: actions.results });
-  }
-);
-
-app.get(
-  '/v1/admin/stats',
-  { preHandler: [adminSecretMiddleware] },
-  async (request, reply) => {
-    const totals = await DB.prepare(
-        `SELECT
-           (SELECT COUNT(*)::int FROM jobs) AS total_jobs,
-           (SELECT COUNT(*)::int FROM jobs WHERE is_flagged = true) AS total_flagged_jobs,
-           (SELECT COUNT(*)::int FROM jobs
-              WHERE is_flagged = false
-                AND created_at < NOW() - (INTERVAL '1 day' * ?)
-           ) AS total_stale_jobs,
-           (SELECT COUNT(*)::int FROM job_reports) AS total_reports`
-      )
-        .bind(PULL_MAX_JOB_AGE_DAYS)
-        .first();
-    return reply.send({ ...(totals ?? {}) });
-  }
-);
 
 app.get('/', async (request, reply) => {
   return reply.send({
