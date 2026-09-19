@@ -188,7 +188,7 @@ export function SettingsPage() {
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
                 <h3 className="text-base font-semibold text-foreground mb-1">Syncing Schedule</h3>
-                <p className="text-sm text-muted-foreground mb-4">Set how often the background scraper runs automatically.</p>
+                <p className="text-sm text-muted-foreground mb-4">Set how often the API Sync Engine runs automatically.</p>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">Cron Schedule</label>
                 <input
                   type="text"
@@ -251,112 +251,6 @@ export function SettingsPage() {
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">Leave the name blank to keep the original filename. The extension is added automatically.</p>
-              </div>
-            </div>
-
-            
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
-              <div>
-                <h4 className="text-base font-semibold text-foreground mb-1">ATS Network Onboarding</h4>
-                <p className="text-sm text-muted-foreground mb-4">You can re-run the initial AI onboarding wizard to automatically extract and seed your Explore filters from a resume.</p>
-                <Link to="/app/onboarding" className="inline-flex items-center justify-center bg-secondary text-secondary-foreground border border-border px-4 py-2 rounded-md text-sm font-medium hover:bg-secondary/80 transition-colors">
-                  Open Onboarding Setup
-                </Link>
-              </div>
-            </div>
-
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
-              <div>
-                <h4 className="text-base font-semibold text-foreground mb-1">Baseline Match Skills</h4>
-                <p className="text-sm text-muted-foreground">Skills are automatically extracted when you upload a resume. The AI uses these baseline skills to evaluate job descriptions. You can manually adjust them below if needed.</p>
-              </div>
-
-              {(() => {
-                try {
-                  const kws = settings?.extracted_keywords ? JSON.parse(settings.extracted_keywords) : []
-                  if (Array.isArray(kws) && kws.length > 0) {
-                    return (
-                      <div className="flex flex-wrap gap-2 mb-1">
-                        {kws.map((k: string) => (
-                          <span key={k} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/10 text-primary border border-primary/20 text-xs font-medium">
-                            {k}
-                            <button
-                              onClick={() => handleDeleteSkill(k)}
-                              className="hover:text-destructive hover:bg-destructive/10 rounded-sm p-0.5 transition-colors"
-                              title="Remove skill"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )
-                  }
-                } catch (e) {}
-                return <div className="text-xs text-muted-foreground italic mb-2">No baseline skills saved yet. Upload a resume or add some manually below.</div>
-              })()}
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={newSkill}
-                  onChange={e => setNewSkill(e.target.value)}
-                  placeholder="Add skill (e.g. Docker, APIM)"
-                  className="flex-1 bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  onKeyDown={e => { if (e.key === 'Enter') handleAddSkill() }}
-                />
-                <Button
-                  onClick={handleAddSkill}
-                  disabled={!newSkill.trim()}
-                  className="bg-secondary text-foreground hover:bg-accent border border-border h-8 text-xs shrink-0"
-                >
-                  Add Skill
-                </Button>
-              </div>
-            </div>
-
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
-              <div>
-                <h4 className="text-base font-semibold text-foreground mb-1">Extracted Profile Identity</h4>
-                <p className="text-sm text-muted-foreground">This narrative and target role configuration was automatically extracted by the AI when you uploaded your resume. It is injected into all future evaluations and material generation.</p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Target Roles</label>
-                {(() => {
-                  try {
-                    const roles = settings?.target_roles ? JSON.parse(settings.target_roles) : [];
-                    if (Array.isArray(roles) && roles.length > 0) {
-                      return (
-                        <div className="flex flex-wrap gap-2">
-                          {roles.map((r: string) => (
-                            <span key={r} className="px-2.5 py-1 rounded-md bg-status-interviewing/10 text-status-interviewing border border-status-interviewing/20 text-xs font-medium">
-                              {r}
-                            </span>
-                          ))}
-                        </div>
-                      )
-                    }
-                  } catch (e) {}
-                  return <div className="text-xs text-muted-foreground italic">No target roles extracted.</div>
-                })()}
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Base Salary Expectations</label>
-                <div className="text-sm text-foreground bg-secondary px-3 py-2 rounded-md border border-border">
-                  {settings?.base_salary_expectations || <span className="text-muted-foreground italic">No salary expectation extracted.</span>}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Profile Narrative</label>
-                <textarea
-                  readOnly
-                  value={settings?.profile_narrative || ""}
-                  className="w-full bg-secondary border border-border rounded-md px-4 py-3 text-sm text-foreground focus:outline-none min-h-[120px] resize-y leading-relaxed"
-                  placeholder="Your extracted identity narrative will appear here..."
-                />
               </div>
             </div>
 
