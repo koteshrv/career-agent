@@ -41,7 +41,7 @@ def load_locations(db: Session, user_id: int) -> List[str]:
 DEFAULT_KEYWORDS = ["software", "engineer", "developer", "backend", "frontend", "python"]
 
 def load_keywords(db: Session, user_id: int) -> List[str]:
-    # Use explicit search keywords if defined, otherwise empty to pull completely unfiltered
+    # Use explicit search keywords if defined
     if db is not None:
         from backend.database import models
         settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
@@ -54,6 +54,27 @@ def load_keywords(db: Session, user_id: int) -> List[str]:
                     return kws
             except Exception:
                 pass
+                
+        # Fallback: extract broad tokens from the semantic target_roles for efficient ATS regex filtering
+        user = db.query(models.User).filter(models.User.id == user_id).first()
+        if user and user.target_roles:
+            try:
+                import json
+                import re
+                roles = json.loads(user.target_roles)
+                stop_words = {"senior", "junior", "lead", "staff", "principal", "manager", "director", "head", "vp", "president", "architect"}
+                tokens = set()
+                for role in roles:
+                    if not isinstance(role, str): continue
+                    words = re.findall(r'\b[a-zA-Z]{2,}\b', role.lower())
+                    for w in words:
+                        if w not in stop_words:
+                            tokens.add(w)
+                if tokens:
+                    return list(tokens)
+            except Exception:
+                pass
+                
     return []
 
 def load_targets() -> List[Dict[str, Any]]:
