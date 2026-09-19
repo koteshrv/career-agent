@@ -1,6 +1,6 @@
 import { getToken } from "@/lib/api";
 import { useState, useEffect, useRef } from "react"
-import { useTasks } from "@/lib/useTasks"
+import { useTasks, clearTask } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
 import { Search, Sparkles, Filter, ChevronDown, Rocket, X, Zap } from "lucide-react"
 
@@ -123,8 +123,8 @@ if (data && data.excludes) {
 
 
 
-  const { activeTasks } = useTasks()
-  const scraperTask = activeTasks.find(t => t.title === "Scraper Run")
+  const { tasks } = useTasks()
+  const scraperTask = tasks.find(t => t.title === "Scraper Run")
   
   const handleDiscover = async () => {
     try {
@@ -160,12 +160,27 @@ if (data && data.excludes) {
               ></div>
             </div>
             
-            <div className="grid grid-cols-2 gap-4 w-full opacity-50">
-              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse"></div>
-              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.2s' }}></div>
-              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.4s' }}></div>
-              <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.6s' }}></div>
-            </div>
+            {scraperTask.status !== "RUNNING" ? (
+              <div className="flex flex-col items-center gap-4 mt-8">
+                <div className={`px-4 py-2 rounded-md text-sm font-medium ${scraperTask.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-destructive/10 text-destructive'}`}>
+                  {scraperTask.status === 'SUCCESS' ? 'Scrape Completed!' : 'Scrape Failed'}
+                  {scraperTask.error && <p className="text-xs mt-1 opacity-80">{scraperTask.error}</p>}
+                </div>
+                <button 
+                  onClick={() => clearTask(scraperTask.id)}
+                  className="px-6 py-2 bg-secondary hover:bg-accent text-foreground rounded-md text-sm font-medium transition-colors border border-border"
+                >
+                  Dismiss & Return
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 w-full opacity-50">
+                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse"></div>
+                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.2s' }}></div>
+                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.4s' }}></div>
+                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.6s' }}></div>
+              </div>
+            )}
           </div>
         </div>
       </div>

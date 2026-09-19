@@ -41,22 +41,20 @@ def load_locations(db: Session, user_id: int) -> List[str]:
 DEFAULT_KEYWORDS = ["software", "engineer", "developer", "backend", "frontend", "python"]
 
 def load_keywords(db: Session, user_id: int) -> List[str]:
-    # Prefer keywords configured in Settings, then keywords.json, then defaults.
+    # Pull the exact 'roles' the user seeded on the Explore page!
     if db is not None:
-        settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
-        if settings and settings.search_keywords:
+        from backend.database import models
+        user = db.query(models.User).filter(models.User.id == user_id).first()
+        if user and user.target_roles:
             try:
-                parsed = json.loads(settings.search_keywords)
+                import json
+                parsed = json.loads(user.target_roles)
                 kws = [k.strip() for k in parsed if k and k.strip()] if isinstance(parsed, list) else []
                 if kws:
                     return kws
             except Exception:
                 pass
-    try:
-        with open("keywords.json", "r") as f:
-            return json.load(f)
-    except Exception:
-        return DEFAULT_KEYWORDS
+    return []
 
 def load_targets() -> List[Dict[str, Any]]:
     try:
