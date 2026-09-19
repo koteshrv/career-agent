@@ -128,7 +128,7 @@ export function PortalsPage() {
       <div className="flex items-start justify-between">
         <div>
           <p className="text-sm text-muted-foreground max-w-2xl">
-            Manage your target companies and run health checks to catch company boards that have quietly broken. A broken link means that company silently disappears from every future scan.
+            Select which companies you want to actively scrape for jobs. You can also run health checks to identify broken career pages that might be silently failing.
           </p>
         </div>
         
@@ -193,24 +193,23 @@ export function PortalsPage() {
                           <span className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 ${p.is_active ? "bg-primary border-primary" : "border-border"}`}>
                             {p.is_active && <Check className="w-3 h-3 text-primary-foreground" />}
                           </span>
-                          <div className="relative">
-                            <CompanyLogo name={p.company} className={`w-6 h-6 rounded shrink-0 shadow-sm border border-border transition-all ${p.company === currentCheckingCompany ? 'opacity-50' : ''}`} />
-                            {p.company === currentCheckingCompany && (
-                              <div className="absolute inset-0 flex items-center justify-center">
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin text-primary drop-shadow-md" />
-                              </div>
-                            )}
-                          </div>
+                          <CompanyLogo name={p.company} className="w-6 h-6 rounded shrink-0 shadow-sm border border-border" />
                           <span className="truncate text-left">{p.company}</span>
                         </div>
                         
                         <div className="flex items-center gap-1.5 shrink-0" title={p.health_message || p.health_status}>
-                          {p.health_status !== 'UNKNOWN' && (
-                            <span className="text-[10px] uppercase font-mono opacity-60 hidden xl:block">
-                              {p.health_status}
-                            </span>
+                          {p.company === currentCheckingCompany ? (
+                            <RefreshCw className="w-4 h-4 animate-spin text-primary" />
+                          ) : (
+                            <>
+                              {p.health_status !== 'UNKNOWN' && (
+                                <span className="text-[10px] uppercase font-mono opacity-60 hidden xl:block">
+                                  {p.health_status}
+                                </span>
+                              )}
+                              {getStatusIcon(p.health_status)}
+                            </>
                           )}
-                          {getStatusIcon(p.health_status)}
                         </div>
                       </button>
                     ))}

@@ -2,15 +2,31 @@ import { getToken } from "@/lib/api";
 import { useState, useEffect, useRef } from "react"
 import { useTasks, clearTask } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
-import { Search, Sparkles, Filter, ChevronDown, X } from "lucide-react"
+import { Search, Filter, ChevronDown, X } from "lucide-react"
 
 export function ExplorePage() {
   const [roles, setRoles] = useState<string[]>([])
   const [excludes, setExcludes] = useState<string[]>([])
+  const [exactKeywords, setExactKeywords] = useState<string[]>([])
+  const [newExactKeyword, setNewExactKeyword] = useState("")
+  const exactInputRef = useRef<HTMLInputElement>(null)
   
   
   
   useEffect(() => {
+    fetch("/api/settings", {
+      headers: { "Authorization": `Bearer ${getToken()}` }
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (data && data.search_keywords) {
+        try {
+          const kws = JSON.parse(data.search_keywords);
+          if (Array.isArray(kws)) setExactKeywords(kws);
+        } catch (e) {}
+      }
+    });
+
     fetch("/api/onboarding/me", {
         headers: { "Authorization": `Bearer ${getToken()}` }
     })
@@ -60,6 +76,17 @@ if (data && data.excludes) {
   const [timeFilter, setTimeFilter] = useState("7d")
 
 
+
+  const saveSettings = (kws: string[]) => {
+    fetch("/api/settings", {
+      method: "PUT",
+      headers: { 
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${getToken()}` 
+      },
+      body: JSON.stringify({ search_keywords: JSON.stringify(kws) })
+    })
+  }
 
   const syncProfile = async (newRoles: string[], newExcludes: string[]) => {
     try {
@@ -236,6 +263,51 @@ if (data && data.excludes) {
           <p className="text-xs text-muted-foreground italic">Seeded from your profile — edit freely.</p>
         </div>
 
+        {/* Exact Keywords */}
+        <div className="mb-8">
+          <div className="flex justify-between items-end mb-3">
+            <h3 className="text-sm font-bold text-foreground">Exact scraper keywords</h3>
+            <span className="text-xs text-muted-foreground italic">Overrides auto-extraction. Use for precise ATS filtering.</span>
+          </div>
+          <div 
+            onClick={() => exactInputRef.current?.focus()}
+            className="flex flex-wrap items-center gap-2 p-3 bg-transparent border border-border rounded-lg cursor-text focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all"
+          >
+            {exactKeywords.map(kw => (
+              <div key={kw} className="flex items-center gap-1.5 bg-accent text-accent-foreground border border-border px-2.5 py-1 rounded-md text-xs font-medium group hover:bg-accent/80">
+                {kw}
+                <button onClick={(e) => { 
+                  e.stopPropagation(); 
+                  const updated = exactKeywords.filter(k => k !== kw);
+                  setExactKeywords(updated);
+                  saveSettings(updated);
+                }} className="opacity-50 group-hover:opacity-100 hover:text-foreground transition-opacity">
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+            <input 
+              ref={exactInputRef}
+              type="text" 
+              value={newExactKeyword}
+              onChange={e => setNewExactKeyword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newExactKeyword.trim()) {
+                  e.preventDefault();
+                  if (!exactKeywords.includes(newExactKeyword.trim())) {
+                    const updated = [...exactKeywords, newExactKeyword.trim()];
+                    setExactKeywords(updated);
+                    saveSettings(updated);
+                  }
+                  setNewExactKeyword("");
+                }
+              }}
+              placeholder={exactKeywords.length === 0 ? "Add exact keywords (e.g. 'devops', 'backend')..." : ""} 
+              className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none border-none focus:ring-0 flex-1 min-w-[200px] py-1"
+            />
+          </div>
+        </div>
+
         {/* Excludes */}
         <div className="mb-8">
           <h3 className="text-sm font-bold text-foreground mb-3">Exclude</h3>
@@ -360,16 +432,7 @@ if (data && data.excludes) {
         </div>
       </div>
 
-      {/* Empty State / Results Area */}
-      <div className="flex-1 bg-card/30 border border-border border-dashed rounded-xl flex flex-col items-center justify-center p-12 text-center">
-        <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mb-4">
-          <Sparkles className="w-6 h-6 text-primary" />
-        </div>
-        <h2 className="text-xl font-display font-semibold text-foreground mb-2">No fresh matches — yet.</h2>
-        <p className="text-sm text-muted-foreground max-w-md">
-          Discovery is free — loosen and re-cast as often as you want.
-        </p>
-      </div>
+      {/* (Removed empty state) */}
 
     </div>
   )
