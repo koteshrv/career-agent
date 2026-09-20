@@ -317,3 +317,9 @@ from backend.routers import followups
 app.include_router(followups.router)
 from backend.routers import logo
 app.include_router(logo.router)
+
+@app.post("/api/tasks/{task_id}/cancel")
+def cancel_task_endpoint(task_id: str):
+    success = task_manager.cancel_task(task_id)
+    return {"status": "cancelled" if success else "not_found", "task_id": task_id}
+

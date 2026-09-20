@@ -100,16 +100,11 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
                     new_jobs.append({"company": company, "title": title, "url": job_url, "location": location})
                     jobs_found_count += 1
 
-        # Background Push/Pull to Crowdsource API
+        # Background push to Crowdsource API — all raw ATS jobs before keyword filtering
         raw_jobs = data.get("jobs", [])
         if raw_jobs:
-            import threading
-            from backend.services.crowdsourcing import sync_company_crowdsource
-            threading.Thread(
-                target=sync_company_crowdsource, 
-                args=(user_id, company, raw_jobs), 
-                daemon=True
-            ).start()
+            from backend.services.crowdsourcing import push_raw_jobs_async
+            push_raw_jobs_async(company, raw_jobs)
 
         total_jobs_returned = len(data.get("jobs", []))
         # Use raw_network_count from bridge if available, otherwise fallback to jobs length

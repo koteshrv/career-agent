@@ -103,17 +103,6 @@ def _scheduled_crowdsource_push(user_id: int):
         db.close()
 
 
-def _scheduled_crowdsource_pull(user_id: int):
-    log_context.set_current_user(user_id)
-    db = SessionLocal()
-    try:
-        result = crowdsourcing.pull_jobs(db, user_id)
-        if not result.get("success") and not result.get("skipped"):
-            logger.warning(f"[Crowdsource] Scheduled pull failed for user {user_id}: {result.get('reason')}")
-    except Exception as e:
-        logger.error(f"[Crowdsource] Scheduled pull crashed for user {user_id}: {e}")
-    finally:
-        db.close()
 
 
 def reschedule(cron_expr: str, user_id: int) -> bool:
@@ -131,20 +120,11 @@ def reschedule(cron_expr: str, user_id: int) -> bool:
     return True
 
 def activate_user(user_id: int, cron_expr: str) -> None:
-    """Installs the scrape cron + crowdsource push/pull jobs for one active user. Called
-    both at server startup (for every already-approved user) and immediately when the
-    admin approves a new one, so approval takes effect without a restart. Fixed
-    CROWDSOURCE_INTERVAL_MINUTES, not user-configurable — both push/pull no-op immediately
-    if this user has no crowdsourcing account connected (crowdsourcing._get_cloud_token
-    returns None)."""
+    """Installs the scrape cron + crowdsource push job for one active user."""
     reschedule(cron_expr, user_id)
     scheduler.add_job(
         functools.partial(_scheduled_crowdsource_push, user_id), IntervalTrigger(minutes=CROWDSOURCE_INTERVAL_MINUTES),
         id=f"crowdsource_push_{user_id}", name=f"crowdsource_push_{user_id}", replace_existing=True,
-    )
-    scheduler.add_job(
-        functools.partial(_scheduled_crowdsource_pull, user_id), IntervalTrigger(minutes=CROWDSOURCE_INTERVAL_MINUTES),
-        id=f"crowdsource_pull_{user_id}", name=f"crowdsource_pull_{user_id}", replace_existing=True,
     )
 
 def start():

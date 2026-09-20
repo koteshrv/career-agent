@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
 import { formatISTDate } from "@/lib/datetime"
 import { api } from "@/lib/api"
+import { useTasks } from "@/lib/useTasks"
 import { BriefcaseBusiness, Calendar, ExternalLink, ChevronDown, ChevronUp, Search, Trash2, Check, X, Globe, Filter, Inbox, Sparkles } from "lucide-react"
 import { JobModal } from "./JobModal"
 import { CompanyLogo } from "./CompanyLogo"
@@ -49,6 +50,7 @@ const CLOSED_STATUSES = ["REJECTED", "IGNORED", "TRASH"]
 
 const TABS: { id: string; label: string; statuses: string[] | null }[] = [
   { id: "ALL", label: "All", statuses: null },
+  { id: "EVALUATED", label: "Evaluated", statuses: null },
   { id: "NEW", label: "New", statuses: ["NEW"] },
   { id: "APPLIED", label: "Applied", statuses: ["APPLIED"] },
   { id: "INTERVIEWING", label: "Interviewing", statuses: ["INTERVIEWING"] },
@@ -57,6 +59,7 @@ const TABS: { id: string; label: string; statuses: string[] | null }[] = [
 
 const TAB_EMPTY: Record<string, string> = {
   ALL: "No jobs yet. Sync Jobs to pull in new roles from your configured sources.",
+  EVALUATED: "No evaluated jobs found. Select jobs from New or All and click 'Evaluate with AI' to score them.",
   NEW: "No new matches. Sync Jobs to check for new roles.",
   APPLIED: "Nothing applied to yet — select a match and move it here once you apply.",
   INTERVIEWING: "No interviews in progress.",
@@ -72,6 +75,7 @@ const CLOSED_FILTERS = [
 
 export function JobsBoard() {
   const { toast } = useToast()
+  const { completedTasks } = useTasks()
   const [jobs, setJobs] = useState<Job[]>(globalJobsCache || [])
   const [expandedCompanies, setExpandedCompanies] = useState<Record<string, boolean>>({})
   const [searchParams, setSearchParams] = useSearchParams()
@@ -105,6 +109,7 @@ export function JobsBoard() {
 
   const [showFilters, setShowFilters] = useState(false)
   const filtersRef = useRef<HTMLDivElement>(null)
+  const prevCompletedCountRef = useRef(completedTasks.length)
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -128,6 +133,14 @@ export function JobsBoard() {
       window.removeEventListener("focus", handleFocus)
     }
   }, [])
+
+  // Auto-refresh jobs when a background task completes (e.g. AI eval or Sync finishes)
+  useEffect(() => {
+    if (completedTasks.length > prevCompletedCountRef.current) {
+      fetchJobs()
+    }
+    prevCompletedCountRef.current = completedTasks.length
+  }, [completedTasks.length])
 
   const moveToTrash = async (jobId: number) => {
     try {
@@ -278,14 +291,26 @@ export function JobsBoard() {
           <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
             {loc && <span className="truncate max-w-[200px]">{loc}</span>}
             <span className="shrink-0">{formatISTDate(job.created_at).split(' ')[0]}</span>
-            <span className="shrink-0 italic">{job.match_score ? `Score ${job.match_score}` : "not scored"}</span>
+            <span className="shrink-0 italic sm:hidden">{job.match_score !== null && job.match_score !== undefined ? `Score ${job.match_score}%` : "not scored"}</span>
           </div>
         </div>
 
-        {job.match_score !== undefined && job.match_score !== null && (
-          <div className="hidden sm:flex items-center gap-1.5 shrink-0 w-16" title={job.match_reason || ''}>
-            <span className={`w-2 h-2 rounded-full ${job.match_score >= 70 ? 'bg-status-interviewing' : job.match_score >= 50 ? 'bg-status-applied' : 'bg-status-rejected'}`} />
-            <span className="text-xs font-semibold text-muted-foreground">{job.match_score}%</span>
+        {job.match_score !== undefined && job.match_score !== null ? (
+          <div 
+            className="flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border shadow-xs"
+            style={{
+              backgroundColor: job.match_score >= 70 ? 'rgba(34, 197, 94, 0.12)' : job.match_score >= 50 ? 'rgba(234, 179, 8, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+              color: job.match_score >= 70 ? '#16a34a' : job.match_score >= 50 ? '#ca8a04' : '#dc2626',
+              borderColor: job.match_score >= 70 ? 'rgba(34, 197, 94, 0.3)' : job.match_score >= 50 ? 'rgba(234, 179, 8, 0.3)' : 'rgba(239, 68, 68, 0.3)',
+            }}
+            title={job.match_reason || ''}
+          >
+            <span className={`w-2 h-2 rounded-full ${job.match_score >= 70 ? 'bg-emerald-500' : job.match_score >= 50 ? 'bg-yellow-500' : 'bg-red-500'}`} />
+            <span>{job.match_score}% match</span>
+          </div>
+        ) : (
+          <div className="hidden sm:flex items-center shrink-0 px-2 py-0.5 text-xs text-muted-foreground/60 italic">
+            not scored
           </div>
         )}
 
@@ -324,6 +349,7 @@ export function JobsBoard() {
 
   const tabCounts: Record<string, number> = {
     ALL: jobs.length,
+    EVALUATED: jobs.filter(j => j.match_score !== null && j.match_score !== undefined).length,
     NEW: jobs.filter(j => j.status === "NEW").length,
     APPLIED: jobs.filter(j => j.status === "APPLIED").length,
     INTERVIEWING: jobs.filter(j => j.status === "INTERVIEWING").length,
@@ -370,10 +396,22 @@ export function JobsBoard() {
   }
 
   if (tab.statuses) tabJobs = tabJobs.filter(j => tab.statuses!.includes(j.status))
+  if (activeTab === "EVALUATED") {
+    tabJobs = tabJobs.filter(j => j.match_score !== null && j.match_score !== undefined)
+  } else if (tab.statuses) {
+    tabJobs = tabJobs.filter(j => tab.statuses!.includes(j.status))
+  }
 
   if (activeTab === "CLOSED" && closedFilter !== "ALL") tabJobs = tabJobs.filter(j => j.status === closedFilter)
 
   tabJobs = [...tabJobs].sort((a, b) => {
+    if (activeTab === "EVALUATED") {
+      const scoreA = a.match_score ?? -1
+      const scoreB = b.match_score ?? -1
+      if (scoreA !== scoreB) {
+        return sortOrder === "desc" ? scoreB - scoreA : scoreA - scoreB
+      }
+    }
     if (sortBy === "priority") {
       const scoreA = a.match_score ?? -1
       const scoreB = b.match_score ?? -1
@@ -407,7 +445,7 @@ export function JobsBoard() {
     overscan: 10,
   });
 
-  const showStatusBadge = activeTab === "ALL" || activeTab === "CLOSED"
+  const showStatusBadge = activeTab === "ALL" || activeTab === "CLOSED" || activeTab === "EVALUATED"
 
   return (
     <div className="flex flex-col h-full relative">

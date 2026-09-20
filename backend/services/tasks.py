@@ -29,19 +29,32 @@ class TaskManager:
             "progress": 0,
             "started_at": time.time(),
             "completed_at": None,
-            "error": None
+            "error": None,
+            "logs": [{"time": time.time(), "message": description}] if description else []
         }
         self.active_tasks[task_id] = task
         self._broadcast(task)
         return task_id
 
-    def update_task(self, task_id: str, progress: int = None, description: str = None):
+    def update_task(self, task_id: str, progress: int = None, description: str = None, log_entry: str = None):
         if task_id in self.active_tasks:
             task = self.active_tasks[task_id]
             if progress is not None:
                 task["progress"] = progress
+            if "logs" not in task:
+                task["logs"] = []
+
+            msg_to_log = log_entry or description
+            if msg_to_log:
+                # Only append if message is different from the latest log
+                if not task["logs"] or task["logs"][-1].get("message") != msg_to_log:
+                    task["logs"].append({"time": time.time(), "message": msg_to_log})
+                    if len(task["logs"]) > 100:
+                        task["logs"].pop(0)
+
             if description is not None:
                 task["description"] = description
+
             self._broadcast(task)
 
     def complete_task(self, task_id: str, success: bool = True, error: str = None):
@@ -49,11 +62,44 @@ class TaskManager:
             task = self.active_tasks.pop(task_id)
             task["status"] = "SUCCESS" if success else "FAILED"
             task["completed_at"] = time.time()
+            if "logs" not in task:
+                task["logs"] = []
+
             if error:
                 task["error"] = error
                 task["description"] = error
+                task["logs"].append({"time": time.time(), "message": f"Error: {error}"})
+            else:
+                task["logs"].append({"time": time.time(), "message": "Completed successfully."})
+
+            if len(task["logs"]) > 100:
+                task["logs"].pop(0)
+
             self.completed_tasks.appendleft(task)
             self._broadcast(task)
+
+    def cancel_task(self, task_id: str) -> bool:
+        if not hasattr(self, 'cancelled_tasks'):
+            self.cancelled_tasks = set()
+        self.cancelled_tasks.add(task_id)
+
+        if task_id in self.active_tasks:
+            task = self.active_tasks.pop(task_id)
+            task["status"] = "CANCELLED"
+            task["completed_at"] = time.time()
+            if "logs" not in task:
+                task["logs"] = []
+            task["description"] = "Stopped by user"
+            task["logs"].append({"time": time.time(), "message": "Task stopped by user."})
+            self.completed_tasks.appendleft(task)
+            self._broadcast(task)
+            return True
+        return False
+
+    def is_cancelled(self, task_id: str) -> bool:
+        if not hasattr(self, 'cancelled_tasks'):
+            self.cancelled_tasks = set()
+        return task_id in self.cancelled_tasks
 
     def get_all_tasks(self, user_id: Optional[int] = None):
         """user_id=None returns every task, unfiltered — used only by trusted internal

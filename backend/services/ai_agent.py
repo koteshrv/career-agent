@@ -239,11 +239,66 @@ def record_token_usage(user_id: int, model_name: str, prompt_tokens: int, candid
 # own containment; verify its actual guarantees before trusting it alone.
 _CLAUDE_BUILTIN_TOOLS = "Write,Edit,MultiEdit,NotebookEdit,Bash,Task,Read,WebFetch,WebSearch,Glob,Grep"
 
+def _build_bwrap_agy_cmd(prompt: str) -> list:
+    """
+    Builds a bwrap-sandboxed command for agy. This restricts agy's filesystem
+    access to only what it needs (~/.gemini, keyring, D-Bus), while keeping
+    network access so it can reach Google APIs.
+
+    What agy CAN access inside the sandbox:
+      - /usr, /lib, /lib64, /bin, /etc  (system binaries/libs — read-only)
+      - ~/.gemini              (agy binary, config, auth — read-only)
+      - ~/.config/Antigravity           (IDE profile — read-only)
+      - ~/.local/share/keyrings         (GNOME keyring auth tokens — read-only)
+      - /run/user/1000                  (D-Bus socket for keyring daemon — read-only)
+      - /proc, /dev, /tmp               (standard runtime dirs)
+
+    What agy CANNOT access:
+      - ~/.ssh, ~/.aws, ~/.kube, ~/.config (other credentials)
+      - ~/career-agent (source code)
+      - Any other home directory contents
+    """
+    import os
+    home = os.path.expanduser("~")
+    uid = os.getuid()
+    xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+    dbus_addr = os.environ.get("DBUS_SESSION_BUS_ADDRESS", f"unix:path={xdg_runtime}/bus")
+    agy_bin = f"{home}/.gemini/bin/agy"
+
+    bwrap_prefix = [
+        "bwrap",
+        "--ro-bind", "/usr", "/usr",
+        "--ro-bind", "/lib", "/lib",
+        "--ro-bind", "/lib64", "/lib64",
+        "--ro-bind", "/bin", "/bin",
+        "--ro-bind", "/etc", "/etc",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--tmpfs", "/tmp",
+        "--tmpfs", "/home",
+        "--ro-bind", f"{home}/.gemini", f"{home}/.gemini",
+        "--ro-bind-try", f"{home}/.config/Antigravity", f"{home}/.config/Antigravity",
+        "--ro-bind-try", f"{home}/.local/share/keyrings", f"{home}/.local/share/keyrings",
+        "--ro-bind", xdg_runtime, xdg_runtime,
+        "--unshare-pid",
+        "--die-with-parent",
+        "--setenv", "HOME", home,
+        "--setenv", "XDG_RUNTIME_DIR", xdg_runtime,
+        "--setenv", "DBUS_SESSION_BUS_ADDRESS", dbus_addr,
+        agy_bin,
+        "--sandbox", "--dangerously-skip-permissions", "-p",
+        prompt,
+    ]
+    return bwrap_prefix
+
+
 def _generate_cli(prompt: str, cli_name: str) -> str:
     """
     Invokes a local AI CLI tool (headless mode) for generation.
     Supports a variety of CLIs configured via the cmd_map.
+    The 'agy' CLI is wrapped in a bwrap filesystem sandbox.
     """
+    import shutil
     cli_name = cli_name.replace('cli_', '')
 
     cmd_map = {
@@ -254,6 +309,7 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
         "copilot": ["copilot", "-p"],
         "qwen": ["qwen", "-p"],
         "agy": ["agy", "--sandbox", "--dangerously-skip-permissions", "-p"],
+        "agy": None,   # built dynamically via _build_bwrap_agy_cmd
         "grok": ["grok", "-p"],
         "kimi": ["kimi", "-p"]
     }
@@ -264,6 +320,18 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
     cmd = list(cmd_map[cli_name])
     cmd.append(prompt)
     
+    # Build the command — agy gets a bwrap sandbox
+    if cli_name == "agy":
+        if shutil.which("bwrap"):
+            cmd = _build_bwrap_agy_cmd(prompt)
+            logger.info("[agy] Running inside bwrap filesystem sandbox")
+        else:
+            logger.warning("[agy] bwrap not found — running unsandboxed")
+            cmd = ["agy", "--sandbox", "--dangerously-skip-permissions", "-p", prompt]
+    else:
+        cmd = list(cmd_map[cli_name])
+        cmd.append(prompt)
+
     try:
         result = subprocess.run(
             cmd,
@@ -276,9 +344,11 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
             logger.error(f"[{cli_name}] CLI Error:\n{result.stderr}")
             return f"Error: {cli_name} returned code {result.returncode}\n{result.stderr}"
         
+
         if result.stderr:
             logger.info(f"[{cli_name}] CLI stderr output:\n{result.stderr}")
             
+
         logger.info(f"[{cli_name}] PROMPT FED TO AI:\n{prompt}\n--- END PROMPT ---")
         logger.info(f"[{cli_name}] FULL CLI STDOUT OUTPUT:\n{result.stdout.strip()}\n--- END OUTPUT ---")
         return result.stdout.strip()

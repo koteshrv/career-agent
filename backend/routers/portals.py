@@ -155,6 +155,10 @@ def run_health_check_task(task_id: str, user_id: int):
             payload = dict(target)
             payload["keywords"] = []
             payload["name"] = company  # required by some providers (e.g. successfactors)
+            # Mirror universal_api.py: detect() functions look for careers_url, not url
+            if not payload.get("careers_url") and payload.get("url"):
+                payload["careers_url"] = payload["url"]
+
             
             status = "ERROR"
             message = None
@@ -172,16 +176,11 @@ def run_health_check_task(task_id: str, user_id: int):
                         logger.error(f"[{company}] Scraper returned error: {data['error']}")
                     else:
                         logger.info(f"[{company}] Successfully scraped {len(data.get('jobs', []))} jobs.")
-                        # Background Push/Pull to Crowdsource API
+                        # Background push to Crowdsource API — all raw ATS jobs before keyword filtering
                         raw_jobs = data.get("jobs", [])
                         if raw_jobs:
-                            import threading
-                            from backend.services.crowdsourcing import sync_company_crowdsource
-                            threading.Thread(
-                                target=sync_company_crowdsource, 
-                                args=(user_id, company, raw_jobs), 
-                                daemon=True
-                            ).start()
+                            from backend.services.crowdsourcing import push_raw_jobs_async
+                            push_raw_jobs_async(company, raw_jobs)
                     if "error" in data:
                         message = data["error"]
                     else:

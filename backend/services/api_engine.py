@@ -54,9 +54,16 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
     logger.info(f"Bulk evaluating {len(jobs)} jobs in batches of 10...")
 
     batch_size = 10
+    batch_size = 30
+    sub_batch_size = 10
     for i in range(0, len(jobs), batch_size):
+        if task_manager.is_cancelled(task_id):
+            logger.info(f"AI evaluation {task_id} was cancelled by user. Halting.")
+            break
+
         batch = jobs[i:i+batch_size]
-        task_manager.update_task(task_id, progress=int((i/len(jobs))*100), description=f"Evaluating {i}/{len(jobs)} jobs...")
+        batch_end = min(i + batch_size, len(jobs))
+        task_manager.update_task(task_id, progress=int((i/len(jobs))*100), description=f"Evaluating jobs {i+1}–{batch_end} of {len(jobs)}...")
 
         # We need the real DB job IDs
         batch_urls = [j['url'] for j in batch]
@@ -84,18 +91,18 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
         processed = asyncio.run(process_jobs(items))
 
         for db_job in db_jobs:
-            result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "expired"})
+            result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain"})
             raw_text = result["text"]
 
-            # Liveness Gate
-            if result["liveness"] == "expired":
+            # Liveness Gate: only skip if genuine expired phrase detected and no manual description
+            if result.get("liveness") == "expired":
                 logger.info(f"Skipping LLM eval for {db_job.url} - posting is DEAD.")
                 db_job.status = "IGNORED"
                 db_job.match_reason = "System detected the job posting is no longer available or closed."
                 continue
 
             # SimHash Cross-Listing Dedup
-            fp = result["fingerprint"]
+            fp = result.get("fingerprint")
             if fp:
                 db_job.fingerprint = fp
                 # Check for existing dupes in DB
@@ -119,15 +126,15 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 "description": desc
             })
 
-        logger.info(f"Sending {len(ai_payload)} jobs to AI in batches of {batch_size} concurrently...")
+        logger.info(f"Sending {len(ai_payload)} jobs to AI concurrently (in sub-batches of {sub_batch_size})...")
         eval_results = []
 
         def eval_chunk(chunk):
             return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, user_id)
 
-        chunks = [ai_payload[i:i + batch_size] for i in range(0, len(ai_payload), batch_size)]
+        chunks = [ai_payload[k:k + sub_batch_size] for k in range(0, len(ai_payload), sub_batch_size)]
 
-        with ThreadPoolExecutor(max_workers=5) as executor:
+        with ThreadPoolExecutor(max_workers=3) as executor:
             for res in executor.map(eval_chunk, chunks):
                 eval_results.extend(res)
 
@@ -153,8 +160,8 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
 
                 if score is not None and score < min_match_score:
                     db_job.status = "IGNORED"
-                elif db_job.status == "NEW":
-                    pass # Leave as NEW unless we need to change it
+                elif db_job.status in ("NEW", "IGNORED"):
+                    db_job.status = "NEW"
 
 
                 ext_id = res.get("external_id")
@@ -174,6 +181,11 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
         db.commit()
     task_manager.update_task(task_id, description=f"Evaluated {len(jobs)} jobs.", progress=100)
     task_manager.complete_task(task_id, success=True)
+    if task_manager.is_cancelled(task_id):
+        logger.info(f"AI evaluation {task_id} stopped by user.")
+    else:
+        task_manager.update_task(task_id, description=f"Evaluated {len(jobs)} jobs.", progress=100)
+        task_manager.complete_task(task_id, success=True)
 
 
 def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_active_filter: bool = False):
@@ -224,6 +236,10 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
 
     total_targets = len(targets)
     for idx, target in enumerate(targets):
+        if task_manager.is_cancelled(task_id):
+            logger.info(f"API Sync {task_id} stopped by user. Halting.")
+            break
+
         company = target.get("company", "Unknown")
         logger.info(f"[{company}] Syncing via {target.get('provider') or 'auto-detect'}...")
         
@@ -250,4 +266,9 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
     total_raw = sum(log.get("jobs_found", 0) for log in company_logs)
     task_manager.update_task(task_id, description=f"Walked {total_raw} portal listings, found {len(all_new_jobs)} new matching roles.", progress=100)
     task_manager.complete_task(task_id, success=True)
+    if task_manager.is_cancelled(task_id):
+        logger.info(f"API Sync {task_id} stopped by user.")
+    else:
+        task_manager.update_task(task_id, description=f"Walked {total_raw} portal listings, found {len(all_new_jobs)} new matching roles.", progress=100)
+        task_manager.complete_task(task_id, success=True)
     return all_new_jobs, company_logs

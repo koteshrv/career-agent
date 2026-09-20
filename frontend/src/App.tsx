@@ -197,7 +197,7 @@ function Layout() {
                         className="fixed inset-0 z-40" 
                         onClick={() => setProfileOpen(false)}
                       />
-                      <div className="absolute right-0 mt-2 w-48 bg-popover border border-border rounded-md shadow-lg z-50 py-1 overflow-hidden">
+                      <div className="absolute right-0 top-full mt-2 w-48 bg-popover border border-border rounded-md shadow-lg z-50 py-1 overflow-hidden">
                         <div className="px-4 py-3 border-b border-border">
                           <p className="text-sm font-medium text-foreground truncate">
                             {accountEmail ? accountEmail.split("@")[0] : "user"}
