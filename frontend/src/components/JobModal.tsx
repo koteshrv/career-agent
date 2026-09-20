@@ -257,6 +257,7 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
               </button>
             )}
             {job.status === "TRASH" ? (
+              <>
               {job.external_id && (
                 <button
                   onClick={() => setReportModalOpen(true)}
@@ -274,6 +275,7 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                 <Trash2 className="w-4 h-4" />
                 <span className="text-xs font-semibold">Delete Forever</span>
               </button>
+              </>
             ) : (
               <button
                 onClick={handleSoftDelete}
