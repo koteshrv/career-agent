@@ -60,7 +60,7 @@ def push_jobs(db: Session, user_id: int) -> dict:
 
     try:
         resp = requests.post(
-            f"{CROWDSOURCE_API_URL}/v1/jobs/push",
+            f"{CROWDSOURCE_API_URL}/v1/jobs",
             json=payload,
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
@@ -71,8 +71,8 @@ def push_jobs(db: Session, user_id: int) -> dict:
 
     if resp.status_code != 200:
         logger.warning(f"[Crowdsource] Push rejected ({resp.status_code}): {resp.text[:200]}")
-        task_manager.complete_task(task_id, success=False, error="Auth Error")
-        return _auth_error(resp)
+        task_manager.complete_task(task_id, success=False, error=f"API Error {resp.status_code}")
+        return {"success": False, "skipped": False, "reason": f"API returned {resp.status_code}"}
 
     data = resp.json()
     crud.mark_jobs_crowdsource_pushed(db, user_id, [j.id for j in unpushed])
@@ -93,7 +93,7 @@ def pull_jobs(db: Session, user_id: int, limit: int = 100) -> dict:
 
     try:
         resp = requests.get(
-            f"{CROWDSOURCE_API_URL}/v1/jobs/pull",
+            f"{CROWDSOURCE_API_URL}/v1/jobs",
             params={"limit": limit},
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
@@ -104,8 +104,8 @@ def pull_jobs(db: Session, user_id: int, limit: int = 100) -> dict:
 
     if resp.status_code != 200:
         logger.warning(f"[Crowdsource] Pull rejected ({resp.status_code}): {resp.text[:200]}")
-        task_manager.complete_task(task_id, success=False, error="Auth Error")
-        return _auth_error(resp)
+        task_manager.complete_task(task_id, success=False, error=f"API Error {resp.status_code}")
+        return {"success": False, "skipped": False, "reason": f"API returned {resp.status_code}"}
 
     data = resp.json()
     pulled = [j for j in data.get("jobs", []) if j.get("company") and j.get("title") and j.get("url")]
@@ -165,7 +165,7 @@ def sync_company_crowdsource(user_id: int, company: str, raw_jobs: list):
                 chunk = jobs_list[i:i + PUSH_BATCH_LIMIT]
                 try:
                     resp = requests.post(
-                        f"{CROWDSOURCE_API_URL}/v1/jobs/push",
+                        f"{CROWDSOURCE_API_URL}/v1/jobs",
                         json={"jobs": chunk},
                         timeout=REQUEST_TIMEOUT_SECONDS,
                     )
@@ -180,8 +180,8 @@ def sync_company_crowdsource(user_id: int, company: str, raw_jobs: list):
         # Now pull for this company (if the API supports company filter, we pass it. The public API might just take ?company=)
         try:
             resp = requests.get(
-                f"{CROWDSOURCE_API_URL}/v1/jobs/pull",
-                params={"limit": 500, "company": company},
+                f"{CROWDSOURCE_API_URL}/v1/jobs",
+                params={"limit": 500, "q": company},
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
             if resp.status_code == 200:
