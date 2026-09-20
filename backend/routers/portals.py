@@ -96,7 +96,6 @@ def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: 
 
 
 
-def _run_node_script(cmd, timeout=300, prefix=""):
     import subprocess, threading, logging
     logger = logging.getLogger("backend.routers.portals")
     
@@ -163,7 +162,6 @@ def run_health_check_task(task_id: str, user_id: int):
             try:
                 cmd = ["node", "sources/bridge.mjs", json.dumps(payload)]
                 returncode, stdout_data = _run_node_script(cmd, timeout=300, prefix=company)
-                returncode, stdout_data = _run_node_script(cmd, timeout=60, prefix=company)
                 
                 if returncode != 0:
                     message = f"Bridge script crashed with code {returncode}"
