@@ -17,6 +17,7 @@ from backend.services.api_engine import run_api_sync
 logger = logging.getLogger(__name__)
 
 scheduler = BackgroundScheduler()
+CROWDSOURCE_INTERVAL_MINUTES = 60
 CROWDSOURCE_INTERVAL_MINUTES = 10
 
 # Used by main.py's startup handler for the process-wide log level (tied to the admin's
