@@ -60,10 +60,11 @@ def _auth_error(resp: requests.Response) -> dict:
 def push_jobs(db: Session, user_id: int) -> dict:
     """Push jobs never previously pushed."""
     task_id = task_manager.start_task("Crowdsource Push", "Uploading local jobs...", user_id)
-    token = _get_cloud_token(db, user_id)
-    if not token:
-        task_manager.complete_task(task_id, success=False, error="Not connected")
-        return _not_connected()
+    
+    settings = crud.get_settings(db, user_id)
+    if settings and getattr(settings, 'crowdsourcing_enabled', True) is False:
+        task_manager.complete_task(task_id, success=False, error="Crowdsourcing disabled")
+        return {"success": False, "skipped": True, "reason": "Crowdsourcing disabled in settings"}
 
     unpushed = crud.get_unpushed_jobs(db, user_id, limit=PUSH_BATCH_LIMIT)
     if not unpushed:
@@ -82,7 +83,6 @@ def push_jobs(db: Session, user_id: int) -> dict:
         resp = requests.post(
             f"{CROWDSOURCE_API_URL}/v1/jobs/push",
             json=payload,
-            headers={"Authorization": f"Bearer {token}"},
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
     except Exception as e:
@@ -106,16 +106,16 @@ def push_jobs(db: Session, user_id: int) -> dict:
 def pull_jobs(db: Session, user_id: int, limit: int = 100) -> dict:
     """Pull jobs from the shared pool."""
     task_id = task_manager.start_task("Crowdsource Pull", "Pulling shared jobs...", user_id)
-    token = _get_cloud_token(db, user_id)
-    if not token:
-        task_manager.complete_task(task_id, success=False, error="Not connected")
-        return _not_connected()
+    
+    settings = crud.get_settings(db, user_id)
+    if settings and getattr(settings, 'crowdsourcing_enabled', True) is False:
+        task_manager.complete_task(task_id, success=False, error="Crowdsourcing disabled")
+        return {"success": False, "skipped": True, "reason": "Crowdsourcing disabled in settings"}
 
     try:
         resp = requests.get(
             f"{CROWDSOURCE_API_URL}/v1/jobs/pull",
             params={"limit": limit},
-            headers={"Authorization": f"Bearer {token}"},
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
     except Exception as e:
@@ -230,3 +230,59 @@ def report_job(db: Session, user_id: int, job_id: str, reason: str) -> dict:
 
     data = resp.json()
     return {"success": True, "skipped": False, **data}
+
+import backend.database.database
+
+def sync_company_crowdsource(user_id: int, company: str, raw_jobs: list):
+    """Fire-and-forget sync for a specific company when we scrape it.
+    Pushes all raw scraped jobs, and pulls any new jobs for this company."""
+    db = next(backend.database.database.get_db())
+    try:
+        settings = crud.get_settings(db, user_id)
+        if settings and getattr(settings, 'crowdsourcing_enabled', True) is False:
+            return
+
+        if raw_jobs:
+            payload = {
+                "jobs": [
+                    {"company": company, "title": j.get("title", ""), "location": j.get("location", ""), "url": j.get("url", "")}
+                    for j in raw_jobs if j.get("title") and j.get("url")
+                ]
+            }
+            # Chunking to PUSH_BATCH_LIMIT
+            jobs_list = payload["jobs"]
+            for i in range(0, len(jobs_list), PUSH_BATCH_LIMIT):
+                chunk = jobs_list[i:i + PUSH_BATCH_LIMIT]
+                try:
+                    requests.post(
+                        f"{CROWDSOURCE_API_URL}/v1/jobs/push",
+                        json={"jobs": chunk},
+                        timeout=REQUEST_TIMEOUT_SECONDS,
+                    )
+                except Exception as e:
+                    logger.warning(f"[Crowdsource] Background push failed for {company}: {e}")
+
+        # Now pull for this company (if the API supports company filter, we pass it. The public API might just take ?company=)
+        try:
+            resp = requests.get(
+                f"{CROWDSOURCE_API_URL}/v1/jobs/pull",
+                params={"limit": 500, "company": company},
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                pulled = [j for j in data.get("jobs", []) if j.get("company") == company and j.get("title") and j.get("url")]
+                if pulled:
+                    already_known = {row[0] for row in db.query(models.Job.url).filter(models.Job.user_id == user_id, models.Job.url.in_([j["url"] for j in pulled])).all()}
+                    new_jobs = [j for j in pulled if j["url"] not in already_known]
+                    for job in new_jobs:
+                        db_job = record_job(db, user_id, job["company"], job["title"], job["url"], job.get("location") or "")
+                        if job.get("id"):
+                            db_job.external_id = job["id"]
+                    db.commit()
+                    if new_jobs:
+                        bulk_evaluate_jobs(db, user_id, new_jobs)
+        except Exception as e:
+            logger.warning(f"[Crowdsource] Background pull failed for {company}: {e}")
+    finally:
+        db.close()

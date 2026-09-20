@@ -162,6 +162,7 @@ def run_health_check_task(task_id: str, user_id: int):
             
             try:
                 cmd = ["node", "sources/bridge.mjs", json.dumps(payload)]
+                returncode, stdout_data = _run_node_script(cmd, timeout=300, prefix=company)
                 returncode, stdout_data = _run_node_script(cmd, timeout=60, prefix=company)
                 
                 if returncode != 0:
@@ -173,6 +174,16 @@ def run_health_check_task(task_id: str, user_id: int):
                         logger.error(f"[{company}] Scraper returned error: {data['error']}")
                     else:
                         logger.info(f"[{company}] Successfully scraped {len(data.get('jobs', []))} jobs.")
+                        # Background Push/Pull to Crowdsource API
+                        raw_jobs = data.get("jobs", [])
+                        if raw_jobs:
+                            import threading
+                            from backend.services.crowdsourcing import sync_company_crowdsource
+                            threading.Thread(
+                                target=sync_company_crowdsource, 
+                                args=(user_id, company, raw_jobs), 
+                                daemon=True
+                            ).start()
                     if "error" in data:
                         message = data["error"]
                     else:

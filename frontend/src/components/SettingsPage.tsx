@@ -404,18 +404,15 @@ export function SettingsPage() {
                 type="checkbox"
                 id="crowdsource_toggle"
                 checked={settings.crowdsourcing_enabled !== false}
-                disabled={!settings.career_agent_account_email}
                 onChange={e => setSettings({...settings, crowdsourcing_enabled: e.target.checked})}
-                className="w-4 h-4 rounded bg-secondary border-border text-primary focus:ring-ring disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                className="w-4 h-4 rounded bg-secondary border-border text-primary focus:ring-ring cursor-pointer"
               />
-              <label htmlFor="crowdsource_toggle" className={`text-sm font-medium ${settings.career_agent_account_email ? 'text-foreground' : 'text-muted-foreground'}`}>
+              <label htmlFor="crowdsource_toggle" className="text-sm font-medium text-foreground">
                 Enable Crowdsourcing API Sync
               </label>
             </div>
             <p className="text-xs text-muted-foreground -mt-2">
-              {settings.career_agent_account_email
-                ? "Sync unpushed jobs and pull new jobs from the community pool every 10 minutes."
-                : "Disabled."}
+              Sync unpushed jobs and pull new jobs from the community pool.
             </p>
 
           </div>
