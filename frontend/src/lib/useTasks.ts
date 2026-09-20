@@ -17,7 +17,6 @@ export interface Task {
   id: string
   title: string
   description: string
-  status: 'RUNNING' | 'SUCCESS' | 'FAILED'
   status: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED'
   progress: number
   started_at: number

@@ -451,14 +451,81 @@ export function JobsBoard() {
     <div className="flex flex-col h-full relative">
 
 
-      {/* Inbox Stats */}
-      <div className="mb-5 flex items-center gap-3">
-        <span className="text-sm font-medium bg-primary/10 text-primary px-2.5 py-1 rounded-md">
-          <span className="tabular-nums font-bold">{jobs.filter(j => j.status === 'NEW').length}</span> in inbox
-        </span>
-        <span className="text-sm font-medium bg-secondary text-muted-foreground px-2.5 py-1 rounded-md">
-          <span className="tabular-nums font-bold">{jobs.filter(j => j.status !== 'NEW' && j.status !== 'TRASH').length}</span> tracked
-        </span>
+      {/* 5-Level Funnel Strip */}
+      <div className="mb-5 bg-card/60 border border-border/80 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
+            <Filter className="w-3.5 h-3.5 text-primary" /> Filter Pipeline Funnel
+          </span>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-xs font-medium bg-primary/10 text-primary px-2.5 py-0.5 rounded-md">
+              <span className="tabular-nums font-bold">{jobs.filter(j => j.status === 'NEW').length}</span> in inbox
+            </span>
+            <span className="text-xs font-medium bg-secondary text-muted-foreground px-2.5 py-0.5 rounded-md">
+              <span className="tabular-nums font-bold">{jobs.filter(j => j.status !== 'NEW' && j.status !== 'TRASH').length}</span> tracked
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* L1: Ingested Candidates */}
+          <button
+            onClick={() => { setActiveTab("NEW"); setSearchQuery(""); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "NEW" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
+            }`}
+            title="Level 1 Title Match: Ingested roles ready for review or evaluation"
+          >
+            <span className="w-2 h-2 rounded-full bg-status-new shrink-0" />
+            <span className="text-[11px] uppercase font-mono text-muted-foreground">L1 Candidates</span>
+            <span className="font-bold tabular-nums">{jobs.filter(j => j.status === 'NEW').length}</span>
+          </button>
+
+          <span className="text-muted-foreground/40 font-mono text-[11px] hidden sm:inline">&rarr;</span>
+
+          {/* L2/L4: Dealbreakers & Expired */}
+          <button
+            onClick={() => { setActiveTab("CLOSED"); setSearchQuery("filter"); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "CLOSED" && searchQuery === "filter" ? "bg-destructive/15 border-destructive/40 text-destructive font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
+            }`}
+            title="Levels 2 & 4: Dealbreakers, non-target content, or closed/expired postings"
+          >
+            <span className="w-2 h-2 rounded-full bg-status-rejected shrink-0" />
+            <span className="text-[11px] uppercase font-mono">L2/L4 Filtered</span>
+            <span className="font-bold tabular-nums text-foreground">{jobs.filter(j => j.status === 'IGNORED' && !((j.match_reason || '').toLowerCase().includes('duplicate'))).length}</span>
+          </button>
+
+          <span className="text-muted-foreground/40 font-mono text-[11px] hidden sm:inline">&rarr;</span>
+
+          {/* L3: SimHash Dedup */}
+          <button
+            onClick={() => { setActiveTab("CLOSED"); setSearchQuery("duplicate"); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "CLOSED" && searchQuery === "duplicate" ? "bg-accent border-primary/40 text-foreground font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
+            }`}
+            title="Level 3 SimHash: Cross-listing & repost duplicates with Hamming distance <= 5"
+          >
+            <span className="w-2 h-2 rounded-full bg-muted-foreground shrink-0" />
+            <span className="text-[11px] uppercase font-mono">L3 Deduped</span>
+            <span className="font-bold tabular-nums text-foreground">{jobs.filter(j => j.status === 'IGNORED' && (j.match_reason || '').toLowerCase().includes('duplicate')).length}</span>
+          </button>
+
+          <span className="text-muted-foreground/40 font-mono text-[11px] hidden sm:inline">&rarr;</span>
+
+          {/* L5: AI Evaluated */}
+          <button
+            onClick={() => { setActiveTab("EVALUATED"); setSearchQuery(""); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "EVALUATED" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
+            }`}
+            title="Level 5 AI Gated: Evaluated and scored by Gemini"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="text-[11px] uppercase font-mono text-muted-foreground">L5 Evaluated</span>
+            <span className="font-bold tabular-nums text-primary">{jobs.filter(j => j.match_score !== null && j.match_score !== undefined).length}</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter & Search Bar */}

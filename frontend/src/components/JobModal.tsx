@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react"
 import type { Job } from "./JobsBoard"
 import { Button } from "@/components/ui/button"
-import { Sparkles, MapPin, Calendar, ExternalLink, X, FileText, Trash2, Download, Globe, MessageSquare, Check, Flag } from "lucide-react"
+import { Sparkles, MapPin, Calendar, ExternalLink, X, FileText, Trash2, Download, Globe, MessageSquare, Check, Flag, Loader2, RefreshCw } from "lucide-react"
 import { formatISTDate } from "@/lib/datetime"
 import { api, generateMaterialsStream } from "@/lib/api"
 import { useToast } from "./Toast"
@@ -72,6 +72,30 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
       toast("Error saving notes", "error")
     }
     setSavingNotes(false)
+  }
+
+  const [fetchingDesc, setFetchingDesc] = useState(false)
+
+  const handleFetchDescription = async () => {
+    if (!job.url) {
+      toast("No job URL available to fetch from", "error")
+      return
+    }
+    setFetchingDesc(true)
+    try {
+      const res = await api.post(`/api/jobs/${job.id}/fetch-description`)
+      if (res.data?.description) {
+        setDescription(res.data.description)
+        onUpdate({ ...job, description: res.data.description })
+        toast("Description fetched and updated!", "success")
+      } else {
+        toast("Could not extract description from page", "error")
+      }
+    } catch (e: any) {
+      toast(e.response?.data?.detail || "Failed to fetch description", "error")
+    } finally {
+      setFetchingDesc(false)
+    }
   }
 
   const handleSaveDescription = async () => {
@@ -424,6 +448,20 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                 )}
               </div>
             )}
+
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Job Description</span>
+              <button
+                type="button"
+                onClick={handleFetchDescription}
+                disabled={fetchingDesc}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md bg-secondary hover:bg-accent text-foreground border border-border transition-colors disabled:opacity-50"
+                title="Fetch visible text directly from job URL"
+              >
+                {fetchingDesc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                {fetchingDesc ? "Fetching..." : "Fetch from URL"}
+              </button>
+            </div>
             
             <textarea 
               ref={(el) => {
