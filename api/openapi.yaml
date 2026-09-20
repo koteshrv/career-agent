@@ -1,42 +1,49 @@
 openapi: 3.0.3
 info:
   title: Career Agent API
-  description: A centralized crowdsourcing API for an open-source job scraping tool
-    featuring a Give-to-Get credit economy.
-  version: 1.0.0
+  description: >
+    A public, crowdsourced job database powered by direct ATS API scraping.
+    No authentication required. Push scraped jobs from supported ATS providers
+    and pull jobs freely. URLs are validated against a strict whitelist of known
+    ATS domains to prevent spam.
+  version: 2.0.0
 servers:
-- url: https://api.careeragent.fyi
-  description: Live community instance
-- url: http://localhost:3000
-  description: Local Development Server
+  - url: https://api.careeragent.fyi
+    description: Live community instance
+  - url: http://localhost:3000
+    description: Local development server
+
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
   schemas:
     JobInput:
       type: object
       required:
-      - company
-      - title
-      - url
-      description: Entries missing company, title, or url are silently skipped (see
-        invalid_skipped in the push response); location is optional.
+        - company
+        - title
+        - url
+      description: >
+        A single job to push. `location` is optional. Entries with missing
+        required fields, an invalid URL, or a URL not matching the supported
+        ATS domain whitelist are silently skipped — the batch is never rejected
+        unless every entry is invalid.
       properties:
         company:
           type: string
-          example: TechCorp
+          maxLength: 512
+          example: Acme Corp
         title:
           type: string
+          maxLength: 512
           example: Software Engineer
         location:
           type: string
+          maxLength: 512
           example: Remote
         url:
           type: string
-          example: https://techcorp.com/jobs/1
+          maxLength: 2048
+          example: https://acmecorp.greenhouse.io/jobs/12345
+
     JobOutput:
       type: object
       properties:
@@ -49,20 +56,18 @@ components:
           type: string
         location:
           type: string
+          nullable: true
         url:
           type: string
         created_at:
           type: string
           format: date-time
-security:
-- bearerAuth: []
+
 paths:
   /:
     get:
-      summary: Root
-      description: "Unauthenticated. Basic API metadata and links — not part\
-        \ of the versioned API surface."
-      security: []
+      summary: API Info
+      description: Basic API metadata and links. Not part of the versioned API surface.
       responses:
         '200':
           description: API metadata
@@ -76,24 +81,37 @@ paths:
                     example: CareerAgent API
                   version:
                     type: string
-                    description: The deployed image's git commit hash, or "unknown".
+                    description: Deployed git commit hash or "unknown".
                   docs:
                     type: string
+                    example: https://github.com/koteshrv/career-agent-api/blob/main/API_REFERENCE.md
                   repo:
                     type: string
+                    example: https://github.com/koteshrv/career-agent-api
                   health:
                     type: string
                     example: /health
+
   /v1/jobs/push:
     post:
       summary: Push Scraped Jobs
-      description: 'Upload newly scraped jobs to the database. Earns 1 API credit
-        per unique job successfully inserted, up to a daily cap of 500 earned credits
-        per user. Entries whose `url` is not a valid http(s) URL, or whose fields
-        exceed the length limits, are skipped rather than failing the batch. Maximum
-        1000 jobs per request.
+      description: >
+        Upload a batch of jobs scraped from ATS providers. No authentication
+        required.
 
-        '
+
+        **URL Validation:** Each job's `url` must match one of the supported
+        ATS domains (e.g. `greenhouse.io`, `lever.co`, `myworkdayjobs.com`,
+        `ashbyhq.com`). Entries failing this check are skipped and counted
+        in `invalid_skipped`. If every entry in the batch is invalid, the
+        request returns `400`.
+
+
+        **Deduplication:** Duplicate URLs (already in the database) are
+        silently ignored — they do not count as accepted or failed.
+
+
+        **Batch size:** Maximum 5000 jobs per request.
       requestBody:
         required: true
         content:
@@ -101,16 +119,26 @@ paths:
             schema:
               type: object
               required:
-              - jobs
+                - jobs
               properties:
                 jobs:
                   type: array
                   items:
                     $ref: '#/components/schemas/JobInput'
-                  maxItems: 1000
+                  maxItems: 5000
+            example:
+              jobs:
+                - company: Acme Corp
+                  title: Software Engineer
+                  location: Remote
+                  url: https://acmecorp.greenhouse.io/jobs/12345
+                - company: Globex
+                  title: Backend Developer
+                  location: New York, NY
+                  url: https://jobs.lever.co/globex/abc123
       responses:
         '200':
-          description: Jobs processed
+          description: Batch processed successfully
           content:
             application/json:
               schema:
@@ -121,61 +149,58 @@ paths:
                     example: true
                   message:
                     type: string
-                    example: Pushed 5 jobs.
-                  credits_earned:
-                    type: integer
-                    description: Credits actually awarded (may be less than jobs_accepted
-                      if the daily cap was hit).
-                    example: 5
+                    example: Pushed 2 jobs.
                   jobs_accepted:
                     type: integer
-                    description: Unique jobs actually stored from this request.
-                    example: 5
+                    description: Unique new jobs actually stored from this batch.
+                    example: 2
                   invalid_skipped:
                     type: integer
-                    description: Number of submitted entries skipped for missing/invalid
-                      fields or an invalid URL.
+                    description: >
+                      Entries skipped due to missing fields, invalid URL format,
+                      or a URL not matching the ATS whitelist.
                     example: 0
                   failed:
                     type: integer
-                    description: Number of entries that could not be inserted due
-                      to an unexpected database error.
+                    description: Entries that could not be inserted due to an unexpected database error.
                     example: 0
-                  warning:
-                    type: string
-                    description: Present when the daily push credit cap was reached.
         '400':
-          description: Invalid payload or malformed JSON body
-        '401':
-          description: Unauthorized (Missing or Invalid JWT)
+          description: All submitted jobs were invalid, or the request body is malformed.
         '413':
-          description: Payload Too Large (Exceeds 1000 jobs)
+          description: Payload too large — exceeds 5000 jobs per request.
         '429':
-          description: Too Many Requests (rate limited)
+          description: Too many requests — rate limited.
+
   /v1/jobs/pull:
     get:
       summary: Pull Jobs
-      description: "Consume jobs from the database. Deducts 1 API credit per job.\
-        \ Falls back to a strict daily quota (50 jobs/day) if credits are 0. Each\
-        \ user is only ever served a given job once — already-pulled jobs are\
-        \ excluded from future pulls. Jobs older than 60 days are excluded by default\
-        \ (soft staleness — see include_stale)."
+      description: >
+        Retrieve a random sample of unflagged jobs from the database. No
+        authentication required.
+
+
+        Jobs you have already reported from your IP are excluded. Jobs older
+        than 60 days are excluded by default — add `include_stale=true` to
+        include them.
+
+
+        `has_more` is a hint that more jobs exist in the pool beyond this
+        batch, not a hard guarantee (the shared pool shifts between requests).
       parameters:
-      - in: query
-        name: limit
-        schema:
-          type: integer
-          default: 10
-          minimum: 1
-          maximum: 100
-        description: Maximum number of jobs to return.
-      - in: query
-        name: include_stale
-        schema:
-          type: string
-          enum:
-          - 'true'
-        description: Include jobs older than 60 days, which are excluded by default.
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 5000
+          description: Number of jobs to return. Defaults to 50, maximum 5000.
+        - in: query
+          name: include_stale
+          schema:
+            type: string
+            enum: ['true']
+          description: Pass `true` to include jobs older than 60 days.
       responses:
         '200':
           description: Jobs retrieved
@@ -187,44 +212,31 @@ paths:
                   success:
                     type: boolean
                     example: true
-                  warning:
-                    type: string
-                    description: Warning message if the requested limit was capped.
                   jobs:
                     type: array
                     items:
                       $ref: '#/components/schemas/JobOutput'
-                  deducted:
-                    type: integer
-                    description: Number of credits deducted from balance.
-                  quota_used:
-                    type: integer
-                    description: Number of free quota jobs used if user has 0 credits.
                   has_more:
                     type: boolean
-                    description: "Whether at least one more unconsumed, unflagged\
-                      \ job existed beyond this batch at query time — a hint\
-                      \ for whether it's worth calling again, not a hard guarantee\
-                      \ (the pool is shared and can shift between requests). Not a\
-                      \ cursor: calling pull() again already advances through the\
-                      \ corpus for free, since already-pulled jobs are excluded.\n"
-        '401':
-          description: Unauthorized (Missing or Invalid JWT)
-        '403':
-          description: Forbidden (Daily free quota exhausted)
-        '409':
-          description: Conflict (lost a race with a concurrent pull request from the
-            same user); safe to retry
+                    description: >
+                      True if at least one more unflagged job existed in the
+                      pool beyond this batch at query time.
+                    example: true
+        '429':
+          description: Too many requests — rate limited.
+
   /v1/jobs/report:
     post:
       summary: Report a Job
-      description: 'Community quality control. Report a job as fake, dead, or spam.
-        You may only report a job you have actually pulled, and only once per job.
-        Once 3 distinct users report the same job it is flagged and withdrawn from
-        circulation, the contributor loses the credit earned for it and receives a
-        strike; at 5 strikes the contributor is automatically banned.
+      description: >
+        Community quality control. Flag a job as fake, dead, or spam.
 
-        '
+
+        Once **3 distinct IPs** report the same job it is automatically flagged
+        and withdrawn from the active pool.
+
+
+        Each IP may only report a given job once.
       requestBody:
         required: true
         content:
@@ -232,14 +244,20 @@ paths:
             schema:
               type: object
               required:
-              - job_id
+                - job_id
               properties:
                 job_id:
                   type: string
                   format: uuid
+                  description: UUID of the job being reported.
                 reason:
                   type: string
+                  maxLength: 512
                   example: dead_link
+                  description: Optional freeform reason (e.g. dead_link, fake, spam).
+            example:
+              job_id: 550e8400-e29b-41d4-a716-446655440000
+              reason: dead_link
       responses:
         '200':
           description: Report recorded
@@ -252,34 +270,35 @@ paths:
                     type: boolean
                   report_count:
                     type: integer
-                    description: Distinct users who have now reported this job.
+                    description: Number of distinct IPs that have reported this job so far.
+                    example: 1
                   reports_needed_to_flag:
                     type: integer
+                    description: How many more reports are needed before the job is flagged.
+                    example: 2
                   job_flagged:
                     type: boolean
-                    description: True if this report crossed the threshold and withdrew
-                      the job.
-                  contributor_banned:
-                    type: boolean
+                    description: True if this report crossed the threshold and withdrew the job.
+                    example: false
                   message:
                     type: string
-                    description: Present when this user had already reported the job.
+                    description: Present when this IP has already reported the job.
         '400':
-          description: Missing or invalid job_id, or malformed JSON body
-        '401':
-          description: Unauthorized (Missing or Invalid JWT)
-        '403':
-          description: Forbidden (you can only report a job you have pulled)
+          description: Missing or invalid `job_id`, or malformed JSON body.
         '404':
-          description: Job not found
+          description: Job not found.
+        '409':
+          description: This IP has already reported this job.
+        '429':
+          description: Too many requests — rate limited.
+
   /health:
     get:
       summary: Health Check
-      description: Unauthenticated liveness probe; also verifies the database connection.
-      security: []
+      description: Unauthenticated liveness probe. Also verifies the database connection.
       responses:
         '200':
-          description: Service healthy
+          description: Service is healthy
           content:
             application/json:
               schema:
@@ -291,5 +310,8 @@ paths:
                   database:
                     type: string
                     example: ok
+                  version:
+                    type: string
+                    description: Deployed git commit hash or "unknown".
         '503':
-          description: Database unreachable
+          description: Database is unreachable.
