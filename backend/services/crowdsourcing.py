@@ -36,27 +36,6 @@ PUSH_BATCH_LIMIT = 1000
 REQUEST_TIMEOUT_SECONDS = 30
 
 
-def _get_cloud_token(db: Session, user_id: int) -> str:
-    settings = crud.get_settings(db, user_id)
-    if settings and getattr(settings, 'crowdsourcing_enabled', True):
-        return settings.career_agent_cloud_token
-    return None
-
-
-def _not_connected() -> dict:
-    return {"success": False, "skipped": True, "reason": "Not connected — sign in with Google or GitHub on the Login page first."}
-
-
-def _auth_error(resp: requests.Response) -> dict:
-    return {
-        "success": False,
-        "skipped": False,
-        "status_code": resp.status_code,
-        "reason": "Crowdsourcing session expired or invalid — reconnect on the Login page." if resp.status_code == 401
-        else f"career-agent-api returned {resp.status_code}: {resp.text[:200]}",
-    }
-
-
 def push_jobs(db: Session, user_id: int) -> dict:
     """Push jobs never previously pushed."""
     task_id = task_manager.start_task("Crowdsource Push", "Uploading local jobs...", user_id)
@@ -163,75 +142,6 @@ def pull_jobs(db: Session, user_id: int, limit: int = 100) -> dict:
         "jobs_received": len(pulled), "jobs_added": jobs_added,
         **{k: v for k, v in data.items() if k != "jobs"},
     }
-
-def verify_cloud_identity(token: str) -> str | None:
-    """Confirms a career-agent-api JWT is genuine — by asking career-agent-api itself to
-    validate it, never by decoding it client/server-side without checking the signature —
-    and returns the verified email, or None. This gates real local-dashboard sessions (see
-    routers/users.py's /api/auth/sso), unlike the display-only decode in Login.tsx, so it
-    must not be skipped or replaced with an unverified decode."""
-    try:
-        resp = requests.get(
-            f"{CROWDSOURCE_API_URL}/v1/me",
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
-    except Exception as e:
-        logger.warning(f"[Crowdsource] Identity verification failed: {e}")
-        return None
-    if resp.status_code != 200:
-        logger.warning(f"[Crowdsource] Identity verification rejected ({resp.status_code}): {resp.text[:200]}")
-        return None
-    # career-agent-api's /v1/me response uses "cloud_email" (confirmed by the frontend's
-    # own demo-mode mock for this same endpoint, get_account_info() passes it through
-    # unmodified) — "email" kept as a fallback in case that ever changes upstream.
-    data = resp.json()
-    return data.get("cloud_email") or data.get("email") or None
-
-
-def get_account_info(db: Session, user_id: int) -> dict:
-    token = _get_cloud_token(db, user_id)
-    if not token:
-        return _not_connected()
-
-    try:
-        resp = requests.get(
-            f"{CROWDSOURCE_API_URL}/v1/me",
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
-    except Exception as e:
-        return {"success": False, "skipped": False, "reason": str(e)}
-
-    if resp.status_code != 200:
-        return _auth_error(resp)
-
-    data = resp.json()
-    return {"success": True, "skipped": False, **data}
-
-
-def report_job(db: Session, user_id: int, job_id: str, reason: str) -> dict:
-    token = _get_cloud_token(db, user_id)
-    if not token:
-        return _not_connected()
-
-    try:
-        resp = requests.post(
-            f"{CROWDSOURCE_API_URL}/v1/jobs/report",
-            json={"job_id": job_id, "reason": reason},
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
-    except Exception as e:
-        return {"success": False, "skipped": False, "reason": str(e)}
-
-    if resp.status_code != 200:
-        return _auth_error(resp)
-
-    data = resp.json()
-    return {"success": True, "skipped": False, **data}
-
-import backend.database.database
 
 def sync_company_crowdsource(user_id: int, company: str, raw_jobs: list):
     """Fire-and-forget sync for a specific company when we scrape it.

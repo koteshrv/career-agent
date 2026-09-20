@@ -103,7 +103,6 @@ export function JobsBoard() {
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const [isSyncing, setIsSyncing] = useState(false)
-  const [stats, setStats] = useState<any>(null)
   
 
   const [showFilters, setShowFilters] = useState(false)
@@ -206,37 +205,6 @@ export function JobsBoard() {
     }
   }
 
-  // TEMP — manual triggers for the 10-minute crowdsourcing push/pull background schedule,
-  // for testing without waiting on the interval. Remove once the sync is confirmed working.
-  const fetchStats = async () => {
-    try {
-      const res = await api.get("/api/crowdsource/me")
-      if (res.data.success) setStats(res.data)
-    } catch (e) {}
-  }
-
-  useEffect(() => {
-    fetchStats()
-  }, [])
-
-  const handleSync = async () => {
-    setIsSyncing(true)
-    try {
-      const pushRes = await api.post("/api/crowdsource/push")
-      const pullRes = await api.post("/api/crowdsource/pull")
-
-      let msg = "Sync Complete. "
-      if (pushRes.data.success) msg += `Pushed ${pushRes.data.jobs_sent ?? 0}. `
-      if (pullRes.data.success) msg += `Pulled ${pullRes.data.jobs_received ?? 0}.`
-
-      toast(msg, "success")
-      fetchJobs()
-      fetchStats()
-    } catch (e) {
-      toast("Sync failed.", "error")
-    }
-    setIsSyncing(false)
-  }
 
   const toggleCompany = (company: string) => {
     setExpandedCompanies(prev => ({ ...prev, [company]: !prev[company] }))

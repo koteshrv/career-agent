@@ -30,7 +30,6 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
   const [resumes, setResumes] = useState<string[]>([])
   const [selectedResume, setSelectedResume] = useState<string>("")
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
-  const [reportModalOpen, setReportModalOpen] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [activeTab, setActiveTab] = useState<"overview" | "cover_letter" | "cold_email" | "tailored_resume">("overview")
   
@@ -115,22 +114,6 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
     setTimeout(() => setCopied(false), 1500)
   }
 
-  const handleReportJob = async () => {
-    try {
-      const res = await api.post("/api/crowdsource/report", { job_id: job.external_id, reason: "dead_link" })
-      if (res.data.success) {
-        toast("Job reported successfully and removed from your board.", "success")
-        setReportModalOpen(false)
-        onDelete(job.id, true) // Automatically remove locally regardless of global threshold
-      } else {
-        toast(res.data.reason || res.data.message || "Failed to report.", "error")
-        setReportModalOpen(false)
-      }
-    } catch (e: any) {
-      toast("Error reporting job.", "error")
-      setReportModalOpen(false)
-    }
-  }
 
   const handleCopyLetter = () => {
     if (!job.cover_letter) return
@@ -565,15 +548,6 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
         onCancel={() => setConfirmDeleteOpen(false)}
       />
 
-      <ConfirmDialog
-        open={reportModalOpen}
-        danger
-        title="Report this community job?"
-        message="If this job is fake, spam, or a dead link, you can report it to the crowdsourcing network. The job will be instantly deleted from your board, and if enough users report it, it will be removed from the global pool."
-        confirmLabel="Report & Delete"
-        onConfirm={handleReportJob}
-        onCancel={() => setReportModalOpen(false)}
-      />
     </div>
   )
 }

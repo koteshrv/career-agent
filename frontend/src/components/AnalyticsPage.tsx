@@ -64,7 +64,6 @@ export function AnalyticsPage() {
   const [settings, setSettings] = useState<any>(null)
   const [targetHealth, setTargetHealth] = useState<TargetHealth[]>([])
   const [loading, setLoading] = useState(true)
-  const [csStats, setCsStats] = useState<any>(null)
   const [isFreeTier, setIsFreeTier] = useState(() => {
     return localStorage.getItem("gemini_pricing_tier") !== "paygo"
   })
@@ -79,15 +78,11 @@ export function AnalyticsPage() {
     Promise.all([
       api.get("/api/jobs?limit=5000"),
       api.get("/api/settings"),
-      api.get("/api/companies/health"),
-      api.get("/api/crowdsource/me").catch(() => ({ data: { success: false } }))
-    ]).then(([jobsRes, settingsRes, healthRes, csRes]) => {
+      api.get("/api/companies/health")
+    ]).then(([jobsRes, settingsRes, healthRes]) => {
       setJobs(jobsRes.data)
       setSettings(settingsRes.data)
       setTargetHealth(healthRes.data?.health || healthRes.data?.targets || [])
-      if (csRes && csRes.data && csRes.data.success) {
-        setCsStats(csRes.data)
-      }
       setLoading(false)
     }).catch(e => {
       console.error(e)
