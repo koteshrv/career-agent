@@ -143,6 +143,16 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
     }
   }
 
+  const handleStageChange = async (newStatus: string) => {
+    try {
+      const res = await api.put(`/api/jobs/${job.id}`, { status: newStatus })
+      onUpdate(res.data)
+      toast(`Moved to ${newStatus}`, "success")
+    } catch {
+      toast("Failed to update status", "error")
+    }
+  }
+
   const handleGenerateMaterials = async () => {
     setGeneratingMaterials(true)
     setMaterialsError(null)
@@ -297,6 +307,24 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
           </div>
           </div>
           <div className="flex items-center gap-2">
+            <select
+              value={job.status || "NEW"}
+              onChange={(e) => handleStageChange(e.target.value)}
+              className="bg-secondary/70 border border-border text-foreground text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer hover:bg-secondary transition-colors"
+              title="Change Pipeline Stage"
+            >
+              <option value="NEW">Inbox</option>
+              <option value="SAVED">Saved</option>
+              <option value="EVALUATED">Evaluated</option>
+              <option value="APPLIED">Applied</option>
+              <option value="RESPONDED">Responded</option>
+              <option value="INTERVIEW">Interview</option>
+              <option value="OFFER">Offer</option>
+              <option value="HIRED">Hired</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="DISCARDED">Discarded</option>
+              <option value="SKIP">Skip</option>
+            </select>
             <button
               onClick={() => setShowNotes(!showNotes)}
               className={`p-2 rounded-lg transition-colors flex items-center gap-1.5 ${showNotes ? 'text-status-new bg-status-new/10' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'}`}

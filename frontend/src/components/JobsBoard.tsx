@@ -38,40 +38,49 @@ export type Job = {
 }
 
 const STATUS_META: Record<string, { label: string; dot: string; badge: string }> = {
-  NEW: { label: "New", dot: "bg-status-new", badge: "bg-status-new/15 text-status-new border-status-new/30" },
+  NEW: { label: "Inbox", dot: "bg-status-new", badge: "bg-status-new/15 text-status-new border-status-new/30" },
+  SAVED: { label: "Saved", dot: "bg-amber-500", badge: "bg-amber-500/15 text-amber-500 border-amber-500/30" },
+  EVALUATED: { label: "Evaluated", dot: "bg-indigo-500", badge: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30" },
   APPLIED: { label: "Applied", dot: "bg-status-applied", badge: "bg-status-applied/15 text-status-applied border-status-applied/30" },
-  INTERVIEWING: { label: "Interviewing", dot: "bg-status-interviewing", badge: "bg-status-interviewing/15 text-status-interviewing border-status-interviewing/30" },
+  RESPONDED: { label: "Responded", dot: "bg-sky-500", badge: "bg-sky-500/15 text-sky-400 border-sky-500/30" },
+  INTERVIEW: { label: "Interview", dot: "bg-status-interviewing", badge: "bg-status-interviewing/15 text-status-interviewing border-status-interviewing/30" },
+  INTERVIEWING: { label: "Interview", dot: "bg-status-interviewing", badge: "bg-status-interviewing/15 text-status-interviewing border-status-interviewing/30" },
+  OFFER: { label: "Offer", dot: "bg-emerald-500", badge: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
+  HIRED: { label: "Hired", dot: "bg-emerald-600", badge: "bg-emerald-600/15 text-emerald-500 border-emerald-600/30" },
   REJECTED: { label: "Rejected", dot: "bg-status-rejected", badge: "bg-status-rejected/15 text-status-rejected border-status-rejected/30" },
+  DISCARDED: { label: "Discarded", dot: "bg-muted-foreground", badge: "bg-muted text-muted-foreground border-border" },
   IGNORED: { label: "Ignored", dot: "bg-status-ignored", badge: "bg-muted text-muted-foreground border-border" },
   TRASH: { label: "Trash", dot: "bg-status-rejected", badge: "bg-muted text-muted-foreground border-border" },
+  SKIP: { label: "Skip", dot: "bg-neutral-500", badge: "bg-muted text-muted-foreground border-border" },
 }
 
-const CLOSED_STATUSES = ["REJECTED", "IGNORED", "TRASH"]
-
-const TABS: { id: string; label: string; statuses: string[] | null }[] = [
-  { id: "ALL", label: "All", statuses: null },
-  { id: "EVALUATED", label: "Evaluated", statuses: null },
-  { id: "NEW", label: "New", statuses: ["NEW"] },
-  { id: "APPLIED", label: "Applied", statuses: ["APPLIED"] },
-  { id: "INTERVIEWING", label: "Interviewing", statuses: ["INTERVIEWING"] },
-  { id: "CLOSED", label: "Closed", statuses: CLOSED_STATUSES },
+const TABS: { id: string; label: string }[] = [
+  { id: "INBOX", label: "INBOX" },
+  { id: "ALL", label: "ALL" },
+  { id: "EVALUATED", label: "EVALUATED" },
+  { id: "APPLIED", label: "APPLIED" },
+  { id: "RESPONDED", label: "RESPONDED" },
+  { id: "INTERVIEW", label: "INTERVIEW" },
+  { id: "OFFER", label: "OFFER" },
+  { id: "HIRED", label: "HIRED" },
+  { id: "REJECTED", label: "REJECTED" },
+  { id: "DISCARDED", label: "DISCARDED" },
+  { id: "SKIP", label: "SKIP" },
 ]
 
 const TAB_EMPTY: Record<string, string> = {
-  ALL: "No jobs yet. Sync Jobs to pull in new roles from your configured sources.",
-  EVALUATED: "No evaluated jobs found. Select jobs from New or All and click 'Evaluate with AI' to score them.",
-  NEW: "No new matches. Sync Jobs to check for new roles.",
-  APPLIED: "Nothing applied to yet — select a match and move it here once you apply.",
-  INTERVIEWING: "No interviews in progress.",
-  CLOSED: "Nothing closed out yet.",
+  INBOX: "No incoming jobs in inbox. Sync Jobs to pull in new roles from your configured sources.",
+  ALL: "No active tracked jobs in your pipeline.",
+  EVALUATED: "No evaluated jobs found. Select jobs from Inbox or All and click 'Evaluate with AI' to score them.",
+  APPLIED: "Nothing applied to yet — move jobs here once you submit an application.",
+  RESPONDED: "No company responses recorded yet.",
+  INTERVIEW: "No interviews in progress.",
+  OFFER: "No offers received yet.",
+  HIRED: "No accepted offers yet.",
+  REJECTED: "No rejected applications.",
+  DISCARDED: "No discarded roles.",
+  SKIP: "No skipped roles.",
 }
-
-const CLOSED_FILTERS = [
-  { id: "ALL", label: "All" },
-  { id: "REJECTED", label: "Rejected" },
-  { id: "IGNORED", label: "Ignored" },
-  { id: "TRASH", label: "Trash" },
-]
 
 export function JobsBoard() {
   const { toast } = useToast()
@@ -79,7 +88,8 @@ export function JobsBoard() {
   const [jobs, setJobs] = useState<Job[]>(globalJobsCache || [])
   const [expandedCompanies, setExpandedCompanies] = useState<Record<string, boolean>>({})
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialTab = searchParams.get("tab") || "ALL"
+  const rawTab = searchParams.get("tab") || "INBOX"
+  const initialTab = rawTab === "NEW" ? "INBOX" : rawTab === "INTERVIEWING" ? "INTERVIEW" : rawTab
   const [activeTab, setActiveTab] = useState<string>(initialTab)
 
   // Update URL when tab changes, without triggering a full remount if possible
@@ -88,7 +98,6 @@ export function JobsBoard() {
       setSearchParams({ tab: activeTab }, { replace: true })
     }
   }, [activeTab, setSearchParams])
-  const [closedFilter, setClosedFilter] = useState<string>("ALL")
   const [groupByCompany, setGroupByCompany] = useState(false)
   
   
@@ -345,17 +354,19 @@ export function JobsBoard() {
     )
   }
 
-  const tab = TABS.find(t => t.id === activeTab) || TABS[0]
-
   const tabCounts: Record<string, number> = {
-    ALL: jobs.length,
-    EVALUATED: jobs.filter(j => j.match_score !== null && j.match_score !== undefined).length,
-    NEW: jobs.filter(j => j.status === "NEW").length,
+    INBOX: jobs.filter(j => j.status === "NEW" || !j.status).length,
+    ALL: jobs.filter(j => j.status !== "NEW" && !["DISCARDED", "IGNORED", "TRASH", "SKIP"].includes(j.status)).length,
+    EVALUATED: jobs.filter(j => j.status === "EVALUATED" || (j.match_score !== null && j.match_score !== undefined && j.match_score > 0)).length,
     APPLIED: jobs.filter(j => j.status === "APPLIED").length,
-    INTERVIEWING: jobs.filter(j => j.status === "INTERVIEWING").length,
-    CLOSED: jobs.filter(j => CLOSED_STATUSES.includes(j.status)).length,
+    RESPONDED: jobs.filter(j => j.status === "RESPONDED").length,
+    INTERVIEW: jobs.filter(j => j.status === "INTERVIEW" || j.status === "INTERVIEWING").length,
+    OFFER: jobs.filter(j => j.status === "OFFER").length,
+    HIRED: jobs.filter(j => j.status === "HIRED").length,
+    REJECTED: jobs.filter(j => j.status === "REJECTED").length,
+    DISCARDED: jobs.filter(j => ["DISCARDED", "IGNORED", "TRASH"].includes(j.status)).length,
+    SKIP: jobs.filter(j => j.status === "SKIP").length,
   }
-
 
   let tabJobs = jobs.filter(j => {
     const q = searchQuery.toLowerCase()
@@ -395,14 +406,29 @@ export function JobsBoard() {
     })
   }
 
-  if (tab.statuses) tabJobs = tabJobs.filter(j => tab.statuses!.includes(j.status))
-  if (activeTab === "EVALUATED") {
-    tabJobs = tabJobs.filter(j => j.match_score !== null && j.match_score !== undefined)
-  } else if (tab.statuses) {
-    tabJobs = tabJobs.filter(j => tab.statuses!.includes(j.status))
+  if (activeTab === "INBOX") {
+    tabJobs = tabJobs.filter(j => j.status === "NEW" || !j.status)
+  } else if (activeTab === "ALL") {
+    tabJobs = tabJobs.filter(j => j.status !== "NEW" && !["DISCARDED", "IGNORED", "TRASH", "SKIP"].includes(j.status))
+  } else if (activeTab === "EVALUATED") {
+    tabJobs = tabJobs.filter(j => j.status === "EVALUATED" || (j.match_score !== null && j.match_score !== undefined && j.match_score > 0))
+  } else if (activeTab === "APPLIED") {
+    tabJobs = tabJobs.filter(j => j.status === "APPLIED")
+  } else if (activeTab === "RESPONDED") {
+    tabJobs = tabJobs.filter(j => j.status === "RESPONDED")
+  } else if (activeTab === "INTERVIEW") {
+    tabJobs = tabJobs.filter(j => j.status === "INTERVIEW" || j.status === "INTERVIEWING")
+  } else if (activeTab === "OFFER") {
+    tabJobs = tabJobs.filter(j => j.status === "OFFER")
+  } else if (activeTab === "HIRED") {
+    tabJobs = tabJobs.filter(j => j.status === "HIRED")
+  } else if (activeTab === "REJECTED") {
+    tabJobs = tabJobs.filter(j => j.status === "REJECTED")
+  } else if (activeTab === "DISCARDED") {
+    tabJobs = tabJobs.filter(j => ["DISCARDED", "IGNORED", "TRASH"].includes(j.status))
+  } else if (activeTab === "SKIP") {
+    tabJobs = tabJobs.filter(j => j.status === "SKIP")
   }
-
-  if (activeTab === "CLOSED" && closedFilter !== "ALL") tabJobs = tabJobs.filter(j => j.status === closedFilter)
 
   tabJobs = [...tabJobs].sort((a, b) => {
     if (activeTab === "EVALUATED") {
@@ -445,7 +471,7 @@ export function JobsBoard() {
     overscan: 10,
   });
 
-  const showStatusBadge = activeTab === "ALL" || activeTab === "CLOSED" || activeTab === "EVALUATED"
+  const showStatusBadge = activeTab === "ALL" || activeTab === "EVALUATED" || activeTab === "DISCARDED"
 
   return (
     <div className="flex flex-col h-full relative">
@@ -459,10 +485,10 @@ export function JobsBoard() {
           </span>
           <div className="flex items-center gap-2 text-xs">
             <span className="text-xs font-medium bg-primary/10 text-primary px-2.5 py-0.5 rounded-md">
-              <span className="tabular-nums font-bold">{jobs.filter(j => j.status === 'NEW').length}</span> in inbox
+              <span className="tabular-nums font-bold">{tabCounts.INBOX}</span> in inbox
             </span>
             <span className="text-xs font-medium bg-secondary text-muted-foreground px-2.5 py-0.5 rounded-md">
-              <span className="tabular-nums font-bold">{jobs.filter(j => j.status !== 'NEW' && j.status !== 'TRASH').length}</span> tracked
+              <span className="tabular-nums font-bold">{tabCounts.ALL}</span> tracked
             </span>
           </div>
         </div>
@@ -470,24 +496,24 @@ export function JobsBoard() {
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* L1: Ingested Candidates */}
           <button
-            onClick={() => { setActiveTab("NEW"); setSearchQuery(""); }}
+            onClick={() => { setActiveTab("INBOX"); setSearchQuery(""); }}
             className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
-              activeTab === "NEW" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
+              activeTab === "INBOX" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
             }`}
             title="Level 1 Title Match: Ingested roles ready for review or evaluation"
           >
             <span className="w-2 h-2 rounded-full bg-status-new shrink-0" />
             <span className="text-[11px] uppercase font-mono text-muted-foreground">L1 Candidates</span>
-            <span className="font-bold tabular-nums">{jobs.filter(j => j.status === 'NEW').length}</span>
+            <span className="font-bold tabular-nums">{tabCounts.INBOX}</span>
           </button>
 
           <span className="text-muted-foreground/40 font-mono text-[11px] hidden sm:inline">&rarr;</span>
 
           {/* L2/L4: Dealbreakers & Expired */}
           <button
-            onClick={() => { setActiveTab("CLOSED"); setSearchQuery("filter"); }}
+            onClick={() => { setActiveTab("DISCARDED"); setSearchQuery(""); }}
             className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
-              activeTab === "CLOSED" && searchQuery === "filter" ? "bg-destructive/15 border-destructive/40 text-destructive font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
+              activeTab === "DISCARDED" && !searchQuery ? "bg-destructive/15 border-destructive/40 text-destructive font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
             }`}
             title="Levels 2 & 4: Dealbreakers, non-target content, or closed/expired postings"
           >
@@ -500,9 +526,9 @@ export function JobsBoard() {
 
           {/* L3: SimHash Dedup */}
           <button
-            onClick={() => { setActiveTab("CLOSED"); setSearchQuery("duplicate"); }}
+            onClick={() => { setActiveTab("DISCARDED"); setSearchQuery("duplicate"); }}
             className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
-              activeTab === "CLOSED" && searchQuery === "duplicate" ? "bg-accent border-primary/40 text-foreground font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
+              activeTab === "DISCARDED" && searchQuery === "duplicate" ? "bg-accent border-primary/40 text-foreground font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
             }`}
             title="Level 3 SimHash: Cross-listing & repost duplicates with Hamming distance <= 5"
           >
@@ -523,7 +549,7 @@ export function JobsBoard() {
           >
             <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
             <span className="text-[11px] uppercase font-mono text-muted-foreground">L5 Evaluated</span>
-            <span className="font-bold tabular-nums text-primary">{jobs.filter(j => j.match_score !== null && j.match_score !== undefined).length}</span>
+            <span className="font-bold tabular-nums text-primary">{tabCounts.EVALUATED}</span>
           </button>
         </div>
       </div>
@@ -681,19 +707,6 @@ export function JobsBoard() {
         )}
       </div>
 
-      {activeTab === "CLOSED" && (
-        <div className="flex items-center gap-2 mb-4">
-          {CLOSED_FILTERS.map(f => (
-            <button
-              key={f.id}
-              onClick={() => setClosedFilter(f.id)}
-              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${closedFilter === f.id ? 'bg-accent text-foreground border-border' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* List */}
       <div ref={parentRef} className={`custom-scrollbar bg-card rounded-lg border border-border ${tabJobs.length === 0 ? 'shrink-0' : 'flex-1 overflow-y-auto relative'}`}>
@@ -827,22 +840,27 @@ export function JobsBoard() {
             {evaluating ? "Evaluating..." : "Evaluate with AI"}
           </button>
           <div className="w-px h-5 bg-border" />
-          {[
-            { label: "New", status: "NEW" },
-            { label: "Applied", status: "APPLIED" },
-            { label: "Interviewing", status: "INTERVIEWING" },
-            { label: "Rejected", status: "REJECTED" },
-            { label: "Ignored", status: "IGNORED" },
-            { label: "Trash", status: "TRASH" },
-          ].map(a => (
-            <button
-              key={a.status}
-              onClick={() => bulkSetStatus(a.status)}
-              className="px-3 py-1.5 rounded-full text-xs font-medium text-foreground hover:bg-accent transition-colors"
-            >
-              {a.label}
-            </button>
-          ))}
+          <div className="flex items-center gap-1 overflow-x-auto max-w-[50vw] custom-scrollbar">
+            {[
+              { label: "Inbox", status: "NEW" },
+              { label: "Applied", status: "APPLIED" },
+              { label: "Responded", status: "RESPONDED" },
+              { label: "Interview", status: "INTERVIEW" },
+              { label: "Offer", status: "OFFER" },
+              { label: "Hired", status: "HIRED" },
+              { label: "Rejected", status: "REJECTED" },
+              { label: "Discard", status: "DISCARDED" },
+              { label: "Skip", status: "SKIP" },
+            ].map(a => (
+              <button
+                key={a.status}
+                onClick={() => bulkSetStatus(a.status)}
+                className="px-2.5 py-1 rounded-full text-xs font-medium text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
           <button
             onClick={() => setConfirmBulkDelete(true)}
             className="px-3 py-1.5 rounded-full text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-1"
