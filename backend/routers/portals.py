@@ -95,7 +95,7 @@ def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: 
     return {"status": "success", "active": return_active}
 
 
-
+def _run_node_script(cmd, timeout=300, prefix=""):
     import subprocess, threading, logging
     logger = logging.getLogger("backend.routers.portals")
     
