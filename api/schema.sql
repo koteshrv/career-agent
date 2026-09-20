@@ -34,5 +34,20 @@ INSERT INTO allowed_domains (domain) VALUES
     ('myworkdayjobs.com'),
     ('greenhouse.io'),
     ('lever.co'),
-    ('ashbyhq.com')
+    ('ashbyhq.com'),
+    ('workable.com'),
+    ('smartrecruiters.com'),
+    ('icims.com'),
+    ('oraclecloud.com'),
+    ('gem.com'),
+    ('mokahr.com'),
+    ('amazon.jobs'),
+    ('ibm.com'),
+    ('bytedance.com'),
+    ('tcsapps.com'),
+    ('techmahindra.com'),
+    ('capgemini.com'),
+    ('allianz.com'),
+    ('bmwgroup.com'),
+    ('volkswagen-group.com')
 ON CONFLICT DO NOTHING;
