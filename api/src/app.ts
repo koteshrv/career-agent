@@ -91,8 +91,8 @@ app.post('/v1/jobs/push', async (request, reply) => {
   if (!jobs || !Array.isArray(jobs)) {
     return reply.status(400).send({ error: 'Invalid payload, expected array of jobs' });
   }
-  if (jobs.length > 1000) {
-    return reply.status(413).send({ error: 'Payload too large. Maximum 1000 jobs allowed per request.' });
+  if (jobs.length > 5000) {
+    return reply.status(413).send({ error: 'Payload too large. Maximum 5000 jobs allowed per request.' });
   }
 
   const uploaderIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
@@ -160,11 +160,11 @@ app.post('/v1/jobs/push', async (request, reply) => {
 });
 
 app.get('/v1/jobs/pull', async (request, reply) => {
-  const limitParam = parseInt((request.query as any).limit || '10', 10);
+  const limitParam = parseInt((request.query as any).limit || '50', 10);
   if (!Number.isFinite(limitParam)) {
     return reply.status(400).send({ error: 'Invalid limit parameter' });
   }
-  const limit = Math.min(Math.max(limitParam, 1), 100);
+  const limit = Math.min(Math.max(limitParam, 1), 5000);
   const includeStale = (request.query as any).include_stale === 'true';
   const requesterIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
 
