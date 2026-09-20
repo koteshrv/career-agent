@@ -83,7 +83,7 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
     }
     setFetchingDesc(true)
     try {
-      const res = await api.post(`/api/jobs/${job.id}/fetch-description`)
+      const res = await api.post(`/api/jobs/${job.id}/fetch-jd`)
       if (res.data?.description) {
         setDescription(res.data.description)
         onUpdate({ ...job, description: res.data.description })

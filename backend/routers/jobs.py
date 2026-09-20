@@ -96,6 +96,7 @@ def update_job(job_id: int, job_update: schemas.JobUpdate, db: Session = Depends
     return db_job
 
 @router.post("/{job_id}/fetch-jd")
+@router.post("/{job_id}/fetch-description")
 async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     db_job = crud.get_job(db, current_user.id, job_id)
     if not db_job:
@@ -105,11 +106,18 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: mod
         raise HTTPException(status_code=400, detail="Job has no URL")
 
     results = await process_jobs({db_job.url: None})
-    description = results.get(db_job.url, {}).get("text", "")
+    res_data = results.get(db_job.url, {})
+    description = res_data.get("text", "").strip()
 
-    settings = crud.get_settings(db, current_user.id)
-    api_key = settings.gemini_api_key if settings else None
-    
+    if not description:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not extract job description from URL. The page may require JavaScript or is protected against scraping."
+        )
+
+    fingerprint = res_data.get("fingerprint")
+    if fingerprint and not db_job.fingerprint:
+        db_job.fingerprint = fingerprint
 
     db_job = crud.update_job_status(db, current_user.id, job_id, schemas.JobUpdate(description=description))
     return {"description": description}

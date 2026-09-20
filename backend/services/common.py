@@ -123,15 +123,36 @@ def has_been_notified(db: Session, user_id: int, url: str) -> bool:
         return False
     return existing is not None
 
-def record_job(db: Session, user_id: int, company: str, title: str, url: str, location: str = "") -> models.Job:
+def record_job(
+    db: Session,
+    user_id: int,
+    company: str,
+    title: str,
+    url: str,
+    location: str = "",
+    description: str = None,
+    fingerprint: str = None
+) -> models.Job:
     existing = db.query(models.Job).filter(models.Job.user_id == user_id, models.Job.url == url).first()
     if existing:
+        if description and not existing.description:
+            existing.description = description
+        if fingerprint and not existing.fingerprint:
+            existing.fingerprint = fingerprint
         if existing.status in ["REJECTED", "TRASH", "IGNORED"]:
             existing.status = "NEW"
             existing.match_score = None
             existing.match_reason = None
         return existing
-    job = models.Job(user_id=user_id, company=company, title=title, url=url, location=location)
+    job = models.Job(
+        user_id=user_id,
+        company=company,
+        title=title,
+        url=url,
+        location=location,
+        description=description,
+        fingerprint=fingerprint
+    )
     db.add(job)
     return job
 
@@ -227,7 +248,16 @@ def commit_jobs(db: Session, user_id: int, jobs: list) -> bool:
 
     for url, job in unique_jobs.items():
         logger.debug(f"  Committing: [{job.get('company')}] {job.get('title', '(no title)')} -> {url[:80]}")
-        record_job(db, user_id, job["company"], job["title"], url, job.get("location", ""))
+        record_job(
+            db,
+            user_id,
+            job["company"],
+            job["title"],
+            url,
+            job.get("location", ""),
+            job.get("description"),
+            job.get("fingerprint")
+        )
 
     try:
         db.commit()

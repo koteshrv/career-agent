@@ -65,3 +65,47 @@ def test_level_3_simhash_hamming_distance_deduplication():
     assert hamming_distance("0000000000000000", fp_different) == 64
     assert hamming_distance("0000000000000000", fp_different) > 5
 
+
+def test_record_and_commit_jobs_persists_description_and_fingerprint(db_session):
+    from backend.services.common import record_job, commit_jobs
+
+    user = models.User(id=2, email="user2@example.com")
+    db_session.add(user)
+    db_session.commit()
+
+    # 1. Test record_job directly with description & fingerprint
+    job1 = record_job(
+        db_session,
+        user_id=2,
+        company="TechCorp",
+        title="Backend Engineer",
+        url="https://techcorp.com/jobs/1",
+        location="Remote",
+        description="Full stack python backend responsibilities...",
+        fingerprint="abcd1234abcd1234"
+    )
+    db_session.commit()
+
+    assert job1.description == "Full stack python backend responsibilities..."
+    assert job1.fingerprint == "abcd1234abcd1234"
+
+    # 2. Test commit_jobs batch persisting descriptions and fingerprints
+    batch = [
+        {
+            "company": "ScaleAI",
+            "title": "Data Engineer",
+            "url": "https://scaleai.com/jobs/2",
+            "location": "SF",
+            "description": "Distributed systems, Kafka, Spark...",
+            "fingerprint": "1234ef561234ef56"
+        }
+    ]
+    ok = commit_jobs(db_session, 2, batch)
+    assert ok is True
+
+    saved = db_session.query(models.Job).filter(models.Job.url == "https://scaleai.com/jobs/2").first()
+    assert saved is not None
+    assert saved.description == "Distributed systems, Kafka, Spark..."
+    assert saved.fingerprint == "1234ef561234ef56"
+
+

@@ -109,11 +109,11 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
         processed = asyncio.run(process_jobs(items, content_filter=content_filter))
 
         for db_job in db_jobs:
-            result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain"})
             result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain", "content_passed": True})
-            raw_text = result["text"]
+            raw_text = result.get("text", "")
+            if raw_text and not db_job.description:
+                db_job.description = raw_text
 
-            # Liveness Gate: only skip if genuine expired phrase detected and no manual description
             # Level 4: Liveness Gate (skip expired / closed / 404 postings)
             if result.get("liveness") == "expired":
                 logger.info(f"Skipping LLM eval for {db_job.url} - posting is DEAD.")
@@ -121,7 +121,6 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 db_job.match_reason = "System detected the job posting is no longer available or closed."
                 continue
 
-            # SimHash Cross-Listing Dedup
             # Level 2: Content Filter Gate (skip postings with dealbreaker keywords in description)
             if result.get("liveness") == "content_rejected" or not result.get("content_passed", True):
                 logger.info(f"Skipping LLM eval for {db_job.url} - rejected by content dealbreaker filter.")
@@ -133,19 +132,13 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
             fp = result.get("fingerprint")
             if fp:
                 db_job.fingerprint = fp
-                # Check for existing dupes in DB
-                existing_jobs = db.query(models.Job).filter(models.Job.user_id == user_id, models.Job.fingerprint != None, models.Job.id != db_job.id).all()
-                is_dupe = False
-                for ej in existing_jobs:
-                    if hamming_distance(fp, ej.fingerprint) <= 5:
-                        logger.info(f"Cross-listing detected! {db_job.url} is a duplicate of {ej.url}")
 
                 # 1. Intra-batch duplicate check
+                is_dupe = False
                 for s_fp, (s_co, s_title) in seen_fingerprints.items():
                     if hamming_distance(fp, s_fp) <= 5:
                         logger.info(f"Intra-batch duplicate detected! {db_job.url} matches {s_co} - {s_title}")
                         db_job.status = "IGNORED"
-                        db_job.match_reason = f"Cross-listing duplicate of {ej.company} - {ej.title}"
                         db_job.match_reason = f"Cross-listing duplicate of {s_co} - {s_title}"
                         is_dupe = True
                         break

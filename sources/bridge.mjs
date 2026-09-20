@@ -48,9 +48,6 @@ async function main() {
     let jobs = await resolved.provider.fetch(resolvedEntry, ctx);
     
     const rawNetworkCount = jobs.length;
-    // Apply career-ops title filtering natively
-    if (entry.keywords && entry.keywords.length > 0) {
-      const matchTitle = buildTitleFilter({ positive: entry.keywords });
     // Apply career-ops title filtering natively (Level 1: positive + negative keywords)
     const titleFilter = entry.title_filter || {
       positive: entry.positive_keywords || entry.keywords || [],
