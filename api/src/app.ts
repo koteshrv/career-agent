@@ -229,6 +229,103 @@ app.get('/v1/jobs', async (request, reply) => {
   });
 });
 
+app.post('/v1/jobs/report', async (request, reply) => {
+  const body = request.body as any;
+  const job_id = body?.job_id;
+  const reason = body?.reason;
+  const reporterIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
+
+  if (typeof job_id !== 'string' || job_id.length === 0) {
+    return reply.status(400).send({ error: 'Missing or invalid job_id' });
+  }
+  if (reason !== undefined && reason !== null && typeof reason !== 'string') {
+    return reply.status(400).send({ error: 'Invalid reason' });
+  }
+
+  const job = await DB.prepare('SELECT id, is_flagged FROM jobs WHERE id = ?')
+    .bind(job_id)
+    .first<{ id: string; is_flagged: boolean }>();
+
+  if (!job) {
+    return reply.status(404).send({ error: 'Job not found' });
+  }
+
+  const insert = await DB.prepare(
+    'INSERT INTO job_reports (job_id, reporter_ip, reason) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
+  )
+    .bind(job_id, reporterIp, typeof reason === 'string' ? reason.slice(0, MAX_FIELD_LENGTH) : null)
+    .run();
+
+  if (insert.meta.changes === 0) {
+    return reply.send({ success: true, message: 'You have already reported this job.' });
+  }
+
+  const countRow = await DB.prepare(
+    'SELECT COUNT(DISTINCT reporter_ip)::int AS report_count FROM job_reports WHERE job_id = ?'
+  )
+    .bind(job_id)
+    .first<{ report_count: number }>();
+
+  const reportCount = countRow?.report_count ?? 0;
+  let jobFlagged = false;
+
+  if (reportCount >= REPORTS_TO_FLAG_JOB && job.is_flagged === false) {
+    const flagResult = await DB.prepare(
+      'UPDATE jobs SET is_flagged = true WHERE id = ? AND is_flagged = false'
+    )
+      .bind(job_id)
+      .run();
+
+    if (flagResult.meta.changes > 0) {
+      jobFlagged = true;
+    }
+  }
+
+  return reply.send({
+    success: true,
+    report_count: reportCount,
+    reports_needed_to_flag: REPORTS_TO_FLAG_JOB,
+    job_flagged: jobFlagged,
+  });
+});
+
+app.get('/v1/companies', async (request, reply) => {
+  const q = (request.query as any)?.q?.trim();
+  const limitParam = parseInt((request.query as any)?.limit || '100', 10);
+  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 100, 1), 500);
+  const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
+
+  let rows;
+  if (q && q.length > 0) {
+    rows = await DB.prepare(
+      `SELECT company, COUNT(*)::int AS job_count
+       FROM jobs
+       WHERE is_flagged = false AND company ILIKE ?
+       GROUP BY company
+       ORDER BY job_count DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(`%${q}%`, limit + 1, offset)
+      .all();
+  } else {
+    rows = await DB.prepare(
+      `SELECT company, COUNT(*)::int AS job_count
+       FROM jobs
+       WHERE is_flagged = false
+       GROUP BY company
+       ORDER BY job_count DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit + 1, offset)
+      .all();
+  }
+
+  const hasMore = rows.results.length > limit;
+  const toReturn = rows.results.slice(0, limit);
+
+  return reply.send({ companies: toReturn, limit, offset, has_more: hasMore });
+});
+
 app.get('/', async (request, reply) => {
   return reply.send({
     name: 'CareerAgent API',
