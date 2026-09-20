@@ -102,7 +102,6 @@ export function JobsBoard() {
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
-  const [isSyncing, setIsSyncing] = useState(false)
   
 
   const [showFilters, setShowFilters] = useState(false)
@@ -469,14 +468,7 @@ export function JobsBoard() {
                 </div>
               )}
             </div>
-            <button
-              onClick={handleSync}
-              disabled={isSyncing}
-              className="flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition-colors disabled:opacity-40"
-            >
-              {isSyncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-              {isSyncing ? 'Syncing...' : 'Sync Jobs'}
-            </button>
+
           </div>
         </div>
 
@@ -591,11 +583,7 @@ export function JobsBoard() {
               <>
                 <p className="text-base font-semibold text-foreground">Your pipeline is empty</p>
                 <p className="text-sm text-muted-foreground max-w-sm">{TAB_EMPTY[activeTab]}</p>
-                {jobs.length === 0 && (
-                  <button onClick={handleSync} className="mt-4 text-sm font-semibold text-primary hover:underline flex items-center gap-2">
-                    <RefreshCw className="w-4 h-4" /> Sync Jobs now
-                  </button>
-                )}
+
               </>
             )}
           </div>
