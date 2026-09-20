@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useRef } from "react"
 import { api } from "@/lib/api"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
@@ -35,6 +35,7 @@ export function PortalsPage() {
   const [healthChecking, setHealthChecking] = useState(false)
   const { activeTasks } = useTasks()
   const healthTask = activeTasks.find(t => t.title === "Portal Health Check")
+  const prevHealthTask = useRef<typeof healthTask>(undefined)
   // description looks like "Checking Stripe..."
   const currentCheckingCompany = healthTask?.description.match(/Checking (.+)\.\.\./)?.[1]
 
@@ -52,6 +53,14 @@ export function PortalsPage() {
   useEffect(() => {
     fetchPortals()
   }, [])
+
+  // Auto-refresh portals when health check task finishes
+  useEffect(() => {
+    if (prevHealthTask.current && !healthTask) {
+      fetchPortals()
+    }
+    prevHealthTask.current = healthTask
+  }, [healthTask])
 
 
   const groupedByDomain = useMemo(() => {
