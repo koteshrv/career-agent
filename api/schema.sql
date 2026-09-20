@@ -49,5 +49,20 @@ INSERT INTO allowed_domains (domain) VALUES
     ('capgemini.com'),
     ('allianz.com'),
     ('bmwgroup.com'),
-    ('volkswagen-group.com')
+    ('volkswagen-group.com'),
+    ('infosys.com'),
+    ('airbnb.com'),
+    ('cognizant.com'),
+    ('mastercard.com'),
+    ('wipro.com'),
+    ('coreweave.com'),
+    ('databricks.com'),
+    ('apple.com'),
+    ('deloitte.com'),
+    ('stability.ai'),
+    ('stripe.com'),
+    ('sumup.com'),
+    ('accenture.com'),
+    ('google.com'),
+    ('scandit.com')
 ON CONFLICT DO NOTHING;
