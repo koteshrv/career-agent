@@ -30,6 +30,7 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
   const [resumes, setResumes] = useState<string[]>([])
   const [selectedResume, setSelectedResume] = useState<string>("")
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [reportModalOpen, setReportModalOpen] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [activeTab, setActiveTab] = useState<"overview" | "cover_letter" | "cold_email" | "tailored_resume">("overview")
   
@@ -114,6 +115,24 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
     setTimeout(() => setCopied(false), 1500)
   }
 
+
+
+  const handleReportJob = async () => {
+    try {
+      const res = await api.post("/api/crowdsource/report", { job_id: job.external_id, reason: "dead_link" })
+      if (res.data.success) {
+        toast("Job reported successfully and removed from your board.", "success")
+        setReportModalOpen(false)
+        onDelete(job.id, true)
+      } else {
+        toast(res.data.reason || res.data.message || "Failed to report.", "error")
+        setReportModalOpen(false)
+      }
+    } catch (e: any) {
+      toast("Error reporting job.", "error")
+      setReportModalOpen(false)
+    }
+  }
 
   const handleCopyLetter = () => {
     if (!job.cover_letter) return
@@ -238,6 +257,15 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
               </button>
             )}
             {job.status === "TRASH" ? (
+              {job.external_id && (
+                <button
+                  onClick={() => setReportModalOpen(true)}
+                  className="text-xs text-red-500 hover:text-red-400 font-medium underline underline-offset-4 flex items-center gap-1"
+                >
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" /></svg>
+                  Report Community Job
+                </button>
+              )}
               <button
                 onClick={() => setConfirmDeleteOpen(true)}
                 className="p-2 text-destructive hover:text-destructive/80 hover:bg-destructive/10 rounded-lg transition-colors flex items-center gap-2"

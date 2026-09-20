@@ -1,6 +1,7 @@
 """Crowdsourcing endpoints. Proxies to the public career-agent-api.
 """
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import requests
 
@@ -33,3 +34,11 @@ def get_companies(q: str = "", limit: int = 100, offset: int = 0, current_user =
         return {"companies": [], "error": resp.text}
     except Exception as e:
         return {"companies": [], "error": str(e)}
+
+class ReportRequest(BaseModel):
+    job_id: str
+    reason: str
+
+@router.post("/report")
+def report_job(req: ReportRequest):
+    return crowdsourcing.report_job(req.job_id, req.reason)

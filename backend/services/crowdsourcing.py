@@ -201,3 +201,19 @@ def sync_company_crowdsource(user_id: int, company: str, raw_jobs: list):
             logger.warning(f"[Crowdsource] Background pull failed for {company}: {e}")
     finally:
         db.close()
+
+def report_job(job_id: str, reason: str) -> dict:
+    """Report a job to the crowdsource pool."""
+    try:
+        resp = requests.post(
+            f"{CROWDSOURCE_API_URL}/v1/jobs/report",
+            json={"job_id": job_id, "reason": reason},
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        if resp.status_code == 200:
+            return resp.json()
+        logger.warning(f"[Crowdsource] Report rejected ({resp.status_code}): {resp.text[:200]}")
+        return {"success": False, "reason": f"API returned {resp.status_code}"}
+    except Exception as e:
+        logger.warning(f"[Crowdsource] Report failed: {e}")
+        return {"success": False, "reason": str(e)}
