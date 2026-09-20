@@ -54,7 +54,7 @@ def _run_node_script(cmd, timeout=300, prefix=""):
     
     return process.returncode, "".join(stdout_chunks)
 
-def process_universal_api(db: Session, user_id: int, target: dict, keywords: List[str], locations: List[str], new_jobs: list, company_logs: list):
+def process_universal_api(db: Session, user_id: int, target: dict, keywords: List[str], locations: List[str], new_jobs: list, company_logs: list, filter_rules: dict = None):
     company = target.get("company", "Unknown")
     url = target.get("url")
 
@@ -62,6 +62,14 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
         logger.error(f"[{company}] url, api, or provider required for universal")
         company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "url, api, or provider required"})
         return
+
+    # Load Level 1 title filter rules (positive + negative exclusions)
+    if filter_rules is None:
+        from backend.services.common import load_filter_rules
+        filter_rules = load_filter_rules(db, user_id)
+    
+    pos_kws = filter_rules.get("positive") or keywords
+    neg_kws = filter_rules.get("negative") or []
 
     # Build a career-ops-style PortalEntry: `target` already carries whatever
     # explicit `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`,
@@ -72,6 +80,14 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
     # tech-mahindra, zwayam, and career-ops's own vdab/mycareersfuture/
     # jobbankca) read it directly; providers that don't care simply ignore it.
     entry = {**target, "name": company, "careers_url": url or target.get("careers_url"), "keywords": keywords}
+    # `ibm: {...}`) this company needs — passed through opaque to bridge.mjs.
+    entry = {
+        **target,
+        "name": company,
+        "careers_url": url or target.get("careers_url"),
+        "keywords": pos_kws,
+        "title_filter": {"positive": pos_kws, "negative": neg_kws},
+    }
 
     try:
         returncode, stdout_data = _run_node_script(["node", "sources/bridge.mjs", json.dumps(entry)], timeout=300, prefix=company)
@@ -95,7 +111,7 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
             location = job.get("location", "")
             job_url = job.get("url", "")
             
-            if check_keywords_and_location(title, location, keywords, locations):
+            if check_keywords_and_location(title, location, pos_kws, locations, negative_keywords=neg_kws):
                 if not has_been_notified(db, user_id, job_url):
                     new_jobs.append({"company": company, "title": title, "url": job_url, "location": location})
                     jobs_found_count += 1

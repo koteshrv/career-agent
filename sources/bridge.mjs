@@ -51,6 +51,13 @@ async function main() {
     // Apply career-ops title filtering natively
     if (entry.keywords && entry.keywords.length > 0) {
       const matchTitle = buildTitleFilter({ positive: entry.keywords });
+    // Apply career-ops title filtering natively (Level 1: positive + negative keywords)
+    const titleFilter = entry.title_filter || {
+      positive: entry.positive_keywords || entry.keywords || [],
+      negative: entry.negative_keywords || entry.excludes || [],
+    };
+    if ((titleFilter.positive && titleFilter.positive.length > 0) || (titleFilter.negative && titleFilter.negative.length > 0)) {
+      const matchTitle = buildTitleFilter(titleFilter);
       jobs = jobs.filter(j => matchTitle(j.title));
     }
     

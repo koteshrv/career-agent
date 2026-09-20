@@ -19,6 +19,7 @@ from backend.services.common import (
     check_keywords_and_location,
     load_keywords, load_targets, has_been_notified, record_job,
     get_active_companies, commit_jobs, process_jobs,
+    load_filter_rules,
 )
 from backend.services.universal_api import process_universal_api
 
@@ -56,6 +57,22 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
     batch_size = 10
     batch_size = 30
     sub_batch_size = 10
+
+    # Load Level 2 content filter dealbreakers (from user excludes)
+    user_obj = db.query(models.User).filter(models.User.id == user_id).first()
+    content_negatives = []
+    if user_obj and user_obj.excludes:
+        try:
+            ex = json.loads(user_obj.excludes)
+            if isinstance(ex, list):
+                content_negatives = [e.strip() for e in ex if isinstance(e, str) and e.strip()]
+        except Exception:
+            pass
+    content_filter = {"negative": content_negatives} if content_negatives else None
+
+    # Track seen SimHash fingerprints across batches for Level 3 intra-batch deduplication
+    seen_fingerprints = {}
+
     for i in range(0, len(jobs), batch_size):
         if task_manager.is_cancelled(task_id):
             logger.info(f"AI evaluation {task_id} was cancelled by user. Halting.")
@@ -89,12 +106,15 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
         # Always invoked from a synchronous context (scheduler job or background
         # task thread), so a fresh event loop via asyncio.run is safe and correct.
         processed = asyncio.run(process_jobs(items))
+        processed = asyncio.run(process_jobs(items, content_filter=content_filter))
 
         for db_job in db_jobs:
             result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain"})
+            result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain", "content_passed": True})
             raw_text = result["text"]
 
             # Liveness Gate: only skip if genuine expired phrase detected and no manual description
+            # Level 4: Liveness Gate (skip expired / closed / 404 postings)
             if result.get("liveness") == "expired":
                 logger.info(f"Skipping LLM eval for {db_job.url} - posting is DEAD.")
                 db_job.status = "IGNORED"
@@ -102,6 +122,14 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 continue
 
             # SimHash Cross-Listing Dedup
+            # Level 2: Content Filter Gate (skip postings with dealbreaker keywords in description)
+            if result.get("liveness") == "content_rejected" or not result.get("content_passed", True):
+                logger.info(f"Skipping LLM eval for {db_job.url} - rejected by content dealbreaker filter.")
+                db_job.status = "IGNORED"
+                db_job.match_reason = "Excluded by content filter (dealbreaker or non-target keyword in job description)."
+                continue
+
+            # Level 3: SimHash Cross-Listing & Repost Dedup (Hamming distance <= 5)
             fp = result.get("fingerprint")
             if fp:
                 db_job.fingerprint = fp
@@ -111,13 +139,37 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 for ej in existing_jobs:
                     if hamming_distance(fp, ej.fingerprint) <= 5:
                         logger.info(f"Cross-listing detected! {db_job.url} is a duplicate of {ej.url}")
+
+                # 1. Intra-batch duplicate check
+                for s_fp, (s_co, s_title) in seen_fingerprints.items():
+                    if hamming_distance(fp, s_fp) <= 5:
+                        logger.info(f"Intra-batch duplicate detected! {db_job.url} matches {s_co} - {s_title}")
                         db_job.status = "IGNORED"
                         db_job.match_reason = f"Cross-listing duplicate of {ej.company} - {ej.title}"
+                        db_job.match_reason = f"Cross-listing duplicate of {s_co} - {s_title}"
                         is_dupe = True
                         break
+
+                if not is_dupe:
+                    # 2. Database duplicate check
+                    existing_jobs = db.query(models.Job).filter(
+                        models.Job.user_id == user_id,
+                        models.Job.fingerprint != None,
+                        models.Job.id != db_job.id
+                    ).all()
+                    for ej in existing_jobs:
+                        if hamming_distance(fp, ej.fingerprint) <= 5:
+                            logger.info(f"Cross-listing detected! {db_job.url} is a duplicate of {ej.url}")
+                            db_job.status = "IGNORED"
+                            db_job.match_reason = f"Cross-listing duplicate of {ej.company} - {ej.title}"
+                            is_dupe = True
+                            break
+
                 if is_dupe:
                     continue
+                seen_fingerprints[fp] = (db_job.company, db_job.title)
 
+            # Level 5: AI Gating (only surviving clean jobs reach ai_payload)
             desc = raw_text or db_job.description or f"Role: {db_job.title} at {db_job.company}. Location: {db_job.location or 'Not specified'}."
             ai_payload.append({
                 "id": db_job.id,
@@ -194,9 +246,13 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
     logger.info("Starting Backend API Sync Engine...")
     targets = load_targets()
     keywords = load_keywords(db, user_id)
+    filter_rules = load_filter_rules(db, user_id)
+    keywords = filter_rules.get("positive", [])
     locations = load_locations(db, user_id)
     scan_depth = load_scan_depth(db, user_id)
     logger.info(f"Keywords: {keywords}")
+    logger.info(f"Keywords (Level 1 Positive): {keywords}")
+    logger.info(f"Excludes (Level 1 Negative): {filter_rules.get('negative', [])}")
     logger.debug(f"Loaded {len(targets)} total targets from providers.json")
     all_new_jobs = []
     new_jobs = []
@@ -247,6 +303,7 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
         task_manager.update_task(task_id, description=f"Walking {company}...", progress=int((idx / total_targets) * 100) if total_targets > 0 else 100)
         
         process_universal_api(db, user_id, target, keywords, locations, new_jobs, company_logs)
+        process_universal_api(db, user_id, target, keywords, locations, new_jobs, company_logs, filter_rules=filter_rules)
 
         if company_logs and company_logs[-1].get("company") == company:
             status = company_logs[-1].get("status")

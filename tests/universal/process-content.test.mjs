@@ -4,7 +4,7 @@
 //   node --test tests/universal/process-content.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSimhash, classifyLiveness } from '../../backend/universal/process-content.mjs';
+import { computeSimhash, classifyLiveness } from '../../sources/process-content.mjs';
 
 // Test-local only — hamming_distance itself stays in Python
 // (backend/api_engine.py: pure arithmetic on two already-computed

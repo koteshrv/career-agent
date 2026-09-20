@@ -53,7 +53,7 @@ export function classifyLiveness(text) {
   const applyPatterns = ['apply now', 'apply for this job', 'apply today', 'bewerben', 'submit application'];
   if (applyPatterns.some((p) => t.includes(p))) return 'active';
 
-  if (text.length < 300) return 'uncertain';
+  if (text.length < 300) return 'expired';
 
   return 'uncertain';
 }

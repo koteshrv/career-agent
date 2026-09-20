@@ -15,6 +15,7 @@
 import { fetchTextWithRetry, makeHttpCtx } from './providers/_http.mjs';
 import { decodeEntities } from './providers/_html-entities.mjs';
 import { computeSimhash, classifyLiveness } from './process-content.mjs';
+import { buildContentFilter } from './title-keywords.mjs';
 
 function htmlToText(html) {
   const stripped = html
@@ -26,6 +27,7 @@ function htmlToText(html) {
 }
 
 async function processOne(ctx, url, existingText) {
+async function processOne(ctx, url, existingText, matchContent) {
   let text = existingText || '';
   let fetchError = false;
   if (!text) {
@@ -39,20 +41,38 @@ async function processOne(ctx, url, existingText) {
   }
   const liveness = fetchError ? 'uncertain' : classifyLiveness(text);
   return [url, { text, fingerprint: computeSimhash(text), liveness }];
+  let liveness = fetchError ? 'uncertain' : classifyLiveness(text);
+  let contentPassed = true;
+  if (text && matchContent) {
+    contentPassed = matchContent(text);
+    if (!contentPassed) {
+      liveness = 'content_rejected';
+    }
+  }
+  return [url, { text, fingerprint: computeSimhash(text), liveness, content_passed: contentPassed }];
 }
 
 async function main() {
   let items;
+  let rawInput;
   try {
     items = JSON.parse(process.argv[2] || '{}');
+    rawInput = JSON.parse(process.argv[2] || '{}');
   } catch {
     console.error(JSON.stringify({ error: 'argv[2] must be a JSON object of {url: text|null}' }));
+    console.error(JSON.stringify({ error: 'argv[2] must be a JSON object' }));
     process.exit(1);
   }
+
+  // Backwards compatible: rawInput can be { url: text } or { items: { url: text }, content_filter: { positive, negative } }
+  const items = rawInput.items && typeof rawInput.items === 'object' ? rawInput.items : rawInput;
+  const contentFilter = rawInput.content_filter || null;
+  const matchContent = contentFilter ? buildContentFilter(contentFilter) : null;
 
   const ctx = makeHttpCtx();
   const pairs = await Promise.all(
     Object.entries(items).map(([url, existingText]) => processOne(ctx, url, existingText)),
+    Object.entries(items).map(([url, existingText]) => processOne(ctx, url, existingText, matchContent)),
   );
   console.log(JSON.stringify(Object.fromEntries(pairs)));
 }

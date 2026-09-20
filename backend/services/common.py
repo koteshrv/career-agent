@@ -40,42 +40,71 @@ def load_locations(db: Session, user_id: int) -> List[str]:
 
 
 DEFAULT_KEYWORDS = ["software", "engineer", "developer", "backend", "frontend", "python"]
+DEFAULT_SENIORITY_EXCLUDES = ["intern", "internship", "manager", "director", "vp", "president", "principal", "lead", "head", "chief", "executive"]
 
-def load_keywords(db: Session, user_id: int) -> List[str]:
-    final_keywords = set()
+def load_filter_rules(db: Session, user_id: int) -> Dict[str, List[str]]:
+    """Loads Level 1 (title filter) rules: positive keywords and negative exclusions.
+    Returns: {"positive": [...], "negative": [...]}
+    """
+    import json
+    import re
+
+    positive = set()
+    negative = set(DEFAULT_SENIORITY_EXCLUDES)
+
     if db is not None:
-        from backend.database import models
-        import json
-        import re
-        
-        # 1. Extract broad tokens from semantic target_roles
         user = db.query(models.User).filter(models.User.id == user_id).first()
-        if user and user.target_roles:
-            try:
-                roles = json.loads(user.target_roles)
-                stop_words = {"senior", "junior", "lead", "staff", "principal", "manager", "director", "head", "vp", "president", "architect"}
-                for role in roles:
-                    if not isinstance(role, str): continue
-                    words = re.findall(r'\b[a-zA-Z]{2,}\b', role.lower())
-                    for w in words:
-                        if w not in stop_words:
-                            final_keywords.add(w)
-            except Exception:
-                pass
-                
-        # 2. Append explicit search keywords if defined
+        if user:
+            # 1. User target roles (full titles and clean tokens)
+            if user.target_roles:
+                try:
+                    roles = json.loads(user.target_roles)
+                    stop_words = {"senior", "junior", "lead", "staff", "principal", "manager", "director", "head", "vp", "president", "architect"}
+                    for role in roles:
+                        if not isinstance(role, str): continue
+                        r = role.strip()
+                        if r:
+                            positive.add(r)
+                            words = re.findall(r'\b[a-zA-Z]{2,}\b', r.lower())
+                            for w in words:
+                                if w not in stop_words:
+                                    positive.add(w)
+                except Exception:
+                    pass
+
+            # 2. User configured excludes (e.g. Salesforce, SAP, Android, iOS, Junior, etc.)
+            if user.excludes:
+                try:
+                    ex = json.loads(user.excludes)
+                    if isinstance(ex, list):
+                        for e in ex:
+                            if isinstance(e, str) and e.strip():
+                                negative.add(e.strip().lower())
+                except Exception:
+                    pass
+
+        # 3. Explicit search keywords from settings
         settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
         if settings and settings.search_keywords:
             try:
                 parsed = json.loads(settings.search_keywords)
                 if isinstance(parsed, list):
                     for k in parsed:
-                        if k and k.strip():
-                            final_keywords.add(k.strip())
+                        if isinstance(k, str) and k.strip():
+                            positive.add(k.strip())
             except Exception:
                 pass
-                
-    return list(final_keywords)
+
+    if not positive:
+        positive.update(DEFAULT_KEYWORDS)
+
+    return {
+        "positive": list(positive),
+        "negative": list(negative),
+    }
+
+def load_keywords(db: Session, user_id: int) -> List[str]:
+    return load_filter_rules(db, user_id)["positive"]
 
 def load_targets() -> List[Dict[str, Any]]:
     try:
@@ -106,13 +135,21 @@ def record_job(db: Session, user_id: int, company: str, title: str, url: str, lo
     db.add(job)
     return job
 
-def check_keywords_and_location(title: str, location: str, keywords: List[str], locations: List[str]) -> bool:
+def check_keywords_and_location(
+    title: str,
+    location: str,
+    keywords: List[str],
+    locations: List[str],
+    negative_keywords: List[str] = None
+) -> bool:
     title_lower = title.lower() if title else ""
     loc_lower = location.lower() if location else ""
 
-    # We still locally drop obvious senior/non-target roles to save AI tokens
-    if any(x in title_lower for x in ["intern", "manager", "director", "vp", "president", "principal", "lead", "head"]):
-        return False
+    # Check negative exclusions (user excludes + default seniority drops)
+    negatives = negative_keywords if negative_keywords is not None else DEFAULT_SENIORITY_EXCLUDES
+    for neg in negatives:
+        if neg and neg.lower() in title_lower:
+            return False
 
     # We NO LONGER require a strict substring match on keywords (e.g. "software").
     # If the title is "SDE", a strict keyword match fails. We let Gemini evaluate it.
@@ -134,13 +171,12 @@ def get_active_companies(db: Session, user_id: int) -> List[str]:
         return active if isinstance(active, list) else []
     except Exception:
         return []
-
-async def process_jobs(items: Dict[str, str]) -> Dict[str, dict]:
+async def process_jobs(items: Dict[str, str], content_filter: dict = None) -> Dict[str, dict]:
     """Fetch (for a URL mapped to `None`/empty) or reuse (for a URL already
     mapped to known text) job posting content, and return `{text, fingerprint,
-    liveness}` per URL.
+    liveness, content_passed}` per URL.
 
-    Delegates entirely to backend/universal/process-jobs.mjs: fetching reuses
+    Delegates entirely to sources/process-jobs.mjs: fetching reuses
     the same hardened HTTP layer (_http.mjs: timeout, retry, redirect:'error')
     and entity decoder the job-listing providers use, and the SimHash
     fingerprint / liveness classification are career-ops's own
@@ -150,14 +186,18 @@ async def process_jobs(items: Dict[str, str]) -> Dict[str, dict]:
     import asyncio
     from pathlib import Path
 
-    empty = {"text": "", "fingerprint": "", "liveness": "expired"}
+    empty = {"text": "", "fingerprint": "", "liveness": "expired", "content_passed": False}
     results = {url: empty for url in items}
     if not items:
         return results
 
+    payload = {"items": items}
+    if content_filter:
+        payload["content_filter"] = content_filter
+
     script = Path(__file__).resolve().parents[2] / "sources" / "process-jobs.mjs"
     proc = await asyncio.create_subprocess_exec(
-        "node", str(script), json.dumps(items),
+        "node", str(script), json.dumps(payload),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     stdout, stderr = await proc.communicate()

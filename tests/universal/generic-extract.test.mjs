@@ -7,7 +7,7 @@
 // backend/universal/providers/_generic-extract.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidCandidate } from '../../backend/universal/providers/_generic-extract.mjs';
+import { isValidCandidate } from '../../sources/providers/_generic-extract.mjs';
 
 test('rejects missing href or title', () => {
   assert.equal(isValidCandidate('', 'Software Engineer'), false);
