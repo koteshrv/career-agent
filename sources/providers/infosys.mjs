@@ -42,11 +42,21 @@ export default {
       if (!refCode || seen.has(refCode)) continue
       seen.add(refCode)
 
+      const descParts = [
+        job.postingDescription,
+        job.rolesResponsibilities,
+        job.technicalRequirement,
+        job.additionalResponsibility,
+        job.genericSkills ? `Generic Skills: ${job.genericSkills}` : null,
+      ].filter(Boolean).map(s => String(s).trim()).filter(Boolean);
+      const desc = descParts.join('\n\n');
+
       jobs.push({
         title: job.postingTitle || 'Unknown Title',
         url: `https://career.infosys.com/jobdesc?jobReferenceCode=${refCode}`,
         company: entry.name || 'Infosys',
-        location: job.location || 'Unknown'
+        location: job.location || 'Unknown',
+        ...(desc ? { description: desc } : {})
       })
     }
 

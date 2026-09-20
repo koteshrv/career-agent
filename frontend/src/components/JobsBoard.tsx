@@ -781,6 +781,7 @@ export function JobsBoard() {
       {/* Modal Overlay */}
       {selectedJob && (
         <JobModal
+          key={selectedJob.id}
           job={selectedJob}
           onClose={() => setSelectedJob(null)}
           onUpdate={(updatedJob) => {

@@ -37,6 +37,23 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
   
   const [logs, setLogs] = useState<string[]>([])
   const logsEndRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Sync state if job changes or updates
+  useEffect(() => {
+    setDescription(job.description || "")
+    setNotes(job.notes || "")
+    setShowNotes(!!job.notes)
+    setTailoredResume(job.tailored_resume || null)
+  }, [job.id, job.description, job.notes, job.tailored_resume])
+
+  // Auto-resize textarea when description updates
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto"
+      textareaRef.current.style.height = `${Math.min(Math.max(textareaRef.current.scrollHeight, 220), 650)}px`
+    }
+  }, [description])
 
   const handleEvaluateJob = async () => {
     setEvaluating(true)
@@ -84,10 +101,15 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
     setFetchingDesc(true)
     try {
       const res = await api.post(`/api/jobs/${job.id}/fetch-jd`)
-      if (res.data?.description) {
-        setDescription(res.data.description)
-        onUpdate({ ...job, description: res.data.description })
-        toast("Description fetched and updated!", "success")
+      const fetched = res.data?.description?.trim() || ""
+      if (fetched && fetched.length >= 60) {
+        setDescription(fetched)
+        onUpdate({ ...job, description: fetched })
+        toast(`Description fetched (${fetched.length.toLocaleString()} chars)!`, "success")
+      } else if (fetched) {
+        setDescription(fetched)
+        onUpdate({ ...job, description: fetched })
+        toast(`Short title/snippet extracted (${fetched.length} chars). Full JD may require login.`, "error")
       } else {
         toast("Could not extract description from page", "error")
       }
@@ -450,7 +472,18 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
             )}
 
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Job Description</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Job Description</span>
+                {description ? (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                    {description.length.toLocaleString()} chars
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                    Empty
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleFetchDescription}
@@ -464,17 +497,12 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
             </div>
             
             <textarea 
-              ref={(el) => {
-                if (el) {
-                  el.style.height = 'auto';
-                  el.style.height = el.scrollHeight + 'px';
-                }
-              }}
+              ref={textareaRef}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               onBlur={handleSaveDescription}
-              placeholder="Paste the full job description here, or click Fetch..."
-              className="w-full min-h-[200px] bg-secondary border border-border rounded-xl p-4 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/50 resize-none overflow-hidden text-sm font-sans"
+              placeholder="Paste the full job description here, or click Fetch from URL above..."
+              className="w-full min-h-[220px] max-h-[600px] bg-secondary border border-border rounded-xl p-4 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/50 resize-y overflow-y-auto text-sm font-sans custom-scrollbar leading-relaxed"
             />
           </div>
 

@@ -109,10 +109,10 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: mod
     res_data = results.get(db_job.url, {})
     description = res_data.get("text", "").strip()
 
-    if not description:
+    if not description or len(description) < 60:
         raise HTTPException(
             status_code=422,
-            detail="Could not extract job description from URL. The page may require JavaScript or is protected against scraping."
+            detail=f"Could not extract full description from {db_job.company} (page appears to be a JavaScript SPA, login-protected, or blocked). Please paste the JD manually into the text box."
         )
 
     fingerprint = res_data.get("fingerprint")
@@ -120,6 +120,7 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: mod
         db_job.fingerprint = fingerprint
 
     db_job = crud.update_job_status(db, current_user.id, job_id, schemas.JobUpdate(description=description))
+    logger.info(f"fetch_jd for job {job_id} ({db_job.company}) succeeded: {len(description)} chars saved")
     return {"description": description}
 
 from backend.services import global_scanner
