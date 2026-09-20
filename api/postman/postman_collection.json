@@ -12,15 +12,19 @@
         "header": [],
         "url": {
           "raw": "{{base_url}}/",
-          "host": ["{{base_url}}"],
-          "path": [""]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            ""
+          ]
         },
         "description": "Returns basic API metadata: name, version (git commit hash), docs link, repo link, and health endpoint."
       },
       "response": []
     },
     {
-      "name": "Push Jobs",
+      "name": "Create Jobs",
       "request": {
         "method": "POST",
         "header": [
@@ -40,38 +44,71 @@
           }
         },
         "url": {
-          "raw": "{{base_url}}/v1/jobs/push",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "jobs", "push"]
+          "raw": "{{base_url}}/v1/jobs",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs"
+          ]
         },
         "description": "Upload a batch of scraped jobs. URLs must match a supported ATS domain whitelist (greenhouse.io, lever.co, myworkdayjobs.com, ashbyhq.com, etc.). Invalid entries are silently skipped and counted in `invalid_skipped`. Max 5000 jobs per request."
       },
       "response": []
     },
     {
-      "name": "Pull Jobs",
+      "name": "Search Jobs",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/v1/jobs/pull?limit=50",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "jobs", "pull"],
+          "raw": "{{base_url}}/v1/jobs?limit=50&sort=recent",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs"
+          ],
           "query": [
             {
               "key": "limit",
-              "value": "50",
-              "description": "Number of jobs to return. Min 1, max 5000, default 50."
+              "value": "50"
             },
             {
-              "key": "include_stale",
-              "value": "true",
-              "description": "Include jobs older than 60 days. Omit to exclude stale jobs.",
-              "disabled": true
+              "key": "sort",
+              "value": "recent",
+              "description": "Set to 'random' to fetch random unflagged jobs."
             }
           ]
         },
         "description": "Pull a random sample of unflagged jobs. Jobs reported by your IP are excluded. Jobs older than 60 days are excluded by default (enable with include_stale=true). Max 5000 per request."
+      },
+      "response": []
+    },
+    {
+      "name": "List Companies",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/companies?limit=100",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "companies"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "description": "List companies with active jobs, sorted by job count."
       },
       "response": []
     },
@@ -97,8 +134,14 @@
         },
         "url": {
           "raw": "{{base_url}}/v1/jobs/report",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "jobs", "report"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "report"
+          ]
         },
         "description": "Report a job as fake, dead, or spam. Each IP can only report a given job once. After 3 distinct IP reports, the job is automatically flagged and removed from circulation. `reason` is optional (e.g. dead_link, fake, spam)."
       },
@@ -111,8 +154,12 @@
         "header": [],
         "url": {
           "raw": "{{base_url}}/health",
-          "host": ["{{base_url}}"],
-          "path": ["health"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
         },
         "description": "Liveness probe. Returns status of the API and database connection."
       },

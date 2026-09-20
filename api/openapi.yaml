@@ -1,31 +1,30 @@
 openapi: 3.0.3
 info:
   title: Career Agent API
-  description: >
-    A public, crowdsourced job database powered by direct ATS API scraping.
-    No authentication required. Push scraped jobs from supported ATS providers
-    and pull jobs freely. URLs are validated against a strict whitelist of known
-    ATS domains to prevent spam.
+  description: 'A public, crowdsourced job database powered by direct ATS API scraping.
+    No authentication required. Push scraped jobs from supported ATS providers and
+    pull jobs freely. URLs are validated against a strict whitelist of known ATS domains
+    to prevent spam.
+
+    '
   version: 2.0.0
 servers:
-  - url: https://api.careeragent.fyi
-    description: Live community instance
-  - url: http://localhost:3000
-    description: Local development server
-
+- url: https://api.careeragent.fyi
+  description: Live community instance
+- url: http://localhost:3000
+  description: Local development server
 components:
   schemas:
     JobInput:
       type: object
       required:
-        - company
-        - title
-        - url
-      description: >
-        A single job to push. `location` is optional. Entries with missing
-        required fields, an invalid URL, or a URL not matching the supported
-        ATS domain whitelist are silently skipped — the batch is never rejected
-        unless every entry is invalid.
+      - company
+      - title
+      - url
+      description: "A single job to push. `location` is optional. Entries with missing\
+        \ required fields, an invalid URL, or a URL not matching the supported ATS\
+        \ domain whitelist are silently skipped — the batch is never rejected\
+        \ unless every entry is invalid.\n"
       properties:
         company:
           type: string
@@ -43,7 +42,6 @@ components:
           type: string
           maxLength: 2048
           example: https://acmecorp.greenhouse.io/jobs/12345
-
     JobOutput:
       type: object
       properties:
@@ -62,7 +60,6 @@ components:
         created_at:
           type: string
           format: date-time
-
 paths:
   /:
     get:
@@ -91,152 +88,19 @@ paths:
                   health:
                     type: string
                     example: /health
-
-  /v1/jobs/push:
-    post:
-      summary: Push Scraped Jobs
-      description: >
-        Upload a batch of jobs scraped from ATS providers. No authentication
-        required.
-
-
-        **URL Validation:** Each job's `url` must match one of the supported
-        ATS domains (e.g. `greenhouse.io`, `lever.co`, `myworkdayjobs.com`,
-        `ashbyhq.com`). Entries failing this check are skipped and counted
-        in `invalid_skipped`. If every entry in the batch is invalid, the
-        request returns `400`.
-
-
-        **Deduplication:** Duplicate URLs (already in the database) are
-        silently ignored — they do not count as accepted or failed.
-
-
-        **Batch size:** Maximum 5000 jobs per request.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - jobs
-              properties:
-                jobs:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/JobInput'
-                  maxItems: 5000
-            example:
-              jobs:
-                - company: Acme Corp
-                  title: Software Engineer
-                  location: Remote
-                  url: https://acmecorp.greenhouse.io/jobs/12345
-                - company: Globex
-                  title: Backend Developer
-                  location: New York, NY
-                  url: https://jobs.lever.co/globex/abc123
-      responses:
-        '200':
-          description: Batch processed successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  message:
-                    type: string
-                    example: Pushed 2 jobs.
-                  jobs_accepted:
-                    type: integer
-                    description: Unique new jobs actually stored from this batch.
-                    example: 2
-                  invalid_skipped:
-                    type: integer
-                    description: >
-                      Entries skipped due to missing fields, invalid URL format,
-                      or a URL not matching the ATS whitelist.
-                    example: 0
-                  failed:
-                    type: integer
-                    description: Entries that could not be inserted due to an unexpected database error.
-                    example: 0
-        '400':
-          description: All submitted jobs were invalid, or the request body is malformed.
-        '413':
-          description: Payload too large — exceeds 5000 jobs per request.
-        '429':
-          description: Too many requests — rate limited.
-
-  /v1/jobs/pull:
-    get:
-      summary: Pull Jobs
-      description: >
-        Retrieve a random sample of unflagged jobs from the database. No
-        authentication required.
-
-
-        Jobs you have already reported from your IP are excluded. Jobs older
-        than 60 days are excluded by default — add `include_stale=true` to
-        include them.
-
-
-        `has_more` is a hint that more jobs exist in the pool beyond this
-        batch, not a hard guarantee (the shared pool shifts between requests).
-      parameters:
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            default: 50
-            minimum: 1
-            maximum: 5000
-          description: Number of jobs to return. Defaults to 50, maximum 5000.
-        - in: query
-          name: include_stale
-          schema:
-            type: string
-            enum: ['true']
-          description: Pass `true` to include jobs older than 60 days.
-      responses:
-        '200':
-          description: Jobs retrieved
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  jobs:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/JobOutput'
-                  has_more:
-                    type: boolean
-                    description: >
-                      True if at least one more unflagged job existed in the
-                      pool beyond this batch at query time.
-                    example: true
-        '429':
-          description: Too many requests — rate limited.
-
   /v1/jobs/report:
     post:
       summary: Report a Job
-      description: >
-        Community quality control. Flag a job as fake, dead, or spam.
+      description: 'Community quality control. Flag a job as fake, dead, or spam.
 
 
-        Once **3 distinct IPs** report the same job it is automatically flagged
-        and withdrawn from the active pool.
+        Once **3 distinct IPs** report the same job it is automatically flagged and
+        withdrawn from the active pool.
 
 
         Each IP may only report a given job once.
+
+        '
       requestBody:
         required: true
         content:
@@ -244,7 +108,7 @@ paths:
             schema:
               type: object
               required:
-                - job_id
+              - job_id
               properties:
                 job_id:
                   type: string
@@ -270,15 +134,18 @@ paths:
                     type: boolean
                   report_count:
                     type: integer
-                    description: Number of distinct IPs that have reported this job so far.
+                    description: Number of distinct IPs that have reported this job
+                      so far.
                     example: 1
                   reports_needed_to_flag:
                     type: integer
-                    description: How many more reports are needed before the job is flagged.
+                    description: How many more reports are needed before the job is
+                      flagged.
                     example: 2
                   job_flagged:
                     type: boolean
-                    description: True if this report crossed the threshold and withdrew the job.
+                    description: True if this report crossed the threshold and withdrew
+                      the job.
                     example: false
                   message:
                     type: string
@@ -290,8 +157,7 @@ paths:
         '409':
           description: This IP has already reported this job.
         '429':
-          description: Too many requests — rate limited.
-
+          description: "Too many requests — rate limited."
   /health:
     get:
       summary: Health Check
@@ -315,3 +181,193 @@ paths:
                     description: Deployed git commit hash or "unknown".
         '503':
           description: Database is unreachable.
+  /v1/jobs:
+    post:
+      summary: Create Jobs
+      description: "Upload a batch of jobs scraped from ATS providers. No authentication\
+        \ required.\n\n**URL Validation:** Each job's `url` must match one of the\
+        \ supported ATS domains (e.g. `greenhouse.io`, `lever.co`, `myworkdayjobs.com`,\
+        \ `ashbyhq.com`). Entries failing this check are skipped and counted in `invalid_skipped`.\
+        \ If every entry in the batch is invalid, the request returns `400`.\n\n**Deduplication:**\
+        \ Duplicate URLs (already in the database) are silently ignored — they\
+        \ do not count as accepted or failed.\n\n**Batch size:** Maximum 5000 jobs\
+        \ per request.\n"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - jobs
+              properties:
+                jobs:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/JobInput'
+                  maxItems: 5000
+            example:
+              jobs:
+              - company: Acme Corp
+                title: Software Engineer
+                location: Remote
+                url: https://acmecorp.greenhouse.io/jobs/12345
+              - company: Globex
+                title: Backend Developer
+                location: New York, NY
+                url: https://jobs.lever.co/globex/abc123
+      responses:
+        '200':
+          description: Batch processed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Pushed 2 jobs.
+                  jobs_accepted:
+                    type: integer
+                    description: Unique new jobs actually stored from this batch.
+                    example: 2
+                  invalid_skipped:
+                    type: integer
+                    description: 'Entries skipped due to missing fields, invalid URL
+                      format, or a URL not matching the ATS whitelist.
+
+                      '
+                    example: 0
+                  failed:
+                    type: integer
+                    description: Entries that could not be inserted due to an unexpected
+                      database error.
+                    example: 0
+        '400':
+          description: All submitted jobs were invalid, or the request body is malformed.
+        '413':
+          description: "Payload too large — exceeds 5000 jobs per request."
+        '429':
+          description: "Too many requests — rate limited."
+    get:
+      summary: Search & Pull Jobs
+      description: Search for jobs, or pull random jobs by setting ?sort=random.
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 50
+          minimum: 1
+          maximum: 5000
+        description: Number of jobs to return. Defaults to 50, maximum 5000.
+      - in: query
+        name: include_stale
+        schema:
+          type: string
+          enum:
+          - 'true'
+        description: Pass `true` to include jobs older than 60 days.
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Keyword search across title and company.
+      - in: query
+        name: company
+        schema:
+          type: string
+        description: Filter by exact company name.
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - recent
+          - random
+          default: recent
+        description: Sort order. Use "random" to get random jobs (the old pull behavior).
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+        description: Pagination offset.
+      responses:
+        '200':
+          description: Jobs retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  jobs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/JobOutput'
+                  has_more:
+                    type: boolean
+                    description: 'True if at least one more unflagged job existed
+                      in the pool beyond this batch at query time.
+
+                      '
+                    example: true
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        '429':
+          description: "Too many requests — rate limited."
+  /v1/companies:
+    get:
+      summary: List Companies
+      description: List all companies with active jobs, sorted by job count.
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Fuzzy search by company name.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 100
+          minimum: 1
+          maximum: 500
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      responses:
+        '200':
+          description: Companies retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  companies:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        company:
+                          type: string
+                        job_count:
+                          type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+                  has_more:
+                    type: boolean

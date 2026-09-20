@@ -86,7 +86,7 @@ const isValidJobUrl = (value: string): boolean => {
          domain.endsWith('ashbyhq.com');
 };
 
-app.post('/v1/jobs/push', async (request, reply) => {
+app.post('/v1/jobs', async (request, reply) => {
   const jobs = (request.body as any)?.jobs;
   if (!jobs || !Array.isArray(jobs)) {
     return reply.status(400).send({ error: 'Invalid payload, expected array of jobs' });
@@ -159,149 +159,31 @@ app.post('/v1/jobs/push', async (request, reply) => {
   });
 });
 
-app.get('/v1/jobs/pull', async (request, reply) => {
-  const limitParam = parseInt((request.query as any).limit || '50', 10);
-  if (!Number.isFinite(limitParam)) {
-    return reply.status(400).send({ error: 'Invalid limit parameter' });
-  }
-  const limit = Math.min(Math.max(limitParam, 1), 5000);
+app.get('/v1/jobs', async (request, reply) => {
+  const q = (request.query as any)?.q?.trim();
+  const company = (request.query as any)?.company?.trim();
+  const sort = (request.query as any)?.sort?.trim(); // 'random' or 'recent'
+  const limitParam = parseInt((request.query as any)?.limit || '50', 10);
+  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 50, 1), 5000);
+  const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
   const includeStale = (request.query as any).include_stale === 'true';
   const requesterIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
 
-  const candidates = await DB.prepare(
-    `SELECT id, company, title, location, url, created_at FROM jobs
-     WHERE is_flagged = false
-       AND id NOT IN (SELECT job_id FROM job_reports WHERE reporter_ip = ?)
-       AND (? OR created_at >= NOW() - (INTERVAL '1 day' * ?))
-     ORDER BY RANDOM() LIMIT ?`
-  )
-    .bind(requesterIp, includeStale, PULL_MAX_JOB_AGE_DAYS, limit + 1)
-    .all();
-
-  const hasMore = candidates.results.length > limit;
-  const toReturn = candidates.results.slice(0, limit);
-
-  return reply.send({
-    success: true,
-    jobs: toReturn,
-    has_more: hasMore,
-  });
-});
-
-app.post('/v1/jobs/report', async (request, reply) => {
-  const body = request.body as any;
-  const job_id = body?.job_id;
-  const reason = body?.reason;
-  const reporterIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
-
-  if (typeof job_id !== 'string' || job_id.length === 0) {
-    return reply.status(400).send({ error: 'Missing or invalid job_id' });
-  }
-  if (reason !== undefined && reason !== null && typeof reason !== 'string') {
-    return reply.status(400).send({ error: 'Invalid reason' });
-  }
-
-  const job = await DB.prepare('SELECT id, is_flagged FROM jobs WHERE id = ?')
-    .bind(job_id)
-    .first<{ id: string; is_flagged: boolean }>();
-
-  if (!job) {
-    return reply.status(404).send({ error: 'Job not found' });
-  }
-
-  const insert = await DB.prepare(
-    'INSERT INTO job_reports (job_id, reporter_ip, reason) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
-  )
-    .bind(job_id, reporterIp, typeof reason === 'string' ? reason.slice(0, MAX_FIELD_LENGTH) : null)
-    .run();
-
-  if (insert.meta.changes === 0) {
-    return reply.send({ success: true, message: 'You have already reported this job.' });
-  }
-
-  const countRow = await DB.prepare(
-    'SELECT COUNT(DISTINCT reporter_ip)::int AS report_count FROM job_reports WHERE job_id = ?'
-  )
-    .bind(job_id)
-    .first<{ report_count: number }>();
-
-  const reportCount = countRow?.report_count ?? 0;
-  let jobFlagged = false;
-
-  if (reportCount >= REPORTS_TO_FLAG_JOB && job.is_flagged === false) {
-    const flagResult = await DB.prepare(
-      'UPDATE jobs SET is_flagged = true WHERE id = ? AND is_flagged = false'
-    )
-      .bind(job_id)
-      .run();
-
-    if (flagResult.meta.changes > 0) {
-      jobFlagged = true;
-    }
-  }
-
-  return reply.send({
-    success: true,
-    report_count: reportCount,
-    reports_needed_to_flag: REPORTS_TO_FLAG_JOB,
-    job_flagged: jobFlagged,
-  });
-});
-
-/**
- * GET /v1/companies
- * Returns all companies with unflagged job counts. Supports ?q= fuzzy search.
- * Powers the company directory page on the public website.
- */
-app.get('/v1/companies', async (request, reply) => {
-  const q = (request.query as any)?.q?.trim();
-  const limitParam = parseInt((request.query as any)?.limit || '100', 10);
-  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 100, 1), 500);
-
-  let rows;
-  if (q && q.length > 0) {
-    rows = await DB.prepare(
-      `SELECT company, COUNT(*)::int AS job_count
-       FROM jobs
-       WHERE is_flagged = false AND company ILIKE ?
-       GROUP BY company
-       ORDER BY job_count DESC
-       LIMIT ?`
-    )
-      .bind(`%${q}%`, limit)
-      .all();
-  } else {
-    rows = await DB.prepare(
-      `SELECT company, COUNT(*)::int AS job_count
-       FROM jobs
-       WHERE is_flagged = false
-       GROUP BY company
-       ORDER BY job_count DESC
-       LIMIT ?`
-    )
-      .bind(limit)
-      .all();
-  }
-
-  return reply.send({ companies: rows.results });
-});
-
-/**
- * GET /v1/jobs/search
- * Full-text keyword search across jobs. Supports ?q= (title + company),
- * ?company= (exact company filter), and ?offset= for pagination.
- * Powers the public job search website.
- */
-app.get('/v1/jobs/search', async (request, reply) => {
-  const q = (request.query as any)?.q?.trim();
-  const company = (request.query as any)?.company?.trim();
-  const limitParam = parseInt((request.query as any)?.limit || '50', 10);
-  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 50, 1), 200);
-  const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
-
   let jobs;
-  if (company && company.length > 0) {
-    // Exact company filter — used when clicking a company on the website
+  
+  if (sort === 'random') {
+    // The "pull" logic: random jobs, filtering out ones the user already reported
+    jobs = await DB.prepare(
+      `SELECT id, company, title, location, url, created_at FROM jobs
+       WHERE is_flagged = false
+         AND id NOT IN (SELECT job_id FROM job_reports WHERE reporter_ip = ?)
+         AND (? OR created_at >= NOW() - (INTERVAL '1 day' * ?))
+       ORDER BY RANDOM() LIMIT ? OFFSET ?`
+    )
+      .bind(requesterIp, includeStale, PULL_MAX_JOB_AGE_DAYS, limit + 1, offset)
+      .all();
+  } else if (company && company.length > 0) {
+    // Exact company filter
     jobs = await DB.prepare(
       `SELECT id, company, title, location, url, created_at
        FROM jobs
@@ -309,10 +191,10 @@ app.get('/v1/jobs/search', async (request, reply) => {
        ORDER BY created_at DESC
        LIMIT ? OFFSET ?`
     )
-      .bind(company, limit, offset)
+      .bind(company, limit + 1, offset)
       .all();
   } else if (q && q.length > 0) {
-    // Keyword search across title and company
+    // Keyword search
     jobs = await DB.prepare(
       `SELECT id, company, title, location, url, created_at
        FROM jobs
@@ -320,10 +202,10 @@ app.get('/v1/jobs/search', async (request, reply) => {
        ORDER BY created_at DESC
        LIMIT ? OFFSET ?`
     )
-      .bind(`%${q}%`, `%${q}%`, limit, offset)
+      .bind(`%${q}%`, `%${q}%`, limit + 1, offset)
       .all();
   } else {
-    // No filter — return latest jobs ordered by recency
+    // No filter — return latest jobs
     jobs = await DB.prepare(
       `SELECT id, company, title, location, url, created_at
        FROM jobs
@@ -331,15 +213,19 @@ app.get('/v1/jobs/search', async (request, reply) => {
        ORDER BY created_at DESC
        LIMIT ? OFFSET ?`
     )
-      .bind(limit, offset)
+      .bind(limit + 1, offset)
       .all();
   }
 
+  const hasMore = jobs.results.length > limit;
+  const toReturn = jobs.results.slice(0, limit);
+
   return reply.send({
-    jobs: jobs.results,
+    success: true,
+    jobs: toReturn,
     limit,
     offset,
-    has_more: jobs.results.length === limit,
+    has_more: hasMore,
   });
 });
 
