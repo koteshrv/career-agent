@@ -254,11 +254,16 @@ def sync_company_crowdsource(user_id: int, company: str, raw_jobs: list):
             for i in range(0, len(jobs_list), PUSH_BATCH_LIMIT):
                 chunk = jobs_list[i:i + PUSH_BATCH_LIMIT]
                 try:
-                    requests.post(
+                    resp = requests.post(
                         f"{CROWDSOURCE_API_URL}/v1/jobs/push",
                         json={"jobs": chunk},
                         timeout=REQUEST_TIMEOUT_SECONDS,
                     )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        logger.info(f"[Crowdsource] Background push for {company}: Accepted {data.get('jobs_accepted')}, Skipped {data.get('invalid_skipped')}")
+                    else:
+                        logger.warning(f"[Crowdsource] Background push rejected for {company} ({resp.status_code}): {resp.text[:200]}")
                 except Exception as e:
                     logger.warning(f"[Crowdsource] Background push failed for {company}: {e}")
 
