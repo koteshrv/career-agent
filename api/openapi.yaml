@@ -60,7 +60,7 @@ paths:
   /:
     get:
       summary: Root
-      description: "Unauthenticated. Basic API metadata and links \u2014 not part\
+      description: "Unauthenticated. Basic API metadata and links — not part\
         \ of the versioned API surface."
       security: []
       responses:
@@ -157,9 +157,9 @@ paths:
       summary: Pull Jobs
       description: "Consume jobs from the database. Deducts 1 API credit per job.\
         \ Falls back to a strict daily quota (50 jobs/day) if credits are 0. Each\
-        \ user is only ever served a given job once \u2014 already-pulled jobs are\
+        \ user is only ever served a given job once — already-pulled jobs are\
         \ excluded from future pulls. Jobs older than 60 days are excluded by default\
-        \ (soft staleness \u2014 see include_stale)."
+        \ (soft staleness — see include_stale)."
       parameters:
       - in: query
         name: limit
@@ -203,7 +203,7 @@ paths:
                   has_more:
                     type: boolean
                     description: "Whether at least one more unconsumed, unflagged\
-                      \ job existed beyond this batch at query time \u2014 a hint\
+                      \ job existed beyond this batch at query time — a hint\
                       \ for whether it's worth calling again, not a hard guarantee\
                       \ (the pool is shared and can shift between requests). Not a\
                       \ cursor: calling pull() again already advances through the\
