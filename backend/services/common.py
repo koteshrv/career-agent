@@ -155,7 +155,7 @@ async def process_jobs(items: Dict[str, str]) -> Dict[str, dict]:
     if not items:
         return results
 
-    script = Path(__file__).resolve().parents[2] / "backend" / "universal" / "process-jobs.mjs"
+    script = Path(__file__).resolve().parents[2] / "sources" / "process-jobs.mjs"
     proc = await asyncio.create_subprocess_exec(
         "node", str(script), json.dumps(items),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,

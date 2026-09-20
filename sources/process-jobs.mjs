@@ -27,15 +27,18 @@ function htmlToText(html) {
 
 async function processOne(ctx, url, existingText) {
   let text = existingText || '';
+  let fetchError = false;
   if (!text) {
     try {
       const html = await fetchTextWithRetry(ctx, url, { redirect: 'error' });
       text = htmlToText(html);
     } catch (err) {
+      fetchError = true;
       console.error(`⚠️  ${url}: ${err.message}`);
     }
   }
-  return [url, { text, fingerprint: computeSimhash(text), liveness: classifyLiveness(text) }];
+  const liveness = fetchError ? 'uncertain' : classifyLiveness(text);
+  return [url, { text, fingerprint: computeSimhash(text), liveness }];
 }
 
 async function main() {

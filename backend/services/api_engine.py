@@ -111,11 +111,12 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 if is_dupe:
                     continue
 
+            desc = raw_text or db_job.description or f"Role: {db_job.title} at {db_job.company}. Location: {db_job.location or 'Not specified'}."
             ai_payload.append({
                 "id": db_job.id,
                 "company": db_job.company,
                 "title": db_job.title,
-                "description": raw_text
+                "description": desc
             })
 
         logger.info(f"Sending {len(ai_payload)} jobs to AI in batches of {batch_size} concurrently...")

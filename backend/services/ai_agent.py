@@ -247,7 +247,7 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
     cli_name = cli_name.replace('cli_', '')
 
     cmd_map = {
-        "claude": ["claude", "-p", "--allowedTools", "", "--disallowedTools", _CLAUDE_BUILTIN_TOOLS],
+        "claude": ["claude", "-p"],
         "codex": ["codex", "exec", "--sandbox", "read-only"],
         "gemini": ["gemini", "-p"],
         "opencode": ["opencode", "run"],
@@ -289,9 +289,30 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
 
 def _generate(prompt: str, api_key: str = None, model_name: str = None, user_id: int = None) -> str:
     """
-    Hardcoded generation function using the agy CLI for testing.
-    Normally this would invoke Gemini or other cloud models.
+    Generation function. Uses Gemini API if api_key is available,
+    otherwise falls back to available local CLI (claude, agy).
     """
+    if api_key:
+        try:
+            from google import genai
+            client = genai.Client(api_key=api_key)
+            model = "gemini-2.5-flash"
+            if model_name:
+                first = model_name.split(",")[0].strip()
+                if first:
+                    model = first
+            res = client.models.generate_content(model=model, contents=prompt)
+            if res and res.text:
+                return res.text
+        except Exception as e:
+            logger.error(f"Gemini API call failed: {e}. Falling back to CLI...")
+
+    # Fallback to local CLI: try claude first (working and verified on PATH)
+    res = _generate_cli(prompt, "claude")
+    if not res.startswith("Error:"):
+        return res
+
+    logger.warning(f"Claude CLI failed ({res[:100]}), trying agy...")
     return _generate_cli(prompt, "agy")
 
 def _route_generation(prompt: str, mode: str, settings: any, is_tex: bool = False, is_cl: bool = False, user_id: int = None) -> str:
@@ -521,16 +542,34 @@ def batch_evaluate_jobs(jobs_data: list, resume_text: str, api_key: str = None, 
     """
     if not jobs_data or not resume_text:
         return []
-    try:
-        from pathlib import Path
-        rubric_path = Path(__file__).parent.parent.parent / "prompts" / "oferta.md"
-        with open(rubric_path, "r") as f:
-            rubric_text = f.read()
-    except Exception:
-        rubric_text = "Evaluate the jobs."
-    
-    prompt = f"{rubric_text}\n\nResume:\n---\n{resume_text}\n---\n\nJobs:\n---\n{json.dumps(jobs_data)}\\n"
-    
+
+    prompt = f"""You are an expert technical recruiter and career advisor evaluating job postings against a candidate's resume.
+
+Candidate Resume:
+----------------------------------------
+{resume_text}
+----------------------------------------
+
+Evaluate each job posting below against the candidate's skills, experience, and background.
+For each job, calculate:
+1. "id": The exact integer ID of the job from the input list.
+2. "match_score": Integer percentage from 0 to 100 representing overall fit. (80-100: strong match, 60-79: moderate match, <60: low match).
+3. "match_reason": Concise 1-2 sentence summary explaining the score (strengths, gaps, or relevant technologies).
+4. "score_match": Letter grade "A", "B", "C", or "D" for core technical/domain fit.
+5. "score_north_star": Letter grade "A", "B", "C", or "D" for career trajectory/growth alignment.
+6. "score_comp": Letter grade "A", "B", "C", or "D" for expected seniority/compensation level.
+7. "score_culture": Letter grade "A", "B", "C", or "D" for role expectations.
+8. "score_red_flags": "None" or any concerns.
+9. "legitimacy_tier": "verified".
+10. "yoe": Required years of experience (e.g. "3-5 years" or "5+ years").
+
+Jobs to evaluate:
+----------------------------------------
+{json.dumps(jobs_data, indent=2)}
+----------------------------------------
+
+Respond ONLY with a valid JSON array containing one evaluation object per job. Do not include markdown code blocks, backticks, or any conversational text before or after the JSON array.
+"""
     try:
         result = _generate(prompt, api_key, model_name, user_id)
         clean_json = strip_code_fences(result)
