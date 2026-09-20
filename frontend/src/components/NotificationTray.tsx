@@ -19,14 +19,15 @@ export function NotificationTray() {
   }, [])
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative flex items-center" ref={ref}>
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 rounded-full hover:bg-accent transition-colors group"
+        className="relative w-9 h-9 flex items-center justify-center rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground group"
+        title="Notifications"
       >
-        <Bell className="w-5 h-5 text-foreground opacity-80 group-hover:opacity-100 transition-opacity" />
+        <Bell className="w-5 h-5" />
         {activeTasks.length > 0 && (
-          <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-primary rounded-full animate-pulse shadow-primary" />
+          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-primary rounded-full animate-pulse shadow-primary" />
         )}
       </button>
 

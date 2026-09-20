@@ -35,6 +35,48 @@ def bulk_delete(req: schemas.BulkIdsRequest, db: Session = Depends(get_db), curr
     count = crud.bulk_delete_jobs(db, current_user.id, req.ids)
     return {"deleted": count}
 
+@router.post("/bulk-evaluate")
+def bulk_evaluate(
+    req: schemas.BulkIdsRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    if not req.ids:
+        raise HTTPException(status_code=400, detail="No job IDs provided")
+
+    resume_text = agent.extract_resume_text(current_user.id)
+    if not resume_text:
+        raise HTTPException(
+            status_code=400,
+            detail="No resume found. Please upload a resume (.pdf or .tex) in Settings before running AI evaluation."
+        )
+
+    db_jobs = db.query(models.Job).filter(
+        models.Job.user_id == current_user.id,
+        models.Job.id.in_(req.ids)
+    ).all()
+
+    if not db_jobs:
+        raise HTTPException(status_code=404, detail="No matching jobs found")
+
+    job_payloads = [{"url": j.url} for j in db_jobs if j.url]
+    if not job_payloads:
+        raise HTTPException(status_code=400, detail="Selected jobs do not have valid URLs")
+
+    from backend.services.api_engine import bulk_evaluate_jobs
+
+    def _run_bg_evaluation(user_id: int, payload: list):
+        from backend.database.database import SessionLocal
+        bg_db = SessionLocal()
+        try:
+            bulk_evaluate_jobs(bg_db, user_id, payload)
+        finally:
+            bg_db.close()
+
+    background_tasks.add_task(_run_bg_evaluation, current_user.id, job_payloads)
+    return {"status": "queued", "count": len(job_payloads)}
+
 @router.delete("/trash/empty")
 def empty_trash(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     count = crud.empty_trash(db, current_user.id)

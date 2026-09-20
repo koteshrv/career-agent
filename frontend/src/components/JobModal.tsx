@@ -33,9 +33,23 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
   const [reportModalOpen, setReportModalOpen] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
   const [activeTab, setActiveTab] = useState<"overview" | "cover_letter" | "cold_email" | "tailored_resume">("overview")
+  const [evaluating, setEvaluating] = useState(false)
   
   const [logs, setLogs] = useState<string[]>([])
   const logsEndRef = useRef<HTMLDivElement>(null)
+
+  const handleEvaluateJob = async () => {
+    setEvaluating(true)
+    try {
+      await api.post("/api/jobs/bulk-evaluate", { ids: [job.id] })
+      toast("AI evaluation queued! Track progress in notifications.", "success")
+    } catch (e: any) {
+      const msg = e.response?.data?.detail || "Failed to start AI evaluation"
+      toast(msg, "error")
+    } finally {
+      setEvaluating(false)
+    }
+  }
 
   useEffect(() => {
     if (logsEndRef.current) logsEndRef.current.scrollIntoView({ behavior: "smooth" })
@@ -367,6 +381,15 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Job Description</h3>
+              <button
+                onClick={handleEvaluateJob}
+                disabled={evaluating}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition-colors disabled:opacity-40"
+                title="Evaluate job requirements against your resume using AI"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {evaluating ? "Evaluating..." : job.match_score != null ? "Re-evaluate" : "Evaluate with AI"}
+              </button>
             </div>
             
             {job.match_score !== undefined && job.match_score !== null && (
@@ -576,6 +599,16 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
         confirmLabel="Delete"
         onConfirm={() => { setConfirmDeleteOpen(false); onDelete(job.id) }}
         onCancel={() => setConfirmDeleteOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={reportModalOpen}
+        danger
+        title="Report Community Job"
+        message="Flag this job as expired, dead link, or spam. Once flagged by 3 distinct IP addresses, it will be automatically removed from the public network."
+        confirmLabel="Report & Delete"
+        onConfirm={handleReportJob}
+        onCancel={() => setReportModalOpen(false)}
       />
 
     </div>

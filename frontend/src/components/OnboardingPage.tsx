@@ -1,6 +1,5 @@
 import { getToken } from "@/lib/api";
 import { useState, useRef } from "react"
-import { useNavigate } from "react-router-dom"
 import { Upload, FileText, CheckCircle, Loader2 } from "lucide-react"
 
 export function OnboardingPage() {
@@ -11,7 +10,6 @@ export function OnboardingPage() {
   const [extracted, setExtracted] = useState<{roles: string[], excludes: string[]} | null>(null)
   
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const navigate = useNavigate()
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {

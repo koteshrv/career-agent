@@ -48,6 +48,7 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
     resume_text = agent.extract_resume_text(user_id) # Gets this user's default resume
     if not resume_text:
         logger.info("No resume found. Skipping AI evaluation.")
+        task_manager.complete_task(task_id, success=False, error="No resume found. Please upload a resume in Settings.")
         return
 
     logger.info(f"Bulk evaluating {len(jobs)} jobs in batches of 10...")

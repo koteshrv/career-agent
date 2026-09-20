@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
 import { formatISTDate } from "@/lib/datetime"
 import { api } from "@/lib/api"
-import { BriefcaseBusiness, Calendar, ExternalLink, ChevronDown, ChevronUp, Search, Trash2, Check, X, Globe, DownloadCloud, Database, RefreshCw, Filter, Inbox } from "lucide-react"
+import { BriefcaseBusiness, Calendar, ExternalLink, ChevronDown, ChevronUp, Search, Trash2, Check, X, Globe, Filter, Inbox, Sparkles } from "lucide-react"
 import { JobModal } from "./JobModal"
 import { CompanyLogo } from "./CompanyLogo"
 import { useToast } from "./Toast"
@@ -98,7 +98,6 @@ export function JobsBoard() {
   const [sortBy, setSortBy] = useState<"date" | "priority">("priority")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
   const [selectedJob, setSelectedJob] = useState<Job | null>(null)
-  const [clearing, setClearing] = useState(false)
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
@@ -169,9 +168,26 @@ export function JobsBoard() {
     }
   }
 
+  const [evaluating, setEvaluating] = useState(false)
+
+  const bulkEvaluate = async () => {
+    const ids = selectedIds
+    if (ids.length === 0) return
+    setEvaluating(true)
+    try {
+      await api.post("/api/jobs/bulk-evaluate", { ids })
+      toast(`AI evaluation queued for ${ids.length} job${ids.length > 1 ? "s" : ""}! Track progress in notifications.`, "success")
+      setSelectedIds([])
+    } catch (e: any) {
+      const msg = e.response?.data?.detail || "Failed to start AI evaluation"
+      toast(msg, "error")
+    } finally {
+      setEvaluating(false)
+    }
+  }
+
   const handleClearAll = async () => {
     setConfirmClearOpen(false)
-    setClearing(true)
     try {
       const { data } = await api.delete("/api/jobs")
       setJobs([])
@@ -179,7 +195,6 @@ export function JobsBoard() {
     } catch (e) {
       toast("Failed to clear jobs", "error")
     }
-    setClearing(false)
   }
 
   const handleDeleteJob = async (jobId: number, silent: boolean = false) => {
@@ -195,7 +210,7 @@ export function JobsBoard() {
 
   const fetchJobs = async () => {
     try {
-      const { data } = await api.get("/api/jobs?limit=5000")
+      const { data } = await api.get("/api/jobs?limit=20000")
       const mapped = data.map((j: Job) => ({...j, status: j.status || 'NEW'}))
       globalJobsCache = mapped
       setJobs(mapped)
@@ -525,20 +540,40 @@ export function JobsBoard() {
         </div>
       </div>
 
-      {/* Status Tabs */}
-      <div className="flex items-center gap-1 border-b border-border mb-4 overflow-x-auto custom-scrollbar mt-4">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setActiveTab(t.id)}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${activeTab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-          >
-            {t.label}
-            <span className={`text-xs rounded-full px-1.5 py-0.5 ${activeTab === t.id ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'}`}>
-              {tabCounts[t.id]}
-            </span>
-          </button>
-        ))}
+      {/* Status Tabs & Selection Toggle */}
+      <div className="flex items-center justify-between border-b border-border mb-4 mt-4 gap-2">
+        <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar -mb-px">
+          {TABS.map(t => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${activeTab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            >
+              {t.label}
+              <span className={`text-xs rounded-full px-1.5 py-0.5 ${activeTab === t.id ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                {tabCounts[t.id]}
+              </span>
+            </button>
+          ))}
+        </div>
+        {tabJobs.length > 0 && (
+          <div className="flex items-center gap-2 pb-1 shrink-0">
+            <button
+              onClick={() => {
+                const tabIds = tabJobs.map(j => j.id)
+                const allTabSelected = tabIds.every(id => selectedIds.includes(id))
+                if (allTabSelected) {
+                  setSelectedIds(prev => prev.filter(id => !tabIds.includes(id)))
+                } else {
+                  setSelectedIds(prev => Array.from(new Set([...prev, ...tabIds])))
+                }
+              }}
+              className="text-xs text-muted-foreground hover:text-foreground font-medium px-2.5 py-1 rounded hover:bg-accent transition-colors border border-border"
+            >
+              {tabJobs.every(j => selectedIds.includes(j.id)) ? "Deselect Tab" : `Select Tab (${tabJobs.length})`}
+            </button>
+          </div>
+        )}
       </div>
 
       {activeTab === "CLOSED" && (
@@ -675,6 +710,16 @@ export function JobsBoard() {
       {selectedIds.length > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-popover border border-border rounded-full shadow-lg px-3 py-2 animate-in slide-in-from-bottom-4 fade-in duration-200">
           <span className="text-xs font-semibold text-foreground px-2">{selectedIds.length} selected</span>
+          <div className="w-px h-5 bg-border" />
+          <button
+            onClick={bulkEvaluate}
+            disabled={evaluating}
+            className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50"
+            title="Evaluate selected jobs against your resume using AI"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {evaluating ? "Evaluating..." : "Evaluate with AI"}
+          </button>
           <div className="w-px h-5 bg-border" />
           {[
             { label: "New", status: "NEW" },

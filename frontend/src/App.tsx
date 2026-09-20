@@ -172,20 +172,20 @@ function Layout() {
                 {subtitle && <p className="text-xs text-muted-foreground truncate hidden sm:block">{subtitle}</p>}
               </div>
             </div>
-            <div className="flex items-center gap-4 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button 
                 onClick={toggleTheme} 
-                className="p-2 rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
                 title="Toggle Theme"
               >
                 {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
               <NotificationTray />
               {!IS_DEMO && (
-                <div className="relative ml-2">
+                <div className="relative flex items-center">
                   <button
                     onClick={() => setProfileOpen(!profileOpen)}
-                    className="p-2 rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground focus:outline-none"
+                    className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground focus:outline-none"
                     title="User Profile"
                   >
                     <User className="w-5 h-5" />
