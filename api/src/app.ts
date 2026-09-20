@@ -248,6 +248,101 @@ app.post('/v1/jobs/report', async (request, reply) => {
   });
 });
 
+/**
+ * GET /v1/companies
+ * Returns all companies with unflagged job counts. Supports ?q= fuzzy search.
+ * Powers the company directory page on the public website.
+ */
+app.get('/v1/companies', async (request, reply) => {
+  const q = (request.query as any)?.q?.trim();
+  const limitParam = parseInt((request.query as any)?.limit || '100', 10);
+  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 100, 1), 500);
+
+  let rows;
+  if (q && q.length > 0) {
+    rows = await DB.prepare(
+      `SELECT company, COUNT(*)::int AS job_count
+       FROM jobs
+       WHERE is_flagged = false AND company ILIKE ?
+       GROUP BY company
+       ORDER BY job_count DESC
+       LIMIT ?`
+    )
+      .bind(`%${q}%`, limit)
+      .all();
+  } else {
+    rows = await DB.prepare(
+      `SELECT company, COUNT(*)::int AS job_count
+       FROM jobs
+       WHERE is_flagged = false
+       GROUP BY company
+       ORDER BY job_count DESC
+       LIMIT ?`
+    )
+      .bind(limit)
+      .all();
+  }
+
+  return reply.send({ companies: rows.results });
+});
+
+/**
+ * GET /v1/jobs/search
+ * Full-text keyword search across jobs. Supports ?q= (title + company),
+ * ?company= (exact company filter), and ?offset= for pagination.
+ * Powers the public job search website.
+ */
+app.get('/v1/jobs/search', async (request, reply) => {
+  const q = (request.query as any)?.q?.trim();
+  const company = (request.query as any)?.company?.trim();
+  const limitParam = parseInt((request.query as any)?.limit || '50', 10);
+  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 50, 1), 200);
+  const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
+
+  let jobs;
+  if (company && company.length > 0) {
+    // Exact company filter — used when clicking a company on the website
+    jobs = await DB.prepare(
+      `SELECT id, company, title, location, url, created_at
+       FROM jobs
+       WHERE is_flagged = false AND company ILIKE ?
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(company, limit, offset)
+      .all();
+  } else if (q && q.length > 0) {
+    // Keyword search across title and company
+    jobs = await DB.prepare(
+      `SELECT id, company, title, location, url, created_at
+       FROM jobs
+       WHERE is_flagged = false AND (title ILIKE ? OR company ILIKE ?)
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(`%${q}%`, `%${q}%`, limit, offset)
+      .all();
+  } else {
+    // No filter — return latest jobs ordered by recency
+    jobs = await DB.prepare(
+      `SELECT id, company, title, location, url, created_at
+       FROM jobs
+       WHERE is_flagged = false
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+      .bind(limit, offset)
+      .all();
+  }
+
+  return reply.send({
+    jobs: jobs.results,
+    limit,
+    offset,
+    has_more: jobs.results.length === limit,
+  });
+});
+
 app.get('/', async (request, reply) => {
   return reply.send({
     name: 'CareerAgent API',
