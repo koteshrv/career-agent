@@ -70,24 +70,27 @@ const MAX_FIELD_LENGTH = 512;
 const MAX_URL_LENGTH = 2048;
 const PULL_MAX_JOB_AGE_DAYS = 60;
 
-const isValidJobUrl = (value: string): boolean => {
-  if (value.length > MAX_URL_LENGTH) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-  const domain = parsed.hostname.toLowerCase();
-  return domain.endsWith('myworkdayjobs.com') ||
-         domain.endsWith('greenhouse.io') ||
-         domain.endsWith('lever.co') ||
-         domain.endsWith('ashbyhq.com');
-};
+
 
 app.post('/v1/jobs', async (request, reply) => {
   const jobs = (request.body as any)?.jobs;
+  
+  // Fetch allowed domains from the database
+  const allowedDomainsRows = await DB.prepare('SELECT domain FROM allowed_domains WHERE is_active = true').all();
+  const allowedDomains = allowedDomainsRows.results.map((r: any) => r.domain);
+
+  const isValidJobUrl = (value: string): boolean => {
+    if (value.length > MAX_URL_LENGTH) return false;
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      return false;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const domain = parsed.hostname.toLowerCase();
+    return allowedDomains.some((d: string) => domain === d || domain.endsWith('.' + d));
+  };
   if (!jobs || !Array.isArray(jobs)) {
     return reply.status(400).send({ error: 'Invalid payload, expected array of jobs' });
   }

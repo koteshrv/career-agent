@@ -23,3 +23,16 @@ CREATE TABLE job_reports (
 
 CREATE INDEX idx_job_reports_job ON job_reports(job_id);
 
+
+CREATE TABLE allowed_domains (
+    domain TEXT PRIMARY KEY,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO allowed_domains (domain) VALUES 
+    ('myworkdayjobs.com'),
+    ('greenhouse.io'),
+    ('lever.co'),
+    ('ashbyhq.com')
+ON CONFLICT DO NOTHING;
