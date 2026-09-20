@@ -105,8 +105,26 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
 
         # Always invoked from a synchronous context (scheduler job or background
         # task thread), so a fresh event loop via asyncio.run is safe and correct.
-        processed = asyncio.run(process_jobs(items))
         processed = asyncio.run(process_jobs(items, content_filter=content_filter))
+
+        # Check for any client-side SPA jobs where fast fetch returned < 60 chars
+        spa_urls = [
+            db_job.url for db_job in db_jobs
+            if not db_job.description
+            and len(processed.get(db_job.url, {}).get("text", "")) < 60
+            and processed.get(db_job.url, {}).get("liveness") != "expired"
+        ]
+        if spa_urls:
+            logger.info(f"Launching single headless Playwright session to fetch {len(spa_urls)} SPA job descriptions...")
+            from backend.services.browser_fetcher import fetch_jds_with_playwright
+            pw_results = asyncio.run(fetch_jds_with_playwright(spa_urls))
+            for u, text in pw_results.items():
+                if text and len(text) >= 60:
+                    if u in processed:
+                        processed[u]["text"] = text
+                        processed[u]["liveness"] = "alive"
+                    else:
+                        processed[u] = {"text": text, "fingerprint": "", "liveness": "alive", "content_passed": True}
 
         for db_job in db_jobs:
             result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain", "content_passed": True})

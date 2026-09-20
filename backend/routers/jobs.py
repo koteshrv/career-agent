@@ -110,9 +110,17 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: mod
     description = res_data.get("text", "").strip()
 
     if not description or len(description) < 60:
+        logger.info(f"Fast fetch got < 60 chars for {db_job.url}. Falling back to headless Playwright session...")
+        from backend.services.browser_fetcher import fetch_jds_with_playwright
+        pw_results = await fetch_jds_with_playwright([db_job.url])
+        pw_text = pw_results.get(db_job.url, "").strip()
+        if pw_text:
+            description = pw_text
+
+    if not description or len(description) < 60:
         raise HTTPException(
             status_code=422,
-            detail=f"Could not extract full description from {db_job.company} (page appears to be a JavaScript SPA, login-protected, or blocked). Please paste the JD manually into the text box."
+            detail=f"Could not extract full description from {db_job.company} (page appears to be login-protected or blocked). Please paste the JD manually into the text box."
         )
 
     fingerprint = res_data.get("fingerprint")
@@ -148,6 +156,11 @@ async def extract_job_from_url(req: ExtractUrlRequest, db: Session = Depends(get
     """Generic fallback scraper: process-jobs.mjs + AI extraction (no browser)."""
     results = await process_jobs({req.url: None})
     compact_text = results.get(req.url, {}).get("text", "")
+
+    if not compact_text or len(compact_text) < 60:
+        from backend.services.browser_fetcher import fetch_jds_with_playwright
+        pw_results = await fetch_jds_with_playwright([req.url])
+        compact_text = pw_results.get(req.url, "")
 
     settings = crud.get_settings(db, current_user.id)
     api_key = settings.gemini_api_key
