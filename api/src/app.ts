@@ -166,8 +166,8 @@ app.get('/v1/jobs', async (request, reply) => {
   const q = (request.query as any)?.q?.trim();
   const company = (request.query as any)?.company?.trim();
   const sort = (request.query as any)?.sort?.trim(); // 'random' or 'recent'
-  const limitParam = parseInt((request.query as any)?.limit || '50', 10);
-  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 50, 1), 5000);
+  const limitParam = parseInt((request.query as any)?.limit || '20', 10);
+  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 20, 1), 20);
   const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
   const includeStale = (request.query as any).include_stale === 'true';
   const requesterIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';

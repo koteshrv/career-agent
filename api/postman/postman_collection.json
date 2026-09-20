@@ -63,7 +63,7 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/v1/jobs?limit=50&sort=recent",
+          "raw": "{{base_url}}/v1/jobs?limit=20&sort=recent",
           "host": [
             "{{base_url}}"
           ],
@@ -74,7 +74,7 @@
           "query": [
             {
               "key": "limit",
-              "value": "50"
+              "value": "20"
             },
             {
               "key": "sort",
@@ -83,7 +83,7 @@
             }
           ]
         },
-        "description": "Pull a random sample of unflagged jobs. Jobs reported by your IP are excluded. Jobs older than 60 days are excluded by default (enable with include_stale=true). Max 5000 per request."
+        "description": "Pull jobs from the database. Jobs reported by your IP are excluded. Jobs older than 60 days are excluded by default (enable with include_stale=true). Max 20 per request."
       },
       "response": []
     },
