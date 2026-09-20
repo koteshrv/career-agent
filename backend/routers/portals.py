@@ -155,6 +155,7 @@ def run_health_check_task(task_id: str, user_id: int):
             
             payload = dict(target)
             payload["keywords"] = []
+            payload["name"] = company  # required by some providers (e.g. successfactors)
             
             status = "ERROR"
             message = None
