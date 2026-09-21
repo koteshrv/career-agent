@@ -451,6 +451,45 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
             </div>
           )}
 
+          {/* JD Section */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Job Description</h3>
+              <button
+                onClick={handleEvaluateJob}
+                disabled={evaluating}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition-colors disabled:opacity-40"
+                title="Evaluate job requirements against your resume using AI"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {evaluating ? "Evaluating..." : job.match_score != null ? "Re-evaluate" : "Evaluate with AI"}
+              </button>
+            </div>
+            
+            {job.match_score !== undefined && job.match_score !== null && (
+              <div className="bg-card border border-border rounded-xl p-4 mb-2">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className={`w-2.5 h-2.5 rounded-full ${job.match_score >= 80 ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : job.match_score >= 50 ? 'bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.6)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'}`} />
+                  <span className="font-bold text-foreground text-sm">AI Match Score: {job.match_score}%</span>
+                </div>
+                
+                {(job.score_tech_stack || job.score_experience || job.score_domain || job.score_culture) && (
+                  <div className="flex flex-wrap gap-2 mt-3 mb-3">
+                    {[
+                      { label: "Tech", val: job.score_tech_stack },
+                      { label: "Experience", val: job.score_experience },
+                      { label: "Domain", val: job.score_domain },
+                      { label: "Culture", val: job.score_culture }
+                    ].map(s => s.val ? (
+                      <div key={s.label} className={`px-2 py-1 rounded-md border text-xs font-semibold flex gap-1.5 items-center ${
+                        ['A', 'B'].includes(s.val.toUpperCase()) ? 'bg-green-500/10 text-green-400 border-green-500/20' :
+                        s.val.toUpperCase() === 'C' ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20' :
+                        'bg-destructive/10 text-destructive border-destructive/20'
+                      }`}>
+                        <span className="text-foreground/60 font-medium">{s.label}:</span> 
+                        <span>{s.val.toUpperCase()}</span>
+                      </div>
+                    ) : null)}
           {/* JD Section (Overview Tab) */}
           {activeTab === "overview" && (
             <div className="space-y-4">
@@ -473,6 +512,7 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                     <div className={`w-2.5 h-2.5 rounded-full ${job.match_score >= 80 ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : job.match_score >= 50 ? 'bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.6)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'}`} />
                     <span className="font-bold text-foreground text-sm">AI Match Score: {job.match_score}%</span>
                   </div>
+                )}
                   
                   {(job.score_tech_stack || job.score_experience || job.score_domain || job.score_culture) && (
                     <div className="flex flex-wrap gap-2 mt-3 mb-3">
@@ -494,12 +534,29 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                     </div>
                   )}
 
+                {job.match_reason && (
+                  <p className="text-sm text-muted-foreground leading-relaxed">{job.match_reason}</p>
+                )}
+              </div>
+            )}
                   {job.match_reason && (
                     <p className="text-sm text-muted-foreground leading-relaxed">{job.match_reason}</p>
                   )}
                 </div>
               )}
 
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Job Description</span>
+                {description ? (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                    {description.length.toLocaleString()} chars
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                    Empty
+                  </span>
+                )}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Raw JD Text</span>
@@ -524,6 +581,16 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                   {fetchingDesc ? "Fetching..." : "Fetch from URL"}
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={handleFetchDescription}
+                disabled={fetchingDesc}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md bg-secondary hover:bg-accent text-foreground border border-border transition-colors disabled:opacity-50"
+                title="Fetch visible text directly from job URL"
+              >
+                {fetchingDesc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                {fetchingDesc ? "Fetching..." : "Fetch from URL"}
+              </button>
               
               <textarea 
                 ref={textareaRef}
@@ -534,8 +601,61 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                 className="w-full min-h-[300px] max-h-[600px] bg-secondary border border-border rounded-xl p-4 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/50 resize-y overflow-y-auto text-sm font-sans custom-scrollbar leading-relaxed"
               />
             </div>
+            
+            <textarea 
+              ref={textareaRef}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              onBlur={handleSaveDescription}
+              placeholder="Paste the full job description here, or click Fetch from URL above..."
+              className="w-full min-h-[220px] max-h-[600px] bg-secondary border border-border rounded-xl p-4 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary/50 resize-y overflow-y-auto text-sm font-sans custom-scrollbar leading-relaxed"
+            />
+          </div>
           )}
 
+          {/* Shared Resume Selector for AI generation */}
+          <div className="flex items-center justify-between gap-3 bg-secondary border border-border rounded-xl px-4 py-3">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Source Resume</span>
+            {resumes.length ? (
+              <select
+                value={selectedResume}
+                onChange={(e) => setSelectedResume(e.target.value)}
+                className="bg-secondary border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:border-blue-500 max-w-[60%]"
+              >
+                {resumes.map(r => <option key={r} value={r}>{r}</option>)}
+              </select>
+            ) : (
+              <span className="text-xs text-muted-foreground">No resumes uploaded — add one in Settings.</span>
+            )}
+          </div>
+
+          {/* AI Cover Letter Section */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-purple-400" /> AI Application Materials
+              </h3>
+              <Button 
+                onClick={handleGenerateMaterials}
+                disabled={generatingMaterials}
+                className="bg-purple-600 hover:bg-purple-500 text-foreground h-8 text-xs shadow-lg shadow-purple-500/20"
+              >
+                {generatingMaterials ? "Generating Both..." : "Generate Materials"}
+              </Button>
+            </div>
+            
+            {materialsError && (
+              <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-sm text-destructive flex items-start gap-2">
+                <span className="font-semibold shrink-0">Error:</span>
+                <span className="break-words">{materialsError}</span>
+              </div>
+            )}
+            
+            {logs.length > 0 && (
+              <div className="bg-card border border-border rounded-xl p-4 text-sm text-foreground font-mono h-[200px] flex flex-col">
+                <div className="flex items-center space-x-3 mb-4 shrink-0">
+                  {generatingMaterials ? (
+                    <div className="w-4 h-4 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
           {/* AI Application Materials Tabs (Cover Letter, Cold Email, Tailored Resume) */}
           {activeTab !== "overview" && (
             <div className="space-y-6">
@@ -552,8 +672,21 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                       {resumes.map(r => <option key={r} value={r}>{r}</option>)}
                     </select>
                   ) : (
+                    <Check className="w-4 h-4 text-emerald-500" />
                     <span className="text-xs text-muted-foreground">No resumes found in Settings.</span>
                   )}
+                  <span className="text-status-new font-semibold">
+                    {generatingMaterials ? "AI Drafter is running..." : "AI Generation Complete"}
+                  </span>
+                </div>
+                <div className="space-y-2 overflow-y-auto custom-scrollbar flex-1">
+                  {logs.map((log, i) => (
+                    <div key={i} className="animate-in fade-in slide-in-from-bottom-2 duration-300 flex gap-3 items-start text-xs">
+                      <span className="text-muted-foreground shrink-0">[{new Date().toLocaleTimeString([], { hour12: false })}]</span>
+                      <span className="text-foreground whitespace-pre-wrap">{log}</span>
+                    </div>
+                  ))}
+                  <div ref={logsEndRef} />
                 </div>
 
                 <Button 
@@ -565,12 +698,25 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                   {generatingMaterials ? "Generating Materials..." : "Generate AI Materials"}
                 </Button>
               </div>
+            )}
 
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cover Letter</h4>
+                  {job.cover_letter && (
+                    <Button onClick={handleCopyLetter} className="bg-secondary hover:bg-accent text-foreground h-7 text-xs px-3">
+                      {copiedLetter ? "Copied!" : "Copy"}
+                    </Button>
+                  )}
               {materialsError && (
                 <div className="bg-destructive/10 border border-destructive/30 rounded-xl p-4 text-sm text-destructive flex items-start gap-2">
                   <span className="font-semibold shrink-0">Error:</span>
                   <span className="break-words">{materialsError}</span>
                 </div>
+                {job.cover_letter ? (
+                  <div className="bg-card border border-purple-500/20 rounded-xl p-6 text-sm text-foreground whitespace-pre-wrap font-sans leading-relaxed h-[300px] overflow-y-auto custom-scrollbar">
+                    {job.cover_letter}
               )}
               
               {logs.length > 0 && (
@@ -585,6 +731,9 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                       {generatingMaterials ? "AI Drafter running..." : "AI Generation Complete"}
                     </span>
                   </div>
+                ) : (
+                  <div className="bg-secondary border border-border border-dashed rounded-xl p-8 text-center text-muted-foreground text-sm h-[300px] flex items-center justify-center">
+                    No cover letter generated yet.
                   <div className="space-y-1.5 overflow-y-auto custom-scrollbar flex-1 text-xs">
                     {logs.map((log, i) => (
                       <div key={i} className="flex gap-2 items-start text-xs">
@@ -594,9 +743,18 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                     ))}
                     <div ref={logsEndRef} />
                   </div>
+                )}
+              </div>
                 </div>
               )}
 
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cold Email / LinkedIn DM</h4>
+                  {job.cold_email && (
+                    <div className="flex gap-2">
+                      <Button onClick={handleCopyEmail} className="bg-secondary hover:bg-accent text-foreground h-7 text-xs px-3">
+                        {copiedEmail ? "Copied!" : "Copy"}
               {/* Tab 1: Cover Letter */}
               {activeTab === "cover_letter" && (
                 <div className="space-y-3 animate-in fade-in duration-200">
@@ -605,6 +763,9 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                     {job.cover_letter && (
                       <Button onClick={handleCopyLetter} className="bg-secondary hover:bg-accent text-foreground h-7 text-xs px-3">
                         {copiedLetter ? "Copied!" : "Copy Letter"}
+                      </Button>
+                      <Button onClick={handleOpenEmail} className="bg-primary hover:bg-primary/80 text-foreground h-7 text-xs px-3 shadow-lg shadow-primary/20 flex items-center gap-1">
+                        Open in Email
                       </Button>
                     )}
                   </div>
@@ -619,6 +780,9 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                     </div>
                   )}
                 </div>
+                {job.cold_email ? (
+                  <div className="bg-card border border-blue-500/20 rounded-xl p-6 text-sm text-foreground whitespace-pre-wrap font-sans leading-relaxed h-[300px] overflow-y-auto custom-scrollbar">
+                    {job.cold_email}
               )}
 
               {/* Tab 2: Cold Email */}
@@ -637,6 +801,9 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                       </div>
                     )}
                   </div>
+                ) : (
+                  <div className="bg-secondary border border-border border-dashed rounded-xl p-8 text-center text-muted-foreground text-sm h-[300px] flex items-center justify-center">
+                    No cold email generated yet.
                   {job.cold_email ? (
                     <div className="bg-card border border-blue-500/20 rounded-xl p-6 text-sm text-foreground whitespace-pre-wrap font-sans leading-relaxed min-h-[350px] max-h-[500px] overflow-y-auto custom-scrollbar">
                       {job.cold_email}
@@ -677,7 +844,36 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
                       )}
                     </div>
                   </div>
+                )}
+              </div>
+            </div>
+          </div>
 
+          {/* AI Tailored Resume Section */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                <FileText className="w-4 h-4 text-emerald-400" /> Tailored Resume
+              </h4>
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                {tailoredResume && (
+                  <>
+                    <Button onClick={handleCopyResume} className="bg-secondary hover:bg-accent text-foreground h-8 text-xs">
+                      {copied ? "Copied!" : "Copy"}
+                    </Button>
+                    <Button onClick={handleDownloadTex} className="bg-secondary hover:bg-accent text-foreground h-8 text-xs">
+                      <Download className="w-3.5 h-3.5 mr-1" /> .tex
+                    </Button>
+                    <Button onClick={handleDownloadPdf} disabled={downloadingPdf} className="bg-secondary hover:bg-accent text-foreground h-8 text-xs">
+                      {downloadingPdf ? (
+                        "Compiling PDF..."
+                      ) : (
+                        <><Download className="w-3.5 h-3.5 mr-1" /> .pdf</>
+                      )}
+                    </Button>
+                  </>
+                )}
+              </div>
                   {tailoredResume ? (
                     <div className="bg-card border border-emerald-500/20 rounded-xl p-6 text-sm text-foreground whitespace-pre-wrap font-mono leading-relaxed min-h-[350px] max-h-[500px] overflow-y-auto custom-scrollbar">
                       {tailoredResume}
@@ -692,6 +888,17 @@ export function JobModal({ job, onClose, onUpdate, onDelete }: JobModalProps) {
               )}
             </div>
           )}
+
+            {tailoredResume ? (
+              <div className="bg-card border border-emerald-500/20 rounded-xl p-6 text-sm text-foreground whitespace-pre-wrap font-mono leading-relaxed h-[400px] overflow-y-auto custom-scrollbar">
+                {tailoredResume}
+              </div>
+            ) : (
+              <div className="bg-secondary border border-border border-dashed rounded-xl p-8 text-center text-muted-foreground text-sm">
+                Generate application materials to instantly create a tailored LaTeX resume and compile it to a ready-to-submit PDF.
+              </div>
+            )}
+          </div>
 
         </div>
       </div>
