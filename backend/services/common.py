@@ -203,6 +203,9 @@ def check_keywords_and_location(
         if not matched:
             return False
 
+    # We NO LONGER require a strict substring match on keywords (e.g. "software").
+    # If the title is "SDE", a strict keyword match fails. We let Gemini evaluate it.
+
     # 3. Location match
     if not locations:
         location_match = True

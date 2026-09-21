@@ -126,7 +126,6 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: mod
     fingerprint = res_data.get("fingerprint")
     if fingerprint and not db_job.fingerprint:
         db_job.fingerprint = fingerprint
-
     user_excludes = []
     if current_user.excludes:
         try:
