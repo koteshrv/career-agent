@@ -101,3 +101,4 @@ The pipeline provides 11 distinct tracking stages:
 ### Stage 5: Follow-ups & Tailored Generation
 - **Automated Follow-ups**: Evaluates cadence rules (e.g. 3-day follow-up after `APPLIED` or `RESPONDED`) to alert candidates to nudge recruiters.
 - **Material Generation**: Creates tailored resumes, cover letters, and cold email outreach tailored specifically to each target job.
+
