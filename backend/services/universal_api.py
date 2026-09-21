@@ -113,7 +113,13 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
             
             if check_keywords_and_location(title, location, pos_kws, locations, negative_keywords=neg_kws):
                 if not has_been_notified(db, user_id, job_url):
-                    new_jobs.append({"company": company, "title": title, "url": job_url, "location": location})
+                    new_jobs.append({
+                        "company": company,
+                        "title": title,
+                        "url": job_url,
+                        "location": location,
+                        "description": job.get("description", ""),
+                    })
                     jobs_found_count += 1
 
         # Background push to Crowdsource API — all raw ATS jobs before keyword filtering

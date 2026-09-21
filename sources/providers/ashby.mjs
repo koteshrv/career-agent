@@ -178,6 +178,7 @@ export default {
           location: formatLocation(j),
           salary: parseCompensation(j),
           postedAt: toEpochMs(j.publishedAt),
+          description: typeof j.descriptionPlain === 'string' ? j.descriptionPlain : (j.descriptionHtml || ''),
         }));
       } catch (e) {
         lastErr = e;

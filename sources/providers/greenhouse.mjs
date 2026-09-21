@@ -27,14 +27,23 @@ function assertGreenhouseUrl(url) {
 
 /** @param {import('./_types.js').PortalEntry} entry */
 function resolveApiUrl(entry) {
-  if (entry.api) {
-    assertGreenhouseUrl(entry.api);
-    return entry.api;
+  let url = entry.api;
+  if (!url) {
+    const careersUrl = entry.careers_url || '';
+    const match = careersUrl.match(/job-boards(?:\.eu)?\.greenhouse\.io\/([^/?#]+)/);
+    if (match) url = `https://boards-api.greenhouse.io/v1/boards/${match[1]}/jobs`;
   }
-  const url = entry.careers_url || '';
-  const match = url.match(/job-boards(?:\.eu)?\.greenhouse\.io\/([^/?#]+)/);
-  if (match) return `https://boards-api.greenhouse.io/v1/boards/${match[1]}/jobs`;
-  return null;
+  if (!url) return null;
+  assertGreenhouseUrl(url);
+  try {
+    const u = new URL(url);
+    if (!u.searchParams.has('content')) {
+      u.searchParams.set('content', 'true');
+    }
+    return u.toString();
+  } catch {
+    return url;
+  }
 }
 
 // NaN-safe Date.parse — `|| undefined` would also coerce a valid epoch 0.
@@ -173,6 +182,7 @@ export default {
         company: entry.name,
         location,
         postedAt: toEpochMs(j.first_published),
+        description: j.content || '',
       };
     });
   },

@@ -327,7 +327,6 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
         # Stream UI update
         task_manager.update_task(task_id, description=f"Walking {company}...", progress=int((idx / total_targets) * 100) if total_targets > 0 else 100)
         
-        process_universal_api(db, user_id, target, keywords, locations, new_jobs, company_logs)
         process_universal_api(db, user_id, target, keywords, locations, new_jobs, company_logs, filter_rules=filter_rules)
 
         if company_logs and company_logs[-1].get("company") == company:

@@ -73,3 +73,4 @@ def test_empty_location_filters():
     assert match_job_location("Tokyo, Japan", [])
     assert match_job_location("", ["India"])
     assert match_job_location(None, ["India"])
+

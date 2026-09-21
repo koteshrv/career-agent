@@ -94,3 +94,16 @@ def test_record_job_and_has_been_notified_are_isolated_per_user(db_session):
     db_session.commit()
     user_job = record_job(db_session, USER, "Acme", "Backend Engineer", "https://acme.com/jobs/shared", "Remote")
     assert other_job.id != user_job.id
+
+def test_record_job_persists_description(db_session):
+    job = record_job(db_session, USER, "Stripe", "Staff Engineer", "https://stripe.com/jobs/1", "Remote", description="Exciting role building payments infrastructure.")
+    db_session.commit()
+    assert job.description == "Exciting role building payments infrastructure."
+
+def test_check_keywords_and_location_resolves_via_geo_service(db_session):
+    # Tests that GeoNames resolver correctly matches city/country relationships
+    # Dublin, Ireland should match preference for "ireland"
+    assert check_keywords_and_location("Software Engineer", "Dublin, Ireland", ["engineer"], ["ireland"])
+    # Bengaluru should match "india"
+    assert check_keywords_and_location("Software Engineer", "Bengaluru", ["engineer"], ["india"])
+
