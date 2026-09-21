@@ -450,18 +450,33 @@ export function JobsBoard() {
   })
 
   
+  const companyJobsMap = useMemo(() => {
+    if (!groupByCompany) return null;
+    const map = new Map<string, Job[]>();
+    for (const job of tabJobs) {
+      const list = map.get(job.company);
+      if (list) {
+        list.push(job);
+      } else {
+        map.set(job.company, [job]);
+      }
+    }
+    return map;
+  }, [tabJobs, groupByCompany]);
+
   const flattenedItems = useMemo(() => {
-    if (!groupByCompany) return tabJobs.map(job => ({ type: 'job', job }));
-    const items: any[] = [];
-    const companies = Array.from(new Set(tabJobs.map(j => j.company)));
-    companies.forEach(company => {
-      items.push({ type: 'header', company });
+    if (!groupByCompany || !companyJobsMap) return tabJobs.map(job => ({ type: 'job' as const, job }));
+    const items: ({ type: 'header'; company: string; count: number } | { type: 'job'; job: Job })[] = [];
+    companyJobsMap.forEach((cJobs, company) => {
+      items.push({ type: 'header', company, count: cJobs.length });
       if (expandedCompanies[company] ?? true) {
-        items.push(...tabJobs.filter(j => j.company === company).map(job => ({ type: 'job', job })));
+        for (const job of cJobs) {
+          items.push({ type: 'job', job });
+        }
       }
     });
     return items;
-  }, [tabJobs, groupByCompany, expandedCompanies]);
+  }, [tabJobs, groupByCompany, expandedCompanies, companyJobsMap]);
 
   const parentRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
@@ -476,28 +491,29 @@ export function JobsBoard() {
   return (
     <div className="flex flex-col h-full relative">
 
-
-      {/* 5-Level Funnel Strip */}
-      <div className="mb-5 bg-card/60 border border-border/80 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
-            <Filter className="w-3.5 h-3.5 text-primary" /> Filter Pipeline Funnel
+      {/* Top Bar: Search on left, Funnel pills on right + View Options */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 mb-3">
+        {/* Search Input */}
+        <div className="relative max-w-xl w-full flex items-center bg-secondary/40 rounded-lg border border-border">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Filter by company or role..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-transparent border-0 rounded-lg pl-10 pr-20 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-colors placeholder:text-muted-foreground"
+          />
+          <span className="absolute right-3 text-xs font-mono text-muted-foreground">
+            {tabJobs.length}/{jobs.length}
           </span>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-xs font-medium bg-primary/10 text-primary px-2.5 py-0.5 rounded-md">
-              <span className="tabular-nums font-bold">{tabCounts.INBOX}</span> in inbox
-            </span>
-            <span className="text-xs font-medium bg-secondary text-muted-foreground px-2.5 py-0.5 rounded-md">
-              <span className="tabular-nums font-bold">{tabCounts.ALL}</span> tracked
-            </span>
-          </div>
         </div>
 
+        {/* Funnel pills on the top right + View Options */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* L1: Ingested Candidates */}
           <button
             onClick={() => { setActiveTab("INBOX"); setSearchQuery(""); }}
-            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
               activeTab === "INBOX" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
             }`}
             title="Level 1 Title Match: Ingested roles ready for review or evaluation"
@@ -512,7 +528,7 @@ export function JobsBoard() {
           {/* L2/L4: Dealbreakers & Expired */}
           <button
             onClick={() => { setActiveTab("DISCARDED"); setSearchQuery(""); }}
-            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
               activeTab === "DISCARDED" && !searchQuery ? "bg-destructive/15 border-destructive/40 text-destructive font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
             }`}
             title="Levels 2 & 4: Dealbreakers, non-target content, or closed/expired postings"
@@ -527,7 +543,7 @@ export function JobsBoard() {
           {/* L3: SimHash Dedup */}
           <button
             onClick={() => { setActiveTab("DISCARDED"); setSearchQuery("duplicate"); }}
-            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
               activeTab === "DISCARDED" && searchQuery === "duplicate" ? "bg-accent border-primary/40 text-foreground font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
             }`}
             title="Level 3 SimHash: Cross-listing & repost duplicates with Hamming distance <= 5"
@@ -542,7 +558,7 @@ export function JobsBoard() {
           {/* L5: AI Evaluated */}
           <button
             onClick={() => { setActiveTab("EVALUATED"); setSearchQuery(""); }}
-            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
               activeTab === "EVALUATED" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
             }`}
             title="Level 5 AI Gated: Evaluated and scored by Gemini"
@@ -551,77 +567,55 @@ export function JobsBoard() {
             <span className="text-[11px] uppercase font-mono text-muted-foreground">L5 Evaluated</span>
             <span className="font-bold tabular-nums text-primary">{tabCounts.EVALUATED}</span>
           </button>
+
+          {/* View Options */}
+          <div className="relative" ref={filtersRef}>
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${showFilters ? 'bg-accent text-foreground border-border' : 'bg-secondary text-muted-foreground border-border hover:bg-accent hover:text-foreground'}`}
+            >
+              <Filter className="w-3.5 h-3.5" /> View Options
+            </button>
+            {showFilters && (
+              <div className="absolute top-full right-0 mt-2 w-[300px] bg-popover border border-border rounded-md shadow-lg p-5 z-50 flex flex-col gap-5">
+                <div className="flex items-center justify-between gap-4 text-sm text-foreground">
+                  <span className="font-medium whitespace-nowrap w-16">Group By</span>
+                  <select
+                    value={groupByCompany.toString()}
+                    onChange={(e) => setGroupByCompany(e.target.value === "true")}
+                    className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
+                  >
+                    <option value="false">None</option>
+                    <option value="true">Company</option>
+                  </select>
+                </div>
+                <div className="flex items-center justify-between gap-4 text-sm text-foreground">
+                  <span className="font-medium whitespace-nowrap w-16">Sort By</span>
+                  <select
+                    value={`${sortBy}-${sortOrder}`}
+                    onChange={(e) => {
+                      const [s, o] = e.target.value.split("-")
+                      setSortBy(s as any)
+                      setSortOrder(o as any)
+                    }}
+                    className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
+                  >
+                    <option value="priority-desc">Priority (High &rarr; Low)</option>
+                    <option value="priority-asc">Priority (Low &rarr; High)</option>
+                    <option value="date-desc">Newest First</option>
+                    <option value="date-asc">Oldest First</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col gap-4 mb-4">
-        {/* Search & Action Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="relative max-w-2xl w-full flex items-center bg-secondary/30 rounded-md border border-border">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Filter by company or role..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-transparent border-0 rounded-md pl-10 pr-16 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-colors placeholder:text-muted-foreground"
-            />
-            <span className="absolute right-4 text-xs font-mono text-muted-foreground">
-              {tabJobs.length}/{jobs.length}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            
-            <div className="relative" ref={filtersRef}>
-              <button
-                onClick={() => setShowFilters(!showFilters)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold border transition-colors ${showFilters ? 'bg-accent text-foreground border-border' : 'bg-secondary text-muted-foreground border-border hover:bg-accent'}`}
-              >
-                <Filter className="w-3.5 h-3.5" /> View Options
-              </button>
-              {showFilters && (
-                <div className="absolute top-full right-0 mt-2 w-[300px] bg-popover border border-border rounded-md shadow-lg p-5 z-50 flex flex-col gap-5">
-                  <div className="flex items-center justify-between gap-4 text-sm text-foreground">
-                    <span className="font-medium whitespace-nowrap w-16">Group By</span>
-                    <select
-                      value={groupByCompany.toString()}
-                      onChange={(e) => setGroupByCompany(e.target.value === "true")}
-                      className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
-                    >
-                      <option value="false">None</option>
-                      <option value="true">Company</option>
-                    </select>
-                  </div>
-                  <div className="flex items-center justify-between gap-4 text-sm text-foreground">
-                    <span className="font-medium whitespace-nowrap w-16">Sort By</span>
-                    <select
-                      value={`${sortBy}-${sortOrder}`}
-                      onChange={(e) => {
-                        const [s, o] = e.target.value.split("-")
-                        setSortBy(s as any)
-                        setSortOrder(o as any)
-                      }}
-                      className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
-                    >
-                      <option value="priority-desc">Priority (High &rarr; Low)</option>
-                      <option value="priority-asc">Priority (Low &rarr; High)</option>
-                      <option value="date-desc">Newest First</option>
-                      <option value="date-asc">Oldest First</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-            </div>
-
-          </div>
-        </div>
-
-        {/* Pipeline Filter Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1 mt-1" style={{ WebkitMaskImage: "linear-gradient(to right, black 95%, transparent 100%)", maskImage: "linear-gradient(to right, black 95%, transparent 100%)" }}>
-          <div className="flex items-center gap-1.5 border-r border-border pr-3">
-            {["24h", "3d", "7d"].map(f => {
+      {/* Pipeline Filter Chips */}
+      <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1 mb-2" style={{ WebkitMaskImage: "linear-gradient(to right, black 95%, transparent 100%)", maskImage: "linear-gradient(to right, black 95%, transparent 100%)" }}>
+        <div className="flex items-center gap-1.5 border-r border-border pr-3">
+          {["24h", "3d", "7d"].map(f => {
             const isActive = timeFilter === f;
             return (
               <button
@@ -629,15 +623,15 @@ export function JobsBoard() {
                 role="switch"
                 aria-checked={isActive}
                 onClick={() => setTimeFilter(isActive ? null : f)}
-                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
               >
                 {f}
               </button>
             );
           })}
-          </div>
-          <div className="flex items-center gap-1.5 border-r border-border px-3">
-            {["Intern", "Junior", "Mid", "Senior", "Lead"].map(f => {
+        </div>
+        <div className="flex items-center gap-1.5 border-r border-border px-3">
+          {["Intern", "Junior", "Mid", "Senior", "Lead"].map(f => {
             const isActive = levelFilter === f;
             return (
               <button
@@ -645,15 +639,15 @@ export function JobsBoard() {
                 role="switch"
                 aria-checked={isActive}
                 onClick={() => setLevelFilter(isActive ? null : f)}
-                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
               >
                 {f}
               </button>
             );
           })}
-          </div>
-          <div className="flex items-center gap-1.5 pl-3">
-            {["Remote", "On-site"].map(f => {
+        </div>
+        <div className="flex items-center gap-1.5 pl-3">
+          {["Remote", "On-site"].map(f => {
             const isActive = locationFilter === f;
             return (
               <button
@@ -661,13 +655,12 @@ export function JobsBoard() {
                 role="switch"
                 aria-checked={isActive}
                 onClick={() => setLocationFilter(isActive ? null : f)}
-                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${isActive ? 'bg-primary/20 text-primary border-primary/30' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
               >
                 {f}
               </button>
             );
           })}
-          </div>
         </div>
       </div>
 
@@ -752,7 +745,7 @@ export function JobsBoard() {
               const item = flattenedItems[virtualRow.index];
               if (item.type === 'header') {
                 const company = item.company;
-                const companyJobs = tabJobs.filter(j => j.company === company);
+                const count = item.count;
                 const isExpanded = expandedCompanies[company] ?? true;
                 return (
                   <div 
@@ -770,15 +763,14 @@ export function JobsBoard() {
                   >
                     <button
                       onClick={() => toggleCompany(company)}
-                      className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-accent/40 transition-colors"
+                      className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-accent/40 transition-colors cursor-pointer"
                     >
-                      <span className="font-semibold text-sm text-foreground truncate">{company}</span>
                       <div className="flex items-center gap-2.5 min-w-0">
                         <CompanyLogo name={company} className="w-6 h-6 rounded shrink-0 shadow-sm border border-border" />
                         <span className="font-semibold text-sm text-foreground truncate">{company}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge className="bg-status-new/15 text-status-new hover:bg-status-new/25">{companyJobs.length}</Badge>
+                        <Badge className="bg-status-new/15 text-status-new hover:bg-status-new/25">{count}</Badge>
                         {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
                       </div>
                     </button>
