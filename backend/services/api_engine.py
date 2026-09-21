@@ -19,7 +19,7 @@ from backend.services.common import (
     check_keywords_and_location,
     load_keywords, load_targets, has_been_notified, record_job,
     get_active_companies, commit_jobs, process_jobs,
-    load_filter_rules,
+    load_filter_rules, check_jd_content,
 )
 from backend.services.universal_api import process_universal_api
 
@@ -120,11 +120,21 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
             pw_results = asyncio.run(fetch_jds_with_playwright(spa_urls))
             for u, text in pw_results.items():
                 if text and len(text) >= 60:
+                    c_passed, c_term = check_jd_content(text, content_negatives)
+                    live = "content_rejected" if not c_passed else "alive"
                     if u in processed:
                         processed[u]["text"] = text
-                        processed[u]["liveness"] = "alive"
+                        processed[u]["liveness"] = live
+                        processed[u]["content_passed"] = c_passed
+                        processed[u]["dealbreaker"] = c_term
                     else:
-                        processed[u] = {"text": text, "fingerprint": "", "liveness": "alive", "content_passed": True}
+                        processed[u] = {
+                            "text": text,
+                            "fingerprint": "",
+                            "liveness": live,
+                            "content_passed": c_passed,
+                            "dealbreaker": c_term,
+                        }
 
         for db_job in db_jobs:
             result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain", "content_passed": True})
@@ -140,10 +150,14 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 continue
 
             # Level 2: Content Filter Gate (skip postings with dealbreaker keywords in description)
-            if result.get("liveness") == "content_rejected" or not result.get("content_passed", True):
-                logger.info(f"Skipping LLM eval for {db_job.url} - rejected by content dealbreaker filter.")
+            jd_text = raw_text or db_job.description or ""
+            c_passed, c_term = check_jd_content(jd_text, content_negatives)
+            if not c_passed or result.get("liveness") == "content_rejected" or not result.get("content_passed", True):
+                term = c_term or result.get("dealbreaker", "")
+                reason_msg = f"Excluded by JD content filter (dealbreaker '{term}' found in job description)." if term else "Excluded by content filter (dealbreaker or non-target keyword in job description)."
+                logger.info(f"Skipping LLM eval for {db_job.url} - {reason_msg}")
                 db_job.status = "IGNORED"
-                db_job.match_reason = "Excluded by content filter (dealbreaker or non-target keyword in job description)."
+                db_job.match_reason = reason_msg
                 continue
 
             # Level 3: SimHash Cross-Listing & Repost Dedup (Hamming distance <= 5)

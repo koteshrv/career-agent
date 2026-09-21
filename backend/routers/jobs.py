@@ -127,9 +127,39 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user: mod
     if fingerprint and not db_job.fingerprint:
         db_job.fingerprint = fingerprint
 
-    db_job = crud.update_job_status(db, current_user.id, job_id, schemas.JobUpdate(description=description))
-    logger.info(f"fetch_jd for job {job_id} ({db_job.company}) succeeded: {len(description)} chars saved")
-    return {"description": description}
+    user_excludes = []
+    if current_user.excludes:
+        try:
+            import json
+            ex = json.loads(current_user.excludes)
+            if isinstance(ex, list):
+                user_excludes = [e.strip() for e in ex if isinstance(e, str) and e.strip()]
+        except Exception:
+            pass
+
+    from backend.services.common import check_jd_content
+    passed, dealbreaker = check_jd_content(description, user_excludes)
+
+    new_status = db_job.status
+    reason = db_job.match_reason
+    if not passed:
+        new_status = "IGNORED"
+        reason = f"Excluded by JD content filter (dealbreaker '{dealbreaker}' found in job description)."
+        logger.info(f"fetch_jd for job {job_id} ({db_job.company}) hit dealbreaker '{dealbreaker}'. Marking as IGNORED.")
+
+    db_job = crud.update_job_status(db, current_user.id, job_id, schemas.JobUpdate(
+        description=description,
+        status=new_status,
+        match_reason=reason
+    ))
+    logger.info(f"fetch_jd for job {job_id} ({db_job.company}) succeeded: {len(description)} chars saved (content_passed={passed})")
+    return {
+        "description": description,
+        "content_passed": passed,
+        "dealbreaker": dealbreaker,
+        "status": new_status,
+        "match_reason": reason
+    }
 
 from backend.services import global_scanner
 

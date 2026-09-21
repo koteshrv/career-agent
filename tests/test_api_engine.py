@@ -13,8 +13,9 @@ OTHER_USER = 2
 
 def test_rejects_seniority_titles_regardless_of_keywords():
     kws, locs = ["engineer"], ["india"]
+    negatives = ["manager", "director", "vp", "principal", "lead"]
     for title in ["Engineering Manager", "Senior Director", "VP Engineering", "Principal Engineer", "Team Lead"]:
-        assert not check_keywords_and_location(title, "Bangalore, India", kws, locs)
+        assert not check_keywords_and_location(title, "Bangalore, India", kws, locs, negative_keywords=negatives)
 
 def test_accepts_matching_location():
     assert check_keywords_and_location("Software Engineer", "Bangalore, India", ["engineer"], ["india", "bangalore"])

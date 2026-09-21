@@ -40,7 +40,6 @@ def load_locations(db: Session, user_id: int) -> List[str]:
 
 
 DEFAULT_KEYWORDS = ["software", "engineer", "developer", "backend", "frontend", "python"]
-DEFAULT_SENIORITY_EXCLUDES = ["intern", "internship", "manager", "director", "vp", "president", "principal", "lead", "head", "chief", "executive"]
 
 def load_filter_rules(db: Session, user_id: int) -> Dict[str, List[str]]:
     """Loads Level 1 (title filter) rules: positive keywords and negative exclusions.
@@ -50,7 +49,7 @@ def load_filter_rules(db: Session, user_id: int) -> Dict[str, List[str]]:
     import re
 
     positive = set()
-    negative = set(DEFAULT_SENIORITY_EXCLUDES)
+    negative = set()
 
     if db is not None:
         user = db.query(models.User).filter(models.User.id == user_id).first()
@@ -163,24 +162,77 @@ def check_keywords_and_location(
     locations: List[str],
     negative_keywords: List[str] = None
 ) -> bool:
+    import re
     title_lower = title.lower() if title else ""
     loc_lower = location.lower() if location else ""
 
-    # Check negative exclusions (user excludes + default seniority drops)
-    negatives = negative_keywords if negative_keywords is not None else DEFAULT_SENIORITY_EXCLUDES
+    # 1. Negative exclusions (user-configured excludes)
+    negatives = negative_keywords if negative_keywords is not None else []
     for neg in negatives:
-        if neg and neg.lower() in title_lower:
+        if not neg:
+            continue
+        neg_clean = neg.strip().lower()
+        if not neg_clean:
+            continue
+        # For short tokens (<= 3 chars, e.g. "sap", "ios", "php"), match on word boundaries
+        if len(neg_clean) <= 3 and neg_clean.isalnum():
+            if re.search(rf"\b{re.escape(neg_clean)}\b", title_lower):
+                return False
+        else:
+            if neg_clean in title_lower:
+                return False
+
+    # 2. Positive role match (if user specified target roles/keywords)
+    if keywords:
+        matched = False
+        for kw in keywords:
+            if not kw:
+                continue
+            kw_clean = kw.strip().lower()
+            if not kw_clean:
+                continue
+            # Match acronyms (<= 3 chars, e.g. "sde", "swe", "mts", "ai", "ml") with word boundaries
+            if len(kw_clean) <= 3 and kw_clean.isalnum():
+                if re.search(rf"\b{re.escape(kw_clean)}\b", title_lower):
+                    matched = True
+                    break
+            else:
+                if kw_clean in title_lower:
+                    matched = True
+                    break
+        if not matched:
             return False
 
-    # We NO LONGER require a strict substring match on keywords (e.g. "software").
-    # If the title is "SDE", a strict keyword match fails. We let Gemini evaluate it.
-
+    # 3. Location match
     if not locations:
         location_match = True
     else:
         location_match = any(l in loc_lower for l in locations) or not location
         
     return location_match
+
+def check_jd_content(description: str, excludes: List[str]) -> tuple[bool, str | None]:
+    """Evaluates Level 2 zero-token content filter on a job description.
+    Returns (True, None) if clean, or (False, matched_dealbreaker) if an excluded stack/keyword is found.
+    """
+    import re
+    if not description or not excludes:
+        return True, None
+    desc_lower = description.lower()
+    for ex in excludes:
+        if not ex:
+            continue
+        term = ex.strip().lower()
+        if not term:
+            continue
+        # Short terms (<= 3 chars, e.g. "php", "sap", "ios") match on word boundaries
+        if len(term) <= 3 and term.isalnum():
+            if re.search(rf"\b{re.escape(term)}\b", desc_lower):
+                return False, ex
+        else:
+            if term in desc_lower:
+                return False, ex
+    return True, None
 
 def get_active_companies(db: Session, user_id: int) -> List[str]:
     """Return the list of companies the user enabled in Settings, or [] for 'all'. Returns ['__NONE__'] if explicitly 0."""

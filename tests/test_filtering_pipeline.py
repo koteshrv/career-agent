@@ -24,17 +24,38 @@ def test_level_1_load_filter_rules_extracts_positive_and_negative(db_session):
     # Positive keywords must include terms/phrases from target_roles
     assert any("engineer" in p.lower() or "backend" in p.lower() or "api" in p.lower() for p in rules["positive"])
     
-    # Negative keywords must include excludes + default seniority drops
+    # Negative keywords must strictly follow user excludes (no hardcoded seniority drops)
     negatives = [n.lower() for n in rules["negative"]]
     assert "salesforce" in negatives
     assert "sap" in negatives
     assert "ios" in negatives
     assert "android" in negatives
-    assert "intern" in negatives
-    assert "director" in negatives
+    assert "junior" in negatives
+    assert "php" in negatives
+    # Intern & director are not excluded unless explicitly listed by user
+    assert "intern" not in negatives
+    assert "director" not in negatives
 
 
-def test_level_1_title_filter_rejects_excluded_roles():
+def test_level_2_check_jd_content_zero_token_dealbreaker():
+    from backend.services.common import check_jd_content
+
+    excludes = ["PHP", "Salesforce", "WordPress", "SAP", "iOS"]
+
+    clean_jd = "We are seeking a Senior Backend Engineer proficient in Python, FastAPI, PostgreSQL, and AWS."
+    passed, term = check_jd_content(clean_jd, excludes)
+    assert passed
+    assert term is None
+
+    dirty_jd = "Looking for a full stack engineer with deep experience in PHP and Laravel."
+    passed, term = check_jd_content(dirty_jd, excludes)
+    assert not passed
+    assert term.lower() == "php"
+
+    salesforce_jd = "Experience building custom applications on the Salesforce platform with Apex."
+    passed, term = check_jd_content(salesforce_jd, excludes)
+    assert not passed
+    assert term.lower() == "salesforce"
     negatives = ["salesforce", "sap", "ios", "android", "junior", "intern", "php"]
     keywords = ["engineer", "developer", "backend"]
     locations = ["india"]
