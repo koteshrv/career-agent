@@ -38,12 +38,14 @@ export function SettingsPage() {
     healthcheck_ping_url: "",
     debug_logging_enabled: false,
     min_match_score: 50,
+    ai_mode: "gemini",
+    cerebras_api_key: "",
+    cerebras_model: "llama3.1-8b",
     gemini_api_key: "",
     gemini_model: "gemini-2.5-flash",
     cron_schedule: "0 */4 * * *",
     trash_retention_days: 30,
-    active_companies: "",
-    api_key_tag: ""
+    active_companies: ""
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -262,7 +264,7 @@ export function SettingsPage() {
               <div>
                 <div className="relative">
                   <select
-                    value={localStorage.getItem("generation_mode") || "gemini"}
+                    value={settings.ai_mode || localStorage.getItem("generation_mode") || "gemini"}
                     onChange={e => {
                       localStorage.setItem("generation_mode", e.target.value)
                       setSettings({...settings, ai_mode: e.target.value})
@@ -270,6 +272,7 @@ export function SettingsPage() {
                     className="w-full bg-secondary border border-border rounded-md px-4 py-2.5 pr-10 text-foreground appearance-none focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
                   >
                     <optgroup label="Cloud Providers">
+                      <option value="cerebras">Cerebras Cloud</option>
                       <option value="gemini">Google Gemini</option>
                       <option value="openai" disabled>OpenAI (Coming soon)</option>
                       <option value="anthropic" disabled>Anthropic Claude (Coming soon)</option>
@@ -294,29 +297,77 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              {(localStorage.getItem("generation_mode") || "gemini") === "gemini" && (
+              {(settings.ai_mode || localStorage.getItem("generation_mode") || "gemini") === "cerebras" && (
+                <>
+                  <div>
+                    <label className="block text-sm font-medium text-muted-foreground mb-1">Cerebras API Key</label>
+                    <input
+                      type="password"
+                      value={settings.cerebras_api_key || ""}
+                      onChange={e => setSettings({...settings, cerebras_api_key: e.target.value})}
+                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                      placeholder="csk-..."
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-muted-foreground mb-1">Cerebras Model</label>
+                    <div className="flex gap-2">
+                      <select
+                        value={["llama3.1-8b", "qwen-3-27b", "llama-3.3-70b", "llama3.1-70b"].includes(settings.cerebras_model) ? settings.cerebras_model : "custom"}
+                        onChange={e => {
+                          if (e.target.value !== "custom") {
+                            setSettings({...settings, cerebras_model: e.target.value})
+                          }
+                        }}
+                        className="w-1/2 bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
+                      >
+                        <option value="llama3.1-8b">Llama 3.1 8B (Recommended · Ultra Fast)</option>
+                        <option value="qwen-3-27b">Qwen 3 27B (High Accuracy)</option>
+                        <option value="llama-3.3-70b">Llama 3.3 70B (Complex Reasoning)</option>
+                        <option value="llama3.1-70b">Llama 3.1 70B</option>
+                        <option value="custom">Custom Model Name...</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={settings.cerebras_model || "llama3.1-8b"}
+                        onChange={e => setSettings({...settings, cerebras_model: e.target.value})}
+                        className="flex-1 bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                        placeholder="e.g. llama3.1-8b"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">Select from common Cerebras models or type any custom model ID.</p>
+                  </div>
+                  
+                  <TosWarning level="ok" text="Blazing fast ~1,800 tokens/sec via Cerebras Wafer-Scale Engine with 450 requests/min free tier quota." />
+                </>
+              )}
+
+              {(settings.ai_mode || localStorage.getItem("generation_mode") || "gemini") === "gemini" && (
                 <>
                   <div>
                     <label className="block text-sm font-medium text-muted-foreground mb-1">Gemini API Key</label>
-                    <div className="flex gap-3">
-                      <input
-                        type="password"
-                        value={settings.gemini_api_key || ""}
-                        onChange={e => setSettings({...settings, gemini_api_key: e.target.value})}
-                        className="flex-1 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                        placeholder="AIza..."
-                      />
-                      <input
-                        type="text"
-                        value={settings.api_key_tag || ""}
-                        onChange={e => setSettings({...settings, api_key_tag: e.target.value})}
-                        className="w-1/3 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                        placeholder="Label (e.g. Work)"
-                      />
-                    </div>
+                    <input
+                      type="password"
+                      value={settings.gemini_api_key || ""}
+                      onChange={e => setSettings({...settings, gemini_api_key: e.target.value})}
+                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                      placeholder="AIza..."
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-muted-foreground mb-1">Gemini Model</label>
+                    <input
+                      type="text"
+                      value={settings.gemini_model || "gemini-2.5-flash"}
+                      onChange={e => setSettings({...settings, gemini_model: e.target.value})}
+                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                      placeholder="gemini-2.5-flash"
+                    />
                   </div>
                   
-                  <TosWarning level="warn" text="Google Free Tier API may use your prompts and outputs for model training. Switch to a paid key or use Local Ollama for full privacy." />
+                  <TosWarning level="warn" text="Google Free Tier API may use your prompts and outputs for model training. Switch to a paid key or use Cerebras Cloud / Local Ollama for privacy." />
                 </>
               )}
 

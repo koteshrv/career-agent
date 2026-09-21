@@ -137,6 +137,8 @@ class SettingsBase(BaseModel):
     grok_api_key: Optional[str] = None
     ollama_url: Optional[str] = "http://localhost:11434"
     ollama_model: Optional[str] = "llama3"
+    cerebras_api_key: Optional[str] = None
+    cerebras_model: Optional[str] = "llama3.1-8b"
 
     career_agent_cloud_token: Optional[str] = None
     career_agent_account_email: Optional[str] = None

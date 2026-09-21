@@ -43,8 +43,13 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
     task_id = task_manager.start_task("AI Evaluation", f"Evaluating {len(jobs)} jobs...", user_id)
 
     settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
-    api_key = settings.gemini_api_key if settings else None
-    model_name = settings.gemini_model if settings else None
+    ai_mode = getattr(settings, "ai_mode", "gemini") or "gemini"
+    if ai_mode == "cerebras":
+        api_key = settings.cerebras_api_key if settings else None
+        model_name = getattr(settings, "cerebras_model", "llama3.1-8b") if settings else "llama3.1-8b"
+    else:
+        api_key = settings.gemini_api_key if settings else None
+        model_name = settings.gemini_model if settings else None
 
     resume_text = agent.extract_resume_text(user_id) # Gets this user's default resume
     if not resume_text:
@@ -207,7 +212,7 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
         eval_results = []
 
         def eval_chunk(chunk):
-            return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, user_id)
+            return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, user_id, provider=ai_mode)
 
         chunks = [ai_payload[k:k + sub_batch_size] for k in range(0, len(ai_payload), sub_batch_size)]
 

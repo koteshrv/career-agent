@@ -133,6 +133,8 @@ class RunLogCaptureHandler(logging.Handler):
             pass
 
 models.Base.metadata.create_all(bind=engine)
+from backend.database.database import ensure_db_schema
+ensure_db_schema()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

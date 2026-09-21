@@ -107,6 +107,8 @@ class Settings(Base):
     grok_api_key = Column(String, nullable=True)
     ollama_url = Column(String, default="http://localhost:11434")
     ollama_model = Column(String, default="llama3")
+    cerebras_api_key = Column(String, nullable=True) # Encrypted
+    cerebras_model = Column(String, default="llama3.1-8b")
 
     # Crowdsourcing (career-agent-api) — the JWT obtained via Google/GitHub SSO, used only
     # to push/pull the shared job pool. Encrypted at rest like the other secrets below.

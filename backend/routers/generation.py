@@ -31,12 +31,22 @@ def generate_application_materials_for_job(job_id: int, req: schemas.GenerationR
 
     settings = crud.get_settings(db, current_user.id)
     user_id = current_user.id
+    ai_mode = req.generation_mode or (settings.ai_mode if settings else "gemini")
+    if ai_mode == "cerebras":
+        api_key = settings.cerebras_api_key if settings else None
+        model_name = getattr(settings, "cerebras_model", "llama3.1-8b") if settings else "llama3.1-8b"
+    elif settings and settings.ai_mode and settings.ai_mode.startswith("cli_"):
+        api_key = None
+        model_name = settings.ai_mode
+    else:
+        api_key = settings.gemini_api_key if settings else None
+        model_name = settings.gemini_model if settings else None
 
     async def stream_and_save():
         gen = agent.generate_application_materials(
             db_job.title, db_job.company, db_job.location or "", db_job.description or "",
-            api_key=settings.gemini_api_key, model_name=settings.ai_mode if (settings and settings.ai_mode and settings.ai_mode.startswith("cli_")) else settings.gemini_model, resume_name=req.resume,
-            generation_mode=req.generation_mode, user_id=user_id
+            api_key=api_key, model_name=model_name, resume_name=req.resume,
+            generation_mode=ai_mode, user_id=user_id
         )
         async for chunk in gen:
             yield chunk
@@ -57,15 +67,21 @@ def generate_application_materials_for_job(job_id: int, req: schemas.GenerationR
 @router.post("/api/generate/on-demand")
 def generate_on_demand(req: schemas.OnDemandRequest, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     settings = crud.get_settings(db, current_user.id)
-    api_key = settings.gemini_api_key if settings else None
-    model_name = (settings.ai_mode if settings.ai_mode.startswith("cli_") else settings.gemini_model) if settings else None
-
-    
+    ai_mode = req.generation_mode or (settings.ai_mode if settings else "gemini")
+    if ai_mode == "cerebras":
+        api_key = settings.cerebras_api_key if settings else None
+        model_name = getattr(settings, "cerebras_model", "llama3.1-8b") if settings else "llama3.1-8b"
+    elif settings and settings.ai_mode and settings.ai_mode.startswith("cli_"):
+        api_key = None
+        model_name = settings.ai_mode
+    else:
+        api_key = settings.gemini_api_key if settings else None
+        model_name = settings.gemini_model if settings else None
 
     gen = agent.generate_application_materials(
         req.title, req.company, "", req.description,
         api_key=api_key, model_name=model_name, resume_name=req.resume,
-        generation_mode=req.generation_mode, user_id=current_user.id
+        generation_mode=ai_mode, user_id=current_user.id
     )
 
     return StreamingResponse(gen, media_type="application/x-ndjson")

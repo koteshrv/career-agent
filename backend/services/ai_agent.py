@@ -357,12 +357,71 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
     except Exception as e:
         return str(e)
 
-def _generate(prompt: str, api_key: str = None, model_name: str = None, user_id: int = None) -> str:
+def _generate_cerebras(prompt: str, api_key: str, model_name: str = "llama3.1-8b") -> str:
     """
-    Generation function. Uses Gemini API if api_key is available,
+    Invokes Cerebras Cloud API (OpenAI-compatible) at ultra-low latency.
+    """
+    if not api_key:
+        return "Error: Cerebras API key is not configured. Please add your key in Settings."
+    import httpx
+    url = "https://api.cerebras.ai/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key.strip()}",
+        "Content-Type": "application/json",
+    }
+    model = model_name.split(",")[0].strip() if model_name else "llama3.1-8b"
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.2,
+        "max_tokens": 4096,
+    }
+    try:
+        with httpx.Client(timeout=60.0) as client:
+            resp = client.post(url, json=payload, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                choices = data.get("choices", [])
+                if choices and "message" in choices[0]:
+                    return choices[0]["message"].get("content", "").strip()
+                return ""
+            else:
+                err = f"Cerebras API error ({resp.status_code}): {resp.text}"
+                logger.error(err)
+                return f"Error: {err}"
+    except Exception as e:
+        logger.error(f"Cerebras request failed: {e}")
+        return f"Error: {e}"
+
+def _generate(prompt: str, api_key: str = None, model_name: str = None, user_id: int = None, provider: str = None) -> str:
+    """
+    Generation function. Uses Cerebras or Gemini API if configured,
     otherwise falls back to available local CLI (claude, agy).
     """
-    if api_key:
+    # If user_id provided and no explicit provider given, check user settings
+    if user_id and not provider:
+        try:
+            from backend.database.database import SessionLocal
+            from backend.database import crud
+            with SessionLocal() as db:
+                user_settings = crud.get_settings(db, user_id)
+                if user_settings:
+                    provider = getattr(user_settings, "ai_mode", "gemini")
+                    if provider == "cerebras":
+                        api_key = getattr(user_settings, "cerebras_api_key", None) or api_key
+                        model_name = getattr(user_settings, "cerebras_model", "llama3.1-8b") or model_name
+        except Exception:
+            pass
+
+    if provider == "cerebras" and api_key:
+        res = _generate_cerebras(prompt, api_key, model_name)
+        if not res.startswith("Error:"):
+            return res
+        logger.warning(f"Cerebras generation failed ({res[:100]}). Falling back to Gemini or CLI...")
+
+    if api_key and provider != "cerebras":
         try:
             from google import genai
             client = genai.Client(api_key=api_key)
@@ -388,16 +447,17 @@ def _generate(prompt: str, api_key: str = None, model_name: str = None, user_id:
 def _route_generation(prompt: str, mode: str, settings: any, is_tex: bool = False, is_cl: bool = False, user_id: int = None) -> str:
     """
     Factory router for multi-provider AI generation.
-    Routes to Cloud Private models, local CLIs, or defaults to the standard generate logic.
+    Routes to Cerebras, Cloud Private models, local CLIs, or defaults to the standard generate logic.
     """
-    if mode in ("openai", "anthropic", "grok"):
+    if mode == "cerebras":
+        return _generate_cerebras(prompt, getattr(settings, "cerebras_api_key", None), getattr(settings, "cerebras_model", "llama3.1-8b"))
+    elif mode in ("openai", "anthropic", "grok"):
         return "Error: Cloud Private mode not implemented."
     elif mode.startswith("cli_"):
         cli_name = mode.split("_", 1)[1]
         return _generate_cli(prompt, cli_name)
     else:
-        # Default: Cloud Free (Gemini), which is hardcoded to CLI right now
-        return _generate(prompt, settings.gemini_api_key, settings.gemini_model, user_id)
+        return _generate(prompt, getattr(settings, "gemini_api_key", None), getattr(settings, "gemini_model", None), user_id, provider=getattr(settings, "ai_mode", "gemini"))
 
 def _get_custom_guidelines(user_id: int) -> str:
     """
@@ -437,10 +497,6 @@ async def generate_application_materials(job_title: str, company: str, location:
         yield json.dumps({"status": "error", "message": f"Error accessing Knowledge Base: {str(e)}"}) + "\n"
         return
         
-    if not relevant_experience:
-        yield json.dumps({"status": "error", "message": "No career context found. Please add your career history to the Knowledge Base first."}) + "\n"
-        return
-        
     from backend.database import models
     settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
     db.close()
@@ -460,6 +516,13 @@ async def generate_application_materials(job_title: str, company: str, location:
                     preamble = tex_content.split(r"\begin{document}")[0] + r"\begin{document}"
             except Exception:
                 pass
+
+    if not relevant_experience:
+        relevant_experience = resume_text or (settings.profile_narrative if settings else "")
+
+    if not relevant_experience:
+        yield json.dumps({"status": "error", "message": "No career context found. Please upload a resume in Settings or add entries to the Knowledge Base."}) + "\n"
+        return
 
     jd_context = f"\n\nJob Description Context:\n---\n{description}\n---\n" if description else ""
     tex_context = f"\n\nOriginal LaTeX Preamble (YOU MUST USE THIS):\n---\n{preamble}\n---\n" if preamble else ""
@@ -605,7 +668,7 @@ def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None
         return {}
 
 
-def batch_evaluate_jobs(jobs_data: list, resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None) -> list:
+def batch_evaluate_jobs(jobs_data: list, resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None, provider: str = None) -> list:
     """
     Evaluates a batch of jobs against a provided resume.
     Returns a list of dictionaries with match scores.
@@ -641,8 +704,12 @@ Jobs to evaluate:
 Respond ONLY with a valid JSON array containing one evaluation object per job. Do not include markdown code blocks, backticks, or any conversational text before or after the JSON array.
 """
     try:
-        result = _generate(prompt, api_key, model_name, user_id)
+        result = _generate(prompt, api_key, model_name, user_id, provider=provider)
         clean_json = strip_code_fences(result)
+        # Robust fallback for conversational preambles
+        match = re.search(r"\[\s*\{.*\}\s*\]", clean_json, re.DOTALL)
+        if match:
+            clean_json = match.group(0)
         return json.loads(clean_json)
     except Exception as e:
         logger.error(f"Batch evaluation error: {e}")

@@ -28,3 +28,19 @@ def get_db():
         yield db
     finally:
         db.close()
+
+def ensure_db_schema():
+    """Ensure missing columns in existing SQLite tables are added non-destructively."""
+    from sqlalchemy import text
+    try:
+        with engine.begin() as conn:
+            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(settings)")).fetchall()]
+            if cols:
+                if "cerebras_api_key" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN cerebras_api_key TEXT"))
+                if "cerebras_model" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN cerebras_model TEXT DEFAULT 'llama3.1-8b'"))
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"Schema migration check skipped: {e}")
+

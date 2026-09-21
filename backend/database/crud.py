@@ -103,7 +103,7 @@ def bulk_delete_jobs(db: Session, user_id: int, ids: list) -> int:
 ENCRYPTED_FIELDS = {
     "telegram_bot_token", "gemini_api_key",
     "openai_api_key", "anthropic_api_key", "grok_api_key",
-    "career_agent_cloud_token",
+    "career_agent_cloud_token", "cerebras_api_key",
 }
 
 def get_settings(db: Session, user_id: int):
