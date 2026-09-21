@@ -157,3 +157,17 @@ class ProviderHealth(Base):
     status = Column(String, default="UNKNOWN")  # LIVE, EMPTY, ERROR, UNKNOWN
     message = Column(String, nullable=True)
     last_checked = Column(DateTime, nullable=True)
+
+
+class GeoLocation(Base):
+    __tablename__ = "geo_locations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, index=True, nullable=False)
+    ascii_name = Column(String, index=True, nullable=True)
+    alternate_names = Column(Text, nullable=True)
+    feature_type = Column(String, index=True, default="city")  # "country", "city", "state", "cluster"
+    country_code = Column(String(2), index=True, nullable=False)
+    country_name = Column(String, index=True, nullable=False)
+    admin1_code = Column(String, nullable=True, index=True)
+    population = Column(Integer, default=0)

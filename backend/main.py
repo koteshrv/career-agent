@@ -181,6 +181,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to start scheduler: {e}")
 
+    try:
+        import threading
+        from backend.services.geo_service import seed_geo_database
+        threading.Thread(target=seed_geo_database, daemon=True).start()
+    except Exception as e:
+        logger.warning(f"Failed to initialize geo database background worker: {e}")
+
     yield
 
     if scheduler.scheduler.running:

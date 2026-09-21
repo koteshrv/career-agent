@@ -206,13 +206,16 @@ def check_keywords_and_location(
     # We NO LONGER require a strict substring match on keywords (e.g. "software").
     # If the title is "SDE", a strict keyword match fails. We let Gemini evaluate it.
 
-    # 3. Location match
-    if not locations:
-        location_match = True
-    else:
-        location_match = any(l in loc_lower for l in locations) or not location
-        
-    return location_match
+    # 3. Location match via GeoNames resolver
+    if not locations or not location:
+        return True
+
+    try:
+        from backend.services.geo_service import match_job_location
+        return match_job_location(location, locations)
+    except Exception as e:
+        logger.debug(f"Geo matching fallback: {e}")
+        return any(l in loc_lower for l in locations)
 
 def check_jd_content(description: str, excludes: List[str]) -> tuple[bool, str | None]:
     """Evaluates Level 2 zero-token content filter on a job description.
