@@ -171,3 +171,56 @@ Being an open-source project, transparency is paramount:
 - [ ] Display token and time savings telemetry on Dashboard (*"Network saved 1,420 HTTP requests & ~480k AI tokens this week"*).
 - [ ] Add clear Network Participation privacy policy & toggle in Settings.
 
+---
+
+## 6. Deployment Topologies: Standard Client vs. Community Seeder Node
+
+CareerAgent supports two deployment profiles via Docker:
+
+### Profile 1: Standard Interactive Client (Default)
+- Runs `backend` and `frontend` web UI.
+- Pulls pre-computed job intelligence from the crowdsourced network on sync.
+- Light resource footprint (<250MB RAM).
+
+### Profile 2: Background Seeder Node ("Power / Sentinel Node")
+Designed for **User 0** and homelab/server enthusiasts who wish to contribute compute to the decentralized community:
+- Runs in headless mode (no web UI needed).
+- Continuously crawls target ATS company boards on a configurable schedule (e.g. every 4–6 hours).
+- Executes the resilient 2-tier content retriever (HTTP Fast-Path $\rightarrow$ Playwright fallback for SPAs/Cloudflare).
+- Runs AI structured attribute extraction and pushes newly spotted jobs to the network registry (`api.careeragent.fyi`).
+- Can optionally route through ProtonVPN via Gluetun for IP protection.
+
+#### Docker Compose Configuration for Seeder Node (`docker-compose.seeder.yml`):
+```yaml
+version: "3.8"
+
+services:
+  # Optional VPN sidecar for IP protection
+  gluetun:
+    image: qmcgaw/gluetun
+    container_name: seeder-vpn
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - VPN_SERVICE_PROVIDER=protonvpn
+      - OPENVPN_USER=${PROTON_USER}
+      - OPENVPN_PASSWORD=${PROTON_PASS}
+    restart: unless-stopped
+
+  # Headless Seeder Runner
+  seeder:
+    image: ghcr.io/koteshrv/career-agent-backend:main
+    container_name: career-agent-seeder
+    network_mode: "service:gluetun"
+    environment:
+      - SEED_MODE=true
+      - SEED_INTERVAL_HOURS=6
+      - CROWDSOURCE_API_URL=https://api.careeragent.fyi
+      - AI_MODE=cerebras
+      - CEREBRAS_API_KEY=${CEREBRAS_API_KEY}
+    volumes:
+      - ./data:/app/data
+    command: ["python", "-m", "backend.seed_runner", "--loop"]
+    restart: unless-stopped
+```
+
