@@ -8,13 +8,14 @@ import { useToast } from "./Toast"
 import { FileText, Trash2, X, Check, ShieldCheck, ShieldAlert, Lock } from "lucide-react"
 
 // ── TOS / Privacy Warning Banner ──────────────────────────────────────────────
-type TosLevel = "warn" | "ok" | "private"
+type TosLevel = "warn" | "ok" | "private" | "info"
 function TosWarning({ level, text }: { level: TosLevel; text: string }) {
   const cfg = {
     warn:    { icon: <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-status-applied/10 border-status-applied/20", txt: "text-status-applied", prefix: "Data Privacy" },
     ok:      { icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-status-interviewing/10 border-status-interviewing/20", txt: "text-status-interviewing", prefix: "Privacy Safe" },
     private: { icon: <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-primary/10 border-primary/20", txt: "text-primary", prefix: "Fully Private" },
-  }[level]
+    info:    { icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-secondary/60 border-border", txt: "text-foreground", prefix: "Billing & Credits" },
+  }[level] || { icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-secondary/60 border-border", txt: "text-foreground", prefix: "Notice" }
   return (
     <div className={`p-2.5 border rounded-md ${cfg.bg}`}>
       <div className={`flex items-start gap-2 text-xs ${cfg.txt}`}>
