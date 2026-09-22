@@ -102,3 +102,11 @@ The pipeline provides 11 distinct tracking stages:
 - **Automated Follow-ups**: Evaluates cadence rules (e.g. 3-day follow-up after `APPLIED` or `RESPONDED`) to alert candidates to nudge recruiters.
 - **Material Generation**: Creates tailored resumes, cover letters, and cold email outreach tailored specifically to each target job.
 
+---
+
+## 3. AI Providers & Sandboxing Architecture
+CareerAgent supports multiple AI execution modes:
+- **Cloud APIs**: Google Gemini API, Cerebras Cloud.
+- **Zero-Config Local CLIs**: Antigravity (`agy`), Claude Code (`claude`), Copilot (`copilot`), etc. to leverage users' existing subscriptions without API keys.
+- **Security & Sandboxing**: Because scraped job descriptions represent untrusted input, all local CLIs are protected via Bubblewrap (`bwrap`) OS-level filesystem namespaces and tool-stripping flags. See [docs/CLI_SECURITY_AND_SANDBOXING.md](docs/CLI_SECURITY_AND_SANDBOXING.md) for full details on the threat model, container security, and sandboxing architecture.
+
