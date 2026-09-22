@@ -73,3 +73,4 @@ def test_batch_evaluate_jobs_with_cerebras():
         assert len(results) == 1
         assert results[0]["id"] == 101
         assert results[0]["match_score"] == 92
+

@@ -314,7 +314,7 @@ export function SettingsPage() {
                     <label className="block text-sm font-medium text-muted-foreground mb-1">Cerebras Model</label>
                     <div className="flex gap-2">
                       <select
-                        value={["llama3.1-8b", "qwen-3-27b", "llama-3.3-70b", "llama3.1-70b"].includes(settings.cerebras_model) ? settings.cerebras_model : "custom"}
+                        value={["qwen-3.8-27b", "gpt-oss-120b"].includes(settings.cerebras_model) ? settings.cerebras_model : "custom"}
                         onChange={e => {
                           if (e.target.value !== "custom") {
                             setSettings({...settings, cerebras_model: e.target.value})
@@ -322,23 +322,22 @@ export function SettingsPage() {
                         }}
                         className="w-1/2 bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
                       >
-                        <option value="llama3.1-8b">Llama 3.1 8B (Recommended · Ultra Fast)</option>
-                        <option value="qwen-3-27b">Qwen 3 27B (High Accuracy)</option>
-                        <option value="llama-3.3-70b">Llama 3.3 70B (Complex Reasoning)</option>
-                        <option value="llama3.1-70b">Llama 3.1 70B</option>
+                        <option value="qwen-3.8-27b">Qwen 3.8 27B (Default · 450 RPM)</option>
+                        <option value="gpt-oss-120b">GPT OSS 120B (High Reasoning · 5 RPM)</option>
                         <option value="custom">Custom Model Name...</option>
                       </select>
                       <input
                         type="text"
-                        value={settings.cerebras_model || "llama3.1-8b"}
+                        value={settings.cerebras_model || "qwen-3.8-27b"}
                         onChange={e => setSettings({...settings, cerebras_model: e.target.value})}
                         className="flex-1 bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                        placeholder="e.g. llama3.1-8b"
+                        placeholder="e.g. qwen-3.8-27b"
                       />
                     </div>
-                    <p className="text-xs text-muted-foreground mt-1">Select from common Cerebras models or type any custom model ID.</p>
+                    <p className="text-xs text-muted-foreground mt-1">Available models on developer tier: qwen-3.8-27b or gpt-oss-120b.</p>
                   </div>
                   
+                  <TosWarning level="info" text="Cerebras provides $5 in starter credits upon activation. Additional usage requires pay-as-you-go credits." />
                   <div className="p-2.5 border rounded-md bg-status-interviewing/10 border-status-interviewing/20">
                     <div className="flex items-start gap-2 text-xs text-status-interviewing">
                       <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -347,12 +346,12 @@ export function SettingsPage() {
                         <span className="text-muted-foreground">
                           Cerebras does not retain or train models on customer prompts/outputs (~1,800 tokens/sec at 450 RPM). Read the{" "}
                           <a
-                            href="https://cerebras.ai/privacy"
+                            href="https://www.cerebras.ai/policies"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="underline hover:text-foreground inline-flex items-center gap-0.5 font-medium"
                           >
-                            Cerebras Privacy Policy
+                            Cerebras Policies
                           </a>.
                         </span>
                       </div>
@@ -412,6 +411,17 @@ export function SettingsPage() {
                   <TosWarning level="private" text="100% local. Your data never leaves your machine. Pull models with: ollama pull llama3.1" />
                 </>
               )}
+
+              <div>
+                <label className="block text-sm font-medium text-muted-foreground mb-1">Custom AI Tailoring Guidelines</label>
+                <textarea
+                  value={settings.custom_guidelines || ""}
+                  onChange={e => setSettings({...settings, custom_guidelines: e.target.value})}
+                  className="w-full h-24 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring text-sm resize-none custom-scrollbar"
+                  placeholder="e.g. Keep resume job titles exactly as they are. Sound humble, focus on system design and scaling bullet points, avoid corporate jargon."
+                />
+                <p className="text-xs text-muted-foreground mt-1">These custom directives are safely appended to all resume and cover letter generation prompts.</p>
+              </div>
             </div>
           </div>
 
