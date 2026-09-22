@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  vpn:
+    image: qmcgaw/gluetun:latest
+    container_name: seeder_vpn
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - VPN_SERVICE_PROVIDER=protonvpn
+      - VPN_TYPE=wireguard
+      # Provide your WireGuard private key from ProtonVPN Account -> WireGuard configuration
+      - WIREGUARD_PRIVATE_KEY=${PROTONVPN_PRIVATE_KEY}
+      - SERVER_COUNTRIES=${PROTONVPN_COUNTRY:-Netherlands}
+      - SERVER_CITIES=${PROTONVPN_CITY:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- https://ipinfo.io/ip || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  seeder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: career_seeder
+    # Route all outbound traffic through the ProtonVPN container
+    network_mode: "service:vpn"
+    depends_on:
+      vpn:
+        condition: service_healthy
+    volumes:
+      # Persistent local database storage
+      - ./data:/app/.data
+      # Mount host Claude CLI credentials for headless -p execution
+      - ${HOME}/.claude.json:/root/.claude.json:ro
+    environment:
+      - SEEDER_CONCURRENCY=${SEEDER_CONCURRENCY:-4}
+      - SEEDER_DOMAIN_DELAY=${SEEDER_DOMAIN_DELAY:-1.0}
+      - LOCAL_CLI=${LOCAL_CLI:-claude}
+      - CENTRAL_API_URL=${CENTRAL_API_URL:-https://api.careeragent.fyi}
+      - DATABASE_PATH=/app/.data/seeder.db
+    restart: unless-stopped
+

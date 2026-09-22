@@ -1,0 +1,85 @@
+"""
+database/db.py — Lightweight SQLite persistence for career-agent-seeder
+"""
+
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional, Set
+
+from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine
+from sqlalchemy.orm import declarative_base, sessionmaker
+
+Base = declarative_base()
+
+class SeededJob(Base):
+    __tablename__ = "seeded_jobs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    fingerprint = Column(String(64), unique=True, index=True, nullable=False)
+    company = Column(String(255), index=True, nullable=False)
+    title = Column(String(255), nullable=False)
+    url = Column(String(1024), nullable=False)
+    location = Column(String(255), nullable=True)
+    workplace = Column(String(50), default="onsite")
+    raw_description = Column(Text, nullable=True)
+    structured_metadata = Column(Text, nullable=True)
+    status = Column(String(50), default="enriched")
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+def get_engine(db_path: str = ".data/seeder.db"):
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    return create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+
+def init_db(db_path: str = ".data/seeder.db"):
+    engine = get_engine(db_path)
+    Base.metadata.create_all(bind=engine)
+    return sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+def get_existing_fingerprints(session_factory, fingerprints: List[str]) -> Set[str]:
+    if not fingerprints:
+        return set()
+    with session_factory() as session:
+        # SQLite handles IN batches comfortably up to 999
+        existing = set()
+        chunk_size = 500
+        for i in range(0, len(fingerprints), chunk_size):
+            chunk = fingerprints[i:i + chunk_size]
+            rows = session.query(SeededJob.fingerprint).filter(SeededJob.fingerprint.in_(chunk)).all()
+            for r in rows:
+                existing.add(r[0])
+        return existing
+
+def upsert_job(session_factory, job_data: Dict) -> bool:
+    with session_factory() as session:
+        try:
+            fp = job_data["fingerprint"]
+            existing = session.query(SeededJob).filter(SeededJob.fingerprint == fp).first()
+            meta_json = json.dumps(job_data.get("structured_metadata", {})) if isinstance(job_data.get("structured_metadata"), dict) else job_data.get("structured_metadata")
+            
+            if existing:
+                existing.raw_description = job_data.get("raw_description") or existing.raw_description
+                existing.structured_metadata = meta_json or existing.structured_metadata
+                existing.status = job_data.get("status") or existing.status
+                existing.updated_at = datetime.now(timezone.utc)
+            else:
+                new_job = SeededJob(
+                    fingerprint=fp,
+                    company=job_data.get("company", "Unknown"),
+                    title=job_data.get("title", "Unknown"),
+                    url=job_data.get("url", ""),
+                    location=job_data.get("location"),
+                    workplace=job_data.get("workplace", "onsite"),
+                    raw_description=job_data.get("raw_description"),
+                    structured_metadata=meta_json,
+                    status=job_data.get("status", "enriched"),
+                )
+                session.add(new_job)
+            session.commit()
+            return True
+        except Exception as e:
+            session.rollback()
+            return False
+
