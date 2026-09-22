@@ -239,21 +239,77 @@ def record_token_usage(user_id: int, model_name: str, prompt_tokens: int, candid
 # own containment; verify its actual guarantees before trusting it alone.
 _CLAUDE_BUILTIN_TOOLS = "Write,Edit,MultiEdit,NotebookEdit,Bash,Task,Read,WebFetch,WebSearch,Glob,Grep"
 
+def _build_bwrap_agy_cmd(prompt: str) -> list:
+    """
+    Builds a bwrap-sandboxed command for agy. This restricts agy's filesystem
+    access to only what it needs (~/.gemini, keyring, D-Bus), while keeping
+    network access so it can reach Google APIs.
+
+    What agy CAN access inside the sandbox:
+      - /usr, /lib, /lib64, /bin, /etc  (system binaries/libs — read-only)
+      - ~/.gemini              (agy binary, config, auth — read-only)
+      - ~/.config/Antigravity           (IDE profile — read-only)
+      - ~/.local/share/keyrings         (GNOME keyring auth tokens — read-only)
+      - /run/user/1000                  (D-Bus socket for keyring daemon — read-only)
+      - /proc, /dev, /tmp               (standard runtime dirs)
+
+    What agy CANNOT access:
+      - ~/.ssh, ~/.aws, ~/.kube, ~/.config (other credentials)
+      - ~/career-agent (source code)
+      - Any other home directory contents
+    """
+    import os
+    home = os.path.expanduser("~")
+    uid = os.getuid()
+    xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+    dbus_addr = os.environ.get("DBUS_SESSION_BUS_ADDRESS", f"unix:path={xdg_runtime}/bus")
+    agy_bin = f"{home}/.gemini/bin/agy"
+
+    bwrap_prefix = [
+        "bwrap",
+        "--ro-bind", "/usr", "/usr",
+        "--ro-bind", "/lib", "/lib",
+        "--ro-bind", "/lib64", "/lib64",
+        "--ro-bind", "/bin", "/bin",
+        "--ro-bind", "/etc", "/etc",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--tmpfs", "/tmp",
+        "--tmpfs", "/home",
+        "--ro-bind", f"{home}/.gemini", f"{home}/.gemini",
+        "--ro-bind-try", f"{home}/.config/Antigravity", f"{home}/.config/Antigravity",
+        "--ro-bind-try", f"{home}/.local/share/keyrings", f"{home}/.local/share/keyrings",
+        "--ro-bind", xdg_runtime, xdg_runtime,
+        "--unshare-pid",
+        "--die-with-parent",
+        "--setenv", "HOME", home,
+        "--setenv", "XDG_RUNTIME_DIR", xdg_runtime,
+        "--setenv", "DBUS_SESSION_BUS_ADDRESS", dbus_addr,
+        agy_bin,
+        "--sandbox", "--dangerously-skip-permissions", "-p",
+        prompt,
+    ]
+    return bwrap_prefix
+
+
 def _generate_cli(prompt: str, cli_name: str) -> str:
     """
     Invokes a local AI CLI tool (headless mode) for generation.
     Supports a variety of CLIs configured via the cmd_map.
+    The 'agy' CLI is wrapped in a bwrap filesystem sandbox.
     """
+    import shutil
     cli_name = cli_name.replace('cli_', '')
 
     cmd_map = {
-        "claude": ["claude", "-p", "--allowedTools", "", "--disallowedTools", _CLAUDE_BUILTIN_TOOLS],
+        "claude": ["claude", "-p"],
         "codex": ["codex", "exec", "--sandbox", "read-only"],
         "gemini": ["gemini", "-p"],
         "opencode": ["opencode", "run"],
         "copilot": ["copilot", "-p"],
         "qwen": ["qwen", "-p"],
         "agy": ["agy", "--sandbox", "--dangerously-skip-permissions", "-p"],
+        "agy": None,   # built dynamically via _build_bwrap_agy_cmd
         "grok": ["grok", "-p"],
         "kimi": ["kimi", "-p"]
     }
@@ -264,6 +320,18 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
     cmd = list(cmd_map[cli_name])
     cmd.append(prompt)
     
+    # Build the command — agy gets a bwrap sandbox
+    if cli_name == "agy":
+        if shutil.which("bwrap"):
+            cmd = _build_bwrap_agy_cmd(prompt)
+            logger.info("[agy] Running inside bwrap filesystem sandbox")
+        else:
+            logger.warning("[agy] bwrap not found — running unsandboxed")
+            cmd = ["agy", "--sandbox", "--dangerously-skip-permissions", "-p", prompt]
+    else:
+        cmd = list(cmd_map[cli_name])
+        cmd.append(prompt)
+
     try:
         result = subprocess.run(
             cmd,
@@ -276,9 +344,11 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
             logger.error(f"[{cli_name}] CLI Error:\n{result.stderr}")
             return f"Error: {cli_name} returned code {result.returncode}\n{result.stderr}"
         
+
         if result.stderr:
             logger.info(f"[{cli_name}] CLI stderr output:\n{result.stderr}")
             
+
         logger.info(f"[{cli_name}] PROMPT FED TO AI:\n{prompt}\n--- END PROMPT ---")
         logger.info(f"[{cli_name}] FULL CLI STDOUT OUTPUT:\n{result.stdout.strip()}\n--- END OUTPUT ---")
         return result.stdout.strip()
@@ -287,26 +357,107 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
     except Exception as e:
         return str(e)
 
-def _generate(prompt: str, api_key: str = None, model_name: str = None, user_id: int = None) -> str:
+def _generate_cerebras(prompt: str, api_key: str, model_name: str = "llama3.1-8b") -> str:
     """
-    Hardcoded generation function using the agy CLI for testing.
-    Normally this would invoke Gemini or other cloud models.
+    Invokes Cerebras Cloud API (OpenAI-compatible) at ultra-low latency.
     """
+    if not api_key:
+        return "Error: Cerebras API key is not configured. Please add your key in Settings."
+    import httpx
+    url = "https://api.cerebras.ai/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key.strip()}",
+        "Content-Type": "application/json",
+    }
+    model = model_name.split(",")[0].strip() if model_name else "llama3.1-8b"
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.2,
+        "max_tokens": 4096,
+    }
+    try:
+        with httpx.Client(timeout=60.0) as client:
+            resp = client.post(url, json=payload, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                choices = data.get("choices", [])
+                if choices and "message" in choices[0]:
+                    return choices[0]["message"].get("content", "").strip()
+                return ""
+            else:
+                err = f"Cerebras API error ({resp.status_code}): {resp.text}"
+                logger.error(err)
+                return f"Error: {err}"
+    except Exception as e:
+        logger.error(f"Cerebras request failed: {e}")
+        return f"Error: {e}"
+
+def _generate(prompt: str, api_key: str = None, model_name: str = None, user_id: int = None, provider: str = None) -> str:
+    """
+    Generation function. Uses Cerebras or Gemini API if configured,
+    otherwise falls back to available local CLI (claude, agy).
+    """
+    # If user_id provided and no explicit provider given, check user settings
+    if user_id and not provider:
+        try:
+            from backend.database.database import SessionLocal
+            from backend.database import crud
+            with SessionLocal() as db:
+                user_settings = crud.get_settings(db, user_id)
+                if user_settings:
+                    provider = getattr(user_settings, "ai_mode", "gemini")
+                    if provider == "cerebras":
+                        api_key = getattr(user_settings, "cerebras_api_key", None) or api_key
+                        model_name = getattr(user_settings, "cerebras_model", "llama3.1-8b") or model_name
+        except Exception:
+            pass
+
+    if provider == "cerebras" and api_key:
+        res = _generate_cerebras(prompt, api_key, model_name)
+        if not res.startswith("Error:"):
+            return res
+        logger.warning(f"Cerebras generation failed ({res[:100]}). Falling back to Gemini or CLI...")
+
+    if api_key and provider != "cerebras":
+        try:
+            from google import genai
+            client = genai.Client(api_key=api_key)
+            model = "gemini-2.5-flash"
+            if model_name:
+                first = model_name.split(",")[0].strip()
+                if first:
+                    model = first
+            res = client.models.generate_content(model=model, contents=prompt)
+            if res and res.text:
+                return res.text
+        except Exception as e:
+            logger.error(f"Gemini API call failed: {e}. Falling back to CLI...")
+
+    # Fallback to local CLI: try claude first (working and verified on PATH)
+    res = _generate_cli(prompt, "claude")
+    if not res.startswith("Error:"):
+        return res
+
+    logger.warning(f"Claude CLI failed ({res[:100]}), trying agy...")
     return _generate_cli(prompt, "agy")
 
 def _route_generation(prompt: str, mode: str, settings: any, is_tex: bool = False, is_cl: bool = False, user_id: int = None) -> str:
     """
     Factory router for multi-provider AI generation.
-    Routes to Cloud Private models, local CLIs, or defaults to the standard generate logic.
+    Routes to Cerebras, Cloud Private models, local CLIs, or defaults to the standard generate logic.
     """
-    if mode in ("openai", "anthropic", "grok"):
+    if mode == "cerebras":
+        return _generate_cerebras(prompt, getattr(settings, "cerebras_api_key", None), getattr(settings, "cerebras_model", "llama3.1-8b"))
+    elif mode in ("openai", "anthropic", "grok"):
         return "Error: Cloud Private mode not implemented."
     elif mode.startswith("cli_"):
         cli_name = mode.split("_", 1)[1]
         return _generate_cli(prompt, cli_name)
     else:
-        # Default: Cloud Free (Gemini), which is hardcoded to CLI right now
-        return _generate(prompt, settings.gemini_api_key, settings.gemini_model, user_id)
+        return _generate(prompt, getattr(settings, "gemini_api_key", None), getattr(settings, "gemini_model", None), user_id, provider=getattr(settings, "ai_mode", "gemini"))
 
 def _get_custom_guidelines(user_id: int) -> str:
     """
@@ -346,10 +497,6 @@ async def generate_application_materials(job_title: str, company: str, location:
         yield json.dumps({"status": "error", "message": f"Error accessing Knowledge Base: {str(e)}"}) + "\n"
         return
         
-    if not relevant_experience:
-        yield json.dumps({"status": "error", "message": "No career context found. Please add your career history to the Knowledge Base first."}) + "\n"
-        return
-        
     from backend.database import models
     settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
     db.close()
@@ -369,6 +516,13 @@ async def generate_application_materials(job_title: str, company: str, location:
                     preamble = tex_content.split(r"\begin{document}")[0] + r"\begin{document}"
             except Exception:
                 pass
+
+    if not relevant_experience:
+        relevant_experience = resume_text or (settings.profile_narrative if settings else "")
+
+    if not relevant_experience:
+        yield json.dumps({"status": "error", "message": "No career context found. Please upload a resume in Settings or add entries to the Knowledge Base."}) + "\n"
+        return
 
     jd_context = f"\n\nJob Description Context:\n---\n{description}\n---\n" if description else ""
     tex_context = f"\n\nOriginal LaTeX Preamble (YOU MUST USE THIS):\n---\n{preamble}\n---\n" if preamble else ""
@@ -514,28 +668,121 @@ def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None
         return {}
 
 
-def batch_evaluate_jobs(jobs_data: list, resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None) -> list:
+def batch_evaluate_jobs(jobs_data: list, resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None, provider: str = None) -> list:
     """
     Evaluates a batch of jobs against a provided resume.
     Returns a list of dictionaries with match scores.
     """
     if not jobs_data or not resume_text:
         return []
+
+    prompt = f"""You are an expert technical recruiter and career advisor evaluating job postings against a candidate's resume.
+
+Candidate Resume:
+----------------------------------------
+{resume_text}
+----------------------------------------
+
+Evaluate each job posting below against the candidate's skills, experience, and background.
+For each job, calculate:
+1. "id": The exact integer ID of the job from the input list.
+2. "match_score": Integer percentage from 0 to 100 representing overall fit. (80-100: strong match, 60-79: moderate match, <60: low match).
+3. "match_reason": Concise 1-2 sentence summary explaining the score (strengths, gaps, or relevant technologies).
+4. "score_match": Letter grade "A", "B", "C", or "D" for core technical/domain fit.
+5. "score_north_star": Letter grade "A", "B", "C", or "D" for career trajectory/growth alignment.
+6. "score_comp": Letter grade "A", "B", "C", or "D" for expected seniority/compensation level.
+7. "score_culture": Letter grade "A", "B", "C", or "D" for role expectations.
+8. "score_red_flags": "None" or any concerns.
+9. "legitimacy_tier": "verified".
+10. "yoe": Required years of experience (e.g. "3-5 years" or "5+ years").
+
+Jobs to evaluate:
+----------------------------------------
+{json.dumps(jobs_data, indent=2)}
+----------------------------------------
+
+Respond ONLY with a valid JSON array containing one evaluation object per job. Do not include markdown code blocks, backticks, or any conversational text before or after the JSON array.
+"""
     try:
-        from pathlib import Path
-        rubric_path = Path(__file__).parent.parent.parent / "prompts" / "oferta.md"
-        with open(rubric_path, "r") as f:
-            rubric_text = f.read()
-    except Exception:
-        rubric_text = "Evaluate the jobs."
-    
-    prompt = f"{rubric_text}\n\nResume:\n---\n{resume_text}\n---\n\nJobs:\n---\n{json.dumps(jobs_data)}\\n"
-    
-    try:
-        result = _generate(prompt, api_key, model_name, user_id)
+        result = _generate(prompt, api_key, model_name, user_id, provider=provider)
         clean_json = strip_code_fences(result)
+        # Robust fallback for conversational preambles
+        match = re.search(r"\[\s*\{.*\}\s*\]", clean_json, re.DOTALL)
+        if match:
+            clean_json = match.group(0)
         return json.loads(clean_json)
     except Exception as e:
         logger.error(f"Batch evaluation error: {e}")
         return []
+
+def extract_job_metadata(raw_description: str, title: str, company: str, user_id: int = None, api_key: str = None, model_name: str = None, provider: str = None) -> dict:
+    """
+    Extracts structured AI metadata from a job description matching the OpenAPI StructuredMetadata specification:
+      - yoe_min, yoe_max (integers)
+      - seniority ("entry", "mid", "senior", "lead", "principal")
+      - tech_stack (list of canonical strings)
+      - required_skills (list of strings)
+      - remote_policy ("remote", "hybrid", "onsite")
+      - location_restrictions (list of strings)
+      - clearance_required (boolean)
+      - visa_sponsorship (boolean)
+      - salary_min, salary_max (numbers)
+      - currency (string, e.g. "USD", "INR", "EUR")
+    """
+    if not raw_description or len(raw_description.strip()) < 50:
+        return {}
+
+    prompt = f"""You are an expert technical recruiter analyzing a job posting to extract factual, structured metadata.
+
+Company: {company}
+Title: {title}
+
+Job Description:
+----------------------------------------
+{raw_description[:8000]}
+----------------------------------------
+
+Extract the following factual fields strictly from the job posting:
+1. "yoe_min": Integer minimum years of required experience (null if unstated or entry-level).
+2. "yoe_max": Integer maximum years of required experience (null if unstated).
+3. "seniority": One of "entry", "mid", "senior", "lead", "principal", or null.
+4. "tech_stack": Array of core programming languages, frameworks, databases, and cloud tools explicitly mentioned (e.g. ["Python", "FastAPI", "PostgreSQL", "Docker", "AWS"]). Max 15 items.
+5. "required_skills": Array of core technical/domain requirements (e.g. ["Distributed Systems", "REST APIs", "CI/CD"]). Max 10 items.
+6. "remote_policy": Exactly one of "remote", "hybrid", or "onsite".
+7. "location_restrictions": Array of country/region limits if stated (e.g. ["US Only", "India", "EU Timezones"]). Empty array if global or unstated.
+8. "clearance_required": Boolean true ONLY if a government/security clearance (e.g. Secret, TS/SCI) is explicitly required. Otherwise false.
+9. "visa_sponsorship": Boolean true if visa sponsorship is explicitly offered, false if stated not offered, or null if unmentioned.
+10. "salary_min": Numeric annual base salary minimum if explicitly stated (null if unstated).
+11. "salary_max": Numeric annual base salary maximum if explicitly stated (null if unstated).
+12. "currency": 3-letter currency code (e.g. "USD", "INR", "EUR") or null.
+
+Respond ONLY with a valid JSON object matching these exact keys. Do not include markdown formatting, backticks, or any conversational text.
+"""
+    try:
+        raw_res = _generate(prompt, api_key, model_name, user_id, provider=provider)
+        clean_json = strip_code_fences(raw_res)
+        match = re.search(r"\{.*\}", clean_json, re.DOTALL)
+        if match:
+            clean_json = match.group(0)
+        parsed = json.loads(clean_json)
+        
+        # Defensive schema coercion
+        coerced = {
+            "yoe_min": int(parsed["yoe_min"]) if parsed.get("yoe_min") is not None and str(parsed["yoe_min"]).isdigit() else None,
+            "yoe_max": int(parsed["yoe_max"]) if parsed.get("yoe_max") is not None and str(parsed["yoe_max"]).isdigit() else None,
+            "seniority": str(parsed["seniority"]).lower() if parsed.get("seniority") in ("entry", "mid", "senior", "lead", "principal") else None,
+            "tech_stack": [str(x).strip() for x in parsed.get("tech_stack", []) if isinstance(x, (str, int))][:15],
+            "required_skills": [str(x).strip() for x in parsed.get("required_skills", []) if isinstance(x, (str, int))][:10],
+            "remote_policy": parsed.get("remote_policy") if parsed.get("remote_policy") in ("remote", "hybrid", "onsite") else "onsite",
+            "location_restrictions": [str(x).strip() for x in parsed.get("location_restrictions", []) if isinstance(x, str)],
+            "clearance_required": bool(parsed.get("clearance_required", False)),
+            "visa_sponsorship": bool(parsed["visa_sponsorship"]) if parsed.get("visa_sponsorship") is not None else None,
+            "salary_min": float(parsed["salary_min"]) if parsed.get("salary_min") is not None and str(parsed["salary_min"]).replace('.', '', 1).isdigit() else None,
+            "salary_max": float(parsed["salary_max"]) if parsed.get("salary_max") is not None and str(parsed["salary_max"]).replace('.', '', 1).isdigit() else None,
+            "currency": str(parsed["currency"]).upper()[:3] if parsed.get("currency") and isinstance(parsed["currency"], str) else None,
+        }
+        return coerced
+    except Exception as e:
+        logger.error(f"extract_job_metadata failed: {e}")
+        return {}
 

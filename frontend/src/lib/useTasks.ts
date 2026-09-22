@@ -8,15 +8,21 @@ const wsBase = window.location.protocol === 'https:' ? `wss://${window.location.
 const wsUrl = () => `${wsBase}/api/ws/logs?token=${encodeURIComponent(getToken() || "")}`
 
 
+export interface TaskLogEntry {
+  time: number
+  message: string
+}
+
 export interface Task {
   id: string
   title: string
   description: string
-  status: 'RUNNING' | 'SUCCESS' | 'FAILED'
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'CANCELLED'
   progress: number
   started_at: number
   completed_at: number | null
   error: string | null
+  logs?: TaskLogEntry[]
 }
 
 let globalTasks: Task[] = []
@@ -65,6 +71,19 @@ export function clearTask(id: string) {
 export function clearCompletedTasks() {
   globalTasks = globalTasks.filter(t => t.status === "RUNNING")
   notifyListeners()
+}
+
+export async function cancelTask(id: string) {
+  try {
+    await fetch(`/api/tasks/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${getToken() || ''}`
+      }
+    })
+  } catch (e) {
+    console.error('Failed to cancel task:', e)
+  }
 }
 
 function notifyListeners() {

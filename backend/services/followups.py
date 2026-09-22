@@ -17,10 +17,14 @@ from backend.database import models
 # next one is due. Only these two statuses ever need a follow-up nudge.
 CADENCE_DAYS = {
     "APPLIED": 7,
+    "RESPONDED": 3,
+    "INTERVIEW": 3,
     "INTERVIEWING": 3,
 }
 MAX_FOLLOW_UPS = {
     "APPLIED": 2,
+    "RESPONDED": 3,
+    "INTERVIEW": 3,
     "INTERVIEWING": 3,
 }
 # How far past due before a follow-up is "overdue" rather than merely "due".

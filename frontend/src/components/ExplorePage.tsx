@@ -2,15 +2,42 @@ import { getToken } from "@/lib/api";
 import { useState, useEffect, useRef } from "react"
 import { useTasks, clearTask } from "@/lib/useTasks"
 import { Link } from "react-router-dom"
-import { Search, Sparkles, Filter, ChevronDown, X } from "lucide-react"
+import { Search, Filter, ChevronDown, X, Loader2, Database, Check } from "lucide-react"
+import { CompanyLogo } from "./CompanyLogo"
+import { useToast } from "./Toast"
 
 export function ExplorePage() {
+  const { toast } = useToast()
   const [roles, setRoles] = useState<string[]>([])
   const [excludes, setExcludes] = useState<string[]>([])
+  const [exactKeywords, setExactKeywords] = useState<string[]>([])
+  const [newExactKeyword, setNewExactKeyword] = useState("")
+  const exactInputRef = useRef<HTMLInputElement>(null)
+
+  // Calculate the default extraction the backend would use
+  const extractedDefaults = [...new Set(
+    roles
+      .flatMap(r => r.toLowerCase().split(/\W+/))
+      .filter(t => t && !['senior', 'junior', 'staff', 'lead', 'manager', 'principal', 'head', 'director', 'vp', 'president', 'architect'].includes(t))
+  )];
+
   
   
   
   useEffect(() => {
+    fetch("/api/settings", {
+      headers: { "Authorization": `Bearer ${getToken()}` }
+    })
+    .then(res => res.json())
+    .then(data => {
+      if (data && data.search_keywords) {
+        try {
+          const kws = JSON.parse(data.search_keywords);
+          if (Array.isArray(kws)) setExactKeywords(kws);
+        } catch (e) {}
+      }
+    });
+
     fetch("/api/onboarding/me", {
         headers: { "Authorization": `Bearer ${getToken()}` }
     })
@@ -60,6 +87,17 @@ if (data && data.excludes) {
   const [timeFilter, setTimeFilter] = useState("7d")
 
 
+
+  const saveSettings = (kws: string[]) => {
+    fetch("/api/settings", {
+      method: "PUT",
+      headers: { 
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${getToken()}` 
+      },
+      body: JSON.stringify({ search_keywords: JSON.stringify(kws) })
+    })
+  }
 
   const syncProfile = async (newRoles: string[], newExcludes: string[]) => {
     try {
@@ -124,71 +162,105 @@ if (data && data.excludes) {
 
 
   const { tasks } = useTasks()
-  const scraperTask = tasks.find(t => t.title === "Scraper Run")
+  const syncTask = tasks.find(t => t.title === "API Sync Run")
   
   const handleDiscover = async () => {
     try {
-      await fetch("/api/run-scraper", {
+      const res = await fetch("/api/run-sync", {
         method: "POST",
         headers: { "Authorization": `Bearer ${getToken()}` }
       })
-    } catch (e) { console.error(e) }
+      if (res.status === 409) {
+        toast("A sync is already running in the background")
+      } else if (!res.ok) {
+        toast("Failed to start sync", "error")
+      } else {
+        toast("Background API sync started", "success")
+      }
+    } catch (e) { 
+      toast("Failed to start sync", "error")
+      console.error(e) 
+    }
   }
 
-  if (scraperTask) {
-    return (
-      <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4">
-        <div className="flex-1 bg-card/10 rounded-xl flex flex-col items-center justify-center p-12 text-center border border-border border-dashed relative overflow-hidden">
-          
-          <div className="absolute inset-0 z-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary/10 via-background to-background opacity-50"></div>
-          
-          <div className="z-10 flex flex-col items-center w-full max-w-lg mx-auto space-y-8">
-            <div className="bg-primary/20 text-primary border border-primary/30 px-4 py-1.5 rounded-full text-xs font-semibold tracking-widest uppercase mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-              0 tokens • $0.00
-            </div>
-            
-            <div className="space-y-2">
-              <h1 className="text-7xl font-display font-light text-foreground">{scraperTask.progress}%</h1>
-              <p className="text-sm text-muted-foreground">{scraperTask.description}</p>
-            </div>
-            
-            <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-primary transition-all duration-300 ease-out" 
-                style={{ width: `${scraperTask.progress}%` }}
-              ></div>
-            </div>
-            
-            {scraperTask.status !== "RUNNING" ? (
-              <div className="flex flex-col items-center gap-4 mt-8">
-                <div className={`px-4 py-2 rounded-md text-sm font-medium ${scraperTask.status === 'SUCCESS' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-destructive/10 text-destructive'}`}>
-                  {scraperTask.status === 'SUCCESS' ? 'Scrape Completed!' : 'Scrape Failed'}
-                  {scraperTask.error && <p className="text-xs mt-1 opacity-80">{scraperTask.error}</p>}
-                </div>
-                <button 
-                  onClick={() => clearTask(scraperTask.id)}
-                  className="px-6 py-2 bg-secondary hover:bg-accent text-foreground rounded-md text-sm font-medium transition-colors border border-border"
-                >
-                  Dismiss & Return
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-4 w-full opacity-50">
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse"></div>
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.2s' }}></div>
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.4s' }}></div>
-                <div className="h-12 bg-secondary rounded-lg border border-border animate-pulse" style={{ animationDelay: '0.6s' }}></div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    )
+
+  const extractCompany = (desc: string) => {
+    if (!desc) return null;
+    const m1 = desc.match(/Walking (.*?)\.\.\./);
+    if (m1) return m1[1];
+    const m2 = desc.match(/Syncing (.*?)\.\.\./);
+    return m2 ? m2[1] : null;
   }
+  const currentCompany = syncTask ? extractCompany(syncTask.description) : null;
 
   return (
-    <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4">
+    <div className="flex flex-col max-w-5xl mx-auto h-full w-full pt-4 relative">
+      {syncTask && (
+        <div className="fixed top-24 right-8 z-50 w-80 bg-card border border-border/50 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-sm flex flex-col animate-in slide-in-from-bottom-5">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-secondary/40">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-muted-foreground tracking-widest uppercase">
+              <span className={`w-1.5 h-1.5 rounded-full ${syncTask.status === 'RUNNING' ? 'bg-primary animate-pulse' : syncTask.status === 'SUCCESS' ? 'bg-emerald-500' : 'bg-destructive'}`}></span>
+              {syncTask.status === 'RUNNING' ? 'Engine Active' : syncTask.status === 'SUCCESS' ? 'Complete' : 'Failed'}
+            </div>
+            {syncTask.status !== "RUNNING" && (
+              <button onClick={() => clearTask(syncTask.id)} className="text-muted-foreground hover:text-foreground">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Main Content */}
+          <div className="p-5 flex flex-col items-center text-center relative">
+            <div className="relative mb-3 group cursor-default">
+              {syncTask.status === 'RUNNING' && (
+                <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping opacity-75"></div>
+              )}
+              <div className="relative bg-background border-2 border-primary/20 w-16 h-16 rounded-full flex items-center justify-center shadow-md z-10 overflow-hidden">
+                {currentCompany ? (
+                  <CompanyLogo name={currentCompany} size={40} className="rounded-full" />
+                ) : syncTask.status === 'SUCCESS' ? (
+                  <Check className="w-8 h-8 text-emerald-500" />
+                ) : (
+                  <Database className="w-8 h-8 text-primary animate-pulse" />
+                )}
+                
+                {/* Overlay progress percentage */}
+                <div className="absolute inset-0 bg-background/90 backdrop-blur-[2px] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                  <span className="text-sm font-display font-bold text-foreground">{syncTask.progress}%</span>
+                </div>
+              </div>
+            </div>
+            
+            <h2 className="text-xl font-display font-semibold text-foreground mb-1 tracking-tight">
+              {syncTask.progress}%
+            </h2>
+            
+            <div className="h-10 flex items-center justify-center w-full">
+              <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+                {syncTask.description}
+              </p>
+            </div>
+          </div>
+          
+          {/* Progress Bar */}
+          <div className="w-full h-1 bg-secondary overflow-hidden">
+            <div 
+              className={`h-full transition-all duration-300 ease-out ${syncTask.status === 'SUCCESS' ? 'bg-emerald-500' : syncTask.status === 'FAILED' ? 'bg-destructive' : 'bg-primary'}`}
+              style={{ width: `${syncTask.progress}%` }}
+            ></div>
+          </div>
+          
+          {/* Footer actions / logs */}
+          {syncTask.status === "RUNNING" && (
+             <div className="px-3 py-2.5 bg-secondary/20 flex items-center justify-center gap-2 text-[10px] text-muted-foreground font-mono">
+                <Loader2 className="w-3 h-3 text-primary animate-spin" />
+                <span className="opacity-80">Processing network requests...</span>
+             </div>
+          )}
+        </div>
+      )}
+
       
       
 
@@ -234,6 +306,56 @@ if (data && data.excludes) {
             />
           </div>
           <p className="text-xs text-muted-foreground italic">Seeded from your profile — edit freely.</p>
+        </div>
+
+        {/* Exact Keywords */}
+        <div className="mb-8">
+          <div className="flex justify-between items-end mb-3">
+            <h3 className="text-sm font-bold text-foreground">Exact search keywords</h3>
+            <span className="text-xs text-muted-foreground italic">Additional precise ATS filtering keywords.</span>
+          </div>
+          <div 
+            onClick={() => exactInputRef.current?.focus()}
+            className="flex flex-wrap items-center gap-2 p-3 bg-transparent border border-border rounded-lg cursor-text focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all"
+          >
+            {extractedDefaults.map(kw => (
+              <div key={kw} title="Auto-extracted from your Roles to find." className="flex items-center gap-1.5 bg-primary/10 text-primary border border-primary/20 px-2.5 py-1 rounded-md text-xs font-medium opacity-60 cursor-default">
+                {kw}
+              </div>
+            ))}
+            {exactKeywords.map(kw => (
+              <div key={`exact-${kw}`} className="flex items-center gap-1.5 bg-accent text-accent-foreground border border-border px-2.5 py-1 rounded-md text-xs font-medium group hover:bg-accent/80">
+                {kw}
+                <button onClick={(e) => { 
+                  e.stopPropagation(); 
+                  const updated = exactKeywords.filter(k => k !== kw);
+                  setExactKeywords(updated);
+                  saveSettings(updated);
+                }} className="opacity-50 group-hover:opacity-100 hover:text-foreground transition-opacity">
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+            <input 
+              ref={exactInputRef}
+              type="text" 
+              value={newExactKeyword}
+              onChange={e => setNewExactKeyword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newExactKeyword.trim()) {
+                  e.preventDefault();
+                  if (!exactKeywords.includes(newExactKeyword.trim())) {
+                    const updated = [...exactKeywords, newExactKeyword.trim()];
+                    setExactKeywords(updated);
+                    saveSettings(updated);
+                  }
+                  setNewExactKeyword("");
+                }
+              }}
+              placeholder=""  
+              className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none border-none focus:ring-0 flex-1 min-w-[200px] py-1"
+            />
+          </div>
         </div>
 
         {/* Excludes */}
@@ -360,16 +482,7 @@ if (data && data.excludes) {
         </div>
       </div>
 
-      {/* Empty State / Results Area */}
-      <div className="flex-1 bg-card/30 border border-border border-dashed rounded-xl flex flex-col items-center justify-center p-12 text-center">
-        <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center mb-4">
-          <Sparkles className="w-6 h-6 text-primary" />
-        </div>
-        <h2 className="text-xl font-display font-semibold text-foreground mb-2">No fresh matches — yet.</h2>
-        <p className="text-sm text-muted-foreground max-w-md">
-          Discovery is free — loosen and re-cast as often as you want.
-        </p>
-      </div>
+      {/* (Removed empty state) */}
 
     </div>
   )

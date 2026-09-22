@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
 async def upload_resume(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user = Depends(get_current_user)
 ):
     text = ""
     if file.filename.endswith(".pdf"):
@@ -30,7 +30,10 @@ async def upload_resume(
     else:
         raise HTTPException(status_code=400, detail="Only PDF, TXT, MD, and TEX files are supported for onboarding")
 
-    settings = db.query(models.Settings).filter(models.Settings.user_id == current_user.id).first()
+    settings = db.query(models.Settings).first()
+    if not settings:
+        settings = models.Settings()
+        db.add(settings)
     
     from backend.services.ai_agent import onboard_resume
     
@@ -41,7 +44,7 @@ async def upload_resume(
         model_name = settings.gemini_model if settings else None
         api_key = settings.gemini_api_key if settings else None
         
-        parsed = onboard_resume(text[:4000], api_key, model_name, current_user.id)
+        parsed = onboard_resume(text[:4000], api_key, model_name)
         extracted_roles = parsed.get("target_roles", parsed.get("roles", []))
         extracted_excludes = parsed.get("excludes", [])
     except Exception as e:
@@ -50,10 +53,10 @@ async def upload_resume(
     if not extracted_roles:
         extracted_roles = ["Software Engineer"]
 
-    current_user.resume_text = text
-    current_user.target_roles = json.dumps(list(set(extracted_roles)))
-    current_user.excludes = json.dumps(list(set(extracted_excludes)))
-    current_user.onboarding_completed = True
+    settings.resume_text = text
+    settings.target_roles = json.dumps(list(set(extracted_roles)))
+    settings.excludes = json.dumps(list(set(extracted_excludes)))
+    settings.onboarding_completed = True
     db.commit()
     
     return {
@@ -64,8 +67,12 @@ async def upload_resume(
 
 
 @router.post("/skip")
-def skip_onboarding(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    current_user.onboarding_completed = True
+def skip_onboarding(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    settings = db.query(models.Settings).first()
+    if not settings:
+        settings = models.Settings()
+        db.add(settings)
+    settings.onboarding_completed = True
     db.commit()
     return {"status": "success"}
 
@@ -78,23 +85,32 @@ class ProfileUpdate(BaseModel):
     location_prefs: str = None
 
 @router.put("/me")
-def update_me(update: ProfileUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+def update_me(update: ProfileUpdate, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    settings = db.query(models.Settings).first()
+    if not settings:
+        settings = models.Settings()
+        db.add(settings)
     if update.target_roles is not None:
-        current_user.target_roles = json.dumps(update.target_roles)
+        settings.target_roles = json.dumps(update.target_roles)
     if update.excludes is not None:
-        current_user.excludes = json.dumps(update.excludes)
+        settings.excludes = json.dumps(update.excludes)
     if update.location_prefs is not None:
-        current_user.location_prefs = update.location_prefs
+        settings.location_prefs = update.location_prefs
     db.commit()
     return {"status": "success"}
 
 @router.get("/me")
-def get_me(current_user: models.User = Depends(get_current_user)):
+def get_me(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    settings = db.query(models.Settings).first()
+    target_roles = json.loads(settings.target_roles) if (settings and settings.target_roles) else []
+    excludes = json.loads(settings.excludes) if (settings and settings.excludes) else []
+    location_prefs = settings.location_prefs if settings else None
+    onboarding_completed = settings.onboarding_completed if settings else False
     return {
-        "id": current_user.id,
-        "email": current_user.email,
-        "onboarding_completed": current_user.onboarding_completed,
-        "target_roles": json.loads(current_user.target_roles) if current_user.target_roles else [],
-        "excludes": json.loads(current_user.excludes) if current_user.excludes else [],
-        "location_prefs": current_user.location_prefs
+        "id": 1,
+        "email": "local@careeragent.internal",
+        "onboarding_completed": onboarding_completed,
+        "target_roles": target_roles,
+        "excludes": excludes,
+        "location_prefs": location_prefs
     }

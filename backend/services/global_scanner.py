@@ -19,9 +19,9 @@ async def fetch_company_list(client: httpx.AsyncClient, ats_name: str) -> List[s
     return []
 
 async def check_greenhouse_board(client: httpx.AsyncClient, company: str, titles: List[str], locations: List[str]) -> List[Dict]:
-    url = f"https://boards-api.greenhouse.io/v1/boards/{company}/jobs"
+    url = f"https://boards-api.greenhouse.io/v1/boards/{company}/jobs?content=true"
     try:
-        resp = await client.get(url, timeout=5.0)
+        resp = await client.get(url, timeout=10.0)
         if resp.status_code == 200:
             data = resp.json()
             jobs = []
@@ -39,7 +39,7 @@ async def check_greenhouse_board(client: httpx.AsyncClient, company: str, titles
                         "company": company,
                         "location": loc,
                         "url": job.get("absolute_url"),
-                        "description": "" # Needs fetching later if requested
+                        "description": job.get("content", "")
                     })
             return jobs
     except Exception:

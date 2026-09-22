@@ -26,7 +26,7 @@ const NAV = [
   { to: "/app/portals", label: "Portals", title: "Portals", subtitle: "The companies career-ops watches for new roles.", icon: Database },
   { to: "/app/quick-generate", label: "Quick Generate", title: "Quick Generate", subtitle: "Instantly generate a tailored resume or cover letter without tracking the job in your pipeline.", icon: Zap },
   { to: "/app/analytics", label: "Analytics", title: "Analytics", subtitle: "Insights and metrics on your job search progress.", icon: LineChart },
-  { to: "/app/history", label: "Run History", title: "Run History", subtitle: "View the status and logs of your background scraping tasks.", icon: History },
+  { to: "/app/history", label: "Run History", title: "Run History", subtitle: "View the status and logs of your background syncing tasks.", icon: History },
   { to: "/app/settings", label: "Settings", title: "Settings", subtitle: "Manage your API keys, resume templates, integrations, and preferences.", icon: Settings },
 ]
 
@@ -132,7 +132,7 @@ function Layout() {
         {/* Sidebar Navigation */}
         {location.pathname !== "/app/onboarding" && (<aside className="w-64 border-r border-border bg-card hidden md:flex flex-col z-40">
           <Link to="/app/home" className="h-16 flex items-center px-6 border-b border-border hover:bg-accent/40 transition-colors">
-            <div className="flex items-center gap-2"><img src="/favicon.svg" alt="Career Agent" className="w-6 h-6" /><span className="text-lg font-bold tracking-tight text-foreground">Career Agent</span></div>
+            <div className="flex items-center gap-2"><img src="/favicon.svg" alt="CareerAgent" className="w-6 h-6" /><span className="text-lg font-bold tracking-tight text-foreground">CareerAgent</span></div>
           </Link>
 
           <nav className="flex-1 px-4 py-6 space-y-1">
@@ -146,7 +146,7 @@ function Layout() {
             <div className="absolute inset-0 bg-black/60" onClick={() => setMobileNavOpen(false)} />
             <aside className="absolute left-0 top-0 bottom-0 w-72 bg-card border-r border-border flex flex-col">
               <div className="h-16 flex items-center px-6 border-b border-border">
-                <div className="flex items-center gap-2"><img src="/favicon.svg" alt="Career Agent" className="w-6 h-6" /><span className="text-lg font-bold tracking-tight text-foreground">Career Agent</span></div>
+                <div className="flex items-center gap-2"><img src="/favicon.svg" alt="CareerAgent" className="w-6 h-6" /><span className="text-lg font-bold tracking-tight text-foreground">CareerAgent</span></div>
               </div>
               <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
                 <NavItems onNavigate={() => setMobileNavOpen(false)} />
@@ -172,20 +172,20 @@ function Layout() {
                 {subtitle && <p className="text-xs text-muted-foreground truncate hidden sm:block">{subtitle}</p>}
               </div>
             </div>
-            <div className="flex items-center gap-4 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button 
                 onClick={toggleTheme} 
-                className="p-2 rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
                 title="Toggle Theme"
               >
                 {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
               </button>
               <NotificationTray />
               {!IS_DEMO && (
-                <div className="relative ml-2">
+                <div className="relative flex items-center">
                   <button
                     onClick={() => setProfileOpen(!profileOpen)}
-                    className="p-2 rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground focus:outline-none"
+                    className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-accent transition-colors text-muted-foreground hover:text-foreground focus:outline-none"
                     title="User Profile"
                   >
                     <User className="w-5 h-5" />
@@ -197,7 +197,7 @@ function Layout() {
                         className="fixed inset-0 z-40" 
                         onClick={() => setProfileOpen(false)}
                       />
-                      <div className="absolute right-0 mt-2 w-48 bg-popover border border-border rounded-md shadow-lg z-50 py-1 overflow-hidden">
+                      <div className="absolute right-0 top-full mt-2 w-48 bg-popover border border-border rounded-md shadow-lg z-50 py-1 overflow-hidden">
                         <div className="px-4 py-3 border-b border-border">
                           <p className="text-sm font-medium text-foreground truncate">
                             {accountEmail ? accountEmail.split("@")[0] : "user"}

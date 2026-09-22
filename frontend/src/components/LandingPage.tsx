@@ -167,7 +167,7 @@ export function LandingPage() {
               <div className="w-8 h-8 rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center mb-4 text-sm">3</div>
               <h3 className="font-semibold text-foreground mb-2">Launch &amp; automate</h3>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                Run <code className="text-primary font-mono text-xs bg-muted px-1 py-0.5 rounded">docker compose up -d</code>. Career Agent runs autonomously in the background, scraping ATS portals, scoring matches, and syncing jobs without you lifting a finger.
+                Run <code className="text-primary font-mono text-xs bg-muted px-1 py-0.5 rounded">docker compose up -d</code>. Career Agent runs autonomously in the background, syncing ATS portals, scoring matches, and syncing jobs without you lifting a finger.
               </p>
             </div>
           </div>

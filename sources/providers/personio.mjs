@@ -76,7 +76,7 @@ export default {
       if (err?.status !== 404) throw err;
       // Some tenants disable the public XML feed. The careers page itself is
       // still server-rendered with the full job list in the initial HTML, so
-      // fall back to scraping it directly instead of giving up.
+      // fall back to syncing it directly instead of giving up.
       // ?language=en forces English titles — unlike the XML feed (which has
       // no language param and always renders in the tenant's default
       // language), the HTML page respects it.

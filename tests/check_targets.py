@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from backend.database import SessionLocal
-from backend.scraper_core import load_targets, process_universal_api
+from backend.api_engine import load_targets, process_universal_api
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)

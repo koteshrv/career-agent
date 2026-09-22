@@ -14,7 +14,7 @@
   {
     "company": "PhonePe",
     "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/phonepe/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/phonepe/jobs?content=true",
     "domain": "fintech-payments"
   },
   {
@@ -53,25 +53,25 @@
   {
     "company": "Stripe",
     "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs?content=true",
     "domain": "fintech-payments"
   },
   {
     "company": "Airbnb",
     "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs?content=true",
     "domain": "ecommerce-retail"
   },
   {
     "company": "Snowflake",
     "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/snowflakecomputing/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/snowflakecomputing/jobs?content=true",
     "domain": "dev-tools-infra"
   },
   {
     "company": "Databricks",
     "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/databricks/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/databricks/jobs?content=true",
     "domain": "dev-tools-infra"
   },
   {
@@ -95,7 +95,7 @@
   {
     "company": "Razorpay",
     "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/razorpaysoftwareprivatelimited/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/razorpaysoftwareprivatelimited/jobs?content=true",
     "domain": "fintech-payments"
   },
   {
@@ -109,7 +109,7 @@
   {
     "company": "Anthropic",
     "url": "https://job-boards.greenhouse.io/anthropic",
-    "api": "https://boards-api.greenhouse.io/v1/boards/anthropic/jobs"
+    "api": "https://boards-api.greenhouse.io/v1/boards/anthropic/jobs?content=true"
   },
   {
     "company": "ByteDance",
@@ -122,25 +122,25 @@
   {
     "company": "PolyAI",
     "url": "https://job-boards.eu.greenhouse.io/polyai",
-    "api": "https://boards-api.greenhouse.io/v1/boards/polyai/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/polyai/jobs?content=true",
     "notes": "UK. Voice AI for enterprise contact centers."
   },
   {
     "company": "Parloa",
     "url": "https://job-boards.eu.greenhouse.io/parloa",
-    "api": "https://boards-api.greenhouse.io/v1/boards/parloa/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/parloa/jobs?content=true",
     "notes": "Berlin EMEA. Voice AI enterprise."
   },
   {
     "company": "Intercom",
     "url": "https://job-boards.greenhouse.io/intercom",
-    "api": "https://boards-api.greenhouse.io/v1/boards/intercom/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/intercom/jobs?content=true",
     "notes": "Dublin EMEA. Fin AI agent."
   },
   {
     "company": "Hume AI",
     "url": "https://job-boards.greenhouse.io/humeai",
-    "api": "https://boards-api.greenhouse.io/v1/boards/humeai/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/humeai/jobs?content=true",
     "notes": "NYC. Empathic voice AI."
   },
   {
@@ -172,43 +172,43 @@
   {
     "company": "Airtable",
     "url": "https://job-boards.greenhouse.io/airtable",
-    "api": "https://boards-api.greenhouse.io/v1/boards/airtable/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/airtable/jobs?content=true",
     "notes": "No-code + AI platform."
   },
   {
     "company": "Vercel",
     "url": "https://job-boards.greenhouse.io/vercel",
-    "api": "https://boards-api.greenhouse.io/v1/boards/vercel/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/vercel/jobs?content=true",
     "notes": "AI SDK, v0.dev. Frontend AI tooling."
   },
   {
     "company": "Temporal",
     "url": "https://job-boards.greenhouse.io/temporal",
-    "api": "https://boards-api.greenhouse.io/v1/boards/temporal/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/temporal/jobs?content=true",
     "notes": "Workflow orchestration."
   },
   {
     "company": "Arize AI",
     "url": "https://job-boards.greenhouse.io/arizeai",
-    "api": "https://boards-api.greenhouse.io/v1/boards/arizeai/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/arizeai/jobs?content=true",
     "notes": "LLMOps / AI observability."
   },
   {
     "company": "RunPod",
     "url": "https://job-boards.greenhouse.io/runpod",
-    "api": "https://boards-api.greenhouse.io/v1/boards/runpod/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/runpod/jobs?content=true",
     "notes": "GPU cloud for AI."
   },
   {
     "company": "Weights & Biases (CoreWeave)",
     "url": "https://job-boards.greenhouse.io/coreweave",
-    "api": "https://boards-api.greenhouse.io/v1/boards/coreweave/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/coreweave/jobs?content=true",
     "notes": "Acquired by CoreWeave (announced March 2025, closed May 2025). W&B roles now live on CoreWeave's Greenhouse board. Old Lever URL (jobs.lever.co/wandb) returns 404."
   },
   {
     "company": "Glean",
     "url": "https://job-boards.greenhouse.io/gleanwork",
-    "api": "https://boards-api.greenhouse.io/v1/boards/gleanwork/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/gleanwork/jobs?content=true",
     "notes": "Enterprise AI search."
   },
   {
@@ -234,7 +234,7 @@
   {
     "company": "Speechmatics",
     "url": "https://job-boards.greenhouse.io/speechmatics",
-    "api": "https://boards-api.greenhouse.io/v1/boards/speechmatics/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/speechmatics/jobs?content=true",
     "notes": "Cambridge UK. Speech recognition platform."
   },
   {
@@ -250,7 +250,7 @@
   {
     "company": "Boomi",
     "url": "https://job-boards.greenhouse.io/boomilp",
-    "api": "https://boards-api.greenhouse.io/v1/boards/boomilp/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/boomilp/jobs?content=true",
     "notes": "Integration and automation platform."
   },
   {
@@ -281,19 +281,19 @@
   {
     "company": "Later",
     "url": "https://job-boards.greenhouse.io/later",
-    "api": "https://boards-api.greenhouse.io/v1/boards/later/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/later/jobs?content=true",
     "notes": "Vancouver/Toronto. Social media and creator platform."
   },
   {
     "company": "Safari AI",
     "url": "https://job-boards.greenhouse.io/safariai",
-    "api": "https://boards-api.greenhouse.io/v1/boards/safariai/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/safariai/jobs?content=true",
     "notes": "Miami HQ / Vancouver engineering. Computer vision AI for operations in the physical economy."
   },
   {
     "company": "Hootsuite",
     "url": "https://job-boards.greenhouse.io/hootsuite",
-    "api": "https://boards-api.greenhouse.io/v1/boards/hootsuite/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/hootsuite/jobs?content=true",
     "notes": "Vancouver. Social media management platform."
   },
   {
@@ -349,37 +349,37 @@
   {
     "company": "Black Forest Labs",
     "url": "https://job-boards.greenhouse.io/blackforestlabs",
-    "api": "https://boards-api.greenhouse.io/v1/boards/blackforestlabs/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/blackforestlabs/jobs?content=true",
     "notes": "Freiburg DE / SF. FLUX image models, ex-Stable Diffusion team."
   },
   {
     "company": "Helsing",
     "url": "https://job-boards.greenhouse.io/helsing",
-    "api": "https://boards-api.greenhouse.io/v1/boards/helsing/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/helsing/jobs?content=true",
     "notes": "Munich / Berlin / London / Paris. Defence AI unicorn. 100+ roles, ML & FDE."
   },
   {
     "company": "Celonis",
     "url": "https://job-boards.greenhouse.io/celonis",
-    "api": "https://boards-api.greenhouse.io/v1/boards/celonis/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/celonis/jobs?content=true",
     "notes": "Munich / NYC. Process intelligence, Applied AI Engineer roles, Field CTOs."
   },
   {
     "company": "Contentful",
     "url": "https://job-boards.greenhouse.io/contentful",
-    "api": "https://boards-api.greenhouse.io/v1/boards/contentful/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/contentful/jobs?content=true",
     "notes": "Berlin / Denver. Headless CMS, AI content workflows."
   },
   {
     "company": "GetYourGuide",
     "url": "https://job-boards.greenhouse.io/getyourguide",
-    "api": "https://boards-api.greenhouse.io/v1/boards/getyourguide/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/getyourguide/jobs?content=true",
     "notes": "Berlin. Travel marketplace, ML & data platform roles."
   },
   {
     "company": "HelloFresh",
     "url": "https://job-boards.greenhouse.io/hellofresh",
-    "api": "https://boards-api.greenhouse.io/v1/boards/hellofresh/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/hellofresh/jobs?content=true",
     "notes": "Berlin. Meal kit unicorn, large data/ML org."
   },
   {
@@ -391,19 +391,19 @@
   {
     "company": "N26",
     "url": "https://job-boards.greenhouse.io/n26",
-    "api": "https://boards-api.greenhouse.io/v1/boards/n26/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/n26/jobs?content=true",
     "notes": "Berlin / Barcelona. Mobile bank, ~50 roles, ML & risk."
   },
   {
     "company": "Trade Republic",
     "url": "https://job-boards.greenhouse.io/traderepublicbank",
-    "api": "https://boards-api.greenhouse.io/v1/boards/traderepublicbank/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/traderepublicbank/jobs?content=true",
     "notes": "Berlin / London / Paris. Neobroker, ~50 roles, platform & data."
   },
   {
     "company": "SumUp",
     "url": "https://job-boards.greenhouse.io/sumup",
-    "api": "https://boards-api.greenhouse.io/v1/boards/sumup/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/sumup/jobs?content=true",
     "notes": "Berlin / London. Payments fintech, EU + LATAM hiring."
   },
   {
@@ -429,7 +429,7 @@
   {
     "company": "Scandit",
     "url": "https://job-boards.greenhouse.io/scandit",
-    "api": "https://boards-api.greenhouse.io/v1/boards/scandit/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/scandit/jobs?content=true",
     "notes": "Zurich CH. Computer vision / smart data capture, ML roles."
   },
   {
@@ -455,30 +455,30 @@
   {
     "company": "Diabolocom",
     "url": "https://jobs.eu.lever.co/diabolocom",
-    "notes": "Paris FR. AI-native contact center (CCaaS) platform — Frost & Sullivan 2026 AI CX Leader in Europe; hybrid LLM/SLM architecture powering Agent Assist, Voice Analytics, and automated QA."
+    "notes": "Paris FR. AI-native contact center (CCaaS) platform \u2014 Frost & Sullivan 2026 AI CX Leader in Europe; hybrid LLM/SLM architecture powering Agent Assist, Voice Analytics, and automated QA."
   },
   {
     "company": "Wayve",
     "url": "https://job-boards.greenhouse.io/wayve",
-    "api": "https://boards-api.greenhouse.io/v1/boards/wayve/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/wayve/jobs?content=true",
     "notes": "London UK. Embodied AI for self-driving, ML & robotics roles."
   },
   {
     "company": "Isomorphic Labs",
     "url": "https://job-boards.greenhouse.io/isomorphiclabs",
-    "api": "https://boards-api.greenhouse.io/v1/boards/isomorphiclabs/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/isomorphiclabs/jobs?content=true",
     "notes": "London / Lausanne / Cambridge MA. DeepMind spin-out for drug discovery AI."
   },
   {
     "company": "PhysicsX",
     "url": "https://job-boards.greenhouse.io/physicsx",
-    "api": "https://boards-api.greenhouse.io/v1/boards/physicsx/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/physicsx/jobs?content=true",
     "notes": "London UK. Physics-informed ML for engineering, ~40 roles."
   },
   {
     "company": "Stability AI",
     "url": "https://job-boards.greenhouse.io/stabilityai",
-    "api": "https://boards-api.greenhouse.io/v1/boards/stabilityai/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/stabilityai/jobs?content=true",
     "notes": "London / SF. Generative AI image/video research lab."
   },
   {
@@ -563,13 +563,13 @@
   {
     "company": "Templafy",
     "url": "https://job-boards.greenhouse.io/templafy",
-    "api": "https://boards-api.greenhouse.io/v1/boards/templafy/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/templafy/jobs?content=true",
     "notes": "Copenhagen DK. Document-generation / content-enablement platform."
   },
   {
     "company": "Amplemarket",
     "url": "https://job-boards.greenhouse.io/amplemarket",
-    "api": "https://boards-api.greenhouse.io/v1/boards/amplemarket/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/amplemarket/jobs?content=true",
     "notes": "Lisbon PT / Remote. AI-native sales platform."
   },
   {
@@ -585,13 +585,13 @@
   {
     "company": "Runway",
     "url": "https://job-boards.greenhouse.io/runwayml",
-    "api": "https://boards-api.greenhouse.io/v1/boards/runwayml/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/runwayml/jobs?content=true",
     "notes": "Generative AI video and creative tooling platform."
   },
   {
     "company": "Hightouch",
     "url": "https://job-boards.greenhouse.io/hightouch",
-    "api": "https://boards-api.greenhouse.io/v1/boards/hightouch/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/hightouch/jobs?content=true",
     "notes": "Data activation platform with AI agents and solutions engineering roles."
   },
   {
@@ -622,7 +622,7 @@
   {
     "company": "PlanetScale",
     "url": "https://job-boards.greenhouse.io/planetscale",
-    "api": "https://boards-api.greenhouse.io/v1/boards/planetscale/jobs",
+    "api": "https://boards-api.greenhouse.io/v1/boards/planetscale/jobs?content=true",
     "notes": "Serverless MySQL platform. Customer Engineering, Engineering, Sales."
   },
   {
@@ -728,9 +728,9 @@
     "company": "Apple",
     "domain": "big-tech",
     "provider": "apple",
-    "careers_url": "https://jobs.apple.com",
+    "careers_url": "https://jobs.apple.com/en-in/search",
     "apple": {
-      "location": "india-IND"
+      "location": "india-INDC"
     }
   }
 ]

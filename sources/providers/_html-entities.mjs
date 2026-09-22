@@ -1,5 +1,5 @@
 // @ts-check
-// Minimal HTML entity decoder shared by the scraping providers whose sources
+// Minimal HTML entity decoder shared by the syncing providers whose sources
 // return raw HTML (as opposed to a JSON API). Handles named entities (&amp;,
 // &lt;, …) and numeric entities (&#252; / &#xfc;).
 //

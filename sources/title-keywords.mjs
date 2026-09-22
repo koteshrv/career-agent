@@ -232,3 +232,27 @@ export function buildTitleFilter(titleFilter) {
     return hasPositive && !hasNegative;
   };
 }
+
+/**
+ * Compile a whole `content_filter` into one predicate for job descriptions.
+ *
+ * @param {{positive?: unknown, negative?: unknown}} [contentFilter]
+ * @returns {(text: string) => boolean}
+ */
+export function buildContentFilter(contentFilter) {
+  const normalize = (arr, compile) => (Array.isArray(arr) ? arr : [])
+    .filter(k => typeof k === 'string')
+    .map(k => k.trim().toLowerCase())
+    .filter(k => k.length > 0)
+    .map(compile);
+  const positive = normalize(contentFilter?.positive, compileContentKeyword);
+  const negative = normalize(contentFilter?.negative, compileContentKeyword);
+
+  return (text) => {
+    if (!text) return true;
+    const lower = String(text).toLowerCase();
+    const hasPositive = positive.length === 0 || positive.some(m => m(lower));
+    const hasNegative = negative.some(m => m(lower));
+    return hasPositive && !hasNegative;
+  };
+}

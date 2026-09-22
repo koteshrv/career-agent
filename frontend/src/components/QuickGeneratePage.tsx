@@ -135,7 +135,7 @@ export function QuickGeneratePage() {
         {/* Extract from URL */}
         <div className="mb-6 pb-6 border-b border-border">
           <h3 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-2">
-            <Link className="w-4 h-4 text-primary" /> Extract from URL (Fallback Scraper)
+            <Link className="w-4 h-4 text-primary" /> Extract from URL
           </h3>
           <p className="text-xs text-muted-foreground mb-3">Paste a job posting URL to automatically extract the title and description using Playwright and AI.</p>
           <div className="flex gap-2">

@@ -78,7 +78,7 @@ Your jobs, resume, and settings are stored locally in a SQLite database via Dock
 
 ### Chrome Extension (Optional — for LinkedIn & Naukri)
 
-LinkedIn and similar platforms block server-side scraping entirely, no matter how it's done. The companion Chrome Extension bypasses this by extracting job data directly from the page you're browsing:
+LinkedIn and similar platforms block server-side syncing entirely, no matter how it's done. The companion Chrome Extension bypasses this by extracting job data directly from the page you're browsing:
 
 1. Open `chrome://extensions/` → Enable **Developer mode**
 2. Click **Load unpacked** → Select the `chrome-extension/` folder from this repo
@@ -164,7 +164,7 @@ Almost nowhere. All personal data — your resume, scores, notes, and applicatio
 2. **Crowdsource API** — *only if you opt in*. See below.
 
 **What is the Global Crowdsourced Job Network?**
-An optional, opt-in feature backed by [career-agent-api](https://github.com/koteshrv/career-agent-api) — a separate open-source serverless API anyone can self-host. When enabled, your CareerAgent instance pushes public job listing data (title, company, URL, description) to the shared network and pulls back listings scraped by other users. This dramatically expands the number of jobs you see without any extra scraping effort on your part.
+An optional, opt-in feature backed by [career-agent-api](https://github.com/koteshrv/career-agent-api) — a separate open-source serverless API anyone can self-host. When enabled, your CareerAgent instance pushes public job listing data (title, company, URL, description) to the shared network and pulls back listings scraped by other users. This dramatically expands the number of jobs you see without any extra syncing effort on your part.
 
 **What is and isn't shared with the crowdsource network:**
 - ✅ Shared: public job listing data (title, company, URL, description) — the same information publicly visible on job boards
@@ -182,7 +182,3 @@ Contributions are welcome! Check the open issues or open a PR. See [CONTRIBUTING
 ## 📄 License
 
 [MIT License](https://opensource.org/licenses/MIT) — free forever.
-
-## 🙏 Acknowledgments
-
-CareerAgent's zero-token ATS connectors (`backend/universal/providers/`) build directly on [career-ops](https://github.com/career-ops-hq/career-ops) (MIT), Santiago Fernández de Valderrama's open-source job-search CLI. Most of the modules that talk to Greenhouse, Lever, Ashby, Workday, and 80+ other job boards without a browser are vendored from career-ops with light adaptation for our multi-user backend; a few (for ATS platforms specific to the Indian market that career-ops's own catalog doesn't cover) are ours, built the same way and intended to be contributed back upstream. Its evaluation rubric and scoring philosophy also shaped how CareerAgent grades job fit. Huge thanks to the career-ops maintainers and community for building something this solid in the open.

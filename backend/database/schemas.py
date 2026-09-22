@@ -19,6 +19,15 @@ class JobBase(BaseModel):
     url: str
     location: Optional[str] = None
     description: Optional[str] = None
+    job_fingerprint: Optional[str] = None
+    apply_url: Optional[str] = None
+    ats_provider: Optional[str] = None
+    workplace_type: Optional[str] = "onsite"
+    country_code: Optional[str] = None
+    employment_type: Optional[str] = "full_time"
+    raw_description: Optional[str] = None
+    structured_metadata: Optional[str] = None
+    last_verified_at: Optional[datetime] = None
 
 class JobCreate(JobBase):
     pass
@@ -108,6 +117,10 @@ class OnDemandRequest(BaseModel):
     type: str = "cover_letter" # 'cover_letter' or 'resume'
 
 class SettingsBase(BaseModel):
+    resume_text: Optional[str] = None
+    excludes: Optional[str] = None
+    location_prefs: Optional[str] = None
+    onboarding_completed: Optional[bool] = False
     telegram_chat_id: Optional[str] = None
     telegram_bot_token: Optional[str] = None
     telegram_alerts_enabled: Optional[bool] = True
@@ -137,16 +150,19 @@ class SettingsBase(BaseModel):
     grok_api_key: Optional[str] = None
     ollama_url: Optional[str] = "http://localhost:11434"
     ollama_model: Optional[str] = "llama3"
+    cerebras_api_key: Optional[str] = None
+    cerebras_model: Optional[str] = "llama3.1-8b"
 
     career_agent_cloud_token: Optional[str] = None
     career_agent_account_email: Optional[str] = None
+    crowdsourcing_enabled: Optional[bool] = True
 
 class Settings(SettingsBase):
     id: int
     class Config:
         from_attributes = True
 
-class ScraperLogBase(BaseModel):
+class SyncLogBase(BaseModel):
     jobs_found: int
     status: str
     error_message: Optional[str] = None
@@ -154,7 +170,7 @@ class ScraperLogBase(BaseModel):
     detailed_logs: Optional[str] = None
     raw_logs: Optional[str] = None
 
-class ScraperLog(ScraperLogBase):
+class SyncLog(SyncLogBase):
     id: int
     timestamp: datetime
     class Config:

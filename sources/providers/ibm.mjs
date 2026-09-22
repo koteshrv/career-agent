@@ -61,11 +61,13 @@ export function parseIbmResponse(json) {
     if (typeof s.url !== 'string' || !/^https?:\/\//i.test(s.url.trim())) continue;
     const loc = typeof s.field_keyword_19 === 'string' ? s.field_keyword_19.trim() : '';
     const mode = typeof s.field_keyword_17 === 'string' ? s.field_keyword_17.trim() : '';
+    const desc = typeof s.description === 'string' ? s.description.trim() : '';
     out.push({
       title: s.title.trim(),
       url: s.url.trim(),
       company: 'IBM',
       location: [loc, mode].filter(Boolean).join(' · '),
+      ...(desc ? { description: desc } : {}),
     });
   }
   return out;

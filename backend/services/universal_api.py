@@ -16,10 +16,7 @@ def _stream_logs(stream, prefix=""):
             logger.info(f"[{prefix}] {line}")
 
 
-
 def _run_node_script(cmd, timeout=300, prefix=""):
-    import subprocess, threading
-    
     process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     
     stdout_chunks = []
@@ -54,37 +51,69 @@ def _run_node_script(cmd, timeout=300, prefix=""):
     
     return process.returncode, "".join(stdout_chunks)
 
-def process_universal_api(db: Session, user_id: int, target: dict, keywords: List[str], locations: List[str], new_jobs: list, company_logs: list):
+
+def process_universal_api(
+    db: Session,
+    target_or_user_id: any,
+    target_or_keywords: any = None,
+    keywords: List[str] = None,
+    locations: List[str] = None,
+    new_jobs: list = None,
+    company_logs: list = None,
+    filter_rules: dict = None
+):
+    if isinstance(target_or_user_id, dict):
+        target = target_or_user_id
+        pos_kws = target_or_keywords or []
+        locs = keywords or []
+        jobs_list = locations if locations is not None else []
+        logs_list = new_jobs if new_jobs is not None else []
+    else:
+        target = target_or_keywords or {}
+        pos_kws = keywords or []
+        locs = locations or []
+        jobs_list = new_jobs if new_jobs is not None else []
+        logs_list = company_logs if company_logs is not None else []
+
     company = target.get("company", "Unknown")
     url = target.get("url")
 
     if not url and not target.get("api") and not target.get("provider"):
         logger.error(f"[{company}] url, api, or provider required for universal")
-        company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "url, api, or provider required"})
+        logs_list.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "url, api, or provider required"})
         return
+
+    # Load Level 1 title filter rules (positive + negative exclusions)
+    if filter_rules is None:
+        from backend.services.common import load_filter_rules
+        filter_rules = load_filter_rules(db)
+    
+    pos_kws = filter_rules.get("positive") or pos_kws
+    neg_kws = filter_rules.get("negative") or []
 
     # Build a career-ops-style PortalEntry: `target` already carries whatever
     # explicit `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`,
-    # `ibm: {...}`) this company needs — passed through opaque to bridge.mjs,
-    # same as career-ops's own portals.yml entries. `keywords` is this user's
-    # own (Settings -> keywords.json -> DEFAULT_KEYWORDS, see
-    # common.load_keywords) — keyword-required providers (api-post,
-    # tech-mahindra, zwayam, and career-ops's own vdab/mycareersfuture/
-    # jobbankca) read it directly; providers that don't care simply ignore it.
-    entry = {**target, "name": company, "careers_url": url or target.get("careers_url"), "keywords": keywords}
+    # `ibm: {...}`) this company needs — passed through opaque to bridge.mjs.
+    entry = {
+        **target,
+        "name": company,
+        "careers_url": url or target.get("careers_url"),
+        "keywords": pos_kws,
+        "title_filter": {"positive": pos_kws, "negative": neg_kws},
+    }
 
     try:
         returncode, stdout_data = _run_node_script(["node", "sources/bridge.mjs", json.dumps(entry)], timeout=300, prefix=company)
 
         if returncode != 0:
             logger.error(f"[{company}] bridge.mjs failed with code {returncode}")
-            company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "Bridge execution failed"})
+            logs_list.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": "Bridge execution failed"})
             return
             
         data = json.loads(stdout_data)
         if "error" in data:
             logger.error(f"[{company}] universal engine error: {data['error']}")
-            company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": data['error']})
+            logs_list.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": data['error']})
             return
             
         jobs_found_count = 0
@@ -95,10 +124,22 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
             location = job.get("location", "")
             job_url = job.get("url", "")
             
-            if check_keywords_and_location(title, location, keywords, locations):
-                if not has_been_notified(db, user_id, job_url):
-                    new_jobs.append({"company": company, "title": title, "url": job_url, "location": location})
+            if check_keywords_and_location(title, location, pos_kws, locs, negative_keywords=neg_kws):
+                if not has_been_notified(db, job_url):
+                    jobs_list.append({
+                        "company": company,
+                        "title": title,
+                        "url": job_url,
+                        "location": location,
+                        "description": job.get("description", ""),
+                    })
                     jobs_found_count += 1
+
+        # Background push to Crowdsource API — all raw ATS jobs before keyword filtering
+        raw_jobs = data.get("jobs", [])
+        if raw_jobs:
+            from backend.services.crowdsourcing import push_raw_jobs_async
+            push_raw_jobs_async(company, raw_jobs)
 
         total_jobs_returned = len(data.get("jobs", []))
         # Use raw_network_count from bridge if available, otherwise fallback to jobs length
@@ -108,8 +149,8 @@ def process_universal_api(db: Session, user_id: int, target: dict, keywords: Lis
             logger.info(f"[{company}] Fetched {total_jobs_returned} jobs (from {raw_network_count} on network), but ALL were skipped (already in DB or filtered by location).")
         
         # Report the TOTAL raw jobs pulled from the portal network so the user knows the scraper actually worked!
-        company_logs.append({"company": company, "status": f"SUCCESS ({provider})", "jobs_found": raw_network_count})
+        logs_list.append({"company": company, "status": f"SUCCESS ({provider})", "jobs_found": raw_network_count})
         
     except Exception as e:
         logger.error(f"[{company}] Error integrating universal engine: {e}")
-        company_logs.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": str(e)})
+        logs_list.append({"company": company, "status": "FAILED", "jobs_found": 0, "message": str(e)})

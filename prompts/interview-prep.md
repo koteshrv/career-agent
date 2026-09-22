@@ -251,7 +251,7 @@ This is where the original Technical / Role-Specific buckets live. Peers are eva
 
 Onsite loops and mixed panels rarely give the candidate time to context-switch — preparation has to be pre-routed.
 
-**Panel Intel table (required whenever panelists are named).** Before drafting per-slot prep, build this table from whatever profile text or screenshot description the user provides — no scraping or automation, the same pasted-in input the mode already relies on elsewhere:
+**Panel Intel table (required whenever panelists are named).** Before drafting per-slot prep, build this table from whatever profile text or screenshot description the user provides — no syncing or automation, the same pasted-in input the mode already relies on elsewhere:
 
 ```markdown
 ## Panel Intel

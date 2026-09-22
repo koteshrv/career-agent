@@ -72,7 +72,7 @@ Fetching a job's full description (when the listing payload didn't include
 one for free) and computing its SimHash fingerprint / liveness classification
 also happen in this layer — `node backend/universal/process-jobs.mjs`, called
 from `backend/sources/common.py`'s `process_jobs()`. Don't add Python-side
-`httpx`/`BeautifulSoup` scraping code for a new target; if it needs
+`httpx`/`BeautifulSoup` syncing code for a new target; if it needs
 network-facing logic, it belongs in a `.mjs` module here.
 
 ## 2. Modifying Database Models

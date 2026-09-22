@@ -16,9 +16,9 @@ import threading
 router = APIRouter(prefix="/api/portals", tags=["portals"])
 
 @router.get("")
-def list_portals(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+def list_portals(db: Session = Depends(get_db), user = Depends(get_current_user)):
     targets = load_targets()
-    active = get_active_companies(db, user.id)
+    active = get_active_companies(db)
     
     health_records = db.query(models.ProviderHealth).all()
     health_map = {h.company: {"status": h.status, "message": h.message, "last_checked": h.last_checked.isoformat() if h.last_checked else None} for h in health_records}
@@ -26,13 +26,14 @@ def list_portals(db: Session = Depends(get_db), user: models.User = Depends(get_
     portals = []
     for t in targets:
         company = t.get("company")
-        if not company: continue
+        if not company:
+            continue
         health = health_map.get(company, {"status": "UNKNOWN", "message": None, "last_checked": None})
         portals.append({
             "company": company,
             "provider": t.get("provider", "unknown"),
             "domain": t.get("domain", "unknown"),
-            "is_active": (len(active) == 0) or (company in active),  # empty means all active
+            "is_active": (len(active) == 0) or (company in active),
             "health_status": health["status"],
             "health_message": health["message"],
             "last_checked": health["last_checked"]
@@ -41,21 +42,20 @@ def list_portals(db: Session = Depends(get_db), user: models.User = Depends(get_
     return portals
 
 @router.post("/toggle")
-def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    # Support either single 'company' or multiple 'companies' and 'target_state' (bool)
+def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user = Depends(get_current_user)):
     companies = payload.get("companies")
     if not companies and payload.get("company"):
         companies = [payload.get("company")]
     if not companies:
         raise HTTPException(status_code=400, detail="Missing company or companies")
         
-    settings = db.query(models.Settings).filter(models.Settings.user_id == user.id).first()
+    settings = db.query(models.Settings).first()
     if not settings:
-        settings = models.Settings(user_id=user.id, active_companies="[]")
+        settings = models.Settings(active_companies="[]")
         db.add(settings)
         db.commit()
         
-    active = get_active_companies(db, user.id)
+    active = get_active_companies(db)
     targets = load_targets()
     all_companies = [t.get("company") for t in targets if t.get("company")]
     
@@ -91,9 +91,7 @@ def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user: 
     settings.active_companies = json.dumps(active)
     db.commit()
     
-    # Return updated statuses
     return {"status": "success", "active": return_active}
-
 
 
 def _run_node_script(cmd, timeout=300, prefix=""):
@@ -135,27 +133,31 @@ def _run_node_script(cmd, timeout=300, prefix=""):
     
     return process.returncode, "".join(stdout_chunks)
 
-def run_health_check_task(task_id: str, user_id: int):
+def run_health_check_task(task_id: str):
     import logging
     logger = logging.getLogger(__name__)
-    logger.info(f"Starting health check task {task_id} for user {user_id}")
+    logger.info(f"Starting health check task {task_id}")
     db = SessionLocal()
     try:
         targets = load_targets()
-        active_companies = get_active_companies(db, user_id)
+        active_companies = get_active_companies(db)
         if active_companies:
             targets = [t for t in targets if t.get("company") in active_companies]
 
         total = len(targets)
         for idx, target in enumerate(targets):
             company = target.get("company")
-            if not company: continue
+            if not company:
+                continue
             
             task_manager.update_task(task_id, description=f"Checking {company}...", progress=int((idx / total) * 100))
             
             payload = dict(target)
             payload["keywords"] = []
-            
+            payload["name"] = company
+            if not payload.get("careers_url") and payload.get("url"):
+                payload["careers_url"] = payload["url"]
+
             status = "ERROR"
             message = None
             
@@ -168,12 +170,16 @@ def run_health_check_task(task_id: str, user_id: int):
                     logger.error(f"[{company}] " + message)
                 else:
                     data = json.loads(stdout_data)
-                    logger.info(f"[{company}] Successfully scraped {len(data.get('jobs', []))} jobs.")
                     if "error" in data:
+                        logger.error(f"[{company}] Scraper returned error: {data['error']}")
                         message = data["error"]
                     else:
-                        jobs = data.get("jobs", [])
-                        raw_count = data.get("raw_network_count", len(jobs))
+                        logger.info(f"[{company}] Successfully scraped {len(data.get('jobs', []))} jobs.")
+                        raw_jobs = data.get("jobs", [])
+                        if raw_jobs:
+                            from backend.services.crowdsourcing import push_raw_jobs_async
+                            push_raw_jobs_async(company, raw_jobs)
+                        raw_count = data.get("raw_network_count", len(raw_jobs))
                         if raw_count > 0:
                             status = "LIVE"
                         else:
@@ -202,7 +208,7 @@ def run_health_check_task(task_id: str, user_id: int):
         db.close()
 
 @router.post("/health")
-def trigger_health_check(background_tasks: BackgroundTasks, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    task_id = task_manager.start_task("Portal Health Check", "Starting background health scan...", user_id=user.id)
-    background_tasks.add_task(run_health_check_task, task_id, user.id)
+def trigger_health_check(background_tasks: BackgroundTasks, db: Session = Depends(get_db), user = Depends(get_current_user)):
+    task_id = task_manager.start_task("Portal Health Check", "Starting background health scan...")
+    background_tasks.add_task(run_health_check_task, task_id)
     return {"task_id": task_id}

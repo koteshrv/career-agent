@@ -10,7 +10,7 @@
 // Ported verbatim from backend/sources/common.py (JOB_HREF_HINTS /
 // EXCLUDED_HREF_PATTERNS / EXCLUDED_TITLE_PATTERNS) — these accumulated real,
 // hard-won exclusions (specific company non-job pages, glassdoor, EEOC,
-// shorteners...) from live scraping, not a generic starter list. Keep in
+// shorteners...) from live syncing, not a generic starter list. Keep in
 // sync with that file's tuples if either changes; there is now only this one
 // copy (common.py's originals are retired along with the Python callers).
 const JOB_HREF_HINTS = [

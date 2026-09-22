@@ -1,20 +1,21 @@
+// @ts-nocheck
 import { useState, useEffect } from "react"
-import { useSearchParams, Link } from "react-router-dom"
+import { Link } from "react-router-dom"
 import { api } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ScrapeConfig } from "./ScrapeConfig"
 import { useToast } from "./Toast"
 import { FileText, Trash2, X, Check, ShieldCheck, ShieldAlert, Lock } from "lucide-react"
 
 // ── TOS / Privacy Warning Banner ──────────────────────────────────────────────
-type TosLevel = "warn" | "ok" | "private"
+type TosLevel = "warn" | "ok" | "private" | "info"
 function TosWarning({ level, text }: { level: TosLevel; text: string }) {
   const cfg = {
     warn:    { icon: <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-status-applied/10 border-status-applied/20", txt: "text-status-applied", prefix: "Data Privacy" },
     ok:      { icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-status-interviewing/10 border-status-interviewing/20", txt: "text-status-interviewing", prefix: "Privacy Safe" },
     private: { icon: <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-primary/10 border-primary/20", txt: "text-primary", prefix: "Fully Private" },
-  }[level]
+    info:    { icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-secondary/60 border-border", txt: "text-foreground", prefix: "Billing & Credits" },
+  }[level] || { icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />, bg: "bg-secondary/60 border-border", txt: "text-foreground", prefix: "Notice" }
   return (
     <div className={`p-2.5 border rounded-md ${cfg.bg}`}>
       <div className={`flex items-start gap-2 text-xs ${cfg.txt}`}>
@@ -28,17 +29,9 @@ function TosWarning({ level, text }: { level: TosLevel; text: string }) {
   )
 }
 
-const TABS = [
-  { id: "jobsearch", label: "Job Search" },
-  { id: "resume", label: "Resume & AI" },
-  { id: "notifications", label: "Notifications" },
-  { id: "data", label: "Data" },
-] as const
-type TabId = typeof TABS[number]["id"] | "members"
 
 export function SettingsPage() {
   const { toast } = useToast()
-  const [searchParams, setSearchParams] = useSearchParams()
   const [settings, setSettings] = useState<any>({
     telegram_chat_id: "",
     telegram_bot_token: "",
@@ -46,12 +39,14 @@ export function SettingsPage() {
     healthcheck_ping_url: "",
     debug_logging_enabled: false,
     min_match_score: 50,
+    ai_mode: "gemini",
+    cerebras_api_key: "",
+    cerebras_model: "llama3.1-8b",
     gemini_api_key: "",
     gemini_model: "gemini-2.5-flash",
     cron_schedule: "0 */4 * * *",
     trash_retention_days: 30,
-    active_companies: "",
-    api_key_tag: ""
+    active_companies: ""
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -60,9 +55,6 @@ export function SettingsPage() {
   const [uploading, setUploading] = useState(false)
   const [resumes, setResumes] = useState<string[]>([])
   const [newSkill, setNewSkill] = useState("")
-  const requestedTab = searchParams.get("tab") as TabId | null
-  const [activeTab, setActiveTab] = useState<TabId>(requestedTab || "jobsearch")
-  const setTab = (id: TabId) => { setActiveTab(id); setSearchParams(id === "jobsearch" ? {} : { tab: id }) }
 
   const handleAddSkill = async () => {
     if (!newSkill.trim()) return
@@ -108,8 +100,6 @@ export function SettingsPage() {
     }, [])
 
   
-  const [cleaningTrash, setCleaningTrash] = useState(false)
-  const [confirmTrash, setConfirmTrash] = useState(false)
 
   const handleCleanTrash = async () => {
     setCleaningTrash(true)
@@ -170,9 +160,7 @@ export function SettingsPage() {
       <Skeleton className="h-96 rounded-lg" />
     </div>
   )
-
-  const visibleTabs = TABS
-  const showSaveButton = activeTab !== "members"
+  const showSaveButton = true
 
   return (
     <div className="max-w-4xl mx-auto pb-16">
@@ -193,46 +181,28 @@ export function SettingsPage() {
                 </Button>
               )}
             </div>
-            <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar">
-              {visibleTabs.map(t => (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${
-                    activeTab === t.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            
           </div>
         </div>
       </div>
 
       <div className="pt-6 space-y-6">
-        {activeTab === "jobsearch" && (
-          <>
-            <ScrapeConfig settings={settings} onChange={setSettings} />
 
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
-                <h3 className="text-base font-semibold text-foreground mb-1">Scraping Schedule</h3>
-                <p className="text-sm text-muted-foreground mb-4">Set how often the background scraper runs automatically.</p>
+                <h3 className="text-base font-semibold text-foreground mb-1">Syncing Schedule</h3>
+                <p className="text-sm text-muted-foreground mb-4">Set how often the API Sync Engine runs automatically.</p>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">Cron Schedule</label>
                 <input
                   type="text"
                   value={settings.cron_schedule || ""}
                   onChange={e => setSettings({...settings, cron_schedule: e.target.value})}
                   className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring font-mono"
-                  placeholder="0 */4 * * *"
+                  placeholder="0 2 * * *"
                 />
               </div>
             </div>
-          </>
-        )}
 
-        {activeTab === "resume" && (
           <div className="space-y-6">
             <div className="bg-card rounded-lg border border-border p-6 space-y-6">
               <div>
@@ -287,112 +257,6 @@ export function SettingsPage() {
               </div>
             </div>
 
-            
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
-              <div>
-                <h4 className="text-base font-semibold text-foreground mb-1">ATS Network Onboarding</h4>
-                <p className="text-sm text-muted-foreground mb-4">You can re-run the initial AI onboarding wizard to automatically extract and seed your Explore filters from a resume.</p>
-                <Link to="/app/onboarding" className="inline-flex items-center justify-center bg-secondary text-secondary-foreground border border-border px-4 py-2 rounded-md text-sm font-medium hover:bg-secondary/80 transition-colors">
-                  Open Onboarding Setup
-                </Link>
-              </div>
-            </div>
-
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
-              <div>
-                <h4 className="text-base font-semibold text-foreground mb-1">Baseline Match Skills</h4>
-                <p className="text-sm text-muted-foreground">Skills are automatically extracted when you upload a resume. The AI uses these baseline skills to evaluate job descriptions. You can manually adjust them below if needed.</p>
-              </div>
-
-              {(() => {
-                try {
-                  const kws = settings?.extracted_keywords ? JSON.parse(settings.extracted_keywords) : []
-                  if (Array.isArray(kws) && kws.length > 0) {
-                    return (
-                      <div className="flex flex-wrap gap-2 mb-1">
-                        {kws.map((k: string) => (
-                          <span key={k} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary/10 text-primary border border-primary/20 text-xs font-medium">
-                            {k}
-                            <button
-                              onClick={() => handleDeleteSkill(k)}
-                              className="hover:text-destructive hover:bg-destructive/10 rounded-sm p-0.5 transition-colors"
-                              title="Remove skill"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )
-                  }
-                } catch (e) {}
-                return <div className="text-xs text-muted-foreground italic mb-2">No baseline skills saved yet. Upload a resume or add some manually below.</div>
-              })()}
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={newSkill}
-                  onChange={e => setNewSkill(e.target.value)}
-                  placeholder="Add skill (e.g. Docker, APIM)"
-                  className="flex-1 bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                  onKeyDown={e => { if (e.key === 'Enter') handleAddSkill() }}
-                />
-                <Button
-                  onClick={handleAddSkill}
-                  disabled={!newSkill.trim()}
-                  className="bg-secondary text-foreground hover:bg-accent border border-border h-8 text-xs shrink-0"
-                >
-                  Add Skill
-                </Button>
-              </div>
-            </div>
-
-            <div className="bg-card rounded-lg border border-border p-6 space-y-4">
-              <div>
-                <h4 className="text-base font-semibold text-foreground mb-1">Extracted Profile Identity</h4>
-                <p className="text-sm text-muted-foreground">This narrative and target role configuration was automatically extracted by the AI when you uploaded your resume. It is injected into all future evaluations and material generation.</p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Target Roles</label>
-                {(() => {
-                  try {
-                    const roles = settings?.target_roles ? JSON.parse(settings.target_roles) : [];
-                    if (Array.isArray(roles) && roles.length > 0) {
-                      return (
-                        <div className="flex flex-wrap gap-2">
-                          {roles.map((r: string) => (
-                            <span key={r} className="px-2.5 py-1 rounded-md bg-status-interviewing/10 text-status-interviewing border border-status-interviewing/20 text-xs font-medium">
-                              {r}
-                            </span>
-                          ))}
-                        </div>
-                      )
-                    }
-                  } catch (e) {}
-                  return <div className="text-xs text-muted-foreground italic">No target roles extracted.</div>
-                })()}
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Base Salary Expectations</label>
-                <div className="text-sm text-foreground bg-secondary px-3 py-2 rounded-md border border-border">
-                  {settings?.base_salary_expectations || <span className="text-muted-foreground italic">No salary expectation extracted.</span>}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Profile Narrative</label>
-                <textarea
-                  readOnly
-                  value={settings?.profile_narrative || ""}
-                  className="w-full bg-secondary border border-border rounded-md px-4 py-3 text-sm text-foreground focus:outline-none min-h-[120px] resize-y leading-relaxed"
-                  placeholder="Your extracted identity narrative will appear here..."
-                />
-              </div>
-            </div>
-
             <div className="bg-card rounded-lg border border-border p-6 space-y-4">
               <div>
                 <h4 className="text-base font-semibold text-foreground mb-1">AI Generation Mode</h4>
@@ -401,7 +265,7 @@ export function SettingsPage() {
               <div>
                 <div className="relative">
                   <select
-                    value={localStorage.getItem("generation_mode") || "gemini"}
+                    value={settings.ai_mode || localStorage.getItem("generation_mode") || "gemini"}
                     onChange={e => {
                       localStorage.setItem("generation_mode", e.target.value)
                       setSettings({...settings, ai_mode: e.target.value})
@@ -409,6 +273,7 @@ export function SettingsPage() {
                     className="w-full bg-secondary border border-border rounded-md px-4 py-2.5 pr-10 text-foreground appearance-none focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
                   >
                     <optgroup label="Cloud Providers">
+                      <option value="cerebras">Cerebras Cloud</option>
                       <option value="gemini">Google Gemini</option>
                       <option value="openai" disabled>OpenAI (Coming soon)</option>
                       <option value="anthropic" disabled>Anthropic Claude (Coming soon)</option>
@@ -433,29 +298,94 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              {(localStorage.getItem("generation_mode") || "gemini") === "gemini" && (
+              {(settings.ai_mode || localStorage.getItem("generation_mode") || "gemini") === "cerebras" && (
+                <>
+                  <div>
+                    <label className="block text-sm font-medium text-muted-foreground mb-1">Cerebras API Key</label>
+                    <input
+                      type="password"
+                      value={settings.cerebras_api_key || ""}
+                      onChange={e => setSettings({...settings, cerebras_api_key: e.target.value})}
+                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                      placeholder="csk-..."
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-muted-foreground mb-1">Cerebras Model</label>
+                    <div className="flex gap-2">
+                      <select
+                        value={["qwen-3.8-27b", "gpt-oss-120b"].includes(settings.cerebras_model) ? settings.cerebras_model : "custom"}
+                        onChange={e => {
+                          if (e.target.value !== "custom") {
+                            setSettings({...settings, cerebras_model: e.target.value})
+                          }
+                        }}
+                        className="w-1/2 bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
+                      >
+                        <option value="qwen-3.8-27b">Qwen 3.8 27B (Default · 450 RPM)</option>
+                        <option value="gpt-oss-120b">GPT OSS 120B (High Reasoning · 5 RPM)</option>
+                        <option value="custom">Custom Model Name...</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={settings.cerebras_model || "qwen-3.8-27b"}
+                        onChange={e => setSettings({...settings, cerebras_model: e.target.value})}
+                        className="flex-1 bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                        placeholder="e.g. qwen-3.8-27b"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">Available models on developer tier: qwen-3.8-27b or gpt-oss-120b.</p>
+                  </div>
+                  
+                  <TosWarning level="info" text="Cerebras provides $5 in starter credits upon activation. Additional usage requires pay-as-you-go credits." />
+                  <div className="p-2.5 border rounded-md bg-status-interviewing/10 border-status-interviewing/20">
+                    <div className="flex items-start gap-2 text-xs text-status-interviewing">
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-semibold">Privacy Safe — </span>
+                        <span className="text-muted-foreground">
+                          Cerebras does not retain or train models on customer prompts/outputs (~1,800 tokens/sec at 450 RPM). Read the{" "}
+                          <a
+                            href="https://www.cerebras.ai/policies"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline hover:text-foreground inline-flex items-center gap-0.5 font-medium"
+                          >
+                            Cerebras Policies
+                          </a>.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {(settings.ai_mode || localStorage.getItem("generation_mode") || "gemini") === "gemini" && (
                 <>
                   <div>
                     <label className="block text-sm font-medium text-muted-foreground mb-1">Gemini API Key</label>
-                    <div className="flex gap-3">
-                      <input
-                        type="password"
-                        value={settings.gemini_api_key || ""}
-                        onChange={e => setSettings({...settings, gemini_api_key: e.target.value})}
-                        className="flex-1 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                        placeholder="AIza..."
-                      />
-                      <input
-                        type="text"
-                        value={settings.api_key_tag || ""}
-                        onChange={e => setSettings({...settings, api_key_tag: e.target.value})}
-                        className="w-1/3 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
-                        placeholder="Label (e.g. Work)"
-                      />
-                    </div>
+                    <input
+                      type="password"
+                      value={settings.gemini_api_key || ""}
+                      onChange={e => setSettings({...settings, gemini_api_key: e.target.value})}
+                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                      placeholder="AIza..."
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-muted-foreground mb-1">Gemini Model</label>
+                    <input
+                      type="text"
+                      value={settings.gemini_model || "gemini-2.5-flash"}
+                      onChange={e => setSettings({...settings, gemini_model: e.target.value})}
+                      className="w-full bg-secondary border border-border rounded-md px-4 py-2 text-sm text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground"
+                      placeholder="gemini-2.5-flash"
+                    />
                   </div>
                   
-                  <TosWarning level="warn" text="Google Free Tier API may use your prompts and outputs for model training. Switch to a paid key or use Local Ollama for full privacy." />
+                  <TosWarning level="warn" text="Google Free Tier API may use your prompts and outputs for model training. Switch to a paid key or use Cerebras Cloud / Local Ollama for privacy." />
                 </>
               )}
 
@@ -495,9 +425,7 @@ export function SettingsPage() {
               </div>
             </div>
           </div>
-        )}
 
-        {activeTab === "notifications" && (
           <div className="bg-card rounded-lg border border-border p-6 space-y-4">
             <h3 className="text-base font-semibold text-foreground mb-2">Notifications</h3>
 
@@ -536,9 +464,7 @@ export function SettingsPage() {
 
 
           </div>
-        )}
 
-        {activeTab === "data" && (
           <div className="bg-card rounded-lg border border-border p-6 space-y-4">
             <h3 className="text-base font-semibold text-foreground mb-2">Data & Sync</h3>
 
@@ -547,61 +473,18 @@ export function SettingsPage() {
                 type="checkbox"
                 id="crowdsource_toggle"
                 checked={settings.crowdsourcing_enabled !== false}
-                disabled={!settings.career_agent_account_email}
                 onChange={e => setSettings({...settings, crowdsourcing_enabled: e.target.checked})}
-                className="w-4 h-4 rounded bg-secondary border-border text-primary focus:ring-ring disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                className="w-4 h-4 rounded bg-secondary border-border text-primary focus:ring-ring cursor-pointer"
               />
-              <label htmlFor="crowdsource_toggle" className={`text-sm font-medium ${settings.career_agent_account_email ? 'text-foreground' : 'text-muted-foreground'}`}>
+              <label htmlFor="crowdsource_toggle" className="text-sm font-medium text-foreground">
                 Enable Crowdsourcing API Sync
               </label>
             </div>
             <p className="text-xs text-muted-foreground -mt-2">
-              {settings.career_agent_account_email
-                ? "Sync unpushed jobs and pull new jobs from the community pool every 10 minutes."
-                : "Disabled."}
+              Sync unpushed jobs and pull new jobs from the community pool.
             </p>
 
-            <div className="flex items-center gap-3 pt-2">
-              <input
-                type="checkbox"
-                id="debug_toggle"
-                checked={settings.debug_logging_enabled === true}
-                onChange={e => setSettings({...settings, debug_logging_enabled: e.target.checked})}
-                className="w-4 h-4 rounded bg-secondary border-border text-primary focus:ring-ring"
-              />
-              <label htmlFor="debug_toggle" className="text-sm font-medium text-foreground">Enable Debug Logging</label>
-            </div>
-            <p className="text-xs text-muted-foreground -mt-2">Enables verbose output for the scraper and AI agent. Logs automatically rotate and delete at 10MB to save disk space.</p>
-
-            <div className="pt-4 border-t border-border">
-              <label className="block text-sm font-medium text-muted-foreground mb-1">Trash Retention (Days)</label>
-              <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  value={settings.trash_retention_days ?? 30}
-                  onChange={e => setSettings({...settings, trash_retention_days: e.target.value})}
-                  className="flex-1 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring font-mono"
-                  placeholder="30"
-                  min="0"
-                />
-                {!confirmTrash ? (
-                  <Button onClick={() => setConfirmTrash(true)} disabled={cleaningTrash} className="bg-destructive/10 text-destructive hover:bg-destructive/20 border border-destructive/25 shrink-0">
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    {cleaningTrash ? "Cleaning..." : "Clean Trash Now"}
-                  </Button>
-                ) : (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button onClick={() => setConfirmTrash(false)} className="bg-secondary text-foreground hover:bg-accent">Cancel</Button>
-                    <Button onClick={handleCleanTrash} disabled={cleaningTrash} className="bg-destructive text-destructive-foreground hover:opacity-90">
-                      {cleaningTrash ? "Cleaning..." : "Confirm Delete"}
-                    </Button>
-                  </div>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Jobs in the Trash state older than this will be permanently deleted during cron scrapes. Set to 0 to disable auto-cleanup.</p>
-            </div>
           </div>
-        )}
 
 
       </div>

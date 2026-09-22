@@ -28,7 +28,7 @@
 // No positional markup or layout class is matched. And when a page that clearly
 // IS a listing page yields nothing, this THROWS instead of returning [] — a
 // broken parser must look like a broken board, not like a market with no jobs.
-// That silent-zero failure is the whole risk of scraping and the reason for
+// That silent-zero failure is the whole risk of syncing and the reason for
 // `assertParsedSomething` below.
 
 import { BROWSER_LIKE_USER_AGENT, fetchTextWithRetry } from './_http.mjs';

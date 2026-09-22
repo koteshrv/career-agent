@@ -79,7 +79,7 @@ function toEpochMsFromSeconds(value) {
   return Number.isFinite(n) && n > 0 ? n * 1000 : undefined;
 }
 
-// Same tag-strip + entity-decode convention as the other scraping providers
+// Same tag-strip + entity-decode convention as the other syncing providers
 // (deutschebahn.mjs, hecklerkoch.mjs, etc.) that get raw HTML back.
 function htmlToText(html) {
   if (typeof html !== 'string' || !html) return '';

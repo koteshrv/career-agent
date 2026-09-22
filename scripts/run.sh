@@ -42,6 +42,18 @@ echo "✅ Backend running on http://localhost:8000"
 echo "✅ Frontend running on http://localhost:5173"
 echo "====================================="
 echo "Press Ctrl+C to stop both servers."
+cleanup() {
+  echo -e "\n🛑 Stopping Career Agent..."
+  # Kill child background jobs
+  kill "$BACKEND_PID" "$FRONTEND_PID" 2>/dev/null
+  # Kill the entire process group
+  kill -- -$$ 2>/dev/null
+  # Guarantee ports 8000 and 5173 are freed
+  lsof -t -i:8000 2>/dev/null | xargs -r kill -9 2>/dev/null
+  lsof -t -i:5173 2>/dev/null | xargs -r kill -9 2>/dev/null
+  exit 0
+}
 
 trap "kill $BACKEND_PID $FRONTEND_PID; exit" INT TERM
+trap cleanup INT TERM EXIT
 wait

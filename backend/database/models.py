@@ -1,31 +1,12 @@
-from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, UniqueConstraint, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, Text, Boolean, UniqueConstraint
 from sqlalchemy.sql import func
 from backend.database.database import Base
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True, index=True)
-    email = Column(String, unique=True, index=True, nullable=True)     # SSO users
-    username = Column(String, unique=True, index=True, nullable=True)  # local admin only
-    auth_method = Column(String, default="local")  # "local" | "sso"
-    sso_provider = Column(String, nullable=True)    # "google" | "github"
-    role = Column(String, default="USER")           # "ADMIN" | "USER"
-    status = Column(String, default="PENDING")      # "PENDING" | "ACTIVE" | "REJECTED"
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-    approved_at = Column(DateTime(timezone=True), nullable=True)
-    resume_text = Column(Text, nullable=True)
-    target_roles = Column(String, nullable=True) # JSON array of roles
-    excludes = Column(String, nullable=True)     # JSON array of excludes
-    location_prefs = Column(String, nullable=True)
-    onboarding_completed = Column(Boolean, default=False)
-
 class Job(Base):
     __tablename__ = "jobs"
-    __table_args__ = (UniqueConstraint("user_id", "url", name="ix_jobs_user_url"),)
+    __table_args__ = (UniqueConstraint("url", name="ix_jobs_url"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     company = Column(String, index=True)
     title = Column(String, index=True)
     url = Column(String, index=True)
@@ -50,6 +31,17 @@ class Job(Base):
     score_red_flags = Column(String, nullable=True)
     legitimacy_tier = Column(String, nullable=True)
     fingerprint = Column(String, nullable=True)
+    # Canonical registry fields (Phase 3 Crowdsourced Intelligence)
+    job_fingerprint = Column(String, unique=True, index=True, nullable=True) # SHA256(canonical_url + "|" + normalized_title)
+    apply_url = Column(String, nullable=True)
+    ats_provider = Column(String, nullable=True) # 'greenhouse', 'lever', 'ashby', 'workday', etc.
+    workplace_type = Column(String, default="onsite") # 'remote', 'hybrid', 'onsite'
+    country_code = Column(String, nullable=True) # ISO 3166-1 alpha-2
+    employment_type = Column(String, default="full_time") # 'full_time', 'contract', etc.
+    raw_description = Column(Text, nullable=True) # Cleaned markdown/plaintext (<= 64KB)
+    structured_metadata = Column(Text, nullable=True) # JSON string of StructuredMetadata (<= 16KB)
+    last_verified_at = Column(DateTime(timezone=True), server_default=func.now())
+
     # Legacy score columns (for backward compatibility before v3.0 ATS)
     score_tech_stack = Column(String, nullable=True)
     score_experience = Column(String, nullable=True)
@@ -59,24 +51,23 @@ class Job(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     applied_at = Column(DateTime(timezone=True), nullable=True)
 
-    # Follow-up cadence (see backend/followups.py). last_follow_up_at/count
-    # advance only when the user logs a real follow-up action (never set
-    # automatically); snoozed_until is a one-off manual override of the next
-    # computed due date, cleared once it passes.
+    # Follow-up cadence (see backend/services/followups.py)
     last_follow_up_at = Column(DateTime(timezone=True), nullable=True)
     follow_up_count = Column(Integer, default=0)
     follow_up_snoozed_until = Column(DateTime(timezone=True), nullable=True)
 
     # Set once this job has been successfully pushed to the crowdsourcing API
-    # (career-agent-api). NULL means "never pushed" — the crowdsource push cycle only
-    # sends unpushed jobs, so the same backlog isn't resubmitted every 10 minutes forever.
     crowdsource_pushed_at = Column(DateTime(timezone=True), nullable=True)
 
 class Settings(Base):
     __tablename__ = "settings"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False, index=True)
+    resume_text = Column(Text, nullable=True)
+    excludes = Column(String, nullable=True)     # JSON array of excludes
+    location_prefs = Column(String, nullable=True)
+    onboarding_completed = Column(Boolean, default=False)
+
     telegram_chat_id = Column(String, nullable=True)
     telegram_bot_token = Column(String, nullable=True) # Encrypted
     telegram_alerts_enabled = Column(Boolean, default=True)
@@ -107,9 +98,10 @@ class Settings(Base):
     grok_api_key = Column(String, nullable=True)
     ollama_url = Column(String, default="http://localhost:11434")
     ollama_model = Column(String, default="llama3")
+    cerebras_api_key = Column(String, nullable=True) # Encrypted
+    cerebras_model = Column(String, default="llama3.1-8b")
 
-    # Crowdsourcing (career-agent-api) — the JWT obtained via Google/GitHub SSO, used only
-    # to push/pull the shared job pool. Encrypted at rest like the other secrets below.
+    # Crowdsourcing
     career_agent_cloud_token = Column(String, nullable=True)
     career_agent_account_email = Column(String, nullable=True)
     crowdsourcing_enabled = Column(Boolean, default=True)
@@ -118,15 +110,13 @@ class Knowledge(Base):
     __tablename__ = "knowledge"
 
     id = Column(String, primary_key=True, index=True) # UUID string
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     text = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-class ScraperLog(Base):
+class SyncLog(Base):
     __tablename__ = "scraper_logs"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     timestamp = Column(DateTime(timezone=True), server_default=func.now())
     jobs_found = Column(Integer, default=0)
     status = Column(String) # "SUCCESS", "FAILED"
@@ -137,17 +127,15 @@ class ScraperLog(Base):
 
 class ScraperHealth(Base):
     __tablename__ = "scraper_health"
-    __table_args__ = (UniqueConstraint("user_id", "provider_name", name="ix_scraper_health_user_provider"),)
+    __table_args__ = (UniqueConstraint("provider_name", name="ix_scraper_health_provider"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     provider_name = Column(String, index=True)
     status = Column(String, default="OPERATIONAL") # OPERATIONAL, DEGRADED, BLOCKED, BROKEN
     error_message = Column(Text, nullable=True)
     last_run_at = Column(DateTime(timezone=True), nullable=True)
     last_success_at = Column(DateTime(timezone=True), nullable=True)
     consecutive_failures = Column(Integer, default=0)
-
 
 class ProviderHealth(Base):
     __tablename__ = "provider_health"
@@ -157,3 +145,16 @@ class ProviderHealth(Base):
     status = Column(String, default="UNKNOWN")  # LIVE, EMPTY, ERROR, UNKNOWN
     message = Column(String, nullable=True)
     last_checked = Column(DateTime, nullable=True)
+
+class GeoLocation(Base):
+    __tablename__ = "geo_locations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, index=True, nullable=False)
+    ascii_name = Column(String, index=True, nullable=True)
+    alternate_names = Column(Text, nullable=True)
+    feature_type = Column(String, index=True, default="city")
+    country_code = Column(String(2), index=True, nullable=False)
+    country_name = Column(String, index=True, nullable=False)
+    admin1_code = Column(String, nullable=True, index=True)
+    population = Column(Integer, default=0)

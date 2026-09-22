@@ -1,4 +1,4 @@
-from backend.ai_agent import strip_code_fences
+from backend.services.ai_agent import strip_code_fences
 
 
 def test_strip_code_fences_plain_json_block():

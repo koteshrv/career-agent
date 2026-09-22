@@ -4,7 +4,8 @@ import { useSearchParams } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
 import { formatISTDate } from "@/lib/datetime"
 import { api } from "@/lib/api"
-import { BriefcaseBusiness, Calendar, ExternalLink, ChevronDown, ChevronUp, Search, Trash2, Check, X, Globe, DownloadCloud, Database, RefreshCw, Filter, Inbox } from "lucide-react"
+import { useTasks } from "@/lib/useTasks"
+import { BriefcaseBusiness, Calendar, ExternalLink, ChevronDown, ChevronUp, Search, Trash2, Check, X, Globe, Filter, Inbox, Sparkles } from "lucide-react"
 import { JobModal } from "./JobModal"
 import { CompanyLogo } from "./CompanyLogo"
 import { useToast } from "./Toast"
@@ -37,45 +38,58 @@ export type Job = {
 }
 
 const STATUS_META: Record<string, { label: string; dot: string; badge: string }> = {
-  NEW: { label: "New", dot: "bg-status-new", badge: "bg-status-new/15 text-status-new border-status-new/30" },
+  NEW: { label: "Inbox", dot: "bg-status-new", badge: "bg-status-new/15 text-status-new border-status-new/30" },
+  SAVED: { label: "Saved", dot: "bg-amber-500", badge: "bg-amber-500/15 text-amber-500 border-amber-500/30" },
+  EVALUATED: { label: "Evaluated", dot: "bg-indigo-500", badge: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30" },
   APPLIED: { label: "Applied", dot: "bg-status-applied", badge: "bg-status-applied/15 text-status-applied border-status-applied/30" },
-  INTERVIEWING: { label: "Interviewing", dot: "bg-status-interviewing", badge: "bg-status-interviewing/15 text-status-interviewing border-status-interviewing/30" },
+  RESPONDED: { label: "Responded", dot: "bg-sky-500", badge: "bg-sky-500/15 text-sky-400 border-sky-500/30" },
+  INTERVIEW: { label: "Interview", dot: "bg-status-interviewing", badge: "bg-status-interviewing/15 text-status-interviewing border-status-interviewing/30" },
+  INTERVIEWING: { label: "Interview", dot: "bg-status-interviewing", badge: "bg-status-interviewing/15 text-status-interviewing border-status-interviewing/30" },
+  OFFER: { label: "Offer", dot: "bg-emerald-500", badge: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
+  HIRED: { label: "Hired", dot: "bg-emerald-600", badge: "bg-emerald-600/15 text-emerald-500 border-emerald-600/30" },
   REJECTED: { label: "Rejected", dot: "bg-status-rejected", badge: "bg-status-rejected/15 text-status-rejected border-status-rejected/30" },
+  DISCARDED: { label: "Discarded", dot: "bg-muted-foreground", badge: "bg-muted text-muted-foreground border-border" },
   IGNORED: { label: "Ignored", dot: "bg-status-ignored", badge: "bg-muted text-muted-foreground border-border" },
   TRASH: { label: "Trash", dot: "bg-status-rejected", badge: "bg-muted text-muted-foreground border-border" },
+  SKIP: { label: "Skip", dot: "bg-neutral-500", badge: "bg-muted text-muted-foreground border-border" },
 }
 
-const CLOSED_STATUSES = ["REJECTED", "IGNORED", "TRASH"]
-
-const TABS: { id: string; label: string; statuses: string[] | null }[] = [
-  { id: "ALL", label: "All", statuses: null },
-  { id: "NEW", label: "New", statuses: ["NEW"] },
-  { id: "APPLIED", label: "Applied", statuses: ["APPLIED"] },
-  { id: "INTERVIEWING", label: "Interviewing", statuses: ["INTERVIEWING"] },
-  { id: "CLOSED", label: "Closed", statuses: CLOSED_STATUSES },
+const TABS: { id: string; label: string }[] = [
+  { id: "INBOX", label: "INBOX" },
+  { id: "ALL", label: "ALL" },
+  { id: "EVALUATED", label: "EVALUATED" },
+  { id: "APPLIED", label: "APPLIED" },
+  { id: "RESPONDED", label: "RESPONDED" },
+  { id: "INTERVIEW", label: "INTERVIEW" },
+  { id: "OFFER", label: "OFFER" },
+  { id: "HIRED", label: "HIRED" },
+  { id: "REJECTED", label: "REJECTED" },
+  { id: "DISCARDED", label: "DISCARDED" },
+  { id: "SKIP", label: "SKIP" },
 ]
 
 const TAB_EMPTY: Record<string, string> = {
-  ALL: "No jobs yet. Sync Jobs to pull in new roles from your configured sources.",
-  NEW: "No new matches. Sync Jobs to check for new roles.",
-  APPLIED: "Nothing applied to yet — select a match and move it here once you apply.",
-  INTERVIEWING: "No interviews in progress.",
-  CLOSED: "Nothing closed out yet.",
+  INBOX: "No incoming jobs in inbox. Sync Jobs to pull in new roles from your configured sources.",
+  ALL: "No active tracked jobs in your pipeline.",
+  EVALUATED: "No evaluated jobs found. Select jobs from Inbox or All and click 'Evaluate with AI' to score them.",
+  APPLIED: "Nothing applied to yet — move jobs here once you submit an application.",
+  RESPONDED: "No company responses recorded yet.",
+  INTERVIEW: "No interviews in progress.",
+  OFFER: "No offers received yet.",
+  HIRED: "No accepted offers yet.",
+  REJECTED: "No rejected applications.",
+  DISCARDED: "No discarded roles.",
+  SKIP: "No skipped roles.",
 }
-
-const CLOSED_FILTERS = [
-  { id: "ALL", label: "All" },
-  { id: "REJECTED", label: "Rejected" },
-  { id: "IGNORED", label: "Ignored" },
-  { id: "TRASH", label: "Trash" },
-]
 
 export function JobsBoard() {
   const { toast } = useToast()
+  const { completedTasks } = useTasks()
   const [jobs, setJobs] = useState<Job[]>(globalJobsCache || [])
   const [expandedCompanies, setExpandedCompanies] = useState<Record<string, boolean>>({})
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialTab = searchParams.get("tab") || "ALL"
+  const rawTab = searchParams.get("tab") || "INBOX"
+  const initialTab = rawTab === "NEW" ? "INBOX" : rawTab === "INTERVIEWING" ? "INTERVIEW" : rawTab
   const [activeTab, setActiveTab] = useState<string>(initialTab)
 
   // Update URL when tab changes, without triggering a full remount if possible
@@ -84,7 +98,6 @@ export function JobsBoard() {
       setSearchParams({ tab: activeTab }, { replace: true })
     }
   }, [activeTab, setSearchParams])
-  const [closedFilter, setClosedFilter] = useState<string>("ALL")
   const [groupByCompany, setGroupByCompany] = useState(false)
   
   
@@ -98,16 +111,14 @@ export function JobsBoard() {
   const [sortBy, setSortBy] = useState<"date" | "priority">("priority")
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc")
   const [selectedJob, setSelectedJob] = useState<Job | null>(null)
-  const [clearing, setClearing] = useState(false)
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [stats, setStats] = useState<any>(null)
   
 
   const [showFilters, setShowFilters] = useState(false)
   const filtersRef = useRef<HTMLDivElement>(null)
+  const prevCompletedCountRef = useRef(completedTasks.length)
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -131,6 +142,14 @@ export function JobsBoard() {
       window.removeEventListener("focus", handleFocus)
     }
   }, [])
+
+  // Auto-refresh jobs when a background task completes (e.g. AI eval or Sync finishes)
+  useEffect(() => {
+    if (completedTasks.length > prevCompletedCountRef.current) {
+      fetchJobs()
+    }
+    prevCompletedCountRef.current = completedTasks.length
+  }, [completedTasks.length])
 
   const moveToTrash = async (jobId: number) => {
     try {
@@ -171,9 +190,26 @@ export function JobsBoard() {
     }
   }
 
+  const [evaluating, setEvaluating] = useState(false)
+
+  const bulkEvaluate = async () => {
+    const ids = selectedIds
+    if (ids.length === 0) return
+    setEvaluating(true)
+    try {
+      await api.post("/api/jobs/bulk-evaluate", { ids })
+      toast(`AI evaluation queued for ${ids.length} job${ids.length > 1 ? "s" : ""}! Track progress in notifications.`, "success")
+      setSelectedIds([])
+    } catch (e: any) {
+      const msg = e.response?.data?.detail || "Failed to start AI evaluation"
+      toast(msg, "error")
+    } finally {
+      setEvaluating(false)
+    }
+  }
+
   const handleClearAll = async () => {
     setConfirmClearOpen(false)
-    setClearing(true)
     try {
       const { data } = await api.delete("/api/jobs")
       setJobs([])
@@ -181,7 +217,6 @@ export function JobsBoard() {
     } catch (e) {
       toast("Failed to clear jobs", "error")
     }
-    setClearing(false)
   }
 
   const handleDeleteJob = async (jobId: number, silent: boolean = false) => {
@@ -197,7 +232,7 @@ export function JobsBoard() {
 
   const fetchJobs = async () => {
     try {
-      const { data } = await api.get("/api/jobs?limit=500")
+      const { data } = await api.get("/api/jobs?limit=20000")
       const mapped = data.map((j: Job) => ({...j, status: j.status || 'NEW'}))
       globalJobsCache = mapped
       setJobs(mapped)
@@ -206,37 +241,6 @@ export function JobsBoard() {
     }
   }
 
-  // TEMP — manual triggers for the 10-minute crowdsourcing push/pull background schedule,
-  // for testing without waiting on the interval. Remove once the sync is confirmed working.
-  const fetchStats = async () => {
-    try {
-      const res = await api.get("/api/crowdsource/me")
-      if (res.data.success) setStats(res.data)
-    } catch (e) {}
-  }
-
-  useEffect(() => {
-    fetchStats()
-  }, [])
-
-  const handleSync = async () => {
-    setIsSyncing(true)
-    try {
-      const pushRes = await api.post("/api/crowdsource/push")
-      const pullRes = await api.post("/api/crowdsource/pull")
-
-      let msg = "Sync Complete. "
-      if (pushRes.data.success) msg += `Pushed ${pushRes.data.jobs_sent ?? 0}. `
-      if (pullRes.data.success) msg += `Pulled ${pullRes.data.jobs_received ?? 0}.`
-
-      toast(msg, "success")
-      fetchJobs()
-      fetchStats()
-    } catch (e) {
-      toast("Sync failed.", "error")
-    }
-    setIsSyncing(false)
-  }
 
   const toggleCompany = (company: string) => {
     setExpandedCompanies(prev => ({ ...prev, [company]: !prev[company] }))
@@ -296,14 +300,26 @@ export function JobsBoard() {
           <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
             {loc && <span className="truncate max-w-[200px]">{loc}</span>}
             <span className="shrink-0">{formatISTDate(job.created_at).split(' ')[0]}</span>
-            <span className="shrink-0 italic">{job.match_score ? `Score ${job.match_score}` : "not scored"}</span>
+            <span className="shrink-0 italic sm:hidden">{job.match_score !== null && job.match_score !== undefined ? `Score ${job.match_score}%` : "not scored"}</span>
           </div>
         </div>
 
-        {job.match_score !== undefined && job.match_score !== null && (
-          <div className="hidden sm:flex items-center gap-1.5 shrink-0 w-16" title={job.match_reason || ''}>
-            <span className={`w-2 h-2 rounded-full ${job.match_score >= 70 ? 'bg-status-interviewing' : job.match_score >= 50 ? 'bg-status-applied' : 'bg-status-rejected'}`} />
-            <span className="text-xs font-semibold text-muted-foreground">{job.match_score}%</span>
+        {job.match_score !== undefined && job.match_score !== null ? (
+          <div 
+            className="flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border shadow-xs"
+            style={{
+              backgroundColor: job.match_score >= 70 ? 'rgba(34, 197, 94, 0.12)' : job.match_score >= 50 ? 'rgba(234, 179, 8, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+              color: job.match_score >= 70 ? '#16a34a' : job.match_score >= 50 ? '#ca8a04' : '#dc2626',
+              borderColor: job.match_score >= 70 ? 'rgba(34, 197, 94, 0.3)' : job.match_score >= 50 ? 'rgba(234, 179, 8, 0.3)' : 'rgba(239, 68, 68, 0.3)',
+            }}
+            title={job.match_reason || ''}
+          >
+            <span className={`w-2 h-2 rounded-full ${job.match_score >= 70 ? 'bg-emerald-500' : job.match_score >= 50 ? 'bg-yellow-500' : 'bg-red-500'}`} />
+            <span>{job.match_score}% match</span>
+          </div>
+        ) : (
+          <div className="hidden sm:flex items-center shrink-0 px-2 py-0.5 text-xs text-muted-foreground/60 italic">
+            not scored
           </div>
         )}
 
@@ -338,16 +354,19 @@ export function JobsBoard() {
     )
   }
 
-  const tab = TABS.find(t => t.id === activeTab) || TABS[0]
-
   const tabCounts: Record<string, number> = {
-    ALL: jobs.length,
-    NEW: jobs.filter(j => j.status === "NEW").length,
+    INBOX: jobs.filter(j => j.status === "NEW" || !j.status).length,
+    ALL: jobs.filter(j => j.status !== "NEW" && !["DISCARDED", "IGNORED", "TRASH", "SKIP"].includes(j.status)).length,
+    EVALUATED: jobs.filter(j => j.status === "EVALUATED" || (j.match_score !== null && j.match_score !== undefined && j.match_score > 0)).length,
     APPLIED: jobs.filter(j => j.status === "APPLIED").length,
-    INTERVIEWING: jobs.filter(j => j.status === "INTERVIEWING").length,
-    CLOSED: jobs.filter(j => CLOSED_STATUSES.includes(j.status)).length,
+    RESPONDED: jobs.filter(j => j.status === "RESPONDED").length,
+    INTERVIEW: jobs.filter(j => j.status === "INTERVIEW" || j.status === "INTERVIEWING").length,
+    OFFER: jobs.filter(j => j.status === "OFFER").length,
+    HIRED: jobs.filter(j => j.status === "HIRED").length,
+    REJECTED: jobs.filter(j => j.status === "REJECTED").length,
+    DISCARDED: jobs.filter(j => ["DISCARDED", "IGNORED", "TRASH"].includes(j.status)).length,
+    SKIP: jobs.filter(j => j.status === "SKIP").length,
   }
-
 
   let tabJobs = jobs.filter(j => {
     const q = searchQuery.toLowerCase()
@@ -387,11 +406,38 @@ export function JobsBoard() {
     })
   }
 
-  if (tab.statuses) tabJobs = tabJobs.filter(j => tab.statuses!.includes(j.status))
-
-  if (activeTab === "CLOSED" && closedFilter !== "ALL") tabJobs = tabJobs.filter(j => j.status === closedFilter)
+  if (activeTab === "INBOX") {
+    tabJobs = tabJobs.filter(j => j.status === "NEW" || !j.status)
+  } else if (activeTab === "ALL") {
+    tabJobs = tabJobs.filter(j => j.status !== "NEW" && !["DISCARDED", "IGNORED", "TRASH", "SKIP"].includes(j.status))
+  } else if (activeTab === "EVALUATED") {
+    tabJobs = tabJobs.filter(j => j.status === "EVALUATED" || (j.match_score !== null && j.match_score !== undefined && j.match_score > 0))
+  } else if (activeTab === "APPLIED") {
+    tabJobs = tabJobs.filter(j => j.status === "APPLIED")
+  } else if (activeTab === "RESPONDED") {
+    tabJobs = tabJobs.filter(j => j.status === "RESPONDED")
+  } else if (activeTab === "INTERVIEW") {
+    tabJobs = tabJobs.filter(j => j.status === "INTERVIEW" || j.status === "INTERVIEWING")
+  } else if (activeTab === "OFFER") {
+    tabJobs = tabJobs.filter(j => j.status === "OFFER")
+  } else if (activeTab === "HIRED") {
+    tabJobs = tabJobs.filter(j => j.status === "HIRED")
+  } else if (activeTab === "REJECTED") {
+    tabJobs = tabJobs.filter(j => j.status === "REJECTED")
+  } else if (activeTab === "DISCARDED") {
+    tabJobs = tabJobs.filter(j => ["DISCARDED", "IGNORED", "TRASH"].includes(j.status))
+  } else if (activeTab === "SKIP") {
+    tabJobs = tabJobs.filter(j => j.status === "SKIP")
+  }
 
   tabJobs = [...tabJobs].sort((a, b) => {
+    if (activeTab === "EVALUATED") {
+      const scoreA = a.match_score ?? -1
+      const scoreB = b.match_score ?? -1
+      if (scoreA !== scoreB) {
+        return sortOrder === "desc" ? scoreB - scoreA : scoreA - scoreB
+      }
+    }
     if (sortBy === "priority") {
       const scoreA = a.match_score ?? -1
       const scoreB = b.match_score ?? -1
@@ -405,15 +451,26 @@ export function JobsBoard() {
 
   
   const flattenedItems = useMemo(() => {
-    if (!groupByCompany) return tabJobs.map(job => ({ type: 'job', job }));
-    const items: any[] = [];
-    const companies = Array.from(new Set(tabJobs.map(j => j.company)));
-    companies.forEach(company => {
-      items.push({ type: 'header', company });
-      if (expandedCompanies[company] ?? true) {
-        items.push(...tabJobs.filter(j => j.company === company).map(job => ({ type: 'job', job })));
+    if (!groupByCompany) return tabJobs.map(job => ({ type: 'job' as const, job }));
+    const map = new Map<string, Job[]>();
+    for (const job of tabJobs) {
+      const co = job.company || "Unknown";
+      let list = map.get(co);
+      if (!list) {
+        list = [];
+        map.set(co, list);
       }
-    });
+      list.push(job);
+    }
+    const items: any[] = [];
+    for (const [company, cJobs] of map.entries()) {
+      items.push({ type: 'header' as const, company, count: cJobs.length });
+      if (expandedCompanies[company] ?? true) {
+        for (const job of cJobs) {
+          items.push({ type: 'job' as const, job });
+        }
+      }
+    }
     return items;
   }, [tabJobs, groupByCompany, expandedCompanies]);
 
@@ -425,92 +482,135 @@ export function JobsBoard() {
     overscan: 10,
   });
 
-  const showStatusBadge = activeTab === "ALL" || activeTab === "CLOSED"
+  const showStatusBadge = activeTab === "ALL" || activeTab === "EVALUATED" || activeTab === "DISCARDED"
 
   return (
     <div className="flex flex-col h-full relative">
 
 
-      {/* Inbox Stats */}
-      <div className="mb-5 flex items-center gap-3">
-        <span className="text-sm font-medium bg-primary/10 text-primary px-2.5 py-1 rounded-md">
-          <span className="tabular-nums font-bold">{jobs.filter(j => j.status === 'NEW').length}</span> in inbox
-        </span>
-        <span className="text-sm font-medium bg-secondary text-muted-foreground px-2.5 py-1 rounded-md">
-          <span className="tabular-nums font-bold">{jobs.filter(j => j.status !== 'NEW' && j.status !== 'TRASH').length}</span> tracked
-        </span>
+      {/* Top Controls Bar: Search on Left, Funnel Pills & View Options on Right */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        {/* Search Input */}
+        <div className="relative max-w-xs sm:max-w-md w-full flex items-center bg-secondary/30 rounded-md border border-border">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Filter by company or role..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-transparent border-0 rounded-md pl-10 pr-16 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-colors placeholder:text-muted-foreground"
+          />
+          <span className="absolute right-3 text-xs font-mono text-muted-foreground">
+            {tabJobs.length}/{jobs.length}
+          </span>
+        </div>
+
+        {/* Funnel Pills + View Options */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* L1: Ingested Candidates */}
+          <button
+            onClick={() => { setActiveTab("INBOX"); setSearchQuery(""); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "INBOX" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
+            }`}
+            title="Level 1 Title Match: Ingested roles ready for review or evaluation"
+          >
+            <span className="w-2 h-2 rounded-full bg-status-new shrink-0" />
+            <span className="text-[11px] uppercase font-mono text-muted-foreground">L1 Candidates</span>
+            <span className="font-bold tabular-nums">{tabCounts.INBOX}</span>
+          </button>
+
+          <span className="text-muted-foreground/40 font-mono text-[11px] hidden sm:inline">&rarr;</span>
+
+          {/* L2/L4: Dealbreakers & Expired */}
+          <button
+            onClick={() => { setActiveTab("DISCARDED"); setSearchQuery(""); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "DISCARDED" && !searchQuery ? "bg-destructive/15 border-destructive/40 text-destructive font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
+            }`}
+            title="Levels 2 & 4: Dealbreakers, non-target content, or closed/expired postings"
+          >
+            <span className="w-2 h-2 rounded-full bg-status-rejected shrink-0" />
+            <span className="text-[11px] uppercase font-mono">L2/L4 Filtered</span>
+            <span className="font-bold tabular-nums text-foreground">{jobs.filter(j => j.status === 'IGNORED' && !((j.match_reason || '').toLowerCase().includes('duplicate'))).length}</span>
+          </button>
+
+          <span className="text-muted-foreground/40 font-mono text-[11px] hidden sm:inline">&rarr;</span>
+
+          {/* L3: SimHash Dedup */}
+          <button
+            onClick={() => { setActiveTab("DISCARDED"); setSearchQuery("duplicate"); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "DISCARDED" && searchQuery === "duplicate" ? "bg-accent border-primary/40 text-foreground font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-muted-foreground"
+            }`}
+            title="Level 3 SimHash: Cross-listing & repost duplicates with Hamming distance <= 5"
+          >
+            <span className="w-2 h-2 rounded-full bg-muted-foreground shrink-0" />
+            <span className="text-[11px] uppercase font-mono">L3 Deduped</span>
+            <span className="font-bold tabular-nums text-foreground">{jobs.filter(j => j.status === 'IGNORED' && (j.match_reason || '').toLowerCase().includes('duplicate')).length}</span>
+          </button>
+
+          <span className="text-muted-foreground/40 font-mono text-[11px] hidden sm:inline">&rarr;</span>
+
+          {/* L5: AI Evaluated */}
+          <button
+            onClick={() => { setActiveTab("EVALUATED"); setSearchQuery(""); }}
+            className={`px-2.5 py-1 rounded-lg border flex items-center gap-1.5 text-xs transition-all cursor-pointer ${
+              activeTab === "EVALUATED" ? "bg-primary/15 border-primary/40 text-primary font-semibold shadow-xs" : "bg-secondary/60 border-border hover:bg-accent text-foreground"
+            }`}
+            title="Level 5 AI Gated: Evaluated and scored by Gemini"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="text-[11px] uppercase font-mono text-muted-foreground">L5 Evaluated</span>
+            <span className="font-bold tabular-nums text-primary">{tabCounts.EVALUATED}</span>
+          </button>
+
+          {/* View Options Dropdown */}
+          <div className="relative" ref={filtersRef}>
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${showFilters ? 'bg-accent text-foreground border-border' : 'bg-secondary text-muted-foreground border-border hover:bg-accent'}`}
+            >
+              <Filter className="w-3.5 h-3.5" /> View Options
+            </button>
+            {showFilters && (
+              <div className="absolute top-full right-0 mt-2 w-[280px] bg-popover border border-border rounded-md shadow-lg p-4 z-50 flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-4 text-sm text-foreground">
+                  <span className="font-medium whitespace-nowrap">Group By</span>
+                  <select
+                    value={groupByCompany.toString()}
+                    onChange={(e) => setGroupByCompany(e.target.value === "true")}
+                    className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
+                  >
+                    <option value="false">None</option>
+                    <option value="true">Company</option>
+                  </select>
+                </div>
+                <div className="flex items-center justify-between gap-4 text-sm text-foreground">
+                  <span className="font-medium whitespace-nowrap">Sort By</span>
+                  <select
+                    value={`${sortBy}-${sortOrder}`}
+                    onChange={(e) => {
+                      const [s, o] = e.target.value.split("-")
+                      setSortBy(s as any)
+                      setSortOrder(o as any)
+                    }}
+                    className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
+                  >
+                    <option value="priority-desc">Priority (High &rarr; Low)</option>
+                    <option value="priority-asc">Priority (Low &rarr; High)</option>
+                    <option value="date-desc">Newest First</option>
+                    <option value="date-asc">Oldest First</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col gap-4 mb-4">
-        {/* Search & Action Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="relative max-w-2xl w-full flex items-center bg-secondary/30 rounded-md border border-border">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Filter by company or role..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-transparent border-0 rounded-md pl-10 pr-16 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary transition-colors placeholder:text-muted-foreground"
-            />
-            <span className="absolute right-4 text-xs font-mono text-muted-foreground">
-              {tabJobs.length}/{jobs.length}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            
-            <div className="relative" ref={filtersRef}>
-              <button
-                onClick={() => setShowFilters(!showFilters)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold border transition-colors ${showFilters ? 'bg-accent text-foreground border-border' : 'bg-secondary text-muted-foreground border-border hover:bg-accent'}`}
-              >
-                <Filter className="w-3.5 h-3.5" /> View Options
-              </button>
-              {showFilters && (
-                <div className="absolute top-full right-0 mt-2 w-[300px] bg-popover border border-border rounded-md shadow-lg p-5 z-50 flex flex-col gap-5">
-                  <div className="flex items-center justify-between gap-4 text-sm text-foreground">
-                    <span className="font-medium whitespace-nowrap w-16">Group By</span>
-                    <select
-                      value={groupByCompany.toString()}
-                      onChange={(e) => setGroupByCompany(e.target.value === "true")}
-                      className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
-                    >
-                      <option value="false">None</option>
-                      <option value="true">Company</option>
-                    </select>
-                  </div>
-                  <div className="flex items-center justify-between gap-4 text-sm text-foreground">
-                    <span className="font-medium whitespace-nowrap w-16">Sort By</span>
-                    <select
-                      value={`${sortBy}-${sortOrder}`}
-                      onChange={(e) => {
-                        const [s, o] = e.target.value.split("-")
-                        setSortBy(s as any)
-                        setSortOrder(o as any)
-                      }}
-                      className="bg-secondary border border-border rounded-md px-3 py-1.5 text-xs text-foreground focus:outline-none w-full"
-                    >
-                      <option value="priority-desc">Priority (High &rarr; Low)</option>
-                      <option value="priority-asc">Priority (Low &rarr; High)</option>
-                      <option value="date-desc">Newest First</option>
-                      <option value="date-asc">Oldest First</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-            </div>
-            <button
-              onClick={handleSync}
-              disabled={isSyncing}
-              className="flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition-colors disabled:opacity-40"
-            >
-              {isSyncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-              {isSyncing ? 'Syncing...' : 'Sync Jobs'}
-            </button>
-          </div>
-        </div>
 
         {/* Pipeline Filter Chips */}
         <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar pb-1 mt-1" style={{ WebkitMaskImage: "linear-gradient(to right, black 95%, transparent 100%)", maskImage: "linear-gradient(to right, black 95%, transparent 100%)" }}>
@@ -565,35 +665,42 @@ export function JobsBoard() {
         </div>
       </div>
 
-      {/* Status Tabs */}
-      <div className="flex items-center gap-1 border-b border-border mb-4 overflow-x-auto custom-scrollbar mt-4">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setActiveTab(t.id)}
-            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors ${activeTab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-          >
-            {t.label}
-            <span className={`text-xs rounded-full px-1.5 py-0.5 ${activeTab === t.id ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'}`}>
-              {tabCounts[t.id]}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {activeTab === "CLOSED" && (
-        <div className="flex items-center gap-2 mb-4">
-          {CLOSED_FILTERS.map(f => (
+      {/* Status Tabs & Selection Toggle */}
+      <div className="flex items-center justify-between border-b border-border mb-4 mt-4 gap-2">
+        <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar -mb-px">
+          {TABS.map(t => (
             <button
-              key={f.id}
-              onClick={() => setClosedFilter(f.id)}
-              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${closedFilter === f.id ? 'bg-accent text-foreground border-border' : 'bg-transparent text-muted-foreground border-border hover:bg-accent'}`}
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${activeTab === t.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             >
-              {f.label}
+              {t.label}
+              <span className={`text-xs rounded-full px-1.5 py-0.5 ${activeTab === t.id ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                {tabCounts[t.id]}
+              </span>
             </button>
           ))}
         </div>
-      )}
+        {tabJobs.length > 0 && (
+          <div className="flex items-center gap-2 pb-1 shrink-0">
+            <button
+              onClick={() => {
+                const tabIds = tabJobs.map(j => j.id)
+                const allTabSelected = tabIds.every(id => selectedIds.includes(id))
+                if (allTabSelected) {
+                  setSelectedIds(prev => prev.filter(id => !tabIds.includes(id)))
+                } else {
+                  setSelectedIds(prev => Array.from(new Set([...prev, ...tabIds])))
+                }
+              }}
+              className="text-xs text-muted-foreground hover:text-foreground font-medium px-2.5 py-1 rounded hover:bg-accent transition-colors border border-border"
+            >
+              {tabJobs.every(j => selectedIds.includes(j.id)) ? "Deselect Tab" : `Select Tab (${tabJobs.length})`}
+            </button>
+          </div>
+        )}
+      </div>
+
 
       {/* List */}
       <div ref={parentRef} className={`custom-scrollbar bg-card rounded-lg border border-border ${tabJobs.length === 0 ? 'shrink-0' : 'flex-1 overflow-y-auto relative'}`}>
@@ -623,11 +730,7 @@ export function JobsBoard() {
               <>
                 <p className="text-base font-semibold text-foreground">Your pipeline is empty</p>
                 <p className="text-sm text-muted-foreground max-w-sm">{TAB_EMPTY[activeTab]}</p>
-                {jobs.length === 0 && (
-                  <button onClick={handleSync} className="mt-4 text-sm font-semibold text-primary hover:underline flex items-center gap-2">
-                    <RefreshCw className="w-4 h-4" /> Sync Jobs now
-                  </button>
-                )}
+
               </>
             )}
           </div>
@@ -643,7 +746,6 @@ export function JobsBoard() {
               const item = flattenedItems[virtualRow.index];
               if (item.type === 'header') {
                 const company = item.company;
-                const companyJobs = tabJobs.filter(j => j.company === company);
                 const isExpanded = expandedCompanies[company] ?? true;
                 return (
                   <div 
@@ -663,13 +765,12 @@ export function JobsBoard() {
                       onClick={() => toggleCompany(company)}
                       className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-accent/40 transition-colors"
                     >
-                      <span className="font-semibold text-sm text-foreground truncate">{company}</span>
                       <div className="flex items-center gap-2.5 min-w-0">
                         <CompanyLogo name={company} className="w-6 h-6 rounded shrink-0 shadow-sm border border-border" />
                         <span className="font-semibold text-sm text-foreground truncate">{company}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge className="bg-status-new/15 text-status-new hover:bg-status-new/25">{companyJobs.length}</Badge>
+                        <Badge className="bg-status-new/15 text-status-new hover:bg-status-new/25">{item.count ?? 0}</Badge>
                         {isExpanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
                       </div>
                     </button>
@@ -685,6 +786,7 @@ export function JobsBoard() {
       {/* Modal Overlay */}
       {selectedJob && (
         <JobModal
+          key={selectedJob.id}
           job={selectedJob}
           onClose={() => setSelectedJob(null)}
           onUpdate={(updatedJob) => {
@@ -720,22 +822,37 @@ export function JobsBoard() {
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-popover border border-border rounded-full shadow-lg px-3 py-2 animate-in slide-in-from-bottom-4 fade-in duration-200">
           <span className="text-xs font-semibold text-foreground px-2">{selectedIds.length} selected</span>
           <div className="w-px h-5 bg-border" />
-          {[
-            { label: "New", status: "NEW" },
-            { label: "Applied", status: "APPLIED" },
-            { label: "Interviewing", status: "INTERVIEWING" },
-            { label: "Rejected", status: "REJECTED" },
-            { label: "Ignored", status: "IGNORED" },
-            { label: "Trash", status: "TRASH" },
-          ].map(a => (
-            <button
-              key={a.status}
-              onClick={() => bulkSetStatus(a.status)}
-              className="px-3 py-1.5 rounded-full text-xs font-medium text-foreground hover:bg-accent transition-colors"
-            >
-              {a.label}
-            </button>
-          ))}
+          <button
+            onClick={bulkEvaluate}
+            disabled={evaluating}
+            className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50"
+            title="Evaluate selected jobs against your resume using AI"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {evaluating ? "Evaluating..." : "Evaluate with AI"}
+          </button>
+          <div className="w-px h-5 bg-border" />
+          <div className="flex items-center gap-1 overflow-x-auto max-w-[50vw] custom-scrollbar">
+            {[
+              { label: "Inbox", status: "NEW" },
+              { label: "Applied", status: "APPLIED" },
+              { label: "Responded", status: "RESPONDED" },
+              { label: "Interview", status: "INTERVIEW" },
+              { label: "Offer", status: "OFFER" },
+              { label: "Hired", status: "HIRED" },
+              { label: "Rejected", status: "REJECTED" },
+              { label: "Discard", status: "DISCARDED" },
+              { label: "Skip", status: "SKIP" },
+            ].map(a => (
+              <button
+                key={a.status}
+                onClick={() => bulkSetStatus(a.status)}
+                className="px-2.5 py-1 rounded-full text-xs font-medium text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
           <button
             onClick={() => setConfirmBulkDelete(true)}
             className="px-3 py-1.5 rounded-full text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors flex items-center gap-1"

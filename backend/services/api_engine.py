@@ -1,0 +1,353 @@
+"""Scraper orchestration: dispatches each target to its source-specific scraper
+(backend/sources/), then runs bulk AI evaluation on everything collected.
+
+Every name imported below is re-exported from this module for backward
+compatibility — main.py, scheduler.py, and tests/check_targets.py all import
+scraper functions directly from `backend.api_engine`.
+"""
+import asyncio
+import json
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from backend.services.tasks import task_manager
+from typing import List
+from sqlalchemy.orm import Session
+
+from backend.database import models
+from backend.services import ai_agent as agent
+from backend.services.common import (
+    load_locations, load_scan_depth, DEFAULT_KEYWORDS,
+    check_keywords_and_location,
+    load_keywords, load_targets, has_been_notified, record_job,
+    get_active_companies, commit_jobs, process_jobs,
+    load_filter_rules, check_jd_content,
+)
+from backend.services.universal_api import process_universal_api
+
+logger = logging.getLogger(__name__)
+
+
+def hamming_distance(hex1: str, hex2: str) -> int:
+    """Compares two already-computed SimHash fingerprints (see
+    backend/universal/process-content.mjs, which computes each one at fetch
+    time) — pure integer arithmetic on two hex strings, not itself ATS/network
+    processing, so it stays here rather than round-tripping through Node."""
+    if not hex1 or not hex2:
+        return 64
+    return bin(int(hex1, 16) ^ int(hex2, 16)).count('1')
+
+
+def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = None):
+    """Takes a list of job dicts, chunks them into batches of 10, fetches HTML, strips it,
+    and sends to Gemini for match evaluation. Then saves the match back to the DB quietly."""
+    job_list = user_id_or_jobs if isinstance(user_id_or_jobs, list) else (jobs or [])
+    if not job_list:
+        return
+    task_id = task_manager.start_task("AI Evaluation", f"Evaluating {len(job_list)} jobs...")
+
+    settings = db.query(models.Settings).first()
+    ai_mode = getattr(settings, "ai_mode", "gemini") or "gemini"
+    if ai_mode == "cerebras":
+        api_key = settings.cerebras_api_key if settings else None
+        model_name = getattr(settings, "cerebras_model", "llama3.1-8b") if settings else "llama3.1-8b"
+    else:
+        api_key = settings.gemini_api_key if settings else None
+        model_name = settings.gemini_model if settings else None
+
+    resume_text = agent.extract_resume_text()
+    if not resume_text:
+        logger.info("No resume found. Skipping AI evaluation.")
+        task_manager.complete_task(task_id, success=False, error="No resume found. Please upload a resume in Settings.")
+        return
+
+    logger.info(f"Bulk evaluating {len(job_list)} jobs in batches of 10...")
+
+    batch_size = 30
+    sub_batch_size = 10
+
+    # Load Level 2 content filter dealbreakers (from Settings excludes)
+    content_negatives = []
+    if settings and settings.excludes:
+        try:
+            ex = json.loads(settings.excludes)
+            if isinstance(ex, list):
+                content_negatives = [e.strip() for e in ex if isinstance(e, str) and e.strip()]
+        except Exception:
+            pass
+    content_filter = {"negative": content_negatives} if content_negatives else None
+
+    # Track seen SimHash fingerprints across batches for Level 3 intra-batch deduplication
+    seen_fingerprints = {}
+
+    for i in range(0, len(job_list), batch_size):
+        if task_manager.is_cancelled(task_id):
+            logger.info(f"AI evaluation {task_id} was cancelled by user. Halting.")
+            break
+
+        batch = job_list[i:i+batch_size]
+        batch_end = min(i + batch_size, len(job_list))
+        task_manager.update_task(task_id, progress=int((i/len(job_list))*100), description=f"Evaluating jobs {i+1}–{batch_end} of {len(job_list)}...")
+
+        # We need the real DB job IDs
+        batch_urls = [j['url'] for j in batch]
+        db_jobs = db.query(models.Job).filter(
+            models.Job.url.in_(batch_urls)
+        ).all()
+
+        if not db_jobs:
+            continue
+
+        ai_payload = []
+
+        # For a job whose description is already populated (e.g. by the Chrome
+        # Extension, or a universal provider that returned it for free — see
+        # backend/universal/providers), pass the known text through so
+        # process-jobs.mjs fingerprints/classifies it without re-fetching;
+        # `None` means "fetch this URL".
+        items = {
+            db_job.url: db_job.description if db_job.description and len(db_job.description) > 200 else None
+            for db_job in db_jobs
+        }
+
+        # Always invoked from a synchronous context (scheduler job or background
+        # task thread), so a fresh event loop via asyncio.run is safe and correct.
+        processed = asyncio.run(process_jobs(items, content_filter=content_filter))
+
+        # Check for any client-side SPA jobs where fast fetch returned < 60 chars
+        spa_urls = [
+            db_job.url for db_job in db_jobs
+            if not db_job.description
+            and len(processed.get(db_job.url, {}).get("text", "")) < 60
+            and processed.get(db_job.url, {}).get("liveness") != "expired"
+        ]
+        if spa_urls:
+            logger.info(f"Launching single headless Playwright session to fetch {len(spa_urls)} SPA job descriptions...")
+            from backend.services.browser_fetcher import fetch_jds_with_playwright
+            pw_results = asyncio.run(fetch_jds_with_playwright(spa_urls))
+            for u, text in pw_results.items():
+                if text and len(text) >= 60:
+                    c_passed, c_term = check_jd_content(text, content_negatives)
+                    live = "content_rejected" if not c_passed else "alive"
+                    if u in processed:
+                        processed[u]["text"] = text
+                        processed[u]["liveness"] = live
+                        processed[u]["content_passed"] = c_passed
+                        processed[u]["dealbreaker"] = c_term
+                    else:
+                        processed[u] = {
+                            "text": text,
+                            "fingerprint": "",
+                            "liveness": live,
+                            "content_passed": c_passed,
+                            "dealbreaker": c_term,
+                        }
+
+        for db_job in db_jobs:
+            result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain", "content_passed": True})
+            raw_text = result.get("text", "")
+            if raw_text and not db_job.description:
+                db_job.description = raw_text
+
+            # Level 4: Liveness Gate (skip expired / closed / 404 postings)
+            if result.get("liveness") == "expired":
+                logger.info(f"Skipping LLM eval for {db_job.url} - posting is DEAD.")
+                db_job.status = "IGNORED"
+                db_job.match_reason = "System detected the job posting is no longer available or closed."
+                continue
+
+            # Level 2: Content Filter Gate (skip postings with dealbreaker keywords in description)
+            jd_text = raw_text or db_job.description or ""
+            c_passed, c_term = check_jd_content(jd_text, content_negatives)
+            if not c_passed or result.get("liveness") == "content_rejected" or not result.get("content_passed", True):
+                term = c_term or result.get("dealbreaker", "")
+                reason_msg = f"Excluded by JD content filter (dealbreaker '{term}' found in job description)." if term else "Excluded by content filter (dealbreaker or non-target keyword in job description)."
+                logger.info(f"Skipping LLM eval for {db_job.url} - {reason_msg}")
+                db_job.status = "IGNORED"
+                db_job.match_reason = reason_msg
+                continue
+
+            # Level 3: SimHash Cross-Listing & Repost Dedup (Hamming distance <= 5)
+            fp = result.get("fingerprint")
+            if fp:
+                db_job.fingerprint = fp
+
+                # 1. Intra-batch duplicate check
+                is_dupe = False
+                for s_fp, (s_co, s_title) in seen_fingerprints.items():
+                    if hamming_distance(fp, s_fp) <= 5:
+                        logger.info(f"Intra-batch duplicate detected! {db_job.url} matches {s_co} - {s_title}")
+                        db_job.status = "IGNORED"
+                        db_job.match_reason = f"Cross-listing duplicate of {s_co} - {s_title}"
+                        is_dupe = True
+                        break
+
+                if not is_dupe:
+                    # 2. Database duplicate check
+                    existing_jobs = db.query(models.Job).filter(
+                        models.Job.fingerprint != None,
+                        models.Job.id != db_job.id
+                    ).all()
+                    for ej in existing_jobs:
+                        if hamming_distance(fp, ej.fingerprint) <= 5:
+                            logger.info(f"Cross-listing detected! {db_job.url} is a duplicate of {ej.url}")
+                            db_job.status = "IGNORED"
+                            db_job.match_reason = f"Cross-listing duplicate of {ej.company} - {ej.title}"
+                            is_dupe = True
+                            break
+
+                if is_dupe:
+                    continue
+                seen_fingerprints[fp] = (db_job.company, db_job.title)
+
+            # Level 5: AI Gating (only surviving clean jobs reach ai_payload)
+            desc = raw_text or db_job.description or f"Role: {db_job.title} at {db_job.company}. Location: {db_job.location or 'Not specified'}."
+            ai_payload.append({
+                "id": db_job.id,
+                "company": db_job.company,
+                "title": db_job.title,
+                "description": desc
+            })
+
+        logger.info(f"Sending {len(ai_payload)} jobs to AI concurrently (in sub-batches of {sub_batch_size})...")
+        eval_results = []
+
+        def eval_chunk(chunk):
+            return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, provider=ai_mode)
+
+        chunks = [ai_payload[k:k + sub_batch_size] for k in range(0, len(ai_payload), sub_batch_size)]
+
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            for res in executor.map(eval_chunk, chunks):
+                eval_results.extend(res)
+
+        settings = db.query(models.Settings).first()
+        min_match_score = getattr(settings, "min_match_score", 50) if settings else 50
+
+        # Process results
+        for res in eval_results:
+            job_id = res.get("id")
+            score = res.get("match_score")
+            reason = res.get("match_reason")
+
+            db_job = next((j for j in db_jobs if j.id == job_id), None)
+            if db_job:
+                db_job.match_score = score
+                db_job.match_reason = reason
+                db_job.score_match = str(res.get("score_match")) if res.get("score_match") else None
+                db_job.score_north_star = str(res.get("score_north_star")) if res.get("score_north_star") else None
+                db_job.score_comp = str(res.get("score_comp")) if res.get("score_comp") else None
+                db_job.score_culture = str(res.get("score_culture")) if res.get("score_culture") else None
+                db_job.score_red_flags = str(res.get("score_red_flags")) if res.get("score_red_flags") else None
+                db_job.legitimacy_tier = str(res.get("legitimacy_tier")) if res.get("legitimacy_tier") else None
+
+                if score is not None and score < min_match_score:
+                    db_job.status = "IGNORED"
+                elif db_job.status in ("NEW", "IGNORED"):
+                    db_job.status = "NEW"
+
+                ext_id = res.get("external_id")
+                if ext_id:
+                    db_job.external_id = ext_id
+
+                yoe = res.get("yoe")
+                if yoe:
+                    db_job.yoe = yoe
+
+                # Save the cleaned JD
+                cleaned_jd = res.get("cleaned_job_description")
+                if cleaned_jd:
+                    db_job.description = cleaned_jd
+                else:
+                    db_job.description = next((p["description"] for p in ai_payload if p["id"] == job_id), None)
+        db.commit()
+
+    if task_manager.is_cancelled(task_id):
+        logger.info(f"AI evaluation {task_id} stopped.")
+    else:
+        task_manager.update_task(task_id, description=f"Evaluated {len(job_list)} jobs.", progress=100)
+        task_manager.complete_task(task_id, success=True)
+
+
+def run_api_sync(db: Session, user_id: any = None, target_name: str = None, ignore_active_filter: bool = False):
+    task_id = task_manager.start_task("API Sync Run", f"Syncing targets...")
+    logger.info("=" * 60)
+    logger.info("Starting Backend API Sync Engine...")
+    targets = load_targets()
+    filter_rules = load_filter_rules(db)
+    keywords = filter_rules.get("positive", [])
+    locations = load_locations(db)
+    scan_depth = load_scan_depth(db)
+    logger.info(f"Keywords (Level 1 Positive): {keywords}")
+    logger.info(f"Excludes (Level 1 Negative): {filter_rules.get('negative', [])}")
+    logger.debug(f"Loaded {len(targets)} total targets from providers.json")
+    all_new_jobs = []
+    new_jobs = []
+    company_logs = []
+
+    if target_name:
+        targets = [t for t in targets if t.get("company") == target_name]
+        logger.info(f"Syncing SINGLE requested company: {target_name}")
+    elif ignore_active_filter:
+        logger.info("Health Check mode: Syncing ALL companies, bypassing active company filter.")
+    else:
+        active = get_active_companies(db)
+        if active == ["__NONE__"]:
+            targets = []
+            logger.info("Syncing 0 companies (explicitly disabled all).")
+        elif active:
+            targets = [t for t in targets if t.get("company") in active]
+            logger.info(f"Syncing {len(targets)} selected companies: {active}")
+        else:
+            targets = targets[:scan_depth]
+            logger.info(f"Syncing {len(targets)} companies (capped by scan_depth)")
+
+    # Filter out BLOCKED targets for cooldown
+    from backend.core.health_manager import is_provider_blocked, update_health
+    filtered_targets = []
+    for t in targets:
+        company = t.get("company")
+        if not target_name and is_provider_blocked(db, company):
+            logger.warning(f"[{company}] Skipping target due to 24-hour BLOCKED cooldown.")
+            # SKIPPED, not FAILED: this target never ran, so it must not count as a failure
+            # in health state or target-health stats (see health_manager.update_health).
+            company_logs.append({"company": company, "status": "SKIPPED", "jobs_found": 0, "message": "BLOCKED (Cooldown active)"})
+        else:
+            filtered_targets.append(t)
+            
+    targets = filtered_targets
+
+    total_targets = len(targets)
+    for idx, target in enumerate(targets):
+        if task_manager.is_cancelled(task_id):
+            logger.info(f"API Sync {task_id} stopped. Halting.")
+            break
+
+        company = target.get("company", "Unknown")
+        logger.info(f"[{company}] Syncing via {target.get('provider') or 'auto-detect'}...")
+        
+        # Stream UI update
+        task_manager.update_task(task_id, description=f"Walking {company}...", progress=int((idx / total_targets) * 100) if total_targets > 0 else 100)
+        
+        process_universal_api(db, target, keywords, locations, new_jobs, company_logs, filter_rules=filter_rules)
+
+        if company_logs and company_logs[-1].get("company") == company:
+            status = company_logs[-1].get("status")
+            links_found = company_logs[-1].get("jobs_found", 0)
+            logger.info(f"[{company}] Done → {status}, {links_found} raw links pulled")
+
+        if new_jobs:
+            if commit_jobs(db, new_jobs):
+                all_new_jobs.extend(new_jobs)
+            else:
+                # Don't count these as "found" — they were never actually persisted,
+                # and bulk_evaluate_jobs would just silently skip them anyway.
+                company_logs.append({"company": "Database commit", "status": "FAILED", "jobs_found": 0, "message": f"Failed to commit {len(new_jobs)} scraped job(s) to the database."})
+            new_jobs.clear()
+
+    total_raw = sum(log.get("jobs_found", 0) for log in company_logs)
+    if task_manager.is_cancelled(task_id):
+        logger.info(f"API Sync {task_id} stopped.")
+    else:
+        task_manager.update_task(task_id, description=f"Walked {total_raw} portal listings, found {len(all_new_jobs)} new matching roles.", progress=100)
+        task_manager.complete_task(task_id, success=True)
+    return all_new_jobs, company_logs

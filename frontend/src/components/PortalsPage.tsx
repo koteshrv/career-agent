@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useRef } from "react"
 import { api } from "@/lib/api"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
@@ -35,6 +35,7 @@ export function PortalsPage() {
   const [healthChecking, setHealthChecking] = useState(false)
   const { activeTasks } = useTasks()
   const healthTask = activeTasks.find(t => t.title === "Portal Health Check")
+  const prevHealthTask = useRef<typeof healthTask>(undefined)
   // description looks like "Checking Stripe..."
   const currentCheckingCompany = healthTask?.description.match(/Checking (.+)\.\.\./)?.[1]
 
@@ -52,6 +53,14 @@ export function PortalsPage() {
   useEffect(() => {
     fetchPortals()
   }, [])
+
+  // Auto-refresh portals when health check task finishes
+  useEffect(() => {
+    if (prevHealthTask.current && !healthTask) {
+      fetchPortals()
+    }
+    prevHealthTask.current = healthTask
+  }, [healthTask])
 
 
   const groupedByDomain = useMemo(() => {
@@ -128,7 +137,7 @@ export function PortalsPage() {
       <div className="flex items-start justify-between">
         <div>
           <p className="text-sm text-muted-foreground max-w-2xl">
-            Manage your target companies and run health checks to catch company boards that have quietly broken. A broken link means that company silently disappears from every future scan.
+            Select which companies you want to actively sync via API. You can also run health checks to identify broken career pages that might be silently failing.
           </p>
         </div>
         
@@ -162,7 +171,7 @@ export function PortalsPage() {
               <span className={`w-4 h-4 rounded-sm border flex items-center justify-center ${portals.every(p => p.is_active) ? "bg-primary border-primary" : "border-border"}`}>
                 {portals.every(p => p.is_active) && <Check className="w-3 h-3 text-primary-foreground" />}
               </span>
-              All (scrape everything)
+              All (sync everything)
             </button>
 
             {groupedByDomain.map(([domain, domainPortals]) => {
@@ -193,24 +202,23 @@ export function PortalsPage() {
                           <span className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 ${p.is_active ? "bg-primary border-primary" : "border-border"}`}>
                             {p.is_active && <Check className="w-3 h-3 text-primary-foreground" />}
                           </span>
-                          <div className="relative">
-                            <CompanyLogo name={p.company} className={`w-6 h-6 rounded shrink-0 shadow-sm border border-border transition-all ${p.company === currentCheckingCompany ? 'opacity-50' : ''}`} />
-                            {p.company === currentCheckingCompany && (
-                              <div className="absolute inset-0 flex items-center justify-center">
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin text-primary drop-shadow-md" />
-                              </div>
-                            )}
-                          </div>
+                          <CompanyLogo name={p.company} className="w-6 h-6 rounded shrink-0 shadow-sm border border-border" />
                           <span className="truncate text-left">{p.company}</span>
                         </div>
                         
                         <div className="flex items-center gap-1.5 shrink-0" title={p.health_message || p.health_status}>
-                          {p.health_status !== 'UNKNOWN' && (
-                            <span className="text-[10px] uppercase font-mono opacity-60 hidden xl:block">
-                              {p.health_status}
-                            </span>
+                          {p.company === currentCheckingCompany ? (
+                            <RefreshCw className="w-4 h-4 animate-spin text-primary" />
+                          ) : (
+                            <>
+                              {p.health_status !== 'UNKNOWN' && (
+                                <span className="text-[10px] uppercase font-mono opacity-60 hidden xl:block">
+                                  {p.health_status}
+                                </span>
+                              )}
+                              {getStatusIcon(p.health_status)}
+                            </>
                           )}
-                          {getStatusIcon(p.health_status)}
                         </div>
                       </button>
                     ))}

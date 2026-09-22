@@ -1,4 +1,3 @@
-import functools
 import logging
 import json
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -11,18 +10,14 @@ from backend.database import schemas
 from backend.services import notifications
 from backend.services import crowdsourcing
 from backend.database import models
-from backend.core import log_context
-from backend.services.scraper_core import run_scraper
+from backend.services.api_engine import run_api_sync
 
 logger = logging.getLogger(__name__)
 
 scheduler = BackgroundScheduler()
 CROWDSOURCE_INTERVAL_MINUTES = 10
-
-# Used by main.py's startup handler for the process-wide log level (tied to the admin's
-# own debug_logging_enabled setting, not to any particular request) — unrelated to the
-# per-user scheduling below.
 ADMIN_USER_ID = 1
+
 
 class RunLogCaptureHandler(logging.Handler):
     def __init__(self):
@@ -37,128 +32,104 @@ class RunLogCaptureHandler(logging.Handler):
             pass
 
 
-def _scheduled_scrape(user_id: int):
-    """Run the scraper for one user from a self-managed DB session (no request context)."""
-    log_context.set_current_user(user_id)
+def _scheduled_sync(user_id: any = None):
+    """Run the scheduled scraper from a self-managed DB session (no request context)."""
     db = SessionLocal()
 
-    # A manual run (or a previous cron tick that's still going) can otherwise overlap
-    # with this one and hit SQLite write contention / duplicate job commits. Per-user:
-    # one user's scrape no longer blocks another's.
-    if crud.has_running_scrape(db, user_id):
-        logger.warning(f"Skipping scheduled scrape for user {user_id} — a scrape is already RUNNING.")
+    if crud.has_running_sync(db):
+        logger.warning("Skipping scheduled scrape — a scrape is already RUNNING.")
         db.close()
         return
 
-    log = crud.create_scraper_log(db, user_id, schemas.ScraperLogBase(jobs_found=0, status="RUNNING", trigger_source="CRON"))
+    log = crud.create_sync_log(db, schemas.SyncLogBase(jobs_found=0, status="RUNNING", trigger_source="CRON"))
 
     capture_handler = RunLogCaptureHandler()
     capture_handler.setLevel(logging.INFO)
     logging.getLogger().addHandler(capture_handler)
 
     try:
-        settings = crud.get_settings(db, user_id)
-        # Clean old trash before scraping
-        if settings.trash_retention_days > 0:
-            deleted_trash = crud.clean_old_trash(db, user_id, settings.trash_retention_days)
+        settings = crud.get_settings(db)
+        if settings and settings.trash_retention_days and settings.trash_retention_days > 0:
+            deleted_trash = crud.clean_old_trash(db, settings.trash_retention_days)
             if deleted_trash > 0:
-                logger.info(f"Cleaned up {deleted_trash} old trash items for user {user_id}.")
+                logger.info(f"Cleaned up {deleted_trash} old trash items.")
 
-        # Clean old scraper logs (14 days)
-        deleted_logs = crud.delete_old_scraper_logs(db, user_id, 14)
+        deleted_logs = crud.delete_old_sync_logs(db, 14)
         if deleted_logs > 0:
-            logger.info(f"Cleaned up {deleted_logs} old scraper logs for user {user_id}.")
+            logger.info(f"Cleaned up {deleted_logs} old scraper logs.")
 
-        new_jobs, company_logs = run_scraper(db, user_id)
+        new_jobs, company_logs = run_api_sync(db)
 
-        logger.info(f"Scheduled scrape complete for user {user_id}. Found {len(new_jobs)} new jobs.")
+        logger.info(f"Scheduled scrape complete. Found {len(new_jobs)} new jobs.")
         raw_logs_str = "\n".join(capture_handler.logs)
         crud.update_scraper_log(db, log.id, jobs_found=len(new_jobs), status="SUCCESS", detailed_logs=json.dumps(company_logs), raw_logs=raw_logs_str)
-        notifications.notify_broken_targets(db, user_id)
-        notifications.ping_healthcheck(db, user_id, True)
+        notifications.notify_broken_targets(db)
+        notifications.ping_healthcheck(db, True)
     except Exception as e:
         raw_logs_str = "\n".join(capture_handler.logs)
         crud.update_scraper_log(db, log.id, status="FAILED", error_message=str(e), raw_logs=raw_logs_str)
-        logger.error(f"Scheduled scrape failed for user {user_id}: {e}")
-        notifications.notify_scrape_run_failed(db, user_id, str(e), "CRON")
-        notifications.ping_healthcheck(db, user_id, False)
+        logger.error(f"Scheduled scrape failed: {e}")
+        notifications.notify_sync_run_failed(db, str(e), "CRON")
+        notifications.ping_healthcheck(db, False)
     finally:
         logging.getLogger().removeHandler(capture_handler)
         db.close()
 
-def _scheduled_crowdsource_push(user_id: int):
-    """Runs on its own DB session (no request context), like _scheduled_scrape. Errors are
-    logged, never raised — a crowdsourcing hiccup must not affect anything else running on
-    this scheduler."""
-    log_context.set_current_user(user_id)
+
+def _scheduled_crowdsource_push(user_id: any = None):
     db = SessionLocal()
     try:
-        result = crowdsourcing.push_jobs(db, user_id)
+        result = crowdsourcing.push_jobs(db)
         if not result.get("success") and not result.get("skipped"):
-            logger.warning(f"[Crowdsource] Scheduled push failed for user {user_id}: {result.get('reason')}")
+            logger.warning(f"[Crowdsource] Scheduled push failed: {result.get('reason')}")
     except Exception as e:
-        logger.error(f"[Crowdsource] Scheduled push crashed for user {user_id}: {e}")
+        logger.error(f"[Crowdsource] Scheduled push crashed: {e}")
     finally:
         db.close()
 
 
-def _scheduled_crowdsource_pull(user_id: int):
-    log_context.set_current_user(user_id)
-    db = SessionLocal()
-    try:
-        result = crowdsourcing.pull_jobs(db, user_id)
-        if not result.get("success") and not result.get("skipped"):
-            logger.warning(f"[Crowdsource] Scheduled pull failed for user {user_id}: {result.get('reason')}")
-    except Exception as e:
-        logger.error(f"[Crowdsource] Scheduled pull crashed for user {user_id}: {e}")
-    finally:
-        db.close()
-
-
-def reschedule(cron_expr: str, user_id: int) -> bool:
-    """(Re)install this user's scrape cron job. Returns False if the expression is invalid."""
+def reschedule(cron_expr: str, user_id: any = None) -> bool:
     if not cron_expr:
         return False
     try:
         trigger = CronTrigger.from_crontab(cron_expr)
     except Exception as e:
-        logger.error(f"Invalid cron expression '{cron_expr}' for user {user_id}: {e}")
+        logger.error(f"Invalid cron expression '{cron_expr}': {e}")
         return False
-    scheduler.add_job(functools.partial(_scheduled_scrape, user_id), trigger,
-                       id=f"scheduled_scrape_{user_id}", name=f"scheduled_scrape_{user_id}", replace_existing=True)
-    logger.info(f"Scheduled scraper for user {user_id} with cron '{cron_expr}'.")
+    scheduler.add_job(_scheduled_sync, trigger, id="scheduled_sync", name="scheduled_sync", replace_existing=True)
+    logger.info(f"Scheduled scraper with cron '{cron_expr}'.")
     return True
 
-def activate_user(user_id: int, cron_expr: str) -> None:
-    """Installs the scrape cron + crowdsource push/pull jobs for one active user. Called
-    both at server startup (for every already-approved user) and immediately when the
-    admin approves a new one, so approval takes effect without a restart. Fixed
-    CROWDSOURCE_INTERVAL_MINUTES, not user-configurable — both push/pull no-op immediately
-    if this user has no crowdsourcing account connected (crowdsourcing._get_cloud_token
-    returns None)."""
-    reschedule(cron_expr, user_id)
+
+def activate_user(user_id: any = None, cron_expr: str = "0 */12 * * *") -> None:
+    reschedule(cron_expr)
     scheduler.add_job(
-        functools.partial(_scheduled_crowdsource_push, user_id), IntervalTrigger(minutes=CROWDSOURCE_INTERVAL_MINUTES),
-        id=f"crowdsource_push_{user_id}", name=f"crowdsource_push_{user_id}", replace_existing=True,
-    )
-    scheduler.add_job(
-        functools.partial(_scheduled_crowdsource_pull, user_id), IntervalTrigger(minutes=CROWDSOURCE_INTERVAL_MINUTES),
-        id=f"crowdsource_pull_{user_id}", name=f"crowdsource_pull_{user_id}", replace_existing=True,
+        _scheduled_crowdsource_push,
+        IntervalTrigger(minutes=CROWDSOURCE_INTERVAL_MINUTES),
+        id="crowdsource_push",
+        name="crowdsource_push",
+        replace_existing=True,
     )
 
+
 def start():
-    """Start the scheduler and install jobs for every already-approved user."""
+    """Start the scheduler and install jobs."""
     if not scheduler.running:
         scheduler.start()
     db = SessionLocal()
     try:
-        active_users = db.query(models.User).filter(models.User.status == "ACTIVE").all()
-        for user in active_users:
-            settings = crud.get_settings(db, user.id)
-            activate_user(user.id, settings.cron_schedule or "0 */12 * * *")
-        logger.info(
-            f"Scheduled scrape + crowdsource push/pull for {len(active_users)} active user(s) "
-            f"(crowdsourcing every {CROWDSOURCE_INTERVAL_MINUTES} min)."
+        settings = crud.get_settings(db)
+        cron_expr = settings.cron_schedule if settings and settings.cron_schedule else "0 */12 * * *"
+        reschedule(cron_expr)
+        scheduler.add_job(
+            _scheduled_crowdsource_push,
+            IntervalTrigger(minutes=CROWDSOURCE_INTERVAL_MINUTES),
+            id="crowdsource_push",
+            name="crowdsource_push",
+            replace_existing=True,
         )
+        logger.info(f"Scheduled scrape + crowdsource push (crowdsourcing every {CROWDSOURCE_INTERVAL_MINUTES} min).")
+    except Exception as e:
+        logger.error(f"Failed to configure scheduler jobs: {e}")
     finally:
         db.close()
