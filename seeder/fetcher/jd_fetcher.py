@@ -147,7 +147,7 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
         return None, "uncertain"
 
-def fetch_jd_playwright_sync(url: str, timeout: int = 30) -> Tuple[Optional[str], str]:
+def fetch_jd_playwright_sync(url: str, timeout: int = 45) -> Tuple[Optional[str], str]:
     """
     Tier 2: Headless Playwright fallback for SPA shells or bot checks.
     Runs Node playwright helper inside `sources/fetch-playwright.mjs`.
