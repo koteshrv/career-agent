@@ -173,15 +173,30 @@ Being an open-source project, transparency is paramount:
 
 ---
 
+## 6. Deployment Topologies: Standard Client vs. Community Seeder Node
 ## 6. Network Genesis & Ingestion Pipeline (Operator / User 0)
 
+CareerAgent supports two deployment profiles via Docker:
 To solve the initial cold-start problem before organic user traffic reaches scale, the network utilizes a **Genesis Ingestion Pipeline (User 0)**.
 
+### Profile 1: Standard Interactive Client (Default)
+- Runs `backend` and `frontend` web UI.
+- Pulls pre-computed job intelligence from the crowdsourced network on sync.
+- Light resource footprint (<250MB RAM).
 ### How it Works:
 - **Standard Users**: Run the standard client app (`docker compose up`), enjoying instant delta syncs without scraping or running background daemons.
 - **Operator / Genesis Node (User 0)**: Runs in headless mode to continuously crawl master ATS company boards, fetch full JDs via the 2-tier HTTP $\rightarrow$ Playwright fallback, extract metadata, and seed `api.careeragent.fyi`.
 - **Self-Sustaining Flywheel**: Once the active user base grows, organic user queries and updates naturally maintain the global cache, making continuous central scraping unnecessary.
 
+### Profile 2: Background Seeder Node ("Power / Sentinel Node")
+Designed for **User 0** and homelab/server enthusiasts who wish to contribute compute to the decentralized community:
+- Runs in headless mode (no web UI needed).
+- Continuously crawls target ATS company boards on a configurable schedule (e.g. every 4–6 hours).
+- Executes the resilient 2-tier content retriever (HTTP Fast-Path $\rightarrow$ Playwright fallback for SPAs/Cloudflare).
+- Runs AI structured attribute extraction and pushes newly spotted jobs to the network registry (`api.careeragent.fyi`).
+- Can optionally route through ProtonVPN via Gluetun for IP protection.
+
+#### Docker Compose Configuration for Seeder Node (`docker-compose.seeder.yml`):
 #### Genesis Seeder Configuration (`docker-compose.seeder.yml`):
 ```yaml
 version: "3.8"
@@ -199,6 +214,7 @@ services:
       - OPENVPN_PASSWORD=${PROTON_PASS}
     restart: unless-stopped
 
+  # Headless Seeder Runner
   # Headless Genesis Seeder Runner
   seeder:
     image: ghcr.io/koteshrv/career-agent-backend:main
