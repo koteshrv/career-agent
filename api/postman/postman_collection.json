@@ -1,7 +1,6 @@
 {
   "info": {
     "name": "Career Agent API",
-    "description": "Public crowdsourced job database. No authentication required. Push jobs from supported ATS providers and pull them freely.",
     "description": "Production crowdsourced job intelligence backend with canonical fingerprinting, rich AI metadata, telemetry, and fast bulk check.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -19,15 +18,12 @@
           "path": [
             ""
           ]
-          "host": ["{{base_url}}"],
-          "path": [""]
         },
         "description": "Returns basic API metadata: name, version (git commit hash), docs link, repo link, and health endpoint."
       },
       "response": []
     },
     {
-      "name": "Create Jobs",
       "name": "Batch Ingest Jobs",
       "request": {
         "method": "POST",
@@ -55,7 +51,6 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n    \"jobs\": [\n        {\n            \"company\": \"Acme Corp\",\n            \"title\": \"Software Engineer\",\n            \"location\": \"Remote\",\n            \"url\": \"https://acmecorp.greenhouse.io/jobs/12345\"\n        },\n        {\n            \"company\": \"Globex\",\n            \"title\": \"Backend Developer\",\n            \"location\": \"New York, NY\",\n            \"url\": \"https://jobs.lever.co/globex/abc123\"\n        }\n    ]\n}",
           "raw": "{\n    \"jobs\": [\n        {\n            \"company\": \"Stripe\",\n            \"title\": \"Senior Backend Engineer\",\n            \"location\": \"Remote, US\",\n            \"url\": \"https://boards.greenhouse.io/stripe/jobs/12345\",\n            \"apply_url\": \"https://boards.greenhouse.io/stripe/jobs/12345#app\",\n            \"ats_provider\": \"greenhouse\",\n            \"external_job_id\": \"12345\",\n            \"workplace_type\": \"remote\",\n            \"country_code\": \"US\",\n            \"employment_type\": \"full_time\",\n            \"raw_description\": \"Join Stripe Payments team building high-availability financial infrastructure...\",\n            \"structured_metadata\": {\n                \"yoe_min\": 5,\n                \"seniority\": \"Senior\",\n                \"tech_stack\": [\"Ruby\", \"Go\", \"TypeScript\", \"PostgreSQL\"],\n                \"required_skills\": [\"Distributed Systems\", \"High Availability\"],\n                \"remote_policy\": \"remote\",\n                \"salary_min\": 170000,\n                \"salary_max\": 220000,\n                \"currency\": \"USD\"\n            }\n        }\n    ]\n}",
           "options": {
             "raw": {
@@ -72,10 +67,7 @@
             "v1",
             "jobs"
           ]
-          "host": ["{{base_url}}"],
-          "path": ["v1", "jobs"]
         },
-        "description": "Upload a batch of scraped jobs. URLs must match a supported ATS domain whitelist (greenhouse.io, lever.co, myworkdayjobs.com, ashbyhq.com, etc.). Invalid entries are silently skipped and counted in `invalid_skipped`. Max 5000 jobs per request."
         "description": "Upload a batch of scraped jobs (up to 5,000). Uses atomic upsert on canonical job_fingerprint. Auto-computes fingerprint if omitted."
       },
       "response": []
@@ -102,8 +94,14 @@
         },
         "url": {
           "raw": "{{base_url}}/v1/jobs/check",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "jobs", "check"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "check"
+          ]
         },
         "description": "Checks up to 1,000 fingerprints. Returns full indexed objects for known jobs and a list of missing fingerprints."
       },
@@ -115,7 +113,7 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/v1/jobs?limit=20&sort=recent",
+          "raw": "{{base_url}}/v1/jobs?limit=20&workplace_type=remote&country_code=US",
           "host": [
             "{{base_url}}"
           ],
@@ -123,9 +121,6 @@
             "v1",
             "jobs"
           ],
-          "raw": "{{base_url}}/v1/jobs?limit=20&workplace_type=remote&country_code=US",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "jobs"],
           "query": [
             {
               "key": "q",
@@ -143,26 +138,92 @@
             },
             {
               "key": "limit",
-              "value": "20"
               "value": "20",
               "description": "Strict maximum 20 jobs per request"
             },
             {
               "key": "sort",
               "value": "recent",
-              "description": "Set to 'random' to fetch random unflagged jobs."
               "description": "recent | random"
             }
           ]
         },
-        "description": "Pull jobs from the database. Jobs reported by your IP are excluded. Jobs older than 60 days are excluded by default (enable with include_stale=true). Max 20 per request."
         "description": "Search active, unflagged jobs with faceting. Limit is strictly capped at 20."
       },
       "response": []
     },
     {
-      "name": "List Companies",
       "name": "Report a Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"job_id\": \"PASTE_JOB_UUID_HERE\",\n    \"reason\": \"dead_link\",\n    \"details\": \"Job listing returns 404 page\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/jobs/report",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "report"
+          ]
+        },
+        "description": "Report a job. Reason must be dead_link, already_closed, spam_or_scam, or incorrect_metadata."
+      },
+      "response": []
+    },
+    {
+      "name": "Node Heartbeat",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"node_id\": \"11111111-1111-4111-8111-111111111111\",\n    \"app_type\": \"docker\",\n    \"app_version\": \"1.4.2\",\n    \"os\": \"linux\",\n    \"arch\": \"aarch64\",\n    \"python_version\": \"3.11.8\",\n    \"scrape_stats\": {\n        \"greenhouse_success\": 120,\n        \"lever_success\": 45,\n        \"workday_errors\": 0\n    }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/telemetry/heartbeat",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "telemetry",
+            "heartbeat"
+          ]
+        },
+        "description": "Reports scraper health and telemetry without uploading jobs."
+      },
+      "response": []
+    },
+    {
+      "name": "List Companies",
       "request": {
         "method": "GET",
         "header": [],
@@ -179,90 +240,9 @@
             {
               "key": "limit",
               "value": "100"
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n    \"job_id\": \"PASTE_JOB_UUID_HERE\",\n    \"reason\": \"dead_link\",\n    \"details\": \"Job listing returns 404 page\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          ]
-          }
-        },
-        "description": "List companies with active jobs, sorted by job count."
-        "url": {
-          "raw": "{{base_url}}/v1/jobs/report",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "jobs", "report"]
-        },
-        "description": "Report a job. Reason must be dead_link, already_closed, spam_or_scam, or incorrect_metadata."
-      },
-      "response": []
-    },
-    {
-      "name": "Report a Job",
-      "name": "Node Heartbeat",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n    \"job_id\": \"PASTE_JOB_UUID_FROM_PULL_RESPONSE\",\n    \"reason\": \"dead_link\"\n}",
-          "raw": "{\n    \"node_id\": \"11111111-1111-4111-8111-111111111111\",\n    \"app_type\": \"docker\",\n    \"app_version\": \"1.4.2\",\n    \"os\": \"linux\",\n    \"arch\": \"aarch64\",\n    \"python_version\": \"3.11.8\",\n    \"scrape_stats\": {\n        \"greenhouse_success\": 120,\n        \"lever_success\": 45,\n        \"workday_errors\": 0\n    }\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/v1/jobs/report",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "v1",
-            "jobs",
-            "report"
-          "raw": "{{base_url}}/v1/telemetry/heartbeat",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "telemetry", "heartbeat"]
-        },
-        "description": "Reports scraper health and telemetry without uploading jobs."
-      },
-      "response": []
-    },
-    {
-      "name": "List Companies",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/v1/companies?limit=100",
-          "host": ["{{base_url}}"],
-          "path": ["v1", "companies"],
-          "query": [
-            {
-              "key": "limit",
-              "value": "100"
             }
           ]
         },
-        "description": "Report a job as fake, dead, or spam. Each IP can only report a given job once. After 3 distinct IP reports, the job is automatically flagged and removed from circulation. `reason` is optional (e.g. dead_link, fake, spam)."
         "description": "List companies with active jobs, sorted by job count."
       },
       "response": []
@@ -280,10 +260,7 @@
           "path": [
             "health"
           ]
-          "host": ["{{base_url}}"],
-          "path": ["health"]
         },
-        "description": "Liveness probe. Returns status of the API and database connection."
         "description": "Liveness probe verifying database connectivity."
       },
       "response": []
@@ -292,9 +269,7 @@
   "variable": [
     {
       "key": "base_url",
-      "value": "http://localhost:3000",
-      "type": "string",
-      "description": "Change to https://api.careeragent.fyi for the live instance."
+      "value": "https://api.careeragent.fyi",
       "type": "string"
     }
   ]
