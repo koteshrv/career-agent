@@ -94,3 +94,4 @@ docker compose logs -f seeder
 # Verify ProtonVPN tunnel egress IP:
 docker compose exec vpn wget -qO- https://ipinfo.io
 ```
+

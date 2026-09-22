@@ -4,6 +4,7 @@
 // Outputs JSON to stdout: {"url": "...", "text": "...", "liveness": "active"|"expired"|"uncertain"}
 
 import { chromium } from 'playwright';
+import fs from 'fs';
 
 function classifyText(text) {
   if (!text || text.length < 150) return 'expired';
@@ -31,8 +32,10 @@ async function main() {
 
   let browser;
   try {
+    const chromiumPath = process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
     browser = await chromium.launch({
       headless: true,
+      executablePath: chromiumPath,
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',

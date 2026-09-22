@@ -5,7 +5,8 @@ ENV PYTHONUNBUFFERED=1 \
     DEBIAN_FRONTEND=noninteractive \
     NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+    CHROMIUM_PATH=/usr/bin/chromium
 
 WORKDIR /app
 
@@ -55,6 +56,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Create unprivileged user for PoLP execution
+RUN groupadd -g 1000 seeder && useradd -u 1000 -g seeder -m -s /bin/bash seeder
+
 # Install Python requirements
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -71,9 +75,11 @@ COPY extractor/ ./extractor/
 COPY database/ ./database/
 COPY runner.py .
 
-# Prepare data storage directory
-RUN mkdir -p .data
+# Prepare data storage directories and set ownership to unprivileged user
+RUN mkdir -p /app/.data /ms-playwright /home/seeder/.cache \
+    && chown -R seeder:seeder /app /ms-playwright /home/seeder
+
+USER seeder
 
 ENTRYPOINT ["python3", "runner.py"]
 CMD ["--concurrency", "4"]
-

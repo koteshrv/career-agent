@@ -17,6 +17,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+import random
 from typing import Dict, List, Optional, Set
 from urllib.parse import urlparse
 
@@ -36,10 +37,14 @@ class DomainRateLimiter:
     """
     Ensures polite pacing across concurrent workers.
     Enforces a minimum cooldown interval between requests to the same domain.
+    Uses schedule reservation inside the lock and sleeps outside the lock
+    so that requests to different domains never block each other.
+    Includes anti-fingerprinting randomized jitter.
     """
-    def __init__(self, min_delay_seconds: float = 1.0):
+    def __init__(self, min_delay_seconds: float = 1.0, jitter_ratio: float = 0.25):
         self.min_delay = min_delay_seconds
-        self.last_hit: Dict[str, float] = {}
+        self.jitter_ratio = jitter_ratio
+        self.scheduled_times: Dict[str, float] = {}
         self._lock = asyncio.Lock()
 
     async def wait(self, url: str):
@@ -52,14 +57,18 @@ class DomainRateLimiter:
         if not domain:
             return
 
+        jitter = random.uniform(0.0, self.min_delay * self.jitter_ratio) if self.jitter_ratio > 0 else 0.0
+        effective_delay = self.min_delay + jitter
+
         async with self._lock:
             now = time.monotonic()
-            last = self.last_hit.get(domain, 0.0)
-            elapsed = now - last
-            if elapsed < self.min_delay:
-                wait_time = self.min_delay - elapsed
-                await asyncio.sleep(wait_time)
-            self.last_hit[domain] = time.monotonic()
+            last_scheduled = self.scheduled_times.get(domain, 0.0)
+            target_time = max(now, last_scheduled + effective_delay)
+            self.scheduled_times[domain] = target_time
+            wait_time = target_time - now
+
+        if wait_time > 0:
+            await asyncio.sleep(wait_time)
 
 
 def load_all_providers(file_path: str = "providers.json") -> List[Dict]:
