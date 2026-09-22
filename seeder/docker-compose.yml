@@ -11,8 +11,10 @@ services:
       - VPN_TYPE=wireguard
       # Provide your WireGuard private key from ProtonVPN Account -> WireGuard configuration
       - WIREGUARD_PRIVATE_KEY=${PROTONVPN_PRIVATE_KEY}
-      - SERVER_COUNTRIES=${PROTONVPN_COUNTRY:-Netherlands}
+      - SERVER_COUNTRIES=${PROTONVPN_COUNTRY:-United States}
       - SERVER_CITIES=${PROTONVPN_CITY:-}
+      - FREE_ONLY=${PROTONVPN_FREE_ONLY:-on}
+      - BLOCK_MALICIOUS=off
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- https://ipinfo.io/ip || exit 1"]
@@ -45,8 +47,8 @@ services:
 
     # Transient writable directories in memory (restricted size and execution)
     tmpfs:
-      - /tmp:rw,noexec,nosuid,size=256m
-      - /run:rw,noexec,nosuid,size=16m
+      - /tmp:rw,nosuid,size=256m
+      - /run:rw,nosuid,size=16m
       - /home/seeder/.cache:rw,size=256m
       - /ms-playwright:rw,size=256m
 

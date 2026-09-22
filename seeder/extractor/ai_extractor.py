@@ -24,11 +24,14 @@ def strip_code_fences(text: str) -> str:
         clean = "\n".join(lines).strip()
     return clean
 
+_cumulative_tokens = {"in": 0, "out": 0, "total": 0}
+
 def call_local_cli(prompt: str, preferred_cli: Optional[str] = None) -> str:
     """
     Executes local CLI in headless non-interactive mode.
-    Tries preferred CLI first, then falls back to other available CLIs (claude -> agy).
+    Tries preferred CLI first, then falls back to other available CLIs (agy -> claude).
     """
+    global _cumulative_tokens
     default_cli = os.getenv("LOCAL_CLI", "agy")
     order = [preferred_cli] if preferred_cli else [default_cli, "claude"]
     order = [c for c in order if c]
@@ -42,7 +45,7 @@ def call_local_cli(prompt: str, preferred_cli: Optional[str] = None) -> str:
         cmd = [cli_name, "-p", prompt]
         if cli_name == "agy":
             model = os.getenv("AGY_MODEL", "gemini-3.8-flash-low")
-            cmd.extend(["--model", model])
+            cmd.extend(["--model", model, "--output-format", "json"])
         try:
             result = subprocess.run(
                 cmd,
@@ -52,7 +55,25 @@ def call_local_cli(prompt: str, preferred_cli: Optional[str] = None) -> str:
                 timeout=120
             )
             if result.returncode == 0 and result.stdout.strip():
-                return result.stdout.strip()
+                stdout_text = result.stdout.strip()
+                if cli_name == "agy":
+                    try:
+                        data = json.loads(stdout_text)
+                        usage = data.get("usage", {})
+                        in_tok = usage.get("input_tokens", 0)
+                        out_tok = usage.get("output_tokens", 0)
+                        tot_tok = usage.get("total_tokens", in_tok + out_tok)
+                        _cumulative_tokens["in"] += in_tok
+                        _cumulative_tokens["out"] += out_tok
+                        _cumulative_tokens["total"] += tot_tok
+                        logger.info(
+                            f"[AGY Tokens] in: {in_tok:,} | out: {out_tok:,} | total: {tot_tok:,} "
+                            f"(Cumulative Run: {_cumulative_tokens['total']:,} tokens)"
+                        )
+                        return data.get("response", "").strip()
+                    except Exception:
+                        pass
+                return stdout_text
             err_msg = f"{cli_name} returned code {result.returncode}: {result.stderr.strip()}"
             logger.warning(f"[{cli_name}] CLI attempt failed: {err_msg}")
             last_error = err_msg

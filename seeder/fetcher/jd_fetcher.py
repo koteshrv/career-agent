@@ -175,6 +175,8 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 30) -> Tuple[Optional[str]
             return None, "uncertain"
 
         data = json.loads(output)
+        if data.get("error"):
+            logger.warning(f"Playwright error for {url}: {data['error']}")
         text = data.get("text", "")
         liveness = data.get("liveness", classify_liveness(text))
         return (text, liveness) if text and len(text) >= 150 else (None, liveness)
