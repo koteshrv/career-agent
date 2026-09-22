@@ -1,0 +1,118 @@
+// sources/fetch-playwright.mjs
+// Standalone Playwright helper for Tier 2 fallback content retrieval.
+// Usage: node fetch-playwright.mjs <url>
+// Outputs JSON to stdout: {"url": "...", "text": "...", "liveness": "active"|"expired"|"uncertain"}
+
+import { chromium } from 'playwright';
+
+function classifyText(text) {
+  if (!text || text.length < 150) return 'expired';
+  const t = text.toLowerCase();
+  if (t.includes('404 not found') || t.includes('410 gone') || t.includes('page not found') || t.includes('position is closed')) {
+    return 'expired';
+  }
+  const expiredPhrases = [
+    'no longer available',
+    'no longer accepting applications',
+    'job has been filled',
+    'job is closed',
+    'we are no longer hiring for this role',
+  ];
+  if (expiredPhrases.some(p => t.includes(p))) return 'expired';
+  return 'active';
+}
+
+async function main() {
+  const targetUrl = process.argv[2];
+  if (!targetUrl) {
+    console.error(JSON.stringify({ error: "Missing URL argument" }));
+    process.exit(1);
+  }
+
+  let browser;
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+      ],
+    });
+
+    const context = await browser.newContext({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+      viewport: { width: 1280, height: 800 },
+    });
+
+    const page = await context.newPage();
+    
+    // Navigate with networkidle or domcontentloaded with generous timeout
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    
+    // Wait briefly for hydration
+    try {
+      await page.waitForLoadState('networkidle', { timeout: 4000 });
+    } catch (_) {}
+
+    // Check for JSON-LD JobPosting schema first inside DOM
+    const jsonLdContent = await page.evaluate(() => {
+      const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+      for (const s of scripts) {
+        try {
+          const data = JSON.parse(s.innerText.trim());
+          const items = Array.isArray(data) ? data : [data];
+          for (const item of items) {
+            if (item && (item['@type'] === 'JobPosting' || item['@type']?.includes?.('JobPosting'))) {
+              if (item.description && item.description.length > 50) {
+                return item.description;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return null;
+    });
+
+    let cleanText = "";
+    if (jsonLdContent) {
+      cleanText = jsonLdContent
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    } else {
+      // Clean unnecessary DOM trees before grabbing visible text
+      cleanText = await page.evaluate(() => {
+        const noisy = document.querySelectorAll('header, footer, nav, script, style, noscript, svg');
+        noisy.forEach(el => el.remove());
+        
+        // Priority to main containers if present
+        const main = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"], #content, .content');
+        const root = main || document.body;
+        return root ? root.innerText.replace(/\s+/g, ' ').trim() : '';
+      });
+    }
+
+    const liveness = classifyText(cleanText);
+    console.log(JSON.stringify({
+      url: targetUrl,
+      text: cleanText,
+      liveness: liveness,
+    }));
+  } catch (err) {
+    console.log(JSON.stringify({
+      url: targetUrl,
+      text: '',
+      liveness: 'uncertain',
+      error: err.message,
+    }));
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
+  }
+}
+
+main();
+
