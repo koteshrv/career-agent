@@ -182,7 +182,3 @@ Contributions are welcome! Check the open issues or open a PR. See [CONTRIBUTING
 ## 📄 License
 
 [MIT License](https://opensource.org/licenses/MIT) — free forever.
-
-## 🙏 Acknowledgments
-
-CareerAgent's zero-token ATS connectors (`backend/universal/providers/`) build directly on [career-ops](https://github.com/career-ops-hq/career-ops) (MIT), Santiago Fernández de Valderrama's open-source job-search CLI. Most of the modules that talk to Greenhouse, Lever, Ashby, Workday, and 80+ other job boards without a browser are vendored from career-ops with light adaptation for our multi-user backend; a few (for ATS platforms specific to the Indian market that career-ops's own catalog doesn't cover) are ours, built the same way and intended to be contributed back upstream. Its evaluation rubric and scoring philosophy also shaped how CareerAgent grades job fit. Huge thanks to the career-ops maintainers and community for building something this solid in the open.
