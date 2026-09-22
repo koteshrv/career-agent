@@ -83,12 +83,41 @@ docker compose exec vpn wget -qO- https://ipinfo.io
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--company <Name>` | `None` | Filter sweep to a single target company (e.g. `Meesho`, `TCS`). |
+| `--url <URL>` | `None` | Directly test a single job posting URL (skips discovery sweep). |
+| `--title <Role>` | `Job Role` | Title to pair with `--url` for AI extraction testing. |
 | `--limit <N>` | `None` | Limit number of companies to scrape from `providers.json`. |
 | `--max-jobs <N>` | `None` | Limit total unindexed jobs to process in this run. |
 | `--concurrency <N>`| `4` | Number of concurrent async workers (tested 2–6 on RPi 5). |
 | `--domain-delay <S>`| `1.0` | Minimum delay in seconds between requests to the same domain. |
-| `--cli <Name>` | `claude`| Preferred local CLI (`claude` or `agy`). |
+| `--cli <Name>` | `agy` | Preferred local CLI (`agy` or `claude`). |
 | `--no-push` | `False` | Saves to local SQLite database only (`.data/seeder.db`), skips remote API. |
 | `--api-url <URL>` | `https://api.careeragent.fyi` | Central crowdsourced API endpoint. |
 | `--db-path <Path>`| `.data/seeder.db` | Local SQLite database file path. |
+
+---
+
+## 🔍 Inspecting the Local SQLite Database
+
+Jobs and structured AI metadata are persisted in SQLite at `.data/seeder.db` (or `./data/seeder.db` on host):
+
+```bash
+# Option A: Prettified JSON summary via Python (no external tools needed)
+python3 -c "
+import sqlite3, json
+conn = sqlite3.connect('.data/seeder.db')
+c = conn.cursor()
+total = c.execute('SELECT count(*) FROM seeded_jobs').fetchone()[0]
+print(f'Total Jobs in DB: {total}\n' + '='*50)
+
+for company, title, url, meta in c.execute('SELECT company, title, url, structured_metadata FROM seeded_jobs LIMIT 5'):
+    print(f'🏢 Company: {company} | 💼 Title: {title}')
+    print(f'🔗 URL: {url}')
+    if meta:
+        print('📋 AI Metadata:', json.dumps(json.loads(meta), indent=2))
+    print('-'*50)
+"
+
+# Option B: Tabular CLI view
+sqlite3 -header -column .data/seeder.db "SELECT id, company, title, workplace, created_at FROM seeded_jobs;"
+```
 
