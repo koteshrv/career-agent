@@ -1,41 +1,31 @@
-"""TaskManager tasks are now tagged with user_id so a live WS log tail (see
-backend/main.py's ConnectionManager) can show one user their own scrape/generation
-progress without leaking another user's activity."""
-from backend.tasks import TaskManager
-
-USER = 1
-OTHER_USER = 2
+"""Tests for TaskManager in single-user architecture."""
+from backend.services.tasks import TaskManager
 
 
-def test_get_all_tasks_unfiltered_returns_everyone():
+def test_start_and_get_all_tasks():
     tm = TaskManager()
-    tm.start_task("API Sync Run", user_id=USER)
-    tm.start_task("Crowdsource Push", user_id=OTHER_USER)
-    assert len(tm.get_all_tasks()) == 2
+    t1 = tm.start_task("API Sync Run")
+    t2 = tm.start_task("Crowdsource Push")
+    tasks = tm.get_all_tasks()
+    assert len(tasks) == 2
+    task_ids = [t["id"] for t in tasks]
+    assert t1 in task_ids
+    assert t2 in task_ids
 
 
-def test_get_all_tasks_filters_active_tasks_by_user():
+def test_update_task():
     tm = TaskManager()
-    mine = tm.start_task("API Sync Run", user_id=USER)
-    tm.start_task("Crowdsource Push", user_id=OTHER_USER)
+    t1 = tm.start_task("Scrape Run")
+    tm.update_task(t1, progress=50, description="Halfway done")
+    task = tm.active_tasks[t1]
+    assert task["progress"] == 50
+    assert task["description"] == "Halfway done"
 
-    mine_tasks = tm.get_all_tasks(USER)
-    assert [t["id"] for t in mine_tasks] == [mine]
 
-
-def test_get_all_tasks_filters_completed_tasks_by_user():
+def test_complete_task():
     tm = TaskManager()
-    mine = tm.start_task("API Sync Run", user_id=USER)
-    theirs = tm.start_task("Crowdsource Push", user_id=OTHER_USER)
-    tm.complete_task(mine, success=True)
-    tm.complete_task(theirs, success=True)
-
-    mine_tasks = tm.get_all_tasks(USER)
-    assert [t["id"] for t in mine_tasks] == [mine]
-
-
-def test_task_with_no_user_id_is_invisible_to_a_specific_user():
-    tm = TaskManager()
-    tm.start_task("System Task")  # user_id defaults to None
-    assert tm.get_all_tasks(USER) == []
-    assert len(tm.get_all_tasks()) == 1
+    t1 = tm.start_task("Scrape Run")
+    tm.complete_task(t1, success=True)
+    assert t1 not in tm.active_tasks
+    completed = tm.get_all_tasks()
+    assert any(t["id"] == t1 and t["status"] == "SUCCESS" for t in completed)

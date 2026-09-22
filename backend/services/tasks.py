@@ -109,5 +109,6 @@ class TaskManager:
         if user_id is None:
             return tasks
         return [t for t in tasks if t.get("user_id") == user_id]
+        return list(self.active_tasks.values()) + list(self.completed_tasks)
 
 task_manager = TaskManager()

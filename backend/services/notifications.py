@@ -37,11 +37,13 @@ def escape_md(text: str) -> str:
 TARGET_FAILURE_ALERT_THRESHOLD = 3
 
 
-def send_telegram_message(db: Session, user_id: int, text: str) -> bool:
-    """Send a message via the user's configured Telegram bot.
+def send_telegram_message(db: Session, text_or_user_id: any = None, text: str = None) -> bool:
+    """Send a message via the configured Telegram bot.
+    Accepts send_telegram_message(db, text) or legacy send_telegram_message(db, user_id, text).
     Returns False (not an exception) if alerts are disabled, unconfigured, or the send fails."""
+    actual_text = text if text is not None else str(text_or_user_id)
     try:
-        settings = crud.get_settings(db, user_id)
+        settings = crud.get_settings(db)
     except Exception as e:
         logger.error(f"[Telegram] Failed to load settings: {e}")
         return False
@@ -58,7 +60,7 @@ def send_telegram_message(db: Session, user_id: int, text: str) -> bool:
     try:
         resp = requests.post(
             url,
-            json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"},
+            json={"chat_id": chat_id, "text": actual_text, "parse_mode": "Markdown"},
             timeout=10,
         )
         if resp.status_code == 200:
@@ -68,7 +70,7 @@ def send_telegram_message(db: Session, user_id: int, text: str) -> bool:
         # Delivering the alert as plain text beats dropping it, so retry unformatted.
         if resp.status_code == 400:
             logger.warning(f"[Telegram] Markdown rejected ({resp.text[:200]}); retrying as plain text.")
-            retry = requests.post(url, json={"chat_id": chat_id, "text": text}, timeout=10)
+            retry = requests.post(url, json={"chat_id": chat_id, "text": actual_text}, timeout=10)
             if retry.status_code == 200:
                 return True
             logger.warning(f"[Telegram] Plain-text retry failed ({retry.status_code}): {retry.text[:200]}")
@@ -81,29 +83,33 @@ def send_telegram_message(db: Session, user_id: int, text: str) -> bool:
         return False
 
 
-def notify_sync_run_failed(db: Session, user_id: int, error_message: str, trigger_source: str) -> None:
-    """Alert on a full scrape-run crash (an exception that escaped run_api_sync entirely) —
-    the "cron silently died" failure mode, which per-target health can't detect."""
+def notify_sync_run_failed(db: Session, *args, **kwargs) -> None:
+    """Alert on a full scrape-run crash.
+    Accepts notify_sync_run_failed(db, error_message, trigger_source="MANUAL")
+    or legacy notify_sync_run_failed(db, user_id, error_message, trigger_source="MANUAL").
+    """
+    pos_args = list(args)
+    if pos_args and isinstance(pos_args[0], int) and not isinstance(pos_args[0], bool):
+        pos_args.pop(0)
+
+    err = kwargs.get("error_message") or (pos_args.pop(0) if pos_args else "")
+    trig = kwargs.get("trigger_source") or (pos_args.pop(0) if pos_args else "MANUAL")
+
     text = (
-        f"🚨 *CareerAgent — Scrape Run Failed* ({escape_md(trigger_source)})\n\n"
-        f"`{escape_md(error_message[:500])}`"
+        f"🚨 *CareerAgent — Scrape Run Failed* ({escape_md(str(trig))})\n\n"
+        f"`{escape_md(str(err)[:500])}`"
     )
-    send_telegram_message(db, user_id, text)
+    send_telegram_message(db, text)
 
 
-def notify_broken_targets(db: Session, user_id: int) -> None:
+def notify_broken_targets(db: Session, user_id: any = None) -> None:
     """Alert once per break-streak when a target either:
       - crosses TARGET_FAILURE_ALERT_THRESHOLD consecutive explicit failures, or
       - crosses ZERO_STREAK_ALERT_THRESHOLD consecutive SUCCESS-but-0-jobs runs after a
-        healthy history (crud.get_target_health's possibly_silent_failure signal) — the
-        failure mode that never raises an exception, so the first check alone can't see it.
-
-    Must be called AFTER the current run's SyncLog.detailed_logs has been persisted —
-    get_target_health reads from the DB, so calling this before that write would evaluate
-    on stale, one-run-old data.
+        healthy history (crud.get_target_health's possibly_silent_failure signal).
     """
     try:
-        health = crud.get_target_health(db, user_id, run_limit=20)
+        health = crud.get_target_health(db, run_limit=20)
     except Exception as e:
         logger.error(f"[Telegram] Failed to compute target health for alerting: {e}")
         return
@@ -127,29 +133,31 @@ def notify_broken_targets(db: Session, user_id: int) -> None:
         for h in silently_broken
     ]
     text = "⚠️ *CareerAgent — Target Health Alert*\n\n" + "\n".join(lines)
-    send_telegram_message(db, user_id, text)
+    send_telegram_message(db, text)
 
 
-def ping_healthcheck(db: Session, user_id: int, success: bool) -> None:
+def ping_healthcheck(db: Session, *args, **kwargs) -> None:
     """Ping a healthchecks.io-compatible dead-man's-switch after a *scheduled* scrape run.
-
-    This exists for a failure mode nothing else here can catch: if the scheduler itself
-    dies (process crash, APScheduler silently stops), no Python code runs at all — there's
-    no run to log, no exception to alert on. Healthchecks.io instead notices the ping
-    stopped arriving on schedule and alerts from the outside.
-
-    Deliberately not called from the manual "Run Scraper" trigger — the point is to verify
-    the *automated* schedule specifically; a manual run resetting the timer would mask a
-    dead cron job.
+    Accepts ping_healthcheck(db, success=True) or legacy ping_healthcheck(db, user_id, success).
     """
+    pos_args = list(args)
+    if len(pos_args) >= 2 and isinstance(pos_args[0], int) and not isinstance(pos_args[0], bool):
+        pos_args.pop(0)
+
+    if pos_args:
+        actual_success = bool(pos_args[0])
+    else:
+        actual_success = bool(kwargs.get("success", True))
+
     try:
-        ping_url = crud.get_settings(db, user_id).healthcheck_ping_url
+        settings = crud.get_settings(db)
+        ping_url = settings.healthcheck_ping_url if settings else None
     except Exception as e:
         logger.error(f"[Healthcheck] Failed to load settings: {e}")
         return
     if not ping_url:
         return
-    url = ping_url if success else f"{ping_url.rstrip('/')}/fail"
+    url = ping_url if actual_success else f"{ping_url.rstrip('/')}/fail"
     try:
         requests.get(url, timeout=10)
     except Exception as e:

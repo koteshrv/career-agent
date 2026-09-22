@@ -14,12 +14,12 @@ router = APIRouter(prefix="/api/followups", tags=["Follow-ups"])
 
 
 @router.get("")
-def get_followups(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+def get_followups(db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     """Every tracked job whose status is follow-up-eligible, grouped by urgency.
     Purely computed on read — see backend/followups.py."""
     jobs = (
         db.query(models.Job)
-        .filter(models.Job.user_id == current_user.id, models.Job.status.in_(["APPLIED", "INTERVIEWING"]))
+        .filter(models.Job.status.in_(["APPLIED", "INTERVIEWING"]))
         .all()
     )
 
@@ -52,16 +52,16 @@ class SnoozeRequest(BaseModel):
 
 
 @router.post("/{job_id}/log")
-def log_follow_up(job_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    job = crud.log_follow_up(db, current_user.id, job_id)
+def log_follow_up(job_id: int, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
+    job = crud.log_follow_up(db, job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     return {"id": job.id, "follow_up_count": job.follow_up_count, "last_follow_up_at": job.last_follow_up_at}
 
 
 @router.post("/{job_id}/snooze")
-def snooze_follow_up(job_id: int, req: SnoozeRequest, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    job = crud.snooze_follow_up(db, current_user.id, job_id, req.until)
+def snooze_follow_up(job_id: int, req: SnoozeRequest, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
+    job = crud.snooze_follow_up(db, job_id, req.until)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     return {"id": job.id, "follow_up_snoozed_until": job.follow_up_snoozed_until}

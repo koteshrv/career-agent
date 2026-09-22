@@ -4,7 +4,7 @@ import json
 import time
 from types import SimpleNamespace
 
-from backend import auth
+from backend.core import auth
 
 
 def _user(id=1, username="admin", email=None, role="ADMIN"):
@@ -44,12 +44,6 @@ def test_decode_token_rejects_malformed_input():
 
 
 def test_decode_token_rejects_pre_migration_token_without_crashing():
-    """Regression test: create_token() used to sign {"u": username, "exp": ...} with no
-    "uid" at all. That token is still HMAC-valid against the same secret and can sit in a
-    browser's localStorage for up to TOKEN_TTL, so decode_token() must reject it cleanly
-    (as if invalid) rather than returning a payload that then crashes every caller
-    (AuthMiddleware, get_current_user, websocket_logs) with an unhandled KeyError on
-    payload["uid"] — this is exactly what happened in practice."""
     legacy_payload = {"u": "admin", "exp": int(time.time()) + 3600}
     body = auth._b64e(json.dumps(legacy_payload).encode())
     sig = auth._b64e(hmac.new(auth._secret(), body.encode(), hashlib.sha256).digest())

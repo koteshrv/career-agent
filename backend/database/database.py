@@ -36,10 +36,41 @@ def ensure_db_schema():
         with engine.begin() as conn:
             cols = [row[1] for row in conn.execute(text("PRAGMA table_info(settings)")).fetchall()]
             if cols:
+                if "resume_text" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN resume_text TEXT"))
+                if "excludes" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN excludes TEXT"))
+                if "location_prefs" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN location_prefs TEXT"))
+                if "onboarding_completed" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN onboarding_completed BOOLEAN DEFAULT 0"))
                 if "cerebras_api_key" not in cols:
                     conn.execute(text("ALTER TABLE settings ADD COLUMN cerebras_api_key TEXT"))
                 if "cerebras_model" not in cols:
                     conn.execute(text("ALTER TABLE settings ADD COLUMN cerebras_model TEXT DEFAULT 'llama3.1-8b'"))
+            
+            job_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(jobs)")).fetchall()]
+            if job_cols:
+                if "job_fingerprint" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN job_fingerprint TEXT"))
+                if "apply_url" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN apply_url TEXT"))
+                if "ats_provider" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN ats_provider TEXT"))
+                if "workplace_type" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN workplace_type TEXT DEFAULT 'onsite'"))
+                if "country_code" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN country_code TEXT"))
+                if "employment_type" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN employment_type TEXT DEFAULT 'full_time'"))
+                if "raw_description" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN raw_description TEXT"))
+                if "structured_metadata" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN structured_metadata TEXT"))
+                if "legitimacy_tier" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN legitimacy_tier TEXT"))
+                if "last_verified_at" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN last_verified_at DATETIME"))
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning(f"Schema migration check skipped: {e}")

@@ -12,6 +12,7 @@ router = APIRouter(prefix="/api/crowdsource", tags=["Crowdsourcing"])
 @router.post("/push")
 def trigger_push(db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     return crowdsourcing.push_jobs(db, current_user.id)
+    return crowdsourcing.push_jobs(db)
 
 class ReportRequest(BaseModel):
     job_id: str

@@ -7,19 +7,15 @@ from backend.services.common import (
 )
 from backend.services.api_engine import hamming_distance
 
-USER = 1
-
 def test_level_1_load_filter_rules_extracts_positive_and_negative(db_session):
-    user = models.User(
-        id=USER,
-        email="dev@example.com",
+    settings = models.Settings(
         target_roles=json.dumps(["Staff API Platform Engineer", "Senior Backend Engineer"]),
         excludes=json.dumps(["Salesforce", "SAP", "iOS", "Android", "Junior", "PHP"]),
     )
-    db_session.add(user)
+    db_session.add(settings)
     db_session.commit()
 
-    rules = load_filter_rules(db_session, USER)
+    rules = load_filter_rules(db_session)
     
     # Positive keywords must include terms/phrases from target_roles
     assert any("engineer" in p.lower() or "backend" in p.lower() or "api" in p.lower() for p in rules["positive"])
@@ -90,14 +86,9 @@ def test_level_3_simhash_hamming_distance_deduplication():
 def test_record_and_commit_jobs_persists_description_and_fingerprint(db_session):
     from backend.services.common import record_job, commit_jobs
 
-    user = models.User(id=2, email="user2@example.com")
-    db_session.add(user)
-    db_session.commit()
-
     # 1. Test record_job directly with description & fingerprint
     job1 = record_job(
         db_session,
-        user_id=2,
         company="TechCorp",
         title="Backend Engineer",
         url="https://techcorp.com/jobs/1",
@@ -121,12 +112,10 @@ def test_record_and_commit_jobs_persists_description_and_fingerprint(db_session)
             "fingerprint": "1234ef561234ef56"
         }
     ]
-    ok = commit_jobs(db_session, 2, batch)
+    ok = commit_jobs(db_session, batch)
     assert ok is True
 
     saved = db_session.query(models.Job).filter(models.Job.url == "https://scaleai.com/jobs/2").first()
     assert saved is not None
     assert saved.description == "Distributed systems, Kafka, Spark..."
     assert saved.fingerprint == "1234ef561234ef56"
-
-

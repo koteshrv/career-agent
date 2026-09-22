@@ -6,6 +6,7 @@ compatibility — main.py, scheduler.py, and tests/check_targets.py all import
 scraper functions directly from `backend.api_engine`.
 """
 import asyncio
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from backend.services.tasks import task_manager
@@ -35,14 +36,16 @@ def hamming_distance(hex1: str, hex2: str) -> int:
         return 64
     return bin(int(hex1, 16) ^ int(hex2, 16)).count('1')
 
-def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
+
+def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = None):
     """Takes a list of job dicts, chunks them into batches of 10, fetches HTML, strips it,
     and sends to Gemini for match evaluation. Then saves the match back to the DB quietly."""
-    if not jobs:
+    job_list = user_id_or_jobs if isinstance(user_id_or_jobs, list) else (jobs or [])
+    if not job_list:
         return
-    task_id = task_manager.start_task("AI Evaluation", f"Evaluating {len(jobs)} jobs...", user_id)
+    task_id = task_manager.start_task("AI Evaluation", f"Evaluating {len(job_list)} jobs...")
 
-    settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
+    settings = db.query(models.Settings).first()
     ai_mode = getattr(settings, "ai_mode", "gemini") or "gemini"
     if ai_mode == "cerebras":
         api_key = settings.cerebras_api_key if settings else None
@@ -51,24 +54,22 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
         api_key = settings.gemini_api_key if settings else None
         model_name = settings.gemini_model if settings else None
 
-    resume_text = agent.extract_resume_text(user_id) # Gets this user's default resume
+    resume_text = agent.extract_resume_text()
     if not resume_text:
         logger.info("No resume found. Skipping AI evaluation.")
         task_manager.complete_task(task_id, success=False, error="No resume found. Please upload a resume in Settings.")
         return
 
-    logger.info(f"Bulk evaluating {len(jobs)} jobs in batches of 10...")
+    logger.info(f"Bulk evaluating {len(job_list)} jobs in batches of 10...")
 
-    batch_size = 10
     batch_size = 30
     sub_batch_size = 10
 
-    # Load Level 2 content filter dealbreakers (from user excludes)
-    user_obj = db.query(models.User).filter(models.User.id == user_id).first()
+    # Load Level 2 content filter dealbreakers (from Settings excludes)
     content_negatives = []
-    if user_obj and user_obj.excludes:
+    if settings and settings.excludes:
         try:
-            ex = json.loads(user_obj.excludes)
+            ex = json.loads(settings.excludes)
             if isinstance(ex, list):
                 content_negatives = [e.strip() for e in ex if isinstance(e, str) and e.strip()]
         except Exception:
@@ -78,19 +79,19 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
     # Track seen SimHash fingerprints across batches for Level 3 intra-batch deduplication
     seen_fingerprints = {}
 
-    for i in range(0, len(jobs), batch_size):
+    for i in range(0, len(job_list), batch_size):
         if task_manager.is_cancelled(task_id):
             logger.info(f"AI evaluation {task_id} was cancelled by user. Halting.")
             break
 
-        batch = jobs[i:i+batch_size]
-        batch_end = min(i + batch_size, len(jobs))
-        task_manager.update_task(task_id, progress=int((i/len(jobs))*100), description=f"Evaluating jobs {i+1}–{batch_end} of {len(jobs)}...")
+        batch = job_list[i:i+batch_size]
+        batch_end = min(i + batch_size, len(job_list))
+        task_manager.update_task(task_id, progress=int((i/len(job_list))*100), description=f"Evaluating jobs {i+1}–{batch_end} of {len(job_list)}...")
 
         # We need the real DB job IDs
         batch_urls = [j['url'] for j in batch]
         db_jobs = db.query(models.Job).filter(
-            models.Job.user_id == user_id, models.Job.url.in_(batch_urls)
+            models.Job.url.in_(batch_urls)
         ).all()
 
         if not db_jobs:
@@ -183,7 +184,6 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 if not is_dupe:
                     # 2. Database duplicate check
                     existing_jobs = db.query(models.Job).filter(
-                        models.Job.user_id == user_id,
                         models.Job.fingerprint != None,
                         models.Job.id != db_job.id
                     ).all()
@@ -212,7 +212,7 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
         eval_results = []
 
         def eval_chunk(chunk):
-            return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, user_id, provider=ai_mode)
+            return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, provider=ai_mode)
 
         chunks = [ai_payload[k:k + sub_batch_size] for k in range(0, len(ai_payload), sub_batch_size)]
 
@@ -220,7 +220,7 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
             for res in executor.map(eval_chunk, chunks):
                 eval_results.extend(res)
 
-        settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
+        settings = db.query(models.Settings).first()
         min_match_score = getattr(settings, "min_match_score", 50) if settings else 50
 
         # Process results
@@ -245,7 +245,6 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 elif db_job.status in ("NEW", "IGNORED"):
                     db_job.status = "NEW"
 
-
                 ext_id = res.get("external_id")
                 if ext_id:
                     db_job.external_id = ext_id
@@ -261,26 +260,23 @@ def bulk_evaluate_jobs(db: Session, user_id: int, jobs: list):
                 else:
                     db_job.description = next((p["description"] for p in ai_payload if p["id"] == job_id), None)
         db.commit()
-    task_manager.update_task(task_id, description=f"Evaluated {len(jobs)} jobs.", progress=100)
-    task_manager.complete_task(task_id, success=True)
+
     if task_manager.is_cancelled(task_id):
-        logger.info(f"AI evaluation {task_id} stopped by user.")
+        logger.info(f"AI evaluation {task_id} stopped.")
     else:
-        task_manager.update_task(task_id, description=f"Evaluated {len(jobs)} jobs.", progress=100)
+        task_manager.update_task(task_id, description=f"Evaluated {len(job_list)} jobs.", progress=100)
         task_manager.complete_task(task_id, success=True)
 
 
-def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_active_filter: bool = False):
-    task_id = task_manager.start_task("API Sync Run", f"Syncing targets...", user_id)
+def run_api_sync(db: Session, user_id: any = None, target_name: str = None, ignore_active_filter: bool = False):
+    task_id = task_manager.start_task("API Sync Run", f"Syncing targets...")
     logger.info("=" * 60)
     logger.info("Starting Backend API Sync Engine...")
     targets = load_targets()
-    keywords = load_keywords(db, user_id)
-    filter_rules = load_filter_rules(db, user_id)
+    filter_rules = load_filter_rules(db)
     keywords = filter_rules.get("positive", [])
-    locations = load_locations(db, user_id)
-    scan_depth = load_scan_depth(db, user_id)
-    logger.info(f"Keywords: {keywords}")
+    locations = load_locations(db)
+    scan_depth = load_scan_depth(db)
     logger.info(f"Keywords (Level 1 Positive): {keywords}")
     logger.info(f"Excludes (Level 1 Negative): {filter_rules.get('negative', [])}")
     logger.debug(f"Loaded {len(targets)} total targets from providers.json")
@@ -294,10 +290,10 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
     elif ignore_active_filter:
         logger.info("Health Check mode: Syncing ALL companies, bypassing active company filter.")
     else:
-        active = get_active_companies(db, user_id)
+        active = get_active_companies(db)
         if active == ["__NONE__"]:
             targets = []
-            logger.info("Syncing 0 companies (user explicitly disabled all).")
+            logger.info("Syncing 0 companies (explicitly disabled all).")
         elif active:
             targets = [t for t in targets if t.get("company") in active]
             logger.info(f"Syncing {len(targets)} selected companies: {active}")
@@ -310,7 +306,7 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
     filtered_targets = []
     for t in targets:
         company = t.get("company")
-        if not target_name and is_provider_blocked(db, user_id, company):
+        if not target_name and is_provider_blocked(db, company):
             logger.warning(f"[{company}] Skipping target due to 24-hour BLOCKED cooldown.")
             # SKIPPED, not FAILED: this target never ran, so it must not count as a failure
             # in health state or target-health stats (see health_manager.update_health).
@@ -323,7 +319,7 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
     total_targets = len(targets)
     for idx, target in enumerate(targets):
         if task_manager.is_cancelled(task_id):
-            logger.info(f"API Sync {task_id} stopped by user. Halting.")
+            logger.info(f"API Sync {task_id} stopped. Halting.")
             break
 
         company = target.get("company", "Unknown")
@@ -332,7 +328,7 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
         # Stream UI update
         task_manager.update_task(task_id, description=f"Walking {company}...", progress=int((idx / total_targets) * 100) if total_targets > 0 else 100)
         
-        process_universal_api(db, user_id, target, keywords, locations, new_jobs, company_logs, filter_rules=filter_rules)
+        process_universal_api(db, target, keywords, locations, new_jobs, company_logs, filter_rules=filter_rules)
 
         if company_logs and company_logs[-1].get("company") == company:
             status = company_logs[-1].get("status")
@@ -340,7 +336,7 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
             logger.info(f"[{company}] Done → {status}, {links_found} raw links pulled")
 
         if new_jobs:
-            if commit_jobs(db, user_id, new_jobs):
+            if commit_jobs(db, new_jobs):
                 all_new_jobs.extend(new_jobs)
             else:
                 # Don't count these as "found" — they were never actually persisted,
@@ -348,12 +344,9 @@ def run_api_sync(db: Session, user_id: int, target_name: str = None, ignore_acti
                 company_logs.append({"company": "Database commit", "status": "FAILED", "jobs_found": 0, "message": f"Failed to commit {len(new_jobs)} scraped job(s) to the database."})
             new_jobs.clear()
 
-    
     total_raw = sum(log.get("jobs_found", 0) for log in company_logs)
-    task_manager.update_task(task_id, description=f"Walked {total_raw} portal listings, found {len(all_new_jobs)} new matching roles.", progress=100)
-    task_manager.complete_task(task_id, success=True)
     if task_manager.is_cancelled(task_id):
-        logger.info(f"API Sync {task_id} stopped by user.")
+        logger.info(f"API Sync {task_id} stopped.")
     else:
         task_manager.update_task(task_id, description=f"Walked {total_raw} portal listings, found {len(all_new_jobs)} new matching roles.", progress=100)
         task_manager.complete_task(task_id, success=True)

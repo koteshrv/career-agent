@@ -41,16 +41,16 @@ def _push_batch(jobs: list, label: str = "") -> dict:
         return {"error": str(e), "jobs_accepted": 0, "invalid_skipped": 0}
 
 
-def push_jobs(db: Session, user_id: int) -> dict:
+def push_jobs(db: Session, user_id: any = None) -> dict:
     """Push all locally unpushed DB jobs to the crowdsource pool (batches of 1000)."""
-    task_id = task_manager.start_task("Crowdsource Push", "Uploading local jobs...", user_id)
+    task_id = task_manager.start_task("Crowdsource Push", "Uploading local jobs...")
 
-    settings = crud.get_settings(db, user_id)
+    settings = crud.get_settings(db)
     if settings and getattr(settings, 'crowdsourcing_enabled', True) is False:
         task_manager.complete_task(task_id, success=False, error="Crowdsourcing disabled")
         return {"success": False, "skipped": True, "reason": "Crowdsourcing disabled in settings"}
 
-    unpushed = crud.get_unpushed_jobs(db, user_id, limit=PUSH_BATCH_LIMIT)
+    unpushed = crud.get_unpushed_jobs(db, limit=PUSH_BATCH_LIMIT)
     if not unpushed:
         task_manager.update_task(task_id, description="Nothing new to push.")
         task_manager.complete_task(task_id, success=True)
@@ -61,10 +61,10 @@ def push_jobs(db: Session, user_id: int) -> dict:
         for j in unpushed
     ]
 
-    result = _push_batch(jobs_payload, f" [user={user_id}]")
+    result = _push_batch(jobs_payload, "")
 
     # Mark as pushed regardless of outcome — prevents infinite retry on unsupported domains
-    crud.mark_jobs_crowdsource_pushed(db, user_id, [j.id for j in unpushed])
+    crud.mark_jobs_crowdsource_pushed(db, [j.id for j in unpushed])
 
     accepted = result.get("jobs_accepted", 0)
     logger.info(f"[Crowdsource] Pushed {len(unpushed)} jobs — {accepted} accepted.")

@@ -1,18 +1,16 @@
 from datetime import datetime, timedelta, timezone
 
-from backend import models, crud
-from backend.followups import compute_follow_up_state, is_follow_up_eligible
+from backend.database import models, crud
+from backend.services.followups import compute_follow_up_state, is_follow_up_eligible
 
-USER = 1
 NOW = datetime(2026, 9, 18, tzinfo=timezone.utc)
-
 
 _url_counter = [0]
 
 
 def make_job(db_session, **overrides):
     _url_counter[0] += 1
-    defaults = dict(user_id=USER, company="Acme", title="Backend Engineer", url=f"https://acme.com/jobs/{_url_counter[0]}", status="APPLIED")
+    defaults = dict(company="Acme", title="Backend Engineer", url=f"https://acme.com/jobs/{_url_counter[0]}", status="APPLIED")
     defaults.update(overrides)
     job = models.Job(**defaults)
     db_session.add(job)
@@ -79,12 +77,11 @@ def test_expired_snooze_is_ignored(db_session):
 
 def test_log_follow_up_advances_anchor_and_clears_snooze(db_session):
     job = make_job(db_session, applied_at=NOW - timedelta(days=7), follow_up_snoozed_until=NOW + timedelta(days=2))
-    updated = crud.log_follow_up(db_session, USER, job.id)
+    updated = crud.log_follow_up(db_session, job.id)
     assert updated.follow_up_count == 1
     assert updated.follow_up_snoozed_until is None
     assert updated.last_follow_up_at is not None
 
-    # Anchor is now last_follow_up_at (just now), so the next one isn't due for 7 more days.
     state = compute_follow_up_state(updated, now=NOW)
     assert state.urgency in ("not_due", "upcoming")
 
@@ -92,8 +89,5 @@ def test_log_follow_up_advances_anchor_and_clears_snooze(db_session):
 def test_snooze_follow_up_sets_override(db_session):
     job = make_job(db_session, applied_at=NOW - timedelta(days=7))
     until = NOW + timedelta(days=5)
-    updated = crud.snooze_follow_up(db_session, USER, job.id, until)
-    # SQLite has no native timezone-aware storage — the round-tripped value
-    # comes back naive even though an aware datetime was written; the app
-    # itself normalizes this (see followups.py), only the test needs to here.
+    updated = crud.snooze_follow_up(db_session, job.id, until)
     assert updated.follow_up_snoozed_until.replace(tzinfo=timezone.utc) == until
