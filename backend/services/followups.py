@@ -1,6 +1,6 @@
 """Follow-up cadence: when a tracked application is due a nudge.
 
-Adapted from career-ops's followup-cadence.mjs defaults (applied_first=7d,
+Configured with sensible cadence defaults (applied_first=7d,
 applied_subsequent=7d, applied_max_followups=2) to this project's own status
 vocabulary (NEW/APPLIED/INTERVIEWING/REJECTED/IGNORED — no separate
 RESPONDED state). Purely computed from existing fields plus the two new

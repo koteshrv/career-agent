@@ -22,9 +22,7 @@ def extract_bracket_section(text: str, tag: str) -> str:
     text into what the user is told is "their" cover letter/resume. So:
     markers must own their line (not just appear anywhere inline), more than
     one opening marker is refused rather than guessing which is real, and an
-    unclosed section is refused rather than silently taking whatever follows.
-    Mirrors career-ops's web/src/lib/cv-envelope.mjs, adapted to this
-    codebase's existing `[TAG]`/`[/TAG]` marker convention.
+    adapted to this codebase's existing `[TAG]`/`[/TAG]` marker convention.
 
     Returns the section's stripped text, or "" if it could not be safely
     extracted (logged at warning level with the reason).
@@ -209,10 +207,7 @@ def record_token_usage(user_id: int, model_name: str, prompt_tokens: int, candid
 # (resume, JD, profile) directly into the prompt string before it gets here,
 # so the CLI never needs ANY tool to do its job — only the ability to hurt
 # something if a prompt injection in that JD text ever succeeds. Restrict
-# each CLI's tool access accordingly, mirroring career-ops's
-# web/src/lib/claude-invocation.mjs (built after real incidents — #2172,
-# #2185 — of a write-capable headless agent processing untrusted JD/report
-# content).
+# each CLI's tool access accordingly.
 #
 # Verified via each CLI's current docs (2026-09):
 #   claude — headless (-p) mode has no interactive fallback: an unlisted

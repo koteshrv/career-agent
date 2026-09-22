@@ -1,4 +1,4 @@
-# Custom Instructions -- career-ops
+# Custom Instructions -- CareerAgent
 
 <!-- ============================================================
      THIS FILE IS YOURS. It will NEVER be auto-updated.

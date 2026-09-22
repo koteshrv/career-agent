@@ -17,18 +17,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Playbooks"])
 
 @router.post("/api/jobs/{job_id}/playbook/{playbook_name}")
-def generate_playbook(job_id: int, playbook_name: str, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    db_job = crud.get_job(db, current_user.id, job_id)
 def generate_playbook(job_id: int, playbook_name: str, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     db_job = crud.get_job(db, job_id)
     if not db_job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    settings = crud.get_settings(db, current_user.id)
-    user_id = current_user.id
     settings = crud.get_settings(db)
     
-    playbook_path = Path(f"backend/prompts/{playbook_name}.md")
+    playbook_path = Path(f"prompts/{playbook_name}.md")
     if not playbook_path.exists():
         raise HTTPException(status_code=404, detail="Playbook not found")
         
@@ -39,7 +35,6 @@ def generate_playbook(job_id: int, playbook_name: str, db: Session = Depends(get
         await asyncio.sleep(0)
         
         try:
-            relevant_experience = crud.get_knowledge_text(db, user_id)
             relevant_experience = crud.get_knowledge_text(db)
         except Exception as e:
             yield json.dumps({"status": "error", "message": f"Error accessing Knowledge Base: {str(e)}"}) + "\n"

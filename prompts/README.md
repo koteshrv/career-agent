@@ -1,6 +1,8 @@
-# Career-Agent Prompt Architecture (`modes/`)
+# CareerAgent Prompt Architecture (`prompts/`)
 
-This directory contains the AI prompt templates (modes) used by the `career-agent` backend. These prompts originated from `career-ops` but have been explicitly wrapped and transliterated for a stateless Web Application architecture.
+This directory contains the AI prompt templates (modes) used by the CareerAgent backend.
+
+> **Attribution:** The prompt templates, rubrics, and evaluation strategies in this directory were originally designed by [career-ops](https://github.com/career-ops-hq/career-ops) (MIT License). They have been adapted and wrapped for CareerAgent's stateless single-user backend architecture.
 
 ## The Paradigm Shift
 
@@ -25,7 +27,7 @@ Therefore, all active prompt `.md` files in this directory are wrapped with a `[
 | `scan.md` | `scan` | Portal scanner (job discovery) |
 | `apply.md` | `apply` | Live application assistant |
 
-*(Note: Other legacy career-ops prompts are preserved here for reference and future integration).*
+*(Note: Additional prompt modes are preserved here for reference and future integration).*
 
 ## Shared context and user customization
 

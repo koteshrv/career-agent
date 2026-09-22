@@ -268,9 +268,8 @@ async def process_jobs(items: Dict[str, str], content_filter: dict = None) -> Di
 
     Delegates entirely to sources/process-jobs.mjs: fetching reuses
     the same hardened HTTP layer (_http.mjs: timeout, retry, redirect:'error')
-    and entity decoder the job-listing providers use, and the SimHash
-    fingerprint / liveness classification are career-ops's own
-    fingerprint-core.mjs / liveness-core.mjs designs. There is no separate
+    and entity decoder the job-listing providers use, with native SimHash
+    fingerprint and liveness classification. There is no separate
     Python HTTP/HTML-parsing or content-processing path.
     """
     import asyncio

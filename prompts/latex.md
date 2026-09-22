@@ -2,7 +2,7 @@
 You are operating within the career-agent stateless backend. 
 IGNORE ANY INSTRUCTIONS IN THIS DOCUMENT THAT TELL YOU TO:
 - Read from the filesystem (e.g., "Read config/profile.yml")
-- Run CLI commands (e.g., "Run /career-ops")
+- Run CLI commands (e.g., "Run /career-agent")
 - Ask the user questions (e.g., "Ask the user to confirm")
 
 Instead, ALL context (Resume, Job Description, Profile Narrative) will be provided at the bottom of this prompt.

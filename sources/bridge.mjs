@@ -1,9 +1,7 @@
-// Bridge between Python (backend/sources/universal_api.py) and the vendored
-// career-ops-style provider layer (backend/universal/providers/). Takes one
-// full PortalEntry as a JSON argv (not just a bare URL), so a targets.json
-// row's explicit `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`,
-// `ibm: {...}`) route the same way they would in career-ops's own portals.yml
-// — not just entries that happen to be detectable from careers_url alone.
+// Bridge between Python (backend/services/universal_api.py) and the Node provider layer.
+// Takes one full PortalEntry as a JSON argv (not just a bare URL), so explicit
+// `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`, `ibm: {...}`) route
+// correctly according to provider configuration.
 //
 // Usage: node bridge.mjs '{"name":"IBM","provider":"ibm","ibm":{"country":"India"}}'
 import { loadProviders, resolveProvider } from './providers/_registry.mjs';
@@ -48,7 +46,7 @@ async function main() {
     let jobs = await resolved.provider.fetch(resolvedEntry, ctx);
     
     const rawNetworkCount = jobs.length;
-    // Apply career-ops title filtering natively (Level 1: positive + negative keywords)
+    // Apply title filtering natively (Level 1: positive + negative keywords)
     const titleFilter = entry.title_filter || {
       positive: entry.positive_keywords || entry.keywords || [],
       negative: entry.negative_keywords || entry.excludes || [],

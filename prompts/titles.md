@@ -192,7 +192,7 @@ a `-` at the start of a line.
 
 ## After the Write
 
-- Suggest `/career-ops scan` — the wider filter only pays off on the next scan.
+- Suggest `/career-agent scan` — the wider filter only pays off on the next scan.
 - Suggest `upskill` scoped to a Stretch title the user liked, to see the gap
   map between the CV and that next-level target.
 

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Open-source AI-powered job search. Runs locally via Docker. Evaluates every job against your resume, generates tailored LaTeX CVs, and tracks your pipeline — autonomously in the background.
+  Open-source AI-powered career agent. Runs locally on your machine. Evaluates every job against your resume, compiles tailored LaTeX CVs, and tracks your pipeline — autonomously in the background.
 </p>
 
 <p align="center">
@@ -29,11 +29,15 @@
 
 ## Why CareerAgent?
 
-ATS was built to save recruiters' time. CareerAgent was built to save yours.
+The average software engineer spends hours each week manually sifting through bloated job boards, copy-pasting job descriptions, and tweaking resumes. CareerAgent replaces that manual grind with a local, autonomous agent:
 
-The average software engineer spends hours each week manually filtering job boards, copy-pasting descriptions, and reformatting resumes. CareerAgent replaces all of that with a local, autonomous agent that runs in the background — it finds jobs, scores them against your profile using a rubric-guided LLM, and prepares every application material right up to the submit button. You stay in control; the drudgery disappears.
+- **Direct ATS Discovery**: Connects directly to public job board endpoints across 120+ companies and platforms (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, TCS, Infosys, Tech Mahindra, IBM, and more) with zero browser overhead.
+- **Two-Tier Content Retriever**: Uses fast HTTP retrieval for static pages with automatic fallback to headless Playwright for client-side Single Page Applications (SPAs).
+- **Rubric-Guided Deep Evaluation**: Evaluates jobs against your unique resume and target roles across 5 dimensions (skills match, experience, compensation signals, remote policy, and red flags).
+- **Tailored LaTeX CVs**: Automatically aligns your skills to the role and compiles pristine, ATS-compliant PDFs locally via `pdflatex`.
+- **100% Private & Single-User**: All your personal data — resume, match scores, notes, and application pipeline — stays on your machine in a local SQLite database.
 
-**No vendor account. No subscriptions. No cloud. 100% free and open-source.**
+**No SaaS subscriptions. No cloud lock-in. No data selling. 100% free and open-source.**
 
 ---
 
@@ -41,144 +45,150 @@ The average software engineer spends hours each week manually filtering job boar
 
 | Feature | Description |
 |---|---|
-| 🔍 **Zero-Token Job Scrapers** | No browser automation for standard ATS platforms — Greenhouse, Lever, Ashby, Workday, SmartRecruiters, and 80+ others are read straight from their own public JSON APIs (the connectors are vendored from [career-ops](https://github.com/career-ops-hq/career-ops), see Acknowledgments). For sites with no public API and heavily protected ones like LinkedIn, the companion Chrome Extension saves jobs directly from the page you're browsing. |
-| 🎯 **Agentic Deep Evaluation** | A massive LLM rubric grades each job against your resume across 5 dimensions: technical match, experience level, compensation, cultural signals, and red flags. Outputs a strict 0–100 score. |
-| 📄 **Native LaTeX CVs** | 1-click injects missing keywords into your base resume and natively compiles a pristine ATS-friendly PDF. No cloud PDF service, no templates. |
-| ✍️ **Drafts Open-Ended Answers** | Greenhouse, Ashby, and Lever forms ask "Why this role?". The agent reads the form, drafts paste-ready answers based on your CV, and leaves the final click to you. It never auto-submits. |
-| 🌐 **Global Crowdsourced Job Network** | Opt-in to a shared, anonymous job pool powered by [career-agent-api](https://github.com/koteshrv/career-agent-api) — a standalone open-source serverless API. Your instance pushes scraped job postings to the network and pulls back jobs scraped by others. **Only public job listing data is ever exchanged. Your resume, profile, scores, and any personal information never leave your machine.** Deduplication is automatic. Community flagging removes fake and expired listings. |
-| 🛡️ **Your Data, Your Machine** | All personal data — your resume, scores, notes, and application history — lives in a local SQLite database. No telemetry, no third-party data mining. The only external calls your instance makes are: (1) your chosen AI provider for job scoring, and (2) the crowdsource API if you choose to opt in. |
-| 📊 **Application Pipeline** | Track every application across New, Applied, Interviewing, and Rejected stages. Full history log included. |
-| 🤖 **Bring Your Own AI** | Works with Google Gemini (free tier available), OpenAI, Anthropic, fully locally via Ollama, or your own AI coding CLI (Claude Code, Codex, Gemini CLI, and others) if you already pay for one. You control the model. |
+| 🔍 **Zero-Token ATS Discovery** | Direct API discovery across standard ATS platforms — Greenhouse, Lever, Ashby, Workday, SmartRecruiters, and 120+ enterprise portals. Client-side SPAs (like TCS iBegin) are rendered on-demand via headless Playwright. |
+| 🎯 **Agentic Deep Evaluation** | Rubric-guided LLM evaluation that analyzes job descriptions against your resume across 5 key dimensions: technical match, experience level, salary signals, culture, and red flags. Produces an objective 0–100 match score. |
+| 📄 **Native LaTeX CV Compilation** | Injects matching keywords into your base resume and natively compiles a pristine ATS-friendly PDF using local `pdflatex`. No cloud PDF converters or third-party tracking. |
+| ✍️ **Tailored Application Answers** | Drafts customized answers to open-ended job portal questions (*"Why this role?", "Describe a relevant project"*). Keeps the final review and submission in your hands. |
+| 🌐 **Zero-Token Crowdsourced Pool** | Instead of burning your own AI tokens on thousands of raw, noisy job descriptions, the shared network (`api.careeragent.fyi`) pools pre-extracted keywords and clean metadata from other nodes so you can filter roles with **0 AI tokens**. Only public listings and anonymous scraper telemetry are exchanged — **strictly zero PII**. |
+| 🛡️ **Single-User Local Privacy** | Runs as a dedicated single-user local application. Your resume, notes, pipeline stages, and credentials are saved in your local SQLite database (`.data/jobs.db`). |
+| 🤖 **Bring Your Own AI** | Plug in your preferred AI: local coding CLI (`claude -p`, `gemini -p`, `agy -p`), high-speed Cerebras Cloud inference (~1,800 tokens/sec), Google Gemini, OpenAI, or offline local models via Ollama. |
+| 🧩 **Companion Chrome Extension** | 1-click save from job boards and platforms that block server-side access (LinkedIn, Naukri, Indeed) directly into your local pipeline. |
 
 ---
 
 ## 🚀 Getting Started
 
 ### Requirements
-- **Docker** (Desktop or Engine) — that's it.
-- A free [Google AI Studio](https://aistudio.google.com/) Gemini API key.
+- **Docker** (Desktop or Engine) — or local Python 3.11+ / Node.js 18+ for manual development.
+- An AI provider of your choice:
+  - Local AI CLI (`claude`, `gemini`, or `agy`) installed on your system.
+  - Or an API key (Google Gemini free tier, Cerebras Cloud, or OpenAI).
+  - Or a local model via Ollama.
 
-### Run in 60 seconds
+---
+
+### Run with Docker (60 Seconds)
 
 ```bash
 # 1. Download the compose file
 curl -O https://raw.githubusercontent.com/koteshrv/career-agent/main/docker-compose.yml
 
-# 2. Start the app
+# 2. Start CareerAgent
 docker compose up -d
 ```
 
-Visit **[http://localhost:5173](http://localhost:5173)** — no vendor sign-up, no third-party OAuth. Set your own admin login on first visit and you're in; see the FAQ below ("Does it need an account or sign-in?") if you're running it for more than yourself.
+Visit **[http://localhost:5173](http://localhost:5173)** to open your dashboard:
+- Set up your profile and paste or upload your resume (`.pdf` or `.tex`).
+- Configure your AI preference under **Settings → Resume & AI**.
 
-Your jobs, resume, and settings are stored locally in a SQLite database via Docker volumes. Nothing leaves your machine except the Gemini API call for resume scoring.
-
-> **AI Key:** On first launch, go to **Settings → Resume & AI** and paste your free Gemini API key. The app won't score jobs until you do.
-
----
-
-### Chrome Extension (Optional — for LinkedIn & Naukri)
-
-LinkedIn and similar platforms block server-side syncing entirely, no matter how it's done. The companion Chrome Extension bypasses this by extracting job data directly from the page you're browsing:
-
-1. Open `chrome://extensions/` → Enable **Developer mode**
-2. Click **Load unpacked** → Select the `chrome-extension/` folder from this repo
-3. Pin the extension and use it on any job page to instantly save it to your pipeline
+Your jobs, resume, and settings are stored locally in a SQLite database via Docker volumes.
 
 ---
 
-### Manual Setup (For Developers)
+### Chrome Extension (for LinkedIn & Naukri)
+
+The companion Chrome extension lets you save job postings directly as you browse platforms that restrict automated scraping:
+
+1. Open `chrome://extensions/` in Chrome or Brave.
+2. Enable **Developer mode** (top-right toggle).
+3. Click **Load unpacked** and select the `chrome-extension/` directory from this repository.
+4. Pin the CareerAgent extension and click **Save Job** on any posting to send it to your local pipeline.
+
+---
+
+### Manual Setup (Development)
 
 ```bash
-# Backend
+# 1. Clone the repository
+git clone https://github.com/koteshrv/career-agent.git
+cd career-agent
+
+# 2. Backend setup
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 
-# Backend's zero-token scraper layer (backend/universal/) — a separate Node
-# package, vendored from career-ops (see Acknowledgments)
-cd backend/universal && npm install && cd ../..
+# 3. Provider layer & Playwright setup
+cd sources && npm install && npx playwright install chromium && cd ..
 
-# Frontend
+# 4. Frontend setup
 cd frontend && npm install && cd ..
 
-# Run everything
+# 5. Launch CareerAgent
 ./scripts/run.sh
 ```
 
-**Prerequisites:** Node.js 18+, Python 3.11+, `pdflatex` (TexLive/MiKTeX)
+**Prerequisites for manual development:** Python 3.11+, Node.js 18+, `pdflatex` (TexLive/MiKTeX for LaTeX PDF compilation).
 
 ---
 
 ## 🏗 Architecture
 
 ```mermaid
-graph LR
-    classDef frontend fill:#1E293B,stroke:#3B82F6,stroke-width:2px,color:#F8FAFC
-    classDef backend fill:#1E293B,stroke:#10B981,stroke-width:2px,color:#F8FAFC
-    classDef storage fill:#1E293B,stroke:#8B5CF6,stroke-width:2px,color:#F8FAFC
-    classDef ai fill:#1E293B,stroke:#F59E0B,stroke-width:2px,color:#F8FAFC
-
-    subgraph Machine["Your Machine (or self-hosted server)"]
-        UI[React Dashboard]:::frontend
-        Ext[Chrome Extension]:::frontend
-        API[FastAPI Backend]:::backend
-        Cron[Zero-Token Scrapers]:::backend
-        Compiler[LaTeX PDF Compiler]:::backend
-        DB[(SQLite)]:::storage
-        UI <--> API
-        Ext --> API
-        Cron --> API
-        API <--> DB
-        API --> Compiler
+flowchart TD
+    subgraph ClientLayer["User Interface Layer"]
+        UI["React Dashboard<br/>(Port 5173)"]
+        Ext["Chrome Extension<br/>(LinkedIn / Naukri / Indeed)"]
     end
 
-    subgraph AI["Your Chosen AI"]
-        LLM[Gemini / OpenAI / Anthropic / Ollama / your own CLI]:::ai
+    subgraph BackendLayer["Local Backend & Engine (Port 8000)"]
+        API["FastAPI Application"]
+        Retriever["2-Tier Content Retriever<br/>(Fast HTTP + Playwright Fallback)"]
+        Compiler["Native LaTeX Compiler<br/>(Local pdflatex)"]
+        DB[("Local SQLite Database<br/>.data/jobs.db")]
     end
 
-    subgraph Network["Optional, Opt-In — Community Network"]
-        CF[Crowdsource API]:::backend
-        DB2[(Community Job Pool)]:::storage
-        CF <--> DB2
+    subgraph AILayer["AI Engine (User's Choice)"]
+        LocalCLI["Local AI CLI<br/>(Claude Code / Gemini / agy)"]
+        CloudAI["Cloud & Local LLMs<br/>(Cerebras / Gemini / OpenAI / Ollama)"]
     end
 
-    Machine --> AI
-    Machine -.->|opt-in only| Network
+    subgraph NetworkLayer["Optional Crowdsourced Network"]
+        CentralAPI["Central Community API<br/>(api.careeragent.fyi)"]
+        JobPool[("Anonymous Job Pool")]
+    end
+
+    UI <--> API
+    Ext -->|Batch Ingest| API
+    API <--> DB
+    API --> Retriever
+    API --> Compiler
+
+    API --> LocalCLI
+    API --> CloudAI
+
+    API -.->|Opt-In Public Job Sync| CentralAPI
+    CentralAPI <--> JobPool
 ```
 
 ---
 
-## ❓ FAQ
+## ❓ Frequently Asked Questions
 
-**Does CareerAgent apply to jobs for me?**
-No. It prepares every application right up to the click — resume, cover letter, open-ended answers. Then it hands the decision back to you. Mass auto-apply burns your ATS standing; CareerAgent removes the busywork but keeps the choice yours.
+**Does CareerAgent auto-apply to jobs for me?**  
+No. Mass auto-applying with generic resumes damages your candidate profile and triggers ATS spam filters. CareerAgent prepares every application with precision — tailored resume, custom cover letter, and pre-filled answers — right up to the submit button so you always remain in full control.
 
-**How does job scoring work?**
-A rubric-guided LLM evaluation across 5 dimensions (technical match, experience, compensation, culture, red flags) produces a 0–100 score. Anything below your configured threshold is auto-moved to Ignored so it doesn't clutter your New Matches.
+**Is CareerAgent multi-tenant or single-user?**  
+CareerAgent is built strictly as a **single-user, local application**. There are no user IDs, no multi-tenant isolation layers, and no cloud accounts required. You run your own instance on your machine.
 
-**Is this really free?**
-Yes, permanently. MIT-licensed. No paid tier, no waitlist, no vendor account. The only optional cost is an AI API key — and Google's Gemini free tier is more than enough for personal use.
+**Where does my data live?**  
+All your personal data — resume text, target role preferences, application history, notes, and scores — lives in your local SQLite database (`.data/jobs.db`). Nothing leaves your machine except the API call to your chosen AI model for scoring and tailoring.
 
-**Where does my data go?**
-Almost nowhere. All personal data — your resume, scores, notes, and application history — stays in a local SQLite file on your own disk. Your instance makes exactly two types of external calls:
-1. **Your chosen AI provider** — Gemini by default (free tier), swappable for OpenAI, Anthropic, a local AI coding CLI you already have, or a fully local Ollama model for air-gapped operation — to score and tailor jobs against your resume.
-2. **Crowdsource API** — *only if you opt in*. See below.
+**What data is sent to the Crowdsource Network?**  
+Participation in the crowdsourced network is **completely optional and opt-in**. If enabled:
+- ✅ **Shared**: Public job postings (title, company, URL, location, description, extracted keywords) and anonymous scraper/portal telemetry (health, latency, error status) — **strictly zero Personally Identifiable Information (PII)**.
+- ❌ **Never Shared (Zero PII)**: Your resume, personal identity, match scores, notes, target preferences, or application history. Nothing personal ever leaves your machine.
 
-**What is the Global Crowdsourced Job Network?**
-An optional, opt-in feature backed by [career-agent-api](https://github.com/koteshrv/career-agent-api) — a separate open-source serverless API anyone can self-host. When enabled, your CareerAgent instance pushes public job listing data (title, company, URL, description) to the shared network and pulls back listings scraped by other users. This dramatically expands the number of jobs you see without any extra syncing effort on your part.
-
-**What is and isn't shared with the crowdsource network:**
-- ✅ Shared: public job listing data (title, company, URL, description) — the same information publicly visible on job boards
-- ❌ Never shared: your resume, your match scores, your application notes, your settings, or any information about you
-
-**Does it need an account or sign-in?**
-It's self-hosted, not a SaaS you sign up for — there's no CareerAgent account, no third-party service in the loop, and nothing about your install talks to us. The instance itself does have a lightweight login so it's safe to run for more than just you: the person who deploys it is the admin (local username/password, set at install), and anyone else signs in with their own Google or GitHub identity and waits for that admin to approve them — useful if you're running one instance for your household or a small team, unnecessary if it's just you. Running solo, you'll only ever see your own single login screen.
+**Can I run it completely offline or air-gapped?**  
+Yes. With local Ollama models or local CLIs and LaTeX installed, CareerAgent runs 100% offline without communicating with any external cloud service.
 
 ---
 
 ## 🤝 Contributing
 
-Contributions are welcome! Check the open issues or open a PR. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Contributions are welcome! Feel free to open issues or submit pull requests.
+
+---
 
 ## 📄 License
 
-[MIT License](https://opensource.org/licenses/MIT) — free forever.
+[MIT License](https://opensource.org/licenses/MIT) — free and open source forever.

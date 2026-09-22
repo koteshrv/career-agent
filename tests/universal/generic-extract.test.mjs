@@ -1,10 +1,7 @@
-// Node's built-in test runner (node:test) — no framework, no dependency,
-// matching career-ops's own web/ suite convention. Run with:
+// Node's built-in test runner (node:test) — no framework, no dependency. Run with:
 //   node --test tests/universal/
 //
-// Ported from the retired tests/test_api_engine.py::is_valid_candidate
-// suite (Python) once that logic moved to
-// backend/universal/providers/_generic-extract.mjs.
+// Tests for sources/providers/_generic-extract.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValidCandidate } from '../../sources/providers/_generic-extract.mjs';

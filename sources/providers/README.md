@@ -1,8 +1,8 @@
 # providers/
 
-Job-source provider modules for the zero-token portal scanner (`scan.mjs`).
+Job-source provider modules for zero-token ATS portal extraction.
 
-## Purpose
+> **Attribution:** Many ATS provider modules in this directory were originally adapted from [career-ops](https://github.com/career-ops-hq/career-ops) (MIT License). We gratefully acknowledge the work of the career-ops maintainers and contributors for pioneering zero-token HTTP scraping connectors for Greenhouse, Lever, Ashby, Workday, and standard ATS portals.
 
 Each non-helper `*.mjs` file in this directory maps one public, no-auth job
 source (ATS API, RSS/XML feed, or server-rendered HTML page) to the scanner's

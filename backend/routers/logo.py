@@ -1,9 +1,8 @@
-"""Company favicon proxy + forever on-disk cache, adapted from career-ops's
-web/src/app/api/logo/route.ts. A job posting's URL is always the ATS
+"""Company favicon proxy + forever on-disk cache. A job posting's URL is always the ATS
 (greenhouse/lever/etc.), never the employer's own domain, so the domain is
 guessed from the company NAME — a curated override map for the common brand
 != slug cases, then a handful of slug+TLD candidates. Logos are public,
-non-sensitive data shared across all users (one cache, not per-user).
+non-sensitive data cached on disk.
 """
 import re
 from pathlib import Path
@@ -19,8 +18,7 @@ router = APIRouter(prefix="/api/logo", tags=["Logo"])
 CACHE_DIR = Path(".data/uploads/logo_cache")
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-# Curated name -> domain overrides for the common brand != slug long tail
-# (ported from career-ops's lib/company.ts DOMAIN_OVERRIDES).
+# Curated name -> domain overrides for the common brand != slug long tail.
 DOMAIN_OVERRIDES = {
     "anthropic": "anthropic.com", "openai": "openai.com", "google": "google.com",
     "meta": "meta.com", "facebook": "meta.com", "microsoft": "microsoft.com",

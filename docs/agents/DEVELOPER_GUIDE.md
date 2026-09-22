@@ -6,21 +6,19 @@ See `CAREERAGENT_MANUAL.md` for a complete system overview.
 ## 1. Adding a New Scraper Target
 
 Every target in `providers.json` is dispatched the same way, via
-`backend/sources/universal_api.py` → `node backend/universal/bridge.mjs` →
-`backend/universal/providers/*.mjs`. There is no Playwright and no per-vendor
-Python scraper module — job pulling is zero-token HTTP, in the `.mjs` layer,
-mirroring [career-ops](https://github.com/career-ops-hq/career-ops) (MIT),
-which most of `backend/universal/providers/` is vendored from verbatim.
+`backend/services/universal_api.py` → `node sources/bridge.mjs` →
+`sources/providers/*.mjs`. There is no Playwright and no per-vendor
+Python scraper module — job pulling is zero-token HTTP, in the `.mjs` layer.
 
 ### A. The target already matches a known ATS vendor
-Most companies run on a handful of ATS platforms career-ops already has a
+Most companies run on a handful of ATS platforms CareerAgent already has a
 provider for (Greenhouse, Lever, Ashby, SmartRecruiters, Oracle Cloud,
 Workday, IBM's own careers API, Amazon's, ...). Check first:
 
 ```bash
 node -e "
-import('./backend/universal/providers/_registry.mjs').then(async ({loadProviders, resolveProvider}) => {
-  const providers = await loadProviders('./backend/universal/providers');
+import('./sources/providers/_registry.mjs').then(async ({loadProviders, resolveProvider}) => {
+  const providers = await loadProviders('./sources/providers');
   console.log(resolveProvider({careers_url: 'PASTE_THE_CAREERS_URL_HERE'}, providers));
 });
 "
@@ -38,9 +36,9 @@ need an explicit `provider:` field plus a config block (see `ibm.mjs`'s and
    under the hood; find it. A few (classic ASP.NET WebForms sites, some
    internal-tool-branded portals) genuinely have no such endpoint and need a
    POST-back or hidden-field extraction approach instead — see
-   `backend/universal/providers/tech-mahindra.mjs` for that pattern.
-2. Write `backend/universal/providers/<company-or-vendor>.mjs` following the
-   contract in `backend/universal/providers/README.md` (mirror `ibm.mjs` for
+   `sources/providers/tech-mahindra.mjs` for that pattern.
+2. Write `sources/providers/<company-or-vendor>.mjs` following the
+   contract in `sources/providers/README.md` (mirror `ibm.mjs` for
    a single-company JSON API, `zwayam.mjs` for a multi-tenant vendor, or
    `api-post.mjs`/`tech-mahindra.mjs` for a templated-POST/link-sniffing
    fallback). **Every provider must**: validate/allowlist the resolved host
@@ -49,7 +47,7 @@ need an explicit `provider:` field plus a config block (see `ibm.mjs`'s and
    `fetch`) so retry/backoff/DNS-pacing apply.
 3. Smoke-test it directly before wiring it into `providers.json`:
    ```bash
-   node backend/universal/bridge.mjs '{"name":"NewCo","provider":"newco","careers_url":"https://..."}'
+   node sources/bridge.mjs '{"name":"NewCo","provider":"newco","careers_url":"https://..."}'
    ```
 4. Add the `providers.json` entry: `company`, `careers_url`/`api`, `domain`
    (for the frontend's company-picker grouping — see `/api/companies`), and
@@ -59,19 +57,14 @@ need an explicit `provider:` field plus a config block (see `ibm.mjs`'s and
    dynamic state in `Settings.active_companies` (the DB), never written back
    to this file — `providers.json` is a static catalog of *how* to scrape a
    company, not *whether* to right now.
-5. If the source is a *shared* ATS vendor (not a single company's own portal)
-   and clears career-ops's [Source Indexing
-   Policy](https://github.com/career-ops-hq/career-ops/blob/main/CONTRIBUTING.md#source-indexing-policy),
-   consider upstreaming it to career-ops — see its
-   `providers/ADDING_A_PROVIDER.md` for the PR checklist (tests, docs, the
-   same SSRF/pagination guards). Several Indian ATS platforms have no
-   career-ops provider yet; this is a real, welcome gap to fill, not just a
-   career-agent-local fix.
+5. If the source is a *shared* ATS vendor (not a single company's own portal),
+   see `sources/providers/ADDING_A_PROVIDER.md` for the checklist (tests, docs, the
+   same SSRF/pagination guards).
 
 Fetching a job's full description (when the listing payload didn't include
 one for free) and computing its SimHash fingerprint / liveness classification
-also happen in this layer — `node backend/universal/process-jobs.mjs`, called
-from `backend/sources/common.py`'s `process_jobs()`. Don't add Python-side
+also happen in this layer — `node sources/process-jobs.mjs`, called
+from `backend/services/common.py`'s `process_jobs()`. Don't add Python-side
 `httpx`/`BeautifulSoup` syncing code for a new target; if it needs
 network-facing logic, it belongs in a `.mjs` module here.
 
@@ -230,12 +223,12 @@ This guide is intended for AI agents to quickly diagnose common issues in the `c
 ## 1. Scraper Failures (Node bridge / provider issues)
 
 **Symptom**: A target's `company_logs` entry says `"Bridge execution failed"` or times out.
-- **Diagnosis**: `backend/sources/universal_api.py` shells out to `node backend/universal/bridge.mjs`; either `node` isn't on `PATH` (check the Docker image installs it — `backend/Dockerfile`), or the provider itself threw (network error, changed API shape, SSRF-allowlist rejection).
-- **Fix**: Reproduce directly: `node backend/universal/bridge.mjs '<the target as JSON, matching its providers.json row plus "careers_url">'` and read the error. If a provider's endpoint shape changed, fix the `.mjs` file (see `backend/universal/providers/README.md`); this is the same class of fix career-ops's own maintainers make when an ATS vendor changes their API.
+- **Diagnosis**: `backend/services/universal_api.py` shells out to `node sources/bridge.mjs`; either `node` isn't on `PATH` (check the Docker image installs it — `backend/Dockerfile`), or the provider itself threw (network error, changed API shape, SSRF-allowlist rejection).
+- **Fix**: Reproduce directly: `node sources/bridge.mjs '<the target as JSON, matching its providers.json row plus "careers_url">'` and read the error. If a provider's endpoint shape changed, fix the `.mjs` file (see `sources/providers/README.md`).
 
 **Symptom**: A specific target returns 0 jobs but the company is definitely hiring ("Silent Failure").
 - **Diagnosis**: Either the site genuinely has no matching keyword right now, the provider's `detect()`/`resolveApiUrl` no longer matches the site's current URL shape, or (for the bespoke `api-post`/`tech-mahindra`-style providers) the underlying page structure changed and the link-sniffing heuristic in `_generic-extract.mjs` no longer finds real job links.
-- **Fix**: Run the target through `node backend/universal/bridge.mjs '<entry JSON>'` directly and inspect the raw `jobs` array it returns — that isolates "provider found nothing" from "career-agent's own keyword/location post-filter dropped everything" (`check_keywords_and_location` in `backend/sources/common.py`, applied *after* the provider returns).
+- **Fix**: Run the target through `node sources/bridge.mjs '<entry JSON>'` directly and inspect the raw `jobs` array it returns — that isolates "provider found nothing" from "career-agent's own keyword/location post-filter dropped everything" (`check_keywords_and_location` in `backend/services/common.py`, applied *after* the provider returns).
 
 ## 2. AI Generation Errors (Gemini / Rate Limits)
 

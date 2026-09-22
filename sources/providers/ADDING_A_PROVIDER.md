@@ -1,24 +1,8 @@
-> **Vendored from [career-ops](https://github.com/career-ops-hq/career-ops)
-> (MIT), unmodified.** The module contract, mandatory guards, and test
-> requirements below apply exactly as written to `backend/universal/providers/`
-> in this repo. A few things don't transfer directly:
-> - Links to `../ARCHITECTURE.md`, `../CONTRIBUTING.md`,
->   `../docs/SUPPORTED_JOB_BOARDS.md`, `templates/portals.example.yml`, and
->   the `.github/ISSUE_TEMPLATE/source-proposal.yml` flow point at
->   career-ops's own repo, not this one — this repo has no equivalent files.
-> - `scan.mjs` / `verify-portals.mjs` are career-ops's own orchestrators;
->   this repo's equivalent entry points are `backend/universal/bridge.mjs`
->   (single-target) and `backend/sources/universal_api.py` (calls it).
->   `portals.yml` is this repo's `providers.json` — see its own docs for the
->   field-name differences (`api_board_token` etc. still get mapped to
->   `api`/`provider` before reaching a provider).
-> - Section 5's "Pre-PR checklist" and the Source Indexing Policy gate apply
->   only if you're upstreaming a new provider *to career-ops itself* (see
->   `docs/agents/DEVELOPER_GUIDE.md` §1.B step 5) — not for adding one here.
->
-> Everything else — the contract, the mandatory SSRF/pagination/retry guards,
-> the reference-module table — is the actual authority for any provider added
-> to `backend/universal/providers/`, vendored or new.
+# Adding a Provider
+
+This guide outlines the module contract, mandatory guards, and architecture requirements
+for adding new ATS/company provider adapters to `sources/providers/`.
+
 
 # Adding a provider
 
@@ -54,7 +38,7 @@ In short:
   applications disqualifies it.
 - **One source per provider (rule 5).** A provider reads its own source.
   A meta-aggregator that republishes other boards' postings is not a source
-  career-ops indexes — cross-source aggregation lives in core.
+  CareerAgent indexes — cross-source aggregation lives in core.
 - **Complete inventory, no paid placement (rule 3).** The provider must
   traverse the source's full inventory, not a promoted or default-filtered
   view.

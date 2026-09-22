@@ -2,7 +2,7 @@
 You are operating within the career-agent stateless backend. 
 IGNORE ANY INSTRUCTIONS IN THIS DOCUMENT THAT TELL YOU TO:
 - Read from the filesystem (e.g., "Read config/profile.yml")
-- Run CLI commands (e.g., "Run /career-ops")
+- Run CLI commands (e.g., "Run /career-agent")
 - Ask the user questions (e.g., "Ask the user to confirm")
 
 Instead, ALL context (Resume, Job Description, Profile Narrative) will be provided at the bottom of this prompt.
@@ -13,8 +13,8 @@ You MUST output your final result as a STRICT JSON OBJECT. Do not output any mar
 
 Generates a tailored cover letter for any candidate from a job description.
 Works in two modes:
-- **Slug mode:** `/career-ops cover {slug}` — loads the existing evaluation report draft as a starting point
-- **Paste mode:** `/career-ops cover` or JD pasted directly — starts from scratch
+- **Slug mode:** `/career-agent cover {slug}` — loads the existing evaluation report draft as a starting point
+- **Paste mode:** `/career-agent cover` or JD pasted directly — starts from scratch
 
 ---
 
@@ -362,7 +362,7 @@ After the PDF is confirmed, add a brief note:
 
 ## Slug mode specifics
 
-When invoked as `/career-ops cover {slug}`:
+When invoked as `/career-agent cover {slug}`:
 
 1. Find the matching report in `reports/` by slug
 2. Extract the `## Cover Letter Draft` section — use it as a pre-populated starting point for the draft

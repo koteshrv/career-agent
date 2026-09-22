@@ -1,6 +1,5 @@
 // Fetches (when needed) and processes a batch of job postings: visible text,
-// SimHash fingerprint (career-ops's fingerprint-core.mjs design), and
-// liveness classification (its liveness-core.mjs design) — see
+// SimHash fingerprint, and liveness classification — see
 // process-content.mjs for those two. Every step that touches scraped ATS
 // content lives here; Python only orchestrates the DB side (comparing two
 // already-computed fingerprints, deciding what a status change means).

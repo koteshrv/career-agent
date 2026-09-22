@@ -2,7 +2,7 @@
 You are operating within the career-agent stateless backend. 
 IGNORE ANY INSTRUCTIONS IN THIS DOCUMENT THAT TELL YOU TO:
 - Read from the filesystem (e.g., "Read config/profile.yml")
-- Run CLI commands (e.g., "Run /career-ops")
+- Run CLI commands (e.g., "Run /career-agent")
 - Ask the user questions (e.g., "Ask the user to confirm")
 
 Instead, ALL context (Resume, Job Description, Profile Narrative) will be provided at the bottom of this prompt.
@@ -54,7 +54,7 @@ The inputs above are report-first, but a common path skips evaluation entirely: 
 
 **Trigger — both conditions required:**
 
-1. The user **explicitly asks to prep** and provides a JD URL (e.g. "prep me for this", "interview prep: <URL>", `/career-ops interview-prep <URL>`). A pasted URL alone is NOT enough — per AGENTS.md, a bare URL routes to `auto-pipeline`, not here.
+1. The user **explicitly asks to prep** and provides a JD URL (e.g. "prep me for this", "interview prep: <URL>", `/career-agent interview-prep <URL>`). A pasted URL alone is NOT enough — per AGENTS.md, a bare URL routes to `auto-pipeline`, not here.
 2. **No matching report exists** in `reports/` for that company+role. If a report DOES exist, ignore the URL fetch and use the report — the report stays authoritative.
 
 **Fetch ladder** — same as `modes/oferta.md` and the AGENTS.md Offer Verification rule; JD fetching follows the same ladder:

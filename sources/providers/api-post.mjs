@@ -7,8 +7,7 @@
 // out of. Explicit-only (`provider: api-post`, no detect()): this is a
 // fallback of last resort, never auto-claimed.
 //
-// Config on the entry (career-agent's own extension — not a career-ops
-// contract field):
+// Config on the entry:
 //   provider: api-post
 //   url: https://example.com/search
 //   headers: { "Content-Type": "application/x-www-form-urlencoded" }

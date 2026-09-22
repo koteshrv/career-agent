@@ -91,7 +91,7 @@ def process_universal_api(
     pos_kws = filter_rules.get("positive") or pos_kws
     neg_kws = filter_rules.get("negative") or []
 
-    # Build a career-ops-style PortalEntry: `target` already carries whatever
+    # Build PortalEntry: `target` already carries whatever
     # explicit `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`,
     # `ibm: {...}`) this company needs — passed through opaque to bridge.mjs.
     entry = {
