@@ -159,3 +159,4 @@ services:
 | **Google Gemini API** | Free tier (15 RPM / 1,500 RPD) | Medium | **Zero** | Native HTTP payload (no local execution) |
 | **Cerebras Cloud** | $5 trial credits, then pay-as-you-go | Ultra-fast (~1,800 t/s) | **Zero** | Native HTTP payload (no local execution) |
 | **Local Ollama** | Free / Self-hosted | Hardware dependent | **Zero** | REST API to local daemon (no shell access) |
+

@@ -170,3 +170,4 @@ Being an open-source project, transparency is paramount:
 - [ ] Show **"Cached via Network"** badge on jobs pre-fetched from the shared registry.
 - [ ] Display token and time savings telemetry on Dashboard (*"Network saved 1,420 HTTP requests & ~480k AI tokens this week"*).
 - [ ] Add clear Network Participation privacy policy & toggle in Settings.
+
