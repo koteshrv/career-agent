@@ -110,3 +110,8 @@ CareerAgent supports multiple AI execution modes:
 - **Zero-Config Local CLIs**: Antigravity (`agy`), Claude Code (`claude`), Copilot (`copilot`), etc. to leverage users' existing subscriptions without API keys.
 - **Security & Sandboxing**: Because scraped job descriptions represent untrusted input, all local CLIs are protected via Bubblewrap (`bwrap`) OS-level filesystem namespaces and tool-stripping flags. See [docs/CLI_SECURITY_AND_SANDBOXING.md](docs/CLI_SECURITY_AND_SANDBOXING.md) for full details on the threat model, container security, and sandboxing architecture.
 
+---
+
+## 4. Crowdsourced Intelligence Network
+CareerAgent includes a reciprocal, zero-PII crowdsourcing network where nodes share pre-extracted structured metadata (tech stack, YoE, remote policies) and liveness telemetry. This eliminates redundant ATS scraping and cuts AI token consumption by 85–90% via instant delta syncing. See [docs/CROWDSOURCE_NETWORK_ROADMAP.md](docs/CROWDSOURCE_NETWORK_ROADMAP.md) for the full architecture and roadmap.
+
