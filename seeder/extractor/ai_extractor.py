@@ -29,16 +29,20 @@ def call_local_cli(prompt: str, preferred_cli: Optional[str] = None) -> str:
     Executes local CLI in headless non-interactive mode.
     Tries preferred CLI first, then falls back to other available CLIs (claude -> agy).
     """
-    order = [preferred_cli] if preferred_cli else ["claude", "agy"]
+    default_cli = os.getenv("LOCAL_CLI", "agy")
+    order = [preferred_cli] if preferred_cli else [default_cli, "claude"]
     order = [c for c in order if c]
-    if "claude" not in order:
-        order.append("claude")
     if "agy" not in order:
         order.append("agy")
+    if "claude" not in order:
+        order.append("claude")
 
     last_error = ""
     for cli_name in order:
         cmd = [cli_name, "-p", prompt]
+        if cli_name == "agy":
+            model = os.getenv("AGY_MODEL", "gemini-3.8-flash-low")
+            cmd.extend(["--model", model])
         try:
             result = subprocess.run(
                 cmd,

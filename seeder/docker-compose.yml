@@ -62,7 +62,8 @@ services:
       - HOME=/home/seeder
       - SEEDER_CONCURRENCY=${SEEDER_CONCURRENCY:-4}
       - SEEDER_DOMAIN_DELAY=${SEEDER_DOMAIN_DELAY:-1.0}
-      - LOCAL_CLI=${LOCAL_CLI:-claude}
+      - LOCAL_CLI=${LOCAL_CLI:-agy}
+      - AGY_MODEL=${AGY_MODEL:-gemini-3.8-flash-low}
       - CENTRAL_API_URL=${CENTRAL_API_URL:-https://api.careeragent.fyi}
       - DATABASE_PATH=/app/.data/seeder.db
       - CHROMIUM_PATH=/usr/bin/chromium

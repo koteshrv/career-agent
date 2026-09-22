@@ -363,7 +363,7 @@ def main():
     parser.add_argument("--company", type=str, default=None, help="Filter for single company name (e.g. 'Meesho', 'TCS')")
     parser.add_argument("--concurrency", type=int, default=int(os.environ.get("SEEDER_CONCURRENCY", "4")), help="Number of concurrent workers (default: 4)")
     parser.add_argument("--domain-delay", type=float, default=float(os.environ.get("SEEDER_DOMAIN_DELAY", "1.0")), help="Minimum delay between requests to same domain in seconds (default: 1.0)")
-    parser.add_argument("--cli", type=str, default=os.environ.get("LOCAL_CLI", "claude"), help="Preferred local CLI ('claude' or 'agy')")
+    parser.add_argument("--cli", type=str, default=os.environ.get("LOCAL_CLI", "agy"), help="Preferred local CLI ('agy' or 'claude')")
     parser.add_argument("--no-push", action="store_true", help="Save locally in SQLite only, skip pushing to api.careeragent.fyi")
     parser.add_argument("--api-url", type=str, default=os.environ.get("CENTRAL_API_URL", "https://api.careeragent.fyi"), help="Central API endpoint")
     parser.add_argument("--db-path", type=str, default=os.environ.get("DATABASE_PATH", ".data/seeder.db"), help="Path to local SQLite database")
