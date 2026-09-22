@@ -339,7 +339,25 @@ export function SettingsPage() {
                     <p className="text-xs text-muted-foreground mt-1">Select from common Cerebras models or type any custom model ID.</p>
                   </div>
                   
-                  <TosWarning level="ok" text="Blazing fast ~1,800 tokens/sec via Cerebras Wafer-Scale Engine with 450 requests/min free tier quota." />
+                  <div className="p-2.5 border rounded-md bg-status-interviewing/10 border-status-interviewing/20">
+                    <div className="flex items-start gap-2 text-xs text-status-interviewing">
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-semibold">Privacy Safe — </span>
+                        <span className="text-muted-foreground">
+                          Cerebras does not retain or train models on customer prompts/outputs (~1,800 tokens/sec at 450 RPM). Read the{" "}
+                          <a
+                            href="https://cerebras.ai/privacy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline hover:text-foreground inline-flex items-center gap-0.5 font-medium"
+                          >
+                            Cerebras Privacy Policy
+                          </a>.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </>
               )}
 
@@ -394,17 +412,6 @@ export function SettingsPage() {
                   <TosWarning level="private" text="100% local. Your data never leaves your machine. Pull models with: ollama pull llama3.1" />
                 </>
               )}
-
-              <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-1">Custom AI Tailoring Guidelines</label>
-                <textarea
-                  value={settings.custom_guidelines || ""}
-                  onChange={e => setSettings({...settings, custom_guidelines: e.target.value})}
-                  className="w-full h-24 bg-secondary border border-border rounded-md px-4 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-ring text-sm resize-none custom-scrollbar"
-                  placeholder="e.g. Keep resume job titles exactly as they are. Sound humble, focus on system design and scaling bullet points, avoid corporate jargon."
-                />
-                <p className="text-xs text-muted-foreground mt-1">These custom directives are safely appended to all resume and cover letter generation prompts.</p>
-              </div>
             </div>
           </div>
 
