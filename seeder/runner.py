@@ -241,8 +241,22 @@ async def run_seeder_async(
     cli_preference: Optional[str],
     no_push: bool,
     api_url: str,
-    db_path: str
+    db_path: str,
+    target_url: Optional[str] = None,
+    job_title: Optional[str] = None
 ):
+    if target_url:
+        logger.info(f"=== Direct URL Test Mode: {target_url} ===")
+        text, liveness = await fetch_jd_two_tier(target_url)
+        logger.info(f"Fetch result: liveness='{liveness}', text_length={len(text) if text else 0} chars")
+        if text and liveness == "active":
+            comp = company_filter or "TCS"
+            title = job_title or "Test Role"
+            logger.info(f"Extracting metadata using CLI '{cli_preference or 'default'}' for {comp} - {title}...")
+            meta = extract_job_metadata(text, title, comp, preferred_cli=cli_preference)
+            logger.info(f"Successfully Extracted Metadata:\n{json.dumps(meta, indent=2)}")
+        return
+
     session_factory = init_db(db_path)
     all_targets = load_all_providers("providers.json")
     if not all_targets:
@@ -368,6 +382,9 @@ def main():
     parser.add_argument("--api-url", type=str, default=os.environ.get("CENTRAL_API_URL", "https://api.careeragent.fyi"), help="Central API endpoint")
     parser.add_argument("--db-path", type=str, default=os.environ.get("DATABASE_PATH", ".data/seeder.db"), help="Path to local SQLite database")
 
+    parser.add_argument("--url", type=str, default=None, help="Directly test a single job URL (skips discovery sweep)")
+    parser.add_argument("--title", type=str, default="Job Role", help="Job title for --url testing")
+
     args = parser.parse_args()
     asyncio.run(run_seeder_async(
         limit_companies=args.limit,
@@ -378,7 +395,9 @@ def main():
         cli_preference=args.cli,
         no_push=args.no_push,
         api_url=args.api_url,
-        db_path=args.db_path
+        db_path=args.db_path,
+        target_url=args.url,
+        job_title=args.title
     ))
 
 if __name__ == "__main__":
