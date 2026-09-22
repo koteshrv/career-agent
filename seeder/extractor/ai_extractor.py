@@ -103,31 +103,37 @@ def extract_job_metadata(raw_description: str, title: str, company: str, preferr
     if not raw_description or len(raw_description.strip()) < 50:
         return {}
 
-    prompt = f"""You are an expert technical recruiter analyzing a job posting to extract factual, structured metadata.
+    prompt = f"""You are an expert technical recruiter analyzing a job posting to extract factual, structured metadata and produce a clean, standardized Markdown Job Description.
 
 Company: {company}
 Title: {title}
 
-Job Description:
+Raw Scraped Job Description:
 ----------------------------------------
-{raw_description[:8000]}
+{raw_description[:10000]}
 ----------------------------------------
 
-Extract the following factual fields strictly from the job posting:
-1. "yoe_min": Integer minimum years of required experience (null if unstated or entry-level).
-2. "yoe_max": Integer maximum years of required experience (null if unstated).
-3. "seniority": One of "entry", "mid", "senior", "lead", "principal", or null.
-4. "tech_stack": Array of core programming languages, frameworks, databases, and cloud tools explicitly mentioned (e.g. ["Python", "FastAPI", "PostgreSQL", "Docker", "AWS"]). Max 15 items.
-5. "required_skills": Array of core technical/domain requirements (e.g. ["Distributed Systems", "REST APIs", "CI/CD"]). Max 10 items.
-6. "remote_policy": Exactly one of "remote", "hybrid", or "onsite".
-7. "location_restrictions": Array of country/region limits if stated (e.g. ["US Only", "India", "EU Timezones"]). Empty array if global or unstated.
-8. "clearance_required": Boolean true ONLY if a government/security clearance (e.g. Secret, TS/SCI) is explicitly required. Otherwise false.
-9. "visa_sponsorship": Boolean true if visa sponsorship is explicitly offered, false if stated not offered, or null if unmentioned.
-10. "salary_min": Numeric annual base salary minimum if explicitly stated (null if unstated).
-11. "salary_max": Numeric annual base salary maximum if explicitly stated (null if unstated).
-12. "currency": 3-letter currency code (e.g. "USD", "INR", "EUR") or null.
+Extract the factual fields and clean the job description strictly from the posting:
 
-Respond ONLY with a valid JSON object matching these exact keys. Do not include markdown formatting, backticks, or any conversational text.
+1. "cleaned_description": A beautifully formatted, professional Markdown string of the core job posting.
+   - Include: # {title}, ## About the Role / Summary, ## Key Responsibilities, ## Qualifications & Skills, and ## Compensation & Benefits (if stated).
+   - EXCLUDE completely: All generic legal boilerplate (EEOC disclaimers, Equal Opportunity statements, At-Will disclaimers, E-Verify notices, California privacy notices, cookie notices, and recruitment agency disclaimers).
+   - Preserve all technical requirements, technologies, years of experience, and role specifics.
+
+2. "yoe_min": Integer minimum years of required experience (null if unstated or entry-level).
+3. "yoe_max": Integer maximum years of required experience (null if unstated).
+4. "seniority": One of "entry", "mid", "senior", "lead", "principal", or null.
+5. "tech_stack": Array of core programming languages, frameworks, databases, and cloud tools explicitly mentioned (e.g. ["Python", "FastAPI", "PostgreSQL", "Docker", "AWS"]). Max 15 items.
+6. "required_skills": Array of core technical/domain requirements (e.g. ["Distributed Systems", "REST APIs", "CI/CD"]). Max 10 items.
+7. "remote_policy": Exactly one of "remote", "hybrid", or "onsite".
+8. "location_restrictions": Array of country/region limits if stated (e.g. ["US Only", "India", "EU Timezones"]). Empty array if global or unstated.
+9. "clearance_required": Boolean true ONLY if a government/security clearance (e.g. Secret, TS/SCI) is explicitly required. Otherwise false.
+10. "visa_sponsorship": Boolean true if visa sponsorship is explicitly offered, false if stated not offered, or null if unmentioned.
+11. "salary_min": Numeric annual base salary minimum if explicitly stated (null if unstated).
+12. "salary_max": Numeric annual base salary maximum if explicitly stated (null if unstated).
+13. "currency": 3-letter currency code (e.g. "USD", "INR", "EUR") or null.
+
+Respond ONLY with a valid JSON object matching these exact keys. Do not wrap in conversational text.
 """
     try:
         raw_res = call_local_cli(prompt, preferred_cli=preferred_cli)
@@ -135,10 +141,10 @@ Respond ONLY with a valid JSON object matching these exact keys. Do not include 
         match = re.search(r"\{.*\}", clean_json, re.DOTALL)
         if match:
             clean_json = match.group(0)
-        parsed = json.loads(clean_json)
+        parsed = json.loads(clean_json, strict=False)
 
-        # Defensive schema coercion
-        coerced = {
+        # Defensive schema coercion for StructuredMetadata
+        metadata = {
             "yoe_min": int(parsed["yoe_min"]) if parsed.get("yoe_min") is not None and str(parsed["yoe_min"]).isdigit() else None,
             "yoe_max": int(parsed["yoe_max"]) if parsed.get("yoe_max") is not None and str(parsed["yoe_max"]).isdigit() else None,
             "seniority": str(parsed["seniority"]).lower() if parsed.get("seniority") in ("entry", "mid", "senior", "lead", "principal") else None,
@@ -152,7 +158,14 @@ Respond ONLY with a valid JSON object matching these exact keys. Do not include 
             "salary_max": float(parsed["salary_max"]) if parsed.get("salary_max") is not None and str(parsed["salary_max"]).replace('.', '', 1).isdigit() else None,
             "currency": str(parsed["currency"]).upper() if parsed.get("currency") and len(str(parsed["currency"]).strip()) == 3 else None,
         }
-        return coerced
+
+        cleaned_desc = str(parsed.get("cleaned_description", "")).strip() if parsed.get("cleaned_description") else ""
+
+        return {
+            "cleaned_description": cleaned_desc,
+            "structured_metadata": metadata,
+            **metadata
+        }
     except Exception as e:
         logger.error(f"extract_job_metadata failed: {e}")
         return {}

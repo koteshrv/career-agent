@@ -189,21 +189,23 @@ async def job_worker(
                 queue.task_done()
                 continue
 
-        # 2. Extract structured metadata using Local CLI
-        metadata = extract_job_metadata(jd_text, title, company, preferred_cli=cli_preference)
+        # 2. Extract structured metadata & clean markdown JD using Local CLI
+        extraction = extract_job_metadata(jd_text, title, company, preferred_cli=cli_preference)
+        metadata = extraction.get("structured_metadata") or {k: v for k, v in extraction.items() if k != "cleaned_description"}
+        cleaned_jd = extraction.get("cleaned_description") or jd_text
 
         # 3. Print live console output
-        preview = jd_text[:280].replace("\n", " ").strip()
+        preview = cleaned_jd[:280].replace("\n", " ").strip()
         print("\n" + "="*80)
         print(f"📌 [W{worker_id}] [{current_num}/{total_count}] {company} — {title}")
         print(f"🔗 URL: {url}")
         print(f"📍 Location: {location} | ATS: {ats_provider}")
-        print(f"📄 Raw Description Length: {len(jd_text)} characters")
-        print(f"📝 Raw Text Preview:\n{preview}...")
+        print(f"📄 Cleaned Description Length: {len(cleaned_jd)} characters (Raw Scraped: {len(jd_text)})")
+        print(f"📝 Cleaned Markdown Preview:\n{preview}...")
         print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
         print("="*80 + "\n")
 
-        # 4. Save locally in SQLite
+        # 4. Save locally in SQLite (storing clean Markdown JD)
         db_record = {
             "fingerprint": job["fingerprint"],
             "company": company,
@@ -211,22 +213,33 @@ async def job_worker(
             "url": url,
             "location": location,
             "workplace": metadata.get("remote_policy", "onsite"),
-            "raw_description": jd_text,
+            "raw_description": cleaned_jd,
             "structured_metadata": metadata,
             "status": "enriched"
         }
         upsert_job(session_factory, db_record)
 
-        # 5. Add to payload sink for remote API push
+        # 5. Add to payload sink for remote API push (stores clean Markdown JD and AI metadata)
+        safe_jd = cleaned_jd.encode('utf-8')[:63000].decode('utf-8', errors='ignore') if cleaned_jd else ""
         api_record = {
+            # Canonical OpenAPI schema fields (expected by POST /v1/jobs)
             "job_fingerprint": job["fingerprint"],
+            "company": company,
+            "title": title,
+            "url": url,
+            "location": location,
+            "ats_provider": ats_provider,
+            "workplace_type": metadata.get("remote_policy", "onsite"),
+            "raw_description": safe_jd,
+            "structured_metadata": metadata,
+            "posted_at": datetime.now(timezone.utc).isoformat(),
+
+            # Backward-compatibility aliases
             "canonical_url": url,
             "company_name": company,
             "job_title": title,
             "location_raw": location,
-            "workplace_type": metadata.get("remote_policy", "onsite"),
-            "description_raw": jd_text,
-            "structured_metadata": metadata,
+            "description_raw": safe_jd,
             "discovered_at": datetime.now(timezone.utc).isoformat()
         }
         enriched_sink.append(api_record)

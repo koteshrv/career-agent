@@ -58,8 +58,11 @@ async function main() {
     // Navigate with networkidle or domcontentloaded with generous timeout
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
     
+    // Wait briefly for hydration
     // Wait dynamically for SPA / Angular hydration to render text into the DOM
     try {
+      await page.waitForLoadState('networkidle', { timeout: 4000 });
+    } catch (_) {}
       await page.waitForFunction(() => {
         const m = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"]');
         return m && m.innerText.trim().length > 100;
@@ -96,6 +99,7 @@ async function main() {
         .replace(/\s+/g, ' ')
         .trim();
     } else {
+      // Clean unnecessary DOM trees before grabbing visible text
       cleanText = await page.evaluate(() => {
         // Priority 1: Check dedicated content container first
         const main = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"]');
@@ -106,6 +110,10 @@ async function main() {
         // Priority 2: Strip outer chrome and grab body
         const noisy = document.querySelectorAll('header, footer, nav, script, style, noscript, svg');
         noisy.forEach(el => el.remove());
+        
+        // Priority to main containers if present
+        const main = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"], #content, .content');
+        const root = main || document.body;
         const root = document.querySelector('#content, .content') || document.body;
         return root ? root.innerText.replace(/\s+/g, ' ').trim() : '';
       });
