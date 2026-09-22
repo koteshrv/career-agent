@@ -448,3 +448,4 @@ describe('POST /v1/jobs/report - Taxonomy & Trust Scoring', () => {
     expect(searchRes.json().jobs.length).toBe(0);
   });
 });
+

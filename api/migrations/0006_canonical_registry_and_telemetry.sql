@@ -86,3 +86,4 @@ CREATE INDEX IF NOT EXISTS idx_jobs_workplace_country ON jobs(workplace_type, co
 CREATE INDEX IF NOT EXISTS idx_jobs_status_active ON jobs(status) WHERE status = 'active' AND is_flagged = FALSE;
 
 COMMIT;
+

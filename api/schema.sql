@@ -1,5 +1,6 @@
 -- PostgreSQL Schema for Public Career-Agent API
 
+CREATE TABLE jobs (
 -- 1. Telemetry & Reputation Registry for Scraping Nodes
 CREATE TABLE IF NOT EXISTS client_nodes (
     node_id UUID PRIMARY KEY,
@@ -28,6 +29,10 @@ CREATE TABLE IF NOT EXISTS jobs (
     company TEXT NOT NULL,
     title TEXT NOT NULL,
     location TEXT,
+    url TEXT UNIQUE NOT NULL,
+    uploader_ip TEXT,
+    is_flagged BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     url TEXT NOT NULL,
     apply_url TEXT,                                   -- Direct apply form deep-link
     ats_provider VARCHAR(32),                         -- 'greenhouse', 'workday', 'lever', etc.
@@ -48,24 +53,32 @@ CREATE TABLE IF NOT EXISTS jobs (
     is_flagged BOOLEAN DEFAULT FALSE
 );
 
+CREATE INDEX idx_jobs_created_at ON jobs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_fingerprint ON jobs(job_fingerprint);
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_provider ON jobs(ats_provider);
 CREATE INDEX IF NOT EXISTS idx_jobs_workplace_country ON jobs(workplace_type, country_code);
 CREATE INDEX IF NOT EXISTS idx_jobs_status_active ON jobs(status) WHERE status = 'active' AND is_flagged = FALSE;
 
+CREATE TABLE job_reports (
 -- 3. Community Reporting & Moderation
 CREATE TABLE IF NOT EXISTS job_reports (
     job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    reporter_ip TEXT NOT NULL,
+    reason TEXT,
     reporter_ip_hash VARCHAR(64) NOT NULL,
     reason VARCHAR(32) NOT NULL,                      -- 'dead_link', 'already_closed', 'spam_or_scam', 'incorrect_metadata'
     details TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (job_id, reporter_ip)
     PRIMARY KEY (job_id, reporter_ip_hash)
 );
 
+CREATE INDEX idx_job_reports_job ON job_reports(job_id);
 CREATE INDEX IF NOT EXISTS idx_job_reports_job ON job_reports(job_id);
 
+
+CREATE TABLE allowed_domains (
 -- 4. Allowed ATS Domains (Whitelist)
 CREATE TABLE IF NOT EXISTS allowed_domains (
     domain TEXT PRIMARY KEY,
