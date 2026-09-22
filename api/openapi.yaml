@@ -1,53 +1,146 @@
 openapi: 3.0.3
 info:
   title: Career Agent API
-  description: 'A public, crowdsourced job database powered by direct ATS API scraping.
-    No authentication required. Push scraped jobs from supported ATS providers and
-    pull jobs freely. URLs are validated against a strict whitelist of known ATS domains
-    to prevent spam.
-
-    '
-  version: 2.0.0
+  description: >
+    The high-throughput crowdsourced job intelligence backend for the CareerAgent ecosystem.
+    Supports canonical job fingerprinting, rich pre-processed AI metadata, consensus verification,
+    and fast bulk lookups. URLs are validated against a strict dynamic whitelist of ATS domains.
+  version: 2.1.0
 servers:
-- url: https://api.careeragent.fyi
-  description: Live community instance
-- url: http://localhost:3000
-  description: Local development server
+  - url: https://api.careeragent.fyi
+    description: Live community instance
+  - url: http://localhost:3000
+    description: Local development server
+
 components:
   schemas:
+    StructuredMetadata:
+      type: object
+      description: Pre-processed AI metadata extracted from job postings (max 16 KB).
+      properties:
+        yoe_min:
+          type: integer
+          minimum: 0
+          example: 3
+        yoe_max:
+          type: integer
+          minimum: 0
+          example: 6
+        seniority:
+          type: string
+          example: Senior
+        tech_stack:
+          type: array
+          items:
+            type: string
+          example: ["TypeScript", "Node.js", "PostgreSQL", "Docker"]
+        required_skills:
+          type: array
+          items:
+            type: string
+          example: ["Distributed Systems", "REST APIs", "CI/CD"]
+        remote_policy:
+          type: string
+          enum: [remote, hybrid, onsite]
+          example: remote
+        location_restrictions:
+          type: array
+          items:
+            type: string
+          example: ["US Only", "EST Timezone"]
+        clearance_required:
+          type: boolean
+          example: false
+        visa_sponsorship:
+          type: boolean
+          example: true
+        salary_min:
+          type: number
+          example: 140000
+        salary_max:
+          type: number
+          example: 180000
+        currency:
+          type: string
+          example: USD
+
     JobInput:
       type: object
       required:
-      - company
-      - title
-      - url
-      description: "A single job to push. `location` is optional. Entries with missing\
-        \ required fields, an invalid URL, or a URL not matching the supported ATS\
-        \ domain whitelist are silently skipped — the batch is never rejected\
-        \ unless every entry is invalid.\n"
+        - company
+        - title
+        - url
+      description: >
+        Job payload to ingest. Required fields: company, title, url.
+        If job_fingerprint is omitted, the server auto-computes SHA256(canonical_url + "|" + normalized_title).
       properties:
         company:
           type: string
           maxLength: 512
-          example: Acme Corp
+          example: Stripe
         title:
           type: string
           maxLength: 512
-          example: Software Engineer
+          example: Senior Backend Engineer
         location:
           type: string
           maxLength: 512
-          example: Remote
+          nullable: true
+          example: Remote, US
         url:
           type: string
           maxLength: 2048
-          example: https://acmecorp.greenhouse.io/jobs/12345
+          example: https://boards.greenhouse.io/stripe/jobs/12345
+        apply_url:
+          type: string
+          maxLength: 2048
+          nullable: true
+          example: https://boards.greenhouse.io/stripe/jobs/12345#app
+        ats_provider:
+          type: string
+          maxLength: 32
+          example: greenhouse
+        external_job_id:
+          type: string
+          maxLength: 128
+          example: "12345"
+        workplace_type:
+          type: string
+          enum: [remote, hybrid, onsite]
+          default: onsite
+          example: remote
+        country_code:
+          type: string
+          maxLength: 2
+          example: US
+        employment_type:
+          type: string
+          enum: [full_time, part_time, contract, internship]
+          default: full_time
+          example: full_time
+        job_fingerprint:
+          type: string
+          maxLength: 64
+          example: a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e
+        raw_description:
+          type: string
+          description: Markdown or plaintext job description (max 64 KB).
+          example: "We are looking for a Senior Backend Engineer to join our Payments team..."
+        structured_metadata:
+          $ref: '#/components/schemas/StructuredMetadata'
+        posted_at:
+          type: string
+          format: date-time
+          example: "2026-09-20T12:00:00Z"
+
     JobOutput:
       type: object
       properties:
         id:
           type: string
           format: uuid
+        job_fingerprint:
+          type: string
         company:
           type: string
         title:
@@ -57,14 +150,43 @@ components:
           nullable: true
         url:
           type: string
+        apply_url:
+          type: string
+          nullable: true
+        ats_provider:
+          type: string
+        external_job_id:
+          type: string
+          nullable: true
+        workplace_type:
+          type: string
+          enum: [remote, hybrid, onsite]
+        country_code:
+          type: string
+          nullable: true
+        employment_type:
+          type: string
+        structured_metadata:
+          $ref: '#/components/schemas/StructuredMetadata'
+        verification_count:
+          type: integer
+          example: 3
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
         created_at:
           type: string
           format: date-time
+        last_verified_at:
+          type: string
+          format: date-time
+
 paths:
   /:
     get:
       summary: API Info
-      description: Basic API metadata and links. Not part of the versioned API surface.
+      description: Basic metadata, deployed commit hash, and health links.
       responses:
         '200':
           description: API metadata
@@ -78,120 +200,40 @@ paths:
                     example: CareerAgent API
                   version:
                     type: string
-                    description: Deployed git commit hash or "unknown".
+                    example: "44a6789de9fdd"
                   docs:
                     type: string
-                    example: https://github.com/koteshrv/career-agent-api/blob/main/API_REFERENCE.md
                   repo:
                     type: string
-                    example: https://github.com/koteshrv/career-agent-api
                   health:
                     type: string
                     example: /health
-  /v1/jobs/report:
-    post:
-      summary: Report a Job
-      description: 'Community quality control. Flag a job as fake, dead, or spam.
 
-
-        Once **3 distinct IPs** report the same job it is automatically flagged and
-        withdrawn from the active pool.
-
-
-        Each IP may only report a given job once.
-
-        '
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - job_id
-              properties:
-                job_id:
-                  type: string
-                  format: uuid
-                  description: UUID of the job being reported.
-                reason:
-                  type: string
-                  maxLength: 512
-                  example: dead_link
-                  description: Optional freeform reason (e.g. dead_link, fake, spam).
-            example:
-              job_id: 550e8400-e29b-41d4-a716-446655440000
-              reason: dead_link
-      responses:
-        '200':
-          description: Report recorded
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  report_count:
-                    type: integer
-                    description: Number of distinct IPs that have reported this job
-                      so far.
-                    example: 1
-                  reports_needed_to_flag:
-                    type: integer
-                    description: How many more reports are needed before the job is
-                      flagged.
-                    example: 2
-                  job_flagged:
-                    type: boolean
-                    description: True if this report crossed the threshold and withdrew
-                      the job.
-                    example: false
-                  message:
-                    type: string
-                    description: Present when this IP has already reported the job.
-        '400':
-          description: Missing or invalid `job_id`, or malformed JSON body.
-        '404':
-          description: Job not found.
-        '409':
-          description: This IP has already reported this job.
-        '429':
-          description: "Too many requests — rate limited."
-  /health:
-    get:
-      summary: Health Check
-      description: Unauthenticated liveness probe. Also verifies the database connection.
-      responses:
-        '200':
-          description: Service is healthy
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    example: ok
-                  database:
-                    type: string
-                    example: ok
-                  version:
-                    type: string
-                    description: Deployed git commit hash or "unknown".
-        '503':
-          description: Database is unreachable.
   /v1/jobs:
     post:
-      summary: Create Jobs
-      description: "Upload a batch of jobs scraped from ATS providers. No authentication\
-        \ required.\n\n**URL Validation:** Each job's `url` must match one of the\
-        \ supported ATS domains (e.g. `greenhouse.io`, `lever.co`, `myworkdayjobs.com`,\
-        \ `ashbyhq.com`). Entries failing this check are skipped and counted in `invalid_skipped`.\
-        \ If every entry in the batch is invalid, the request returns `400`.\n\n**Deduplication:**\
-        \ Duplicate URLs (already in the database) are silently ignored — they\
-        \ do not count as accepted or failed.\n\n**Batch size:** Maximum 5000 jobs\
-        \ per request.\n"
+      summary: Batch Ingest Jobs
+      description: >
+        Upload a batch of jobs scraped from ATS endpoints (up to 5,000 per request).
+        Uses atomic upsert on canonical `job_fingerprint`: increments verification_count,
+        updates last_verified_at, and safely merges structured_metadata without overwriting existing data.
+      parameters:
+        - in: header
+          name: x-node-id
+          schema:
+            type: string
+            format: uuid
+          description: Optional UUID identifying the client scraping node.
+        - in: header
+          name: x-app-type
+          schema:
+            type: string
+            enum: [docker, cli, desktop, chrome_extension]
+          description: Client application type.
+        - in: header
+          name: x-app-version
+          schema:
+            type: string
+          description: Client version string.
       requestBody:
         required: true
         content:
@@ -199,26 +241,16 @@ paths:
             schema:
               type: object
               required:
-              - jobs
+                - jobs
               properties:
                 jobs:
                   type: array
                   items:
                     $ref: '#/components/schemas/JobInput'
                   maxItems: 5000
-            example:
-              jobs:
-              - company: Acme Corp
-                title: Software Engineer
-                location: Remote
-                url: https://acmecorp.greenhouse.io/jobs/12345
-              - company: Globex
-                title: Backend Developer
-                location: New York, NY
-                url: https://jobs.lever.co/globex/abc123
       responses:
         '200':
-          description: Batch processed successfully
+          description: Batch successfully processed
           content:
             application/json:
               schema:
@@ -232,74 +264,74 @@ paths:
                     example: Pushed 2 jobs.
                   jobs_accepted:
                     type: integer
-                    description: Unique new jobs actually stored from this batch.
                     example: 2
                   invalid_skipped:
                     type: integer
-                    description: 'Entries skipped due to missing fields, invalid URL
-                      format, or a URL not matching the ATS whitelist.
-
-                      '
                     example: 0
                   failed:
                     type: integer
-                    description: Entries that could not be inserted due to an unexpected
-                      database error.
                     example: 0
         '400':
-          description: All submitted jobs were invalid, or the request body is malformed.
+          description: All jobs in payload failed validation or malformed JSON.
         '413':
-          description: "Payload too large — exceeds 5000 jobs per request."
+          description: Batch exceeds 5,000 jobs.
         '429':
-          description: "Too many requests — rate limited."
+          description: Rate limited.
+
     get:
-      summary: Search & Pull Jobs
-      description: Search for jobs, or pull random jobs by setting ?sort=random.
+      summary: Search & Feed Jobs
+      description: >
+        Retrieve unflagged active jobs. Supports keyword search, company filter,
+        workplace type, country code, and ATS provider filtering. Max limit is strictly 20 jobs.
       parameters:
-      - in: query
-        name: limit
-        schema:
-          type: integer
-          default: 20
-          minimum: 1
-          maximum: 20
-        description: Number of jobs to return. Defaults to 20, maximum 20.
-      - in: query
-        name: include_stale
-        schema:
-          type: string
-          enum:
-          - 'true'
-        description: Pass `true` to include jobs older than 60 days.
-      - in: query
-        name: q
-        schema:
-          type: string
-        description: Keyword search across title and company.
-      - in: query
-        name: company
-        schema:
-          type: string
-        description: Filter by exact company name.
-      - in: query
-        name: sort
-        schema:
-          type: string
-          enum:
-          - recent
-          - random
-          default: recent
-        description: Sort order. Use "random" to get random jobs (the old pull behavior).
-      - in: query
-        name: offset
-        schema:
-          type: integer
-          default: 0
-          minimum: 0
-        description: Pagination offset.
+        - in: query
+          name: q
+          schema:
+            type: string
+          description: Keyword search across title and company (ReDoS safe).
+        - in: query
+          name: company
+          schema:
+            type: string
+          description: Exact or partial company name match.
+        - in: query
+          name: workplace_type
+          schema:
+            type: string
+            enum: [remote, hybrid, onsite]
+        - in: query
+          name: country_code
+          schema:
+            type: string
+          description: ISO-3166-1 alpha-2 code (e.g. US, IN, DE).
+        - in: query
+          name: ats_provider
+          schema:
+            type: string
+          description: Filter by ATS system (e.g. greenhouse, lever, workday).
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [recent, random]
+            default: recent
+          description: Set to random for unflagged scraper feeds.
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
       responses:
         '200':
-          description: Jobs retrieved
+          description: Matching jobs retrieved
           content:
             application/json:
               schema:
@@ -312,45 +344,185 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/JobOutput'
-                  has_more:
-                    type: boolean
-                    description: 'True if at least one more unflagged job existed
-                      in the pool beyond this batch at query time.
-
-                      '
-                    example: true
                   limit:
                     type: integer
+                    example: 20
                   offset:
                     type: integer
-        '429':
-          description: "Too many requests — rate limited."
+                    example: 0
+                  has_more:
+                    type: boolean
+                    example: true
+
+  /v1/jobs/check:
+    post:
+      summary: Fast Bulk Fingerprint Check
+      description: >
+        Checks up to 1,000 job fingerprints against the network's canonical database.
+        Returns full indexed records for existing jobs and a list of missing fingerprints
+        that need LLM extraction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fingerprints
+              properties:
+                fingerprints:
+                  type: array
+                  items:
+                    type: string
+                    maxLength: 64
+                  maxItems: 1000
+                  example: ["a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e"]
+      responses:
+        '200':
+          description: Fingerprint status lookup result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  indexed:
+                    type: object
+                    additionalProperties:
+                      $ref: '#/components/schemas/JobOutput'
+                  missing_fingerprints:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          description: Invalid payload or empty fingerprints array.
+        '413':
+          description: Exceeds 1,000 fingerprints.
+
+  /v1/jobs/report:
+    post:
+      summary: Report a Job
+      description: >
+        Community moderation. Reports a job for dead link, closure, or spam.
+        3 distinct reporter IP hashes automatically flag and withdraw the job.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - job_id
+                - reason
+              properties:
+                job_id:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  enum: [dead_link, already_closed, spam_or_scam, incorrect_metadata]
+                details:
+                  type: string
+                  maxLength: 512
+      responses:
+        '200':
+          description: Report recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  report_count:
+                    type: integer
+                    example: 1
+                  reports_needed_to_flag:
+                    type: integer
+                    example: 2
+                  job_flagged:
+                    type: boolean
+                    example: false
+        '400':
+          description: Missing or invalid job_id or unsupported reason.
+        '404':
+          description: Job not found.
+
+  /v1/telemetry/heartbeat:
+    post:
+      summary: Node Health Heartbeat
+      description: Lightweight heartbeat reporting scraper health, error rates, and node telemetry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - node_id
+              properties:
+                node_id:
+                  type: string
+                  format: uuid
+                app_type:
+                  type: string
+                  enum: [docker, cli, desktop, chrome_extension]
+                app_version:
+                  type: string
+                os:
+                  type: string
+                arch:
+                  type: string
+                python_version:
+                  type: string
+                scrape_stats:
+                  type: object
+      responses:
+        '200':
+          description: Heartbeat acknowledged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  acknowledged:
+                    type: boolean
+                    example: true
+        '400':
+          description: Missing or invalid node_id UUID.
+
   /v1/companies:
     get:
       summary: List Companies
-      description: List all companies with active jobs, sorted by job count.
+      description: Paginated company directory with unflagged active job counts.
       parameters:
-      - in: query
-        name: q
-        schema:
-          type: string
-        description: Fuzzy search by company name.
-      - in: query
-        name: limit
-        schema:
-          type: integer
-          default: 100
-          minimum: 1
-          maximum: 500
-      - in: query
-        name: offset
-        schema:
-          type: integer
-          default: 0
-          minimum: 0
+        - in: query
+          name: q
+          schema:
+            type: string
+          description: Fuzzy search company name.
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 100
+            minimum: 1
+            maximum: 500
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
       responses:
         '200':
-          description: Companies retrieved
+          description: Companies list
           content:
             application/json:
               schema:
@@ -371,3 +543,26 @@ paths:
                     type: integer
                   has_more:
                     type: boolean
+
+  /health:
+    get:
+      summary: Health Check
+      description: Liveness probe verifying database connectivity.
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  database:
+                    type: string
+                    example: ok
+                  version:
+                    type: string
+        '503':
+          description: Database unreachable.

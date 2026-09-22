@@ -17,7 +17,7 @@ import { afterAll, afterEach, beforeAll, vi } from 'vitest';
  */
 
 process.env.DATABASE_URL =
-  process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/postgres';
+  process.env.DATABASE_URL || 'postgres://careeragent:postgres@localhost:5432/careeragent';
 process.env.REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 process.env.ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 process.env.GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || 'test-google-client-id';
@@ -50,7 +50,7 @@ const schemaPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 beforeAll(async () => {
   const { pool } = await import('../src/db');
 
-  await pool.query('DROP TABLE IF EXISTS admin_actions, job_reports, pulled_jobs, jobs, users CASCADE');
+  await pool.query('DROP TABLE IF EXISTS job_reports, jobs, client_nodes, allowed_domains CASCADE');
 
   const schemaSql = readFileSync(schemaPath, 'utf-8');
   const statements = schemaSql
