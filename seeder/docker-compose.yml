@@ -39,11 +39,10 @@ services:
 
     # Principle of Least Privilege (PoLP) Hardening:
     user: "1000:1000"
-    read_only: true
+    shm_size: '512mb'
+    # Allow Chromium sandbox/syscalls without root
     security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
+      - seccomp:unconfined
 
     # Transient writable directories in memory (restricted size and execution)
     tmpfs:

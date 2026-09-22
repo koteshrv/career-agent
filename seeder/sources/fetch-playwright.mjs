@@ -39,8 +39,12 @@ async function main() {
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',
+        '--disable-seccomp-filter-sandbox',
         '--disable-dev-shm-usage',
         '--disable-gpu',
+        '--disable-crash-reporter',
+        '--no-zygote',
+        '--single-process',
       ],
     });
 
