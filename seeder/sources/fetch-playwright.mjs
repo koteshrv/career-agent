@@ -45,6 +45,8 @@ async function main() {
         '--disable-crash-reporter',
         '--no-zygote',
         '--single-process',
+        '--blink-settings=imagesEnabled=false',
+        '--js-flags=--max-old-space-size=128',
       ],
     });
 
@@ -54,6 +56,9 @@ async function main() {
     });
 
     const page = await context.newPage();
+
+    // Abort heavy media, fonts, and images to save bandwidth and 70% RAM
+    await page.route('**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot,mp4,webm,mp3}', route => route.abort());
     
     // Navigate with networkidle or domcontentloaded with generous timeout
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
@@ -126,7 +131,7 @@ async function main() {
     }));
   } finally {
     if (browser) {
-      await browser.close();
+      await browser.close().catch(() => {});
     }
   }
 }

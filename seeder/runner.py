@@ -926,7 +926,7 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="Limit number of companies to scrape")
     parser.add_argument("--max-jobs", type=int, default=None, help="Limit total jobs to process")
     parser.add_argument("--company", type=str, default=None, help="Filter for single company name (e.g. 'Meesho', 'TCS')")
-    parser.add_argument("--concurrency", type=int, default=None, help="Number of concurrent workers (default: auto-scaled)")
+    parser.add_argument("--concurrency", type=int, default=int(os.environ["SEEDER_CONCURRENCY"]) if "SEEDER_CONCURRENCY" in os.environ else None, help="Number of concurrent workers (default: auto-scaled)")
     parser.add_argument("--domain-delay", type=float, default=float(os.environ.get("SEEDER_DOMAIN_DELAY", "1.0")), help="Minimum delay between requests to same domain in seconds")
     
     # Pipeline stages

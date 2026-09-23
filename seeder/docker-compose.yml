@@ -39,17 +39,17 @@ services:
 
     # Principle of Least Privilege (PoLP) Hardening:
     user: "1000:1000"
-    shm_size: '512mb'
+    shm_size: '1gb'
     # Allow Chromium sandbox/syscalls without root
     security_opt:
       - seccomp:unconfined
 
     # Transient writable directories in memory (restricted size and execution)
     tmpfs:
-      - /tmp:rw,nosuid,size=256m
-      - /run:rw,nosuid,size=16m
-      - /home/seeder/.cache:rw,size=256m
-      - /ms-playwright:rw,size=256m
+      - /tmp:rw,nosuid,size=1024m
+      - /run:rw,nosuid,size=32m
+      - /home/seeder/.cache:rw,size=512m
+      - /ms-playwright:rw,size=512m
 
     volumes:
       # Persistent local database storage (only writable volume)
@@ -62,6 +62,7 @@ services:
     environment:
       - HOME=/home/seeder
       - SEEDER_CONCURRENCY=${SEEDER_CONCURRENCY:-4}
+      - PLAYWRIGHT_CONCURRENCY=${PLAYWRIGHT_CONCURRENCY:-20}
       - SEEDER_DOMAIN_DELAY=${SEEDER_DOMAIN_DELAY:-1.0}
       - LOCAL_CLI=${LOCAL_CLI:-agy}
       - AGY_MODEL=${AGY_MODEL:-gemini-3.8-flash-low}
@@ -72,17 +73,17 @@ services:
       - GEMMA_MODEL_PRIMARY=${GEMMA_MODEL_PRIMARY:-gemma-4-31b-it}
       - GEMMA_MODEL_SECONDARY=${GEMMA_MODEL_SECONDARY:-gemma-4-26b-a4b-it}
 
-    # Host Protection Limits (reserves CPU and memory for RPi 5 host OS + VPN)
+    # Host Protection Limits (reserves CPU and memory for host OS + VPN)
     deploy:
       resources:
         limits:
-          cpus: '2.0'
-          memory: 2048M
-          pids: 150
+          cpus: '4.0'
+          memory: 4096M
+          pids: 2048
         reservations:
           memory: 512M
-    mem_limit: 2048m
-    cpus: 2.0
-    pids_limit: 150
+    mem_limit: 4096m
+    cpus: 4.0
+    pids_limit: 2048
 
     restart: unless-stopped

@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -195,6 +196,19 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 45) -> Tuple[Optional[str]
         logger.error(f"Playwright fallback error for {url}: {e}")
         return None, "uncertain"
 
+_playwright_semaphore: Optional[asyncio.Semaphore] = None
+
+def get_playwright_semaphore() -> asyncio.Semaphore:
+    """
+    Returns a global asyncio Semaphore bounding concurrent Playwright/Chromium instances.
+    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 20).
+    """
+    global _playwright_semaphore
+    if _playwright_semaphore is None:
+        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "20"))
+        _playwright_semaphore = asyncio.Semaphore(max_pw)
+    return _playwright_semaphore
+
 async def fetch_jd_two_tier(url: str, allow_playwright: bool = True) -> Tuple[Optional[str], str]:
     """
     Orchestrates the 2-Tier content fetch:
@@ -209,6 +223,9 @@ async def fetch_jd_two_tier(url: str, allow_playwright: bool = True) -> Tuple[Op
         return text, liveness
 
     logger.info(f"[Fetcher] Fast HTTP inconclusive for {url} ({liveness}). Invoking Playwright fallback...")
-    text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url)
+    sem = get_playwright_semaphore()
+    async with sem:
+        text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url)
     return text, liveness
+
 
