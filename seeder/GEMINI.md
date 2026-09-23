@@ -76,6 +76,12 @@ python3 runner.py --company "Meesho" --max-jobs 2 --concurrency 2 --no-push
 # Test 2 jobs on Enterprise SPA (TCS) with Playwright fallback:
 python3 runner.py --company "TCS" --max-jobs 2 --concurrency 2 --no-push
 
+# Stage 1: Crawl boards & fetch full JDs into SQLite cache (0 AI calls):
+python3 runner.py --fetch-only
+
+# Stage 2: Enrich fetched jobs in parallel across Gemma SlotPool (31b + 26b):
+python3 runner.py --enrich-only --no-push
+
 # Run full discovery and ingestion across all targets:
 python3 runner.py --concurrency 4
 ```

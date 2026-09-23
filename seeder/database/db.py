@@ -83,3 +83,39 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
             session.rollback()
             return False
 
+def get_jobs_for_enrichment(session_factory, limit: Optional[int] = None) -> List[Dict]:
+    """
+    Retrieves jobs from SQLite that have raw JD text fetched but have not yet been enriched with AI metadata.
+    """
+    with session_factory() as session:
+        query = session.query(SeededJob).filter(
+            (SeededJob.status == "fetched") | 
+            (SeededJob.structured_metadata.is_(None) & SeededJob.raw_description.isnot(None))
+        ).order_by(SeededJob.id.asc())
+        if limit:
+            query = query.limit(limit)
+        rows = query.all()
+        return [
+            {
+                "fingerprint": r.fingerprint,
+                "company": r.company,
+                "title": r.title,
+                "url": r.url,
+                "location": r.location,
+                "workplace": r.workplace,
+                "raw_description": r.raw_description,
+                "status": r.status
+            }
+            for r in rows
+        ]
+
+def get_db_stats(session_factory) -> Dict[str, int]:
+    """
+    Returns counts of jobs grouped by status.
+    """
+    with session_factory() as session:
+        total = session.query(SeededJob).count()
+        fetched = session.query(SeededJob).filter(SeededJob.status == "fetched").count()
+        enriched = session.query(SeededJob).filter(SeededJob.status == "enriched").count()
+        return {"total": total, "fetched": fetched, "enriched": enriched}
+

@@ -68,6 +68,9 @@ services:
       - CENTRAL_API_URL=${CENTRAL_API_URL:-https://api.careeragent.fyi}
       - DATABASE_PATH=/app/.data/seeder.db
       - CHROMIUM_PATH=/usr/bin/chromium
+      - GEMMA_API_KEYS=${GEMMA_API_KEYS:-}
+      - GEMMA_MODEL_PRIMARY=${GEMMA_MODEL_PRIMARY:-gemma-4-31b-it}
+      - GEMMA_MODEL_SECONDARY=${GEMMA_MODEL_SECONDARY:-gemma-4-26b-a4b-it}
 
     # Host Protection Limits (reserves CPU and memory for RPi 5 host OS + VPN)
     deploy:

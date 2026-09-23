@@ -25,4 +25,5 @@ credentials.json
 # Playwright & Browsers
 .cache/
 test-results/
+temp/
 
