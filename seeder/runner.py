@@ -47,6 +47,8 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s"
 )
 logger = logging.getLogger("seeder")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 @dataclass
@@ -113,7 +115,7 @@ class MetricsCollector:
 class LiveDashboard:
     """
     Real-time in-place terminal status board for multi-worker pipelines.
-    - In interactive TTY: redraws N worker lines in-place without scrolling.
+    - In interactive TTY: redraws N worker lines in-place without scrolling or line-wrapping.
     - In non-TTY (Docker daemon logs / pipes): emits clean heartbeat summaries every 2.5s.
     """
     def __init__(self, title: str, num_workers: int, total_items: int):
@@ -160,20 +162,24 @@ class LiveDashboard:
         if self._extra_info:
             header += f" | {self._extra_info}"
 
-        sep = "=" * 80
+        sep = "=" * 74
 
         if self.is_tty:
-            lines = [sep, header, sep]
+            # Keep all lines strictly <= 74 chars to guarantee zero terminal wrapping on 80-col windows
+            lines = [sep, header[:74], sep]
             for idx, w_text in enumerate(self.worker_lines, 1):
                 clean_w = w_text.replace("\n", " ").strip()
-                line_content = f"[W{idx}] {clean_w}"[:78]
-                lines.append(f"\033[K{line_content}")
+                tag = f"[W{idx:<2}] "
+                avail = max(10, 74 - len(tag))
+                lines.append(f"{tag}{clean_w[:avail]}")
             lines.append(sep)
 
-            out_text = "\n".join(lines)
+            buf = []
             if self._rendered_once:
-                sys.stdout.write(f"\033[{len(lines)}A\r")
-            sys.stdout.write(out_text + "\n")
+                buf.append(f"\033[{len(lines)}A")
+            for l in lines:
+                buf.append(f"\r\033[K{l}\n")
+            sys.stdout.write("".join(buf))
             sys.stdout.flush()
             self._rendered_once = True
         else:
