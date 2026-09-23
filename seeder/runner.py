@@ -18,9 +18,11 @@ import os
 import random
 import sys
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urlparse
 
 import httpx
@@ -45,6 +47,208 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s"
 )
 logger = logging.getLogger("seeder")
+
+
+@dataclass
+class CompanyMetric:
+    company: str
+    jobs_discovered: int = 0
+    jobs_fetched: int = 0
+    jobs_enriched: int = 0
+    jobs_failed: int = 0
+    tokens_in: int = 0
+    tokens_out: int = 0
+    total_tokens: int = 0
+    durations: List[float] = field(default_factory=list)
+
+    @property
+    def avg_duration(self) -> float:
+        return sum(self.durations) / len(self.durations) if self.durations else 0.0
+
+
+class MetricsCollector:
+    """
+    Thread-safe / async telemetry aggregator across all pipeline phases.
+    Structured for straightforward Prometheus, OpenTelemetry, or custom export.
+    """
+    def __init__(self):
+        self.companies: Dict[str, CompanyMetric] = {}
+        self._lock = asyncio.Lock()
+        self.start_time = time.perf_counter()
+
+    def get_or_create(self, company: str) -> CompanyMetric:
+        if company not in self.companies:
+            self.companies[company] = CompanyMetric(company=company)
+        return self.companies[company]
+
+    async def record_discovery(self, company: str, count: int):
+        async with self._lock:
+            m = self.get_or_create(company)
+            m.jobs_discovered += count
+
+    async def record_fetch(self, company: str, success: bool, duration: float):
+        async with self._lock:
+            m = self.get_or_create(company)
+            if success:
+                m.jobs_fetched += 1
+            else:
+                m.jobs_failed += 1
+
+    async def record_enrichment(self, company: str, tokens: Dict[str, int], duration: float, success: bool):
+        async with self._lock:
+            m = self.get_or_create(company)
+            if success:
+                m.jobs_enriched += 1
+                in_tok = tokens.get("in", 0)
+                out_tok = tokens.get("out", 0)
+                tot_tok = tokens.get("total", in_tok + out_tok)
+                m.tokens_in += in_tok
+                m.tokens_out += out_tok
+                m.total_tokens += tot_tok
+                m.durations.append(duration)
+            else:
+                m.jobs_failed += 1
+
+
+class LiveDashboard:
+    """
+    Real-time in-place terminal status board for multi-worker pipelines.
+    - In interactive TTY: redraws N worker lines in-place without scrolling.
+    - In non-TTY (Docker daemon logs / pipes): emits clean heartbeat summaries every 2.5s.
+    """
+    def __init__(self, title: str, num_workers: int, total_items: int):
+        self.title = title
+        self.num_workers = max(1, num_workers)
+        self.total_items = total_items
+        self.is_tty = sys.stdout.isatty()
+        self.worker_lines = ["Idle"] * self.num_workers
+        self.completed = 0
+        self.start_time = time.perf_counter()
+        self.last_render_time = 0.0
+        self._rendered_once = False
+        self._last_headless_log = 0.0
+        self._extra_info = ""
+
+    def set_extra_info(self, text: str):
+        self._extra_info = text
+
+    def update_worker(self, worker_id: int, status_text: str):
+        if 1 <= worker_id <= self.num_workers:
+            self.worker_lines[worker_id - 1] = status_text
+
+    def increment_done(self, count: int = 1):
+        self.completed += count
+
+    def render(self, force: bool = False):
+        now = time.perf_counter()
+        if not force and self.is_tty and (now - self.last_render_time < 0.08):
+            return
+        if not force and not self.is_tty and (now - self._last_headless_log < 2.5):
+            return
+
+        self.last_render_time = now
+        elapsed = max(0.001, now - self.start_time)
+        rate = self.completed / elapsed
+        pct = (self.completed / self.total_items * 100) if self.total_items > 0 else 0.0
+        rem_sec = ((self.total_items - self.completed) / rate) if rate > 0 and self.total_items > 0 else 0.0
+        rem_str = f"{int(rem_sec // 60)}m {int(rem_sec % 60):02d}s" if rem_sec < 3600 else f"{rem_sec/3600:.1f}h"
+
+        header = (
+            f"🚀 [{self.title}] {self.completed:,}/{self.total_items:,} ({pct:.1f}%) "
+            f"| Rate: {rate:.1f} items/s | ETA: {rem_str}"
+        )
+        if self._extra_info:
+            header += f" | {self._extra_info}"
+
+        sep = "=" * 80
+
+        if self.is_tty:
+            lines = [sep, header, sep]
+            for idx, w_text in enumerate(self.worker_lines, 1):
+                clean_w = w_text.replace("\n", " ").strip()
+                line_content = f"[W{idx}] {clean_w}"[:78]
+                lines.append(f"\033[K{line_content}")
+            lines.append(sep)
+
+            out_text = "\n".join(lines)
+            if self._rendered_once:
+                sys.stdout.write(f"\033[{len(lines)}A\r")
+            sys.stdout.write(out_text + "\n")
+            sys.stdout.flush()
+            self._rendered_once = True
+        else:
+            self._last_headless_log = now
+            sys.stdout.write(f"{header} | Active Workers: {self.num_workers}\n")
+            sys.stdout.flush()
+
+    def finish(self):
+        self.render(force=True)
+        if self.is_tty:
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+
+
+def render_ai_metrics_report(
+    metrics: MetricsCollector,
+    slot_pool: Optional[SlotPool] = None,
+    total_elapsed: float = 0.0,
+):
+    print("\n" + "=" * 96)
+    print("📊 AI ENRICHMENT TELEMETRY & PER-COMPANY TOKEN CONSUMPTION REPORT")
+    print("=" * 96)
+    
+    header = f"{'Company':<24} | {'Jobs':>6} | {'Prompt Tok':>12} | {'Output Tok':>12} | {'Total Tok':>12} | {'Avg Latency':>11} | {'Tok/Job':>9}"
+    print(header)
+    print("-" * 96)
+
+    total_jobs = 0
+    total_in = 0
+    total_out = 0
+    total_all = 0
+    all_durations = []
+
+    sorted_companies = sorted(metrics.companies.values(), key=lambda m: m.total_tokens, reverse=True)
+    
+    for c in sorted_companies:
+        if c.jobs_enriched == 0:
+            continue
+        total_jobs += c.jobs_enriched
+        total_in += c.tokens_in
+        total_out += c.tokens_out
+        total_all += c.total_tokens
+        all_durations.extend(c.durations)
+        tok_per_job = int(c.total_tokens / c.jobs_enriched) if c.jobs_enriched > 0 else 0
+        avg_lat = f"{c.avg_duration:.2f}s"
+        row = (
+            f"{c.company[:24]:<24} | {c.jobs_enriched:>6} | {c.tokens_in:>12,} | {c.tokens_out:>12,} | "
+            f"{c.total_tokens:>12,} | {avg_lat:>11} | {tok_per_job:>9,}"
+        )
+        print(row)
+
+    print("=" * 96)
+    overall_avg_lat = (sum(all_durations) / len(all_durations)) if all_durations else 0.0
+    tok_per_sec = (total_all / total_elapsed) if total_elapsed > 0 else 0.0
+    jobs_per_min = (total_jobs / (total_elapsed / 60.0)) if total_elapsed > 0 else 0.0
+
+    print("📈 AGGREGATE SUMMARY:")
+    print(f"   • Total Jobs Enriched     : {total_jobs:,}")
+    print(f"   • Prompt Tokens (In)      : {total_in:,}")
+    print(f"   • Completion Tokens (Out) : {total_out:,}")
+    print(f"   • Grand Total Tokens      : {total_all:,}")
+    print(f"   • Overall Avg Job Latency : {overall_avg_lat:.2f}s")
+    print(f"   • Total Pipeline Duration : {total_elapsed:.2f}s")
+    print(f"   • Throughput Rate         : {jobs_per_min:.1f} jobs/min ({tok_per_sec:,.0f} tokens/sec)")
+
+    if slot_pool and slot_pool.slots:
+        print("\n" + "-" * 96)
+        print("⚡ GEMMA SLOTPOOL CHANNEL BREAKDOWN:")
+        for s in slot_pool.slots:
+            tot_slot_tok = s.total_in_tokens + s.total_out_tokens
+            print(
+                f"   • {s.name:<26} : {s.total_requests:>5} reqs | {s.total_errors:>2} errs | "
+                f"in={s.total_in_tokens:,} | out={s.total_out_tokens:,} | total={tot_slot_tok:,} tokens"
+            )
+    print("=" * 96 + "\n")
 
 
 class DomainRateLimiter:
@@ -171,14 +375,21 @@ async def job_worker(
     progress_counter: Dict[str, int],
     counter_lock: asyncio.Lock,
     mode: str = "all",  # "fetch_only", "enrich_only", "all"
+    live_dashboard: Optional[LiveDashboard] = None,
+    metrics: Optional[MetricsCollector] = None,
+    verbose: bool = False,
 ):
     """
     Concurrent worker processing jobs from the queue with rate-limited fetch
     and parallel Gemma slot-pool AI extraction.
+    Concurrent worker processing jobs from the queue with rate-limited fetch,
+    parallel Gemma slot-pool AI extraction, and live dashboard integration.
     """
     while True:
         job = await queue.get()
         if job is None:
+            if live_dashboard:
+                live_dashboard.update_worker(worker_id, "Idle")
             queue.task_done()
             break
 
@@ -192,32 +403,53 @@ async def job_worker(
         location = job.get("location", "Unknown")
         ats_provider = job.get("provider", "generic")
 
-        logger.info(f"[W{worker_id}] [{current_num}/{total_count}] Processing: {company} - {title}")
+        if verbose or not live_dashboard:
+            pct = round((current_num / total_count) * 100, 1)
+            logger.info(f"[W{worker_id}] [{current_num}/{total_count} ({pct}%)] Processing: {company} - {title}")
         t_job_start = time.perf_counter()
         start_clock = datetime.now().strftime("%H:%M:%S")
-        pct = round((current_num / total_count) * 100, 1)
 
-        logger.info(f"[W{worker_id}] [{current_num}/{total_count} ({pct}%)] ⏳ Started at {start_clock} | {company} - {title}")
-
-        # -------------------------------------------------------------
-        # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
-        # -------------------------------------------------------------
         jd_text = job.get("raw_description") or job.get("description") or ""
         fetch_duration = 0.0
         skip_jd_fetch = job.get("skip_jd_fetch", False)
 
+        if live_dashboard:
+            status_verb = "Enriching" if mode == "enrich_only" else "Fetching"
+            live_dashboard.update_worker(worker_id, f"🟡 [{status_verb}] {company} - {title[:32]}")
+            live_dashboard.render()
+
+        # -------------------------------------------------------------
+        # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
+        # -------------------------------------------------------------
         if not skip_jd_fetch and mode != "enrich_only" and (not jd_text or len(jd_text.strip()) < 100):
             await rate_limiter.wait(url)
             t_fetch_start = time.perf_counter()
             jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True)
             fetch_duration = time.perf_counter() - t_fetch_start
             if not jd_text or liveness == "expired":
-                logger.warning(f"[W{worker_id}] Skipped (no content or expired) in {fetch_duration:.2f}s: {title}")
+                if verbose or not live_dashboard:
+                    logger.warning(f"[W{worker_id}] Skipped (no content or expired) in {fetch_duration:.2f}s: {title}")
+                if live_dashboard:
+                    live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} (expired)")
+                    live_dashboard.increment_done()
+                    live_dashboard.render()
+                if metrics:
+                    await metrics.record_fetch(company, success=False, duration=fetch_duration)
                 queue.task_done()
                 continue
-            logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {title}")
+            if verbose or not live_dashboard:
+                logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {title}")
+            if live_dashboard and mode == "fetch_only":
+                live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} ({fetch_duration:.2f}s)")
+            if metrics:
+                await metrics.record_fetch(company, success=True, duration=fetch_duration)
         elif skip_jd_fetch and mode != "enrich_only":
-            logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+            if verbose or not live_dashboard:
+                logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+            if live_dashboard and mode == "fetch_only":
+                live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
+            if metrics:
+                await metrics.record_fetch(company, success=True, duration=0.0)
 
         # If in fetch_only mode, save to SQLite with status='fetched' and stop
         if mode == "fetch_only":
@@ -232,13 +464,16 @@ async def job_worker(
                 "status": "fetched",
             }
             upsert_job(session_factory, db_record)
-            logger.info(f"[W{worker_id}] Saved raw JD ({len(jd_text):,} chars) to SQLite [status: fetched]")
-            fetch_total_dur = time.perf_counter() - t_job_start
-            end_clock = datetime.now().strftime("%H:%M:%S")
-            logger.info(
-                f"[W{worker_id}] [{current_num}/{total_count}] ✅ Saved raw JD ({len(jd_text):,} chars) "
-                f"in {fetch_total_dur:.2f}s (Started: {start_clock} | Ended: {end_clock})"
-            )
+            if live_dashboard:
+                live_dashboard.increment_done()
+                live_dashboard.render()
+            elif verbose:
+                fetch_total_dur = time.perf_counter() - t_job_start
+                end_clock = datetime.now().strftime("%H:%M:%S")
+                logger.info(
+                    f"[W{worker_id}] [{current_num}/{total_count}] ✅ Saved raw JD ({len(jd_text):,} chars) "
+                    f"in {fetch_total_dur:.2f}s (Started: {start_clock} | Ended: {end_clock})"
+                )
             queue.task_done()
             continue
 
@@ -249,6 +484,10 @@ async def job_worker(
             logger.error(f"[W{worker_id}] SlotPool is required for AI enrichment. Skipping.")
             queue.task_done()
             continue
+
+        if live_dashboard:
+            live_dashboard.update_worker(worker_id, f"🤖 {company} - {title[:32]} (AI extracting...)")
+            live_dashboard.render()
 
         t_ai_start = time.perf_counter()
         extraction = await extract_job_metadata_async(
@@ -265,6 +504,16 @@ async def job_worker(
         slot_used = extraction.pop("_slot_used", "N/A")
         token_usage = extraction.pop("_tokens", {})
         ai_elapsed = extraction.pop("_elapsed_sec", ai_duration)
+        tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
+
+        if metrics:
+            await metrics.record_enrichment(company, token_usage, ai_duration, success=bool(extraction))
+
+        if live_dashboard:
+            slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used
+            live_dashboard.update_worker(worker_id, f"🟢 [{slot_tag}] {company} - {title[:28]} ({ai_duration:.1f}s, {tot_tok:,}t)")
+            live_dashboard.increment_done()
+            live_dashboard.render()
 
         metadata = extraction.get("structured_metadata") or {
             k: v for k, v in extraction.items() if k != "cleaned_description"
@@ -293,6 +542,21 @@ async def job_worker(
         print(f"📝 Cleaned Markdown Preview:\n{preview}...")
         print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
         print("=" * 80 + "\n")
+        if verbose or not live_dashboard:
+            pct = round((current_num / total_count) * 100, 1)
+            preview = cleaned_jd[:280].replace("\n", " ").strip()
+            print("\n" + "=" * 80)
+            print(f"📌 [W{worker_id}] [{current_num}/{total_count} ({pct}%)] {company} — {title}")
+            print(f"🔗 URL: {url}")
+            print(f"📍 Location: {location} | ATS: {ats_provider}")
+            print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
+            print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
+            print(f"📊 Metrics & Resources:")
+            print(f"   • AI Slot Channel  : {slot_used}")
+            print(f"   • Tokens (in/out)  : in={token_usage.get('in', 0):,} | out={token_usage.get('out', 0):,} | total={tot_tok:,}")
+            print(f"📝 Cleaned Markdown Preview:\n{preview}...")
+            print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
+            print("=" * 80 + "\n")
 
         # Save locally in SQLite as 'enriched'
         db_record = {
@@ -348,8 +612,10 @@ async def run_seeder_async(
     api_keys: Optional[List[str]] = None,
     primary_model: str = PRIMARY_MODEL,
     secondary_model: str = SECONDARY_MODEL,
+    verbose: bool = False,
 ):
     session_factory = init_db(db_path)
+    metrics = MetricsCollector()
 
     # -------------------------------------------------------------
     # DIRECT URL TEST MODE
@@ -422,6 +688,9 @@ async def run_seeder_async(
         progress_counter = {"done": 0}
         counter_lock = asyncio.Lock()
 
+        t_enrich_start = time.perf_counter()
+        ai_db = LiveDashboard("AI Processing (Gemma SlotPool)", effective_concurrency, len(pending_jobs))
+
         async with httpx.AsyncClient(timeout=95.0) as http_client:
             workers = []
             for w_id in range(1, effective_concurrency + 1):
@@ -438,6 +707,9 @@ async def run_seeder_async(
                         progress_counter=progress_counter,
                         counter_lock=counter_lock,
                         mode="enrich_only",
+                        live_dashboard=ai_db,
+                        metrics=metrics,
+                        verbose=verbose,
                     )
                 )
                 workers.append(w)
@@ -446,6 +718,10 @@ async def run_seeder_async(
             for _ in workers:
                 await queue.put(None)
             await asyncio.gather(*workers)
+            ai_db.finish()
+
+        total_enrich_dur = time.perf_counter() - t_enrich_start
+        render_ai_metrics_report(metrics, slot_pool, total_elapsed=total_enrich_dur)
 
         if not no_push and enriched_sink:
             logger.info(f"Pushing {len(enriched_sink)} enriched jobs to {api_url} in batches of 50...")
@@ -487,13 +763,26 @@ async def run_seeder_async(
     t_discovery_start = time.perf_counter()
     logger.info(f"Initiating parallel discovery across {len(targets)} companies with concurrency {effective_concurrency}...")
 
-    discovery_semaphore = asyncio.Semaphore(effective_concurrency)
+    discovery_db = LiveDashboard("Jobs Pulling (Board Discovery)", effective_concurrency, len(targets))
+    target_queue = asyncio.Queue()
+    for idx, target in enumerate(targets, 1):
+        target_queue.put_nowait((idx, target))
 
-    async def scrape_target(idx: int, target: Dict) -> List[Dict]:
-        company = target.get("company", "Unknown")
-        async with discovery_semaphore:
+    discovered_jobs: List[Dict] = []
+    discovery_lock = asyncio.Lock()
+
+    async def discovery_worker(worker_id: int):
+        while True:
+            item = await target_queue.get()
+            if item is None:
+                discovery_db.update_worker(worker_id, "Idle")
+                target_queue.task_done()
+                break
+            idx, target = item
+            company = target.get("company", "Unknown")
+            discovery_db.update_worker(worker_id, f"🔍 Scraping: {company[:30]}")
+            discovery_db.render()
             t_co_start = time.perf_counter()
-            logger.info(f"[{idx}/{len(targets)}] Scraping all listings for: {company}")
             try:
                 raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
                 co_duration = time.perf_counter() - t_co_start
@@ -509,22 +798,28 @@ async def run_seeder_async(
                         if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
                             j["skip_jd_fetch"] = True
                         out_jobs.append(j)
-                logger.info(f"[{company}] -> Found {len(out_jobs)} jobs in {co_duration:.2f}s")
-                return out_jobs
+                await metrics.record_discovery(company, len(out_jobs))
+                async with discovery_lock:
+                    discovered_jobs.extend(out_jobs)
+                discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
             except Exception as e:
-                logger.warning(f"Error scraping {company}: {e}")
-                return []
+                discovery_db.update_worker(worker_id, f"❌ {company[:20]}: error ({str(e)[:20]})")
+            finally:
+                discovery_db.increment_done()
+                discovery_db.set_extra_info(f"Jobs Found: {len(discovered_jobs):,}")
+                discovery_db.render()
+                target_queue.task_done()
 
-    discovery_tasks = [scrape_target(idx, target) for idx, target in enumerate(targets, 1)]
-    company_results = await asyncio.gather(*discovery_tasks)
-
-    discovered_jobs: List[Dict] = []
-    for jobs in company_results:
-        discovered_jobs.extend(jobs)
+    disc_workers = [asyncio.create_task(discovery_worker(w)) for w in range(1, effective_concurrency + 1)]
+    await target_queue.join()
+    for _ in disc_workers:
+        await target_queue.put(None)
+    await asyncio.gather(*disc_workers)
+    discovery_db.finish()
 
     total_disc_time = time.perf_counter() - t_discovery_start
     logger.info(
-        f"\nDiscovery complete: {len(discovered_jobs)} total active jobs across "
+        f"Discovery complete: {len(discovered_jobs)} total active jobs across "
         f"{len(targets)} companies in {total_disc_time:.2f}s."
     )
     if not discovered_jobs:
@@ -555,6 +850,7 @@ async def run_seeder_async(
         return
 
     # Phase 4: Concurrent Worker Ingestion
+    t_phase_start = time.perf_counter()
     slot_pool = None
     if not fetch_only:
         slot_pool = SlotPool(api_keys=api_keys, primary_model=primary_model, secondary_model=secondary_model)
@@ -569,6 +865,8 @@ async def run_seeder_async(
     counter_lock = asyncio.Lock()
 
     worker_mode = "fetch_only" if fetch_only else "all"
+    phase_title = "JD Pulling (Content Fetch)" if fetch_only else "AI Processing (Gemma SlotPool)"
+    phase_db = LiveDashboard(phase_title, effective_concurrency, len(delta_jobs))
 
     async with httpx.AsyncClient(timeout=95.0) as http_client:
         workers = []
@@ -586,6 +884,9 @@ async def run_seeder_async(
                     progress_counter=progress_counter,
                     counter_lock=counter_lock,
                     mode=worker_mode,
+                    live_dashboard=phase_db,
+                    metrics=metrics,
+                    verbose=verbose,
                 )
             )
             workers.append(w)
@@ -594,6 +895,12 @@ async def run_seeder_async(
         for _ in workers:
             await queue.put(None)
         await asyncio.gather(*workers)
+        phase_db.finish()
+
+    # Render AI report if AI enrichment took place
+    if not fetch_only:
+        total_ai_time = time.perf_counter() - t_phase_start
+        render_ai_metrics_report(metrics, slot_pool, total_elapsed=total_ai_time)
 
     # Phase 5: Push to Central API
     if not fetch_only:
@@ -634,6 +941,9 @@ def main():
     parser.add_argument("--url", type=str, default=None, help="Directly test a single job URL")
     parser.add_argument("--title", type=str, default="Job Role", help="Job title for --url testing")
 
+    # Logging output
+    parser.add_argument("--verbose", action="store_true", help="Print verbose raw per-job logs instead of live dashboard")
+
     args = parser.parse_args()
 
     parsed_keys = None
@@ -656,6 +966,7 @@ def main():
         api_keys=parsed_keys,
         primary_model=args.primary_model,
         secondary_model=args.secondary_model,
+        verbose=args.verbose,
     ))
 
 
