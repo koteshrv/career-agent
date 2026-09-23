@@ -34,7 +34,8 @@
     "ibm": {
       "country": "India"
     },
-    "domain": "big-tech"
+    "domain": "big-tech",
+    "retriever": "playwright"
   },
   {
     "company": "Tech Mahindra",
@@ -387,7 +388,8 @@
     "company": "Allianz",
     "url": "https://careers.allianz.com",
     "provider": "phenom",
-    "notes": "Munich. Insurance group."
+    "notes": "Munich. Insurance group.",
+    "retriever": "playwright"
   },
   {
     "company": "N26",
@@ -456,7 +458,7 @@
   {
     "company": "Diabolocom",
     "url": "https://jobs.eu.lever.co/diabolocom",
-    "notes": "Paris FR. AI-native contact center (CCaaS) platform \u2014 Frost & Sullivan 2026 AI CX Leader in Europe; hybrid LLM/SLM architecture powering Agent Assist, Voice Analytics, and automated QA."
+    "notes": "Paris FR. AI-native contact center (CCaaS) platform — Frost & Sullivan 2026 AI CX Leader in Europe; hybrid LLM/SLM architecture powering Agent Assist, Voice Analytics, and automated QA."
   },
   {
     "company": "Wayve",
@@ -634,7 +636,8 @@
     "careers_url": "https://ibegin.tcsapps.com",
     "tcs": {
       "region": "en-IN"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Infosys",
@@ -649,7 +652,8 @@
     "company": "Cognizant",
     "domain": "it-services",
     "provider": "cognizant",
-    "careers_url": "https://careers.cognizant.com"
+    "careers_url": "https://careers.cognizant.com",
+    "retriever": "playwright"
   },
   {
     "company": "Capgemini",
@@ -690,7 +694,8 @@
     "careers_url": "https://ltimindtree.ripplehire.com",
     "ripplehire": {
       "token": "xviyQvbnyYZdGtozXoNm"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Mphasis",
@@ -699,14 +704,16 @@
     "careers_url": "https://mphasis.ripplehire.com",
     "ripplehire": {
       "token": "ty4DfyWddnOrtpclQeia"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Hexaware Technologies",
     "domain": "it-services",
     "provider": "oraclecloud",
     "api": "https://fa-etqo-saasfaprod1.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions",
-    "careers_url": "https://jobs.hexaware.com"
+    "careers_url": "https://jobs.hexaware.com",
+    "retriever": "playwright"
   },
   {
     "company": "Mastercard",
@@ -717,7 +724,8 @@
       "urlPrefix": "us/en",
       "lang": "en_us",
       "country": "us"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Google",

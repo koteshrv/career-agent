@@ -7,19 +7,7 @@ import { chromium } from 'playwright';
 import fs from 'fs';
 
 function classifyText(text) {
-  if (!text || text.length < 150) return 'expired';
-  const t = text.toLowerCase();
-  if (t.includes('404 not found') || t.includes('410 gone') || t.includes('page not found') || t.includes('position is closed')) {
-    return 'expired';
-  }
-  const expiredPhrases = [
-    'no longer available',
-    'no longer accepting applications',
-    'job has been filled',
-    'job is closed',
-    'we are no longer hiring for this role',
-  ];
-  if (expiredPhrases.some(p => t.includes(p))) return 'expired';
+  if (!text || text.trim().length === 0) return 'uncertain';
   return 'active';
 }
 

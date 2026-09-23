@@ -69,36 +69,29 @@ def compute_job_fingerprint(url: str, title: str) -> str:
 
 def classify_liveness(text: str) -> str:
     """
-    Classifies fetched posting text as 'active' | 'expired' | 'uncertain'.
+    Classifies fetched posting text as 'active' or 'uncertain'.
+    Rule: Never classify as 'expired' based on JD text body; only HTTP 404/410 can expire.
+    If the text looks like a bot challenge or is empty, return 'uncertain'.
+    Otherwise return 'active'.
     """
-    if not text:
-        return "expired"
-    t = text.lower()
-    if "404 not found" in t or "410 gone" in t or "page not found" in t:
-        return "expired"
-
-    expired_phrases = [
-        "no longer available",
-        "no longer accepting applications",
-        "job has been filled",
-        "job is closed",
-        "position is closed",
-        "position has been filled",
-        "we are no longer hiring for this role",
-    ]
-    if any(p in t for p in expired_phrases):
-        return "expired"
-
-    portal_search_phrases = [
-        "advance search select country",
-        "select country afghanistan",
-        "select minimum experience",
-    ]
-    if any(p in t for p in portal_search_phrases):
+    if not text or not text.strip():
         return "uncertain"
+    t = text.lower()
 
-    if len(text.strip()) < 150:
-        return "expired"
+    # Bot detection challenges (Fast HTTP should reject these so Playwright runs)
+    bot_challenges = [
+        "security service to protect against malicious bots",
+        "performing security verification",
+        "verifies you are not a bot",
+        "attention required! | cloudflare",
+        "please enable javascript and cookies",
+        "just a moment...",
+        "access denied",
+        "pardon our interruption",
+        "press and hold to confirm",
+    ]
+    if any(b in t for b in bot_challenges):
+        return "uncertain"
 
     return "active"
 
@@ -151,7 +144,7 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
 
             text = extract_text_from_html(resp.text)
             liveness = classify_liveness(text)
-            return (text, liveness) if text and len(text) >= 150 else (None, "uncertain")
+            return (text, liveness) if text and liveness == "active" else (None, "uncertain")
     except Exception as e:
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
         return None, "uncertain"
@@ -188,7 +181,7 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 45) -> Tuple[Optional[str]
             logger.warning(f"Playwright error for {url}: {data['error']}")
         text = data.get("text", "")
         liveness = data.get("liveness", classify_liveness(text))
-        return (text, liveness) if text and len(text) >= 150 else (None, liveness)
+        return (text, liveness) if text else (None, "uncertain")
     except subprocess.TimeoutExpired:
         logger.warning(f"Playwright timed out after {timeout}s on {url}")
         return None, "uncertain"
@@ -201,28 +194,36 @@ _playwright_semaphore: Optional[asyncio.Semaphore] = None
 def get_playwright_semaphore() -> asyncio.Semaphore:
     """
     Returns a global asyncio Semaphore bounding concurrent Playwright/Chromium instances.
-    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 20).
+    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 4 for RPi 5 CPU & fork safety).
     """
     global _playwright_semaphore
     if _playwright_semaphore is None:
-        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "20"))
+        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "4"))
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 
-async def fetch_jd_two_tier(url: str, allow_playwright: bool = True) -> Tuple[Optional[str], str]:
+async def fetch_jd_two_tier(
+    url: str,
+    allow_playwright: bool = True,
+    force_playwright: bool = False
+) -> Tuple[Optional[str], str]:
     """
     Orchestrates the 2-Tier content fetch:
-    1. Tries Fast HTTP first (<150ms).
-    2. If HTTP is empty/uncertain (SPA), falls back to Playwright.
+    1. If force_playwright is True, jumps directly to Playwright.
+    2. Otherwise, tries Fast HTTP first (<150ms).
+    3. If Fast HTTP is inconclusive/uncertain/bot-blocked, falls back to Playwright.
     """
-    text, liveness = await fetch_jd_http(url)
-    if text and liveness == "active":
-        return text, liveness
+    if not force_playwright:
+        text, liveness = await fetch_jd_http(url)
+        if text and liveness == "active":
+            return text, liveness
+        if liveness == "expired":
+            return None, "expired"
 
     if not allow_playwright:
-        return text, liveness
+        return None, "uncertain"
 
-    logger.info(f"[Fetcher] Fast HTTP inconclusive for {url} ({liveness}). Invoking Playwright fallback...")
+    logger.info(f"[Fetcher] {'Direct Playwright' if force_playwright else 'Fast HTTP inconclusive'} for {url}. Invoking Playwright fallback...")
     sem = get_playwright_semaphore()
     async with sem:
         text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url)

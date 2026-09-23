@@ -42,13 +42,48 @@ from extractor.ai_extractor import (
 )
 from fetcher.jd_fetcher import compute_job_fingerprint, fetch_jd_two_tier
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s"
-)
+# Initialize dedicated timestamped log file + clean console
+LOGS_DIR = Path(".data/logs")
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
+_start_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+_log_file = LOGS_DIR / f"seeder_{_start_ts}.log"
+
+_file_handler = logging.FileHandler(_log_file, encoding="utf-8")
+_file_handler.setLevel(logging.DEBUG)
+_file_handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s"))
+
+_console_handler = logging.StreamHandler(sys.stderr)
+_console_handler.setLevel(logging.CRITICAL)  # Keep terminal output clean for LiveDashboard
+_console_handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s"))
+
+_root_logger = logging.getLogger()
+_root_logger.setLevel(logging.INFO)
+_root_logger.handlers = [_file_handler, _console_handler]
+
 logger = logging.getLogger("seeder")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def interleave_by_domain(jobs: List[Dict]) -> List[Dict]:
+    """
+    Groups jobs by employer domain/company and interleaves them in round-robin order.
+    Ensures adjacent jobs in the queue belong to different domains, so concurrent workers
+    never hammer the same server simultaneously.
+    """
+    from collections import defaultdict, deque
+    grouped: Dict[str, deque] = defaultdict(deque)
+    for j in jobs:
+        domain = urlparse(j.get("url", "")).netloc.lower() or j.get("company", "default")
+        grouped[domain].append(j)
+
+    interleaved = []
+    while grouped:
+        for domain in list(grouped.keys()):
+            interleaved.append(grouped[domain].popleft())
+            if not grouped[domain]:
+                del grouped[domain]
+    return interleaved
 
 
 @dataclass
@@ -424,13 +459,14 @@ async def job_worker(
             live_dashboard.update_worker(worker_id, f"🟡 [{status_verb}] {company} - {title[:32]}")
             live_dashboard.render()
 
+        force_pw = job.get("force_playwright", False)
         # -------------------------------------------------------------
         # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
         # -------------------------------------------------------------
-        if not skip_jd_fetch and mode != "enrich_only" and (not jd_text or len(jd_text.strip()) < 100):
+        if not skip_jd_fetch and mode != "enrich_only" and (force_pw or not jd_text or len(jd_text.strip()) < 100):
             await rate_limiter.wait(url)
             t_fetch_start = time.perf_counter()
-            jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True)
+            jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True, force_playwright=force_pw)
             fetch_duration = time.perf_counter() - t_fetch_start
             if not jd_text or liveness == "expired":
                 if verbose or not live_dashboard:
@@ -764,6 +800,7 @@ async def run_seeder_async(
         f"Concurrency: {effective_concurrency}) ==="
     )
     logger.info(f"Loaded {len(targets)} target companies for discovery sweep.")
+    print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
 
     # Phase 1: Parallel Unfiltered Board Discovery
     t_discovery_start = time.perf_counter()
@@ -803,6 +840,8 @@ async def run_seeder_async(
                         j["provider"] = target.get("provider", "generic")
                         if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
                             j["skip_jd_fetch"] = True
+                        if target.get("retriever") == "playwright" or target.get("force_playwright"):
+                            j["force_playwright"] = True
                         out_jobs.append(j)
                 await metrics.record_discovery(company, len(out_jobs))
                 async with discovery_lock:
@@ -861,6 +900,7 @@ async def run_seeder_async(
     if not fetch_only:
         slot_pool = SlotPool(api_keys=api_keys, primary_model=primary_model, secondary_model=secondary_model)
 
+    delta_jobs = interleave_by_domain(delta_jobs)
     queue = asyncio.Queue()
     for j in delta_jobs:
         queue.put_nowait(j)
