@@ -480,34 +480,14 @@ async def run_seeder_async(
     )
     logger.info(f"Loaded {len(targets)} target companies for discovery sweep.")
 
-    # Phase 1: Unfiltered Board Discovery
     # Phase 1: Parallel Unfiltered Board Discovery
     t_discovery_start = time.perf_counter()
-    discovered_jobs: List[Dict] = []
-    for idx, target in enumerate(targets, 1):
     logger.info(f"Initiating parallel discovery across {len(targets)} companies with concurrency {effective_concurrency}...")
 
     discovery_semaphore = asyncio.Semaphore(effective_concurrency)
 
     async def scrape_target(idx: int, target: Dict) -> List[Dict]:
         company = target.get("company", "Unknown")
-        t_co_start = time.perf_counter()
-        logger.info(f"[{idx}/{len(targets)}] Scraping all listings for: {company}")
-        try:
-            raw_jobs = scrape_provider_unfiltered(target)
-            co_duration = time.perf_counter() - t_co_start
-            for j in raw_jobs:
-                u = j.get("url")
-                t = j.get("title")
-                if u and t:
-                    fp = compute_job_fingerprint(u, t)
-                    j["fingerprint"] = fp
-                    j["company"] = company
-                    j["provider"] = target.get("provider", "generic")
-                    discovered_jobs.append(j)
-            logger.info(f" -> Found {len(raw_jobs)} jobs for {company} in {co_duration:.2f}s")
-        except Exception as e:
-            logger.warning(f"Error scraping {company}: {e}")
         async with discovery_semaphore:
             t_co_start = time.perf_counter()
             logger.info(f"[{idx}/{len(targets)}] Scraping all listings for: {company}")
