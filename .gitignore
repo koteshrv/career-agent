@@ -36,3 +36,7 @@ Thumbs.db
 .code-review-graph/
 
 .gemini/
+
+# API specs
+openapi.yaml
+openapi.json
