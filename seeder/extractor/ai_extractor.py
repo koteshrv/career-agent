@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import subprocess
+import time
 from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ def call_local_cli(prompt: str, preferred_cli: Optional[str] = None) -> str:
         if cli_name == "agy":
             model = os.getenv("AGY_MODEL", "gemini-3.8-flash-low")
             cmd.extend(["--model", model, "--output-format", "json"])
+        t_start = time.perf_counter()
         try:
             result = subprocess.run(
                 cmd,
@@ -54,6 +56,7 @@ def call_local_cli(prompt: str, preferred_cli: Optional[str] = None) -> str:
                 stdin=subprocess.DEVNULL,
                 timeout=120
             )
+            elapsed_sec = time.perf_counter() - t_start
             if result.returncode == 0 and result.stdout.strip():
                 stdout_text = result.stdout.strip()
                 if cli_name == "agy":
@@ -63,16 +66,18 @@ def call_local_cli(prompt: str, preferred_cli: Optional[str] = None) -> str:
                         in_tok = usage.get("input_tokens", 0)
                         out_tok = usage.get("output_tokens", 0)
                         tot_tok = usage.get("total_tokens", in_tok + out_tok)
+                        duration = data.get("duration_seconds", elapsed_sec)
                         _cumulative_tokens["in"] += in_tok
                         _cumulative_tokens["out"] += out_tok
                         _cumulative_tokens["total"] += tot_tok
                         logger.info(
-                            f"[AGY Tokens] in: {in_tok:,} | out: {out_tok:,} | total: {tot_tok:,} "
-                            f"(Cumulative Run: {_cumulative_tokens['total']:,} tokens)"
+                            f"[AGY AI] in: {in_tok:,} | out: {out_tok:,} | total: {tot_tok:,} | "
+                            f"Time: {duration:.2f}s (Cumulative Run: {_cumulative_tokens['total']:,} tokens)"
                         )
                         return data.get("response", "").strip()
                     except Exception:
                         pass
+                logger.info(f"[{cli_name} AI] Extraction completed in {elapsed_sec:.2f}s")
                 return stdout_text
             err_msg = f"{cli_name} returned code {result.returncode}: {result.stderr.strip()}"
             logger.warning(f"[{cli_name}] CLI attempt failed: {err_msg}")

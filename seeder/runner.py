@@ -181,16 +181,22 @@ async def job_worker(
 
         # 1. Fetch JD Text (Fast HTTP or Playwright) with polite rate limiting
         jd_text = job.get("description") or ""
+        fetch_duration = 0.0
         if not jd_text or len(jd_text.strip()) < 100:
             await rate_limiter.wait(url)
+            t_fetch_start = time.perf_counter()
             jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True)
+            fetch_duration = time.perf_counter() - t_fetch_start
             if not jd_text or liveness == "expired":
-                logger.warning(f"[W{worker_id}] Skipped (no content or expired): {title}")
+                logger.warning(f"[W{worker_id}] Skipped (no content or expired) in {fetch_duration:.2f}s: {title}")
                 queue.task_done()
                 continue
+            logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {title}")
 
         # 2. Extract structured metadata & clean markdown JD using Local CLI
+        t_ai_start = time.perf_counter()
         extraction = extract_job_metadata(jd_text, title, company, preferred_cli=cli_preference)
+        ai_duration = time.perf_counter() - t_ai_start
         metadata = extraction.get("structured_metadata") or {k: v for k, v in extraction.items() if k != "cleaned_description"}
         cleaned_jd = extraction.get("cleaned_description") or jd_text
 
@@ -200,6 +206,7 @@ async def job_worker(
         print(f"📌 [W{worker_id}] [{current_num}/{total_count}] {company} — {title}")
         print(f"🔗 URL: {url}")
         print(f"📍 Location: {location} | ATS: {ats_provider}")
+        print(f"⏱️ Timings: Fetch: {fetch_duration:.2f}s | AI Extraction: {ai_duration:.2f}s")
         print(f"📄 Cleaned Description Length: {len(cleaned_jd)} characters (Raw Scraped: {len(jd_text)})")
         print(f"📝 Cleaned Markdown Preview:\n{preview}...")
         print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
@@ -260,13 +267,18 @@ async def run_seeder_async(
 ):
     if target_url:
         logger.info(f"=== Direct URL Test Mode: {target_url} ===")
+        t_fetch_start = time.perf_counter()
         text, liveness = await fetch_jd_two_tier(target_url)
-        logger.info(f"Fetch result: liveness='{liveness}', text_length={len(text) if text else 0} chars")
+        fetch_duration = time.perf_counter() - t_fetch_start
+        logger.info(f"Fetch result: liveness='{liveness}', text_length={len(text) if text else 0} chars | Fetch Time: {fetch_duration:.2f}s")
         if text and liveness == "active":
             comp = company_filter or "TCS"
             title = job_title or "Test Role"
             logger.info(f"Extracting metadata using CLI '{cli_preference or 'default'}' for {comp} - {title}...")
+            t_ai_start = time.perf_counter()
             meta = extract_job_metadata(text, title, comp, preferred_cli=cli_preference)
+            ai_duration = time.perf_counter() - t_ai_start
+            logger.info(f"AI Extraction completed in {ai_duration:.2f}s")
             logger.info(f"Successfully Extracted Metadata:\n{json.dumps(meta, indent=2)}")
         return
 
@@ -290,12 +302,15 @@ async def run_seeder_async(
     logger.info(f"Loaded {len(targets)} target companies for discovery sweep.")
 
     # Phase 1: Unfiltered Discovery
+    t_discovery_start = time.perf_counter()
     discovered_jobs: List[Dict] = []
     for idx, target in enumerate(targets, 1):
         company = target.get("company", "Unknown")
+        t_co_start = time.perf_counter()
         logger.info(f"[{idx}/{len(targets)}] Scraping all listings for: {company}")
         try:
             raw_jobs = scrape_provider_unfiltered(target)
+            co_duration = time.perf_counter() - t_co_start
             for j in raw_jobs:
                 u = j.get("url")
                 t = j.get("title")
@@ -305,11 +320,12 @@ async def run_seeder_async(
                     j["company"] = company
                     j["provider"] = target.get("provider", "generic")
                     discovered_jobs.append(j)
-            logger.info(f" -> Found {len(raw_jobs)} jobs for {company}")
+            logger.info(f" -> Found {len(raw_jobs)} jobs for {company} in {co_duration:.2f}s")
         except Exception as e:
             logger.warning(f"Error scraping {company}: {e}")
 
-    logger.info(f"\nDiscovery complete: {len(discovered_jobs)} total active jobs across {len(targets)} companies.")
+    total_disc_time = time.perf_counter() - t_discovery_start
+    logger.info(f"\nDiscovery complete: {len(discovered_jobs)} total active jobs across {len(targets)} companies in {total_disc_time:.2f}s.")
     if not discovered_jobs:
         logger.info("No jobs discovered. Exiting.")
         return
