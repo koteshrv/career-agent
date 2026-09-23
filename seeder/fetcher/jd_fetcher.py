@@ -88,6 +88,14 @@ def classify_liveness(text: str) -> str:
     if any(p in t for p in expired_phrases):
         return "expired"
 
+    portal_search_phrases = [
+        "advance search select country",
+        "select country afghanistan",
+        "select minimum experience",
+    ]
+    if any(p in t for p in portal_search_phrases):
+        return "uncertain"
+
     if len(text.strip()) < 150:
         return "expired"
 

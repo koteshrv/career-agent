@@ -200,12 +200,13 @@ async def job_worker(
         logger.info(f"[W{worker_id}] [{current_num}/{total_count} ({pct}%)] ⏳ Started at {start_clock} | {company} - {title}")
 
         # -------------------------------------------------------------
-        # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode)
+        # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
         # -------------------------------------------------------------
         jd_text = job.get("raw_description") or job.get("description") or ""
         fetch_duration = 0.0
+        skip_jd_fetch = job.get("skip_jd_fetch", False)
 
-        if mode != "enrich_only" and (not jd_text or len(jd_text.strip()) < 100):
+        if not skip_jd_fetch and mode != "enrich_only" and (not jd_text or len(jd_text.strip()) < 100):
             await rate_limiter.wait(url)
             t_fetch_start = time.perf_counter()
             jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True)
@@ -215,6 +216,8 @@ async def job_worker(
                 queue.task_done()
                 continue
             logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {title}")
+        elif skip_jd_fetch and mode != "enrich_only":
+            logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
 
         # If in fetch_only mode, save to SQLite with status='fetched' and stop
         if mode == "fetch_only":
@@ -503,6 +506,8 @@ async def run_seeder_async(
                         j["fingerprint"] = fp
                         j["company"] = company
                         j["provider"] = target.get("provider", "generic")
+                        if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
+                            j["skip_jd_fetch"] = True
                         out_jobs.append(j)
                 logger.info(f"[{company}] -> Found {len(out_jobs)} jobs in {co_duration:.2f}s")
                 return out_jobs

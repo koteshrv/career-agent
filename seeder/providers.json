@@ -40,7 +40,8 @@
     "company": "Tech Mahindra",
     "url": "https://careers.techmahindra.com/",
     "provider": "tech-mahindra",
-    "domain": "it-services"
+    "domain": "it-services",
+    "skip_jd_fetch": true
   },
   {
     "company": "Amazon",
