@@ -794,7 +794,8 @@ async def run_seeder_async(
     else:
         targets = all_targets
 
-    effective_concurrency = concurrency or (4 if fetch_only else 2)
+    default_conc = int(os.environ.get("SEEDER_CONCURRENCY", "20"))
+    effective_concurrency = concurrency or default_conc
     logger.info(
         f"=== Starting Seeder (Mode: {'Fetch-Only' if fetch_only else 'Full Pipeline'}, "
         f"Concurrency: {effective_concurrency}) ==="
@@ -966,7 +967,7 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="Limit number of companies to scrape")
     parser.add_argument("--max-jobs", type=int, default=None, help="Limit total jobs to process")
     parser.add_argument("--company", type=str, default=None, help="Filter for single company name (e.g. 'Meesho', 'TCS')")
-    parser.add_argument("--concurrency", type=int, default=int(os.environ["SEEDER_CONCURRENCY"]) if "SEEDER_CONCURRENCY" in os.environ else None, help="Number of concurrent workers (default: auto-scaled)")
+    parser.add_argument("--concurrency", type=int, default=int(os.environ.get("SEEDER_CONCURRENCY", "20")), help="Number of concurrent workers (default: 20)")
     parser.add_argument("--domain-delay", type=float, default=float(os.environ.get("SEEDER_DOMAIN_DELAY", "1.0")), help="Minimum delay between requests to same domain in seconds")
     
     # Pipeline stages

@@ -83,4 +83,4 @@ RUN mkdir -p /app/.data /ms-playwright /home/seeder/.cache \
 USER seeder
 
 ENTRYPOINT ["python3", "runner.py"]
-CMD ["--concurrency", "4"]
+CMD ["--concurrency", "20"]
