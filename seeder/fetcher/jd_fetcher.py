@@ -144,6 +144,7 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
 
             text = extract_text_from_html(resp.text)
             liveness = classify_liveness(text)
+            return (text, liveness) if text and len(text) >= 150 else (None, "uncertain")
             return (text, liveness) if text and liveness == "active" else (None, "uncertain")
     except Exception as e:
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
@@ -181,6 +182,7 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 45) -> Tuple[Optional[str]
             logger.warning(f"Playwright error for {url}: {data['error']}")
         text = data.get("text", "")
         liveness = data.get("liveness", classify_liveness(text))
+        return (text, liveness) if text and len(text) >= 150 else (None, liveness)
         return (text, liveness) if text else (None, "uncertain")
     except subprocess.TimeoutExpired:
         logger.warning(f"Playwright timed out after {timeout}s on {url}")

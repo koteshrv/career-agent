@@ -388,8 +388,7 @@
     "company": "Allianz",
     "url": "https://careers.allianz.com",
     "provider": "phenom",
-    "notes": "Munich. Insurance group.",
-    "retriever": "playwright"
+    "notes": "Munich. Insurance group."
   },
   {
     "company": "N26",
@@ -652,8 +651,7 @@
     "company": "Cognizant",
     "domain": "it-services",
     "provider": "cognizant",
-    "careers_url": "https://careers.cognizant.com",
-    "retriever": "playwright"
+    "careers_url": "https://careers.cognizant.com"
   },
   {
     "company": "Capgemini",
@@ -724,8 +722,7 @@
       "urlPrefix": "us/en",
       "lang": "en_us",
       "country": "us"
-    },
-    "retriever": "playwright"
+    }
   },
   {
     "company": "Google",
