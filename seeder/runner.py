@@ -751,6 +751,7 @@ async def run_seeder_async(
         ai_db = LiveDashboard(ai_title, effective_concurrency, len(pending_jobs))
 
         async with httpx.AsyncClient(timeout=95.0) as http_client:
+        async with httpx.AsyncClient(timeout=150.0) as http_client:
             workers = []
             for w_id in range(1, effective_concurrency + 1):
                 w = asyncio.create_task(
@@ -963,6 +964,7 @@ async def run_seeder_async(
     phase_db = LiveDashboard(phase_title, effective_concurrency, len(delta_jobs))
 
     async with httpx.AsyncClient(timeout=95.0) as http_client:
+    async with httpx.AsyncClient(timeout=150.0) as http_client:
         workers = []
         for w_id in range(1, effective_concurrency + 1):
             w = asyncio.create_task(

@@ -208,6 +208,7 @@ async def call_gemma_api(
     slot: GemmaSlot,
     client: httpx.AsyncClient,
     timeout: float = 90.0,
+    timeout: float = 120.0,
 ) -> Tuple[str, Dict, float]:
     """
     Executes a generateContent request against Google AI Studio with the leased slot.
@@ -257,6 +258,10 @@ async def call_gemma_api(
 
     parts = candidates[0].get("content", {}).get("parts", [])
     raw_text = parts[0].get("text", "").strip() if parts else ""
+    # Separate reasoning/thinking scratchpad from actual output JSON
+    raw_text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    if not raw_text and parts:
+        raw_text = parts[-1].get("text", "").strip()
 
     usage_meta = data.get("usageMetadata", {})
     usage = {
