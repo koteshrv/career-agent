@@ -3,6 +3,7 @@ fetcher/jd_fetcher.py — Two-tier content retrieval (Fast HTTP + Playwright fal
 """
 
 import asyncio
+import atexit
 import hashlib
 import json
 import logging
@@ -152,6 +153,95 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
         return None, "uncertain"
 
+BROWSER_SERVICE_URL = os.getenv("BROWSER_SERVICE_URL", "http://127.0.0.1:9228")
+_browser_service_process: Optional[subprocess.Popen] = None
+_browser_service_lock = asyncio.Lock()
+
+def stop_browser_service():
+    """Cleanly terminates the background browser-service process if started by Python."""
+    global _browser_service_process
+    if _browser_service_process and _browser_service_process.poll() is None:
+        try:
+            logger.info("Stopping persistent Playwright browser service...")
+            _browser_service_process.terminate()
+            _browser_service_process.wait(timeout=5)
+        except Exception:
+            _browser_service_process.kill()
+        _browser_service_process = None
+
+atexit.register(stop_browser_service)
+
+async def is_browser_service_healthy() -> bool:
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            resp = await client.get(f"{BROWSER_SERVICE_URL}/health")
+            return resp.status_code == 200
+    except Exception:
+        return False
+
+async def ensure_browser_service() -> bool:
+    """
+    Ensures that the persistent browser-service daemon is running.
+    Spawns `node sources/browser-service.mjs` if not already running.
+    """
+    global _browser_service_process
+    if await is_browser_service_healthy():
+        return True
+
+    async with _browser_service_lock:
+        if await is_browser_service_healthy():
+            return True
+
+        script_path = Path(__file__).parent.parent / "sources" / "browser-service.mjs"
+        if not script_path.exists():
+            logger.error(f"Browser service script not found at {script_path}")
+            return False
+
+        try:
+            logger.info(f"Starting persistent browser service from {script_path}...")
+            _browser_service_process = subprocess.Popen(
+                ["node", str(script_path)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            for _ in range(24):
+                await asyncio.sleep(0.5)
+                if await is_browser_service_healthy():
+                    logger.info("Persistent Playwright browser service started and healthy.")
+                    return True
+            logger.warning("Persistent browser service started but failed health check within 12s.")
+            return False
+        except Exception as e:
+            logger.error(f"Failed to start persistent browser service: {e}")
+            return False
+
+async def fetch_jd_playwright(url: str, timeout: float = 45.0) -> Tuple[Optional[str], str]:
+    """
+    Calls the persistent Playwright browser service over HTTP to fetch dynamic SPA content.
+    Recycles tabs in the persistent Chromium instance without cold-start overhead.
+    Falls back to sync one-off script if browser service is unavailable.
+    """
+    try:
+        if not await is_browser_service_healthy():
+            await ensure_browser_service()
+
+        async with httpx.AsyncClient(timeout=timeout + 5.0) as client:
+            resp = await client.post(
+                f"{BROWSER_SERVICE_URL}/fetch",
+                json={"url": url, "timeout": int(timeout * 1000)},
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                text = data.get("text", "")
+                liveness = data.get("liveness", classify_liveness(text))
+                return (text, liveness) if text and len(text) >= 150 and liveness != "expired" else (None, "uncertain")
+    except Exception as e:
+        logger.warning(f"Browser service request failed for {url}: {e}. Falling back to sync process...")
+
+    return await asyncio.to_thread(fetch_jd_playwright_sync, url, int(timeout))
+
 def fetch_jd_playwright_sync(url: str, timeout: int = 60) -> Tuple[Optional[str], str]:
     """
     Tier 2: Headless Playwright fallback for SPA shells or bot checks.
@@ -256,6 +346,7 @@ async def fetch_jd_two_tier(
     sem = get_playwright_semaphore()
     async with sem:
         text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url)
+        text, liveness = await fetch_jd_playwright(url)
     return text, liveness
 
 

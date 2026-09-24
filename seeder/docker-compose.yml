@@ -30,6 +30,7 @@ services:
     #   context: .
     #   dockerfile: Dockerfile
     container_name: career_seeder
+    init: true
 
     # Route all outbound traffic through the ProtonVPN container
     network_mode: "service:vpn"

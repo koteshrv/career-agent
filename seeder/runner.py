@@ -598,6 +598,8 @@ async def job_worker(
             "location": location,
             "workplace": metadata.get("remote_policy", "onsite"),
             "raw_description": cleaned_jd,
+            "raw_description": jd_text,
+            "cleaned_description": cleaned_jd,
             "structured_metadata": metadata,
             "status": "enriched",
         }
@@ -717,6 +719,8 @@ async def batch_enrich_worker(
                 "location": location,
                 "workplace": metadata.get("remote_policy", "onsite"),
                 "raw_description": cleaned_jd,
+                "raw_description": jd_text,
+                "cleaned_description": cleaned_jd,
                 "structured_metadata": metadata,
                 "status": "enriched",
             }
