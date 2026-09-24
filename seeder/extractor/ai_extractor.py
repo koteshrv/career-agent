@@ -207,7 +207,6 @@ async def call_gemma_api(
     prompt: str,
     slot: GemmaSlot,
     client: httpx.AsyncClient,
-    timeout: float = 90.0,
     timeout: float = 120.0,
 ) -> Tuple[str, Dict, float]:
     """
