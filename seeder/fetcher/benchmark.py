@@ -4,16 +4,22 @@ fetcher/benchmark.py — Empirical Load & Concurrency Benchmark for Playwright
 
 Measures real CPU load, memory utilization, PID/process counts, latency, and error rates
 across varying concurrency levels (e.g. 2, 4, 6, 8, 10, 12) on live SPA URLs.
+Zero external dependency required: natively monitors Linux /proc when psutil is unavailable.
 """
 
 import asyncio
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-import psutil
-
 from fetcher.jd_fetcher import fetch_jd_playwright_sync
+
+try:
+    import psutil
+    HAVE_PSUTIL = True
+except ImportError:
+    HAVE_PSUTIL = False
 
 # Representative target URLs testing real SPA/JavaScript rendering
 TEST_URLS = [
@@ -42,17 +48,83 @@ class TierResult:
     error_samples: List[str] = field(default_factory=list)
 
 
+def _get_system_metrics() -> Tuple[float, float, int]:
+    """Returns (used_ram_mb, total_ram_mb, pid_count) using psutil or native Linux /proc."""
+    if HAVE_PSUTIL:
+        try:
+            mem = psutil.virtual_memory()
+            return mem.used / (1024 * 1024), mem.total / (1024 * 1024), len(psutil.pids())
+        except Exception:
+            pass
+
+    # Pure Linux /proc fallback (Zero external dependencies)
+    total_mb, used_mb, pids = 0.0, 0.0, 0
+    try:
+        with open("/proc/meminfo", "r") as f:
+            lines = f.readlines()
+        data = {}
+        for l in lines:
+            parts = l.split(":")
+            if len(parts) == 2:
+                data[parts[0].strip()] = int(parts[1].strip().split()[0])
+        total_kb = data.get("MemTotal", 0)
+        avail_kb = data.get("MemAvailable", 0)
+        total_mb = total_kb / 1024.0
+        used_mb = (total_kb - avail_kb) / 1024.0
+    except Exception:
+        pass
+
+    try:
+        pids = len([d for d in os.listdir("/proc") if d.isdigit()])
+    except Exception:
+        pass
+
+    return used_mb, total_mb, pids
+
+
+def _get_cpu_times() -> Tuple[float, float]:
+    """Returns (total_time, idle_time) for Linux /proc/stat."""
+    try:
+        with open("/proc/stat", "r") as f:
+            first_line = f.readline()
+        vals = [float(x) for x in first_line.split()[1:]]
+        idle = vals[3] + (vals[4] if len(vals) > 4 else 0.0)
+        total = sum(vals)
+        return total, idle
+    except Exception:
+        return 0.0, 0.0
+
+
 async def sample_system_resources(stop_event: asyncio.Event, stats_accumulator: dict):
     """Continuously samples CPU, memory, and active PID count at 150ms intervals."""
-    psutil.cpu_percent(interval=None)  # prime cpu measurement
+    if HAVE_PSUTIL:
+        try:
+            psutil.cpu_percent(interval=None)
+        except Exception:
+            pass
+
+    prev_total, prev_idle = _get_cpu_times()
+
     while not stop_event.is_set():
         try:
-            cpu = psutil.cpu_percent(interval=None)
-            mem = psutil.virtual_memory()
-            pids = len(psutil.pids())
+            used_mb, total_mb, pids = _get_system_metrics()
+            cpu = 0.0
+
+            if HAVE_PSUTIL:
+                try:
+                    cpu = psutil.cpu_percent(interval=None)
+                except Exception:
+                    pass
+            else:
+                curr_total, curr_idle = _get_cpu_times()
+                dt = curr_total - prev_total
+                di = curr_idle - prev_idle
+                if dt > 0:
+                    cpu = max(0.0, min(100.0, 100.0 * (1.0 - (di / dt))))
+                prev_total, prev_idle = curr_total, curr_idle
 
             stats_accumulator["peak_cpu"] = max(stats_accumulator["peak_cpu"], cpu)
-            stats_accumulator["peak_ram_mb"] = max(stats_accumulator["peak_ram_mb"], mem.used / (1024 * 1024))
+            stats_accumulator["peak_ram_mb"] = max(stats_accumulator["peak_ram_mb"], used_mb)
             stats_accumulator["peak_pids"] = max(stats_accumulator["peak_pids"], pids)
         except Exception:
             pass
@@ -79,8 +151,7 @@ async def benchmark_tier(concurrency: int) -> TierResult:
     print(f"🚀 [Testing Concurrency Tier: {concurrency} Simultaneous Playwright Browsers]")
     print(f"=" * 76)
 
-    initial_mem = psutil.virtual_memory().used / (1024 * 1024)
-    initial_pids = len(psutil.pids())
+    initial_mem, _, initial_pids = _get_system_metrics()
 
     stats_accumulator = {
         "peak_cpu": 0.0,
@@ -159,8 +230,8 @@ async def benchmark_tier(concurrency: int) -> TierResult:
 
 
 async def run_benchmark(tiers: List[int], cooldown_sec: int = 3):
-    cores = psutil.cpu_count(logical=True)
-    total_mem = psutil.virtual_memory().total / (1024 * 1024)
+    cores = os.cpu_count() or 4
+    _, total_mem, _ = _get_system_metrics()
     print("\n" + "#" * 76)
     print(f"🔬 Playwright Hardware Concurrency Benchmark")
     print(f"   Host System : {cores} Logical Cores | Total RAM: {total_mem:.0f} MB")
