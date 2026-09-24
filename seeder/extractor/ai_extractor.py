@@ -11,15 +11,14 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
 from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
 
 logger = logging.getLogger(__name__)
 
-PRIMARY_MODEL = os.getenv("GEMMA_MODEL_PRIMARY", "gemma-4-31b-it")
-SECONDARY_MODEL = os.getenv("GEMMA_MODEL_SECONDARY", "gemma-4-26b-a4b-it")
+PRIMARY_MODEL = os.getenv("GEMMA_MODEL_PRIMARY", "gemini-3.5-flash-lite")
+SECONDARY_MODEL = os.getenv("GEMMA_MODEL_SECONDARY", "gemini-3.1-flash-lite")
 
 
 class RateLimitException(Exception):
@@ -208,12 +207,20 @@ async def call_gemma_api(
     slot: GemmaSlot,
     client: httpx.AsyncClient,
     timeout: float = 120.0,
+    max_output_tokens: int = 32768,
 ) -> Tuple[str, Dict, float]:
     """
     Executes a generateContent request against Google AI Studio with the leased slot.
     """
     clean_model = slot.model.replace("models/", "")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent?key={slot.key}"
+
+    generation_config = {
+        "temperature": 0.0,
+        "maxOutputTokens": max_output_tokens,
+    }
+    if "gemini" in clean_model.lower():
+        generation_config["responseMimeType"] = "application/json"
 
     payload = {
         "contents": [
@@ -223,10 +230,7 @@ async def call_gemma_api(
                 ]
             }
         ],
-        "generationConfig": {
-            "temperature": 0.0,
-            "maxOutputTokens": 4096,
-        },
+        "generationConfig": generation_config,
     }
 
     t0 = time.perf_counter()
@@ -256,8 +260,6 @@ async def call_gemma_api(
         raise ValueError(f"No candidates returned from {slot.name}: {data}")
 
     parts = candidates[0].get("content", {}).get("parts", [])
-    raw_text = parts[0].get("text", "").strip() if parts else ""
-    # Separate reasoning/thinking scratchpad from actual output JSON
     raw_text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
     if not raw_text and parts:
         raw_text = parts[-1].get("text", "").strip()
@@ -312,6 +314,192 @@ Raw Scraped Job Description:
 JSON:"""
 
 
+def build_batch_extraction_prompt(batch: List[Dict]) -> str:
+    postings_text = []
+    for idx, job in enumerate(batch):
+        company = job.get("company", "Unknown")
+        title = job.get("title", "Unknown")
+        raw_desc = job.get("raw_description") or job.get("description") or ""
+        truncated_desc = raw_desc[:8000].strip()
+        postings_text.append(
+            f"### POSTING [batch_id={idx}]\n"
+            f"Company: {company}\n"
+            f"Title: {title}\n"
+            f"Description:\n{truncated_desc}\n"
+        )
+
+    jobs_block = "\n---\n".join(postings_text)
+
+    return f"""You are an automated JSON-only data extraction engine.
+Process the following batch of {len(batch)} job postings. For each posting, extract factual structured metadata and format a clean Markdown job description.
+
+CRITICAL CONSTRAINTS:
+- Output MUST be a single, valid JSON array containing exactly {len(batch)} objects, starting with '[' and ending with ']'.
+- Each object in the array MUST include 'batch_id' matching the integer batch_id in the input.
+- Do NOT output any analysis, notes, thinking steps, markdown explanations, or text before or after the JSON.
+- Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
+- Do NOT wrap in markdown code blocks (no ```json). Start directly with '[' and end with ']'.
+
+Required schema for each item in the array:
+{{
+  "batch_id": 0,
+  "cleaned_description": "# Job Title\\n\\n## About the Role\\n...\\n\\n## Responsibilities\\n- ...\\n\\n## Requirements\\n- ...\\n\\n## Compensation & Benefits\\n...",
+  "yoe_min": 3,
+  "yoe_max": null,
+  "seniority": "mid",
+  "tech_stack": ["Python", "Docker"],
+  "required_skills": ["Backend Development", "API Design"],
+  "remote_policy": "remote",
+  "location_restrictions": ["US Only"],
+  "clearance_required": false,
+  "visa_sponsorship": null,
+  "salary_min": 120000,
+  "salary_max": 140000,
+  "currency": "USD"
+}}
+
+---
+INPUT BATCH OF {len(batch)} POSTINGS:
+
+{jobs_block}
+
+JSON Array:"""
+
+
+async def extract_batch_metadata_async(
+    batch: List[Dict],
+    slot_pool: SlotPool,
+    max_retries: int = 5,
+    http_client: Optional[httpx.AsyncClient] = None,
+    on_slot_acquired: Optional[Callable[[GemmaSlot], None]] = None,
+    max_output_tokens: int = 32768,
+) -> List[Dict]:
+    """
+    Extracts structured metadata for a batch of jobs in a single API call.
+    Returns a list of extraction dicts (one per job in batch).
+    Automatically splits batch in half on JSON decode error for maximum resilience.
+    """
+    if not batch:
+        return []
+
+    prompt = build_batch_extraction_prompt(batch)
+    close_client = False
+    client = http_client
+    if client is None:
+        client = httpx.AsyncClient(timeout=120.0)
+        close_client = True
+
+    try:
+        last_error = ""
+        for attempt in range(1, max_retries + 1):
+            slot = await slot_pool.acquire_slot()
+            if on_slot_acquired:
+                try:
+                    on_slot_acquired(slot)
+                except Exception:
+                    pass
+            try:
+                batch_desc = f"{len(batch)} jobs (e.g. {batch[0].get('company', 'Unknown')})"
+                logger.info(f"[{slot.name}] 🚀 Initiated batch AI extraction for {batch_desc} (Attempt {attempt}/{max_retries})")
+                raw_text, usage, elapsed = await call_gemma_api(
+                    prompt, slot, client, timeout=120.0, max_output_tokens=max_output_tokens
+                )
+                clean_text = strip_thought_and_code_fences(raw_text)
+
+                # Search for JSON array [ ... ]
+                match = re.search(r'\[\s*\{[\s\S]*\}\s*\]', clean_text)
+                if not match:
+                    match = re.search(r'\[\s*\{[\s\S]*\}\s*\]', raw_text)
+                if not match:
+                    match = re.search(r'\[[\s\S]*\]', clean_text)
+
+                if not match:
+                    raise ValueError(f"No JSON array found in response from {slot.name}")
+
+                json_str = match.group(0)
+                parsed_list = json.loads(json_str, strict=False)
+                if not isinstance(parsed_list, list):
+                    raise ValueError(f"Expected JSON array, got {type(parsed_list).__name__}")
+
+                slot_pool.report_success(slot, usage.get("in", 0), usage.get("out", 0), elapsed)
+
+                # Map returned objects by batch_id
+                id_map = {}
+                unindexed = []
+                for item in parsed_list:
+                    if isinstance(item, dict):
+                        item["_slot_used"] = slot.name
+                        item["_tokens"] = usage
+                        item["_elapsed_sec"] = elapsed
+                        bid = item.get("batch_id")
+                        if bid is not None and isinstance(bid, int):
+                            id_map[bid] = item
+                        else:
+                            unindexed.append(item)
+
+                # Reconstruct results corresponding to each job in batch
+                results = []
+                unindexed_idx = 0
+                for idx in range(len(batch)):
+                    if idx in id_map:
+                        results.append(id_map[idx])
+                    elif unindexed_idx < len(unindexed):
+                        results.append(unindexed[unindexed_idx])
+                        unindexed_idx += 1
+                    else:
+                        logger.warning(f"[{slot.name}] batch_id {idx} missing in model output array")
+                        results.append({
+                            "_slot_used": slot.name,
+                            "_tokens": usage,
+                            "_elapsed_sec": elapsed,
+                        })
+                return results
+
+            except RateLimitException as rle:
+                slot_pool.report_cooldown(slot, retry_after=rle.retry_after, reason=str(rle))
+                last_error = str(rle)
+                continue
+            except (json.JSONDecodeError, ValueError) as jerr:
+                slot.total_errors += 1
+                last_error = str(jerr)
+                logger.warning(f"[{slot.name}] JSON parse error in batch of {len(batch)}: {jerr}")
+                # Resilient fallback: If batch > 1, split in half!
+                if len(batch) > 1:
+                    mid = len(batch) // 2
+                    logger.info(f"Splitting failed batch of {len(batch)} into {mid} and {len(batch) - mid}...")
+                    left = await extract_batch_metadata_async(
+                        batch[:mid],
+                        slot_pool,
+                        max_retries=max_retries,
+                        http_client=client,
+                        on_slot_acquired=on_slot_acquired,
+                        max_output_tokens=max_output_tokens,
+                    )
+                    right = await extract_batch_metadata_async(
+                        batch[mid:],
+                        slot_pool,
+                        max_retries=max_retries,
+                        http_client=client,
+                        on_slot_acquired=on_slot_acquired,
+                        max_output_tokens=max_output_tokens,
+                    )
+                    return left + right
+                await asyncio.sleep(1.0)
+            except Exception as e:
+                slot.total_errors += 1
+                last_error = str(e)
+                logger.warning(f"[{slot.name}] Extraction error (attempt {attempt}/{max_retries}): {e}")
+                await asyncio.sleep(1.0)
+            finally:
+                slot_pool.release_slot(slot)
+
+        logger.error(f"[AI Extractor] Failed all {max_retries} attempts for batch of {len(batch)}. Last error: {last_error}")
+        return [{} for _ in batch]
+    finally:
+        if close_client:
+            await client.aclose()
+
+
 async def extract_job_metadata_async(
     raw_description: str,
     title: str,
@@ -328,62 +516,20 @@ async def extract_job_metadata_async(
     if not raw_description or len(raw_description.strip()) < 50:
         return {}
 
-    prompt = build_extraction_prompt(company, title, raw_description)
-    close_client = False
-    client = http_client
-    if client is None:
-        client = httpx.AsyncClient(timeout=95.0)
-        close_client = True
-
-    try:
-        last_error = ""
-        for attempt in range(1, max_retries + 1):
-            slot = await slot_pool.acquire_slot()
-            if on_slot_acquired:
-                try:
-                    on_slot_acquired(slot)
-                except Exception:
-                    pass
-            try:
-                logger.info(f"[{slot.name}] 🚀 Initiated AI extraction for '{company} - {title}' (Attempt {attempt}/{max_retries})")
-                raw_text, usage, elapsed = await call_gemma_api(prompt, slot, client)
-                clean_text = strip_thought_and_code_fences(raw_text)
-
-                # Search for outermost JSON object with quoted keys in clean_text, falling back to raw_text
-                match = re.search(r'\{\s*"[a-zA-Z_]+"\s*:[\s\S]*\}', clean_text)
-                if not match:
-                    match = re.search(r'\{\s*"[a-zA-Z_]+"\s*:[\s\S]*\}', raw_text)
-                if not match:
-                    match = re.search(r"\{[\s\S]*\}", clean_text)
-
-                if not match:
-                    raise ValueError(f"No JSON object found in response from {slot.name}")
-
-                json_str = match.group(0)
-                parsed = json.loads(json_str, strict=False)
-                parsed["_slot_used"] = slot.name
-                parsed["_tokens"] = usage
-                parsed["_elapsed_sec"] = elapsed
-                slot_pool.report_success(slot, usage.get("in", 0), usage.get("out", 0), elapsed)
-                return parsed
-
-            except RateLimitException as rle:
-                slot_pool.report_cooldown(slot, retry_after=rle.retry_after, reason=str(rle))
-                last_error = str(rle)
-                continue  # Retry immediately on another active slot
-            except Exception as e:
-                slot.total_errors += 1
-                last_error = str(e)
-                logger.warning(f"[{slot.name}] Extraction error (attempt {attempt}/{max_retries}): {e}")
-                await asyncio.sleep(1.0)
-            finally:
-                slot_pool.release_slot(slot)
-
-        logger.error(f"[Gemma AI] Failed all {max_retries} attempts for '{company} - {title}'. Last error: {last_error}")
-        return {}
-    finally:
-        if close_client:
-            await client.aclose()
+    job = {
+        "company": company,
+        "title": title,
+        "raw_description": raw_description,
+    }
+    results = await extract_batch_metadata_async(
+        [job],
+        slot_pool=slot_pool,
+        max_retries=max_retries,
+        http_client=http_client,
+        on_slot_acquired=on_slot_acquired,
+        max_output_tokens=8192,
+    )
+    return results[0] if results else {}
 
 
 def extract_job_metadata(

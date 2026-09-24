@@ -21,7 +21,6 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Set
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urlparse
 
@@ -38,6 +37,7 @@ from extractor.ai_extractor import (
     PRIMARY_MODEL,
     SECONDARY_MODEL,
     SlotPool,
+    extract_batch_metadata_async,
     extract_job_metadata_async,
 )
 from fetcher.jd_fetcher import compute_job_fingerprint, fetch_jd_two_tier
@@ -131,11 +131,11 @@ class MetricsCollector:
             else:
                 m.jobs_failed += 1
 
-    async def record_enrichment(self, company: str, tokens: Dict[str, int], duration: float, success: bool):
+    async def record_enrichment(self, company: str, tokens: Dict[str, int], duration: float, success: bool, count: int = 1):
         async with self._lock:
             m = self.get_or_create(company)
             if success:
-                m.jobs_enriched += 1
+                m.jobs_enriched += count
                 in_tok = tokens.get("in", 0)
                 out_tok = tokens.get("out", 0)
                 tot_tok = tokens.get("total", in_tok + out_tok)
@@ -144,7 +144,7 @@ class MetricsCollector:
                 m.total_tokens += tot_tok
                 m.durations.append(duration)
             else:
-                m.jobs_failed += 1
+                m.jobs_failed += count
 
 
 class LiveDashboard:
@@ -570,28 +570,6 @@ async def job_worker(
         }
         cleaned_jd = extraction.get("cleaned_description") or jd_text
 
-        # Live console output preview
-        preview = cleaned_jd[:280].replace("\n", " ").strip()
-        print("\n" + "=" * 80)
-        print(f"📌 [W{worker_id}] [{current_num}/{total_count}] {company} — {title}")
-        print(f"📌 [W{worker_id}] [{current_num}/{total_count} ({pct}%)] {company} — {title}")
-        print(f"🔗 URL: {url}")
-        print(f"📍 Location: {location} | ATS: {ats_provider}")
-        print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
-        print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
-        print(f"⏱️  Timeline:")
-        print(f"   • Started at       : {start_clock}")
-        print(f"   • Finished at      : {end_clock}")
-        print(f"   • Fetch Duration   : {fetch_duration:.2f}s")
-        print(f"   • AI Slot Duration : {ai_elapsed:.2f}s")
-        print(f"   • Total Turnaround : {total_job_duration:.2f}s")
-        print(f"📊 Metrics & Resources:")
-        print(f"   • AI Slot Channel  : {slot_used}")
-        print(f"   • Tokens (in/out)  : in={token_usage.get('in', 0):,} | out={token_usage.get('out', 0):,} | total={token_usage.get('total', 0):,}")
-        print(f"   • Content Length   : Scraped: {len(jd_text):,} chars ➔ Clean Markdown: {len(cleaned_jd):,} chars")
-        print(f"📝 Cleaned Markdown Preview:\n{preview}...")
-        print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
-        print("=" * 80 + "\n")
         if verbose or not live_dashboard:
             pct = round((current_num / total_count) * 100, 1)
             preview = cleaned_jd[:280].replace("\n", " ").strip()
@@ -652,6 +630,153 @@ async def job_worker(
         queue.task_done()
 
 
+async def batch_enrich_worker(
+    worker_id: int,
+    queue: asyncio.Queue,
+    session_factory: Any,
+    slot_pool: SlotPool,
+    http_client: httpx.AsyncClient,
+    enriched_sink: List[Dict],
+    total_count: int,
+    progress_counter: Dict[str, int],
+    counter_lock: asyncio.Lock,
+    live_dashboard: Optional[LiveDashboard] = None,
+    metrics: Optional[MetricsCollector] = None,
+    verbose: bool = False,
+):
+    """
+    Dedicated worker for Stage 2 (--enrich-only).
+    Processes multi-job batches in a single AI request per leased slot,
+    massively improving throughput and staying well within Google AI Studio RPD limits.
+    """
+    while True:
+        batch = await queue.get()
+        if batch is None:
+            if live_dashboard:
+                live_dashboard.update_worker(worker_id, "Idle")
+                live_dashboard.render()
+            queue.task_done()
+            break
+
+        batch_len = len(batch)
+        sample_company = batch[0].get("company", "Unknown")
+        sample_title = batch[0].get("title", "Unknown")
+
+        if live_dashboard:
+            live_dashboard.update_worker(
+                worker_id,
+                f"⏳ [{batch_len} jobs] {sample_company[:18]} (waiting for slot...)"
+            )
+            live_dashboard.render()
+
+        def _on_slot_leased(s):
+            if live_dashboard:
+                slot_tag = s.name.split("[")[-1].replace("]", "") if "[" in s.name else s.name
+                live_dashboard.update_worker(
+                    worker_id,
+                    f"🤖 [{slot_tag}] {batch_len} jobs ({sample_company[:14]}...) (extracting...)"
+                )
+                live_dashboard.render()
+
+        t0 = time.perf_counter()
+        start_clock = datetime.now().strftime("%H:%M:%S")
+
+        results = await extract_batch_metadata_async(
+            batch=batch,
+            slot_pool=slot_pool,
+            http_client=http_client,
+            on_slot_acquired=_on_slot_leased,
+        )
+        duration = time.perf_counter() - t0
+        end_clock = datetime.now().strftime("%H:%M:%S")
+
+        slot_used = "N/A"
+        token_usage = {}
+        tot_tok = 0
+        if results:
+            slot_used = results[0].get("_slot_used", "N/A")
+            token_usage = results[0].get("_tokens", {})
+            tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
+
+        # Save all results to SQLite and enriched_sink
+        for job, extraction in zip(batch, results):
+            company = job.get("company", "Unknown")
+            title = job.get("title", "Unknown")
+            url = job.get("url", "")
+            location = job.get("location", "")
+            jd_text = job.get("raw_description") or ""
+
+            metadata = extraction.get("structured_metadata") or {
+                k: v for k, v in extraction.items()
+                if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec", "batch_id")
+            }
+            cleaned_jd = extraction.get("cleaned_description") or jd_text
+
+            db_record = {
+                "fingerprint": job["fingerprint"],
+                "company": company,
+                "title": title,
+                "url": url,
+                "location": location,
+                "workplace": metadata.get("remote_policy", "onsite"),
+                "raw_description": cleaned_jd,
+                "structured_metadata": metadata,
+                "status": "enriched",
+            }
+            upsert_job(session_factory, db_record)
+
+            # Prepare for central push
+            safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
+            api_record = {
+                "job_fingerprint": job["fingerprint"],
+                "company": company,
+                "title": title,
+                "url": url,
+                "location": location,
+                "ats_provider": job.get("ats_provider") or job.get("provider", "generic"),
+                "workplace_type": metadata.get("remote_policy", "onsite"),
+                "raw_description": safe_jd,
+                "structured_metadata": metadata,
+                "posted_at": datetime.now(timezone.utc).isoformat(),
+                "canonical_url": url,
+                "company_name": company,
+                "job_title": title,
+                "location_raw": location,
+                "description_raw": safe_jd,
+                "discovered_at": datetime.now(timezone.utc).isoformat(),
+            }
+            enriched_sink.append(api_record)
+
+        if metrics:
+            await metrics.record_enrichment(
+                sample_company, token_usage, duration, success=bool(results), count=batch_len
+            )
+
+        async with counter_lock:
+            progress_counter["done"] += batch_len
+            done_so_far = progress_counter["done"]
+
+        pct = round((done_so_far / total_count) * 100, 1)
+
+        if live_dashboard:
+            slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used
+            live_dashboard.update_worker(
+                worker_id,
+                f"🟢 [{slot_tag}] {batch_len} jobs ({duration:.1f}s, {tot_tok:,}t)"
+            )
+            live_dashboard.increment_done(count=batch_len)
+            live_dashboard.render()
+
+        if verbose or not live_dashboard:
+            print(f"\n[{start_clock} ➔ {end_clock}] [W{worker_id}] ✅ Batch done: {batch_len} jobs ({done_so_far}/{total_count}, {pct}%) in {duration:.2f}s | {tot_tok:,} tokens via {slot_used}")
+            for j, res in zip(batch[:2], results[:2]):
+                print(f"   • {j.get('company')} — {j.get('title')}: yoe={res.get('yoe_min')}-{res.get('yoe_max')}, tech={res.get('tech_stack', [])[:3]}")
+            if batch_len > 2:
+                print(f"   ... and {batch_len - 2} more jobs in batch.")
+
+        queue.task_done()
+
+
 async def run_seeder_async(
     limit_companies: Optional[int],
     max_jobs: Optional[int],
@@ -670,6 +795,7 @@ async def run_seeder_async(
     secondary_model: str = SECONDARY_MODEL,
     verbose: bool = False,
     skip_discovery: bool = False,
+    ai_batch_size: int = 15,
 ):
     session_factory = init_db(db_path)
     metrics = MetricsCollector()
@@ -717,7 +843,7 @@ async def run_seeder_async(
     # STAGE 2 ONLY: ENRICH-ONLY MODE
     # -------------------------------------------------------------
     if enrich_only:
-        logger.info(f"=== Stage 2: Parallel Gemma AI Enrichment Mode ===")
+        logger.info(f"=== Stage 2: Parallel AI Enrichment Mode (Batch Size: {ai_batch_size}) ===")
         pending_jobs = get_jobs_for_enrichment(session_factory, limit=max_jobs)
         if not pending_jobs:
             logger.info("No pending 'fetched' jobs found in SQLite database. All jobs are enriched!")
@@ -733,31 +859,35 @@ async def run_seeder_async(
         num_keys = max(1, len(slot_pool.slots) // 2)
         effective_concurrency = slot_pool.total_slots
         logger.info(
-            f"Enriching {len(pending_jobs)} jobs from SQLite with {effective_concurrency} "
-            f"parallel workers across {slot_pool.total_slots} Gemma slots ({num_keys} API keys)."
+            f"Enriching {len(pending_jobs)} jobs from SQLite in batches of {ai_batch_size} with "
+            f"{effective_concurrency} parallel workers across {slot_pool.total_slots} slots ({num_keys} API keys)."
         )
 
-        queue: asyncio.Queue = asyncio.Queue()
-        for j in pending_jobs:
-            queue.put_nowait(j)
+        # Chunk into multi-job batches
+        job_batches = [
+            pending_jobs[i : i + ai_batch_size]
+            for i in range(0, len(pending_jobs), ai_batch_size)
+        ]
 
-        rate_limiter = DomainRateLimiter(min_delay_seconds=min_domain_delay)
+        queue: asyncio.Queue = asyncio.Queue()
+        for b in job_batches:
+            queue.put_nowait(b)
+
         enriched_sink: List[Dict] = []
         progress_counter = {"done": 0}
         counter_lock = asyncio.Lock()
 
         t_enrich_start = time.perf_counter()
-        ai_title = f"AI Processing ({slot_pool.total_slots} Slots / {num_keys} Keys)"
+        ai_title = f"AI Processing ({slot_pool.total_slots} Slots / {num_keys} Keys, Batch={ai_batch_size})"
         ai_db = LiveDashboard(ai_title, effective_concurrency, len(pending_jobs))
 
         async with httpx.AsyncClient(timeout=150.0) as http_client:
             workers = []
             for w_id in range(1, effective_concurrency + 1):
                 w = asyncio.create_task(
-                    job_worker(
+                    batch_enrich_worker(
                         worker_id=w_id,
                         queue=queue,
-                        rate_limiter=rate_limiter,
                         session_factory=session_factory,
                         slot_pool=slot_pool,
                         http_client=http_client,
@@ -765,7 +895,6 @@ async def run_seeder_async(
                         total_count=len(pending_jobs),
                         progress_counter=progress_counter,
                         counter_lock=counter_lock,
-                        mode="enrich_only",
                         live_dashboard=ai_db,
                         metrics=metrics,
                         verbose=verbose,
@@ -1044,6 +1173,9 @@ def main():
     # Logging output
     parser.add_argument("--verbose", action="store_true", help="Print verbose raw per-job logs instead of live dashboard")
 
+    # AI Batching
+    parser.add_argument("--ai-batch-size", type=int, default=int(os.environ.get("AI_BATCH_SIZE", "15")), help="Batch size of jobs per AI extraction request (default: 15)")
+
     args = parser.parse_args()
 
     if args.benchmark is not None:
@@ -1076,6 +1208,7 @@ def main():
         secondary_model=args.secondary_model,
         verbose=args.verbose,
         skip_discovery=args.skip_discovery,
+        ai_batch_size=args.ai_batch_size,
     ))
 
 

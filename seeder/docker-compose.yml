@@ -71,8 +71,9 @@ services:
       - DATABASE_PATH=/app/.data/seeder.db
       - CHROMIUM_PATH=/usr/bin/chromium
       - GEMMA_API_KEYS=${GEMMA_API_KEYS:-}
-      - GEMMA_MODEL_PRIMARY=${GEMMA_MODEL_PRIMARY:-gemma-4-31b-it}
-      - GEMMA_MODEL_SECONDARY=${GEMMA_MODEL_SECONDARY:-gemma-4-26b-a4b-it}
+      - GEMMA_MODEL_PRIMARY=${GEMMA_MODEL_PRIMARY:-gemini-3.5-flash-lite}
+      - GEMMA_MODEL_SECONDARY=${GEMMA_MODEL_SECONDARY:-gemini-3.1-flash-lite}
+      - AI_BATCH_SIZE=${AI_BATCH_SIZE:-15}
 
     # Host Protection Limits (reserves CPU and memory for host OS + VPN)
     deploy:
@@ -88,3 +89,32 @@ services:
     pids_limit: 4096
 
     restart: unless-stopped
+
+  enricher:
+    # Featherweight AI Metadata Enricher container (No Chromium, No Playwright, No VPN)
+    image: ghcr.io/koteshrv/career-agent-enricher:${IMAGE_TAG:-latest}
+    container_name: career_enricher
+
+    # Direct host networking: Google AI Studio does not need VPN (avoids VPN IP rate limits)
+    user: "1000:1000"
+
+    volumes:
+      # Persistent local database storage (same db as seeder)
+      - ./data:/app/.data:rw
+
+    environment:
+      - HOME=/home/seeder
+      - SEEDER_CONCURRENCY=${ENRICHER_CONCURRENCY:-6}
+      - AI_BATCH_SIZE=${AI_BATCH_SIZE:-15}
+      - GEMMA_API_KEYS=${GEMMA_API_KEYS:-}
+      - GEMMA_MODEL_PRIMARY=${GEMMA_MODEL_PRIMARY:-gemini-3.5-flash-lite}
+      - GEMMA_MODEL_SECONDARY=${GEMMA_MODEL_SECONDARY:-gemini-3.1-flash-lite}
+      - CENTRAL_API_URL=${CENTRAL_API_URL:-https://api.careeragent.fyi}
+      - DATABASE_PATH=/app/.data/seeder.db
+
+    # Lightweight resource envelope
+    mem_limit: 512m
+    cpus: 2.0
+
+    restart: "no"
+
