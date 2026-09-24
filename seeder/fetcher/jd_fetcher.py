@@ -182,7 +182,6 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 45) -> Tuple[Optional[str]
             logger.warning(f"Playwright error for {url}: {data['error']}")
         text = data.get("text", "")
         liveness = data.get("liveness", classify_liveness(text))
-        return (text, liveness) if text and len(text) >= 150 else (None, liveness)
         return (text, liveness) if text else (None, "uncertain")
     except subprocess.TimeoutExpired:
         logger.warning(f"Playwright timed out after {timeout}s on {url}")
@@ -196,11 +195,11 @@ _playwright_semaphore: Optional[asyncio.Semaphore] = None
 def get_playwright_semaphore() -> asyncio.Semaphore:
     """
     Returns a global asyncio Semaphore bounding concurrent Playwright/Chromium instances.
-    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 4 for RPi 5 CPU & fork safety).
+    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 6 for RPi 5 CPU & fork safety).
     """
     global _playwright_semaphore
     if _playwright_semaphore is None:
-        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "4"))
+        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "6"))
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 
