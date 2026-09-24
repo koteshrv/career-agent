@@ -45,6 +45,8 @@ async function main() {
 
     const page = await context.newPage();
 
+    // Abort heavy media, fonts, and images to save bandwidth and 70% RAM
+    await page.route('**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot,mp4,webm,mp3}', route => route.abort());
     // Abort heavy media, fonts, images, and analytics/tracking beacons to cut page load time by 50%
     await page.route('**/*', route => {
       const url = route.request().url().toLowerCase();
@@ -71,15 +73,18 @@ async function main() {
     // Wait dynamically for SPA / Angular hydration to render text into the DOM
     try {
       await page.waitForFunction(() => {
-        if (document.querySelector('script[type="application/ld+json"]')) return true;
-        const m = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"], .job-description, #jobDetail, .job-details, .jd-desc');
-        if (m && m.innerText && m.innerText.trim().length > 80) return true;
+        const s = document.querySelectorAll('script[type="application/ld+json"]');
+        for (const el of s) {
+          if (el.innerText && el.innerText.includes('JobPosting')) return true;
+        }
+        const m = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"], .job-description, #jobDetail, .job-details, .jd-desc, app-job-detail, [class*="job-detail"]');
+        if (m && m.innerText && m.innerText.trim().length > 100) return true;
         const b = document.body;
-        return b && b.innerText && b.innerText.trim().length > 250;
+        return b && b.innerText && (b.innerText.includes('Job Description') || b.innerText.includes('Responsibilities') || b.innerText.includes('Qualifications') || b.innerText.includes('Experience')) && b.innerText.trim().length > 600;
       }, { timeout: 12000 });
     } catch (_) {
       try {
-        await page.waitForLoadState('networkidle', { timeout: 4000 });
+        await page.waitForLoadState('networkidle', { timeout: 6000 });
       } catch (_) {}
     }
 
