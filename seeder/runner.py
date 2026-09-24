@@ -480,15 +480,13 @@ async def job_worker(
                     await metrics.record_fetch(company, success=False, duration=fetch_duration)
                 queue.task_done()
                 continue
-            if verbose or not live_dashboard:
-                logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {title}")
+            logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {company} - {title}")
             if live_dashboard and mode == "fetch_only":
                 live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} ({fetch_duration:.2f}s)")
             if metrics:
                 await metrics.record_fetch(company, success=True, duration=fetch_duration)
         elif skip_jd_fetch and mode != "enrich_only":
-            if verbose or not live_dashboard:
-                logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+            logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
             if live_dashboard and mode == "fetch_only":
                 live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
             if metrics:
@@ -507,16 +505,15 @@ async def job_worker(
                 "status": "fetched",
             }
             upsert_job(session_factory, db_record)
+            fetch_total_dur = time.perf_counter() - t_job_start
+            end_clock = datetime.now().strftime("%H:%M:%S")
+            logger.info(
+                f"[W{worker_id}] [{current_num}/{total_count}] ✅ Saved raw JD to SQLite ({len(jd_text):,} chars) "
+                f"in {fetch_total_dur:.2f}s (Started: {start_clock} | Ended: {end_clock}): {company} - {title}"
+            )
             if live_dashboard:
                 live_dashboard.increment_done()
                 live_dashboard.render()
-            elif verbose:
-                fetch_total_dur = time.perf_counter() - t_job_start
-                end_clock = datetime.now().strftime("%H:%M:%S")
-                logger.info(
-                    f"[W{worker_id}] [{current_num}/{total_count}] ✅ Saved raw JD ({len(jd_text):,} chars) "
-                    f"in {fetch_total_dur:.2f}s (Started: {start_clock} | Ended: {end_clock})"
-                )
             queue.task_done()
             continue
 
@@ -724,6 +721,7 @@ async def batch_enrich_worker(
                 "status": "enriched",
             }
             upsert_job(session_factory, db_record)
+            logger.debug(f"[W{worker_id}] DB Updated [status=enriched]: {job['fingerprint'][:12]} | {company} — {title[:40]}")
 
             # Prepare for central push
             safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
@@ -757,6 +755,11 @@ async def batch_enrich_worker(
             done_so_far = progress_counter["done"]
 
         pct = round((done_so_far / total_count) * 100, 1)
+
+        logger.info(
+            f"[W{worker_id}] [{slot_used}] ✅ Batch of {batch_len} jobs successfully committed to SQLite as 'enriched' "
+            f"({duration:.2f}s, {tot_tok:,} tokens). Sample: {sample_company} - {sample_title} | Progress: {done_so_far}/{total_count} ({pct}%)"
+        )
 
         if live_dashboard:
             slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used

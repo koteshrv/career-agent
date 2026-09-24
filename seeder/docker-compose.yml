@@ -70,9 +70,9 @@ services:
       - CENTRAL_API_URL=${CENTRAL_API_URL:-https://api.careeragent.fyi}
       - DATABASE_PATH=/app/.data/seeder.db
       - CHROMIUM_PATH=/usr/bin/chromium
-      - GEMMA_API_KEYS=${GEMMA_API_KEYS:-}
-      - GEMMA_MODEL_PRIMARY=${GEMMA_MODEL_PRIMARY:-gemini-3.5-flash-lite}
-      - GEMMA_MODEL_SECONDARY=${GEMMA_MODEL_SECONDARY:-gemini-3.1-flash-lite}
+      - GEMINI_API_KEYS=${GEMINI_API_KEYS:-${GEMMA_API_KEYS:-}}
+      - GEMINI_MODEL_PRIMARY=${GEMINI_MODEL_PRIMARY:-${GEMMA_MODEL_PRIMARY:-gemini-3.5-flash-lite}}
+      - GEMINI_MODEL_SECONDARY=${GEMINI_MODEL_SECONDARY:-${GEMMA_MODEL_SECONDARY:-gemini-3.1-flash-lite}}
       - AI_BATCH_SIZE=${AI_BATCH_SIZE:-15}
 
     # Host Protection Limits (reserves CPU and memory for host OS + VPN)
@@ -106,9 +106,9 @@ services:
       - HOME=/home/seeder
       - SEEDER_CONCURRENCY=${ENRICHER_CONCURRENCY:-6}
       - AI_BATCH_SIZE=${AI_BATCH_SIZE:-15}
-      - GEMMA_API_KEYS=${GEMMA_API_KEYS:-}
-      - GEMMA_MODEL_PRIMARY=${GEMMA_MODEL_PRIMARY:-gemini-3.5-flash-lite}
-      - GEMMA_MODEL_SECONDARY=${GEMMA_MODEL_SECONDARY:-gemini-3.1-flash-lite}
+      - GEMINI_API_KEYS=${GEMINI_API_KEYS:-${GEMMA_API_KEYS:-}}
+      - GEMINI_MODEL_PRIMARY=${GEMINI_MODEL_PRIMARY:-${GEMMA_MODEL_PRIMARY:-gemini-3.5-flash-lite}}
+      - GEMINI_MODEL_SECONDARY=${GEMINI_MODEL_SECONDARY:-${GEMMA_MODEL_SECONDARY:-gemini-3.1-flash-lite}}
       - CENTRAL_API_URL=${CENTRAL_API_URL:-https://api.careeragent.fyi}
       - DATABASE_PATH=/app/.data/seeder.db
 

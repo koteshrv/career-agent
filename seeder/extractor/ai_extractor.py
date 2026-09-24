@@ -17,8 +17,33 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-PRIMARY_MODEL = os.getenv("GEMMA_MODEL_PRIMARY", "gemini-3.5-flash-lite")
-SECONDARY_MODEL = os.getenv("GEMMA_MODEL_SECONDARY", "gemini-3.1-flash-lite")
+PRIMARY_MODEL = (
+    os.getenv("GEMINI_MODEL_PRIMARY")
+    or os.getenv("AI_MODEL_PRIMARY")
+    or os.getenv("GEMMA_MODEL_PRIMARY", "gemini-3.5-flash-lite")
+)
+SECONDARY_MODEL = (
+    os.getenv("GEMINI_MODEL_SECONDARY")
+    or os.getenv("AI_MODEL_SECONDARY")
+    or os.getenv("GEMMA_MODEL_SECONDARY", "gemini-3.1-flash-lite")
+)
+
+
+def _model_tag(model_name: str) -> str:
+    clean = model_name.replace("models/", "")
+    if "flash-lite" in clean:
+        parts = clean.split("-")
+        version = parts[1] if len(parts) > 1 else ""
+        return f"{version}fl"
+    elif "flash" in clean:
+        parts = clean.split("-")
+        version = parts[1] if len(parts) > 1 else ""
+        return f"{version}f"
+    elif "31b" in clean:
+        return "31b"
+    elif "26b" in clean:
+        return "26b"
+    return clean[:6]
 
 
 class RateLimitException(Exception):
@@ -52,10 +77,10 @@ class GemmaSlot:
 
 class SlotPool:
     """
-    Manages a collection of GemmaSlots across multiple API keys and models.
+    Manages a collection of execution slots across multiple API keys and models.
     Every API key yields 2 distinct execution slots:
-      - (Key, gemma-4-31b-it)     — 14,400 RPD, 30 RPM, 16k TPM
-      - (Key, gemma-4-26b-a4b-it) — 14,400 RPD, 30 RPM, 16k TPM
+      - (Key, Primary Model)   — e.g. gemini-3.5-flash-lite
+      - (Key, Secondary Model) — e.g. gemini-3.1-flash-lite
     """
 
     def __init__(
@@ -72,35 +97,43 @@ class SlotPool:
         self._pool_lock = asyncio.Lock()
         self._cumulative_tokens = {"in": 0, "out": 0, "total": 0}
 
+        p_tag = _model_tag(self.primary_model)
+        s_tag = _model_tag(self.secondary_model)
+
         for idx, key in enumerate(raw_keys, 1):
             key_snippet = f"...{key[-6:]}" if len(key) > 6 else f"K{idx}"
             self.slots.append(
                 GemmaSlot(
                     key=key,
                     model=self.primary_model,
-                    name=f"Key{idx}[{key_snippet}|31b]",
+                    name=f"Key{idx}[{key_snippet}|{p_tag}]",
                 )
             )
             self.slots.append(
                 GemmaSlot(
                     key=key,
                     model=self.secondary_model,
-                    name=f"Key{idx}[{key_snippet}|26b]",
+                    name=f"Key{idx}[{key_snippet}|{s_tag}]",
                 )
             )
 
         if not self.slots:
-            logger.warning("[SlotPool] No API keys configured! Set GEMMA_API_KEYS in .env.")
+            logger.warning("[SlotPool] No API keys configured! Set GEMINI_API_KEYS (or GEMMA_API_KEYS) in .env.")
         else:
             logger.info(
                 f"[SlotPool] Initialized {len(self.slots)} parallel slots across "
-                f"{len(raw_keys)} API keys ({len(raw_keys)}x 31b + {len(raw_keys)}x 26b)."
+                f"{len(raw_keys)} API keys ({len(raw_keys)}x {p_tag} + {len(raw_keys)}x {s_tag})."
             )
 
     @staticmethod
     def _discover_keys() -> List[str]:
         keys = []
-        env_keys = os.getenv("GEMMA_API_KEYS", "")
+        env_keys = (
+            os.getenv("GEMINI_API_KEYS")
+            or os.getenv("GOOGLE_API_KEYS")
+            or os.getenv("AI_API_KEYS")
+            or os.getenv("GEMMA_API_KEYS", "")
+        )
         if env_keys:
             keys.extend([k.strip() for k in env_keys.split(",") if k.strip()])
             clean_str = env_keys.strip().strip("[]").strip("'\"")
@@ -110,7 +143,12 @@ class SlotPool:
                 if clean_k and (clean_k.startswith("AIza") or len(clean_k) > 15):
                     keys.append(clean_k)
         if not keys:
-            single = os.getenv("GEMMA_API_KEY") or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+            single = (
+                os.getenv("GEMINI_API_KEY")
+                or os.getenv("GOOGLE_API_KEY")
+                or os.getenv("AI_API_KEY")
+                or os.getenv("GEMMA_API_KEY")
+            )
             if single:
                 keys.append(single.strip())
                 clean_s = single.strip().strip("'\"")
