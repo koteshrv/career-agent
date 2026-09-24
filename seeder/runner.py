@@ -996,7 +996,7 @@ def main():
     args = parser.parse_args()
 
     if args.benchmark is not None:
-        from scripts.benchmark_playwright import run_benchmark
+        from fetcher.benchmark import run_benchmark
         tiers = [int(x.strip()) for x in args.benchmark.split(",") if x.strip().isdigit()]
         if not tiers:
             tiers = [2, 4, 6, 8, 10]
