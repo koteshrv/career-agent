@@ -11,7 +11,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -102,11 +102,18 @@ class SlotPool:
         keys = []
         env_keys = os.getenv("GEMMA_API_KEYS", "")
         if env_keys:
-            keys.extend([k.strip() for k in env_keys.split(",") if k.strip()])
+            clean_str = env_keys.strip().strip("[]").strip("'\"")
+            raw_tokens = re.split(r"[,;\s]+", clean_str)
+            for t in raw_tokens:
+                clean_k = t.strip().strip("'\"")
+                if clean_k and (clean_k.startswith("AIza") or len(clean_k) > 15):
+                    keys.append(clean_k)
         if not keys:
             single = os.getenv("GEMMA_API_KEY") or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
             if single:
-                keys.append(single.strip())
+                clean_s = single.strip().strip("'\"")
+                if clean_s:
+                    keys.append(clean_s)
         return list(dict.fromkeys(keys))
 
     @property
@@ -305,6 +312,7 @@ async def extract_job_metadata_async(
     slot_pool: SlotPool,
     max_retries: int = 5,
     http_client: Optional[httpx.AsyncClient] = None,
+    on_slot_acquired: Optional[Callable[[GemmaSlot], None]] = None,
 ) -> Dict:
     """
     Extracts structured job metadata asynchronously using an available slot from the SlotPool.
@@ -324,6 +332,11 @@ async def extract_job_metadata_async(
         last_error = ""
         for attempt in range(1, max_retries + 1):
             slot = await slot_pool.acquire_slot()
+            if on_slot_acquired:
+                try:
+                    on_slot_acquired(slot)
+                except Exception:
+                    pass
             try:
                 logger.info(f"[{slot.name}] 🚀 Initiated AI extraction for '{company} - {title}' (Attempt {attempt}/{max_retries})")
                 raw_text, usage, elapsed = await call_gemma_api(prompt, slot, client)
