@@ -466,7 +466,7 @@ async def job_worker(
         if not skip_jd_fetch and mode != "enrich_only" and (force_pw or not jd_text or len(jd_text.strip()) < 100):
             await rate_limiter.wait(url)
             t_fetch_start = time.perf_counter()
-            jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True, force_playwright=force_pw)
+            jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True, force_playwright=force_pw, company=company)
             fetch_duration = time.perf_counter() - t_fetch_start
             if not jd_text or liveness == "expired":
                 if verbose or not live_dashboard:
@@ -528,7 +528,6 @@ async def job_worker(
             continue
 
         if live_dashboard:
-            live_dashboard.update_worker(worker_id, f"🤖 {company} - {title[:32]} (AI extracting...)")
             live_dashboard.update_worker(worker_id, f"⏳ {company} - {title[:28]} (waiting for AI slot...)")
             live_dashboard.render()
 
@@ -570,28 +569,6 @@ async def job_worker(
         }
         cleaned_jd = extraction.get("cleaned_description") or jd_text
 
-        # Live console output preview
-        preview = cleaned_jd[:280].replace("\n", " ").strip()
-        print("\n" + "=" * 80)
-        print(f"📌 [W{worker_id}] [{current_num}/{total_count}] {company} — {title}")
-        print(f"📌 [W{worker_id}] [{current_num}/{total_count} ({pct}%)] {company} — {title}")
-        print(f"🔗 URL: {url}")
-        print(f"📍 Location: {location} | ATS: {ats_provider}")
-        print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
-        print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
-        print(f"⏱️  Timeline:")
-        print(f"   • Started at       : {start_clock}")
-        print(f"   • Finished at      : {end_clock}")
-        print(f"   • Fetch Duration   : {fetch_duration:.2f}s")
-        print(f"   • AI Slot Duration : {ai_elapsed:.2f}s")
-        print(f"   • Total Turnaround : {total_job_duration:.2f}s")
-        print(f"📊 Metrics & Resources:")
-        print(f"   • AI Slot Channel  : {slot_used}")
-        print(f"   • Tokens (in/out)  : in={token_usage.get('in', 0):,} | out={token_usage.get('out', 0):,} | total={token_usage.get('total', 0):,}")
-        print(f"   • Content Length   : Scraped: {len(jd_text):,} chars ➔ Clean Markdown: {len(cleaned_jd):,} chars")
-        print(f"📝 Cleaned Markdown Preview:\n{preview}...")
-        print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
-        print("=" * 80 + "\n")
         if verbose or not live_dashboard:
             pct = round((current_num / total_count) * 100, 1)
             preview = cleaned_jd[:280].replace("\n", " ").strip()
@@ -601,6 +578,12 @@ async def job_worker(
             print(f"📍 Location: {location} | ATS: {ats_provider}")
             print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
             print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
+            print(f"⏱️  Timeline:")
+            print(f"   • Started at       : {start_clock}")
+            print(f"   • Finished at      : {end_clock}")
+            print(f"   • Fetch Duration   : {fetch_duration:.2f}s")
+            print(f"   • AI Slot Duration : {ai_elapsed:.2f}s")
+            print(f"   • Total Turnaround : {total_job_duration:.2f}s")
             print(f"📊 Metrics & Resources:")
             print(f"   • AI Slot Channel  : {slot_used}")
             print(f"   • Tokens (in/out)  : in={token_usage.get('in', 0):,} | out={token_usage.get('out', 0):,} | total={tot_tok:,}")
@@ -663,6 +646,7 @@ async def run_seeder_async(
     primary_model: str = PRIMARY_MODEL,
     secondary_model: str = SECONDARY_MODEL,
     verbose: bool = False,
+    skip_discovery: bool = False,
 ):
     session_factory = init_db(db_path)
     metrics = MetricsCollector()
@@ -723,12 +707,10 @@ async def run_seeder_async(
             logger.error("No valid Gemma API keys configured! Cannot proceed with enrichment.")
             return
 
-        effective_concurrency = concurrency or max(2, slot_pool.total_slots)
         num_keys = max(1, len(slot_pool.slots) // 2)
         effective_concurrency = slot_pool.total_slots
         logger.info(
             f"Enriching {len(pending_jobs)} jobs from SQLite with {effective_concurrency} "
-            f"parallel workers across {slot_pool.total_slots} Gemma slots."
             f"parallel workers across {slot_pool.total_slots} Gemma slots ({num_keys} API keys)."
         )
 
@@ -742,7 +724,6 @@ async def run_seeder_async(
         counter_lock = asyncio.Lock()
 
         t_enrich_start = time.perf_counter()
-        ai_db = LiveDashboard("AI Processing (Gemma SlotPool)", effective_concurrency, len(pending_jobs))
         ai_title = f"AI Processing ({slot_pool.total_slots} Slots / {num_keys} Keys)"
         ai_db = LiveDashboard(ai_title, effective_concurrency, len(pending_jobs))
 
@@ -817,70 +798,101 @@ async def run_seeder_async(
     print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
 
     # Phase 1: Parallel Unfiltered Board Discovery
-    t_discovery_start = time.perf_counter()
-    logger.info(f"Initiating parallel discovery across {len(targets)} companies with concurrency {effective_concurrency}...")
-
-    discovery_db = LiveDashboard("Jobs Pulling (Board Discovery)", effective_concurrency, len(targets))
-    target_queue = asyncio.Queue()
-    for idx, target in enumerate(targets, 1):
-        target_queue.put_nowait((idx, target))
-
+    cache_file = Path(db_path).parent / "discovered_jobs.json"
     discovered_jobs: List[Dict] = []
-    discovery_lock = asyncio.Lock()
 
-    async def discovery_worker(worker_id: int):
-        while True:
-            item = await target_queue.get()
-            if item is None:
-                discovery_db.update_worker(worker_id, "Idle")
-                target_queue.task_done()
-                break
-            idx, target = item
-            company = target.get("company", "Unknown")
-            discovery_db.update_worker(worker_id, f"🔍 Scraping: {company[:30]}")
-            discovery_db.render()
-            t_co_start = time.perf_counter()
-            try:
-                raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
-                co_duration = time.perf_counter() - t_co_start
-                out_jobs = []
-                for j in raw_jobs:
-                    u = j.get("url")
-                    t = j.get("title")
-                    if u and t:
-                        fp = compute_job_fingerprint(u, t)
-                        j["fingerprint"] = fp
-                        j["company"] = company
-                        j["provider"] = target.get("provider", "generic")
-                        if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
-                            j["skip_jd_fetch"] = True
-                        if target.get("retriever") == "playwright" or target.get("force_playwright"):
-                            j["force_playwright"] = True
-                        out_jobs.append(j)
-                await metrics.record_discovery(company, len(out_jobs))
-                async with discovery_lock:
-                    discovered_jobs.extend(out_jobs)
-                discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
-            except Exception as e:
-                discovery_db.update_worker(worker_id, f"❌ {company[:20]}: error ({str(e)[:20]})")
-            finally:
-                discovery_db.increment_done()
-                discovery_db.set_extra_info(f"Jobs Found: {len(discovered_jobs):,}")
+    if skip_discovery and cache_file.exists():
+        logger.info(f"Skipping board discovery (--skip-discovery): loading cached listings from {cache_file}...")
+        try:
+            with open(cache_file, "r") as f:
+                cached_data = json.load(f)
+            if company_filter:
+                discovered_jobs = [j for j in cached_data if j.get("company", "").lower() == company_filter.lower()]
+            elif limit_companies:
+                allowed_comps = set(t.get("company") for t in targets)
+                discovered_jobs = [j for j in cached_data if j.get("company") in allowed_comps]
+            else:
+                discovered_jobs = cached_data
+            logger.info(f"⚡ Loaded {len(discovered_jobs):,} jobs from local discovery cache in 0.1s.")
+        except Exception as e:
+            logger.warning(f"Failed to read discovery cache: {e}. Falling back to live discovery.")
+            discovered_jobs = []
+
+    if not discovered_jobs:
+        t_discovery_start = time.perf_counter()
+        logger.info(f"Initiating parallel discovery across {len(targets)} companies with concurrency {effective_concurrency}...")
+
+        discovery_db = LiveDashboard("Jobs Pulling (Board Discovery)", effective_concurrency, len(targets))
+        target_queue = asyncio.Queue()
+        for idx, target in enumerate(targets, 1):
+            target_queue.put_nowait((idx, target))
+
+        discovery_lock = asyncio.Lock()
+
+        async def discovery_worker(worker_id: int):
+            while True:
+                item = await target_queue.get()
+                if item is None:
+                    discovery_db.update_worker(worker_id, "Idle")
+                    target_queue.task_done()
+                    break
+                idx, target = item
+                company = target.get("company", "Unknown")
+                discovery_db.update_worker(worker_id, f"🔍 Scraping: {company[:30]}")
                 discovery_db.render()
-                target_queue.task_done()
+                t_co_start = time.perf_counter()
+                try:
+                    raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
+                    co_duration = time.perf_counter() - t_co_start
+                    out_jobs = []
+                    for j in raw_jobs:
+                        u = j.get("url")
+                        t = j.get("title")
+                        if u and t:
+                            fp = compute_job_fingerprint(u, t)
+                            j["fingerprint"] = fp
+                            j["company"] = company
+                            j["provider"] = target.get("provider", "generic")
+                            if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
+                                j["skip_jd_fetch"] = True
+                            if target.get("retriever") == "playwright" or target.get("force_playwright"):
+                                j["force_playwright"] = True
+                            out_jobs.append(j)
+                    await metrics.record_discovery(company, len(out_jobs))
+                    async with discovery_lock:
+                        discovered_jobs.extend(out_jobs)
+                    discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
+                except Exception as e:
+                    discovery_db.update_worker(worker_id, f"❌ {company[:20]}: error ({str(e)[:20]})")
+                finally:
+                    discovery_db.increment_done()
+                    discovery_db.set_extra_info(f"Jobs Found: {len(discovered_jobs):,}")
+                    discovery_db.render()
+                    target_queue.task_done()
 
-    disc_workers = [asyncio.create_task(discovery_worker(w)) for w in range(1, effective_concurrency + 1)]
-    await target_queue.join()
-    for _ in disc_workers:
-        await target_queue.put(None)
-    await asyncio.gather(*disc_workers)
-    discovery_db.finish()
+        disc_workers = [asyncio.create_task(discovery_worker(w)) for w in range(1, effective_concurrency + 1)]
+        await target_queue.join()
+        for _ in disc_workers:
+            await target_queue.put(None)
+        await asyncio.gather(*disc_workers)
+        discovery_db.finish()
 
-    total_disc_time = time.perf_counter() - t_discovery_start
-    logger.info(
-        f"Discovery complete: {len(discovered_jobs)} total active jobs across "
-        f"{len(targets)} companies in {total_disc_time:.2f}s."
-    )
+        total_disc_time = time.perf_counter() - t_discovery_start
+        logger.info(
+            f"Discovery complete: {len(discovered_jobs)} total active jobs across "
+            f"{len(targets)} companies in {total_disc_time:.2f}s."
+        )
+
+        # Cache discovered jobs for instant restarts
+        if discovered_jobs and not company_filter and not limit_companies:
+            try:
+                cache_file.parent.mkdir(parents=True, exist_ok=True)
+                with open(cache_file, "w") as f:
+                    json.dump(discovered_jobs, f)
+                logger.info(f"Cached {len(discovered_jobs):,} discovered jobs to {cache_file}.")
+            except Exception as e:
+                logger.warning(f"Failed to cache discovered jobs: {e}")
+
     if not discovered_jobs:
         logger.info("No jobs discovered. Exiting.")
         return
@@ -1004,6 +1016,9 @@ def main():
     # Benchmarking
     parser.add_argument("--benchmark", type=str, default=None, help="Run Playwright concurrency benchmark on specified tiers (e.g. '2,4,6,8,10')")
 
+    # Fast resume / Skip Phase 1
+    parser.add_argument("--skip-discovery", action="store_true", help="Skip Phase 1 board discovery and resume using cached listings from .data/discovered_jobs.json")
+
     # Logging output
     parser.add_argument("--verbose", action="store_true", help="Print verbose raw per-job logs instead of live dashboard")
 
@@ -1038,6 +1053,7 @@ def main():
         primary_model=args.primary_model,
         secondary_model=args.secondary_model,
         verbose=args.verbose,
+        skip_discovery=args.skip_discovery,
     ))
 
 

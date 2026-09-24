@@ -10,7 +10,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional, Set, Tuple
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 import httpx
@@ -149,7 +149,7 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
         return None, "uncertain"
 
-def fetch_jd_playwright_sync(url: str, timeout: int = 60) -> Tuple[Optional[str], str]:
+def fetch_jd_playwright_sync(url: str, timeout: int = 45) -> Tuple[Optional[str], str]:
     """
     Tier 2: Headless Playwright fallback for SPA shells or bot checks.
     Runs Node playwright helper inside `sources/fetch-playwright.mjs`.
@@ -202,23 +202,49 @@ def get_playwright_semaphore() -> asyncio.Semaphore:
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 
+_failed_http_companies: Set[str] = set()
+_failed_http_domains: Set[str] = set()
+
+def mark_http_failed(company: Optional[str] = None, domain: Optional[str] = None):
+    if company:
+        _failed_http_companies.add(company.lower().strip())
+    if domain:
+        _failed_http_domains.add(domain.lower().strip())
+
+def is_http_failed(company: Optional[str] = None, domain: Optional[str] = None) -> bool:
+    if company and company.lower().strip() in _failed_http_companies:
+        return True
+    if domain and domain.lower().strip() in _failed_http_domains:
+        return True
+    return False
+
 async def fetch_jd_two_tier(
     url: str,
     allow_playwright: bool = True,
-    force_playwright: bool = False
+    force_playwright: bool = False,
+    company: Optional[str] = None,
 ) -> Tuple[Optional[str], str]:
     """
     Orchestrates the 2-Tier content fetch:
-    1. If force_playwright is True, jumps directly to Playwright.
+    1. If force_playwright is True or company/domain previously failed HTTP, jumps directly to Playwright.
     2. Otherwise, tries Fast HTTP first (<150ms).
-    3. If Fast HTTP is inconclusive/uncertain/bot-blocked, falls back to Playwright.
+    3. If Fast HTTP fails/403/uncertain, remembers company/domain and falls back to Playwright for all remaining jobs.
     """
+    domain = urlparse(url).netloc.lower() if url else ""
+    if not force_playwright and is_http_failed(company, domain):
+        force_playwright = True
+
     if not force_playwright:
         text, liveness = await fetch_jd_http(url)
         if text and liveness == "active":
             return text, liveness
         if liveness == "expired":
             return None, "expired"
+        
+        # Fast HTTP was inconclusive, timed out, or bot-blocked (403).
+        # Remember this company & domain so ALL remaining jobs skip HTTP and use Playwright directly!
+        mark_http_failed(company, domain)
+        logger.info(f"[Fetcher] Fast HTTP failed for '{company or domain}'. Auto-routed all subsequent jobs for this company directly to Playwright.")
 
     if not allow_playwright:
         return None, "uncertain"

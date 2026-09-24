@@ -60,7 +60,11 @@ async function main() {
         const b = document.body;
         return b && b.innerText && b.innerText.trim().length > 250;
       }, { timeout: 8000 });
-    } catch (_) {}
+    } catch (_) {
+      try {
+        await page.waitForLoadState('networkidle', { timeout: 4000 });
+      } catch (_) {}
+    }
 
     // Check for JSON-LD JobPosting schema first inside DOM
     const jsonLdContent = await page.evaluate(() => {
