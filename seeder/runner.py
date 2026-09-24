@@ -987,10 +987,21 @@ def main():
     parser.add_argument("--url", type=str, default=None, help="Directly test a single job URL")
     parser.add_argument("--title", type=str, default="Job Role", help="Job title for --url testing")
 
+    # Benchmarking
+    parser.add_argument("--benchmark", type=str, default=None, help="Run Playwright concurrency benchmark on specified tiers (e.g. '2,4,6,8,10')")
+
     # Logging output
     parser.add_argument("--verbose", action="store_true", help="Print verbose raw per-job logs instead of live dashboard")
 
     args = parser.parse_args()
+
+    if args.benchmark is not None:
+        from scripts.benchmark_playwright import run_benchmark
+        tiers = [int(x.strip()) for x in args.benchmark.split(",") if x.strip().isdigit()]
+        if not tiers:
+            tiers = [2, 4, 6, 8, 10]
+        asyncio.run(run_benchmark(tiers))
+        return
 
     parsed_keys = None
     if args.api_keys:
