@@ -54,14 +54,13 @@ async function main() {
     // Wait dynamically for SPA / Angular hydration to render text into the DOM
     try {
       await page.waitForFunction(() => {
-        const m = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"]');
-        return m && m.innerText.trim().length > 100;
-      }, { timeout: 10000 });
-    } catch (_) {
-      try {
-        await page.waitForLoadState('networkidle', { timeout: 4000 });
-      } catch (_) {}
-    }
+        if (document.querySelector('script[type="application/ld+json"]')) return true;
+        const m = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"], .job-description, #jobDetail, .job-details, .jd-desc');
+        if (m && m.innerText && m.innerText.trim().length > 80) return true;
+        const b = document.body;
+        return b && b.innerText && b.innerText.trim().length > 250;
+      }, { timeout: 8000 });
+    } catch (_) {}
 
     // Check for JSON-LD JobPosting schema first inside DOM
     const jsonLdContent = await page.evaluate(() => {

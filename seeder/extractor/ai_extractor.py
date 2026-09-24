@@ -11,6 +11,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
 from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
@@ -102,6 +103,7 @@ class SlotPool:
         keys = []
         env_keys = os.getenv("GEMMA_API_KEYS", "")
         if env_keys:
+            keys.extend([k.strip() for k in env_keys.split(",") if k.strip()])
             clean_str = env_keys.strip().strip("[]").strip("'\"")
             raw_tokens = re.split(r"[,;\s]+", clean_str)
             for t in raw_tokens:
@@ -111,6 +113,7 @@ class SlotPool:
         if not keys:
             single = os.getenv("GEMMA_API_KEY") or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
             if single:
+                keys.append(single.strip())
                 clean_s = single.strip().strip("'\"")
                 if clean_s:
                     keys.append(clean_s)

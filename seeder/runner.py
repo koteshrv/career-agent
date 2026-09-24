@@ -528,6 +528,7 @@ async def job_worker(
             continue
 
         if live_dashboard:
+            live_dashboard.update_worker(worker_id, f"🤖 {company} - {title[:32]} (AI extracting...)")
             live_dashboard.update_worker(worker_id, f"⏳ {company} - {title[:28]} (waiting for AI slot...)")
             live_dashboard.render()
 
@@ -722,10 +723,12 @@ async def run_seeder_async(
             logger.error("No valid Gemma API keys configured! Cannot proceed with enrichment.")
             return
 
+        effective_concurrency = concurrency or max(2, slot_pool.total_slots)
         num_keys = max(1, len(slot_pool.slots) // 2)
         effective_concurrency = slot_pool.total_slots
         logger.info(
             f"Enriching {len(pending_jobs)} jobs from SQLite with {effective_concurrency} "
+            f"parallel workers across {slot_pool.total_slots} Gemma slots."
             f"parallel workers across {slot_pool.total_slots} Gemma slots ({num_keys} API keys)."
         )
 
@@ -739,6 +742,7 @@ async def run_seeder_async(
         counter_lock = asyncio.Lock()
 
         t_enrich_start = time.perf_counter()
+        ai_db = LiveDashboard("AI Processing (Gemma SlotPool)", effective_concurrency, len(pending_jobs))
         ai_title = f"AI Processing ({slot_pool.total_slots} Slots / {num_keys} Keys)"
         ai_db = LiveDashboard(ai_title, effective_concurrency, len(pending_jobs))
 
