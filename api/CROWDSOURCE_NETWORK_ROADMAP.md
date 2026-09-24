@@ -184,10 +184,44 @@ This document serves as the strategic product blueprint, architecture specificat
 - [ ] `GET /v1/intelligence/company/:slug`: Retrieve aggregated response velocity, ghost score, and friction tags.
 - [ ] `POST /v1/boards/discover`: Receive newly spotted ATS endpoints from Chrome extension instances.
 - [ ] `POST /v1/jobs/report`: Upgrade report threshold logic to auto-expire listings past 2 distinct node reports.
+- [ ] **Hard Pagination Depth Limiter**: Enforce 100-result maximum depth cap on `GET /v1/jobs` with required search filter parameters.
+- [ ] **GitHub OAuth Auth Endpoint**: Implement `GET /v1/auth/github` flow to issue verified `Bearer cagent_...` community API tokens.
+- [ ] **Node 0 Ingestion Lockdown**: Restrict `POST /v1/jobs` exclusively to authenticated Node 0 bearer secret.
 
 ### Phase 3: Client Integration (`career-agent`)
 - [ ] Add **"Community Network Participation"** toggle in CareerAgent Settings UI.
+- [ ] Add **"Connect Community Pool (Sign in with GitHub)"** 1-click authentication button in Settings.
 - [ ] Implement client background sync:
   - Push anonymous pipeline transitions when user updates job status.
   - Pull pre-computed company ghost scores and display them as badges on the job board.
+
+---
+
+## 6. Access Control, Anti-Database Scraping Defense & Sign-In Strategy
+
+### 6.1 The Threat Model: Database Cloning & Sybil Attacks
+- **Why Anonymous Hardware Hashing Fails**: Because `career-agent` desktop is open source, malicious actors can inspect the ID generation logic, randomize machine fingerprints, and bypass rate limits with rotating residential proxies to scrape the entire database in minutes.
+- **Why Unbounded Pagination is Fatal**: Exposing unmetered `GET /v1/jobs?offset=1000` allows competitors to siphon months of curated, AI-enriched job data in seconds.
+
+### 6.2 Defense Strategy: The Google/LinkedIn Hard Pagination Cap
+- **Targeted Query Requirement**: `GET /v1/jobs` strictly requires structured filter parameters (`role`, `tech_stack`, `location`, `yoe_max`).
+- **Hard Depth Limit (100 Results Max)**:
+  - Any search query is strictly capped at a maximum depth of **100 results** (e.g. 5 pages of 20 results).
+  - Any attempt to paginate deeper (`page > 5` or `offset > 100`) returns `HTTP 400 Bad Request: "Search depth limit reached. Please refine your filter criteria."`
+  - Real job seekers review the top 20–40 freshest matches; only automated siphoning scripts request thousands of sequential jobs.
+
+### 6.3 Authentication Strategy for Self-Hosted & Desktop Instances
+- **The "Raycast / Tailscale" Model (Free 1-Click GitHub Connect)**:
+  - Local desktop app remains 100% private and single-user. Local SQLite data never leaves the user's laptop.
+  - To access the Central Community Job Pool (`api.careeragent.fyi`), the user clicks **"Connect Community Pool"** in Settings.
+  - Authenticates via 1-click GitHub OAuth (takes 2 seconds).
+  - Issues a free personal `Bearer cagent_...` API token saved locally in `.data/jobs.db`.
+- **Benefits**:
+  - **Sybil/Botnet Immune**: Scraping bots cannot mass-generate verified GitHub accounts. GitHub handles the bot defense.
+  - **Fair Quota Management**: Every verified account receives a fair daily allowance (e.g., 100 targeted searches/day).
+  - **Zero PII Exposure**: The token only gates search volume; the user's resume, notes, and match scores remain 100% offline in their local `.data/jobs.db`.
+
+### 6.4 Write Access Lockdown
+- `POST /v1/jobs` (Ingestion endpoint) is strictly locked down with a private Node 0 bearer secret.
+- Public/desktop clients cannot write or poison the master job listings database. They can only contribute anonymous pipeline telemetry (`POST /v1/telemetry/funnel`) and newly discovered board endpoints.
 
