@@ -197,11 +197,11 @@ _playwright_semaphore: Optional[asyncio.Semaphore] = None
 def get_playwright_semaphore() -> asyncio.Semaphore:
     """
     Returns a global asyncio Semaphore bounding concurrent Playwright/Chromium instances.
-    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 3 for RPi 5 CPU & fork safety).
+    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 5 for multi-core headless rendering).
     """
     global _playwright_semaphore
     if _playwright_semaphore is None:
-        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "3"))
+        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "5"))
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 

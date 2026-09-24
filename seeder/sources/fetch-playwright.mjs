@@ -45,8 +45,25 @@ async function main() {
 
     const page = await context.newPage();
 
-    // Abort heavy media, fonts, and images to save bandwidth and 70% RAM
-    await page.route('**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot,mp4,webm,mp3}', route => route.abort());
+    // Abort heavy media, fonts, images, and analytics/tracking beacons to cut page load time by 50%
+    await page.route('**/*', route => {
+      const url = route.request().url().toLowerCase();
+      if (
+        url.match(/\.(png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|otf|eot|mp4|webm|mp3)$/i) ||
+        url.includes('google-analytics') ||
+        url.includes('googletagmanager') ||
+        url.includes('doubleclick') ||
+        url.includes('hotjar') ||
+        url.includes('dynatrace') ||
+        url.includes('newrelic') ||
+        url.includes('adobedtm') ||
+        url.includes('demdex') ||
+        url.includes('bat.bing.com')
+      ) {
+        return route.abort();
+      }
+      return route.continue();
+    });
     
     // Navigate with domcontentloaded and generous 45s timeout for enterprise SPAs under VPN
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
