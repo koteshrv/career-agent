@@ -58,6 +58,7 @@ services:
       - ${HOME}/.claude.json:/home/seeder/.claude.json:ro
       - ${HOST_AGY_BIN:-~/.local/bin/agy}:/usr/local/bin/agy:ro
       - ${HOST_GEMINI_DIR:-${HOME}/.gemini}:/home/seeder/.gemini:ro
+      - /sys/class/thermal:/sys/class/thermal:ro
 
     environment:
       - HOME=/home/seeder

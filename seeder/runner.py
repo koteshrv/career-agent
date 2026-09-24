@@ -147,6 +147,97 @@ class MetricsCollector:
                 m.jobs_failed += 1
 
 
+class SystemTelemetry:
+    """Zero-overhead non-blocking Linux system telemetry sampler (Temp, CPU, RAM, PIDs)."""
+    def __init__(self):
+        self.last_check = 0.0
+        self.last_cpu = (0.0, 0.0)
+        self.cached_str = ""
+        self._init_cpu()
+
+    def _init_cpu(self):
+        try:
+            with open("/proc/stat", "r") as f:
+                vals = [float(x) for x in f.readline().split()[1:]]
+            idle = vals[3] + (vals[4] if len(vals) > 4 else 0.0)
+            self.last_cpu = (sum(vals), idle)
+        except Exception:
+            pass
+
+    def get_summary(self) -> str:
+        now = time.perf_counter()
+        if (now - self.last_check < 1.0) and self.cached_str:
+            return self.cached_str
+
+        # 1. CPU %
+        cpu_str = "N/A"
+        try:
+            with open("/proc/stat", "r") as f:
+                vals = [float(x) for x in f.readline().split()[1:]]
+            curr_idle = vals[3] + (vals[4] if len(vals) > 4 else 0.0)
+            curr_total = sum(vals)
+            dt = curr_total - self.last_cpu[0]
+            di = curr_idle - self.last_cpu[1]
+            if dt > 0:
+                pct = max(0.0, min(100.0, 100.0 * (1.0 - (di / dt))))
+                cpu_str = f"{pct:.0f}%"
+            self.last_cpu = (curr_total, curr_idle)
+        except Exception:
+            pass
+
+        # 2. CPU Temperature (Raspberry Pi / Linux sysfs)
+        temp_str = ""
+        import glob
+        for zone in glob.glob("/sys/class/thermal/thermal_zone*/temp") + glob.glob("/sys/class/hwmon/hwmon*/temp*_input"):
+            try:
+                with open(zone, "r") as f:
+                    v = f.read().strip()
+                if v.isdigit():
+                    t = float(v) / 1000.0
+                    if 15.0 <= t <= 115.0:
+                        if t >= 82.0:
+                            icon = "🔥 THROTTLING"
+                        elif t >= 76.0:
+                            icon = "⚠️ WARM"
+                        else:
+                            icon = "🌡️"
+                        temp_str = f"{icon} {t:.1f}°C"
+                        break
+            except Exception:
+                pass
+
+        # 3. RAM
+        ram_str = "N/A"
+        try:
+            with open("/proc/meminfo", "r") as f:
+                lines = f.readlines()
+            d = {}
+            for l in lines:
+                p = l.split(":")
+                if len(p) == 2:
+                    d[p[0].strip()] = int(p[1].strip().split()[0])
+            tot = d.get("MemTotal", 0) / (1024 * 1024)
+            avail = d.get("MemAvailable", 0) / (1024 * 1024)
+            used = max(0.0, tot - avail)
+            used_pct = (used / tot * 100) if tot > 0 else 0
+            ram_str = f"{used:.1f}/{tot:.1f}G ({used_pct:.0f}%)"
+        except Exception:
+            pass
+
+        # 4. PIDs
+        pid_str = ""
+        try:
+            pids = len([d for d in os.listdir("/proc") if d.isdigit()])
+            pid_str = f"PIDs: {pids}"
+        except Exception:
+            pass
+
+        self.last_check = now
+        parts = [p for p in [temp_str, f"⚡ CPU: {cpu_str}", f"🧠 RAM: {ram_str}", f"⚙️ {pid_str}"] if p]
+        self.cached_str = " | ".join(parts)
+        return self.cached_str
+
+
 class LiveDashboard:
     """
     Real-time in-place terminal status board for multi-worker pipelines.
@@ -165,6 +256,7 @@ class LiveDashboard:
         self._rendered_once = False
         self._last_headless_log = 0.0
         self._extra_info = ""
+        self.telemetry = SystemTelemetry()
 
     def set_extra_info(self, text: str):
         self._extra_info = text
@@ -189,6 +281,7 @@ class LiveDashboard:
         pct = (self.completed / self.total_items * 100) if self.total_items > 0 else 0.0
         rem_sec = ((self.total_items - self.completed) / rate) if rate > 0 and self.total_items > 0 else 0.0
         rem_str = f"{int(rem_sec // 60)}m {int(rem_sec % 60):02d}s" if rem_sec < 3600 else f"{rem_sec/3600:.1f}h"
+        telemetry_line = self.telemetry.get_summary()
 
         header = (
             f"🚀 [{self.title}] {self.completed:,}/{self.total_items:,} ({pct:.1f}%) "
@@ -201,7 +294,10 @@ class LiveDashboard:
 
         if self.is_tty:
             # Keep all lines strictly <= 74 chars to guarantee zero terminal wrapping on 80-col windows
-            lines = [sep, header[:74], sep]
+            lines = [sep, header[:74]]
+            if telemetry_line:
+                lines.append(f"📊 {telemetry_line}"[:74])
+            lines.append(sep)
             for idx, w_text in enumerate(self.worker_lines, 1):
                 clean_w = w_text.replace("\n", " ").strip()
                 tag = f"[W{idx:<2}] "
@@ -219,7 +315,7 @@ class LiveDashboard:
             self._rendered_once = True
         else:
             self._last_headless_log = now
-            sys.stdout.write(f"{header} | Active Workers: {self.num_workers}\n")
+            sys.stdout.write(f"{header} | {telemetry_line} | Active Workers: {self.num_workers}\n")
             sys.stdout.flush()
 
     def finish(self):
@@ -794,6 +890,7 @@ async def run_seeder_async(
     else:
         targets = all_targets
 
+    effective_concurrency = concurrency or (4 if fetch_only else 2)
     default_conc = int(os.environ.get("SEEDER_CONCURRENCY", "20"))
     effective_concurrency = concurrency or default_conc
     logger.info(
@@ -967,6 +1064,7 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="Limit number of companies to scrape")
     parser.add_argument("--max-jobs", type=int, default=None, help="Limit total jobs to process")
     parser.add_argument("--company", type=str, default=None, help="Filter for single company name (e.g. 'Meesho', 'TCS')")
+    parser.add_argument("--concurrency", type=int, default=int(os.environ["SEEDER_CONCURRENCY"]) if "SEEDER_CONCURRENCY" in os.environ else None, help="Number of concurrent workers (default: auto-scaled)")
     parser.add_argument("--concurrency", type=int, default=int(os.environ.get("SEEDER_CONCURRENCY", "20")), help="Number of concurrent workers (default: 20)")
     parser.add_argument("--domain-delay", type=float, default=float(os.environ.get("SEEDER_DOMAIN_DELAY", "1.0")), help="Minimum delay between requests to same domain in seconds")
     
