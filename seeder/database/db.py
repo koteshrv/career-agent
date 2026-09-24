@@ -69,9 +69,6 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
             meta_json = json.dumps(job_data.get("structured_metadata", {})) if isinstance(job_data.get("structured_metadata"), dict) else job_data.get("structured_metadata")
             
             if existing:
-                existing.raw_description = job_data.get("raw_description") or existing.raw_description
-                existing.structured_metadata = meta_json or existing.structured_metadata
-                existing.status = job_data.get("status") or existing.status
                 if job_data.get("raw_description"):
                     existing.raw_description = job_data["raw_description"]
                 if job_data.get("cleaned_description"):

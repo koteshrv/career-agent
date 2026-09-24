@@ -426,6 +426,10 @@ async def job_worker(
     Concurrent worker processing jobs from the queue with rate-limited fetch,
     parallel Gemma slot-pool AI extraction, and live dashboard integration.
     """
+    if worker_id > 1:
+        stagger_sec = min((worker_id - 1) * 0.75, 6.0)
+        await asyncio.sleep(stagger_sec)
+
     while True:
         job = await queue.get()
         if job is None:
@@ -597,7 +601,6 @@ async def job_worker(
             "url": url,
             "location": location,
             "workplace": metadata.get("remote_policy", "onsite"),
-            "raw_description": cleaned_jd,
             "raw_description": jd_text,
             "cleaned_description": cleaned_jd,
             "structured_metadata": metadata,
@@ -648,6 +651,13 @@ async def batch_enrich_worker(
     Processes multi-job batches in a single AI request per leased slot,
     massively improving throughput and staying well within Google AI Studio RPD limits.
     """
+    if worker_id > 1:
+        stagger_sec = (worker_id - 1) * 1.5
+        if live_dashboard:
+            live_dashboard.update_worker(worker_id, f"⏳ Staggering startup ({stagger_sec:.1f}s)...")
+            live_dashboard.render()
+        await asyncio.sleep(stagger_sec)
+
     while True:
         batch = await queue.get()
         if batch is None:
@@ -718,7 +728,6 @@ async def batch_enrich_worker(
                 "url": url,
                 "location": location,
                 "workplace": metadata.get("remote_policy", "onsite"),
-                "raw_description": cleaned_jd,
                 "raw_description": jd_text,
                 "cleaned_description": cleaned_jd,
                 "structured_metadata": metadata,

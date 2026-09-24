@@ -11,7 +11,6 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import Optional, Tuple
 from typing import Optional, Set, Tuple
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
@@ -146,8 +145,6 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
 
             text = extract_text_from_html(resp.text)
             liveness = classify_liveness(text)
-            return (text, liveness) if text and len(text) >= 150 else (None, "uncertain")
-            return (text, liveness) if text and liveness == "active" else (None, "uncertain")
             return (text, liveness) if text and len(text) >= 150 and liveness != "expired" else (None, "uncertain")
     except Exception as e:
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
@@ -345,7 +342,6 @@ async def fetch_jd_two_tier(
     logger.info(f"[Fetcher] {'Direct Playwright' if force_playwright else 'Fast HTTP inconclusive'} for {url}. Invoking Playwright fallback...")
     sem = get_playwright_semaphore()
     async with sem:
-        text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url)
         text, liveness = await fetch_jd_playwright(url)
     return text, liveness
 

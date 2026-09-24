@@ -407,7 +407,7 @@ JSON Array:"""
 async def extract_batch_metadata_async(
     batch: List[Dict],
     slot_pool: SlotPool,
-    max_retries: int = 5,
+    max_retries: int = 7,
     http_client: Optional[httpx.AsyncClient] = None,
     on_slot_acquired: Optional[Callable[[GemmaSlot], None]] = None,
     max_output_tokens: int = 32768,
@@ -496,6 +496,8 @@ async def extract_batch_metadata_async(
             except RateLimitException as rle:
                 slot_pool.report_cooldown(slot, retry_after=rle.retry_after, reason=str(rle))
                 last_error = str(rle)
+                backoff = min(1.5 * attempt, 6.0)
+                await asyncio.sleep(backoff)
                 continue
             except (json.JSONDecodeError, ValueError) as jerr:
                 slot.total_errors += 1
