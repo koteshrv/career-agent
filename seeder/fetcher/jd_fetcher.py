@@ -199,7 +199,7 @@ def get_playwright_semaphore() -> asyncio.Semaphore:
     """
     global _playwright_semaphore
     if _playwright_semaphore is None:
-        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "6"))
+        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "8"))
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 
