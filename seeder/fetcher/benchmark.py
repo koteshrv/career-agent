@@ -3,7 +3,7 @@
 fetcher/benchmark.py — Empirical Load & Concurrency Benchmark for Playwright
 
 Measures real CPU load, memory utilization, PID/process counts, latency, and error rates
-across varying concurrency levels (e.g. 2, 4, 6, 8, 10, 12) on live SPA URLs.
+across varying concurrency levels (e.g. 2, 4, 6, 8, 10, 12, 16, 20) on live URLs.
 Zero external dependency required: natively monitors Linux /proc when psutil is unavailable.
 """
 
@@ -23,8 +23,8 @@ except ImportError:
 
 # Representative target URLs testing real SPA/JavaScript rendering
 TEST_URLS = [
-    "https://careers.ibm.com/careers/JobDetail?jobId=130569",
-    "https://careers.cognizant.com/global-en/jobs/45840/computer-science-information-technology-graduate/",
+    "https://careers.ibm.com/en_US/careers/JobDetail?jobId=130569",
+    "https://jobs.lever.co/meesho/7d9af9b5-c1c7-48ec-bbb5-9b25e49f6596",
     "https://fa-etqo-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/629992",
     "https://careers.mastercard.com/us/en/job/R-282567/Principal-AI-Platform-Engineer-AI-Center-of-Excellence",
 ]
@@ -131,11 +131,11 @@ async def sample_system_resources(stop_event: asyncio.Event, stats_accumulator: 
         await asyncio.sleep(0.15)
 
 
-async def run_single_fetch(url: str) -> Tuple[bool, float, Optional[str]]:
+async def run_single_fetch(url: str, timeout: int = 25) -> Tuple[bool, float, Optional[str]]:
     """Runs a single Playwright fetch in a thread and measures latency and result."""
     t0 = time.perf_counter()
     try:
-        text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url, timeout=40)
+        text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url, timeout=timeout)
         elapsed = time.perf_counter() - t0
         success = bool(text and len(text.strip()) > 50)
         err = None if success else f"Inconclusive / len={len(text) if text else 0}"
@@ -166,7 +166,7 @@ async def benchmark_tier(concurrency: int) -> TierResult:
     urls_batch = [TEST_URLS[i % len(TEST_URLS)] for i in range(concurrency)]
 
     t_wall_start = time.perf_counter()
-    tasks = [asyncio.create_task(run_single_fetch(u)) for u in urls_batch]
+    tasks = [asyncio.create_task(run_single_fetch(u, timeout=25)) for u in urls_batch]
 
     print(f"⏳ Launched {concurrency} browsers simultaneously... monitoring resource consumption...")
     results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -261,9 +261,15 @@ async def run_benchmark(tiers: List[int], cooldown_sec: int = 3):
         pct = (r.success_count / r.total_jobs) * 100
         succ_str = f"{r.success_count}/{r.total_jobs} ({pct:.0f}%)"
         tp_str = f"{r.throughput_items_per_sec:.2f} j/s"
-        status = "✅ Stable" if r.fail_count == 0 and r.peak_cpu_percent < 98 else ("⚠️ Straining" if r.fail_count == 0 else "❌ Failing")
 
-        if r.fail_count == 0 and r.throughput_items_per_sec > max_tp:
+        if pct >= 90:
+            status = "✅ Stable"
+        elif pct >= 60:
+            status = "⚠️ Straining"
+        else:
+            status = "❌ Failing"
+
+        if pct >= 75 and r.throughput_items_per_sec > max_tp:
             max_tp = r.throughput_items_per_sec
             best_throughput_tier = r.concurrency
 
@@ -276,6 +282,6 @@ async def run_benchmark(tiers: List[int], cooldown_sec: int = 3):
     print("=" * 94)
     if best_throughput_tier:
         print(f"\n🎯 Recommended Hardware Playwright Cap: PLAYWRIGHT_CONCURRENCY={best_throughput_tier}")
-        print(f"   (Maximized throughput at {max_tp:.2f} jobs/sec with 0 errors and safe OS margins)\n")
+        print(f"   (Maximized throughput at {max_tp:.2f} jobs/sec with high stability and safe OS margins)\n")
     else:
         print("\n⚠️ Note: Review error samples above to adjust settings.\n")
