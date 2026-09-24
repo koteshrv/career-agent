@@ -469,10 +469,11 @@ async def job_worker(
             jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True, force_playwright=force_pw, company=company)
             fetch_duration = time.perf_counter() - t_fetch_start
             if not jd_text or liveness == "expired":
+                reason = "expired" if liveness == "expired" else "fetch failed"
                 if verbose or not live_dashboard:
-                    logger.warning(f"[W{worker_id}] Skipped (no content or expired) in {fetch_duration:.2f}s: {title}")
+                    logger.warning(f"[W{worker_id}] Skipped ({reason}) in {fetch_duration:.2f}s: {title}")
                 if live_dashboard:
-                    live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} (expired)")
+                    live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} ({reason})")
                     live_dashboard.increment_done()
                     live_dashboard.render()
                 if metrics:
@@ -569,6 +570,28 @@ async def job_worker(
         }
         cleaned_jd = extraction.get("cleaned_description") or jd_text
 
+        # Live console output preview
+        preview = cleaned_jd[:280].replace("\n", " ").strip()
+        print("\n" + "=" * 80)
+        print(f"📌 [W{worker_id}] [{current_num}/{total_count}] {company} — {title}")
+        print(f"📌 [W{worker_id}] [{current_num}/{total_count} ({pct}%)] {company} — {title}")
+        print(f"🔗 URL: {url}")
+        print(f"📍 Location: {location} | ATS: {ats_provider}")
+        print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
+        print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
+        print(f"⏱️  Timeline:")
+        print(f"   • Started at       : {start_clock}")
+        print(f"   • Finished at      : {end_clock}")
+        print(f"   • Fetch Duration   : {fetch_duration:.2f}s")
+        print(f"   • AI Slot Duration : {ai_elapsed:.2f}s")
+        print(f"   • Total Turnaround : {total_job_duration:.2f}s")
+        print(f"📊 Metrics & Resources:")
+        print(f"   • AI Slot Channel  : {slot_used}")
+        print(f"   • Tokens (in/out)  : in={token_usage.get('in', 0):,} | out={token_usage.get('out', 0):,} | total={token_usage.get('total', 0):,}")
+        print(f"   • Content Length   : Scraped: {len(jd_text):,} chars ➔ Clean Markdown: {len(cleaned_jd):,} chars")
+        print(f"📝 Cleaned Markdown Preview:\n{preview}...")
+        print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
+        print("=" * 80 + "\n")
         if verbose or not live_dashboard:
             pct = round((current_num / total_count) * 100, 1)
             preview = cleaned_jd[:280].replace("\n", " ").strip()
@@ -892,7 +915,6 @@ async def run_seeder_async(
                 logger.info(f"Cached {len(discovered_jobs):,} discovered jobs to {cache_file}.")
             except Exception as e:
                 logger.warning(f"Failed to cache discovered jobs: {e}")
-
     if not discovered_jobs:
         logger.info("No jobs discovered. Exiting.")
         return

@@ -19,6 +19,7 @@ async function main() {
   }
 
   let browser;
+  let context;
   try {
     const chromiumPath = process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
     browser = await chromium.launch({
@@ -32,13 +33,12 @@ async function main() {
         '--disable-gpu',
         '--disable-crash-reporter',
         '--no-zygote',
-        '--single-process',
         '--blink-settings=imagesEnabled=false',
         '--js-flags=--max-old-space-size=128',
       ],
     });
 
-    const context = await browser.newContext({
+    context = await browser.newContext({
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
       viewport: { width: 1280, height: 800 },
     });
@@ -48,8 +48,8 @@ async function main() {
     // Abort heavy media, fonts, and images to save bandwidth and 70% RAM
     await page.route('**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot,mp4,webm,mp3}', route => route.abort());
     
-    // Navigate with networkidle or domcontentloaded with generous timeout
-    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    // Navigate with domcontentloaded and generous 45s timeout for enterprise SPAs under VPN
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
     
     // Wait dynamically for SPA / Angular hydration to render text into the DOM
     try {
@@ -59,7 +59,7 @@ async function main() {
         if (m && m.innerText && m.innerText.trim().length > 80) return true;
         const b = document.body;
         return b && b.innerText && b.innerText.trim().length > 250;
-      }, { timeout: 8000 });
+      }, { timeout: 12000 });
     } catch (_) {
       try {
         await page.waitForLoadState('networkidle', { timeout: 4000 });
@@ -121,6 +121,9 @@ async function main() {
       error: err.message,
     }));
   } finally {
+    if (context) {
+      await context.close().catch(() => {});
+    }
     if (browser) {
       await browser.close().catch(() => {});
     }

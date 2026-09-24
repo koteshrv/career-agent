@@ -26,4 +26,7 @@ credentials.json
 .cache/
 test-results/
 temp/
+logs/
+*.log
+logs.txt
 

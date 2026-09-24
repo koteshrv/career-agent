@@ -62,8 +62,8 @@ services:
 
     environment:
       - HOME=/home/seeder
-      - SEEDER_CONCURRENCY=${SEEDER_CONCURRENCY:-20}
-      - PLAYWRIGHT_CONCURRENCY=${PLAYWRIGHT_CONCURRENCY:-8}
+      - SEEDER_CONCURRENCY=${SEEDER_CONCURRENCY:-12}
+      - PLAYWRIGHT_CONCURRENCY=${PLAYWRIGHT_CONCURRENCY:-3}
       - SEEDER_DOMAIN_DELAY=${SEEDER_DOMAIN_DELAY:-1.0}
       - LOCAL_CLI=${LOCAL_CLI:-agy}
       - AGY_MODEL=${AGY_MODEL:-gemini-3.8-flash-low}
@@ -80,11 +80,11 @@ services:
         limits:
           cpus: '4.0'
           memory: 4096M
-          pids: 2048
+          pids: 4096
         reservations:
           memory: 512M
     mem_limit: 4096m
     cpus: 4.0
-    pids_limit: 2048
+    pids_limit: 4096
 
     restart: unless-stopped

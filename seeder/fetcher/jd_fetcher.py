@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import Optional, Tuple
 from typing import Optional, Set, Tuple
 from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
@@ -144,12 +145,14 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
 
             text = extract_text_from_html(resp.text)
             liveness = classify_liveness(text)
+            return (text, liveness) if text and len(text) >= 150 else (None, "uncertain")
+            return (text, liveness) if text and liveness == "active" else (None, "uncertain")
             return (text, liveness) if text and len(text) >= 150 and liveness != "expired" else (None, "uncertain")
     except Exception as e:
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
         return None, "uncertain"
 
-def fetch_jd_playwright_sync(url: str, timeout: int = 45) -> Tuple[Optional[str], str]:
+def fetch_jd_playwright_sync(url: str, timeout: int = 60) -> Tuple[Optional[str], str]:
     """
     Tier 2: Headless Playwright fallback for SPA shells or bot checks.
     Runs Node playwright helper inside `sources/fetch-playwright.mjs`.
@@ -194,11 +197,11 @@ _playwright_semaphore: Optional[asyncio.Semaphore] = None
 def get_playwright_semaphore() -> asyncio.Semaphore:
     """
     Returns a global asyncio Semaphore bounding concurrent Playwright/Chromium instances.
-    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 6 for RPi 5 CPU & fork safety).
+    Configurable via PLAYWRIGHT_CONCURRENCY env var (default: 3 for RPi 5 CPU & fork safety).
     """
     global _playwright_semaphore
     if _playwright_semaphore is None:
-        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "8"))
+        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "3"))
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 
