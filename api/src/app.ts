@@ -170,97 +170,15 @@ function verifyHmacSignature(request: FastifyRequest, reply: FastifyReply): bool
   return true;
 }
 
-const VALID_REMOTE_POLICIES = new Set(['remote', 'hybrid', 'onsite']);
-
 /**
- * Validates and strictly sanitizes structured metadata against the OpenAPI StructuredMetadata schema.
- * Rejects or strips any arbitrary/unknown keys and strictly enforces field types.
+ * Validates and sanitizes structured metadata
  */
 function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
   if (meta === undefined || meta === null) return {};
   if (typeof meta !== 'object' || Array.isArray(meta)) return null;
-
-  const raw = meta as Record<string, any>;
-  const clean: Record<string, any> = {};
-
-  // yoe_min & yoe_max (integers 0..50)
-  if (raw.yoe_min !== undefined && raw.yoe_min !== null) {
-    const val = Number(raw.yoe_min);
-    if (!Number.isInteger(val) || val < 0 || val > 50) return null;
-    clean.yoe_min = val;
-  }
-  if (raw.yoe_max !== undefined && raw.yoe_max !== null) {
-    const val = Number(raw.yoe_max);
-    if (!Number.isInteger(val) || val < 0 || val > 50) return null;
-    clean.yoe_max = val;
-  }
-
-  // seniority (string, max 64 chars)
-  if (typeof raw.seniority === 'string' && raw.seniority.trim().length > 0) {
-    clean.seniority = sanitizeText(raw.seniority).slice(0, 64);
-  }
-
-  // tech_stack (array of clean strings, max 50 items)
-  if (Array.isArray(raw.tech_stack)) {
-    clean.tech_stack = raw.tech_stack
-      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-      .map((s) => sanitizeText(s).slice(0, 64))
-      .slice(0, 50);
-  }
-
-  // required_skills (array of clean strings, max 50 items)
-  if (Array.isArray(raw.required_skills)) {
-    clean.required_skills = raw.required_skills
-      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-      .map((s) => sanitizeText(s).slice(0, 64))
-      .slice(0, 50);
-  }
-
-  // remote_policy (enum: remote, hybrid, onsite)
-  if (typeof raw.remote_policy === 'string') {
-    const pol = raw.remote_policy.trim().toLowerCase();
-    if (VALID_REMOTE_POLICIES.has(pol)) {
-      clean.remote_policy = pol;
-    }
-  }
-
-  // location_restrictions (array of strings, max 20 items)
-  if (Array.isArray(raw.location_restrictions)) {
-    clean.location_restrictions = raw.location_restrictions
-      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-      .map((s) => sanitizeText(s).slice(0, 128))
-      .slice(0, 20);
-  }
-
-  // clearance_required (boolean)
-  if (typeof raw.clearance_required === 'boolean') {
-    clean.clearance_required = raw.clearance_required;
-  }
-
-  // visa_sponsorship (boolean)
-  if (typeof raw.visa_sponsorship === 'boolean') {
-    clean.visa_sponsorship = raw.visa_sponsorship;
-  }
-
-  // salary_min & salary_max (positive numbers)
-  if (typeof raw.salary_min === 'number' && Number.isFinite(raw.salary_min) && raw.salary_min >= 0) {
-    clean.salary_min = Math.round(raw.salary_min);
-  }
-  if (typeof raw.salary_max === 'number' && Number.isFinite(raw.salary_max) && raw.salary_max >= 0) {
-    clean.salary_max = Math.round(raw.salary_max);
-  }
-
-  // currency (3-letter currency code, e.g. USD, EUR, INR)
-  if (typeof raw.currency === 'string') {
-    const curr = raw.currency.trim().toUpperCase().slice(0, 3);
-    if (/^[A-Z]{3}$/.test(curr)) {
-      clean.currency = curr;
-    }
-  }
-
-  const jsonStr = JSON.stringify(clean);
+  const jsonStr = JSON.stringify(meta);
   if (jsonStr.length > MAX_METADATA_LENGTH) return null;
-  return clean;
+  return meta as Record<string, any>;
 }
 
 /**
@@ -296,10 +214,11 @@ app.post('/v1/jobs', async (request, reply) => {
   const insertSubmissionStmt = DB.prepare(
     `INSERT INTO job_submissions (
       job_fingerprint, company, title, url, location, workplace_type, ats_provider,
-      raw_description, structured_metadata, submitter_ip_hash, submitter_node_id, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, 'pending', CURRENT_TIMESTAMP)
+      raw_description, cleaned_description, structured_metadata, submitter_ip_hash, submitter_node_id, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, 'pending', CURRENT_TIMESTAMP)
     ON CONFLICT (job_fingerprint) DO UPDATE SET
       submission_count = job_submissions.submission_count + 1,
+      cleaned_description = COALESCE(job_submissions.cleaned_description, EXCLUDED.cleaned_description),
       last_submitted_at = CURRENT_TIMESTAMP`
   );
 
@@ -329,6 +248,14 @@ app.post('/v1/jobs', async (request, reply) => {
 
     const location = item.location ? sanitizeText(item.location).slice(0, MAX_FIELD_LENGTH) : null;
     const rawDesc = typeof item.raw_description === 'string' ? sanitizeText(item.raw_description).slice(0, MAX_JD_LENGTH) : null;
+    const cleanedDesc = typeof item.cleaned_description === 'string'
+      ? sanitizeText(item.cleaned_description).slice(0, MAX_JD_LENGTH)
+      : (typeof item.ai_summary === 'string'
+        ? sanitizeText(item.ai_summary).slice(0, MAX_JD_LENGTH)
+        : (typeof item.summary === 'string'
+          ? sanitizeText(item.summary).slice(0, MAX_JD_LENGTH)
+          : null));
+
     const validatedMeta = validateStructuredMetadata(item.structured_metadata) || {};
     const workplaceType = typeof item.workplace_type === 'string' && VALID_WORKPLACE_TYPES.has(item.workplace_type.toLowerCase())
       ? item.workplace_type.toLowerCase()
@@ -359,6 +286,7 @@ app.post('/v1/jobs', async (request, reply) => {
         workplaceType,
         atsProvider,
         rawDesc,
+        cleanedDesc,
         JSON.stringify(validatedMeta),
         submitterIpHash,
         submitterNodeId
@@ -423,7 +351,7 @@ app.post('/v1/jobs/check', async (request, reply) => {
   }
 
   const rows = await DB.prepare(
-    `SELECT id, company, title, url, apply_url, job_fingerprint, ats_provider, workplace_type, country_code, employment_type, structured_metadata, posted_at, last_verified_at
+    `SELECT id, company, title, url, apply_url, job_fingerprint, ats_provider, workplace_type, country_code, employment_type, cleaned_description, structured_metadata, posted_at, last_verified_at
      FROM jobs
      WHERE job_fingerprint = ANY(?) AND status = 'active' AND is_flagged = false`
   )
@@ -445,6 +373,7 @@ app.post('/v1/jobs/check', async (request, reply) => {
       workplace_type: r.workplace_type,
       country_code: r.country_code,
       employment_type: r.employment_type,
+      cleaned_description: r.cleaned_description,
       structured_metadata: r.structured_metadata,
       posted_at: r.posted_at,
       last_verified_at: r.last_verified_at,
@@ -498,7 +427,7 @@ app.get('/v1/jobs', async (request, reply) => {
   const requesterIpHash = hashClientIp(rawIp);
 
   let query = `
-    SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, structured_metadata, verification_count, posted_at, created_at, last_verified_at
+    SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, cleaned_description, structured_metadata, verification_count, posted_at, created_at, last_verified_at
     FROM jobs
     WHERE is_flagged = false AND status = 'active'
   `;

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS job_submissions (
     workplace_type VARCHAR(16) DEFAULT 'onsite',
     ats_provider VARCHAR(32),
     raw_description TEXT,
+    cleaned_description TEXT,
     structured_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     submitter_ip_hash VARCHAR(64) NOT NULL,
     submitter_node_id UUID REFERENCES client_nodes(node_id) ON DELETE SET NULL,

@@ -104,6 +104,7 @@ paths:
                   workplace_type: "remote"
                   ats_provider: "greenhouse"
                   raw_description: "Join Stripe Payments infrastructure team building high-availability systems..."
+                  cleaned_description: "# Staff Software Engineer, Payments\n\n## About the Role\nLead reliability and architecture across global payments systems...\n\n## Key Responsibilities\n- Design resilient services\n- Partner with risk and financial infrastructure teams\n\n## Qualifications\n- 7+ years backend engineering experience with Go or Ruby\n\n## Compensation\n$195,000 - $260,000 USD"
                   structured_metadata:
                     yoe_min: 7
                     seniority: "Staff"
@@ -473,7 +474,10 @@ components:
           example: "greenhouse"
         raw_description:
           type: string
-          description: Full plaintext or markdown description (max 64 KB).
+          description: Full raw plaintext or markdown description (max 64 KB).
+        cleaned_description:
+          type: string
+          description: AI-processed clean Markdown summary of the job description (max 64 KB).
         structured_metadata:
           $ref: '#/components/schemas/StructuredMetadata'
 
@@ -514,6 +518,10 @@ components:
           nullable: true
         employment_type:
           type: string
+        cleaned_description:
+          type: string
+          nullable: true
+          description: AI-processed clean Markdown summary of the job description.
         structured_metadata:
           $ref: '#/components/schemas/StructuredMetadata'
         posted_at:
@@ -553,6 +561,10 @@ components:
           type: string
         job_fingerprint:
           type: string
+        cleaned_description:
+          type: string
+          nullable: true
+          description: AI-processed clean Markdown summary of the job description.
         structured_metadata:
           $ref: '#/components/schemas/StructuredMetadata'
         verification_count:

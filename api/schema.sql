@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     employment_type VARCHAR(16) DEFAULT 'full_time',  -- 'full_time', 'contract', 'internship'
     status VARCHAR(16) DEFAULT 'active',              -- 'active', 'expired', 'archived'
     raw_description TEXT,                             -- Markdown/Plaintext (<= 64KB)
+    cleaned_description TEXT,                         -- AI-extracted clean Markdown summary (<= 64KB)
     content_hash VARCHAR(64),                         -- SHA256(raw_description)
     structured_metadata JSONB NOT NULL DEFAULT '{}'::jsonb, -- Validated AI attributes (<= 16KB)
     verification_count INT DEFAULT 1,                 -- Consensus counter
@@ -121,6 +122,7 @@ CREATE TABLE IF NOT EXISTS job_submissions (
     workplace_type VARCHAR(16) DEFAULT 'onsite',
     ats_provider VARCHAR(32),
     raw_description TEXT,
+    cleaned_description TEXT,
     structured_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     submitter_ip_hash VARCHAR(64) NOT NULL,
     submitter_node_id UUID REFERENCES client_nodes(node_id) ON DELETE SET NULL,
