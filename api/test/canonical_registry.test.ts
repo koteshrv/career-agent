@@ -52,11 +52,11 @@ describe('Canonical Registry & Security Utilities', () => {
   });
 });
 
-describe('POST /v1/jobs/submit - Community Submissions Staging Queue', () => {
-  it('accepts valid community job submission and stages it as pending', async () => {
+describe('POST /v1/jobs/suggest & /submit - Community Submissions Staging Queue', () => {
+  it('accepts valid community job suggestion via /suggest and stages it as pending', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/jobs/submit',
+      url: '/v1/jobs/suggest',
       payload: {
         company: 'Stripe',
         title: 'Staff Engineer',

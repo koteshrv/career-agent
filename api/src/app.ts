@@ -182,11 +182,12 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
 }
 
 /**
- * POST /v1/jobs/submit
+/**
+ * POST /v1/jobs/suggest & POST /v1/jobs/submit
  * Community & extension submission endpoint for newly spotted jobs.
  * Submissions are placed into the staging queue for automated verification.
  */
-app.post('/v1/jobs/submit', async (request, reply) => {
+const handleJobSubmission = async (request: any, reply: any) => {
   const body = request.body as any;
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ error: 'Invalid request body, expected JSON object' });
@@ -279,7 +280,10 @@ app.post('/v1/jobs/submit', async (request, reply) => {
     request.log.error({ err }, 'Failed to queue job submission');
     return reply.status(500).send({ error: 'Internal server error processing submission' });
   }
-});
+};
+
+app.post('/v1/jobs/suggest', handleJobSubmission);
+app.post('/v1/jobs/submit', handleJobSubmission);
 
 /**
  * POST /v1/jobs/check

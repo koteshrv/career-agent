@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Career Agent API",
-    "description": "Production crowdsourced job intelligence backend with canonical fingerprinting, rich AI metadata, telemetry, and fast bulk check.",
+    "description": "Production crowdsourced job intelligence backend with canonical fingerprinting, rich AI metadata, staging submission queue, and fast bulk check.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -19,12 +19,30 @@
             ""
           ]
         },
-        "description": "Returns basic API metadata: name, version (git commit hash), docs link, repo link, and health endpoint."
+        "description": "Returns basic API metadata: name, version, docs link, repo link, and health endpoint."
       },
       "response": []
     },
     {
-      "name": "Batch Ingest Jobs",
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Verifies API connectivity and database health."
+      },
+      "response": []
+    },
+    {
+      "name": "Suggest Job (Community Staging)",
       "request": {
         "method": "POST",
         "header": [
@@ -37,21 +55,11 @@
             "key": "x-node-id",
             "value": "11111111-1111-4111-8111-111111111111",
             "type": "text"
-          },
-          {
-            "key": "x-app-type",
-            "value": "docker",
-            "type": "text"
-          },
-          {
-            "key": "x-app-version",
-            "value": "1.4.2",
-            "type": "text"
           }
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n    \"jobs\": [\n        {\n            \"company\": \"Stripe\",\n            \"title\": \"Senior Backend Engineer\",\n            \"location\": \"Remote, US\",\n            \"url\": \"https://boards.greenhouse.io/stripe/jobs/12345\",\n            \"apply_url\": \"https://boards.greenhouse.io/stripe/jobs/12345#app\",\n            \"ats_provider\": \"greenhouse\",\n            \"external_job_id\": \"12345\",\n            \"workplace_type\": \"remote\",\n            \"country_code\": \"US\",\n            \"employment_type\": \"full_time\",\n            \"raw_description\": \"Join Stripe Payments team building high-availability financial infrastructure...\",\n            \"structured_metadata\": {\n                \"yoe_min\": 5,\n                \"seniority\": \"Senior\",\n                \"tech_stack\": [\"Ruby\", \"Go\", \"TypeScript\", \"PostgreSQL\"],\n                \"required_skills\": [\"Distributed Systems\", \"High Availability\"],\n                \"remote_policy\": \"remote\",\n                \"salary_min\": 170000,\n                \"salary_max\": 220000,\n                \"currency\": \"USD\"\n            }\n        }\n    ]\n}",
+          "raw": "{\n    \"company\": \"Stripe\",\n    \"title\": \"Staff Software Engineer, Payments Infrastructure\",\n    \"url\": \"https://boards.greenhouse.io/stripe/jobs/5999123\",\n    \"location\": \"Remote, US\",\n    \"workplace_type\": \"remote\",\n    \"ats_provider\": \"greenhouse\",\n    \"raw_description\": \"Join Stripe Payments infrastructure team building high-availability systems...\",\n    \"structured_metadata\": {\n        \"yoe_min\": 7,\n        \"seniority\": \"Staff\",\n        \"tech_stack\": [\"Go\", \"Ruby\", \"TypeScript\", \"PostgreSQL\"],\n        \"required_skills\": [\"Distributed Systems\", \"High Availability\"],\n        \"remote_policy\": \"remote\",\n        \"salary_min\": 195000,\n        \"salary_max\": 260000,\n        \"currency\": \"USD\"\n    }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -59,16 +67,17 @@
           }
         },
         "url": {
-          "raw": "{{base_url}}/v1/jobs",
+          "raw": "{{base_url}}/v1/jobs/suggest",
           "host": [
             "{{base_url}}"
           ],
           "path": [
             "v1",
-            "jobs"
+            "jobs",
+            "suggest"
           ]
         },
-        "description": "Upload a batch of scraped jobs (up to 5,000). Uses atomic upsert on canonical job_fingerprint. Auto-computes fingerprint if omitted."
+        "description": "Submit a newly discovered job posting into the community staging queue for verification."
       },
       "response": []
     },
@@ -103,17 +112,17 @@
             "check"
           ]
         },
-        "description": "Checks up to 1,000 fingerprints. Returns full indexed objects for known jobs and a list of missing fingerprints."
+        "description": "Bulk check existing jobs by SHA-256 fingerprint (up to 1,000 hashes) before scraping or running LLM extractions."
       },
       "response": []
     },
     {
-      "name": "Search Jobs",
+      "name": "Search & Filter Jobs",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/v1/jobs?limit=20&workplace_type=remote&country_code=US",
+          "raw": "{{base_url}}/v1/jobs?q=engineer&workplace_type=remote&country_code=US&limit=20",
           "host": [
             "{{base_url}}"
           ],
@@ -125,7 +134,7 @@
             {
               "key": "q",
               "value": "engineer",
-              "description": "Keyword search across title and company"
+              "description": "Search keyword matching title or company"
             },
             {
               "key": "workplace_type",
@@ -134,26 +143,22 @@
             },
             {
               "key": "country_code",
-              "value": "US"
+              "value": "US",
+              "description": "ISO 2-letter country code"
             },
             {
               "key": "limit",
               "value": "20",
-              "description": "Strict maximum 20 jobs per request"
-            },
-            {
-              "key": "sort",
-              "value": "recent",
-              "description": "recent | random"
+              "description": "Page size (max 20)"
             }
           ]
         },
-        "description": "Search active, unflagged jobs with faceting. Limit is strictly capped at 20."
+        "description": "Search active jobs with facet filtering. Max depth ceiling is 100 to prevent whole-database scraping."
       },
       "response": []
     },
     {
-      "name": "Report a Job",
+      "name": "Report Job",
       "request": {
         "method": "POST",
         "header": [
@@ -165,7 +170,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n    \"job_id\": \"PASTE_JOB_UUID_HERE\",\n    \"reason\": \"dead_link\",\n    \"details\": \"Job listing returns 404 page\"\n}",
+          "raw": "{\n    \"job_id\": \"33333333-3333-4333-8333-333333333333\",\n    \"reason\": \"dead_link\",\n    \"details\": \"Posting returned 404 page not found on Greenhouse.\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -183,12 +188,12 @@
             "report"
           ]
         },
-        "description": "Report a job. Reason must be dead_link, already_closed, spam_or_scam, or incorrect_metadata."
+        "description": "Report a dead or invalid job. Three reports from distinct client IPs automatically flags and withdraws the job."
       },
       "response": []
     },
     {
-      "name": "Node Heartbeat",
+      "name": "Worker Heartbeat Telemetry",
       "request": {
         "method": "POST",
         "header": [
@@ -200,7 +205,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n    \"node_id\": \"11111111-1111-4111-8111-111111111111\",\n    \"app_type\": \"docker\",\n    \"app_version\": \"1.4.2\",\n    \"os\": \"linux\",\n    \"arch\": \"aarch64\",\n    \"python_version\": \"3.11.8\",\n    \"scrape_stats\": {\n        \"greenhouse_success\": 120,\n        \"lever_success\": 45,\n        \"workday_errors\": 0\n    }\n}",
+          "raw": "{\n    \"node_id\": \"44444444-4444-4444-8444-444444444444\",\n    \"app_type\": \"docker\",\n    \"app_version\": \"1.4.2\",\n    \"os\": \"linux\",\n    \"arch\": \"aarch64\",\n    \"scrape_stats\": {\n        \"greenhouse_success\": 120,\n        \"workday_errors\": 0\n    }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -218,50 +223,26 @@
             "heartbeat"
           ]
         },
-        "description": "Reports scraper health and telemetry without uploading jobs."
+        "description": "Background seeder heartbeat beacon reporting uptime and scrape metrics."
       },
       "response": []
     },
     {
-      "name": "List Companies",
+      "name": "List Tracked Companies",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/v1/companies?limit=100",
+          "raw": "{{base_url}}/v1/companies",
           "host": [
             "{{base_url}}"
           ],
           "path": [
             "v1",
             "companies"
-          ],
-          "query": [
-            {
-              "key": "limit",
-              "value": "100"
-            }
           ]
         },
-        "description": "List companies with active jobs, sorted by job count."
-      },
-      "response": []
-    },
-    {
-      "name": "Health Check",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{base_url}}/health",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "health"
-          ]
-        },
-        "description": "Liveness probe verifying database connectivity."
+        "description": "Returns distinct list of companies currently active in the database."
       },
       "response": []
     }
