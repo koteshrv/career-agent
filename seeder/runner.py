@@ -403,30 +403,20 @@ def check_remote_fingerprints(fingerprints: List[str], api_url: str = "https://a
 
 
 def push_jobs_to_central_api(jobs: List[Dict], api_url: str = "https://api.careeragent.fyi") -> bool:
-    """Pushes discovered/enriched jobs to POST /v1/jobs/suggest staging queue."""
+    """Pushes a batch of discovered/enriched jobs to POST /v1/jobs staging queue."""
     if not jobs:
         return True
-    url = f"{api_url.rstrip('/')}/v1/jobs/suggest"
-    pushed = 0
+    url = f"{api_url.rstrip('/')}/v1/jobs"
     try:
-        with httpx.Client(timeout=30.0) as client:
-            for job in jobs:
-                payload = {
-                    "company": job.get("company"),
-                    "title": job.get("title"),
-                    "url": job.get("url"),
-                    "location": job.get("location"),
-                    "workplace_type": job.get("workplace", "onsite"),
-                    "raw_description": job.get("raw_description"),
-                    "structured_metadata": job.get("structured_metadata"),
-                }
-                resp = client.post(url, json=payload)
-                if resp.status_code in (200, 201, 202):
-                    pushed += 1
-            logger.info(f"Successfully submitted {pushed}/{len(jobs)} jobs to {url}")
-            return True
+        with httpx.Client(timeout=45.0) as client:
+            resp = client.post(url, json={"jobs": jobs})
+            if resp.status_code in (200, 201, 202):
+                logger.info(f"Successfully pushed batch of {len(jobs)} jobs to {url} (status: {resp.status_code})")
+                return True
+            else:
+                logger.error(f"Pushing jobs failed with code {resp.status_code}: {resp.text[:200]}")
     except Exception as e:
-        logger.error(f"Submitting jobs connection error: {e}")
+        logger.error(f"Pushing jobs connection error: {e}")
     return False
 
 
