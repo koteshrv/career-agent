@@ -8,6 +8,24 @@ import fs from 'fs';
 
 function classifyText(text) {
   if (!text || text.trim().length === 0) return 'uncertain';
+  const t = text.toLowerCase();
+  const botChallenges = [
+    'security service to protect against malicious bots',
+    'performing security verification',
+    'verifies you are not a bot',
+    'attention required! | cloudflare',
+    'please enable javascript and cookies',
+    'just a moment...',
+    'access denied',
+    'pardon our interruption',
+    'press and hold to confirm',
+    'encountered an error trying to load that page',
+    'we apologize, we’ve encountered an error',
+    'request unsuccessful. incapsula incident id',
+  ];
+  if (botChallenges.some(b => t.includes(b))) {
+    return 'uncertain';
+  }
   return 'active';
 }
 

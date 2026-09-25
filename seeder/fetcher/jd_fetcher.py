@@ -90,6 +90,9 @@ def classify_liveness(text: str) -> str:
         "access denied",
         "pardon our interruption",
         "press and hold to confirm",
+        "encountered an error trying to load that page",
+        "we apologize, we’ve encountered an error",
+        "request unsuccessful. incapsula incident id",
     ]
     if any(b in t for b in bot_challenges):
         return "uncertain"
@@ -235,10 +238,10 @@ async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional
                 err = data.get("error")
                 if err:
                     logger.warning(f"Browser service returned error for {url}: {err}")
-                liveness = data.get("liveness", classify_liveness(text))
+                liveness = classify_liveness(text) if text else "uncertain"
                 if liveness == "expired":
                     return None, "expired"
-                if text and text.strip():
+                if text and text.strip() and liveness == "active":
                     return text.strip(), liveness
                 return None, "uncertain"
     except Exception as e:
@@ -281,8 +284,8 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 25) -> Tuple[Optional[str]
         if data.get("error"):
             logger.warning(f"Playwright error for {url}: {data['error']}")
         text = data.get("text", "")
-        liveness = data.get("liveness", classify_liveness(text))
-        return (text, liveness) if text else (None, "uncertain")
+        liveness = classify_liveness(text) if text else "uncertain"
+        return (text, liveness) if text and liveness == "active" else (None, "uncertain")
     except subprocess.TimeoutExpired:
         logger.warning(f"Playwright timed out after {timeout}s on {url}")
         return None, "uncertain"
