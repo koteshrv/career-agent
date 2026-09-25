@@ -1,186 +1,121 @@
-# CareerAgent Ecosystem: Architecture, Strategy & Monetization Blueprint
+# CareerAgent: Open Community Platform & Anti-Scrape Architecture
 
-**Document Version:** 2.0  
-**Updated:** September 2026  
-**Scope:** Architectural blueprint, Open-Source vs. SaaS mechanics, Passive Crowdsourcing, Extension Discovery, and Candidate Monetization.
-
----
-
-## 1. Executive Summary & Core Paradigm
-
-The CareerAgent ecosystem is built on a clear separation of concerns:
-- **Code is Open (The Distribution Engine):** `career-agent` desktop client and its ATS provider catalog (`sources/providers/`) are open source. Developers can inspect, self-host, and contribute adapters for any company career portal on earth.
-- **Data & 24/7 Operations are the Moat (The Commercial Product):** `career-agent-seeder` (User 0) runs continuously behind WireGuard VPN tunnels, crawling 127+ (expanding to 500+) enterprise and tech boards, enriching JDs via dual Gemini Flash-Lite slot pools at zero compute cost, and serving real-time alerts.
-- **Passive Crowdsourcing is the Scaler (The Extension Engine):** Real users applying to jobs via the Chrome Extension passively discover and report new job URLs and obscure company portals to the central brain—bypassing Cloudflare/bot blocks effortlessly without synthetic scraping swarms.
+**Document Version:** 3.0 (Pure Open-Source & Public Good)  
+**Status:** Canonical Strategic Blueprint  
+**Philosophy:** 100% Free for Job Seekers. Zero SaaS Paywalls. Ironclad Database Protection.
 
 ---
 
-## 2. The 4-Repository Ecosystem Architecture
+## 1. The Core Philosophy
+
+CareerAgent rejects the predatory job board model.
+- **No SaaS subscriptions.**
+- **No gated features.**
+- **No paywalls on the Chrome Extension.**
+- **No sign-in walls on public search.**
+
+The Chrome Extension is **100% free** so hundreds of thousands of job seekers install and use it. The Web Directory (`jobs.careeragent.fyi`) is **100% free** so candidates find un-ghosted jobs without friction.
+
+The single defensive priority of this project is:
+> **Keep the platform completely free for real humans, while making it mathematically and technically impossible for competitors or bots to clone or dump the database.**
+
+---
+
+## 2. The 3 Pillars of the Ecosystem
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────┐
-│ 1. career-agent-seeder (PRIVATE - Node 0 Core Pipeline)                         │
-│ • Runs 24/7 on Pi 5 + i5 host behind ProtonVPN WireGuard tunnels.               │
-│ • Scheduled deep crawl across 127+ known company boards.                        │
-│ • Two-Tier Fetcher: Fast HTTP (<150ms) + Persistent Playwright Chromium Daemon. │
-│ • Dual Flash-Lite SlotPool (3.5fl + 3.1fl) enriches 15-job batches for $0.00.   │
-│ • Pushes verified, deduplicated jobs to Central API.                            │
+│ 1. THE CHROME EXTENSION & DESKTOP (100% FREE & OPEN SOURCE)                     │
+│ Repo: github.com/koteshrv/career-agent                                          │
+│ • 1-Click Workday, Taleo, Greenhouse autofill (100% Free).                      │
+│ • Local application tracker Kanban board.                                       │
+│ • Real-time Telegram/email alerts for newly dropped jobs.                       │
+│ • Community-maintained provider adapters (sources/providers/).                  │
+│ • Passive Discovery: Discovers new company portals as real users browse.        │
 └────────────────────────────────────────┬────────────────────────────────────────┘
-                                         │ HTTPS Ingestion (Node 0 Auth)
+                                         │ Passive URL pings
                                          ▼
 ┌─────────────────────────────────────────────────────────────────────────────────┐
-│ 2. career-agent-api (PRIVATE - Central Intelligence Backend)                    │
-│ • Domain: api.careeragent.fyi (FastAPI + PostgreSQL / SQLite Cache).            │
-│ • Core Capabilities:                                                            │
-│   - POST /v1/jobs/check (Bulk SHA-256 fingerprint deduplication).               │
-│   - POST /v1/jobs (Ingestion endpoint - restricted to Node 0).                  │
-│   - POST /v1/jobs/discover (Passive crowdsourcing endpoint from extension).     │
-│   - GET  /v1/jobs (Search filtered by true yoe_min, tech_stack, salary).        │
-│   - GET  /v1/alerts (Sub-10-minute real-time webhook & Telegram stream).        │
-└───────────────────────┬─────────────────────────────────┬───────────────────────┘
-                        │                                 │
-                        ▼                                 ▼
-┌───────────────────────────────────────┐ ┌───────────────────────────────────────┐
-│ 3. career-agent (OPEN SOURCE)         │ │ 4. career-agent-web (app.careeragent) │
-│ • Target: Engineers, homelab, OSS.    │ │ • Target: 85% Non-Tech Job Seekers    │
-│ • Desktop App (FastAPI + React).      │   (PMs, Designers, Ops, Finance).       │
-│ • Chrome Extension (Local Autofill).  │ │ • Zero-install Web SaaS with Google   │
-│ • Provider Catalog (sources/):        │   OAuth.                                │
-│   - Users can pull from providers.    │ │ • Live access to 15,000+ un-ghosted   │
-│   - Community submits PRs for new ATS │   jobs without running any scripts.     │
-│     adapters (India IT, GCCs, EU).    │ │ • Paid Tier ($5–$9/mo): Instant       │
-│ • Local SQLite Vault: 100% private.   │   alerts, Workday autofill, JD archive. │
-└───────────────────────────────────────┘ └───────────────────────────────────────┘
+│ 2. USER 0 / THE TRACKER (Private Ingestion Engine)                              │
+│ Repo: career-agent-seeder (Runs 24/7 on Pi 5 + i5 behind WireGuard)             │
+│ • The "BitTorrent Super-Seeder" of the network.                                 │
+│ • Continuous deep crawl of 127+ (expanding to 500+) enterprise career boards.   │
+│ • Verifies user-reported URLs via lightweight HTTP checks (Zero fake data).     │
+│ • Enriches JDs via Gemini Flash-Lite slot pools at $0.00 compute cost.          │
+│ • Feeds the central SQLite/Postgres master database.                            │
+└────────────────────────────────────────┬────────────────────────────────────────┘
+                                         │ Filtered search results
+                                         ▼
+┌─────────────────────────────────────────────────────────────────────────────────┐
+│ 3. THE PUBLIC DIRECTORY (100% Open & Fast)                                      │
+│ Domain: jobs.careeragent.fyi                                                    │
+│ • No sign-up required. Zero login walls.                                        │
+│ • Factual filters: True YOE (0-2 YOE entry-level), tech stack, remote policy.   │
+│ • Direct primary-source ATS apply links.                                        │
+│ • Anti-Cloning Shield: Max 100 jobs depth per query (Stops database dumpers).    │
+└─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 3. The Provider Catalog & Open Source Flywheel
+## 3. The 4 Anti-Cloning Shields (Protecting the Data Moat)
 
-### Why `career-agent` Includes the Provider Adapters
-In `career-agent`, the `sources/providers/` directory is open source. 
-- Any engineer can clone the tool and run job pulls directly against supported ATS providers on their own machine.
-- When an engineer wants to track a company not currently supported (e.g. a specific Indian IT firm, an airline, or a regional GCC), **they write an adapter for that company and submit a Pull Request**.
-- Once merged, every user of `career-agent` can pull from that provider.
+To prevent any third-party bot, competitor, or script from dumping the 38,000+ job database, the API enforces 4 strict rules:
 
-### The Symbiosis Between OSS Contributors and Node 0
-- **The Hardest Problem in Web Scraping is Maintenance:** Company career portals frequently update DOM selectors, URL schemas, and ATS vendors. A single solo developer cannot manually maintain 500 individual scrapers.
-- **The Community Solves Breadth:** The open-source community fixes broken selectors and adds new company adapters because they want those jobs on their local clients.
-- **Node 0 Solves Operations:** You take the community-maintained provider catalog and run it continuously 24/7 on your dedicated Pi 5 + i5 hardware behind VPNs. You handle the server costs, IP management, and AI extraction that individual users cannot maintain.
-- **Contributor Reward:** Anyone whose provider PR is merged receives **3 to 6 months of free Pro API access** to the central cloud platform.
+### Shield 1: The Hard Search Depth Ceiling (`offset <= 100`)
+- Standard scrapers attempt to dump databases using incremental offset pagination:
+  `GET /v1/jobs?offset=0`, `GET /v1/jobs?offset=50`, `GET /v1/jobs?offset=100`...
+- **The Defense:** The API enforces a hard ceiling: `offset + limit <= 100`.
+- If an unauthenticated user or script requests `offset > 100`, the API returns `{"jobs": [], "has_more": false}`.
+- **Why this works:** A human candidate never reads past 100 jobs in a single search. A bot is completely blocked from paginating through the 38,000-job catalog.
 
----
+### Shield 2: Cloudflare DataCenter ASN Blocking
+- Over 95% of scraping bots run from cheap cloud servers (AWS EC2, DigitalOcean, Hetzner, OVH, GCP).
+- Real candidates search from residential broadband and mobile networks (Airtel, Jio, Comcast, Vodafone).
+- **The Defense:** Cloudflare WAF automatically challenges or blocks automated traffic originating from data-center ASNs, stopping headless cURL/Puppeteer scripts before they ever touch your server.
 
-## 4. Passive Crowdsourcing: The Extension Discovery Engine (The Waze / Simplify Model)
+### Shield 3: Search Payload Stripping
+- When `GET /v1/jobs` returns search results, it returns:
+  `id`, `title`, `company`, `location`, `yoe_min`, `yoe_max`, `tech_stack`, `remote_policy`, `url`, `created_at`.
+- It **never returns the 10,000-character raw JD description in search lists**.
+- To read or apply, candidates click the direct ATS link.
+- **Why this works:** Even if an entity scrapes search cards, they only receive links that are already public on Google, not your proprietary cleaned JD text.
 
-Rather than asking users to run complex, heavy background scraping daemons (which trigger bot detection, consume laptop batteries, and risk Sybil data fraud), CareerAgent uses **Passive Extension Crowdsourcing**:
-
-### How It Works in 4 Steps:
-1. **Human Action:** An active job seeker browsing Chrome visits a job posting on an obscure startup career page or a proprietary corporate ATS that is not in `providers.json`.
-2. **Universal Client Detection:** The CareerAgent Chrome Extension inspects the loaded DOM using universal standards (detailed below) and detects a valid job description.
-3. **Lightweight Ping:** The extension computes the SHA-256 fingerprint and sends a lightweight background HTTP POST:
-   ```json
-   POST https://api.careeragent.fyi/v1/jobs/discover
-   {
-     "fingerprint": "a4f89c...",
-     "url": "https://careers.company.com/jobs/98214",
-     "title": "Lead Platform Engineer",
-     "company": "Company Name",
-     "source": "extension_passive"
-   }
-   ```
-4. **Backend Ingestion:** The Central API checks the fingerprint. If the job is brand new, Node 0 fetches the JD, runs it through the Gemini Flash-Lite slot pool, and indexes it. Within 60 seconds, that newly discovered job is live for all users.
-
-### The 3 Technical Discovery Methods in the Extension:
-
-#### A. Schema.org `JobPosting` JSON-LD (Covers 75%+ of All Portals)
-To rank on Google for Jobs, employers embed structured JSON-LD in their pages. The extension extracts this directly without needing custom DOM selectors:
-```javascript
-function extractJobFromSchema() {
-  const scripts = document.querySelectorAll('script[type="application/ld+json"]');
-  for (const script of scripts) {
-    try {
-      const data = JSON.parse(script.innerText);
-      const items = Array.isArray(data) ? data : [data];
-      for (const item of items) {
-        if (item['@type'] === 'JobPosting' || item['@type']?.includes('JobPosting')) {
-          return {
-            title: item.title,
-            company: item.hiringOrganization?.name || window.location.hostname,
-            url: item.url || window.location.href
-          };
-        }
-      }
-    } catch (e) {}
-  }
-  return null;
-}
-```
-
-#### B. OpenGraph & Semantic DOM Fallback
-For legacy or enterprise SPAs lacking JSON-LD:
-- Inspects `<meta property="og:title">`, `<meta property="og:url">`, `<meta property="og:site_name">`.
-- Confirms presence of an application form/button and job description keywords (`responsibilities`, `qualifications`, `requirements`).
-
-#### C. Aggregator Redirect Interception (LinkedIn / Naukri / Indeed)
-When a user clicks "Apply on company website" on LinkedIn or Naukri:
-- The extension listens to `chrome.webNavigation.onCompleted`.
-- Resolves the tracking redirect chain to the final destination ATS URL.
-- Strips UTM tracking junk via canonicalization regex and captures the clean primary-source job URL.
-
-### Advantages of Passive Extension Crowdsourcing:
-- **Zero Bot Blocking:** The human applicant already bypassed Cloudflare/DataDome simply by opening the page in their regular browser.
-- **Zero Compute Friction:** Consumes negligible CPU (<1ms) compared to running headless Chromium scrapers.
-- **Infinite Coverage:** Automatically indexes the long tail of 10,000+ niche companies and GCCs globally.
+### Shield 4: IP Rate Limiting
+- Enforced at both Cloudflare and the FastAPI application layer:
+  - Max **60 requests per minute** per IP.
+  - Max **300 requests per day** per IP.
+- A human searching 20 times a day will never notice this limit. An automated script attempting to brute-force all tech stack combinations hits HTTP 429 within minutes.
 
 ---
 
-## 5. Candidate Monetization: Why Users Pay for `app.careeragent.fyi`
+## 4. The BitTorrent Seeder / Leecher Dynamic
 
-A generic "AI resume bullet rewriter" is a commodity—anyone can paste text into ChatGPT or Gemini for free. 
-
-The paid tier (\$5–\$9/month) succeeds by eliminating the **relentless operational miseries of job hunting**:
-
-| Pain Point | Free Chatbots (Gemini / ChatGPT) | CareerAgent Pro ($7/mo) |
-| :--- | :--- | :--- |
-| **Workday / ATS Form Fatigue** | Cannot interact with web pages | **1-Click Autofill Extension:** Automatically fills 5-page Workday/Taleo portals, answers screening questions, uploads resume in 15 seconds. |
-| **Missing Application Window** | No real-time data | **Sub-10-Min Instant Alerts:** Instant Telegram/WhatsApp ping the moment a matching role drops on Greenhouse/Workday (before LinkedIn indexes it). |
-| **Disappearing JDs Before Interviews** | None | **Permanent JD Snapshot Vault:** Archives the exact JD at time of application. 1-click generates an interview preparation cheat sheet even if the company deletes the posting. |
-| **Ghost Jobs & Stale Listings** | Unaware of listing age | **Ghost Job & Velocity Meter:** Flags listings active >90 days or where applicant caps have already been exceeded. |
-| **Application Chaos** | Manual Excel sheets / Notion | **Automated Kanban Tracker:** Auto-detects form submission and logs company, title, date, and link into an application board with zero manual entry. |
+In the CareerAgent network:
+1. **User 0 (Your Seeder):** Functions as the **Initial Super-Seeder**. It guarantees the initial swarm of 38,000+ jobs is fresh, verified, and continuously refreshed.
+2. **The Extension Users (Peers):** Act as distributed scouts. When an extension user applies to an obscure company board or startup:
+   - The extension sends the canonical URL and title to `POST /v1/jobs/discover`.
+3. **Deterministic Verification:**
+   - The central tracker checks: `SHA256(canonical_url + "|" + normalized_title)`.
+   - The tracker performs a lightweight 50ms HTTP `HEAD`/`GET` request to verify the URL is live (HTTP 200) and matches the company.
+   - If valid, Node 0 queues it for Gemini Flash-Lite enrichment and seeds it to the global directory.
 
 ---
 
-## 6. Competitive Positioning: CareerAgent vs. Simplify.jobs
+## 5. Operations & Financial Reality
 
-| Dimension | Simplify.jobs | CareerAgent |
-| :--- | :--- | :--- |
-| **Target Audience** | US College Students & Interns (New Grads) | **Global Experienced Engineers & Tech Professionals** |
-| **Regional Depth** | 90% US Tech Hubs (SF, NYC, Seattle) | **India, GCCs, Europe, and Global Remote** |
-| **Company Coverage** | Silicon Valley VC Startups + US Big Tech | **Enterprise IT (TCS, Infosys, Capgemini), GCCs, Global Enterprise, & Tech** |
-| **Data Ingestion** | User-submitted links + Paid employer listings | **Autonomous 24/7 User 0 Crawler** (15,000+ live jobs) + **Passive Crowdsourcing** |
-| **Extraction Quality**| Raw unstructured JD text | **Strict Normalized Schema** (`yoe_min`, `tech_stack`, `clearance`, `salary`) |
-| **Monetization** | B2B Employer Recruiting Fees + Simplify+ ($10–$15/mo) | **Candidate Pro Subscription** ($5–$9/mo) |
+- **Operational Costs:**
+  - Raspberry Pi 5 + i5 host electricity: ~\$10/month.
+  - ProtonVPN WireGuard tunnel: ~\$5/month.
+  - Gemini Flash-Lite slot pool: **\$0.00** (Google AI Studio free tier).
+  - Cloudflare Pages + DNS + CDN: **\$0.00** (Cloudflare free tier).
+  - **Total Monthly Cost:** **~\$15 to \$20 / month**.
+- Because the operating cost is negligible, the project never needs to compromise its values by paywalling candidates or putting ads on job seekers.
 
 ---
 
-## 7. Action Plan & Rollout Sequence
+## 6. Summary: The Final Ecosystem Rules
 
-1. **Phase 1: Ingestion & Seed Database (Current)**
-   - Complete 24/7 background crawl across all 127 targets in `providers.json`.
-   - Run AI enrichment via Gemini Flash-Lite slot pools.
-   - Master catalog: 30,000+ verified active jobs.
-
-2. **Phase 2: Central API & Ingestion Hardening**
-   - Standardize `POST /v1/jobs/discover` on `api.careeragent.fyi` to accept crowdsourced URLs from the extension.
-   - Deploy deterministic SHA-256 fingerprint checks.
-
-3. **Phase 3: Open-Source `career-agent` Client & Chrome Extension**
-   - Package the local client with embedded SQLite and Chrome Extension.
-   - Release under **AGPLv3** to protect against closed proprietary forks.
-   - Launch on GitHub to capture developer interest and invite community PRs for regional company providers.
-
-4. **Phase 4: Web Application (`app.careeragent.fyi`) Launch**
-   - Deploy hosted web client for non-technical users.
-   - Integrate Stripe for \$7/month Pro tier (Instant Alerts + Workday Autofill + JD Snapshot Vault).
-
+1. **Every tool is 100% free** (Extension, Autofill, Web Search, Alerts).
+2. **The Provider Catalog is open source** (Community contributes company scrapers).
+3. **The Data Moat is protected** (100-job search ceiling + Cloudflare datacenter blocking prevents database theft).
