@@ -296,29 +296,59 @@ class DomainRateLimiter:
     """
     Ensures polite pacing across concurrent workers.
     Enforces a minimum cooldown interval between requests to the same domain.
+    Enforces adaptive cooldown intervals per domain and serializes access
+    for sensitive or failing enterprise domains.
     """
     def __init__(self, min_delay_seconds: float = 1.0, jitter_ratio: float = 0.25):
         self.min_delay = min_delay_seconds
+        self.default_delay = min_delay_seconds
         self.jitter_ratio = jitter_ratio
+        self.domain_delays: Dict[str, float] = {}
         self.scheduled_times: Dict[str, float] = {}
+        self.domain_locks: Dict[str, asyncio.Lock] = {}
+        self.escalated_domains: Set[str] = set()
         self._lock = asyncio.Lock()
+
+    def get_domain(self, url: str) -> str:
+        if not url:
+            return "default"
+        try:
+            return urlparse(url).netloc.lower() or "default"
+        except Exception:
+            return "default"
+
+    def get_domain_lock(self, domain: str) -> asyncio.Lock:
+        if domain not in self.domain_locks:
+            self.domain_locks[domain] = asyncio.Lock()
+        return self.domain_locks[domain]
+
+    def record_failure(self, url: str, reason: str = ""):
+        """
+        Dynamically escalates domain cooldown when a failure, timeout, or bot block occurs.
+        Sets minimum spacing to 3.5s and flags the domain for serialized worker access.
+        """
+        domain = self.get_domain(url)
+        if not domain or domain == "default":
+            return
+        if domain not in self.escalated_domains:
+            self.escalated_domains.add(domain)
+            self.domain_delays[domain] = 3.5
+            logger.warning(
+                f"[RateLimiter] ⚡ Domain '{domain}' hit error ({reason}). "
+                f"Escalating cooldown to {self.domain_delays[domain]}s with serialized tab access."
+            )
 
     async def wait(self, url: str):
         if not url:
             return
-        try:
-            domain = urlparse(url).netloc.lower()
-        except Exception:
-            return
-        if not domain:
-            return
-
-        jitter = random.uniform(0.0, self.min_delay * self.jitter_ratio) if self.jitter_ratio > 0 else 0.0
+        domain = self.get_domain(url)
+        delay = self.domain_delays.get(domain, self.default_delay)
+        jitter = random.uniform(0.0, delay * self.jitter_ratio) if self.jitter_ratio > 0 else 0.0
         now = time.monotonic()
 
         async with self._lock:
             scheduled = self.scheduled_times.get(domain, 0.0)
-            target_time = max(now, scheduled + self.min_delay) + jitter
+            target_time = max(now, scheduled + delay) + jitter
             self.scheduled_times[domain] = target_time
             sleep_duration = max(0.0, target_time - now)
 
@@ -468,12 +498,52 @@ async def job_worker(
         # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
         # -------------------------------------------------------------
         if not skip_jd_fetch and mode != "enrich_only" and (force_pw or not jd_text or len(jd_text.strip()) < 100):
-            await rate_limiter.wait(url)
-            t_fetch_start = time.perf_counter()
-            jd_text, liveness = await fetch_jd_two_tier(url, allow_playwright=True, force_playwright=force_pw, company=company)
-            fetch_duration = time.perf_counter() - t_fetch_start
+            domain = rate_limiter.get_domain(url)
+            liveness = "uncertain"
+            fetch_duration = 0.0
+
+            max_attempts = 2
+            for attempt in range(1, max_attempts + 1):
+                is_escalated = domain in rate_limiter.escalated_domains
+                domain_lock = rate_limiter.get_domain_lock(domain) if is_escalated else None
+
+                if domain_lock:
+                    async with domain_lock:
+                        await rate_limiter.wait(url)
+                        t_fetch_start = time.perf_counter()
+                        jd_text, liveness = await fetch_jd_two_tier(
+                            url,
+                            allow_playwright=True,
+                            force_playwright=force_pw or is_escalated,
+                            company=company,
+                        )
+                        fetch_duration = time.perf_counter() - t_fetch_start
+                else:
+                    await rate_limiter.wait(url)
+                    t_fetch_start = time.perf_counter()
+                    jd_text, liveness = await fetch_jd_two_tier(
+                        url,
+                        allow_playwright=True,
+                        force_playwright=force_pw,
+                        company=company,
+                    )
+                    fetch_duration = time.perf_counter() - t_fetch_start
+
+                if jd_text and liveness != "expired":
+                    break
+
+                if liveness == "expired":
+                    break
+
+                # Attempt 1 failed (firewall drop, timeout, or bot block)
+                if attempt == 1:
+                    rate_limiter.record_failure(url, reason=f"attempt 1 failed in {fetch_duration:.1f}s")
+                    if live_dashboard:
+                        live_dashboard.update_worker(worker_id, f"🟠 [{company}] Backoff retry (3.5s)...")
+                        live_dashboard.render()
+
             if not jd_text or liveness == "expired":
-                reason = "expired" if liveness == "expired" else "fetch failed"
+                reason = "expired" if liveness == "expired" else "fetch failed (2 strikes)"
                 if verbose or not live_dashboard:
                     logger.warning(f"[W{worker_id}] Skipped ({reason}) in {fetch_duration:.2f}s: {title}")
                 if live_dashboard:

@@ -214,17 +214,17 @@ async def ensure_browser_service() -> bool:
             logger.error(f"Failed to start persistent browser service: {e}")
             return False
 
-async def fetch_jd_playwright(url: str, timeout: float = 45.0) -> Tuple[Optional[str], str]:
+async def fetch_jd_playwright(url: str, timeout: float = 20.0) -> Tuple[Optional[str], str]:
     """
     Calls the persistent Playwright browser service over HTTP to fetch dynamic SPA content.
     Recycles tabs in the persistent Chromium instance without cold-start overhead.
-    Falls back to sync one-off script if browser service is unavailable.
+    Only falls back to sync process if browser daemon itself cannot be started or connected.
     """
     try:
         if not await is_browser_service_healthy():
             await ensure_browser_service()
 
-        async with httpx.AsyncClient(timeout=timeout + 5.0) as client:
+        async with httpx.AsyncClient(timeout=timeout + 15.0) as client:
             resp = await client.post(
                 f"{BROWSER_SERVICE_URL}/fetch",
                 json={"url": url, "timeout": int(timeout * 1000)},
@@ -232,14 +232,21 @@ async def fetch_jd_playwright(url: str, timeout: float = 45.0) -> Tuple[Optional
             if resp.status_code == 200:
                 data = resp.json()
                 text = data.get("text", "")
+                err = data.get("error")
+                if err:
+                    logger.warning(f"Browser service returned error for {url}: {err}")
                 liveness = data.get("liveness", classify_liveness(text))
                 return (text, liveness) if text and len(text) >= 150 and liveness != "expired" else (None, "uncertain")
     except Exception as e:
-        logger.warning(f"Browser service request failed for {url}: {e}. Falling back to sync process...")
+        logger.warning(f"Browser service request failed for {url}: {e}")
+        # Only fall back to heavy cold-start sync process if daemon daemon socket itself failed to connect
+        if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
+            logger.info(f"Browser daemon unavailable; falling back to sync process for {url}...")
+            return await asyncio.to_thread(fetch_jd_playwright_sync, url, int(timeout))
 
-    return await asyncio.to_thread(fetch_jd_playwright_sync, url, int(timeout))
+    return None, "uncertain"
 
-def fetch_jd_playwright_sync(url: str, timeout: int = 60) -> Tuple[Optional[str], str]:
+def fetch_jd_playwright_sync(url: str, timeout: int = 25) -> Tuple[Optional[str], str]:
     """
     Tier 2: Headless Playwright fallback for SPA shells or bot checks.
     Runs Node playwright helper inside `sources/fetch-playwright.mjs`.

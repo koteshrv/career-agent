@@ -49,11 +49,12 @@ async function initBrowser() {
   console.log('[BrowserService] Persistent browser and context initialized successfully.');
 }
 
-async function fetchJobUrl(targetUrl, timeoutMs = 45000) {
+async function fetchJobUrl(targetUrl, timeoutMs = 20000) {
   if (!context || isShuttingDown) {
     throw new Error('Browser service not ready or shutting down');
   }
 
+  const effectiveTimeout = Math.min(Number(timeoutMs) || 20000, 20000);
   activeTabs++;
   totalRequests++;
   let page = null;
@@ -81,10 +82,10 @@ async function fetchJobUrl(targetUrl, timeoutMs = 45000) {
       return route.continue();
     });
 
-    // Navigate with domcontentloaded
-    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+    // Navigate with domcontentloaded (capped strictly at 20s)
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: effectiveTimeout });
 
-    // Wait dynamically for SPA / Angular hydration to render text into the DOM
+    // Wait dynamically for SPA / Angular hydration to render text into the DOM (8s max)
     try {
       await page.waitForFunction(() => {
         const s = document.querySelectorAll('script[type="application/ld+json"]');
@@ -95,12 +96,8 @@ async function fetchJobUrl(targetUrl, timeoutMs = 45000) {
         if (m && m.innerText && m.innerText.trim().length > 100) return true;
         const b = document.body;
         return b && b.innerText && (b.innerText.includes('Job Description') || b.innerText.includes('Responsibilities') || b.innerText.includes('Qualifications') || b.innerText.includes('Experience')) && b.innerText.trim().length > 600;
-      }, { timeout: 15000 });
-    } catch (_) {
-      try {
-        await page.waitForLoadState('networkidle', { timeout: 5000 });
-      } catch (_) {}
-    }
+      }, { timeout: 8000 });
+    } catch (_) {}
 
     // Check for JSON-LD JobPosting schema first inside DOM
     const jsonLdContent = await page.evaluate(() => {
