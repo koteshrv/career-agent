@@ -11,6 +11,7 @@ const TRUSTED_IP_HEADER = (process.env.TRUSTED_IP_HEADER || '').toLowerCase();
 const IP_SALT = process.env.IP_SALT || 'career-agent-ip-salt-v1';
 const CLIENT_HMAC_SECRET = process.env.CLIENT_HMAC_SECRET || 'career-agent-hmac-secret-v1';
 const ENFORCE_CLIENT_HMAC = process.env.ENFORCE_CLIENT_HMAC === 'true';
+const APP_VERSION = process.env.APP_VERSION || process.env.npm_package_version || '1.0.0';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!TRUSTED_IP_HEADER) return undefined;
@@ -748,20 +749,18 @@ app.get('/v1/companies', async (request, reply) => {
 app.get('/', async (request, reply) => {
   return reply.send({
     name: 'CareerAgent API',
-    version: process.env.GIT_COMMIT_HASH || 'unknown',
-    docs: 'https://github.com/koteshrv/career-agent-api/blob/main/API_REFERENCE.md',
-    repo: 'https://github.com/koteshrv/career-agent-api',
+    version: APP_VERSION,
+    status: 'online',
     health: '/health',
   });
 });
 
 app.get('/health', async (request, reply) => {
-  const version = process.env.GIT_COMMIT_HASH || 'unknown';
   try {
     await DB.prepare('SELECT 1').first();
-    return reply.status(200).send({ status: 'ok', database: 'ok', version });
+    return reply.status(200).send({ status: 'ok', database: 'ok', version: APP_VERSION });
   } catch {
-    return reply.status(503).send({ status: 'degraded', database: 'unreachable', version });
+    return reply.status(503).send({ status: 'degraded', database: 'unreachable', version: APP_VERSION });
   }
 });
 
