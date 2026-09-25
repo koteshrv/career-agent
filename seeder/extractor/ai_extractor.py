@@ -319,10 +319,12 @@ CRITICAL CONSTRAINTS:
 - Output MUST be a single, valid JSON object starting with '{{' and ending with '}}'.
 - Do NOT output any analysis, notes, thinking steps, checklists, self-corrections, or text before or after the JSON.
 - Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
+- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false).
 - Do NOT output markdown code blocks (like ```json). Start directly with '{{'.
 
 Example JSON output structure:
 {{
+  "is_expired": false,
   "cleaned_description": "# Software Engineer\\n\\n## About the Role\\nAcme is building scalable payment platforms...\\n\\n## Key Responsibilities\\n- Build backend services\\n- Collaborate with partners\\n\\n## Qualifications & Skills\\n- 3+ years experience with Python\\n\\n## Compensation & Benefits\\n$120,000 - $140,000 annual salary",
   "yoe_min": 3,
   "yoe_max": null,
@@ -376,11 +378,13 @@ CRITICAL CONSTRAINTS:
 - Each object in the array MUST include 'batch_id' matching the integer batch_id in the input.
 - Do NOT output any analysis, notes, thinking steps, markdown explanations, or text before or after the JSON.
 - Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
+- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false).
 - Do NOT wrap in markdown code blocks (no ```json). Start directly with '[' and end with ']'.
 
 Required schema for each item in the array:
 {{
   "batch_id": 0,
+  "is_expired": false,
   "cleaned_description": "# Job Title\\n\\n## About the Role\\n...\\n\\n## Responsibilities\\n- ...\\n\\n## Requirements\\n- ...\\n\\n## Compensation & Benefits\\n...",
   "yoe_min": 3,
   "yoe_max": null,

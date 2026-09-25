@@ -236,7 +236,11 @@ async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional
                 if err:
                     logger.warning(f"Browser service returned error for {url}: {err}")
                 liveness = data.get("liveness", classify_liveness(text))
-                return (text, liveness) if text and len(text) >= 150 and liveness != "expired" else (None, "uncertain")
+                if liveness == "expired":
+                    return None, "expired"
+                if text and text.strip():
+                    return text.strip(), liveness
+                return None, "uncertain"
     except Exception as e:
         logger.warning(f"Browser service request failed for {url}: {e}")
         # Only fall back to heavy cold-start sync process if daemon daemon socket itself failed to connect

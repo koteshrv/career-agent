@@ -160,6 +160,7 @@ class LiveDashboard:
         self.is_tty = sys.stdout.isatty()
         self.worker_lines = ["Idle"] * self.num_workers
         self.completed = 0
+        self.failed = 0
         self.start_time = time.perf_counter()
         self.last_render_time = 0.0
         self._rendered_once = False
@@ -176,6 +177,9 @@ class LiveDashboard:
     def increment_done(self, count: int = 1):
         self.completed += count
 
+    def increment_failed(self, count: int = 1):
+        self.failed += count
+
     def render(self, force: bool = False):
         now = time.perf_counter()
         if not force and self.is_tty and (now - self.last_render_time < 0.08):
@@ -185,14 +189,15 @@ class LiveDashboard:
 
         self.last_render_time = now
         elapsed = max(0.001, now - self.start_time)
-        rate = self.completed / elapsed
-        pct = (self.completed / self.total_items * 100) if self.total_items > 0 else 0.0
-        rem_sec = ((self.total_items - self.completed) / rate) if rate > 0 and self.total_items > 0 else 0.0
+        total_processed = self.completed + self.failed
+        rate = total_processed / elapsed
+        pct = (total_processed / self.total_items * 100) if self.total_items > 0 else 0.0
+        rem_sec = ((self.total_items - total_processed) / rate) if rate > 0 and self.total_items > 0 else 0.0
         rem_str = f"{int(rem_sec // 60)}m {int(rem_sec % 60):02d}s" if rem_sec < 3600 else f"{rem_sec/3600:.1f}h"
 
         header = (
-            f"🚀 [{self.title}] {self.completed:,}/{self.total_items:,} ({pct:.1f}%) "
-            f"| Rate: {rate:.1f} items/s | ETA: {rem_str}"
+            f"🚀 [{self.title}] {total_processed:,}/{self.total_items:,} ({pct:.1f}%) "
+            f"| ✅ {self.completed:,} | ❌ {self.failed:,} | Rate: {rate:.1f} items/s | ETA: {rem_str}"
         )
         if self._extra_info:
             header += f" | {self._extra_info}"
@@ -512,6 +517,18 @@ async def job_worker(
 
             if not jd_text or liveness == "expired":
                 reason = "expired" if liveness == "expired" else "fetch failed (2 strikes)"
+                if liveness == "expired":
+                    db_record = {
+                        "fingerprint": job["fingerprint"],
+                        "company": company,
+                        "title": title,
+                        "url": url,
+                        "location": location,
+                        "workplace": "onsite",
+                        "raw_description": "",
+                        "status": "expired",
+                    }
+                    upsert_job(session_factory, db_record)
                 if verbose or not live_dashboard:
                     logger.warning(f"[W{worker_id}] Skipped ({reason}) in {fetch_duration:.2f}s: {title}")
                 if live_dashboard:
@@ -605,7 +622,7 @@ async def job_worker(
             live_dashboard.render()
 
         metadata = extraction.get("structured_metadata") or {
-            k: v for k, v in extraction.items() if k != "cleaned_description"
+            k: v for k, v in extraction.items() if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec")
         }
         cleaned_jd = extraction.get("cleaned_description") or jd_text
 
@@ -631,7 +648,10 @@ async def job_worker(
             print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
             print("=" * 80 + "\n")
 
-        # Save locally in SQLite as 'enriched'
+        is_expired = bool(extraction.get("is_expired", False) or metadata.get("is_expired", False))
+        status = "expired" if is_expired else "enriched"
+
+        # Save locally in SQLite as 'enriched' or 'expired'
         db_record = {
             "fingerprint": job["fingerprint"],
             "company": company,
@@ -642,31 +662,32 @@ async def job_worker(
             "raw_description": jd_text,
             "cleaned_description": cleaned_jd,
             "structured_metadata": metadata,
-            "status": "enriched",
+            "status": status,
         }
         upsert_job(session_factory, db_record)
 
-        # Add to remote push sink
-        safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
-        api_record = {
-            "job_fingerprint": job["fingerprint"],
-            "company": company,
-            "title": title,
-            "url": url,
-            "location": location,
-            "ats_provider": ats_provider,
-            "workplace_type": metadata.get("remote_policy", "onsite"),
-            "raw_description": safe_jd,
-            "structured_metadata": metadata,
-            "posted_at": datetime.now(timezone.utc).isoformat(),
-            "canonical_url": url,
-            "company_name": company,
-            "job_title": title,
-            "location_raw": location,
-            "description_raw": safe_jd,
-            "discovered_at": datetime.now(timezone.utc).isoformat(),
-        }
-        enriched_sink.append(api_record)
+        # Add to remote push sink only if active
+        if not is_expired:
+            safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
+            api_record = {
+                "job_fingerprint": job["fingerprint"],
+                "company": company,
+                "title": title,
+                "url": url,
+                "location": location,
+                "ats_provider": ats_provider,
+                "workplace_type": metadata.get("remote_policy", "onsite"),
+                "raw_description": safe_jd,
+                "structured_metadata": metadata,
+                "posted_at": datetime.now(timezone.utc).isoformat(),
+                "canonical_url": url,
+                "company_name": company,
+                "job_title": title,
+                "location_raw": location,
+                "description_raw": safe_jd,
+                "discovered_at": datetime.now(timezone.utc).isoformat(),
+            }
+            enriched_sink.append(api_record)
         queue.task_done()
 
 
@@ -709,126 +730,138 @@ async def batch_enrich_worker(
         sample_company = batch[0].get("company", "Unknown")
         sample_title = batch[0].get("title", "Unknown")
 
-        if live_dashboard:
-            live_dashboard.update_worker(
-                worker_id,
-                f"⏳ [{batch_len} jobs] {sample_company[:18]} (waiting for slot...)"
-            )
-            live_dashboard.render()
-
-        def _on_slot_leased(s):
+        try:
             if live_dashboard:
-                slot_tag = s.name.split("[")[-1].replace("]", "") if "[" in s.name else s.name
                 live_dashboard.update_worker(
                     worker_id,
-                    f"🤖 [{slot_tag}] {batch_len} jobs ({sample_company[:14]}...) (extracting...)"
+                    f"⏳ [{batch_len} jobs] {sample_company[:18]} (waiting for slot...)"
                 )
                 live_dashboard.render()
 
-        t0 = time.perf_counter()
-        start_clock = datetime.now().strftime("%H:%M:%S")
+            def _on_slot_leased(s):
+                if live_dashboard:
+                    slot_tag = s.name.split("[")[-1].replace("]", "") if "[" in s.name else s.name
+                    live_dashboard.update_worker(
+                        worker_id,
+                        f"🤖 [{slot_tag}] {batch_len} jobs ({sample_company[:14]}...) (extracting...)"
+                    )
+                    live_dashboard.render()
 
-        results = await extract_batch_metadata_async(
-            batch=batch,
-            slot_pool=slot_pool,
-            http_client=http_client,
-            on_slot_acquired=_on_slot_leased,
-        )
-        duration = time.perf_counter() - t0
-        end_clock = datetime.now().strftime("%H:%M:%S")
+            t0 = time.perf_counter()
+            start_clock = datetime.now().strftime("%H:%M:%S")
 
-        slot_used = "N/A"
-        token_usage = {}
-        tot_tok = 0
-        if results:
-            slot_used = results[0].get("_slot_used", "N/A")
-            token_usage = results[0].get("_tokens", {})
-            tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
+            results = await extract_batch_metadata_async(
+                batch=batch,
+                slot_pool=slot_pool,
+                http_client=http_client,
+                on_slot_acquired=_on_slot_leased,
+            )
+            duration = time.perf_counter() - t0
+            end_clock = datetime.now().strftime("%H:%M:%S")
 
-        # Save all results to SQLite and enriched_sink
-        for job, extraction in zip(batch, results):
-            company = job.get("company", "Unknown")
-            title = job.get("title", "Unknown")
-            url = job.get("url", "")
-            location = job.get("location", "")
-            jd_text = job.get("raw_description") or ""
+            slot_used = "N/A"
+            token_usage = {}
+            tot_tok = 0
+            if results:
+                slot_used = results[0].get("_slot_used", "N/A")
+                token_usage = results[0].get("_tokens", {})
+                tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
 
-            metadata = extraction.get("structured_metadata") or {
-                k: v for k, v in extraction.items()
-                if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec", "batch_id")
-            }
-            cleaned_jd = extraction.get("cleaned_description") or jd_text
+            # Save all results to SQLite and enriched_sink
+            for job, extraction in zip(batch, results):
+                company = job.get("company", "Unknown")
+                title = job.get("title", "Unknown")
+                url = job.get("url", "")
+                location = job.get("location", "")
+                jd_text = job.get("raw_description") or ""
 
-            db_record = {
-                "fingerprint": job["fingerprint"],
-                "company": company,
-                "title": title,
-                "url": url,
-                "location": location,
-                "workplace": metadata.get("remote_policy", "onsite"),
-                "raw_description": jd_text,
-                "cleaned_description": cleaned_jd,
-                "structured_metadata": metadata,
-                "status": "enriched",
-            }
-            upsert_job(session_factory, db_record)
-            logger.debug(f"[W{worker_id}] DB Updated [status=enriched]: {job['fingerprint'][:12]} | {company} — {title[:40]}")
+                metadata = extraction.get("structured_metadata") or {
+                    k: v for k, v in extraction.items()
+                    if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec", "batch_id")
+                }
+                cleaned_jd = extraction.get("cleaned_description") or jd_text
 
-            # Prepare for central push
-            safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
-            api_record = {
-                "job_fingerprint": job["fingerprint"],
-                "company": company,
-                "title": title,
-                "url": url,
-                "location": location,
-                "ats_provider": job.get("ats_provider") or job.get("provider", "generic"),
-                "workplace_type": metadata.get("remote_policy", "onsite"),
-                "raw_description": safe_jd,
-                "structured_metadata": metadata,
-                "posted_at": datetime.now(timezone.utc).isoformat(),
-                "canonical_url": url,
-                "company_name": company,
-                "job_title": title,
-                "location_raw": location,
-                "description_raw": safe_jd,
-                "discovered_at": datetime.now(timezone.utc).isoformat(),
-            }
-            enriched_sink.append(api_record)
+                is_expired = bool(extraction.get("is_expired", False) or metadata.get("is_expired", False))
+                status = "expired" if is_expired else "enriched"
 
-        if metrics:
-            await metrics.record_enrichment(
-                sample_company, token_usage, duration, success=bool(results), count=batch_len
+                db_record = {
+                    "fingerprint": job["fingerprint"],
+                    "company": company,
+                    "title": title,
+                    "url": url,
+                    "location": location,
+                    "workplace": metadata.get("remote_policy", "onsite"),
+                    "raw_description": jd_text,
+                    "cleaned_description": cleaned_jd,
+                    "structured_metadata": metadata,
+                    "status": status,
+                }
+                upsert_job(session_factory, db_record)
+                logger.debug(f"[W{worker_id}] DB Updated [status={status}]: {job['fingerprint'][:12]} | {company} — {title[:40]}")
+
+                # Prepare for central push (only if active / not expired)
+                if not is_expired:
+                    safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
+                    api_record = {
+                        "job_fingerprint": job["fingerprint"],
+                        "company": company,
+                        "title": title,
+                        "url": url,
+                        "location": location,
+                        "ats_provider": job.get("ats_provider") or job.get("provider", "generic"),
+                        "workplace_type": metadata.get("remote_policy", "onsite"),
+                        "raw_description": safe_jd,
+                        "structured_metadata": metadata,
+                        "posted_at": datetime.now(timezone.utc).isoformat(),
+                        "canonical_url": url,
+                        "company_name": company,
+                        "job_title": title,
+                        "location_raw": location,
+                        "description_raw": safe_jd,
+                        "discovered_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                    enriched_sink.append(api_record)
+
+            if metrics:
+                await metrics.record_enrichment(
+                    sample_company, token_usage, duration, success=bool(results), count=batch_len
+                )
+
+            async with counter_lock:
+                progress_counter["done"] += batch_len
+                done_so_far = progress_counter["done"]
+
+            pct = round((done_so_far / total_count) * 100, 1)
+
+            logger.info(
+                f"[W{worker_id}] [{slot_used}] ✅ Batch of {batch_len} jobs successfully committed to SQLite as 'enriched' "
+                f"({duration:.2f}s, {tot_tok:,} tokens). Sample: {sample_company} - {sample_title} | Progress: {done_so_far}/{total_count} ({pct}%)"
             )
 
-        async with counter_lock:
-            progress_counter["done"] += batch_len
-            done_so_far = progress_counter["done"]
+            if live_dashboard:
+                slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used
+                live_dashboard.update_worker(
+                    worker_id,
+                    f"🟢 [{slot_tag}] {batch_len} jobs ({duration:.1f}s, {tot_tok:,}t)"
+                )
+                live_dashboard.increment_done(count=batch_len)
+                live_dashboard.render()
 
-        pct = round((done_so_far / total_count) * 100, 1)
+            if verbose or not live_dashboard:
+                print(f"\n[{start_clock} ➔ {end_clock}] [W{worker_id}] ✅ Batch done: {batch_len} jobs ({done_so_far}/{total_count}, {pct}%) in {duration:.2f}s | {tot_tok:,} tokens via {slot_used}")
+                for j, res in zip(batch[:2], results[:2]):
+                    print(f"   • {j.get('company')} — {j.get('title')}: yoe={res.get('yoe_min')}-{res.get('yoe_max')}, tech={res.get('tech_stack', [])[:3]}")
+                if batch_len > 2:
+                    print(f"   ... and {batch_len - 2} more jobs in batch.")
 
-        logger.info(
-            f"[W{worker_id}] [{slot_used}] ✅ Batch of {batch_len} jobs successfully committed to SQLite as 'enriched' "
-            f"({duration:.2f}s, {tot_tok:,} tokens). Sample: {sample_company} - {sample_title} | Progress: {done_so_far}/{total_count} ({pct}%)"
-        )
-
-        if live_dashboard:
-            slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used
-            live_dashboard.update_worker(
-                worker_id,
-                f"🟢 [{slot_tag}] {batch_len} jobs ({duration:.1f}s, {tot_tok:,}t)"
-            )
-            live_dashboard.increment_done(count=batch_len)
-            live_dashboard.render()
-
-        if verbose or not live_dashboard:
-            print(f"\n[{start_clock} ➔ {end_clock}] [W{worker_id}] ✅ Batch done: {batch_len} jobs ({done_so_far}/{total_count}, {pct}%) in {duration:.2f}s | {tot_tok:,} tokens via {slot_used}")
-            for j, res in zip(batch[:2], results[:2]):
-                print(f"   • {j.get('company')} — {j.get('title')}: yoe={res.get('yoe_min')}-{res.get('yoe_max')}, tech={res.get('tech_stack', [])[:3]}")
-            if batch_len > 2:
-                print(f"   ... and {batch_len - 2} more jobs in batch.")
-
-        queue.task_done()
+        except Exception as e:
+            logger.error(f"[W{worker_id}] Unhandled error processing batch from {sample_company}: {e}", exc_info=True)
+            if live_dashboard:
+                live_dashboard.update_worker(worker_id, f"⚠️ Error: {str(e)[:30]}")
+                live_dashboard.increment_failed(batch_len)
+                live_dashboard.render()
+        finally:
+            queue.task_done()
 
 
 async def run_seeder_async(

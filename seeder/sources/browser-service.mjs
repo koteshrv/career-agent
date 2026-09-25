@@ -17,7 +17,20 @@ let totalRequests = 0;
 let isShuttingDown = false;
 
 function classifyText(text) {
-  if (!text || text.trim().length < 150) return 'uncertain';
+  if (!text || !text.trim()) return 'uncertain';
+  const t = text.toLowerCase();
+  const botChallenges = [
+    'security service to protect against malicious bots',
+    'performing security verification',
+    'verifies you are not a bot',
+    'attention required! | cloudflare',
+    'please enable javascript and cookies',
+    'just a moment...',
+    'access denied',
+    'pardon our interruption',
+    'press and hold to confirm',
+  ];
+  if (botChallenges.some(b => t.includes(b))) return 'uncertain';
   return 'active';
 }
 
@@ -83,7 +96,18 @@ async function fetchJobUrl(targetUrl, timeoutMs = 40000) {
     });
 
     // Navigate with domcontentloaded (up to 40s for heavy enterprise portals)
-    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: effectiveTimeout });
+    const response = await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: effectiveTimeout });
+
+    const statusCode = response ? response.status() : 200;
+    // Strictly follow rule: only HTTP 404/410 confirms closed/expired
+    if (statusCode === 404 || statusCode === 410) {
+      return {
+        url: targetUrl,
+        text: '',
+        liveness: 'expired',
+        statusCode,
+      };
+    }
 
     // Wait dynamically for SPA / Angular hydration to render text into the DOM (6s max)
     try {
@@ -142,6 +166,7 @@ async function fetchJobUrl(targetUrl, timeoutMs = 40000) {
       url: targetUrl,
       text: cleanText,
       liveness: liveness,
+      statusCode,
     };
   } finally {
     activeTabs--;
