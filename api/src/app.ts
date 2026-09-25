@@ -6,6 +6,7 @@ import { DB } from './db';
 import { checkRateLimit } from './redis';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import { setupMetrics } from './metrics';
 
 const TRUSTED_IP_HEADER = (process.env.TRUSTED_IP_HEADER || '').toLowerCase();
 const IP_SALT = process.env.IP_SALT || 'career-agent-ip-salt-v1';
@@ -86,6 +87,8 @@ const app = Fastify({
   bodyLimit: 10 * 1024 * 1024,
   genReqId: () => crypto.randomUUID(),
 });
+
+setupMetrics(app);
 
 app.register(cors, {
   origin: (origin, cb) => {
