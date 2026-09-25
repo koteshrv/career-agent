@@ -52,183 +52,129 @@ describe('Canonical Registry & Security Utilities', () => {
   });
 });
 
-describe('POST /v1/jobs - Ingestion & Upsert Consensus', () => {
-  it('accepts legacy jobs and auto-computes canonical fingerprint', async () => {
+describe('POST /v1/jobs/submit - Community Submissions Staging Queue', () => {
+  it('accepts valid community job submission and stages it as pending', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/jobs',
+      url: '/v1/jobs/submit',
       payload: {
-        jobs: [
-          {
-            company: 'Stripe',
-            title: 'Staff Engineer',
-            url: 'https://boards.greenhouse.io/stripe/jobs/9991',
-            location: 'Remote',
-          },
-        ],
+        company: 'Stripe',
+        title: 'Staff Engineer',
+        url: 'https://boards.greenhouse.io/stripe/jobs/9991',
+        location: 'Remote',
       },
     });
 
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(202);
     const body = res.json();
     expect(body.success).toBe(true);
-    expect(body.jobs_accepted).toBe(1);
+    expect(body.job_fingerprint).toMatch(/^[0-9a-f]{64}$/);
 
-    const saved = await DB.prepare('SELECT * FROM jobs WHERE company = ?')
+    const saved = await DB.prepare('SELECT * FROM job_submissions WHERE company = ?')
       .bind('Stripe')
       .first<any>();
     expect(saved).not.toBeNull();
-    expect(saved.job_fingerprint).toMatch(/^[0-9a-f]{64}$/);
-    expect(saved.verification_count).toBe(1);
+    expect(saved.status).toBe('pending');
     expect(saved.ats_provider).toBe('greenhouse');
   });
 
-  it('accepts enriched jobs with structured metadata, raw description, and provenance', async () => {
+  it('accepts enriched community submissions with structured metadata and provenance', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/jobs',
-      headers: {
-        'x-node-id': '33333333-3333-4333-8333-333333333333',
-        'x-app-type': 'docker',
-        'x-app-version': '1.4.2',
-        'cf-ipcountry': 'US',
-      },
+      url: '/v1/jobs/submit',
       payload: {
-        jobs: [
-          {
-            company: 'Figma',
-            title: 'Frontend Engineer',
-            url: 'https://jobs.lever.co/figma/abc123',
-            apply_url: 'https://jobs.lever.co/figma/abc123/apply',
-            ats_provider: 'lever',
-            external_job_id: 'abc123',
-            workplace_type: 'remote',
-            country_code: 'US',
-            employment_type: 'full_time',
-            raw_description: 'Build collaborative design tools using WebGL and TypeScript.',
-            structured_metadata: {
-              yoe_min: 4,
-              seniority: 'Mid-Senior',
-              tech_stack: ['TypeScript', 'WebGL', 'React'],
-            },
-          },
-        ],
+        company: 'Figma',
+        title: 'Frontend Engineer',
+        url: 'https://jobs.lever.co/figma/abc123',
+        location: 'San Francisco, CA',
+        workplace_type: 'remote',
+        raw_description: 'Build collaborative design tools using WebGL and TypeScript.',
+        structured_metadata: {
+          yoe_min: 4,
+          seniority: 'Mid-Senior',
+          tech_stack: ['TypeScript', 'WebGL', 'React'],
+        },
       },
     });
 
-    expect(res.statusCode).toBe(200);
-    expect(res.json().jobs_accepted).toBe(1);
+    expect(res.statusCode).toBe(202);
+    expect(res.json().success).toBe(true);
 
-    // Verify client node recorded
-    const node = await DB.prepare('SELECT * FROM client_nodes WHERE node_id = ?')
-      .bind('33333333-3333-4333-8333-333333333333')
-      .first<any>();
-    expect(node).not.toBeNull();
-    expect(node.app_type).toBe('docker');
-    expect(node.total_jobs_pushed).toBe(1);
-
-    // Verify job attributes
-    const saved = await DB.prepare('SELECT * FROM jobs WHERE company = ?')
+    const saved = await DB.prepare('SELECT * FROM job_submissions WHERE company = ?')
       .bind('Figma')
       .first<any>();
+    expect(saved).not.toBeNull();
     expect(saved.workplace_type).toBe('remote');
-    expect(saved.country_code).toBe('US');
     expect(saved.structured_metadata.tech_stack).toEqual(['TypeScript', 'WebGL', 'React']);
-    expect(saved.content_hash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('performs consensus upsert: increments verification_count and merges metadata', async () => {
+  it('increments submission_count when identical job is submitted multiple times', async () => {
     const jobUrl = 'https://jobs.lever.co/figma/consensus-test';
     const jobTitle = 'Infrastructure Engineer';
 
-    // First push: minimal metadata
+    // First submission
     await app.inject({
       method: 'POST',
-      url: '/v1/jobs',
+      url: '/v1/jobs/submit',
       payload: {
-        jobs: [
-          {
-            company: 'Figma',
-            title: jobTitle,
-            url: jobUrl,
-          },
-        ],
+        company: 'Figma',
+        title: jobTitle,
+        url: jobUrl,
       },
     });
 
-    // Second push: enriched metadata for same posting
+    // Second submission
     await app.inject({
       method: 'POST',
-      url: '/v1/jobs',
+      url: '/v1/jobs/submit',
       payload: {
-        jobs: [
-          {
-            company: 'Figma',
-            title: jobTitle,
-            url: jobUrl,
-            raw_description: 'Manage Kubernetes clusters across multi-cloud regions.',
-            structured_metadata: {
-              tech_stack: ['Kubernetes', 'Terraform', 'Go'],
-            },
-          },
-        ],
+        company: 'Figma',
+        title: jobTitle,
+        url: jobUrl,
       },
     });
 
-    const saved = await DB.prepare('SELECT * FROM jobs WHERE url = ?')
+    const saved = await DB.prepare('SELECT * FROM job_submissions WHERE url = ?')
       .bind(jobUrl)
       .first<any>();
 
-    expect(saved.verification_count).toBe(2);
-    expect(saved.raw_description).toBe('Manage Kubernetes clusters across multi-cloud regions.');
-    expect(saved.structured_metadata.tech_stack).toEqual(['Kubernetes', 'Terraform', 'Go']);
+    expect(saved.submission_count).toBe(2);
   });
 
-  it('skips jobs with raw description exceeding 64 KB cap', async () => {
-    const hugeDescription = 'A'.repeat(70 * 1024); // 70 KB
+  it('rejects submissions with invalid or unsupported domains', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/jobs',
+      url: '/v1/jobs/submit',
       payload: {
-        jobs: [
-          {
-            company: 'Acme',
-            title: 'Engineer',
-            url: 'https://boards.greenhouse.io/acme/jobs/1',
-            raw_description: hugeDescription,
-          },
-        ],
+        company: 'Malicious Corp',
+        title: 'Spam Post',
+        url: 'https://spammy-unsupported-domain.xyz/job/1',
       },
     });
 
-    expect(res.statusCode).toBe(400); // All jobs invalid
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain('Domain not supported');
   });
 });
 
 describe('POST /v1/jobs/check - Bulk Fingerprint Lookup', () => {
   it('correctly partitions indexed jobs from missing fingerprints', async () => {
-    // Ingest one job
-    const pushRes = await app.inject({
-      method: 'POST',
-      url: '/v1/jobs',
-      payload: {
-        jobs: [
-          {
-            company: 'Stripe',
-            title: 'Product Engineer',
-            url: 'https://boards.greenhouse.io/stripe/jobs/check-test',
-            workplace_type: 'remote',
-            structured_metadata: { seniority: 'Lead' },
-          },
-        ],
-      },
-    });
-    expect(pushRes.statusCode).toBe(200);
+    // Seed one job directly into DB
+    const existingFp = computeJobFingerprint('https://boards.greenhouse.io/stripe/jobs/check-test', 'Product Engineer');
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, workplace_type, structured_metadata, ats_provider)
+       VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?)`
+    ).bind(
+      crypto.randomUUID(),
+      existingFp,
+      'Stripe',
+      'Product Engineer',
+      'https://boards.greenhouse.io/stripe/jobs/check-test',
+      'remote',
+      JSON.stringify({ seniority: 'Lead' }),
+      'greenhouse'
+    ).run();
 
-    const saved = await DB.prepare('SELECT job_fingerprint FROM jobs WHERE company = ?')
-      .bind('Stripe')
-      .first<any>();
-    const existingFp = saved.job_fingerprint;
     const nonExistentFp = '0000000000000000000000000000000000000000000000000000000000000000';
 
     const checkRes = await app.inject({
@@ -270,30 +216,33 @@ describe('POST /v1/jobs/check - Bulk Fingerprint Lookup', () => {
 
 describe('GET /v1/jobs - Search & Facets', () => {
   it('supports faceting by workplace_type, country_code, and ats_provider', async () => {
-    await app.inject({
-      method: 'POST',
-      url: '/v1/jobs',
-      payload: {
-        jobs: [
-          {
-            company: 'Remote Co',
-            title: 'Backend Dev',
-            url: 'https://boards.greenhouse.io/remoteco/jobs/1',
-            workplace_type: 'remote',
-            country_code: 'US',
-            ats_provider: 'greenhouse',
-          },
-          {
-            company: 'Onsite Co',
-            title: 'Backend Dev',
-            url: 'https://jobs.lever.co/onsiteco/jobs/2',
-            workplace_type: 'onsite',
-            country_code: 'IN',
-            ats_provider: 'lever',
-          },
-        ],
-      },
-    });
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, workplace_type, country_code, ats_provider)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      crypto.randomUUID(),
+      computeJobFingerprint('https://boards.greenhouse.io/remoteco/jobs/1', 'Backend Dev'),
+      'Remote Co',
+      'Backend Dev',
+      'https://boards.greenhouse.io/remoteco/jobs/1',
+      'remote',
+      'US',
+      'greenhouse'
+    ).run();
+
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, workplace_type, country_code, ats_provider)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      crypto.randomUUID(),
+      computeJobFingerprint('https://jobs.lever.co/onsiteco/jobs/2', 'Backend Dev'),
+      'Onsite Co',
+      'Backend Dev',
+      'https://jobs.lever.co/onsiteco/jobs/2',
+      'onsite',
+      'IN',
+      'lever'
+    ).run();
 
     // Query remote only
     const resRemote = await app.inject({
@@ -321,6 +270,16 @@ describe('GET /v1/jobs - Search & Facets', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().limit).toBe(20);
+  });
+
+  it('enforces maximum 100 search depth ceiling to prevent whole-database scraping', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/jobs?offset=100',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().jobs).toEqual([]);
+    expect(res.json().has_more).toBe(false);
   });
 });
 
@@ -380,29 +339,21 @@ describe('POST /v1/jobs/report - Taxonomy & Trust Scoring', () => {
   });
 
   it('flags job after 3 distinct reporter IPs and updates trust score', async () => {
-    const uploaderNodeId = '66666666-6666-4666-8666-666666666666';
-    // Ingest job
-    await app.inject({
-      method: 'POST',
-      url: '/v1/jobs',
-      headers: {
-        'x-node-id': uploaderNodeId,
-        'x-trusted-client-ip': '10.0.0.1',
-      },
-      payload: {
-        jobs: [
-          {
-            company: 'Flag Test Co',
-            title: 'Dead Job',
-            url: 'https://boards.greenhouse.io/flagtest/jobs/1',
-          },
-        ],
-      },
-    });
+    const jobId = crypto.randomUUID();
+    const fp = computeJobFingerprint('https://boards.greenhouse.io/flagtest/jobs/1', 'Dead Job');
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, ats_provider)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).bind(
+      jobId,
+      fp,
+      'Flag Test Co',
+      'Dead Job',
+      'https://boards.greenhouse.io/flagtest/jobs/1',
+      'greenhouse'
+    ).run();
 
-    const job = await DB.prepare('SELECT id FROM jobs WHERE company = ?')
-      .bind('Flag Test Co')
-      .first<any>();
+    const job = { id: jobId };
 
     // Report 1
     await app.inject({
