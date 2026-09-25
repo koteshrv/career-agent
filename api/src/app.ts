@@ -182,108 +182,134 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
 }
 
 /**
-/**
- * POST /v1/jobs/suggest & POST /v1/jobs/submit
- * Community & extension submission endpoint for newly spotted jobs.
- * Submissions are placed into the staging queue for automated verification.
+ * POST /v1/jobs
+ * Ingestion endpoint for community users, Chrome extension, and scouts.
+ * Submissions are enqueued into the separate `job_submissions` staging table for verification.
+ * Accepts either a single job object or a batch: { jobs: [...] }.
  */
-const handleJobSubmission = async (request: any, reply: any) => {
+app.post('/v1/jobs', async (request, reply) => {
   const body = request.body as any;
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ error: 'Invalid request body, expected JSON object' });
   }
 
-  const url = sanitizeText(body.url);
-  const title = sanitizeText(body.title);
-  const company = sanitizeText(body.company);
-
-  if (!url || !title || !company) {
-    return reply.status(400).send({ error: 'Missing required fields: url, title, and company are required.' });
+  // Support both single job payload or { jobs: [...] } batch payload
+  const rawList: any[] = Array.isArray(body.jobs) ? body.jobs : [body];
+  if (rawList.length === 0) {
+    return reply.status(400).send({ error: 'Empty jobs payload provided' });
   }
-
-  if (url.length > MAX_URL_LENGTH || title.length > MAX_FIELD_LENGTH || company.length > MAX_FIELD_LENGTH) {
-    return reply.status(400).send({ error: 'Field length exceeds maximum allowed limit.' });
-  }
-
-  // Validate URL protocol and structure
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(url);
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      return reply.status(400).send({ error: 'Invalid URL protocol. Only HTTP and HTTPS are permitted.' });
-    }
-  } catch {
-    return reply.status(400).send({ error: 'Malformed URL provided.' });
+  if (rawList.length > 5000) {
+    return reply.status(413).send({ error: 'Payload exceeds maximum limit of 5,000 jobs per request.' });
   }
 
   // Fetch allowed domains from database
   const allowedDomainsRows = await DB.prepare('SELECT domain FROM allowed_domains WHERE is_active = true').all();
   const allowedDomains = allowedDomainsRows.results.map((r: any) => r.domain);
-  const hostname = parsedUrl.hostname.toLowerCase();
-  const isAllowedDomain = allowedDomains.some((d: string) => hostname === d || hostname.endsWith('.' + d));
-
-  if (!isAllowedDomain) {
-    return reply.status(400).send({ error: 'Domain not supported. URL must match a recognized company or ATS portal.' });
-  }
-
-  const location = body.location ? sanitizeText(body.location).slice(0, MAX_FIELD_LENGTH) : null;
-  const rawDesc = typeof body.raw_description === 'string' ? sanitizeText(body.raw_description).slice(0, MAX_JD_LENGTH) : null;
-  const validatedMeta = validateStructuredMetadata(body.structured_metadata) || {};
-  const workplaceType = typeof body.workplace_type === 'string' && VALID_WORKPLACE_TYPES.has(body.workplace_type.toLowerCase())
-    ? body.workplace_type.toLowerCase()
-    : 'onsite';
-
-  const fingerprint = computeJobFingerprint(url, title);
-  let atsProvider = typeof body.ats_provider === 'string' ? sanitizeText(body.ats_provider).slice(0, 32).toLowerCase() : '';
-  if (!atsProvider) {
-    try {
-      atsProvider = detectAtsProvider(hostname);
-    } catch {
-      atsProvider = 'custom';
-    }
-  }
 
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const submitterIpHash = hashClientIp(rawIp);
   const rawNodeId = request.headers['x-node-id'] as string | undefined;
   const submitterNodeId = isValidUuid(rawNodeId) ? rawNodeId : null;
 
-  try {
-    await DB.prepare(
-      `INSERT INTO job_submissions (
-        job_fingerprint, company, title, url, location, workplace_type, ats_provider,
-        raw_description, structured_metadata, submitter_ip_hash, submitter_node_id, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, 'pending', CURRENT_TIMESTAMP)
-      ON CONFLICT (job_fingerprint) DO UPDATE SET
-        submission_count = job_submissions.submission_count + 1,
-        last_submitted_at = CURRENT_TIMESTAMP`
-    ).bind(
-      fingerprint,
-      company,
-      title,
-      url,
-      location,
-      workplaceType,
-      atsProvider,
-      rawDesc,
-      JSON.stringify(validatedMeta),
-      submitterIpHash,
-      submitterNodeId
-    ).run();
+  const insertSubmissionStmt = DB.prepare(
+    `INSERT INTO job_submissions (
+      job_fingerprint, company, title, url, location, workplace_type, ats_provider,
+      raw_description, structured_metadata, submitter_ip_hash, submitter_node_id, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, 'pending', CURRENT_TIMESTAMP)
+    ON CONFLICT (job_fingerprint) DO UPDATE SET
+      submission_count = job_submissions.submission_count + 1,
+      last_submitted_at = CURRENT_TIMESTAMP`
+  );
 
-    return reply.status(202).send({
-      success: true,
-      message: 'Job submitted successfully and queued for verification.',
-      job_fingerprint: fingerprint,
-    });
-  } catch (err) {
-    request.log.error({ err }, 'Failed to queue job submission');
-    return reply.status(500).send({ error: 'Internal server error processing submission' });
+  const validStmts: any[] = [];
+  let firstFingerprint: string | null = null;
+
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const url = sanitizeText(item.url);
+    const title = sanitizeText(item.title);
+    const company = sanitizeText(item.company);
+
+    if (!url || !title || !company) continue;
+    if (url.length > MAX_URL_LENGTH || title.length > MAX_FIELD_LENGTH || company.length > MAX_FIELD_LENGTH) continue;
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(url);
+      if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') continue;
+    } catch {
+      continue;
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const isAllowedDomain = allowedDomains.some((d: string) => hostname === d || hostname.endsWith('.' + d));
+    if (!isAllowedDomain) continue;
+
+    const location = item.location ? sanitizeText(item.location).slice(0, MAX_FIELD_LENGTH) : null;
+    const rawDesc = typeof item.raw_description === 'string' ? sanitizeText(item.raw_description).slice(0, MAX_JD_LENGTH) : null;
+    const validatedMeta = validateStructuredMetadata(item.structured_metadata) || {};
+    const workplaceType = typeof item.workplace_type === 'string' && VALID_WORKPLACE_TYPES.has(item.workplace_type.toLowerCase())
+      ? item.workplace_type.toLowerCase()
+      : 'onsite';
+
+    const fingerprint = typeof item.job_fingerprint === 'string' && /^[0-9a-f]{64}$/i.test(item.job_fingerprint.trim())
+      ? item.job_fingerprint.trim().toLowerCase()
+      : computeJobFingerprint(url, title);
+
+    if (!firstFingerprint) firstFingerprint = fingerprint;
+
+    let atsProvider = typeof item.ats_provider === 'string' ? sanitizeText(item.ats_provider).slice(0, 32).toLowerCase() : '';
+    if (!atsProvider) {
+      try {
+        atsProvider = detectAtsProvider(hostname);
+      } catch {
+        atsProvider = 'custom';
+      }
+    }
+
+    validStmts.push(
+      insertSubmissionStmt.bind(
+        fingerprint,
+        company,
+        title,
+        url,
+        location,
+        workplaceType,
+        atsProvider,
+        rawDesc,
+        JSON.stringify(validatedMeta),
+        submitterIpHash,
+        submitterNodeId
+      )
+    );
   }
-};
 
-app.post('/v1/jobs/suggest', handleJobSubmission);
-app.post('/v1/jobs/submit', handleJobSubmission);
+  if (validStmts.length === 0) {
+    return reply.status(400).send({
+      error: 'No valid jobs in payload. Required: company, title, and supported ATS URL.',
+    });
+  }
+
+  const CHUNK_SIZE = 100;
+  let accepted = 0;
+  for (let i = 0; i < validStmts.length; i += CHUNK_SIZE) {
+    const chunk = validStmts.slice(i, i + CHUNK_SIZE);
+    try {
+      const results = await DB.batch(chunk);
+      accepted += results.length;
+    } catch (err) {
+      request.log.error({ err }, 'Failed batch insertion into job_submissions');
+    }
+  }
+
+  return reply.status(202).send({
+    success: true,
+    message: `Received and queued ${accepted} job(s) in staging for verification.`,
+    jobs_queued: accepted,
+    invalid_skipped: rawList.length - validStmts.length,
+    job_fingerprint: rawList.length === 1 ? firstFingerprint : undefined,
+  });
+});
 
 /**
  * POST /v1/jobs/check

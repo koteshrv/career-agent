@@ -52,11 +52,11 @@ describe('Canonical Registry & Security Utilities', () => {
   });
 });
 
-describe('POST /v1/jobs/suggest & /submit - Community Submissions Staging Queue', () => {
-  it('accepts valid community job suggestion via /suggest and stages it as pending', async () => {
+describe('POST /v1/jobs - Community & Scout Submissions (Staging Queue)', () => {
+  it('accepts valid single job submission and stages it into job_submissions as pending', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/jobs/suggest',
+      url: '/v1/jobs',
       payload: {
         company: 'Stripe',
         title: 'Staff Engineer',
@@ -78,27 +78,32 @@ describe('POST /v1/jobs/suggest & /submit - Community Submissions Staging Queue'
     expect(saved.ats_provider).toBe('greenhouse');
   });
 
-  it('accepts enriched community submissions with structured metadata and provenance', async () => {
+  it('accepts enriched batch submissions with structured metadata and provenance', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/jobs/submit',
+      url: '/v1/jobs',
       payload: {
-        company: 'Figma',
-        title: 'Frontend Engineer',
-        url: 'https://jobs.lever.co/figma/abc123',
-        location: 'San Francisco, CA',
-        workplace_type: 'remote',
-        raw_description: 'Build collaborative design tools using WebGL and TypeScript.',
-        structured_metadata: {
-          yoe_min: 4,
-          seniority: 'Mid-Senior',
-          tech_stack: ['TypeScript', 'WebGL', 'React'],
-        },
+        jobs: [
+          {
+            company: 'Figma',
+            title: 'Frontend Engineer',
+            url: 'https://jobs.lever.co/figma/abc123',
+            location: 'San Francisco, CA',
+            workplace_type: 'remote',
+            raw_description: 'Build collaborative design tools using WebGL and TypeScript.',
+            structured_metadata: {
+              yoe_min: 4,
+              seniority: 'Mid-Senior',
+              tech_stack: ['TypeScript', 'WebGL', 'React'],
+            },
+          },
+        ],
       },
     });
 
     expect(res.statusCode).toBe(202);
     expect(res.json().success).toBe(true);
+    expect(res.json().jobs_queued).toBe(1);
 
     const saved = await DB.prepare('SELECT * FROM job_submissions WHERE company = ?')
       .bind('Figma')
@@ -115,7 +120,7 @@ describe('POST /v1/jobs/suggest & /submit - Community Submissions Staging Queue'
     // First submission
     await app.inject({
       method: 'POST',
-      url: '/v1/jobs/submit',
+      url: '/v1/jobs',
       payload: {
         company: 'Figma',
         title: jobTitle,
@@ -126,7 +131,7 @@ describe('POST /v1/jobs/suggest & /submit - Community Submissions Staging Queue'
     // Second submission
     await app.inject({
       method: 'POST',
-      url: '/v1/jobs/submit',
+      url: '/v1/jobs',
       payload: {
         company: 'Figma',
         title: jobTitle,
@@ -144,7 +149,7 @@ describe('POST /v1/jobs/suggest & /submit - Community Submissions Staging Queue'
   it('rejects submissions with invalid or unsupported domains', async () => {
     const res = await app.inject({
       method: 'POST',
-      url: '/v1/jobs/submit',
+      url: '/v1/jobs',
       payload: {
         company: 'Malicious Corp',
         title: 'Spam Post',
@@ -153,7 +158,7 @@ describe('POST /v1/jobs/suggest & /submit - Community Submissions Staging Queue'
     });
 
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toContain('Domain not supported');
+    expect(res.json().error).toContain('No valid jobs in payload');
   });
 });
 
