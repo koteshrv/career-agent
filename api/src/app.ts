@@ -170,15 +170,97 @@ function verifyHmacSignature(request: FastifyRequest, reply: FastifyReply): bool
   return true;
 }
 
+const VALID_REMOTE_POLICIES = new Set(['remote', 'hybrid', 'onsite']);
+
 /**
- * Validates and sanitizes structured metadata
+ * Validates and strictly sanitizes structured metadata against the OpenAPI StructuredMetadata schema.
+ * Rejects or strips any arbitrary/unknown keys and strictly enforces field types.
  */
 function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
   if (meta === undefined || meta === null) return {};
   if (typeof meta !== 'object' || Array.isArray(meta)) return null;
-  const jsonStr = JSON.stringify(meta);
+
+  const raw = meta as Record<string, any>;
+  const clean: Record<string, any> = {};
+
+  // yoe_min & yoe_max (integers 0..50)
+  if (raw.yoe_min !== undefined && raw.yoe_min !== null) {
+    const val = Number(raw.yoe_min);
+    if (!Number.isInteger(val) || val < 0 || val > 50) return null;
+    clean.yoe_min = val;
+  }
+  if (raw.yoe_max !== undefined && raw.yoe_max !== null) {
+    const val = Number(raw.yoe_max);
+    if (!Number.isInteger(val) || val < 0 || val > 50) return null;
+    clean.yoe_max = val;
+  }
+
+  // seniority (string, max 64 chars)
+  if (typeof raw.seniority === 'string' && raw.seniority.trim().length > 0) {
+    clean.seniority = sanitizeText(raw.seniority).slice(0, 64);
+  }
+
+  // tech_stack (array of clean strings, max 50 items)
+  if (Array.isArray(raw.tech_stack)) {
+    clean.tech_stack = raw.tech_stack
+      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      .map((s) => sanitizeText(s).slice(0, 64))
+      .slice(0, 50);
+  }
+
+  // required_skills (array of clean strings, max 50 items)
+  if (Array.isArray(raw.required_skills)) {
+    clean.required_skills = raw.required_skills
+      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      .map((s) => sanitizeText(s).slice(0, 64))
+      .slice(0, 50);
+  }
+
+  // remote_policy (enum: remote, hybrid, onsite)
+  if (typeof raw.remote_policy === 'string') {
+    const pol = raw.remote_policy.trim().toLowerCase();
+    if (VALID_REMOTE_POLICIES.has(pol)) {
+      clean.remote_policy = pol;
+    }
+  }
+
+  // location_restrictions (array of strings, max 20 items)
+  if (Array.isArray(raw.location_restrictions)) {
+    clean.location_restrictions = raw.location_restrictions
+      .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      .map((s) => sanitizeText(s).slice(0, 128))
+      .slice(0, 20);
+  }
+
+  // clearance_required (boolean)
+  if (typeof raw.clearance_required === 'boolean') {
+    clean.clearance_required = raw.clearance_required;
+  }
+
+  // visa_sponsorship (boolean)
+  if (typeof raw.visa_sponsorship === 'boolean') {
+    clean.visa_sponsorship = raw.visa_sponsorship;
+  }
+
+  // salary_min & salary_max (positive numbers)
+  if (typeof raw.salary_min === 'number' && Number.isFinite(raw.salary_min) && raw.salary_min >= 0) {
+    clean.salary_min = Math.round(raw.salary_min);
+  }
+  if (typeof raw.salary_max === 'number' && Number.isFinite(raw.salary_max) && raw.salary_max >= 0) {
+    clean.salary_max = Math.round(raw.salary_max);
+  }
+
+  // currency (3-letter currency code, e.g. USD, EUR, INR)
+  if (typeof raw.currency === 'string') {
+    const curr = raw.currency.trim().toUpperCase().slice(0, 3);
+    if (/^[A-Z]{3}$/.test(curr)) {
+      clean.currency = curr;
+    }
+  }
+
+  const jsonStr = JSON.stringify(clean);
   if (jsonStr.length > MAX_METADATA_LENGTH) return null;
-  return meta as Record<string, any>;
+  return clean;
 }
 
 /**

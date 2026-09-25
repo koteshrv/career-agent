@@ -113,6 +113,33 @@ describe('POST /v1/jobs - Community & Scout Submissions (Staging Queue)', () => 
     expect(saved.structured_metadata.tech_stack).toEqual(['TypeScript', 'WebGL', 'React']);
   });
 
+  it('strictly validates structured_metadata and strips arbitrary or injected keys', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/jobs',
+      payload: {
+        company: 'Stripe',
+        title: 'Backend Engineer',
+        url: 'https://boards.greenhouse.io/stripe/jobs/meta-test',
+        structured_metadata: {
+          yoe_min: 3,
+          tech_stack: ['Go', 'Postgres'],
+          arbitrary_injection: 'malicious_content',
+          admin_override: true,
+        },
+      },
+    });
+
+    expect(res.statusCode).toBe(202);
+    const saved = await DB.prepare('SELECT structured_metadata FROM job_submissions WHERE url = ?')
+      .bind('https://boards.greenhouse.io/stripe/jobs/meta-test')
+      .first<any>();
+    expect(saved.structured_metadata.yoe_min).toBe(3);
+    expect(saved.structured_metadata.tech_stack).toEqual(['Go', 'Postgres']);
+    expect(saved.structured_metadata.arbitrary_injection).toBeUndefined();
+    expect(saved.structured_metadata.admin_override).toBeUndefined();
+  });
+
   it('increments submission_count when identical job is submitted multiple times', async () => {
     const jobUrl = 'https://jobs.lever.co/figma/consensus-test';
     const jobTitle = 'Infrastructure Engineer';
