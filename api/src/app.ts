@@ -290,7 +290,7 @@ app.post('/v1/jobs/submit', handleJobSubmission);
  * Fast bulk fingerprint lookup endpoint to check existing jobs before LLM extraction.
  */
 app.post('/v1/jobs/check', async (request, reply) => {
-  const fingerprints = (request.body as any)?.fingerprints;
+  const fingerprints = (request.body as any)?.fingerprints ?? (request.body as any)?.job_fingerprints;
   if (!fingerprints || !Array.isArray(fingerprints) || fingerprints.length === 0) {
     return reply.status(400).send({ error: 'Invalid payload, expected non-empty array of fingerprints' });
   }
