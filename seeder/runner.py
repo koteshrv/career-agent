@@ -295,18 +295,15 @@ def render_ai_metrics_report(
 class DomainRateLimiter:
     """
     Ensures polite pacing across concurrent workers.
-    Enforces a minimum cooldown interval between requests to the same domain.
-    Enforces adaptive cooldown intervals per domain and serializes access
-    for sensitive or failing enterprise domains.
+    Enforces a light cooldown interval (default: 1.0s) per domain,
+    and limits concurrency per domain to max 5 workers to prevent worker starvation.
     """
-    def __init__(self, min_delay_seconds: float = 1.0, jitter_ratio: float = 0.25):
-        self.min_delay = min_delay_seconds
+    def __init__(self, min_delay_seconds: float = 1.0, jitter_ratio: float = 0.2, max_domain_concurrency: int = 5):
         self.default_delay = min_delay_seconds
         self.jitter_ratio = jitter_ratio
-        self.domain_delays: Dict[str, float] = {}
+        self.max_domain_concurrency = max_domain_concurrency
         self.scheduled_times: Dict[str, float] = {}
-        self.domain_locks: Dict[str, asyncio.Lock] = {}
-        self.escalated_domains: Set[str] = set()
+        self.domain_semaphores: Dict[str, asyncio.Semaphore] = {}
         self._lock = asyncio.Lock()
 
     def get_domain(self, url: str) -> str:
@@ -317,32 +314,16 @@ class DomainRateLimiter:
         except Exception:
             return "default"
 
-    def get_domain_lock(self, domain: str) -> asyncio.Lock:
-        if domain not in self.domain_locks:
-            self.domain_locks[domain] = asyncio.Lock()
-        return self.domain_locks[domain]
-
-    def record_failure(self, url: str, reason: str = ""):
-        """
-        Dynamically escalates domain cooldown when a failure, timeout, or bot block occurs.
-        Sets minimum spacing to 3.5s and flags the domain for serialized worker access.
-        """
-        domain = self.get_domain(url)
-        if not domain or domain == "default":
-            return
-        if domain not in self.escalated_domains:
-            self.escalated_domains.add(domain)
-            self.domain_delays[domain] = 3.5
-            logger.warning(
-                f"[RateLimiter] ⚡ Domain '{domain}' hit error ({reason}). "
-                f"Escalating cooldown to {self.domain_delays[domain]}s with serialized tab access."
-            )
+    def get_domain_semaphore(self, domain: str) -> asyncio.Semaphore:
+        if domain not in self.domain_semaphores:
+            self.domain_semaphores[domain] = asyncio.Semaphore(self.max_domain_concurrency)
+        return self.domain_semaphores[domain]
 
     async def wait(self, url: str):
         if not url:
             return
         domain = self.get_domain(url)
-        delay = self.domain_delays.get(domain, self.default_delay)
+        delay = self.default_delay
         jitter = random.uniform(0.0, delay * self.jitter_ratio) if self.jitter_ratio > 0 else 0.0
         now = time.monotonic()
 
@@ -499,26 +480,13 @@ async def job_worker(
         # -------------------------------------------------------------
         if not skip_jd_fetch and mode != "enrich_only" and (force_pw or not jd_text or len(jd_text.strip()) < 100):
             domain = rate_limiter.get_domain(url)
+            sem = rate_limiter.get_domain_semaphore(domain)
             liveness = "uncertain"
             fetch_duration = 0.0
 
             max_attempts = 2
             for attempt in range(1, max_attempts + 1):
-                is_escalated = domain in rate_limiter.escalated_domains
-                domain_lock = rate_limiter.get_domain_lock(domain) if is_escalated else None
-
-                if domain_lock:
-                    async with domain_lock:
-                        await rate_limiter.wait(url)
-                        t_fetch_start = time.perf_counter()
-                        jd_text, liveness = await fetch_jd_two_tier(
-                            url,
-                            allow_playwright=True,
-                            force_playwright=force_pw or is_escalated,
-                            company=company,
-                        )
-                        fetch_duration = time.perf_counter() - t_fetch_start
-                else:
+                async with sem:
                     await rate_limiter.wait(url)
                     t_fetch_start = time.perf_counter()
                     jd_text, liveness = await fetch_jd_two_tier(
@@ -535,12 +503,12 @@ async def job_worker(
                 if liveness == "expired":
                     break
 
-                # Attempt 1 failed (firewall drop, timeout, or bot block)
+                # Quick retry on attempt 1 failure
                 if attempt == 1:
-                    rate_limiter.record_failure(url, reason=f"attempt 1 failed in {fetch_duration:.1f}s")
                     if live_dashboard:
-                        live_dashboard.update_worker(worker_id, f"🟠 [{company}] Backoff retry (3.5s)...")
+                        live_dashboard.update_worker(worker_id, f"🟠 [{company}] Quick retry...")
                         live_dashboard.render()
+                    await asyncio.sleep(1.0)
 
             if not jd_text or liveness == "expired":
                 reason = "expired" if liveness == "expired" else "fetch failed (2 strikes)"
@@ -548,7 +516,7 @@ async def job_worker(
                     logger.warning(f"[W{worker_id}] Skipped ({reason}) in {fetch_duration:.2f}s: {title}")
                 if live_dashboard:
                     live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} ({reason})")
-                    live_dashboard.increment_done()
+                    live_dashboard.increment_failed()
                     live_dashboard.render()
                 if metrics:
                     await metrics.record_fetch(company, success=False, duration=fetch_duration)

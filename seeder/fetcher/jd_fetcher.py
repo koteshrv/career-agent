@@ -214,7 +214,7 @@ async def ensure_browser_service() -> bool:
             logger.error(f"Failed to start persistent browser service: {e}")
             return False
 
-async def fetch_jd_playwright(url: str, timeout: float = 20.0) -> Tuple[Optional[str], str]:
+async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional[str], str]:
     """
     Calls the persistent Playwright browser service over HTTP to fetch dynamic SPA content.
     Recycles tabs in the persistent Chromium instance without cold-start overhead.
@@ -296,6 +296,7 @@ def get_playwright_semaphore() -> asyncio.Semaphore:
     global _playwright_semaphore
     if _playwright_semaphore is None:
         max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "5"))
+        max_pw = int(os.getenv("PLAYWRIGHT_CONCURRENCY", "8"))
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 
