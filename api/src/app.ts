@@ -1,8 +1,6 @@
 import dotenv from 'dotenv';
 dotenv.config({ quiet: true });
 import Fastify, { FastifyRequest, FastifyReply, FastifyError } from 'fastify';
-import { DB } from "./db";
-import { checkRateLimit } from "./redis";
 import crypto from 'node:crypto';
 import { DB } from './db';
 import { checkRateLimit } from './redis';
@@ -14,7 +12,6 @@ const IP_SALT = process.env.IP_SALT || 'career-agent-ip-salt-v1';
 const CLIENT_HMAC_SECRET = process.env.CLIENT_HMAC_SECRET || 'career-agent-hmac-secret-v1';
 const ENFORCE_CLIENT_HMAC = process.env.ENFORCE_CLIENT_HMAC === 'true';
 
-function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!TRUSTED_IP_HEADER) return undefined;
   const value = request.headers[TRUSTED_IP_HEADER];
@@ -85,7 +82,6 @@ const app = Fastify({
     },
   },
   trustProxy: false,
-  bodyLimit: 5 * 1024 * 1024,
   bodyLimit: 10 * 1024 * 1024,
   genReqId: () => crypto.randomUUID(),
 });
@@ -97,7 +93,6 @@ app.register(cors, {
       .map((o: string) => o.trim());
     if (!origin || allowed.includes(origin)) { cb(null, true); } else { cb(null, false); }
   },
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-key'],
   allowedHeaders: [
     'Content-Type',
     'Authorization',
@@ -132,7 +127,6 @@ app.addHook('onRequest', async (request, reply) => {
     }
   }
 });
-
 
 const REPORTS_TO_FLAG_JOB = 3;
 const MAX_FIELD_LENGTH = 512;
@@ -195,8 +189,6 @@ app.post('/v1/jobs', async (request, reply) => {
   if (!verifyHmacSignature(request, reply)) return;
 
   const jobs = (request.body as any)?.jobs;
-  
-  // Fetch allowed domains from the database
   if (!jobs || !Array.isArray(jobs)) {
     return reply.status(400).send({ error: 'Invalid payload, expected array of jobs' });
   }
@@ -220,14 +212,7 @@ app.post('/v1/jobs', async (request, reply) => {
     const domain = parsed.hostname.toLowerCase();
     return allowedDomains.some((d: string) => domain === d || domain.endsWith('.' + d));
   };
-  if (!jobs || !Array.isArray(jobs)) {
-    return reply.status(400).send({ error: 'Invalid payload, expected array of jobs' });
-  }
-  if (jobs.length > 5000) {
-    return reply.status(413).send({ error: 'Payload too large. Maximum 5000 jobs allowed per request.' });
-  }
 
-  const uploaderIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const uploaderIpHash = hashClientIp(rawIp);
 
@@ -241,21 +226,8 @@ app.post('/v1/jobs', async (request, reply) => {
   const countryCodeHdr = sanitizeText(request.headers['cf-ipcountry']).slice(0, 2).toUpperCase() || null;
 
   const isValidField = (v: unknown): v is string =>
-    typeof v === 'string' && v.trim().length > 0 && v.length <= MAX_FIELD_LENGTH;
     typeof v === 'string' && sanitizeText(v).length > 0 && sanitizeText(v).length <= MAX_FIELD_LENGTH;
 
-  const validJobs = jobs.filter(
-    (job) =>
-      job &&
-      typeof job === 'object' &&
-      isValidField(job.company) &&
-      isValidField(job.title) &&
-      typeof job.url === 'string' &&
-      isValidJobUrl(job.url.trim()) &&
-      (job.location === undefined ||
-        job.location === null ||
-        (typeof job.location === 'string' && job.location.length <= MAX_FIELD_LENGTH))
-  );
   // Filter valid jobs
   const validJobs: any[] = [];
   for (const job of jobs) {
@@ -332,11 +304,9 @@ app.post('/v1/jobs', async (request, reply) => {
 
   const invalidSkipped = jobs.length - validJobs.length;
   if (invalidSkipped > 0 && validJobs.length === 0) {
-      return reply.status(400).send({ error: 'No valid jobs provided. Ensure URLs are from supported ATS domains.' });
     return reply.status(400).send({ error: 'No valid jobs provided. Ensure URLs are from supported ATS domains and within size limits.' });
   }
 
-  let creditsEarned = 0;
   // Update client_nodes if uploaderNodeId present
   if (uploaderNodeId) {
     try {
@@ -359,9 +329,7 @@ app.post('/v1/jobs', async (request, reply) => {
   let jobsAccepted = 0;
   let failed = 0;
 
-  const stmts = [];
   const insertJobStmt = DB.prepare(
-    'INSERT INTO jobs (id, company, title, location, url, uploader_ip) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'
     `INSERT INTO jobs (
       id, job_fingerprint, company, title, location, url, apply_url,
       ats_provider, external_job_id, workplace_type, country_code, employment_type,
@@ -384,12 +352,6 @@ app.post('/v1/jobs', async (request, reply) => {
       END`
   );
 
-  for (const job of validJobs) {
-    const jobId = crypto.randomUUID();
-    stmts.push(
-      insertJobStmt.bind(jobId, job.company, job.title, job.location ?? null, job.url, uploaderIp)
-    );
-  }
   const stmts = validJobs.map((j) =>
     insertJobStmt.bind(
       j.id,
@@ -419,9 +381,6 @@ app.post('/v1/jobs', async (request, reply) => {
       const chunk = stmts.slice(i, i + CHUNK_SIZE);
       try {
         const results = await DB.batch(chunk);
-        for (const result of results) {
-          if (result.meta.changes > 0) {
-            creditsEarned++;
         for (const res of results) {
           if (res.meta.changes > 0) {
             jobsAccepted++;
@@ -437,10 +396,8 @@ app.post('/v1/jobs', async (request, reply) => {
   return reply.send({
     success: true,
     message: `Pushed ${jobs.length} jobs.`,
-    jobs_accepted: creditsEarned,
     jobs_accepted: jobsAccepted,
     invalid_skipped: invalidSkipped,
-    failed
     failed,
   });
 });
@@ -520,9 +477,6 @@ app.post('/v1/jobs/check', async (request, reply) => {
  * Full-text search and feeds across active jobs. Hardcoded max limit: 20.
  */
 app.get('/v1/jobs', async (request, reply) => {
-  const q = (request.query as any)?.q?.trim();
-  const company = (request.query as any)?.company?.trim();
-  const sort = (request.query as any)?.sort?.trim(); // 'random' or 'recent'
   const q = sanitizeText((request.query as any)?.q);
   const company = sanitizeText((request.query as any)?.company);
   const workplaceType = sanitizeText((request.query as any)?.workplace_type).toLowerCase();
@@ -534,10 +488,7 @@ app.get('/v1/jobs', async (request, reply) => {
   const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 20, 1), 20);
   const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
   const includeStale = (request.query as any).include_stale === 'true';
-  const requesterIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
 
-  let jobs;
-  
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const requesterIpHash = hashClientIp(rawIp);
 
@@ -549,38 +500,6 @@ app.get('/v1/jobs', async (request, reply) => {
   const params: any[] = [];
 
   if (sort === 'random') {
-    // The "pull" logic: random jobs, filtering out ones the user already reported
-    jobs = await DB.prepare(
-      `SELECT id, company, title, location, url, created_at FROM jobs
-       WHERE is_flagged = false
-         AND id NOT IN (SELECT job_id FROM job_reports WHERE reporter_ip = ?)
-         AND (? OR created_at >= NOW() - (INTERVAL '1 day' * ?))
-       ORDER BY RANDOM() LIMIT ? OFFSET ?`
-    )
-      .bind(requesterIp, includeStale, PULL_MAX_JOB_AGE_DAYS, limit + 1, offset)
-      .all();
-  } else if (company && company.length > 0) {
-    // Exact company filter
-    jobs = await DB.prepare(
-      `SELECT id, company, title, location, url, created_at
-       FROM jobs
-       WHERE is_flagged = false AND company ILIKE ?
-       ORDER BY created_at DESC
-       LIMIT ? OFFSET ?`
-    )
-      .bind(company, limit + 1, offset)
-      .all();
-  } else if (q && q.length > 0) {
-    // Keyword search
-    jobs = await DB.prepare(
-      `SELECT id, company, title, location, url, created_at
-       FROM jobs
-       WHERE is_flagged = false AND (title ILIKE ? OR company ILIKE ?)
-       ORDER BY created_at DESC
-       LIMIT ? OFFSET ?`
-    )
-      .bind(`%${q}%`, `%${q}%`, limit + 1, offset)
-      .all();
     query += ` AND id NOT IN (SELECT job_id FROM job_reports WHERE reporter_ip_hash = ?)`;
     params.push(requesterIpHash);
     query += ` AND (? OR created_at >= NOW() - (INTERVAL '1 day' * ?))`;
@@ -615,22 +534,10 @@ app.get('/v1/jobs', async (request, reply) => {
   if (sort === 'random') {
     query += ` ORDER BY RANDOM() LIMIT ? OFFSET ?`;
   } else {
-    // No filter — return latest jobs
-    jobs = await DB.prepare(
-      `SELECT id, company, title, location, url, created_at
-       FROM jobs
-       WHERE is_flagged = false
-       ORDER BY created_at DESC
-       LIMIT ? OFFSET ?`
-    )
-      .bind(limit + 1, offset)
-      .all();
     query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`;
   }
   params.push(limit + 1, offset);
 
-  const hasMore = jobs.results.length > limit;
-  const toReturn = jobs.results.slice(0, limit);
   const candidates = await DB.prepare(query).bind(...params).all();
   const hasMore = candidates.results.length > limit;
   const toReturn = candidates.results.slice(0, limit);
@@ -650,29 +557,19 @@ app.get('/v1/jobs', async (request, reply) => {
  */
 app.post('/v1/jobs/report', async (request, reply) => {
   const body = request.body as any;
-  const job_id = body?.job_id;
-  const reason = body?.reason;
-  const reporterIp = getTrustedClientIp(request) || request.socket?.remoteAddress || 'unknown';
   const jobId = body?.job_id;
   const reason = sanitizeText(body?.reason).toLowerCase();
   const details = typeof body?.details === 'string' ? sanitizeText(body.details).slice(0, MAX_FIELD_LENGTH) : null;
 
-  if (typeof job_id !== 'string' || job_id.length === 0) {
-    return reply.status(400).send({ error: 'Missing or invalid job_id' });
   if (!isValidUuid(jobId)) {
     return reply.status(400).send({ error: 'Missing or invalid job_id (expected UUID)' });
   }
-  if (reason !== undefined && reason !== null && typeof reason !== 'string') {
-    return reply.status(400).send({ error: 'Invalid reason' });
   if (!VALID_REPORT_REASONS.has(reason)) {
     return reply.status(400).send({
       error: `Invalid reason. Must be one of: ${Array.from(VALID_REPORT_REASONS).join(', ')}`,
     });
   }
 
-  const job = await DB.prepare('SELECT id, is_flagged FROM jobs WHERE id = ?')
-    .bind(job_id)
-    .first<{ id: string; is_flagged: boolean }>();
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const reporterIpHash = hashClientIp(rawIp);
 
@@ -685,10 +582,8 @@ app.post('/v1/jobs/report', async (request, reply) => {
   }
 
   const insert = await DB.prepare(
-    'INSERT INTO job_reports (job_id, reporter_ip, reason) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
     'INSERT INTO job_reports (job_id, reporter_ip_hash, reason, details) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING'
   )
-    .bind(job_id, reporterIp, typeof reason === 'string' ? reason.slice(0, MAX_FIELD_LENGTH) : null)
     .bind(jobId, reporterIpHash, reason, details)
     .run();
 
@@ -697,21 +592,14 @@ app.post('/v1/jobs/report', async (request, reply) => {
   }
 
   const countRow = await DB.prepare(
-    'SELECT COUNT(DISTINCT reporter_ip)::int AS report_count FROM job_reports WHERE job_id = ?'
     'SELECT COUNT(DISTINCT reporter_ip_hash)::int AS report_count FROM job_reports WHERE job_id = ?'
   )
-    .bind(job_id)
     .bind(jobId)
     .first<{ report_count: number }>();
 
   const reportCount = countRow?.report_count ?? 0;
   let jobFlagged = false;
 
-  if (reportCount >= REPORTS_TO_FLAG_JOB && job.is_flagged === false) {
-    const flagResult = await DB.prepare(
-      'UPDATE jobs SET is_flagged = true WHERE id = ? AND is_flagged = false'
-    )
-      .bind(job_id)
   if (reportCount >= REPORTS_TO_FLAG_JOB && !job.is_flagged) {
     const flagResult = await DB.prepare('UPDATE jobs SET is_flagged = true WHERE id = ? AND is_flagged = false')
       .bind(jobId)
@@ -806,7 +694,6 @@ app.post('/v1/telemetry/heartbeat', async (request, reply) => {
  * Company directory with pagination and safe fuzzy search.
  */
 app.get('/v1/companies', async (request, reply) => {
-  const q = (request.query as any)?.q?.trim();
   const q = sanitizeText((request.query as any)?.q);
   const limitParam = parseInt((request.query as any)?.limit || '100', 10);
   const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 100, 1), 500);
@@ -817,20 +704,17 @@ app.get('/v1/companies', async (request, reply) => {
     rows = await DB.prepare(
       `SELECT company, COUNT(*)::int AS job_count
        FROM jobs
-       WHERE is_flagged = false AND company ILIKE ?
        WHERE is_flagged = false AND status = 'active' AND company ILIKE ?
        GROUP BY company
        ORDER BY job_count DESC
        LIMIT ? OFFSET ?`
     )
-      .bind(`%${q}%`, limit + 1, offset)
       .bind(`%${escapeLike(q)}%`, limit + 1, offset)
       .all();
   } else {
     rows = await DB.prepare(
       `SELECT company, COUNT(*)::int AS job_count
        FROM jobs
-       WHERE is_flagged = false
        WHERE is_flagged = false AND status = 'active'
        GROUP BY company
        ORDER BY job_count DESC
