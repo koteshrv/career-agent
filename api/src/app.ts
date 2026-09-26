@@ -511,8 +511,8 @@ app.get('/v1/jobs', async (request, reply) => {
   const q = sanitizeText((request.query as any)?.q);
   const company = sanitizeText((request.query as any)?.company);
   const workplaceType = sanitizeText((request.query as any)?.workplace_type).toLowerCase();
-  const rawCountry = sanitizeText((request.query as any)?.country_code);
-  const rawLocation = sanitizeText((request.query as any)?.location);
+  const rawCountry = sanitizeText((request.query as any)?.country_code || (request.query as any)?.country);
+  const rawLocation = sanitizeText((request.query as any)?.location || (request.query as any)?.city);
   const atsProvider = sanitizeText((request.query as any)?.ats_provider).toLowerCase();
   const sort = sanitizeText((request.query as any)?.sort); // 'random' or 'recent'
 
@@ -545,16 +545,17 @@ app.get('/v1/jobs', async (request, reply) => {
   );
 
   // Predefined Curated Diverse Feed (Max 1 job per company) when no filters are passed
+  // Returns lightweight card fields to minimize traffic and latency
   if (!hasFilter && sort !== 'random') {
     reply.header('Cache-Control', 'public, max-age=300'); // 5-minute CDN edge cache
     const diverseQuery = `
       WITH ranked_jobs AS (
-        SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, cleaned_description, structured_metadata, verification_count, posted_at, created_at, last_verified_at,
+        SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, verification_count, posted_at, created_at, last_verified_at,
                ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
         FROM jobs
         WHERE is_flagged = false AND status = 'active'
       )
-      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, cleaned_description, structured_metadata, verification_count, posted_at, created_at, last_verified_at
+      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, verification_count, posted_at, created_at, last_verified_at
       FROM ranked_jobs
       WHERE rn <= 1
       ORDER BY posted_at DESC NULLS LAST, created_at DESC
@@ -574,7 +575,7 @@ app.get('/v1/jobs', async (request, reply) => {
   }
 
   let query = `
-    SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, cleaned_description, structured_metadata, verification_count, posted_at, created_at, last_verified_at
+    SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, verification_count, posted_at, created_at, last_verified_at
     FROM jobs
     WHERE is_flagged = false AND status = 'active'
   `;
@@ -657,6 +658,48 @@ app.get('/v1/jobs', async (request, reply) => {
     limit,
     offset,
     has_more: hasMore,
+  });
+});
+
+/**
+ * GET /v1/jobs/:id
+ * Retrieve full details for a single job posting by UUID or 64-char fingerprint,
+ * including full cleaned markdown JD and validated AI structured metadata.
+ */
+app.get('/v1/jobs/:id', async (request, reply) => {
+  const idParam = (request.params as any)?.id?.trim();
+  if (!idParam) {
+    return reply.status(400).send({ error: 'Missing job id' });
+  }
+
+  let job: any = null;
+  if (isValidUuid(idParam)) {
+    job = await DB.prepare(`
+      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code,
+             employment_type, job_fingerprint, cleaned_description, raw_description, structured_metadata,
+             verification_count, posted_at, created_at, last_verified_at
+      FROM jobs
+      WHERE id = ? AND is_flagged = false AND status = 'active'
+    `).bind(idParam).first();
+  } else if (/^[0-9a-f]{64}$/i.test(idParam)) {
+    job = await DB.prepare(`
+      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code,
+             employment_type, job_fingerprint, cleaned_description, raw_description, structured_metadata,
+             verification_count, posted_at, created_at, last_verified_at
+      FROM jobs
+      WHERE job_fingerprint = ? AND is_flagged = false AND status = 'active'
+    `).bind(idParam.toLowerCase()).first();
+  } else {
+    return reply.status(400).send({ error: 'Invalid job id format (expected UUID or 64-char fingerprint)' });
+  }
+
+  if (!job) {
+    return reply.status(404).send({ error: 'Job not found or no longer active' });
+  }
+
+  return reply.send({
+    success: true,
+    job,
   });
 });
 

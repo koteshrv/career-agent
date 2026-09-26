@@ -164,11 +164,21 @@ paths:
             enum: [remote, hybrid, onsite]
           description: Filter by workplace environment.
         - in: query
+          name: country
+          schema:
+            type: string
+          description: Country code (e.g. IN, US) or country name (e.g. India) alias for country_code.
+        - in: query
           name: country_code
           schema:
             type: string
             maxLength: 2
           description: ISO 3166-1 alpha-2 country code (e.g. US, IN, GB).
+        - in: query
+          name: location
+          schema:
+            type: string
+          description: Freeform city or location search (e.g. Bangalore, London).
         - in: query
           name: ats_provider
           schema:
@@ -198,7 +208,7 @@ paths:
           description: Pagination offset. Hard search depth cap of 100 results total (offset + limit <= 100). Exceeding 100 returns HTTP 400.
       responses:
         '200':
-          description: Paginated job postings matching search criteria.
+          description: Paginated job postings matching search criteria. Returns lightweight job cards without heavy description payloads.
           content:
             application/json:
               schema:
@@ -222,6 +232,38 @@ paths:
                     example: true
         '400':
           description: Search depth limit exceeded (maximum 100 results).
+
+  /v1/jobs/{id}:
+    get:
+      summary: Retrieve Single Job Detail
+      description: >
+        Fetches full details for a specific active job posting by UUID or 64-character SHA-256 fingerprint.
+        Includes the complete AI-cleaned Markdown job description, raw description, and structured skills/salary metadata.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+          description: Job UUID or 64-character SHA-256 fingerprint.
+          example: "3b22179f-d6e0-4a7f-be02-a7f220b5638a"
+      responses:
+        '200':
+          description: Complete job details returned successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  job:
+                    $ref: '#/components/schemas/JobDetail'
+        '400':
+          description: Invalid job ID format (expected UUID or 64-character fingerprint).
+        '404':
+          description: Job not found or no longer active.
 
 
   /v1/jobs/check:
@@ -597,6 +639,50 @@ components:
 
     JobSearchResult:
       type: object
+      description: Lightweight job card returned in search feeds and lists.
+      properties:
+        id:
+          type: string
+          format: uuid
+        company:
+          type: string
+        title:
+          type: string
+        location:
+          type: string
+          nullable: true
+        url:
+          type: string
+        apply_url:
+          type: string
+          nullable: true
+        ats_provider:
+          type: string
+        workplace_type:
+          type: string
+        country_code:
+          type: string
+          nullable: true
+        employment_type:
+          type: string
+        job_fingerprint:
+          type: string
+        verification_count:
+          type: integer
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        last_verified_at:
+          type: string
+          format: date-time
+
+    JobDetail:
+      type: object
+      description: Complete job posting record including full description and structured AI metadata.
       properties:
         id:
           type: string
@@ -628,6 +714,10 @@ components:
           type: string
           nullable: true
           description: AI-processed clean Markdown summary of the job description.
+        raw_description:
+          type: string
+          nullable: true
+          description: Raw upstream job description.
         structured_metadata:
           $ref: '#/components/schemas/StructuredMetadata'
         verification_count:
