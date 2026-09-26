@@ -188,7 +188,7 @@
             "countries"
           ]
         },
-        "description": "Retrieve distinct active countries with job counts and English display names for populating frontend filter dropdowns. Edge-cached for 30 minutes."
+        "description": "Retrieve distinct active countries with English display names sorted alphabetically for populating frontend filter dropdowns. Edge-cached for 30 minutes."
       },
       "response": []
     },

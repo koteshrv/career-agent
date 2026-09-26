@@ -261,12 +261,12 @@ paths:
     get:
       summary: Active Countries Facet
       description: >
-        Returns distinct countries with their active, unflagged job counts.
+        Returns distinct countries present in active, unflagged jobs, sorted alphabetically.
         Intended for frontends to populate dynamic country dropdowns and filter bars.
         Cached at CDN edge for 30 minutes.
       responses:
         '200':
-          description: List of active countries ordered by job count descending.
+          description: List of active countries ordered alphabetically by name.
           headers:
             Cache-Control:
               schema:
@@ -754,7 +754,7 @@ components:
 
     CountryFacet:
       type: object
-      description: Aggregated country facet item with active job count.
+      description: Active country item for frontend dropdowns.
       properties:
         code:
           type: string
@@ -764,7 +764,3 @@ components:
           type: string
           example: "India"
           description: Standard English country name.
-        count:
-          type: integer
-          example: 20232
-          description: Total number of active, unflagged jobs in this country.

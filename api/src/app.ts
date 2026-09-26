@@ -723,27 +723,23 @@ app.get('/v1/countries', async (request, reply) => {
   reply.header('Cache-Control', 'public, max-age=1800'); // 30-minute CDN/browser edge cache
 
   const result = await DB.prepare(`
-    SELECT UPPER(country_code) AS code, COUNT(*)::int AS count
+    SELECT DISTINCT UPPER(country_code) AS code
     FROM jobs
     WHERE is_flagged = false AND status = 'active' AND country_code IS NOT NULL AND length(trim(country_code)) = 2
-    GROUP BY UPPER(country_code)
-    ORDER BY count DESC
   `).all();
 
-  const countries = result.results.map((row: any) => {
-    const code = String(row.code || '').toUpperCase();
-    let name = code;
-    try {
-      name = regionDisplayNames.of(code) || code;
-    } catch {
-      name = code;
-    }
-    return {
-      code,
-      name,
-      count: Number(row.count) || 0,
-    };
-  });
+  const countries = result.results
+    .map((row: any) => {
+      const code = String(row.code || '').toUpperCase();
+      let name = code;
+      try {
+        name = regionDisplayNames.of(code) || code;
+      } catch {
+        name = code;
+      }
+      return { code, name };
+    })
+    .sort((a: any, b: any) => a.name.localeCompare(b.name));
 
   return reply.send({
     success: true,

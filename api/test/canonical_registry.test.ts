@@ -374,10 +374,10 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(countries.length).toBe(2);
     expect(countries[0].code).toBe('IN');
     expect(countries[0].name).toBe('India');
-    expect(countries[0].count).toBe(2);
+    expect(countries[0].count).toBeUndefined();
     expect(countries[1].code).toBe('US');
     expect(countries[1].name).toBe('United States');
-    expect(countries[1].count).toBe(1);
+    expect(countries[1].count).toBeUndefined();
   });
 
   it('strictly clamps limit to maximum 20 jobs', async () => {
