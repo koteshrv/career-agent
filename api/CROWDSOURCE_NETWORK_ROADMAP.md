@@ -85,9 +85,9 @@
 ### Stream 5: Community Dead-Link & Scam Moderation
 - **Collected Data**:
   - `job_fingerprint`
-  - `report_reason`: `dead_link_404`, `staffing_scam`, `closed_portal`, `duplicate`
-- **Moderation Threshold ($K \ge 2$)**:
-  - When 2 independent nodes report a listing dead or 404, the job is globally marked `EXPIRED`.
+  - `report_reason`: `dead_link`, `already_closed`, `spam_or_scam`, `incorrect_metadata` (strictly required)
+- **Moderation Threshold ($K \ge 3$)**:
+  - When 3 independent salted client IP hashes report a listing, the job is globally flagged and marked `status = 'expired'`.
 
 ---
 
@@ -121,50 +121,62 @@ The Chrome Extension is **100% free** and operates with complete user agency:
 
 ---
 
-## 4. Access Control & Anti-Database Scraping Defense
+## 4. Public Zero-Auth Access Control & Anti-Scraping Defense
 
-While the platform is 100% free for humans, the **38,000+ job database must be protected from automated bulk dumping and cloning**:
+The API is **100% public with zero sign-in** (no user accounts, passwords, JWTs, or OAuth tokens). To protect the database from automated dumping while maintaining public access, the following defense-in-depth layers are active:
 
-### Shield 1: The Hard Search Depth Ceiling (`offset <= 100`)
-- Any search query on `GET /v1/jobs` enforces a hard depth cap: `offset + limit <= 100`.
-- Attempts to paginate deeper (`offset > 100`) gracefully return `{"jobs": [], "has_more": false}`.
-- Real candidates never read past 100 results per query. Automated scrapers cannot loop through the 38,000 jobs.
+### Shield 1: Predefined Curated Diverse Feed (Edge Cached)
+- Any visitor requesting `GET /v1/jobs` with no search filters receives the **exact same deterministic 100 jobs**.
+- **Company Diversity Cap (Max 1 Job Per Company):** Analytical windowing (`PARTITION BY company ORDER BY posted_at DESC`) ensures no single enterprise (e.g. Capgemini) monopolizes the feed.
+- **Edge Cache (`Cache-Control: public, max-age=300`):** 95% of casual requests hit Cloudflare/edge cache without touching PostgreSQL.
 
-### Shield 2: Cloudflare DataCenter ASN Blocking
-- Cloudflare WAF blocks/challenges automated requests originating from data-center ASNs (AWS, DigitalOcean, Hetzner, GCP).
-- Real job seekers search from residential broadband and mobile networks.
+### Shield 2: The Hard Search Depth Ceiling (100 Results Max)
+- Any search query enforces a strict maximum depth: `offset + limit <= 100`.
+- Any attempt to paginate deeper (`offset + limit > 100`) returns `HTTP 400 Bad Request: "Search depth limit reached (maximum 100 results). Please refine your filter criteria."`
+- Real candidates never read past 100 results per query. Automated scrapers cannot loop through the full database.
 
-### Shield 3: Search Payload Stripping
-- Public search results return metadata, titles, companies, YOE, skills, and the direct ATS link.
-- The **10,000-character raw JD description is stripped** from bulk search lists.
-- Candidates click the direct ATS link to read or apply on the company's real portal.
+### Shield 3: Deep Search Across Full Metadata & Indian Tech Hubs
+- The `q` parameter searches across:
+  - `title`
+  - `company`
+  - `cleaned_description` / `raw_description` (full JD narrative)
+  - `structured_metadata::text` (AI tech stack arrays, required skills, seniority)
+- **Smart Location Expansion:** Filtering by India (`country_code=IN` or `location=India`) automatically matches Indian tech hubs (Bangalore, Bengaluru, Hyderabad, Pune, Gurgaon, Noida, Delhi, Mumbai, Chennai) as well as open global remote / location-unspecified roles.
 
-### Shield 4: Rate Limiting
-- Enforced at Cloudflare and FastAPI layers:
-  - Max **60 requests per minute** per IP.
-  - Max **300 requests per day** per IP.
+### Shield 4: Staged Crowdsourcing Ingestion (`job_submissions` Isolation)
+- `POST /v1/jobs` is open to community contributors and Chrome extension scouts.
+- Submissions are staged in an isolated `job_submissions` table (`status = 'pending'`), protected by:
+  - Whitelist of 34 approved ATS domains (`greenhouse.io`, `lever.co`, `ashbyhq.com`, etc.).
+  - Deduplication via `job_fingerprint` (SHA-256 of `canonical_url + "|" + normalized_title`).
+  - Size caps: max 64 KB per description, max 16 KB structured metadata.
+  - Spammers and bots **cannot write or overwrite the master active `jobs` table directly**.
 
-### Shield 5: Node 0 Ingestion Lockdown
-- `POST /v1/jobs` (Ingestion endpoint) is locked down exclusively to authenticated Node 0 bearer secret.
-- Public users cannot poison or overwrite the master database.
+### Shield 5: Sliding-Window IP Rate Limiting
+- Enforced at reverse-proxy and Fastify Redis layers:
+  - Default rate limit: 100 requests per 60 seconds per IP.
+  - Mitigates dictionary/combinatorial keyword cycling.
 
 ---
 
 ## 5. Technical Action Plan for `career-agent-api`
 
 ### Phase 1: Database Schema Expansion (PostgreSQL)
-- [ ] Create `hiring_telemetry` table (anonymous status shifts: Applied $\rightarrow$ Interview/Reject).
-- [ ] Create `discovered_boards` table (crowdsourced ATS endpoints from extension scouts).
-- [ ] Create `company_intelligence` summary view (ghost scores, response velocity).
+- [x] Create `hiring_telemetry` table (anonymous status shifts: Applied $\rightarrow$ Interview/Reject).
+- [x] Create `discovered_boards` table (crowdsourced ATS endpoints from extension scouts).
+- [x] Create `company_intelligence` summary table (ghost scores, response velocity, friction category).
+- [x] Create `job_submissions` staging table (isolates crowdsource submissions from master `jobs`).
 
 ### Phase 2: API Endpoints
-- [ ] `GET /v1/jobs`: Enforce 100-job search depth ceiling and strip raw descriptions from list output.
-- [ ] `POST /v1/jobs/discover`: Ingest crowdsourced URLs from extension scouts and queue for Node 0 verification.
-- [ ] `POST /v1/telemetry/funnel`: Submit anonymous stage transitions.
-- [ ] `GET /v1/intelligence/company/:slug`: Return aggregated response velocity and ghost scores.
-- [ ] `POST /v1/jobs/report`: Community dead-link reporting with 2-report auto-expiration.
+- [x] `GET /v1/jobs`: Enforce 100-job search depth ceiling, diverse 1-job-per-company curated default feed, deep metadata search, and smart location expansion.
+- [x] `POST /v1/jobs`: Public crowdsource ingestion into staging queue with ATS whitelist validation.
+- [x] `POST /v1/boards/discover`: Ingest crowdsourced ATS endpoints from extension scouts.
+- [x] `POST /v1/telemetry/funnel`: Submit anonymous stage transitions.
+- [x] `GET /v1/intelligence/company/:slug`: Return aggregated response velocity and ghost scores.
+- [x] `POST /v1/jobs/report`: Community dead-link reporting with 3-report auto-expiration and required reason.
 
 ### Phase 3: Extension & Desktop Client Integration
 - [ ] Integrate deterministic Workday/Greenhouse autofill in Chrome Extension.
 - [ ] Add optional Bring-Your-Own-Key / Chrome Built-in AI settings for essay questions.
-- [ ] Wire passive ATS board discovery ping to `POST /v1/jobs/discover`.
+- [ ] Wire passive ATS board discovery ping to `POST /v1/boards/discover`.
+- [ ] Wire status update telemetry to `POST /v1/telemetry/funnel`.
+

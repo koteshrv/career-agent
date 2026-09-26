@@ -178,14 +178,3 @@ CREATE TABLE IF NOT EXISTS discovered_boards (
 
 CREATE INDEX IF NOT EXISTS idx_discovered_boards_status ON discovered_boards(status);
 
--- 9. Community Authentication & Search Quota Tokens
-CREATE TABLE IF NOT EXISTS community_tokens (
-    token_hash VARCHAR(64) PRIMARY KEY,
-    github_user_id BIGINT UNIQUE NOT NULL,
-    github_username VARCHAR(100) NOT NULL,
-    daily_quota INT DEFAULT 100,
-    requests_today INT DEFAULT 0,
-    quota_reset_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
