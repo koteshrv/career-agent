@@ -402,7 +402,19 @@ describe('POST /v1/jobs/report - Taxonomy & Auto-Expiration', () => {
     expect(res.json().error).toContain('Invalid reason');
   });
 
-  it('flags job and sets status to expired after 2 distinct reporter IPs', async () => {
+  it('rejects report when reason is missing', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/jobs/report',
+      payload: {
+        job_id: '55555555-5555-4555-8555-555555555555',
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain('report reason');
+  });
+
+  it('flags job and sets status to expired after 3 distinct reporter IPs', async () => {
     const jobId = crypto.randomUUID();
     const fp = computeJobFingerprint('https://boards.greenhouse.io/flagtest/jobs/1', 'Dead Job');
     await DB.prepare(
@@ -433,14 +445,28 @@ describe('POST /v1/jobs/report - Taxonomy & Auto-Expiration', () => {
     expect(currentJob.is_flagged).toBe(false);
     expect(currentJob.status).toBe('active');
 
-    // Report 2 - hits K >= 2 threshold, flags & marks expired
-    const res2 = await app.inject({
+    // Report 2 - still active
+    await app.inject({
       method: 'POST',
       url: '/v1/jobs/report',
       headers: { 'x-trusted-client-ip': '192.168.1.2' },
       payload: { job_id: job.id, reason: 'already_closed' },
     });
-    expect(res2.json().job_flagged).toBe(true);
+
+    currentJob = await DB.prepare('SELECT is_flagged, status FROM jobs WHERE id = ?')
+      .bind(job.id)
+      .first<any>();
+    expect(currentJob.is_flagged).toBe(false);
+    expect(currentJob.status).toBe('active');
+
+    // Report 3 - hits 3-report threshold, flags & marks expired
+    const res3 = await app.inject({
+      method: 'POST',
+      url: '/v1/jobs/report',
+      headers: { 'x-trusted-client-ip': '192.168.1.3' },
+      payload: { job_id: job.id, reason: 'dead_link' },
+    });
+    expect(res3.json().job_flagged).toBe(true);
 
     currentJob = await DB.prepare('SELECT is_flagged, status FROM jobs WHERE id = ?')
       .bind(job.id)

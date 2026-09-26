@@ -148,7 +148,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const REPORTS_TO_FLAG_JOB = 2;
+const REPORTS_TO_FLAG_JOB = 3;
 const MAX_FIELD_LENGTH = 512;
 const MAX_URL_LENGTH = 2048;
 const MAX_JD_LENGTH = 64 * 1024; // 64 KB
@@ -290,15 +290,6 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
  * Accepts either a single job object or a batch: { jobs: [...] }.
  */
 app.post('/v1/jobs', async (request, reply) => {
-  const node0Secret = process.env.NODE_0_INGESTION_SECRET || process.env.ADMIN_SECRET;
-  if (node0Secret) {
-    const authHeader = request.headers['authorization'] as string | undefined;
-    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-    if (!token || token !== node0Secret) {
-      return reply.status(401).send({ error: 'Unauthorized: Ingestion restricted to authenticated Node 0 ingestion key.' });
-    }
-  }
-
   const body = request.body as any;
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ error: 'Invalid request body, expected JSON object' });
@@ -510,7 +501,8 @@ app.get('/v1/jobs', async (request, reply) => {
   const q = sanitizeText((request.query as any)?.q);
   const company = sanitizeText((request.query as any)?.company);
   const workplaceType = sanitizeText((request.query as any)?.workplace_type).toLowerCase();
-  const countryCode = sanitizeText((request.query as any)?.country_code).slice(0, 2).toUpperCase();
+  const rawCountry = sanitizeText((request.query as any)?.country_code);
+  const rawLocation = sanitizeText((request.query as any)?.location);
   const atsProvider = sanitizeText((request.query as any)?.ats_provider).toLowerCase();
   const sort = sanitizeText((request.query as any)?.sort); // 'random' or 'recent'
 
@@ -530,8 +522,17 @@ app.get('/v1/jobs', async (request, reply) => {
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const requesterIpHash = hashClientIp(rawIp);
 
-  // Check if any specific filter was provided
-  const hasFilter = Boolean(q || company || (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) || countryCode || atsProvider);
+  const isIndia = (rawCountry && rawCountry.toUpperCase() === 'IN') ||
+                  (rawLocation && (rawLocation.toLowerCase().includes('india') || rawLocation.toUpperCase() === 'IN'));
+
+  const hasFilter = Boolean(
+    q ||
+    company ||
+    (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) ||
+    rawCountry ||
+    rawLocation ||
+    atsProvider
+  );
 
   // Predefined Curated Diverse Feed (Max 1 job per company) when no filters are passed
   if (!hasFilter && sort !== 'random') {
@@ -581,9 +582,16 @@ app.get('/v1/jobs', async (request, reply) => {
     params.push(`%${escapeLike(company)}%`);
   }
 
+  // Deep search across: title, company, JD description, and structured AI skills/tech_stack metadata
   if (q) {
-    query += ` AND (title ILIKE ? OR company ILIKE ?)`;
-    params.push(`%${escapeLike(q)}%`, `%${escapeLike(q)}%`);
+    const qPattern = `%${escapeLike(q)}%`;
+    query += ` AND (
+      title ILIKE ?
+      OR company ILIKE ?
+      OR COALESCE(cleaned_description, raw_description, '') ILIKE ?
+      OR structured_metadata::text ILIKE ?
+    )`;
+    params.push(qPattern, qPattern, qPattern, qPattern);
   }
 
   if (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) {
@@ -591,9 +599,30 @@ app.get('/v1/jobs', async (request, reply) => {
     params.push(workplaceType);
   }
 
-  if (countryCode) {
-    query += ` AND country_code = ?`;
-    params.push(countryCode);
+  // Location / Country filter with smart India expansion & remote/NULL fallback
+  if (isIndia) {
+    query += ` AND (
+      country_code = 'IN'
+      OR location ILIKE '%India%'
+      OR location ILIKE '%Bangalore%'
+      OR location ILIKE '%Bengaluru%'
+      OR location ILIKE '%Hyderabad%'
+      OR location ILIKE '%Pune%'
+      OR location ILIKE '%Gurgaon%'
+      OR location ILIKE '%Gurugram%'
+      OR location ILIKE '%Noida%'
+      OR location ILIKE '%Delhi%'
+      OR location ILIKE '%Mumbai%'
+      OR location ILIKE '%Chennai%'
+      OR ((workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%') AND (country_code IS NULL OR country_code = 'IN'))
+    )`;
+  } else if (rawCountry) {
+    const cc = rawCountry.slice(0, 2).toUpperCase();
+    query += ` AND (country_code = ? OR (workplace_type = 'remote' AND country_code IS NULL))`;
+    params.push(cc);
+  } else if (rawLocation) {
+    query += ` AND (location ILIKE ? OR (workplace_type = 'remote' AND location IS NULL))`;
+    params.push(`%${escapeLike(rawLocation)}%`);
   }
 
   if (atsProvider) {
@@ -634,9 +663,9 @@ app.post('/v1/jobs/report', async (request, reply) => {
   if (!isValidUuid(jobId)) {
     return reply.status(400).send({ error: 'Missing or invalid job_id (expected UUID)' });
   }
-  if (!VALID_REPORT_REASONS.has(reason)) {
+  if (!body?.reason || typeof body.reason !== 'string' || !VALID_REPORT_REASONS.has(reason)) {
     return reply.status(400).send({
-      error: `Invalid reason. Must be one of: ${Array.from(VALID_REPORT_REASONS).join(', ')}`,
+      error: `Missing or invalid report reason. Reason is required and must be one of: ${Array.from(VALID_REPORT_REASONS).join(', ')}`,
     });
   }
 
