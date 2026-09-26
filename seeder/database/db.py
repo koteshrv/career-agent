@@ -11,6 +11,11 @@ from typing import Dict, List, Optional, Set
 from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+try:
+    from .geo import infer_country
+except ImportError:
+    from database.geo import infer_country
+
 Base = declarative_base()
 
 class SeededJob(Base):
@@ -22,6 +27,8 @@ class SeededJob(Base):
     title = Column(String(255), nullable=False)
     url = Column(String(1024), nullable=False)
     location = Column(String(255), nullable=True)
+    country_code = Column(String(2), index=True, nullable=True)
+    country = Column(String(100), nullable=True)
     workplace = Column(String(50), default="onsite")
     raw_description = Column(Text, nullable=True)
     cleaned_description = Column(Text, nullable=True)
@@ -37,11 +44,20 @@ def get_engine(db_path: str = ".data/seeder.db"):
 def init_db(db_path: str = ".data/seeder.db"):
     engine = get_engine(db_path)
     Base.metadata.create_all(bind=engine)
-    # Ensure cleaned_description column exists on legacy databases
+    # Ensure cleaned_description, country_code, and country columns exist on legacy databases
     try:
         from sqlalchemy import text
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE seeded_jobs ADD COLUMN cleaned_description TEXT"))
+            conn.commit()
+    except Exception:
+        pass
+    try:
+        from sqlalchemy import text
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE seeded_jobs ADD COLUMN country_code VARCHAR(2)"))
+            conn.execute(text("ALTER TABLE seeded_jobs ADD COLUMN country VARCHAR(100)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_seeded_jobs_country_code ON seeded_jobs (country_code)"))
             conn.commit()
     except Exception:
         pass
@@ -68,6 +84,19 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
             existing = session.query(SeededJob).filter(SeededJob.fingerprint == fp).first()
             meta_json = json.dumps(job_data.get("structured_metadata", {})) if isinstance(job_data.get("structured_metadata"), dict) else job_data.get("structured_metadata")
             
+            location = job_data.get("location")
+            country_code = job_data.get("country_code")
+            country = job_data.get("country")
+            workplace = job_data.get("workplace", "onsite")
+
+            if (not country_code or not country) and location:
+                cc, cname, inferred_wp = infer_country(location)
+                if cc:
+                    country_code = cc
+                    country = cname
+                if inferred_wp == 'remote' and workplace == 'onsite':
+                    workplace = 'remote'
+
             if existing:
                 if job_data.get("raw_description"):
                     existing.raw_description = job_data["raw_description"]
@@ -77,6 +106,12 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     existing.structured_metadata = meta_json
                 if job_data.get("status"):
                     existing.status = job_data["status"]
+                if country_code:
+                    existing.country_code = country_code
+                if country:
+                    existing.country = country
+                if workplace:
+                    existing.workplace = workplace
                 existing.updated_at = datetime.now(timezone.utc)
             else:
                 new_job = SeededJob(
@@ -84,8 +119,10 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     company=job_data.get("company", "Unknown"),
                     title=job_data.get("title", "Unknown"),
                     url=job_data.get("url", ""),
-                    location=job_data.get("location"),
-                    workplace=job_data.get("workplace", "onsite"),
+                    location=location,
+                    country_code=country_code,
+                    country=country,
+                    workplace=workplace,
                     raw_description=job_data.get("raw_description"),
                     cleaned_description=job_data.get("cleaned_description"),
                     structured_metadata=meta_json,

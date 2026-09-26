@@ -33,6 +33,7 @@ from database.db import (
     init_db,
     upsert_job,
 )
+from database.geo import infer_country
 from extractor.ai_extractor import (
     PRIMARY_MODEL,
     SECONDARY_MODEL,
@@ -669,14 +670,18 @@ async def job_worker(
         # Add to remote push sink only if active
         if not is_expired:
             safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
+            inferred_cc, inferred_country, inferred_wp = infer_country(location)
+            effective_wp = inferred_wp or metadata.get("remote_policy", "onsite")
             api_record = {
                 "job_fingerprint": job["fingerprint"],
                 "company": company,
                 "title": title,
                 "url": url,
                 "location": location,
+                "country_code": inferred_cc,
+                "country": inferred_country,
                 "ats_provider": ats_provider,
-                "workplace_type": metadata.get("remote_policy", "onsite"),
+                "workplace_type": effective_wp,
                 "raw_description": safe_jd,
                 "structured_metadata": metadata,
                 "posted_at": datetime.now(timezone.utc).isoformat(),
@@ -802,14 +807,18 @@ async def batch_enrich_worker(
                 # Prepare for central push (only if active / not expired)
                 if not is_expired:
                     safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
+                    inferred_cc, inferred_country, inferred_wp = infer_country(location)
+                    effective_wp = inferred_wp or metadata.get("remote_policy", "onsite")
                     api_record = {
                         "job_fingerprint": job["fingerprint"],
                         "company": company,
                         "title": title,
                         "url": url,
                         "location": location,
+                        "country_code": inferred_cc,
+                        "country": inferred_country,
                         "ats_provider": job.get("ats_provider") or job.get("provider", "generic"),
-                        "workplace_type": metadata.get("remote_policy", "onsite"),
+                        "workplace_type": effective_wp,
                         "raw_description": safe_jd,
                         "structured_metadata": metadata,
                         "posted_at": datetime.now(timezone.utc).isoformat(),

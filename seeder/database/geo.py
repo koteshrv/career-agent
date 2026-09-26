@@ -1,0 +1,181 @@
+"""
+database/geo.py — Geographic inference and normalization for job locations.
+Maps messy freeform location strings to canonical ISO-2 country codes.
+"""
+
+import re
+from typing import List, Optional, Tuple
+
+TAXONOMY: List[Tuple[str, str, List[str]]] = [
+    ('IN', 'India', [
+        'india', 'bengaluru', 'bangalore', 'hyderabad', 'chennai', 'pune', 'mumbai', 'delhi',
+        'noida', 'gurgaon', 'gurugram', 'kolkata', 'ahmedabad', 'karnataka', 'telangana',
+        'maharashtra', 'tamil nadu', 'kerala', 'kochi', 'coimbatore', 'trivandrum',
+        'thiruvananthapuram', 'chandigarh', 'jaipur', 'indore', 'lucknow', 'bhubaneswar',
+        'bhubaneshwar', 'mysore', 'mysuru', 'madras', 'ncr', 'goa', 'gujarat', 'uttar pradesh',
+        'haryana', 'west bengal', 'rajasthan', 'punjab', 'andhra pradesh', 'visakhapatnam', 'vizag',
+        'vadodara', 'surat', 'nagpur', 'mangalore', 'mangaluru', 'calicut', 'kozhikode',
+        'gandhinagar', 'dehradun', 'uttarakhand', 'raipur', 'chhattisgarh', 'patna', 'bihar',
+        'bhopal', 'madhya pradesh', 'ranchi', 'jharkhand', 'guwahati', 'assam', 'nashik',
+        'aurangabad', 'jamshedpur', 'ind', 'bengaluru, karnataka, india', 'pune, india'
+    ]),
+    ('US', 'United States', [
+        'united states', 'usa', 'u.s.a', 'u.s.', 'united states of america', 'us',
+        'san francisco', 'new york', 'seattle', 'austin', 'mountain view', 'sunnyvale',
+        'chicago', 'los angeles', 'boston', 'atlanta', 'denver', 'redmond', 'palo alto',
+        'cambridge, ma', 'san jose', 'california', 'texas', 'washington', 'pittsburgh',
+        'dallas', 'miami', 'cupertino', 'menlo park', 'san diego', 'plano', 'purchase',
+        'o fallon', 'houston', 'philadelphia', 'phoenix', 'san antonio', 'charlotte',
+        'detroit', 'minneapolis', 'tampa', 'orlando', 'baltimore', 'raleigh', 'durham',
+        'salt lake city', 'nashville', 'portland', 'las vegas', 'arlington', 'reston',
+        'mclean', 'bellevue', 'irvine', 'santa clara', 'fremont', 'newark', 'jersey city',
+        'bridgewater', 'dearborn', 'irving', 'san mateo', 'foster city', 'redwood city',
+        'columbus', 'indianapolis', 'cincinnati', 'kansas city', 'st. louis', 'milwaukee',
+        'brooklyn', 'manhattan', 'silicon valley', 'jacksonville', 'wichita', 'burlington',
+        'north carolina', 'south carolina', 'florida', 'illinois', 'pennsylvania', 'ohio',
+        'georgia', 'michigan', 'virginia', 'arizona', 'massachusetts', 'tennessee', 'indiana',
+        'missouri', 'maryland', 'wisconsin', 'colorado', 'minnesota', 'alabama', 'louisiana',
+        'kentucky', 'oregon', 'oklahoma', 'connecticut', 'utah', 'iowa', 'nevada', 'arkansas',
+        'mississippi', 'kansas', 'new mexico', 'nebraska', 'idaho', 'west virginia', 'hawaii',
+        'new hampshire', 'maine', 'montana', 'rhode island', 'delaware', 'south dakota',
+        'north dakota', 'alaska', 'vermont', 'wyoming'
+    ]),
+    ('GB', 'United Kingdom', [
+        'united kingdom', 'uk', 'u.k.', 'great britain', 'england', 'scotland', 'wales',
+        'london', 'manchester', 'birmingham', 'cambridge, uk', 'oxford', 'edinburgh',
+        'bristol', 'reading', 'leeds', 'glasgow', 'sheffield', 'newcastle', 'nottingham',
+        'belfast', 'cardiff', 'liverpool', 'southampton', 'aberdeen', 'dundee'
+    ]),
+    ('DE', 'Germany', [
+        'germany', 'deutschland', 'deu', 'berlin', 'munich', 'münchen', 'frankfurt', 'hamburg',
+        'cologne', 'köln', 'stuttgart', 'düsseldorf', 'dusseldorf', 'dingolfing', 'hannover',
+        'nuremberg', 'nürnberg', 'leipzig', 'dresden', 'bonn', 'mannheim', 'karlsruhe',
+        'regensburg', 'osnabrück', 'osnabrueck', 'walldorf', 'potsdam', 'aachen',
+        'wolfsburg', 'bochum', 'ingolstadt', 'sindelfingen'
+    ]),
+    ('CA', 'Canada', [
+        'canada', 'can', 'toronto', 'vancouver', 'montreal', 'montréal', 'ottawa', 'waterloo',
+        'calgary', 'edmonton', 'mississauga', 'ontario', 'british columbia', 'quebec', 'alberta',
+        'nova scotia', 'manitoba', 'saskatchewan', 'winnipeg', 'halifax', 'markham', 'burnaby',
+        'richmond', 'victoria', 'mirabel'
+    ]),
+    ('FR', 'France', [
+        'france', 'fra', 'paris', 'issy-les-moulineaux', 'toulouse', 'aix-en-provence',
+        'lyon', 'bordeaux', 'nantes', 'lille', 'sophia antipolis', 'sophia-antipolis',
+        'blagnac', 'merignac', 'cesson sevigne', 'equeurdreville', 'marseille', 'strasbourg',
+        'rennes', 'grenoble', 'montpellier', 'nice', 'meudon', 'courbevoie', 'puteaux',
+        'montbonnot-st-martin', 'schiltigheim', 'châtillon', 'chatillon', 'villeurbanne',
+        'valbonne', 'pau', 'brest'
+    ]),
+    ('NL', 'Netherlands', [
+        'netherlands', 'the netherlands', 'holland', 'nld', 'amsterdam', 'utrecht',
+        'rotterdam', 'the hague', 'eindhoven', 'den haag', 'delft', 'groningen', 'leiden', 'zwolle'
+    ]),
+    ('GT', 'Guatemala', ['guatemala city', 'guatemala', 'gtm']),
+    ('IE', 'Ireland', [
+        'ireland', 'irl', 'dublin', 'cork', 'galway', 'limerick', 'waterford'
+    ]),
+    ('SG', 'Singapore', ['singapore', 'sgp']),
+    ('JP', 'Japan', ['japan', 'jpn', 'tokyo', 'osaka', 'kyoto', 'yokohama', 'nagoya', 'fukuoka', 'sapporo', 'kobe']),
+    ('AU', 'Australia', ['australia', 'aus', 'sydney', 'melbourne', 'brisbane', 'perth', 'adelaide', 'canberra']),
+    ('ES', 'Spain', ['spain', 'españa', 'esp', 'madrid', 'barcelona', 'valencia', 'seville', 'sevilla', 'bilbao', 'malaga', 'málaga', 'zaragoza']),
+    ('PL', 'Poland', ['poland', 'polska', 'pol', 'warsaw', 'warszawa', 'krakow', 'kraków', 'wroclaw', 'wrocław', 'gdansk', 'gdańsk', 'poznan', 'poznań', 'lodz', 'łódź', 'katowice']),
+    ('CH', 'Switzerland', ['switzerland', 'che', 'zurich', 'zürich', 'geneva', 'genève', 'basel', 'lausanne', 'bern', 'zug', 'lucerne']),
+    ('IL', 'Israel', ['israel', 'isr', 'tel aviv', 'herzliya', 'haifa', 'jerusalem', 'raanana', 'petah tikva']),
+    ('BR', 'Brazil', ['brazil', 'brasil', 'bra', 'são paulo', 'sao paulo', 'rio de janeiro', 'curitiba', 'florianopolis', 'barueri', 'belo horizonte', 'porto alegre', 'campinas']),
+    ('MX', 'Mexico', ['mexico', 'méxico', 'mex', 'mexico city', 'aguascalientes', 'guadalajara', 'monterrey', 'querétaro', 'queretaro', 'puebla', 'tijuana', 'ciudad de méxico', 'cdmx']),
+    ('SE', 'Sweden', ['sweden', 'swe', 'stockholm', 'gothenburg', 'göteborg', 'malmö', 'uppsala', 'lund']),
+    ('AE', 'United Arab Emirates', ['united arab emirates', 'uae', 'u.a.e.', 'are', 'dubai', 'abu dhabi', 'sharjah']),
+    ('PH', 'Philippines', ['philippines', 'phl', 'manila', 'taguig', 'cebu', 'makati', 'pasig', 'quezon city']),
+    ('PT', 'Portugal', ['portugal', 'prt', 'lisbon', 'lisboa', 'porto', 'vila nova gaia', 'braga', 'coimbra', 'aveiro', 'oeiras']),
+    ('BE', 'Belgium', ['belgium', 'belgique', 'belgië', 'bel', 'brussels', 'bruxelles', 'diegem', 'antwerp', 'antwerpen', 'gent', 'ghent', 'leuven', 'liege', 'liège']),
+    ('IT', 'Italy', ['italy', 'italia', 'ita', 'milan', 'milano', 'rome', 'roma', 'turin', 'torino', 'bologna', 'florence', 'firenze', 'naples', 'napoli']),
+    ('MA', 'Morocco', ['morocco', 'maroc', 'mar', 'casablanca', 'rabat', 'marrakech', 'tangier', 'tanger']),
+    ('RO', 'Romania', ['romania', 'rou', 'bucharest', 'bucuresti', 'cluj-napoca', 'cluj', 'iasi', 'iași', 'timisoara', 'timișoara', 'brasov']),
+    ('AT', 'Austria', ['austria', 'österreich', 'aut', 'vienna', 'wien', 'graz', 'linz', 'salzburg', 'innsbruck']),
+    ('NZ', 'New Zealand', ['new zealand', 'nzl', 'auckland', 'wellington', 'christchurch']),
+    ('ZA', 'South Africa', ['south africa', 'zaf', 'johannesburg', 'cape town', 'durban', 'pretoria']),
+    ('KR', 'South Korea', ['south korea', 'korea', 'kor', 'seoul', 'busan', 'incheon', 'pangyo', 'daejeon', 'suwon']),
+    ('TW', 'Taiwan', ['taiwan', 'twn', 'taipei', 'new taipei', 'hsinchu', 'taichung', 'kaohsiung']),
+    ('CN', 'China', ['china', 'chn', 'shanghai', 'beijing', 'shenzhen', 'hangzhou', 'guangzhou', 'chengdu', 'wuhan']),
+    ('EG', 'Egypt', ['egypt', 'egy', 'cairo', 'alexandria', 'giza']),
+    ('CO', 'Colombia', ['colombia', 'col', 'bogotá', 'bogota', 'medellín', 'medellin', 'cali', 'barranquilla']),
+    ('AR', 'Argentina', ['argentina', 'arg', 'buenos aires', 'cordoba', 'córdoba', 'rosario', 'mendoza']),
+    ('HU', 'Hungary', ['hungary', 'hun', 'budapest', 'debrecen', 'szeged', 'miskolc']),
+    ('BG', 'Bulgaria', ['bulgaria', 'bgr', 'sofia', 'plovdiv', 'varna']),
+    ('MY', 'Malaysia', ['malaysia', 'mys', 'kuala lumpur', 'penang', 'george town', 'johor bahru', 'cyberjaya', 'petaling jaya']),
+    ('LK', 'Sri Lanka', ['sri lanka', 'lka', 'colombo', 'kandy']),
+    ('CZ', 'Czech Republic', ['czech republic', 'czechia', 'cze', 'prague', 'praha', 'brno', 'ostrava', 'plzen']),
+    ('DK', 'Denmark', ['denmark', 'danmark', 'dnk', 'copenhagen', 'københavn', 'aarhus', 'odense', 'aalborg']),
+    ('FI', 'Finland', ['finland', 'suomi', 'fin', 'helsinki', 'espoo', 'tampere', 'vantaa', 'oulu']),
+    ('NO', 'Norway', ['norway', 'norge', 'nor', 'oslo', 'bergen', 'trondheim', 'stavanger']),
+    ('GR', 'Greece', ['greece', 'grc', 'athens', 'thessaloniki', 'patras', 'heraklion']),
+    ('TR', 'Turkey', ['turkey', 'türkiye', 'tur', 'istanbul', 'ankara', 'izmir', 'bursa', 'antalya']),
+    ('ID', 'Indonesia', ['indonesia', 'idn', 'jakarta', 'bali', 'bandung', 'surabaya', 'yogyakarta']),
+    ('TH', 'Thailand', ['thailand', 'tha', 'bangkok', 'chiang mai', 'phuket', 'nonthaburi']),
+    ('VN', 'Vietnam', ['vietnam', 'vnm', 'ho chi minh', 'hồ chí minh', 'hanoi', 'hà nội', 'da nang', 'đà nẵng']),
+    ('CL', 'Chile', ['chile', 'chl', 'santiago', 'valparaíso', 'concepción']),
+    ('CR', 'Costa Rica', ['costa rica', 'cri', 'san josé', 'san jose', 'heredia', 'alajuela']),
+    ('EE', 'Estonia', ['estonia', 'est', 'tallinn', 'tartu']),
+    ('LT', 'Lithuania', ['lithuania', 'ltu', 'vilnius', 'kaunas', 'klaipeda']),
+    ('LV', 'Latvia', ['latvia', 'lva', 'riga']),
+    ('UA', 'Ukraine', ['ukraine', 'ukr', 'kyiv', 'kiev', 'lviv', 'odessa', 'kharkiv']),
+    ('HR', 'Croatia', ['croatia', 'hrvatska', 'hrv', 'zagreb', 'split']),
+    ('RS', 'Serbia', ['serbia', 'srb', 'belgrade', 'novi sad']),
+    ('SK', 'Slovakia', ['slovakia', 'svk', 'bratislava', 'kosice']),
+    ('SI', 'Slovenia', ['slovenia', 'svn', 'ljubljana', 'maribor']),
+    ('LU', 'Luxembourg', ['luxembourg', 'lux', 'bertrange', 'esch-sur-alzette']),
+    ('HK', 'Hong Kong', ['hong kong', 'hkg', 'hk']),
+    ('KE', 'Kenya', ['kenya', 'ken', 'nairobi', 'mombasa']),
+    ('NG', 'Nigeria', ['nigeria', 'nga', 'lagos', 'abuja']),
+]
+
+US_STATE_CODES = set([
+    'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA',
+    'KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ',
+    'NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT',
+    'VA','WA','WV','WI','WY','DC'
+])
+
+COMPILED_RULES = []
+for code, country_name, aliases in TAXONOMY:
+    sorted_aliases = sorted(aliases, key=len, reverse=True)
+    pattern = re.compile(r'(?:\b|^)(?:' + '|'.join(re.escape(a) for a in sorted_aliases) + r')(?:\b|$)', re.IGNORECASE)
+    COMPILED_RULES.append((code, country_name, pattern))
+
+US_STATE_REGEX = re.compile(r',\s*([A-Z]{2})\b')
+REMOTE_REGEX = re.compile(r'\b(remote|virtual|anywhere|worldwide|global|headquarter)\b', re.IGNORECASE)
+
+
+def infer_country(location: Optional[str]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """
+    Infers (country_code, country_name, workplace_override) from raw location string.
+    """
+    if not location:
+        return None, None, 'remote'
+
+    loc = location.strip()
+    if not loc or loc.lower() in ('unknown', 'n/a', 'none', 'null', 'multiple locations'):
+        return None, None, None
+
+    is_remote = bool(REMOTE_REGEX.search(loc))
+    workplace = 'remote' if is_remote else None
+
+    for code, country_name, pattern in COMPILED_RULES:
+        if pattern.search(loc):
+            return code, country_name, workplace
+
+    state_match = US_STATE_REGEX.search(loc)
+    if state_match:
+        st = state_match.group(1)
+        if st in US_STATE_CODES:
+            if st == 'IN':
+                if 'indiana' in loc.lower():
+                    return 'US', 'United States', workplace
+                return 'IN', 'India', workplace
+            return 'US', 'United States', workplace
+
+    if is_remote:
+        return None, None, 'remote'
+
+    return None, None, workplace
