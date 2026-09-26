@@ -148,7 +148,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const REPORTS_TO_FLAG_JOB = 3;
+const REPORTS_TO_FLAG_JOB = 2;
 const MAX_FIELD_LENGTH = 512;
 const MAX_URL_LENGTH = 2048;
 const MAX_JD_LENGTH = 64 * 1024; // 64 KB
@@ -290,6 +290,15 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
  * Accepts either a single job object or a batch: { jobs: [...] }.
  */
 app.post('/v1/jobs', async (request, reply) => {
+  const node0Secret = process.env.NODE_0_INGESTION_SECRET || process.env.ADMIN_SECRET;
+  if (node0Secret) {
+    const authHeader = request.headers['authorization'] as string | undefined;
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    if (!token || token !== node0Secret) {
+      return reply.status(401).send({ error: 'Unauthorized: Ingestion restricted to authenticated Node 0 ingestion key.' });
+    }
+  }
+
   const body = request.body as any;
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ error: 'Invalid request body, expected JSON object' });
@@ -495,7 +504,7 @@ app.post('/v1/jobs/check', async (request, reply) => {
 
 /**
  * GET /v1/jobs
- * Full-text search and feeds across active jobs. Hardcoded max limit: 20.
+ * Full-text search and feeds across active jobs. Hardcoded max limit: 20, max depth: 100.
  */
 app.get('/v1/jobs', async (request, reply) => {
   const q = sanitizeText((request.query as any)?.q);
@@ -510,22 +519,48 @@ app.get('/v1/jobs', async (request, reply) => {
   const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
   const includeStale = (request.query as any).include_stale === 'true';
 
-  // Anti-cloning depth ceiling: protect crowdsourced job database from scraping/dumping
+  // Anti-scraping hard depth ceiling: strictly reject deep pagination attempts
   const MAX_SEARCH_DEPTH = 100;
-  if (offset >= MAX_SEARCH_DEPTH) {
-    return reply.send({
-      success: true,
-      jobs: [],
-      limit,
-      offset,
-      has_more: false,
+  if (offset + limit > MAX_SEARCH_DEPTH) {
+    return reply.status(400).send({
+      error: 'Search depth limit reached (maximum 100 results). Please refine your filter criteria.',
     });
   }
 
-  const effectiveLimit = Math.min(limit, MAX_SEARCH_DEPTH - offset);
-
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const requesterIpHash = hashClientIp(rawIp);
+
+  // Check if any specific filter was provided
+  const hasFilter = Boolean(q || company || (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) || countryCode || atsProvider);
+
+  // Predefined Curated Diverse Feed (Max 1 job per company) when no filters are passed
+  if (!hasFilter && sort !== 'random') {
+    reply.header('Cache-Control', 'public, max-age=300'); // 5-minute CDN edge cache
+    const diverseQuery = `
+      WITH ranked_jobs AS (
+        SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, cleaned_description, structured_metadata, verification_count, posted_at, created_at, last_verified_at,
+               ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
+        FROM jobs
+        WHERE is_flagged = false AND status = 'active'
+      )
+      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, cleaned_description, structured_metadata, verification_count, posted_at, created_at, last_verified_at
+      FROM ranked_jobs
+      WHERE rn <= 1
+      ORDER BY posted_at DESC NULLS LAST, created_at DESC
+      LIMIT ? OFFSET ?
+    `;
+    const candidates = await DB.prepare(diverseQuery).bind(limit + 1, offset).all();
+    const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
+    const toReturn = candidates.results.slice(0, limit);
+
+    return reply.send({
+      success: true,
+      jobs: toReturn,
+      limit,
+      offset,
+      has_more: hasMore,
+    });
+  }
 
   let query = `
     SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, cleaned_description, structured_metadata, verification_count, posted_at, created_at, last_verified_at
@@ -569,18 +604,18 @@ app.get('/v1/jobs', async (request, reply) => {
   if (sort === 'random') {
     query += ` ORDER BY RANDOM() LIMIT ? OFFSET ?`;
   } else {
-    query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`;
+    query += ` ORDER BY posted_at DESC NULLS LAST, created_at DESC LIMIT ? OFFSET ?`;
   }
-  params.push(effectiveLimit + 1, offset);
+  params.push(limit + 1, offset);
 
   const candidates = await DB.prepare(query).bind(...params).all();
-  const hasMore = candidates.results.length > effectiveLimit && (offset + effectiveLimit < MAX_SEARCH_DEPTH);
-  const toReturn = candidates.results.slice(0, effectiveLimit);
+  const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
+  const toReturn = candidates.results.slice(0, limit);
 
   return reply.send({
     success: true,
     jobs: toReturn,
-    limit: effectiveLimit,
+    limit,
     offset,
     has_more: hasMore,
   });
@@ -636,7 +671,7 @@ app.post('/v1/jobs/report', async (request, reply) => {
   let jobFlagged = false;
 
   if (reportCount >= REPORTS_TO_FLAG_JOB && !job.is_flagged) {
-    const flagResult = await DB.prepare('UPDATE jobs SET is_flagged = true WHERE id = ? AND is_flagged = false')
+    const flagResult = await DB.prepare("UPDATE jobs SET is_flagged = true, status = 'expired' WHERE id = ? AND is_flagged = false")
       .bind(jobId)
       .run();
 
@@ -725,44 +760,179 @@ app.post('/v1/telemetry/heartbeat', async (request, reply) => {
 });
 
 /**
- * GET /v1/companies
- * Company directory with pagination and safe fuzzy search.
+ * POST /v1/telemetry/funnel
+ * Ingests anonymous candidate pipeline stage transitions.
  */
-app.get('/v1/companies', async (request, reply) => {
-  const q = sanitizeText((request.query as any)?.q);
-  const limitParam = parseInt((request.query as any)?.limit || '100', 10);
-  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 100, 1), 500);
-  const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
-
-  let rows;
-  if (q && q.length > 0) {
-    rows = await DB.prepare(
-      `SELECT company, COUNT(*)::int AS job_count
-       FROM jobs
-       WHERE is_flagged = false AND status = 'active' AND company ILIKE ?
-       GROUP BY company
-       ORDER BY job_count DESC
-       LIMIT ? OFFSET ?`
-    )
-      .bind(`%${escapeLike(q)}%`, limit + 1, offset)
-      .all();
-  } else {
-    rows = await DB.prepare(
-      `SELECT company, COUNT(*)::int AS job_count
-       FROM jobs
-       WHERE is_flagged = false AND status = 'active'
-       GROUP BY company
-       ORDER BY job_count DESC
-       LIMIT ? OFFSET ?`
-    )
-      .bind(limit + 1, offset)
-      .all();
+app.post('/v1/telemetry/funnel', async (request, reply) => {
+  const body = request.body as any;
+  if (!body || typeof body !== 'object') {
+    return reply.status(400).send({ error: 'Invalid request body' });
   }
 
-  const hasMore = rows.results.length > limit;
-  const toReturn = rows.results.slice(0, limit);
+  const jobFingerprint = sanitizeText(body.job_fingerprint);
+  const companySlug = sanitizeText(body.company_slug).toLowerCase();
+  const outcome = sanitizeText(body.outcome).toUpperCase();
+  const appliedAtStr = body.applied_at;
+  const responseAtStr = body.response_at;
+  const daysToResponseRaw = body.days_to_response;
 
-  return reply.send({ companies: toReturn, limit, offset, has_more: hasMore });
+  if (!jobFingerprint || !companySlug || !outcome || !appliedAtStr) {
+    return reply.status(400).send({ error: 'Missing required fields: job_fingerprint, company_slug, outcome, applied_at' });
+  }
+
+  const VALID_OUTCOMES = new Set(['INTERVIEW', 'REJECTED', 'OFFER', 'GHOSTED']);
+  if (!VALID_OUTCOMES.has(outcome)) {
+    return reply.status(400).send({ error: `Invalid outcome. Must be one of: ${Array.from(VALID_OUTCOMES).join(', ')}` });
+  }
+
+  const appliedAt = new Date(appliedAtStr);
+  if (isNaN(appliedAt.getTime())) {
+    return reply.status(400).send({ error: 'Invalid applied_at timestamp' });
+  }
+
+  let responseAt: Date | null = null;
+  if (responseAtStr) {
+    const parsed = new Date(responseAtStr);
+    if (!isNaN(parsed.getTime())) {
+      responseAt = parsed;
+    }
+  }
+
+  let daysToResponse: number | null = null;
+  if (daysToResponseRaw !== undefined && daysToResponseRaw !== null) {
+    const d = Number(daysToResponseRaw);
+    if (Number.isFinite(d) && d >= 0) {
+      daysToResponse = Math.round(d * 10) / 10;
+    }
+  } else if (responseAt) {
+    const diffMs = responseAt.getTime() - appliedAt.getTime();
+    if (diffMs >= 0) {
+      daysToResponse = Math.round((diffMs / (1000 * 60 * 60 * 24)) * 10) / 10;
+    }
+  }
+
+  const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
+  const reporterHash = hashClientIp(rawIp);
+
+  await DB.prepare(
+    `INSERT INTO hiring_telemetry (
+      job_fingerprint, company_slug, applied_at, response_at, outcome, days_to_response, reporter_hash
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(jobFingerprint, companySlug, appliedAt.toISOString(), responseAt ? responseAt.toISOString() : null, outcome, daysToResponse, reporterHash)
+    .run();
+
+  // Update company_intelligence aggregated stats
+  const stats = await DB.prepare(
+    `SELECT 
+      COUNT(*)::int AS total_apps,
+      COUNT(*) FILTER (WHERE outcome = 'INTERVIEW')::int AS interviews,
+      COUNT(*) FILTER (WHERE outcome = 'REJECTED')::int AS rejections,
+      COUNT(*) FILTER (WHERE outcome = 'GHOSTED')::int AS ghosts,
+      AVG(days_to_response)::numeric(5,1) AS avg_days
+    FROM hiring_telemetry
+    WHERE company_slug = ?`
+  )
+    .bind(companySlug)
+    .first<{ total_apps: number; interviews: number; rejections: number; ghosts: number; avg_days: number | null }>();
+
+  if (stats && stats.total_apps > 0) {
+    const ghostScore = Math.round((stats.ghosts / stats.total_apps) * 100) / 100;
+    await DB.prepare(
+      `INSERT INTO company_intelligence (
+        company_slug, company_name, total_applications, interview_count, rejection_count, ghost_score, median_response_days, last_updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT (company_slug) DO UPDATE SET
+        total_applications = EXCLUDED.total_applications,
+        interview_count = EXCLUDED.interview_count,
+        rejection_count = EXCLUDED.rejection_count,
+        ghost_score = EXCLUDED.ghost_score,
+        median_response_days = EXCLUDED.median_response_days,
+        last_updated_at = CURRENT_TIMESTAMP`
+    )
+      .bind(companySlug, companySlug, stats.total_apps, stats.interviews, stats.rejections, ghostScore, stats.avg_days)
+      .run();
+  }
+
+  return reply.status(201).send({ success: true, recorded: true });
+});
+
+/**
+ * GET /v1/intelligence/company/:slug
+ * Returns aggregated hiring velocity, ghost scores, and application friction.
+ */
+app.get('/v1/intelligence/company/:slug', async (request, reply) => {
+  const slug = sanitizeText((request.params as any)?.slug).toLowerCase();
+  if (!slug || slug.length === 0) {
+    return reply.status(400).send({ error: 'Missing company slug parameter' });
+  }
+
+  const row = await DB.prepare(
+    `SELECT company_slug, company_name, total_applications, interview_count, rejection_count, ghost_score, median_response_days, friction_category, last_updated_at
+     FROM company_intelligence
+     WHERE company_slug = ?`
+  )
+    .bind(slug)
+    .first<any>();
+
+  if (!row) {
+    return reply.status(404).send({ error: 'Company intelligence not found for slug: ' + slug });
+  }
+
+  const interviewRate = row.total_applications > 0 ? Math.round((row.interview_count / row.total_applications) * 100) / 100 : 0;
+  const rejectionRate = row.total_applications > 0 ? Math.round((row.rejection_count / row.total_applications) * 100) / 100 : 0;
+
+  return reply.send({
+    success: true,
+    intelligence: {
+      company_slug: row.company_slug,
+      company_name: row.company_name,
+      total_applications: row.total_applications,
+      interview_rate: interviewRate,
+      rejection_rate: rejectionRate,
+      ghost_score: row.ghost_score,
+      median_response_days: row.median_response_days,
+      friction_category: row.friction_category,
+      last_updated_at: row.last_updated_at,
+    },
+  });
+});
+
+/**
+ * POST /v1/boards/discover
+ * Ingests newly spotted ATS career boards from browser extensions and scouts.
+ */
+app.post('/v1/boards/discover', async (request, reply) => {
+  const body = request.body as any;
+  const rawUrl = sanitizeText(body?.ats_url);
+  const provider = sanitizeText(body?.provider).toLowerCase();
+
+  if (!rawUrl || !provider) {
+    return reply.status(400).send({ error: 'Missing ats_url or provider' });
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return reply.status(400).send({ error: 'Invalid URL protocol' });
+    }
+  } catch {
+    return reply.status(400).send({ error: 'Malformed ats_url' });
+  }
+
+  const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
+  const reporterHash = hashClientIp(rawIp);
+
+  await DB.prepare(
+    `INSERT INTO discovered_boards (ats_url, provider, discovered_by_hash, status, first_seen_at)
+     VALUES (?, ?, ?, 'PENDING_VERIFY', CURRENT_TIMESTAMP)
+     ON CONFLICT (ats_url) DO NOTHING`
+  )
+    .bind(parsed.toString(), provider.slice(0, 32), reporterHash)
+    .run();
+
+  return reply.status(202).send({ success: true, message: 'Discovered board queued for verification' });
 });
 
 app.get('/', async (request, reply) => {

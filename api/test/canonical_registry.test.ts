@@ -13,7 +13,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE TABLE job_reports, jobs, client_nodes CASCADE');
+  await pool.query('TRUNCATE TABLE job_reports, jobs, client_nodes, hiring_telemetry, company_intelligence, discovered_boards CASCADE');
   // Seed default allowed domains if empty
   await DB.prepare(
     `INSERT INTO allowed_domains (domain) VALUES ('greenhouse.io'), ('lever.co'), ('myworkdayjobs.com'), ('ashbyhq.com') ON CONFLICT DO NOTHING`
@@ -306,14 +306,44 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(res.json().limit).toBe(20);
   });
 
-  it('enforces maximum 100 search depth ceiling to prevent whole-database scraping', async () => {
+  it('enforces maximum 100 search depth ceiling and rejects deeper pagination with HTTP 400', async () => {
     const res = await app.inject({
       method: 'GET',
-      url: '/v1/jobs?offset=100',
+      url: '/v1/jobs?offset=90&limit=20', // 90 + 20 = 110 > 100
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain('Search depth limit reached');
+  });
+
+  it('serves diverse curated feed with at most 1 job per company when no search filters are provided', async () => {
+    // Seed 3 Capgemini jobs and 1 Stripe job
+    const fp1 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job1', 'Developer 1');
+    const fp2 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job2', 'Developer 2');
+    const fp3 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job3', 'Developer 3');
+    const fp4 = computeJobFingerprint('https://boards.greenhouse.io/stripe/job1', 'Software Engineer');
+
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, ats_provider)
+       VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
+    ).bind(
+      crypto.randomUUID(), fp1, 'Capgemini', 'Developer 1', 'https://boards.greenhouse.io/capgemini/job1', 'greenhouse',
+      crypto.randomUUID(), fp2, 'Capgemini', 'Developer 2', 'https://boards.greenhouse.io/capgemini/job2', 'greenhouse',
+      crypto.randomUUID(), fp3, 'Capgemini', 'Developer 3', 'https://boards.greenhouse.io/capgemini/job3', 'greenhouse',
+      crypto.randomUUID(), fp4, 'Stripe', 'Software Engineer', 'https://boards.greenhouse.io/stripe/job1', 'greenhouse'
+    ).run();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/jobs',
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().jobs).toEqual([]);
-    expect(res.json().has_more).toBe(false);
+    const jobs = res.json().jobs;
+    // Exactly 2 jobs returned (1 Capgemini, 1 Stripe) - NOT 3 Capgemini jobs!
+    expect(jobs.length).toBe(2);
+    const companies = jobs.map((j: any) => j.company);
+    expect(companies).toContain('Capgemini');
+    expect(companies).toContain('Stripe');
+    expect(companies.filter((c: string) => c === 'Capgemini').length).toBe(1);
   });
 });
 
@@ -358,7 +388,7 @@ describe('POST /v1/telemetry/heartbeat - Node Monitoring', () => {
   });
 });
 
-describe('POST /v1/jobs/report - Taxonomy & Trust Scoring', () => {
+describe('POST /v1/jobs/report - Taxonomy & Auto-Expiration', () => {
   it('rejects report with unsupported reason', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -372,7 +402,7 @@ describe('POST /v1/jobs/report - Taxonomy & Trust Scoring', () => {
     expect(res.json().error).toContain('Invalid reason');
   });
 
-  it('flags job after 3 distinct reporter IPs and updates trust score', async () => {
+  it('flags job and sets status to expired after 2 distinct reporter IPs', async () => {
     const jobId = crypto.randomUUID();
     const fp = computeJobFingerprint('https://boards.greenhouse.io/flagtest/jobs/1', 'Dead Job');
     await DB.prepare(
@@ -389,7 +419,7 @@ describe('POST /v1/jobs/report - Taxonomy & Trust Scoring', () => {
 
     const job = { id: jobId };
 
-    // Report 1
+    // Report 1 - still active
     await app.inject({
       method: 'POST',
       url: '/v1/jobs/report',
@@ -397,33 +427,26 @@ describe('POST /v1/jobs/report - Taxonomy & Trust Scoring', () => {
       payload: { job_id: job.id, reason: 'dead_link' },
     });
 
-    // Report 2
-    await app.inject({
+    let currentJob = await DB.prepare('SELECT is_flagged, status FROM jobs WHERE id = ?')
+      .bind(job.id)
+      .first<any>();
+    expect(currentJob.is_flagged).toBe(false);
+    expect(currentJob.status).toBe('active');
+
+    // Report 2 - hits K >= 2 threshold, flags & marks expired
+    const res2 = await app.inject({
       method: 'POST',
       url: '/v1/jobs/report',
       headers: { 'x-trusted-client-ip': '192.168.1.2' },
       payload: { job_id: job.id, reason: 'already_closed' },
     });
+    expect(res2.json().job_flagged).toBe(true);
 
-    // Job should still be unflagged
-    let currentJob = await DB.prepare('SELECT is_flagged FROM jobs WHERE id = ?')
-      .bind(job.id)
-      .first<any>();
-    expect(currentJob.is_flagged).toBe(false);
-
-    // Report 3 (Hits threshold)
-    const res3 = await app.inject({
-      method: 'POST',
-      url: '/v1/jobs/report',
-      headers: { 'x-trusted-client-ip': '192.168.1.3' },
-      payload: { job_id: job.id, reason: 'dead_link' },
-    });
-    expect(res3.json().job_flagged).toBe(true);
-
-    currentJob = await DB.prepare('SELECT is_flagged FROM jobs WHERE id = ?')
+    currentJob = await DB.prepare('SELECT is_flagged, status FROM jobs WHERE id = ?')
       .bind(job.id)
       .first<any>();
     expect(currentJob.is_flagged).toBe(true);
+    expect(currentJob.status).toBe('expired');
 
     // Verify it is excluded from search feed
     const searchRes = await app.inject({
@@ -431,6 +454,74 @@ describe('POST /v1/jobs/report - Taxonomy & Trust Scoring', () => {
       url: '/v1/jobs?company=Flag+Test+Co',
     });
     expect(searchRes.json().jobs.length).toBe(0);
+  });
+});
+
+describe('Processed Intelligence & Telemetry Network', () => {
+  it('records funnel telemetry and calculates company ghost intelligence', async () => {
+    const jobFp = '1111111111111111111111111111111111111111111111111111111111111111';
+
+    // Submit an interview outcome
+    const res1 = await app.inject({
+      method: 'POST',
+      url: '/v1/telemetry/funnel',
+      payload: {
+        job_fingerprint: jobFp,
+        company_slug: 'stripe',
+        applied_at: '2026-09-01T12:00:00Z',
+        response_at: '2026-09-05T12:00:00Z',
+        outcome: 'INTERVIEW',
+        days_to_response: 4.0,
+      },
+    });
+    expect(res1.statusCode).toBe(201);
+    expect(res1.json().success).toBe(true);
+
+    // Submit a ghosted outcome
+    const res2 = await app.inject({
+      method: 'POST',
+      url: '/v1/telemetry/funnel',
+      payload: {
+        job_fingerprint: jobFp,
+        company_slug: 'stripe',
+        applied_at: '2026-08-01T12:00:00Z',
+        outcome: 'GHOSTED',
+      },
+    });
+    expect(res2.statusCode).toBe(201);
+
+    // Retrieve company intelligence
+    const intelRes = await app.inject({
+      method: 'GET',
+      url: '/v1/intelligence/company/stripe',
+    });
+    expect(intelRes.statusCode).toBe(200);
+    const data = intelRes.json().intelligence;
+    expect(data.company_slug).toBe('stripe');
+    expect(data.total_applications).toBe(2);
+    expect(data.interview_rate).toBe(0.5);
+    expect(data.ghost_score).toBe(0.5);
+    expect(data.median_response_days).toBe('4.0');
+  });
+
+  it('ingests discovered ATS boards into pending verify queue', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/boards/discover',
+      payload: {
+        ats_url: 'https://jobs.ashbyhq.com/novel-startup',
+        provider: 'ashby',
+      },
+    });
+    expect(res.statusCode).toBe(202);
+    expect(res.json().success).toBe(true);
+
+    const saved = await DB.prepare('SELECT * FROM discovered_boards WHERE ats_url = ?')
+      .bind('https://jobs.ashbyhq.com/novel-startup')
+      .first<any>();
+    expect(saved).not.toBeNull();
+    expect(saved.provider).toBe('ashby');
+    expect(saved.status).toBe('PENDING_VERIFY');
   });
 });
 

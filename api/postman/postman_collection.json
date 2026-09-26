@@ -223,27 +223,91 @@
       "response": []
     },
     {
-      "name": "List Companies",
+      "name": "Funnel Telemetry",
       "request": {
-        "method": "GET",
-        "header": [],
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"job_fingerprint\": \"a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e\",\n    \"company_slug\": \"datadog\",\n    \"applied_at\": \"2026-09-01T10:00:00Z\",\n    \"response_at\": \"2026-09-05T14:30:00Z\",\n    \"outcome\": \"INTERVIEW\",\n    \"days_to_response\": 4.2\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
         "url": {
-          "raw": "{{base_url}}/v1/companies?limit=100",
+          "raw": "{{base_url}}/v1/telemetry/funnel",
           "host": [
             "{{base_url}}"
           ],
           "path": [
             "v1",
-            "companies"
-          ],
-          "query": [
-            {
-              "key": "limit",
-              "value": "100"
-            }
+            "telemetry",
+            "funnel"
           ]
         },
-        "description": "List companies with active jobs, sorted by job count."
+        "description": "Ingest anonymous application outcome transitions."
+      },
+      "response": []
+    },
+    {
+      "name": "Get Company Intelligence",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/intelligence/company/datadog",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "intelligence",
+            "company",
+            "datadog"
+          ]
+        },
+        "description": "Retrieve aggregated hiring velocity, ghost score, and friction tags."
+      },
+      "response": []
+    },
+    {
+      "name": "Discover ATS Board",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"ats_url\": \"https://jobs.ashbyhq.com/stealth-startup\",\n    \"provider\": \"ashby\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/v1/boards/discover",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "boards",
+            "discover"
+          ]
+        },
+        "description": "Ingest newly discovered ATS boards from browser extensions."
       },
       "response": []
     },
