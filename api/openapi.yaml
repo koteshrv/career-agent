@@ -151,7 +151,8 @@ paths:
           name: q
           schema:
             type: string
-          description: Search keywords matching job title or company name.
+            example: "java, python"
+          description: Search keywords matching job title, company, description, or AI skills/tech stack. Supports comma-separated terms (e.g. `java, python`) for multi-skill OR matching (up to 5 terms).
         - in: query
           name: company
           schema:

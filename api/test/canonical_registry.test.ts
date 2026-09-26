@@ -297,6 +297,30 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(resIndia.json().jobs[0].company).toBe('Onsite Co');
   });
 
+  it('supports comma-separated multi-keyword OR search in q across title, company, description, and AI metadata', async () => {
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, structured_metadata)
+       VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
+    ).bind(
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j1', 'Java Architect'), 'Company A', 'Java Architect', 'https://boards.greenhouse.io/j1', '{}',
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j2', 'Data Scientist'), 'Company B', 'Data Scientist', 'https://boards.greenhouse.io/j2', JSON.stringify({ tech_stack: ['Python', 'Pandas'] }),
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j3', 'Frontend Dev'), 'Company C', 'Frontend Dev', 'https://boards.greenhouse.io/j3', JSON.stringify({ tech_stack: ['React', 'CSS'] })
+    ).run();
+
+    // Query for java, python (with comma and space)
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/jobs?q=java,%20python',
+    });
+    expect(res.statusCode).toBe(200);
+    const jobs = res.json().jobs;
+    expect(jobs.length).toBe(2);
+    const titles = jobs.map((j: any) => j.title);
+    expect(titles).toContain('Java Architect');
+    expect(titles).toContain('Data Scientist');
+    expect(titles).not.toContain('Frontend Dev');
+  });
+
   it('retrieves full job details via GET /v1/jobs/:id by UUID and fingerprint', async () => {
     const jobId = crypto.randomUUID();
     const fp = computeJobFingerprint('https://boards.greenhouse.io/stripe/deep-job', 'Staff Engineer');

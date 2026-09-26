@@ -508,7 +508,12 @@ app.post('/v1/jobs/check', async (request, reply) => {
  * Full-text search and feeds across active jobs. Hardcoded max limit: 20, max depth: 100.
  */
 app.get('/v1/jobs', async (request, reply) => {
-  const q = sanitizeText((request.query as any)?.q);
+  const rawQ = typeof (request.query as any)?.q === 'string' ? (request.query as any).q : '';
+  const qTerms = rawQ
+    .split(',')
+    .map((term: string) => sanitizeText(term).trim())
+    .filter((term: string) => term.length > 0)
+    .slice(0, 5); // cap at 5 terms to prevent query explosion
   const company = sanitizeText((request.query as any)?.company);
   const workplaceType = sanitizeText((request.query as any)?.workplace_type).toLowerCase();
   const rawCountry = sanitizeText((request.query as any)?.country || (request.query as any)?.country_code);
@@ -536,7 +541,7 @@ app.get('/v1/jobs', async (request, reply) => {
                   (rawLocation && (rawLocation.toLowerCase().includes('india') || rawLocation.toUpperCase() === 'IN'));
 
   const hasFilter = Boolean(
-    q ||
+    qTerms.length > 0 ||
     company ||
     (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) ||
     rawCountry ||
@@ -594,15 +599,19 @@ app.get('/v1/jobs', async (request, reply) => {
   }
 
   // Deep search across: title, company, JD description, and structured AI skills/tech_stack metadata
-  if (q) {
-    const qPattern = `%${escapeLike(q)}%`;
-    query += ` AND (
+  if (qTerms.length > 0) {
+    const termClauses = qTerms.map(() => `(
       title ILIKE ?
       OR company ILIKE ?
       OR COALESCE(cleaned_description, raw_description, '') ILIKE ?
       OR structured_metadata::text ILIKE ?
-    )`;
-    params.push(qPattern, qPattern, qPattern, qPattern);
+    )`).join(' OR ');
+
+    query += ` AND (${termClauses})`;
+    for (const term of qTerms) {
+      const qPattern = `%${escapeLike(term)}%`;
+      params.push(qPattern, qPattern, qPattern, qPattern);
+    }
   }
 
   if (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) {
