@@ -670,34 +670,19 @@ components:
         location:
           type: string
           nullable: true
-        url:
-          type: string
-        apply_url:
-          type: string
-          nullable: true
-        ats_provider:
-          type: string
-        workplace_type:
-          type: string
         country_code:
           type: string
           nullable: true
+        workplace_type:
+          type: string
         employment_type:
           type: string
-        job_fingerprint:
+        url:
           type: string
-        verification_count:
-          type: integer
         posted_at:
           type: string
           format: date-time
           nullable: true
-        created_at:
-          type: string
-          format: date-time
-        last_verified_at:
-          type: string
-          format: date-time
 
     JobDetail:
       type: object
@@ -713,44 +698,25 @@ components:
         location:
           type: string
           nullable: true
-        url:
-          type: string
-        apply_url:
-          type: string
-          nullable: true
-        ats_provider:
-          type: string
-        workplace_type:
-          type: string
         country_code:
           type: string
           nullable: true
+        workplace_type:
+          type: string
         employment_type:
           type: string
-        job_fingerprint:
+        url:
           type: string
-        cleaned_description:
-          type: string
-          nullable: true
-          description: AI-processed clean Markdown summary of the job description.
-        raw_description:
-          type: string
-          nullable: true
-          description: Raw upstream job description.
-        structured_metadata:
-          $ref: '#/components/schemas/StructuredMetadata'
-        verification_count:
-          type: integer
         posted_at:
           type: string
           format: date-time
           nullable: true
-        created_at:
+        description:
           type: string
-          format: date-time
-        last_verified_at:
-          type: string
-          format: date-time
+          nullable: true
+          description: Clean Markdown description of the job posting.
+        structured_metadata:
+          $ref: '#/components/schemas/StructuredMetadata'
 
     CountryFacet:
       type: object

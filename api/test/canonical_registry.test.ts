@@ -341,7 +341,10 @@ describe('GET /v1/jobs - Search & Facets', () => {
     });
     expect(resUuid.statusCode).toBe(200);
     expect(resUuid.json().job.id).toBe(jobId);
-    expect(resUuid.json().job.cleaned_description).toContain('Full details here');
+    expect(resUuid.json().job.description).toContain('Full details here');
+    expect(resUuid.json().job.raw_description).toBeUndefined();
+    expect(resUuid.json().job.job_fingerprint).toBeUndefined();
+    expect(resUuid.json().job.verification_count).toBeUndefined();
     expect(resUuid.json().job.structured_metadata.seniority).toBe('Staff');
 
     // Query by fingerprint

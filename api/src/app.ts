@@ -555,15 +555,17 @@ app.get('/v1/jobs', async (request, reply) => {
     reply.header('Cache-Control', 'public, max-age=300'); // 5-minute CDN edge cache
     const diverseQuery = `
       WITH ranked_jobs AS (
-        SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, verification_count, posted_at, created_at, last_verified_at,
+        SELECT id, company, title, location, workplace_type, country_code, employment_type,
+               COALESCE(apply_url, url) AS url,
+               COALESCE(posted_at, created_at) AS posted_at,
                ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
         FROM jobs
         WHERE is_flagged = false AND status = 'active'
       )
-      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, verification_count, posted_at, created_at, last_verified_at
+      SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
       FROM ranked_jobs
       WHERE rn <= 1
-      ORDER BY posted_at DESC NULLS LAST, created_at DESC
+      ORDER BY posted_at DESC NULLS LAST
       LIMIT ? OFFSET ?
     `;
     const candidates = await DB.prepare(diverseQuery).bind(limit + 1, offset).all();
@@ -580,7 +582,9 @@ app.get('/v1/jobs', async (request, reply) => {
   }
 
   let query = `
-    SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code, employment_type, job_fingerprint, verification_count, posted_at, created_at, last_verified_at
+    SELECT id, company, title, location, workplace_type, country_code, employment_type,
+           COALESCE(apply_url, url) AS url,
+           COALESCE(posted_at, created_at) AS posted_at
     FROM jobs
     WHERE is_flagged = false AND status = 'active'
   `;
@@ -684,17 +688,21 @@ app.get('/v1/jobs/:id', async (request, reply) => {
   let job: any = null;
   if (isValidUuid(idParam)) {
     job = await DB.prepare(`
-      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code,
-             employment_type, job_fingerprint, cleaned_description, raw_description, structured_metadata,
-             verification_count, posted_at, created_at, last_verified_at
+      SELECT id, company, title, location, workplace_type, country_code, employment_type,
+             COALESCE(apply_url, url) AS url,
+             COALESCE(posted_at, created_at) AS posted_at,
+             COALESCE(cleaned_description, raw_description, '') AS description,
+             structured_metadata
       FROM jobs
       WHERE id = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam).first();
   } else if (/^[0-9a-f]{64}$/i.test(idParam)) {
     job = await DB.prepare(`
-      SELECT id, company, title, location, url, apply_url, ats_provider, workplace_type, country_code,
-             employment_type, job_fingerprint, cleaned_description, raw_description, structured_metadata,
-             verification_count, posted_at, created_at, last_verified_at
+      SELECT id, company, title, location, workplace_type, country_code, employment_type,
+             COALESCE(apply_url, url) AS url,
+             COALESCE(posted_at, created_at) AS posted_at,
+             COALESCE(cleaned_description, raw_description, '') AS description,
+             structured_metadata
       FROM jobs
       WHERE job_fingerprint = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam.toLowerCase()).first();
