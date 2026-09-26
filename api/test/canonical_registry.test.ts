@@ -290,11 +290,70 @@ describe('GET /v1/jobs - Search & Facets', () => {
     // Query by country_code
     const resIndia = await app.inject({
       method: 'GET',
-      url: '/v1/jobs?country_code=IN',
+      url: '/v1/jobs?country=IN',
     });
     expect(resIndia.statusCode).toBe(200);
     expect(resIndia.json().jobs.length).toBe(1);
     expect(resIndia.json().jobs[0].company).toBe('Onsite Co');
+  });
+
+  it('retrieves full job details via GET /v1/jobs/:id by UUID and fingerprint', async () => {
+    const jobId = crypto.randomUUID();
+    const fp = computeJobFingerprint('https://boards.greenhouse.io/stripe/deep-job', 'Staff Engineer');
+
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, workplace_type, country_code, ats_provider, cleaned_description, structured_metadata)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      jobId, fp, 'Stripe', 'Staff Engineer', 'https://boards.greenhouse.io/stripe/deep-job',
+      'remote', 'US', 'greenhouse', '# Staff Engineer\n\nFull details here.',
+      JSON.stringify({ yoe_min: 7, seniority: 'Staff' })
+    ).run();
+
+    // Query by UUID
+    const resUuid = await app.inject({
+      method: 'GET',
+      url: `/v1/jobs/${jobId}`,
+    });
+    expect(resUuid.statusCode).toBe(200);
+    expect(resUuid.json().job.id).toBe(jobId);
+    expect(resUuid.json().job.cleaned_description).toContain('Full details here');
+    expect(resUuid.json().job.structured_metadata.seniority).toBe('Staff');
+
+    // Query by fingerprint
+    const resFp = await app.inject({
+      method: 'GET',
+      url: `/v1/jobs/${fp}`,
+    });
+    expect(resFp.statusCode).toBe(200);
+    expect(resFp.json().job.id).toBe(jobId);
+  });
+
+  it('aggregates active countries via GET /v1/countries', async () => {
+    // Seed 2 jobs in IN and 1 job in US
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, country_code)
+       VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
+    ).bind(
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/in1', 'Dev 1'), 'A', 'Dev 1', 'https://boards.greenhouse.io/in1', 'IN',
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/in2', 'Dev 2'), 'B', 'Dev 2', 'https://boards.greenhouse.io/in2', 'IN',
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/us1', 'Dev 3'), 'C', 'Dev 3', 'https://boards.greenhouse.io/us1', 'US'
+    ).run();
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/v1/countries',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=1800');
+    const { countries } = res.json();
+    expect(countries.length).toBe(2);
+    expect(countries[0].code).toBe('IN');
+    expect(countries[0].name).toBe('India');
+    expect(countries[0].count).toBe(2);
+    expect(countries[1].code).toBe('US');
+    expect(countries[1].name).toBe('United States');
+    expect(countries[1].count).toBe(1);
   });
 
   it('strictly clamps limit to maximum 20 jobs', async () => {

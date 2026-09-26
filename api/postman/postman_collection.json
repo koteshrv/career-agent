@@ -113,7 +113,7 @@
         "method": "GET",
         "header": [],
         "url": {
-          "raw": "{{base_url}}/v1/jobs?limit=20&workplace_type=remote&country_code=US",
+          "raw": "{{base_url}}/v1/jobs?limit=20&workplace_type=remote&country=US",
           "host": [
             "{{base_url}}"
           ],
@@ -133,8 +133,9 @@
               "description": "remote | hybrid | onsite"
             },
             {
-              "key": "country_code",
-              "value": "US"
+              "key": "country",
+              "value": "US",
+              "description": "Two-letter ISO 3166-1 alpha-2 country code (e.g. IN, US, GB, DE)"
             },
             {
               "key": "limit",
@@ -148,7 +149,46 @@
             }
           ]
         },
-        "description": "Search active, unflagged jobs with faceting. Limit is strictly capped at 20."
+        "description": "Search active, unflagged jobs with faceting. Limit is strictly capped at 20. Returns lightweight job cards without heavy description payloads."
+      },
+      "response": []
+    },
+    {
+      "name": "Get Single Job",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/jobs/3b22179f-d6e0-4a7f-be02-a7f220b5638a",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "jobs",
+            "3b22179f-d6e0-4a7f-be02-a7f220b5638a"
+          ]
+        },
+        "description": "Retrieve full details for a single job posting by UUID or 64-char fingerprint, including full cleaned markdown description and structured AI metadata."
+      },
+      "response": []
+    },
+    {
+      "name": "Get Countries (Dropdown Facet)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/countries",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "countries"
+          ]
+        },
+        "description": "Retrieve distinct active countries with job counts and English display names for populating frontend filter dropdowns. Edge-cached for 30 minutes."
       },
       "response": []
     },

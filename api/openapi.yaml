@@ -256,6 +256,33 @@ paths:
         '404':
           description: Job not found or no longer active.
 
+  /v1/countries:
+    get:
+      summary: Active Countries Facet
+      description: >
+        Returns distinct countries with their active, unflagged job counts.
+        Intended for frontends to populate dynamic country dropdowns and filter bars.
+        Cached at CDN edge for 30 minutes.
+      responses:
+        '200':
+          description: List of active countries ordered by job count descending.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: "public, max-age=1800"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  countries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CountryFacet'
 
   /v1/jobs/check:
     post:
@@ -723,3 +750,20 @@ components:
         last_verified_at:
           type: string
           format: date-time
+
+    CountryFacet:
+      type: object
+      description: Aggregated country facet item with active job count.
+      properties:
+        code:
+          type: string
+          example: "IN"
+          description: Two-letter ISO 3166-1 alpha-2 country code.
+        name:
+          type: string
+          example: "India"
+          description: Standard English country name.
+        count:
+          type: integer
+          example: 20232
+          description: Total number of active, unflagged jobs in this country.
