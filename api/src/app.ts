@@ -315,12 +315,13 @@ app.post('/v1/jobs', async (request, reply) => {
 
   const insertSubmissionStmt = DB.prepare(
     `INSERT INTO job_submissions (
-      job_fingerprint, company, title, url, location, workplace_type, ats_provider,
+      job_fingerprint, company, title, url, location, country_code, workplace_type, ats_provider,
       raw_description, cleaned_description, structured_metadata, submitter_ip_hash, submitter_node_id, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, 'pending', CURRENT_TIMESTAMP)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, 'pending', CURRENT_TIMESTAMP)
     ON CONFLICT (job_fingerprint) DO UPDATE SET
       submission_count = job_submissions.submission_count + 1,
       cleaned_description = COALESCE(job_submissions.cleaned_description, EXCLUDED.cleaned_description),
+      country_code = COALESCE(job_submissions.country_code, EXCLUDED.country_code),
       last_submitted_at = CURRENT_TIMESTAMP`
   );
 
@@ -349,6 +350,14 @@ app.post('/v1/jobs', async (request, reply) => {
     if (!isAllowedDomain) continue;
 
     const location = item.location ? sanitizeText(item.location).slice(0, MAX_FIELD_LENGTH) : null;
+    const rawCc = typeof item.country_code === 'string' ? item.country_code.trim().toUpperCase() : null;
+    let countryCode = rawCc && /^[A-Z]{2}$/.test(rawCc) ? rawCc : null;
+    if (!countryCode && location) {
+      if (/\b(bengaluru|bangalore|hyderabad|pune|mumbai|chennai|delhi|noida|gurgaon|gurugram|kolkata|ahmedabad|india)\b/i.test(location)) {
+        countryCode = 'IN';
+      }
+    }
+
     const rawDesc = typeof item.raw_description === 'string' ? sanitizeText(item.raw_description).slice(0, MAX_JD_LENGTH) : null;
     const cleanedDesc = typeof item.cleaned_description === 'string'
       ? sanitizeText(item.cleaned_description).slice(0, MAX_JD_LENGTH)
@@ -385,6 +394,7 @@ app.post('/v1/jobs', async (request, reply) => {
         title,
         url,
         location,
+        countryCode,
         workplaceType,
         atsProvider,
         rawDesc,

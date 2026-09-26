@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS job_submissions (
     title TEXT NOT NULL,
     url TEXT NOT NULL,
     location TEXT,
+    country_code VARCHAR(2),
     workplace_type VARCHAR(16) DEFAULT 'onsite',
     ats_provider VARCHAR(32),
     raw_description TEXT,
@@ -134,6 +135,7 @@ CREATE TABLE IF NOT EXISTS job_submissions (
 
 CREATE INDEX IF NOT EXISTS idx_job_submissions_status ON job_submissions(status);
 CREATE INDEX IF NOT EXISTS idx_job_submissions_fingerprint ON job_submissions(job_fingerprint);
+CREATE INDEX IF NOT EXISTS idx_job_submissions_country ON job_submissions(country_code);
 
 -- 6. Anonymous Candidate Funnel Telemetry
 CREATE TABLE IF NOT EXISTS hiring_telemetry (
