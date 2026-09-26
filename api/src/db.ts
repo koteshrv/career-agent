@@ -13,10 +13,10 @@ types.setTypeParser(types.builtins.DATE, (value: string) => value);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  // Fail fast rather than queue indefinitely if the pool is exhausted.
-  max: 10,
+  // Scale pool size for high concurrency loads (default 50, up from 10)
+  max: parseInt(process.env.DB_POOL_MAX || '50', 10),
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 5_000,
+  connectionTimeoutMillis: parseInt(process.env.DB_POOL_TIMEOUT_MS || '10000', 10),
   // Guards against one runaway/hung query pinning a connection forever —
   // this is a shared crowdsourced API, so no single request's query should
   // be able to starve the pool for everyone else.
