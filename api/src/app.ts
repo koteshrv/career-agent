@@ -511,8 +511,8 @@ app.get('/v1/jobs', async (request, reply) => {
   const q = sanitizeText((request.query as any)?.q);
   const company = sanitizeText((request.query as any)?.company);
   const workplaceType = sanitizeText((request.query as any)?.workplace_type).toLowerCase();
-  const rawCountry = sanitizeText((request.query as any)?.country_code || (request.query as any)?.country);
-  const rawLocation = sanitizeText((request.query as any)?.location || (request.query as any)?.city);
+  const rawCountry = sanitizeText((request.query as any)?.country || (request.query as any)?.country_code);
+  const rawLocation = sanitizeText((request.query as any)?.location);
   const atsProvider = sanitizeText((request.query as any)?.ats_provider).toLowerCase();
   const sort = sanitizeText((request.query as any)?.sort); // 'random' or 'recent'
 

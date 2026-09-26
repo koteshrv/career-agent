@@ -167,18 +167,9 @@ paths:
           name: country
           schema:
             type: string
-          description: Country code (e.g. IN, US) or country name (e.g. India) alias for country_code.
-        - in: query
-          name: country_code
-          schema:
-            type: string
             maxLength: 2
-          description: ISO 3166-1 alpha-2 country code (e.g. US, IN, GB).
-        - in: query
-          name: location
-          schema:
-            type: string
-          description: Freeform city or location search (e.g. Bangalore, London).
+            example: "IN"
+          description: Two-letter ISO 3166-1 alpha-2 country code (e.g. IN, US, GB, DE).
         - in: query
           name: ats_provider
           schema:
