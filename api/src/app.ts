@@ -19,6 +19,18 @@ export function getTrustedClientIp(request: { headers: Record<string, string | s
   return typeof value === 'string' ? value : undefined;
 }
 
+export function isPrivateIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/, '').trim();
+  if (clean === '127.0.0.1' || clean === '::1' || clean === 'localhost') return true;
+  if (clean.startsWith('10.') || clean.startsWith('192.168.')) return true;
+  if (clean.startsWith('172.')) {
+    const parts = clean.split('.');
+    const second = parseInt(parts[1], 10);
+    if (!isNaN(second) && second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+
 export function hashClientIp(ip: string): string {
   return crypto.createHash('sha256').update(ip + IP_SALT).digest('hex');
 }
@@ -120,9 +132,16 @@ app.register(helmet, {
 });
 
 app.addHook('onRequest', async (request, reply) => {
+  const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress;
+  if (rawIp && isPrivateIp(rawIp)) {
+    // Local LAN, loopback, or internal Docker traffic bypasses rate limiting
+    return;
+  }
   const ip = getTrustedClientIp(request);
   if (ip) {
-    const isAllowed = await checkRateLimit(ip, 100, 60);
+    const limit = parseInt(process.env.RATE_LIMIT_MAX || '100', 10);
+    const windowSecs = parseInt(process.env.RATE_LIMIT_WINDOW_SECS || '60', 10);
+    const isAllowed = await checkRateLimit(ip, limit, windowSecs);
     if (!isAllowed) {
       return reply.status(429).send({ error: 'Too Many Requests' });
     }
