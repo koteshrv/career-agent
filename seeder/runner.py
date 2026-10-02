@@ -1097,6 +1097,9 @@ async def run_seeder_async(
         slot_pool = SlotPool(api_keys=api_keys, primary_model=primary_model, secondary_model=secondary_model)
         if slot_pool.total_slots == 0:
             logger.error("No valid Gemma API keys configured! Cannot proceed with enrichment.")
+            # Closures and re-sightings don't need AI: still write those.
+            if not no_push:
+                logger.info(f"Sync: {push_pending_jobs(session_factory, api_url)}")
             return
 
         num_keys = max(1, len(slot_pool.slots) // 2)
