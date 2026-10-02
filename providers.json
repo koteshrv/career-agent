@@ -1864,5 +1864,23 @@
     "provider": "shiprocket",
     "domain": "ecommerce-retail",
     "careers_url": "https://careers.shiprocket.in/#jobs"
+  },
+  {
+    "company": "Cars24",
+    "provider": "cars24",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://careers.cars24.com/"
+  },
+  {
+    "company": "JustDial",
+    "provider": "justdial",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://www.justdial.com/cms/career-opportunities/all-cities"
+  },
+  {
+    "company": "Housing.com",
+    "provider": "housing",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://careers.housing.com/join-us/"
   }
 ]
