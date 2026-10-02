@@ -35,29 +35,17 @@ COLUMNS = (
 STATUS_RANK = {"enriched": 3, "fetched": 2, "expired": 1}
 
 
-def has_metadata(value) -> bool:
-    return bool(value) and str(value).strip() not in ("", "{}", "null")
-
-
-def score(row: dict) -> tuple:
-    return (
-        STATUS_RANK.get(row.get("status") or "", 0),
-        1 if has_metadata(row.get("structured_metadata")) else 0,
-        len(row.get("raw_description") or ""),
-        str(row.get("updated_at") or ""),
-    )
-
-
-def read_rows(path: str):
+def open_ro(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
+    return conn
+
+
+def columns_of(conn) -> list:
     present = {r["name"] for r in conn.execute("PRAGMA table_info(seeded_jobs)")}
     if not present:
-        raise SystemExit(f"{path}: no seeded_jobs table")
-    cols = [c for c in COLUMNS if c in present]
-    for r in conn.execute(f"SELECT {', '.join(cols)} FROM seeded_jobs"):
-        yield {c: r[c] for c in cols}
-    conn.close()
+        raise SystemExit("no seeded_jobs table")
+    return [c for c in COLUMNS if c in present]
 
 
 def main() -> None:
@@ -72,41 +60,60 @@ def main() -> None:
         if not os.path.isfile(src) or os.path.getsize(src) == 0:
             raise SystemExit(f"{src}: not a non-empty file")
 
-    best: dict = {}
+    # Pass 1: pick the winning row per fingerprint from small per-row facts only
+    # (descriptions stay on disk; the enricher container has 512 MB).
+    best: dict = {}  # fingerprint -> (score, source index, rowid)
     total = 0
-    for src in args.sources:
+    for idx, src in enumerate(args.sources):
+        conn = open_ro(src)
+        meta_expr = "structured_metadata IS NOT NULL AND trim(structured_metadata) NOT IN ('', '{}', 'null')"
         n = 0
-        for row in read_rows(src):
-            if not row.get("url"):
+        for r in conn.execute(
+            f"SELECT rowid AS rid, url, status, length(raw_description) AS jd_len, ({meta_expr}) AS has_meta, updated_at FROM seeded_jobs"
+        ):
+            if not r["url"]:
                 continue
-            fp = compute_job_fingerprint(row["url"])
             n += 1
-            if fp not in best or score(row) > score(best[fp]):
-                best[fp] = row
+            fp = compute_job_fingerprint(r["url"])
+            sc = (STATUS_RANK.get(r["status"] or "", 0), 1 if r["has_meta"] else 0, r["jd_len"] or 0, str(r["updated_at"] or ""))
+            if fp not in best or sc > best[fp][0]:
+                best[fp] = (sc, idx, r["rid"])
+        conn.close()
         total += n
         print(f"[*] {src}: {n:,} rows")
 
+    # Pass 2: copy the winners, one source at a time.
     init_db(args.out)  # schema only
     out = sqlite3.connect(args.out)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
     insert_cols = ["fingerprint", *COLUMNS, "pushed_at", "missed_runs", "closed_at", "last_seen_at"]
     sql = f"INSERT INTO seeded_jobs ({', '.join(insert_cols)}) VALUES ({', '.join('?' * len(insert_cols))})"
-    batch = []
-    for fp, row in best.items():
-        if not row.get("country_code") and row.get("location"):
-            cc, country, _ = infer_country(row["location"])
-            if cc:
-                row["country_code"], row["country"] = cc, country
-        seen = row.get("updated_at") or row.get("created_at") or now
-        batch.append([fp, *(row.get(c) for c in COLUMNS[:-3]),
-                      row.get("created_at") or now, row.get("updated_at") or now, row.get("ats_provider"),
-                      None, 0, None, seen])
-        if len(batch) >= 5000:
+    for idx, src in enumerate(args.sources):
+        wanted = {rowid: fp for fp, (_, i_src, rowid) in best.items() if i_src == idx}
+        conn = open_ro(src)
+        cols = columns_of(conn)
+        batch = []
+        for r in conn.execute(f"SELECT rowid AS rid, {', '.join(cols)} FROM seeded_jobs"):
+            fp = wanted.get(r["rid"])
+            if fp is None:
+                continue
+            row = {c: r[c] for c in cols}
+            if not row.get("country_code") and row.get("location"):
+                cc, country, _ = infer_country(row["location"])
+                if cc:
+                    row["country_code"], row["country"] = cc, country
+            seen = row.get("updated_at") or row.get("created_at") or now
+            batch.append([fp, *(row.get(c) for c in COLUMNS[:-3]),
+                          row.get("created_at") or now, row.get("updated_at") or now, row.get("ats_provider"),
+                          None, 0, None, seen])
+            if len(batch) >= 2000:
+                out.executemany(sql, batch)
+                out.commit()
+                batch = []
+        if batch:
             out.executemany(sql, batch)
-            batch = []
-    if batch:
-        out.executemany(sql, batch)
-    out.commit()
+            out.commit()
+        conn.close()
 
     stats = dict(out.execute("SELECT status, count(*) FROM seeded_jobs GROUP BY status").fetchall())
     out.close()
