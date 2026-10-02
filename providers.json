@@ -1591,5 +1591,59 @@
     "provider": "darwinbox",
     "careers_url": "https://dbx.darwinbox.in/ms/candidatev2/main/careers/allJobs",
     "transport": "browser"
+  },
+  {
+    "company": "CleverTap",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/clevertap",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Slice",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/slice",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Cashfree Payments",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/cashfree",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Rocketlane",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/rocketlane",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Keka",
+    "provider": "keka",
+    "careers_url": "https://hr.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Signzy",
+    "provider": "keka",
+    "careers_url": "https://signzy.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Jupiter",
+    "provider": "keka",
+    "careers_url": "https://jupiter.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Open",
+    "provider": "keka",
+    "careers_url": "https://openfinancial.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Haptik",
+    "provider": "freshteam",
+    "careers_url": "https://haptik.freshteam.com/jobs",
+    "domain": "enterprise-saas"
   }
 ]
