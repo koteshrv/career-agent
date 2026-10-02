@@ -1827,5 +1827,42 @@
     "provider": "brillio",
     "domain": "it-services",
     "careers_url": "https://careers.brillio.com/job-listing/"
+  },
+  {
+    "company": "Innova Solutions",
+    "provider": "workllama",
+    "domain": "it-services",
+    "careers_url": "https://innovasolutions.workllama.com/atsuser/",
+    "workllama": {
+      "code": "INNSOL",
+      "job_base": "https://jobsusa.innovasolutions.com"
+    }
+  },
+  {
+    "company": "Innova Solutions India",
+    "provider": "workllama",
+    "domain": "it-services",
+    "careers_url": "https://innovaindia.workllama.com/atsuser/",
+    "workllama": {
+      "code": "INNVIND"
+    }
+  },
+  {
+    "company": "Ramco Systems",
+    "provider": "ramco",
+    "domain": "enterprise-saas",
+    "careers_url": "https://www.ramco.com/careers/jobs-by-locations"
+  },
+  {
+    "company": "Tanla Platforms",
+    "provider": "tanla",
+    "domain": "fintech-payments",
+    "careers_url": "https://www.tanla.com/careers/jobs-listing"
+  },
+  {
+    "company": "Shiprocket",
+    "provider": "shiprocket",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://careers.shiprocket.in/#jobs"
   }
 ]
