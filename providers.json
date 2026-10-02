@@ -1238,5 +1238,97 @@
     "api": "https://qualcomm.eightfold.ai/careers?domain=qualcomm.com",
     "careers_url": "https://careers.qualcomm.com/careers",
     "domain": "big-tech"
+  },
+  {
+    "company": "Xoriant",
+    "domain": "it-services",
+    "provider": "phenom",
+    "careers_url": "https://careers.xoriant.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Altimetrik",
+    "domain": "it-services",
+    "provider": "ripplehire",
+    "careers_url": "https://altimetrik.ripplehire.com",
+    "ripplehire": {
+      "token": "SWCslMw2ct8eSm7LyqVb"
+    }
+  },
+  {
+    "company": "CitiusTech",
+    "domain": "it-services",
+    "provider": "ripplehire",
+    "careers_url": "https://citiustech.ripplehire.com",
+    "ripplehire": {
+      "token": "bCKlfz3OO8vQIgiM2vuI"
+    }
+  },
+  {
+    "company": "ITC Infotech",
+    "domain": "it-services",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "jobs.itcinfotech.com",
+    "zwayam_path": "itcinfotech",
+    "company_id": "MTUxNTQ="
+  },
+  {
+    "company": "Subex",
+    "provider": "darwinbox",
+    "careers_url": "https://subex.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Route Mobile",
+    "provider": "phenom",
+    "careers_url": "https://jobs.proximus.com/be/en/search-results",
+    "phenom": {
+      "lang": "en_be",
+      "country": "be",
+      "urlPrefix": "be/en",
+      "selectedFields": {
+        "company": [
+          "Route Mobile"
+        ]
+      }
+    },
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Fractal",
+    "provider": "workday",
+    "careers_url": "https://fractal.wd1.myworkdayjobs.com/Careers",
+    "domain": "it-services"
+  },
+  {
+    "company": "Tiger Analytics",
+    "provider": "workable",
+    "careers_url": "https://apply.workable.com/tiger-analytics/",
+    "domain": "it-services"
+  },
+  {
+    "company": "LatentView Analytics",
+    "provider": "darwinbox",
+    "careers_url": "https://latentview.darwinbox.in/ms/candidate/careers",
+    "transport": "browser",
+    "domain": "it-services"
+  },
+  {
+    "company": "Tredence",
+    "provider": "ripplehire",
+    "careers_url": "https://tredence.ripplehire.com/candidate/?token=rzuz0vttMaz0VxxVzDiY&source=CAREERSITE",
+    "domain": "it-services"
+  },
+  {
+    "company": "Quantiphi",
+    "provider": "workday",
+    "careers_url": "https://quantiphi.wd1.myworkdayjobs.com/Careers_at_Quantiphi",
+    "domain": "it-services"
   }
 ]
