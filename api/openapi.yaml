@@ -6,9 +6,13 @@ info:
     100% free and open public good. Powers the CareerAgent desktop app, Chrome Extension,
     and distributed background seeder network.
 
-    Features canonical SHA-256 fingerprinting, a separate community staging queue, strict anti-scraping
-    search depth ceilings, and taxonomy-based spam protection.
-  version: 2.1.0
+    Features canonical SHA-256 fingerprinting, a separate community staging queue, full-text search,
+    and community reporting with admin review.
+
+    No authentication. Every route is rate limited per client (an IPv4 address, or an IPv6 /64); a client
+    over a limit receives `429` with a `Retry-After` header. Errors are always `{ "error": "..." }`, with a
+    `requestId` on server-side failures, and every response carries an `x-request-id` header.
+  version: 2.2.0
 servers:
   - url: https://api.careeragent.fyi
     description: Live production instance
@@ -30,16 +34,13 @@ paths:
                 properties:
                   name:
                     type: string
-                    example: Career Agent API
+                    example: CareerAgent API
                   version:
                     type: string
-                    example: 2.1.0
-                  docs:
+                    example: 1.0.0
+                  status:
                     type: string
-                    example: https://github.com/koteshrv/career-agent-api#readme
-                  repo:
-                    type: string
-                    example: https://github.com/koteshrv/career-agent-api
+                    example: online
                   health:
                     type: string
                     example: /health
@@ -47,10 +48,12 @@ paths:
   /health:
     get:
       summary: Health & Connectivity Check
-      description: Verifies database connectivity and service availability.
+      description: >
+        Checks PostgreSQL and Redis. Redis only backs rate limiting, so when it alone is down the API
+        keeps serving and this returns `200` with `status: degraded`.
       responses:
         '200':
-          description: Service is healthy.
+          description: The database is reachable.
           content:
             application/json:
               schema:
@@ -58,18 +61,25 @@ paths:
                 properties:
                   status:
                     type: string
+                    enum: [ok, degraded]
                     example: ok
-                  db:
+                  database:
                     type: string
-                    example: connected
+                    enum: [ok, unreachable]
+                    example: ok
+                  redis:
+                    type: string
+                    enum: [ok, unreachable]
+                    example: ok
                   version:
                     type: string
-                    example: 2.1.0
-                  timestamp:
+                    example: 1.0.0
+                  commit:
                     type: string
-                    format: date-time
+                    description: Short git commit of the running build.
+                    example: 9ee132f
         '503':
-          description: Service unhealthy or database unreachable.
+          description: "The database is unreachable. Same body, with status degraded."
 
   /v1/jobs:
     post:
@@ -79,6 +89,7 @@ paths:
         Accepts either a single job submission object or a batch `{ jobs: [...] }`.
         Validates posting URLs against the approved ATS whitelist, computes canonical SHA-256 fingerprints,
         and enqueues records into the separate `job_submissions` staging table (`status: pending`) for verification.
+        A job repeated within one request is stored once. Limited to 100,000 submitted jobs per client per day.
       parameters:
         - in: header
           name: x-node-id
@@ -86,7 +97,9 @@ paths:
           schema:
             type: string
             format: uuid
-          description: Optional UUID identifying the submitting client or scout node.
+          description: >
+            Optional UUID identifying the submitting client or scout node. Recorded only for nodes that
+            have sent a heartbeat; otherwise the submission is stored without attribution.
       requestBody:
         required: true
         content:
@@ -132,6 +145,15 @@ paths:
                     example: 1
                   invalid_skipped:
                     type: integer
+                    description: Items rejected by validation (missing fields, unsupported domain, over-long values).
+                    example: 0
+                  duplicates_skipped:
+                    type: integer
+                    description: Items that repeated another item in the same request.
+                    example: 0
+                  failed:
+                    type: integer
+                    description: Valid items that could not be stored because of a server-side error. Retry these.
                     example: 0
                   job_fingerprint:
                     type: string
@@ -139,20 +161,27 @@ paths:
         '400':
           description: Missing required fields, invalid URL protocol, or unsupported domain.
         '413':
-          description: Batch exceeds 5,000 jobs.
+          description: Batch exceeds 1,000 jobs.
+        '429':
+          description: Rate limit or daily submission limit reached for this client.
+        '500':
+          description: None of the submitted jobs could be stored. Retry the request.
 
     get:
       summary: Search & Filter Active Jobs
       description: >
-        Search and facet active jobs. Enforces an anti-cloning ceiling of depth 100 (`offset + limit <= 100`)
-        to prevent scrapers from dumping the crowdsourced database. Clamped to a maximum of 20 results per page.
+        Search and facet active jobs, newest first. At most 20 results per page and 500 results deep
+        (`offset + limit <= 500`). With no filters, returns a curated feed with one job per company.
       parameters:
         - in: query
           name: q
           schema:
             type: string
             example: "java, python"
-          description: Search keywords matching job title, company, description, or AI skills/tech stack. Supports comma-separated terms (e.g. `java, python`) for multi-skill OR matching (up to 5 terms).
+          description: >
+            Full-text search over job title, company, description, and AI skills/tech stack. Matches whole
+            words with English stemming (`engineers` finds `engineer`; `java` does not find `javascript`).
+            All words of a term must match; comma-separated terms (e.g. `java, python`) are alternatives (up to 5 terms).
         - in: query
           name: company
           schema:
@@ -170,19 +199,26 @@ paths:
             type: string
             maxLength: 2
             example: "IN"
-          description: Two-letter ISO 3166-1 alpha-2 country code (e.g. IN, US, GB, DE).
+          description: >
+            Two-letter ISO 3166-1 alpha-2 country code (e.g. IN, US, GB, DE). Anything else returns 400.
+            Remote jobs with no country are included.
+        - in: query
+          name: location
+          schema:
+            type: string
+          description: Partial match on the job's location text. Ignored when `country` is given.
+        - in: query
+          name: posted_within_days
+          schema:
+            type: integer
+            minimum: 1
+            example: 7
+          description: Only jobs posted within this many days.
         - in: query
           name: ats_provider
           schema:
             type: string
           description: Filter by ATS provider (e.g. greenhouse, lever, workday).
-        - in: query
-          name: sort
-          schema:
-            type: string
-            enum: [recent, random]
-            default: recent
-          description: Sort ordering.
         - in: query
           name: limit
           schema:
@@ -197,7 +233,7 @@ paths:
             type: integer
             minimum: 0
             default: 0
-          description: Pagination offset. Hard search depth cap of 100 results total (offset + limit <= 100). Exceeding 100 returns HTTP 400.
+          description: Pagination offset. Search depth is capped at 500 results (offset + limit <= 500); beyond that returns HTTP 400.
       responses:
         '200':
           description: Paginated job postings matching search criteria. Returns lightweight job cards without heavy description payloads.
@@ -223,7 +259,7 @@ paths:
                     type: boolean
                     example: true
         '400':
-          description: Search depth limit exceeded (maximum 100 results).
+          description: Search depth limit exceeded (maximum 500 results), or `country` is not a two-letter code.
 
   /v1/jobs/{id}:
     get:
@@ -337,8 +373,9 @@ paths:
     post:
       summary: Community Quality Report
       description: >
-        Report an invalid posting (e.g. dead link, position filled, deceptive).
-        When 2 distinct client IP hashes report the same job, it is automatically marked expired.
+        Report an invalid posting (e.g. dead link, position filled, deceptive). One report per client per job.
+        When 3 distinct clients have reported the same job it is hidden from search and the maintainers are
+        alerted; a person then restores it or marks it expired. Limited to 10 reports per client per minute.
       requestBody:
         required: true
         content:
@@ -355,7 +392,7 @@ paths:
                   example: "33333333-3333-4333-8333-333333333333"
                 reason:
                   type: string
-                  enum: [dead_link, already_closed, fake_posting, misclassified, spam]
+                  enum: [dead_link, already_closed, spam_or_scam, incorrect_metadata]
                   example: "dead_link"
                 details:
                   type: string
@@ -372,16 +409,27 @@ paths:
                   success:
                     type: boolean
                     example: true
+                  report_count:
+                    type: integer
+                    description: Distinct clients that have reported this job.
+                    example: 1
+                  reports_needed_to_flag:
+                    type: integer
+                    example: 3
                   job_flagged:
                     type: boolean
+                    description: True when this report is the one that hid the job.
                     example: false
                   message:
                     type: string
-                    example: Report recorded successfully.
+                    description: Present instead of the counts when this client had already reported the job.
+                    example: You have already reported this job.
         '400':
           description: Missing or invalid job_id or unsupported reason.
         '404':
           description: Job ID not found.
+        '429':
+          description: More than 10 reports in a minute from this client.
 
   /v1/telemetry/heartbeat:
     post:
@@ -431,7 +479,9 @@ paths:
   /v1/telemetry/funnel:
     post:
       summary: Anonymous Applicant Funnel Telemetry
-      description: Ingests anonymous candidate pipeline stage transitions (Applied -> Interview, Rejected, Ghosted).
+      description: >
+        Ingests anonymous candidate pipeline stage transitions (Applied -> Interview, Rejected, Ghosted).
+        One report per client per job: reporting the same `job_fingerprint` again replaces the earlier report.
       requestBody:
         required: true
         content:
@@ -468,12 +518,14 @@ paths:
         '201':
           description: Funnel telemetry recorded.
         '400':
-          description: Missing required fields or invalid outcome.
+          description: Missing required fields, malformed fingerprint, invalid outcome, or a value out of range.
 
   /v1/intelligence/company/{slug}:
     get:
       summary: Get Company Intelligence
-      description: Returns aggregated hiring velocity, ghost scores, and ATS application friction tags.
+      description: >
+        Returns aggregated hiring velocity, ghost scores, and ATS application friction tags.
+        Published only once at least 3 distinct clients have reported on the company.
       parameters:
         - in: path
           name: slug
@@ -485,7 +537,7 @@ paths:
         '200':
           description: Company intelligence returned.
         '404':
-          description: Company intelligence not found.
+          description: No intelligence for this company, or fewer than 3 distinct reporters so far.
 
   /v1/boards/discover:
     post:
@@ -512,7 +564,7 @@ paths:
         '202':
           description: Discovered board queued for verification.
         '400':
-          description: Invalid URL or provider.
+          description: Invalid URL or provider, or a URL longer than 2,048 characters.
 
 
 components:
@@ -591,6 +643,10 @@ components:
           maxLength: 512
           nullable: true
           example: "Remote, US"
+        country_code:
+          type: string
+          description: Two-letter ISO 3166-1 alpha-2 country code.
+          example: "US"
         workplace_type:
           type: string
           enum: [remote, hybrid, onsite]
@@ -618,7 +674,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JobInput'
-          maxItems: 5000
+          maxItems: 1000
 
     IndexedJob:
       type: object

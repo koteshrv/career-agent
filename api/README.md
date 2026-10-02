@@ -5,12 +5,11 @@
 [![License: MIT](https://img.shields.io/github/license/koteshrv/career-agent-api)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-A centralized crowdsourcing API for the open-source [CareerAgent](https://github.com/koteshrv/career-agent) job automation tool — the shared job-sharing network behind it. Built with Node.js, Fastify, PostgreSQL, and Redis.
+The public job registry behind the open-source [CareerAgent](https://github.com/koteshrv/career-agent) tools: a searchable index of job postings, plus the endpoints the community uses to contribute and curate them. Built with Node.js, Fastify, PostgreSQL, and Redis.
 
 ## Contents
 
 - [Overview](#overview)
-- [Features](#features)
 - [Quick Start](#quick-start)
 - [API Documentation](#api-documentation)
 - [Production Deployment](#production-deployment-docker)
@@ -21,18 +20,12 @@ A centralized crowdsourcing API for the open-source [CareerAgent](https://github
 
 ## Overview
 
-CareerAgent scrapes job listings, but any single machine doing that at volume runs into per-IP scraping bans. This API turns that into a shared problem with a shared fix: a "Give-to-Get" credit economy where contributing listings earns credits, and credits are spent to pull from everyone else's contributions — decentralizing the fetching across the whole community instead of hammering job boards from one IP.
+The API is fully public: there are no accounts, API keys, or sign-in. Anyone can search jobs, and anyone can submit postings, report bad ones, or send anonymous telemetry. Because every write is anonymous, abuse is contained by per-client rate limits, input limits, and human review rather than by identity:
 
-Accounts authenticate via SSO (Google or GitHub). Signing in with a different provider always creates a separate account, even if the email matches one you already have.
-
-## Features
-
-- **SSO authentication** — Google and GitHub, asymmetric RS256 JWTs, no passwords stored
-- **Give-to-Get credit economy** — earn credits by pushing job listings, spend them pulling from the shared pool, with a free daily quota to evaluate the API before contributing
-- **Community moderation** — reports from users who've actually pulled a listing withdraw it automatically past a threshold, with a strike system that auto-bans repeat offenders
-- **Full admin API** — user/credit management, ban/unban, job moderation, and an audited action log, all behind an `is_admin` gate rather than raw database access
-- **Self-service account controls** — export your own data or delete your account at any time
-- **Soft job staleness** — old listings quietly age out of results after 60 days rather than being served forever
+- **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
+- **Submissions** — community submissions go to a staging table (`job_submissions`), never straight into the searchable `jobs` table.
+- **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
+- **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart.
 
 ## Quick Start
 
@@ -40,91 +33,67 @@ No setup required to try the live instance:
 
 ```bash
 curl https://api.careeragent.fyi/health
-# {"status":"ok","database":"ok","version":"..."}
-```
+# {"status":"ok","database":"ok","redis":"ok","version":"...","commit":"..."}
 
-Full auth flow (SSO login → JWT → authenticated requests) is in [API_REFERENCE.md](API_REFERENCE.md), or import [postman/postman_collection.json](postman/postman_collection.json) for a ready-to-run set of requests.
+curl "https://api.careeragent.fyi/v1/jobs?q=python,golang&country=IN&limit=5"
+```
 
 ## API Documentation
 
-- **[API_REFERENCE.md](API_REFERENCE.md)** — full request/response reference for every endpoint: exact field types, every status code and error body, and the edge cases (idempotency, what happens when a job's contributor has deleted their account, etc.)
-- **[openapi.yaml](openapi.yaml)** — the same surface as a machine-readable OpenAPI 3.0 spec
-- **[postman/postman_collection.json](postman/postman_collection.json)** — ready-to-run requests for every endpoint, including an Admin folder
+- **[openapi.yaml](openapi.yaml)** — the full request/response reference, as an OpenAPI 3.0 spec
+- **[postman/postman_collection.json](postman/postman_collection.json)** — ready-to-run requests for every endpoint
 
-| Endpoint | Auth | Purpose |
-|---|---|---|
-| `POST /v1/auth/login` | — | Exchange a Google/GitHub token for an API JWT |
-| `POST /v1/auth/logout-all` | 🔒 | Invalidate every issued token for this account |
-| `POST /v1/jobs/push` | 🔒 | Upload scraped jobs, earn credits |
-| `GET /v1/jobs/pull` | 🔒 | Consume jobs, spend credits/quota |
-| `POST /v1/jobs/report` | 🔒 | Report a pulled job as fake/dead/spam |
-| `GET /v1/me` | 🔒 | Credit balance and stats |
-| `GET /v1/me/export` | 🔒 | Export this account's own data |
-| `DELETE /v1/me` | 🔒 | Delete this account |
-| `GET /v1/admin/users` | 🔒👑 | Look up accounts by email |
-| `GET /v1/admin/users/:id` | 🔒👑 | Get one account |
-| `POST /v1/admin/users/:id/credits` | 🔒👑 | Set a credit balance |
-| `POST /v1/admin/users/:id/ban` \| `/unban` | 🔒👑 | Ban/unban an account |
-| `GET /v1/admin/jobs/flagged` | 🔒👑 | List withdrawn jobs |
-| `POST /v1/admin/jobs/:id/unflag` | 🔒👑 | Restore a job to circulation |
-| `GET /v1/admin/jobs/:id/reports` | 🔒👑 | Who reported a job, and why |
-| `GET /v1/admin/audit-log` | 🔒👑 | Every admin write, who did it |
-| `GET /v1/admin/stats` | 🔒👑 | Aggregate system metrics |
-| `GET /` | — | API metadata and links |
-| `GET /health` | — | Liveness probe |
+| Endpoint | Purpose |
+|---|---|
+| `GET /v1/jobs` | Search active jobs (20 per page, up to 500 deep) |
+| `GET /v1/jobs/:id` | One job with its full description |
+| `GET /v1/countries` | Countries that currently have active jobs |
+| `POST /v1/jobs` | Submit one job or a batch (up to 1,000) to the staging table |
+| `POST /v1/jobs/check` | Which of these fingerprints are already indexed? |
+| `POST /v1/jobs/report` | Report a dead, closed, spam or mislabelled job |
+| `POST /v1/telemetry/heartbeat` | Liveness beacon for scraper nodes |
+| `POST /v1/telemetry/funnel` | Anonymous application outcome |
+| `GET /v1/intelligence/company/:slug` | Aggregated response rates for a company |
+| `POST /v1/boards/discover` | Suggest a newly found careers board |
+| `GET /` | API metadata |
+| `GET /health` | Database and Redis status, running build |
 
-🔒 requires a JWT · 👑 requires `is_admin` on that account (see [Bootstrapping an Admin](#bootstrapping-an-admin))
+Errors are always `{ "error": "..." }`, with a `requestId` on server-side failures. Every response carries an `x-request-id` header matching the server log line.
 
 ## Production Deployment (Docker)
 
-This API is fully containerized and designed to be deployed securely via Docker Compose.
-
 ### 1. Configure the Environment
 1. Clone this repository to your server.
-2. Copy the environment template:
+2. Copy the environment template and fill it in:
    ```bash
    cp .env.example .env
    ```
-3. Open `.env` and fill in your database passwords, ADMIN_SECRET key, and OAuth (GitHub/Google) client secrets.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `IP_SALT` | yes | Secret key for hashing client IPs. Generate with `openssl rand -hex 32`. The container refuses to start without it. |
+| `DB_PASSWORD` | yes | Password for the bundled Postgres (alphanumeric). |
+| `TRUSTED_IP_HEADER` | behind a proxy | Header your reverse proxy sets with the real client IP, e.g. `cf-connecting-ip`. |
+| `ALLOWED_ORIGIN` | for browsers | Comma-separated origins allowed by CORS. |
+| `DISCORD_WEBHOOK_URL` | no | Admin alerts to a Discord channel. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. |
+| `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
+| `DB_POOL_MAX` | no | Postgres connections (default 20). |
 
 ### 2. Boot the Servers
-Start the API, PostgreSQL, and Redis containers in the background. The API will automatically pull the latest pre-built image from the GitHub Container Registry.
 ```bash
 docker compose pull
 docker compose up -d
 ```
+There is no database step. On every boot the API brings the schema up to date before it starts listening: an empty database gets `schema.sql`, an existing one gets whichever files under [migrations/](migrations/) it has not applied yet (tracked in the `schema_migrations` table). A migration that fails stops the boot and leaves the database unchanged.
 
-### 3. Initialize the Database
-Once Postgres is running, you must import the database schema to create the tables. `schema.sql` only creates tables — it doesn't drop anything, so it errors loudly (rather than touching data) if run against a database that already has them.
-```bash
-cat schema.sql | docker exec -i $(docker compose ps -q postgres) psql -U careeragent -d careeragent
-```
-*(For a brand-new database only. See below for upgrading an existing deployment.)*
+### 3. Expose the API
+`api` publishes no host port on purpose (see the comment in `docker-compose.yml`) — put a reverse proxy of your choice in front of it (nginx, Caddy, a tunneling service), added as its own service on `db-network` and pointed at `api:3000`. Set `TRUSTED_IP_HEADER` to the header that proxy sets with the real client IP. Without it, rate limiting is off and every client behind the proxy counts as the same reporter.
 
-### 4. Expose the API
-`api` publishes no host port on purpose (see the comment in `docker-compose.yml`) — put a reverse proxy of your choice in front of it (nginx, Caddy, a tunneling service, whatever fits your setup), added as its own service on `db-network` and pointed at `api:3000`. Whatever you use, set `TRUSTED_IP_HEADER` in `.env` to the header that proxy sets with the real client IP (see Security notes below) — rate limiting and login IP logging depend on it, and fail safe (simply disabled) if it's left unset.
-
-### Upgrading an Existing Deployment
-`schema.sql` is the schema for a fresh install. An existing deployment must instead apply each new file under [migrations/](migrations/), in order, exactly once:
-```bash
-cat migrations/0001_provider_scoped_identity.sql | docker exec -i $(docker compose ps -q postgres) psql -U careeragent -d careeragent
-cat migrations/0002_token_version.sql | docker exec -i $(docker compose ps -q postgres) psql -U careeragent -d careeragent
-cat migrations/0003_admin_role.sql | docker exec -i $(docker compose ps -q postgres) psql -U careeragent -d careeragent
-cat migrations/0004_nullable_job_contributor.sql | docker exec -i $(docker compose ps -q postgres) psql -U careeragent -d careeragent
-cat migrations/0005_admin_audit_log.sql | docker exec -i $(docker compose ps -q postgres) psql -U careeragent -d careeragent
-```
-Each migration documents what it changes and why in its own header comment, and is safe to run more than once (every statement is guarded).
-
-### Bootstrapping an Admin
-There's no self-service way to become an admin. After applying `migrations/0003_admin_role.sql`:
-```sql
-UPDATE users SET is_admin = true WHERE email = 'you@example.com';
-```
-From there, `/v1/admin/*` (see `openapi.yaml`) covers granting credits, banning/unbanning, and un-flagging jobs — see [DATABASE_QUERIES.md](DATABASE_QUERIES.md) for the raw-SQL fallback.
+### Admin alerts and moderation
+Set `DISCORD_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or all three. When a job reaches three distinct reporters it is hidden from search and one message is sent to each configured channel with the job, its id, and each report's reason. Use a private channel: the messages contain reporter-written text, and the webhook URL lets anyone who has it post. Restoring or expiring the job is a one-line SQL statement — see [DATABASE_QUERIES.md](DATABASE_QUERIES.md).
 
 ## Local Development
-
-If you want to contribute to the API or test changes locally without Docker:
 
 ### 1. Install Dependencies
 ```bash
@@ -132,22 +101,23 @@ npm install
 ```
 
 ### 2. Set up local services
-You will need a local PostgreSQL and Redis instance running. The easiest way is to start just those two from the compose file:
+You need PostgreSQL and Redis. The easiest way is to start just those two from the compose file:
 ```bash
 docker compose up -d postgres redis
 ```
-Ensure your `.env` has `DATABASE_URL`/`REDIS_URL` pointed at `localhost`. Rate limiting reads whatever header `TRUSTED_IP_HEADER` names, which nothing sets locally unless you configure a local reverse proxy too — requests simply aren't rate-limited without it.
+Point `DATABASE_URL`/`REDIS_URL` in `.env` at `localhost`. Nothing sets `TRUSTED_IP_HEADER` locally, so requests are not rate-limited.
 
 ### 3. Run the development server
 ```bash
 npm run dev
 ```
-The server will start locally via `tsx` on port `3000`.
+The server applies the schema and starts via `tsx` on port `3000`.
 
 ### 4. Run Tests
 ```bash
 npm test
 ```
+The suite runs real requests against a real Postgres and Redis, and **drops and recreates the `public` schema of whatever `DATABASE_URL` points at** (default: the `postgres` database on localhost). Use a throwaway database.
 
 ## Contributing
 
@@ -155,12 +125,11 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the PR 
 
 ## Security & Architecture Notes
 
-* **Network Isolation**: The `docker-compose.yml` is configured with strict network separation. The API talks to Postgres and Redis over an isolated internal `db-network`.
-* **Exposing the API**: `api` has no published host port — whatever reverse proxy you add (see [Expose the API](#4-expose-the-api) above) is meant to be the only path in. This is load-bearing, not just for TLS: the app trusts the header named by `TRUSTED_IP_HEADER` for rate limiting, which is only safe because nothing else can reach the container directly. Don't add a `ports:` mapping back onto `api` without also reconsidering `TRUSTED_IP_HEADER` — anything with a second, unproxied path to the container can set that header to whatever it wants.
-* **Revoking a token**: `POST /v1/auth/logout-all` (authenticated) invalidates every JWT previously issued to that account. There's no single-session revocation — JWTs aren't tracked individually, so it's all-or-nothing per account.
-* **Your data**: `GET /v1/me/export` returns everything tied to your account (profile, jobs contributed/pulled, reports filed). `DELETE /v1/me` (with `{"confirm": true}`) erases your account and its activity records — jobs you contributed stay in the shared pool with their attribution to you removed, rather than being deleted out from under everyone who's already pulled them.
-* **Admin API**: `/v1/admin/*` requires `is_admin` on your account (bootstrapped by hand — see above). A non-admin gets `404` from these routes, not `403`, so they can't be distinguished from a typo'd path.
-* **Login rate limiting**: `/v1/auth/login` has its own tighter budget (20 requests/60s per IP) on top of the general 100/60s applied everywhere else, since it's the highest-value target for credential stuffing.
+* **Network Isolation**: The API talks to Postgres and Redis over an isolated internal `db-network`.
+* **Exposing the API**: `api` has no published host port — the reverse proxy you add is meant to be the only path in. This is load-bearing: the app trusts the header named by `TRUSTED_IP_HEADER` for rate limiting and for telling reporters apart, which is only safe because nothing else can reach the container directly. Don't add a `ports:` mapping onto `api` without reconsidering it.
+* **Client identity**: an IPv4 address is one client; an IPv6 address counts as its /64, since one subscriber controls that whole range. Stored hashes are HMAC-SHA256 keyed by `IP_SALT`.
+* **Rate limits**: a blanket per-client limit on every route, tighter budgets on the write routes (for example 10 reports a minute), and 100,000 submitted jobs per client per day. If Redis is unreachable, rate limiting is skipped rather than failing requests; `/health` then reports `degraded`.
+* **Cloning**: the search depth cap and page size slow bulk copying but do not prevent it — on an unauthenticated API nothing can. The effective control is the per-client request rate at your proxy.
 * **Reporting a vulnerability**: please don't open a public issue — see [CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-security-issue).
 
 ## License

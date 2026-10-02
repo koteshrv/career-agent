@@ -2,6 +2,16 @@
 
 > **The One-Stop Engineering Guide**: Architecture, Design Decisions, Schemas, Security Model, Trade-off Analysis, and Lifecycle Flows for `api.careeragent.fyi`.
 
+> **Status (October 2026).** This document records the design intent. Where it differs from the code, the code and [README.md](README.md) are right. Known differences:
+> - **Client HMAC signatures** (sections 4C, 5, flow 1) are not implemented; requests are unsigned.
+> - **Trust score and node quarantine** (section 4B, flow 4): the score is computed, but nothing rejects submissions from a quarantined node.
+> - **Reports** hide a job and alert the admins; they no longer mark it `expired`.
+> - **Search** is a Postgres full-text index (`jobs.search_tsv`), not `ILIKE`. Page size 20, depth 500.
+> - **Ingestion** (`POST /v1/jobs`) writes to `job_submissions`. Nothing in this repository promotes those rows into `jobs`, and batches are capped at 1,000.
+> - **IP hashes** are HMAC-SHA256 keyed by `IP_SALT`, over the address (IPv4) or its /64 (IPv6).
+> - **90-day archival** (section 8) is not implemented here. The connection pool default is 20.
+> - **Edge caching**: the API sends `Cache-Control`, but a CDN only caches these responses if a cache rule is configured for them.
+
 ---
 
 ## Table of Contents

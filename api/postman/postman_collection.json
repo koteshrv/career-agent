@@ -143,9 +143,9 @@
               "description": "Strict maximum 20 jobs per request"
             },
             {
-              "key": "sort",
-              "value": "recent",
-              "description": "recent | random"
+              "key": "posted_within_days",
+              "value": "30",
+              "description": "Only jobs posted within this many days"
             }
           ]
         },

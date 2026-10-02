@@ -87,7 +87,7 @@
   - `job_fingerprint`
   - `report_reason`: `dead_link`, `already_closed`, `spam_or_scam`, `incorrect_metadata` (strictly required)
 - **Moderation Threshold ($K \ge 3$)**:
-  - When 3 independent salted client IP hashes report a listing, the job is globally flagged and marked `status = 'expired'`.
+  - When 3 distinct clients (an IPv4 address, or an IPv6 /64) report a listing, the job is hidden from search and the admins are alerted on Discord/Telegram. A person then restores it or marks it `status = 'expired'`; reports alone never expire a job.
 
 ---
 
@@ -128,12 +128,12 @@ The API is **100% public with zero sign-in** (no user accounts, passwords, JWTs,
 ### Shield 1: Predefined Curated Diverse Feed (Edge Cached)
 - Any visitor requesting `GET /v1/jobs` with no search filters receives the **exact same deterministic 100 jobs**.
 - **Company Diversity Cap (Max 1 Job Per Company):** Analytical windowing (`PARTITION BY company ORDER BY posted_at DESC`) ensures no single enterprise (e.g. Capgemini) monopolizes the feed.
-- **Edge Cache (`Cache-Control: public, max-age=300`):** 95% of casual requests hit Cloudflare/edge cache without touching PostgreSQL.
+- **Edge Cache (`Cache-Control: public, max-age=300`):** the API marks this response cacheable, but Cloudflare only caches it once a Cache Rule is configured for `/v1/jobs` and `/v1/countries` (measured October 2026: `cf-cache-status: DYNAMIC`, i.e. not cached yet).
 
-### Shield 2: The Hard Search Depth Ceiling (100 Results Max)
-- Any search query enforces a strict maximum depth: `offset + limit <= 100`.
-- Any attempt to paginate deeper (`offset + limit > 100`) returns `HTTP 400 Bad Request: "Search depth limit reached (maximum 100 results). Please refine your filter criteria."`
-- Real candidates never read past 100 results per query. Automated scrapers cannot loop through the full database.
+### Shield 2: The Search Depth Ceiling (500 Results Max)
+- Any search query enforces a maximum depth: `offset + limit <= 500`.
+- Any attempt to paginate deeper (`offset + limit > 500`) returns `HTTP 400 Bad Request: "Search depth limit reached (maximum 500 results). Please refine your filter criteria."`
+- This slows bulk copying; it does not prevent it. A scraper can still walk the registry by varying filters, so the control that matters is the per-client request rate at the edge.
 
 ### Shield 3: Deep Search Across Full Metadata & Indian Tech Hubs
 - The `q` parameter searches across:
@@ -167,7 +167,7 @@ The API is **100% public with zero sign-in** (no user accounts, passwords, JWTs,
 - [x] Create `job_submissions` staging table (isolates crowdsource submissions from master `jobs`).
 
 ### Phase 2: API Endpoints
-- [x] `GET /v1/jobs`: Enforce 100-job search depth ceiling, diverse 1-job-per-company curated default feed, deep metadata search, and smart location expansion.
+- [x] `GET /v1/jobs`: Enforce 500-job search depth ceiling, diverse 1-job-per-company curated default feed, deep metadata search, and smart location expansion.
 - [x] `POST /v1/jobs`: Public crowdsource ingestion into staging queue with ATS whitelist validation.
 - [x] `POST /v1/boards/discover`: Ingest crowdsourced ATS endpoints from extension scouts.
 - [x] `POST /v1/telemetry/funnel`: Submit anonymous stage transitions.
