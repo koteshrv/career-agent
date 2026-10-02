@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine
+from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 try:
@@ -61,7 +61,20 @@ class CompanyRun(Base):
 
 def get_engine(db_path: str = ".data/seeder.db"):
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    return create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    # The seeder and enricher containers write this file at the same time (hourly
+    # discovery vs. the 10-minute enricher). WAL lets readers and one writer
+    # proceed together, and the 60 s busy timeout makes a second writer wait
+    # instead of failing with "database is locked".
+    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False, "timeout": 60})
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_conn, _record):
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=60000")
+        cur.close()
+
+    return engine
 
 def init_db(db_path: str = ".data/seeder.db"):
     engine = get_engine(db_path)
