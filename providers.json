@@ -1527,5 +1527,69 @@
     "careers_url": "https://kreditbee.darwinbox.in/ms/candidatev2/main/careers/allJobs",
     "transport": "browser",
     "domain": "fintech-payments"
+  },
+  {
+    "company": "Uniphore",
+    "domain": "enterprise-saas",
+    "provider": "workday",
+    "careers_url": "https://uniphore.wd503.myworkdayjobs.com/Uniphore"
+  },
+  {
+    "company": "Observe.AI",
+    "domain": "enterprise-saas",
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.greenhouse.io/observeai"
+  },
+  {
+    "company": "Zenoti",
+    "domain": "enterprise-saas",
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.greenhouse.io/zenoti"
+  },
+  {
+    "company": "HighRadius",
+    "domain": "enterprise-saas",
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.greenhouse.io/highradius"
+  },
+  {
+    "company": "Tekion",
+    "domain": "enterprise-saas",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/tekion"
+  },
+  {
+    "company": "Atlan",
+    "domain": "dev-tools-infra",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/atlan"
+  },
+  {
+    "company": "Hasura",
+    "domain": "dev-tools-infra",
+    "provider": "gem",
+    "careers_url": "https://jobs.gem.com/promptql"
+  },
+  {
+    "company": "Yellow.ai",
+    "domain": "enterprise-saas",
+    "provider": "zohorecruit",
+    "careers_url": "https://careers.yellow.ai/jobs/Careers"
+  },
+  {
+    "company": "Amagi",
+    "domain": "enterprise-saas",
+    "provider": "mynexthire",
+    "careers_url": "https://amagi.mynexthire.com/employer/jobs",
+    "mynexthire": {
+      "tenant": "amagi"
+    }
+  },
+  {
+    "company": "Darwinbox",
+    "domain": "enterprise-saas",
+    "provider": "darwinbox",
+    "careers_url": "https://dbx.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
   }
 ]
