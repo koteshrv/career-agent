@@ -3,6 +3,7 @@
 // Chromium and prints every JSON/XML API response it makes, so the listing
 // endpoint can be found without opening DevTools. Not used at runtime.
 // Usage: node sources/sniff.mjs <url> [--wait ms] [--click "css selector"] [--all]
+import { existsSync } from 'fs';
 import { chromium } from 'playwright';
 import { BROWSER_LIKE_USER_AGENT } from './user-agent.mjs';
 
@@ -14,8 +15,10 @@ const waitMs = Number(opt('--wait', 8000));
 const click = opt('--click', null);
 const all = args.includes('--all');
 
-const launchOpts = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
-// Fall back to the system Chrome when Playwright's bundled Chromium isn't installed.
+// A system Chromium (CHROMIUM_PATH or /usr/bin/chromium) wins; otherwise
+// Playwright's bundled Chromium, then the system Chrome.
+const executablePath = process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
+const launchOpts = { headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
 const browser = await chromium.launch(launchOpts).catch(() => chromium.launch({ ...launchOpts, channel: 'chrome' }));
 const page = await (await browser.newContext({ userAgent: BROWSER_LIKE_USER_AGENT, viewport: { width: 1366, height: 900 } })).newPage();
 

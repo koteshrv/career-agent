@@ -14,6 +14,7 @@
 // same-site calls the page itself is allowed to make (cross-origin calls obey
 // the site's CORS policy, exactly as its own scripts do).
 
+import { existsSync } from 'fs';
 import { chromium } from 'playwright';
 import { BROWSER_LIKE_USER_AGENT } from '../user-agent.mjs';
 
@@ -48,8 +49,11 @@ export async function makeBrowserCtx(startUrl) {
   if (!/^https:\/\//i.test(String(startUrl || ''))) {
     throw new Error('browser transport needs an https careers_url (or browser_url) to load first');
   }
-  const launchOpts = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
-  // Fall back to the system Chrome when Playwright's bundled Chromium isn't installed.
+  // A system Chromium (CHROMIUM_PATH, or Debian's /usr/bin/chromium as in the
+  // seeder image) wins; otherwise Playwright's bundled Chromium, then the
+  // system Chrome when neither is installed.
+  const executablePath = process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
+  const launchOpts = { headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
   const browser = await chromium.launch(launchOpts).catch(() => chromium.launch({ ...launchOpts, channel: 'chrome' }));
   let page;
   try {
