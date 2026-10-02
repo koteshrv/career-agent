@@ -365,7 +365,7 @@ def scrape_provider_unfiltered(provider_target: Dict) -> List[Dict]:
         cmd,
         capture_output=True,
         text=True,
-        timeout=180
+        timeout=300  # matches the 240 s time budgets inside the large providers
     )
     if result.returncode != 0:
         logger.warning(f"Discovery script error for {provider_target.get('company')}: {result.stderr.strip()}")
@@ -484,7 +484,12 @@ async def job_worker(
         # -------------------------------------------------------------
         # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
         # -------------------------------------------------------------
-        if not skip_jd_fetch and mode != "enrich_only" and (force_pw or not jd_text or len(jd_text.strip()) < 100):
+        # Providers cap a free list-payload description at 4,000 chars
+        # (DESCRIPTION_CAP in sources/providers/_html-to-text.mjs); one that
+        # long is truncated, so fetch the full posting instead.
+        jd_truncated = len(jd_text) >= 4000
+        if not skip_jd_fetch and mode != "enrich_only" and (force_pw or jd_truncated or not jd_text or len(jd_text.strip()) < 100):
+            provider_jd = jd_text  # fallback if the full fetch fails
             domain = rate_limiter.get_domain(url)
             sem = rate_limiter.get_domain_semaphore(domain)
             liveness = "uncertain"
@@ -515,6 +520,11 @@ async def job_worker(
                         live_dashboard.update_worker(worker_id, f"🟠 [{company}] Quick retry...")
                         live_dashboard.render()
                     await asyncio.sleep(1.0)
+
+            # A failed fetch is not proof the posting is gone: keep the provider's
+            # own (possibly truncated) description rather than dropping the job.
+            if not jd_text and liveness != "expired" and len(provider_jd.strip()) >= 100:
+                jd_text, liveness = provider_jd, "active"
 
             if not jd_text or liveness == "expired":
                 reason = "expired" if liveness == "expired" else "fetch failed (2 strikes)"

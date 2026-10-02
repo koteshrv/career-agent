@@ -32,14 +32,25 @@ def canonicalize_url(url: str) -> str:
         return ""
     try:
         parsed = urlparse(url.strip())
-        query_params = parse_qs(parsed.query)
+        # keep_blank_values: a MyNextHire link's whole job context is one
+        # percent-encoded key with no "=" ("?src%3Dcareers%26p%3D..."), which
+        # parse_qs otherwise drops, collapsing every posting to the bare path.
+        query_params = parse_qs(parsed.query, keep_blank_values=True)
+        # "jobId" is not tracking: on careers.ibm.com it is the only thing that
+        # tells postings apart (stripping it turned 508 IBM jobs into 143).
         clean_params = {
             k: v for k, v in query_params.items()
-            if not (k.startswith("utm_") or k in {"gh_src", "source", "ref", "refId", "trackingId", "jobId"})
+            if not (k.startswith("utm_") or k in {"gh_src", "source", "ref", "refId", "trackingId"})
         }
         clean_query = urlencode(clean_params, doseq=True)
         path = parsed.path.rstrip("/")
-        clean_url = urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), path, "", clean_query, ""))
+        # A fragment that is a client-side route (RippleHire "#detail/job/123",
+        # KPIT "#/Career Portal/45") IS the posting's identity: dropping it
+        # collapsed every job on such a board into one URL, and same-titled
+        # jobs into one fingerprint (Axis Bank: 10,334 jobs -> 670). Plain
+        # in-page anchors ("#apply") are still dropped.
+        fragment = parsed.fragment if "/" in parsed.fragment else ""
+        clean_url = urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), path, "", clean_query, fragment))
         return clean_url
     except Exception:
         return url.strip().rstrip("/")
