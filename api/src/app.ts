@@ -781,6 +781,9 @@ app.get('/v1/jobs/:id', async (request, reply) => {
     return reply.status(404).send({ error: 'Job not found or no longer active' });
   }
 
+  // Only a found job is cacheable. A job hidden by reports can therefore
+  // still be served from a browser or edge cache for up to five minutes.
+  reply.header('Cache-Control', 'public, max-age=300');
   return reply.send({
     success: true,
     job,

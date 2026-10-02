@@ -267,6 +267,7 @@ paths:
       description: >
         Fetches full details for a specific active job posting by UUID or 64-character SHA-256 fingerprint.
         Includes the complete AI-cleaned Markdown job description, raw description, and structured skills/salary metadata.
+        A found job is sent with `Cache-Control: public, max-age=300`.
       parameters:
         - in: path
           name: id

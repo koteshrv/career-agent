@@ -444,6 +444,10 @@ describe('GET /v1/jobs - Search & Facets', () => {
       url: `/v1/jobs/${jobId}`,
     });
     expect(resUuid.statusCode).toBe(200);
+    expect(resUuid.headers['cache-control']).toBe('public, max-age=300');
+    const missing = await app.inject({ method: 'GET', url: `/v1/jobs/${crypto.randomUUID()}` });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.headers['cache-control']).toBeUndefined();
     expect(resUuid.json().job.id).toBe(jobId);
     expect(resUuid.json().job.description).toContain('Full details here');
     expect(resUuid.json().job.raw_description).toBeUndefined();
