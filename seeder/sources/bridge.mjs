@@ -1,9 +1,7 @@
-// Bridge between Python (backend/sources/universal_api.py) and the vendored
-// career-ops-style provider layer (backend/universal/providers/). Takes one
-// full PortalEntry as a JSON argv (not just a bare URL), so a targets.json
-// row's explicit `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`,
-// `ibm: {...}`) route the same way they would in career-ops's own portals.yml
-// — not just entries that happen to be detectable from careers_url alone.
+// Bridge between Python (backend/services/universal_api.py) and the Node provider layer.
+// Takes one full PortalEntry as a JSON argv (not just a bare URL), so explicit
+// `provider`/`api`/vendor-config keys (e.g. `amazon: {...}`, `ibm: {...}`) route
+// correctly according to provider configuration.
 //
 // Usage: node bridge.mjs '{"name":"IBM","provider":"ibm","ibm":{"country":"India"}}'
 import { loadProviders, resolveProvider } from './providers/_registry.mjs';
@@ -31,6 +29,12 @@ async function main() {
     return;
   }
 
+  // providers.json uses `company`/`url`; providers read `name`/`careers_url`.
+  // universal_api.py maps these before calling us — do it here too so every
+  // caller (health check, manual runs) gets the same entry.
+  if (!entry.name && entry.company) entry.name = entry.company;
+  if (!entry.careers_url && entry.url) entry.careers_url = entry.url;
+
   const providers = await loadProviders(path.join(__dirname, 'providers'));
   const resolved = resolveProvider(entry, providers);
 
@@ -39,8 +43,16 @@ async function main() {
     return;
   }
 
-  const ctx = makeHttpCtx();
+  // `"transport": "browser"` runs the provider's requests inside a real
+  // Chromium page (see providers/_browser.mjs) for boards whose WAF refuses a
+  // bare HTTP client. Imported lazily so plain entries never load Playwright.
+  let ctx = makeHttpCtx();
+  let closeBrowser = async () => {};
   try {
+    if (entry.transport === 'browser') {
+      const { makeBrowserCtx } = await import('./providers/_browser.mjs');
+      ({ ctx, close: closeBrowser } = await makeBrowserCtx(entry.browser_url || entry.careers_url));
+    }
     const detectResult = resolved.provider.detect ? resolved.provider.detect(entry) : null;
     // Remove keywords from the entry so providers pull completely unfiltered!
     const entryWithoutKeywords = { ...entry, keywords: [] };
@@ -48,7 +60,7 @@ async function main() {
     let jobs = await resolved.provider.fetch(resolvedEntry, ctx);
     
     const rawNetworkCount = jobs.length;
-    // Apply career-ops title filtering natively (Level 1: positive + negative keywords)
+    // Apply title filtering natively (Level 1: positive + negative keywords)
     const titleFilter = entry.title_filter || {
       positive: entry.positive_keywords || entry.keywords || [],
       negative: entry.negative_keywords || entry.excludes || [],
@@ -61,6 +73,8 @@ async function main() {
     originalLog(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount }));
   } catch (err) {
     originalLog(JSON.stringify({ error: err.message }));
+  } finally {
+    await closeBrowser();
   }
 }
 

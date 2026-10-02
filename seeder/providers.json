@@ -7,20 +7,22 @@
   },
   {
     "company": "Atlassian",
-    "provider": "lever",
-    "api": "https://api.lever.co/v0/postings/atlassian",
+    "provider": "atlassian",
+    "careers_url": "https://www.atlassian.com/company/careers/all-jobs",
     "domain": "enterprise-saas"
   },
   {
     "company": "PhonePe",
-    "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/phonepe/jobs?content=true",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/PHONEPELIMITED",
     "domain": "fintech-payments"
   },
   {
     "company": "JP Morgan Chase",
     "url": "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs?location=India&locationId=300000000289360&locationLevel=country&mode=location",
-    "domain": "banking-finance"
+    "domain": "banking-finance",
+    "provider": "oraclecloud",
+    "locationId": "300000000289360"
   },
   {
     "company": "Visa",
@@ -48,7 +50,9 @@
     "company": "Amazon",
     "url": "https://www.amazon.jobs/en/search?loc_query=India",
     "amazon": {
-      "loc_query": "India"
+      "normalized_country_code": [
+        "IND"
+      ]
     },
     "domain": "big-tech"
   },
@@ -66,8 +70,8 @@
   },
   {
     "company": "Snowflake",
-    "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/snowflakecomputing/jobs?content=true",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/snowflake",
     "domain": "dev-tools-infra"
   },
   {
@@ -78,14 +82,14 @@
   },
   {
     "company": "Figma",
-    "provider": "lever",
-    "api": "https://api.lever.co/v0/postings/figma",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/figma/jobs?content=true",
     "domain": "enterprise-saas"
   },
   {
     "company": "Notion",
-    "provider": "lever",
-    "api": "https://api.lever.co/v0/postings/notionhq",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/notion",
     "domain": "enterprise-saas"
   },
   {
@@ -102,11 +106,11 @@
   },
   {
     "company": "Persistent Systems",
-    "api_url": "https://apipersistent.zwayam.com/jobs/search",
-    "domain": "it-services",
-    "company_id": "MTQ5Nzc=",
-    "zwayam_domain": "persistent.zwayam.com",
     "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.persistent.com",
+    "company_id": "MTYzNDQ=",
+    "domain": "it-services",
     "retriever": "playwright"
   },
   {
@@ -694,6 +698,7 @@
     "accenture": {
       "siteLang": "in-en"
     },
+    "max_pages": 400,
     "retriever": "playwright"
   },
   {
@@ -752,5 +757,1150 @@
       "location": "india-INDC"
     },
     "retriever": "playwright"
+  },
+  {
+    "company": "Birlasoft",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.birlasoft.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Zensar",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-etvl-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Tata Technologies",
+    "provider": "ripplehire",
+    "careers_url": "https://tatatechnologies.ripplehire.com",
+    "ripplehire": {
+      "token": "jjZIWXgr7fPCCF6T5yk4"
+    },
+    "domain": "it-services"
+  },
+  {
+    "company": "Mastek",
+    "provider": "successfactors",
+    "careers_url": "https://careers.mastek.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Nagarro",
+    "provider": "smartrecruiters",
+    "careers_url": "https://jobs.smartrecruiters.com/Nagarro1",
+    "domain": "it-services"
+  },
+  {
+    "company": "Thoughtworks",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/thoughtworks/jobs?content=true",
+    "domain": "it-services"
+  },
+  {
+    "company": "Publicis Sapient",
+    "provider": "publicis-sapient",
+    "careers_url": "https://careers.publicissapient.com/job-search",
+    "domain": "it-services"
+  },
+  {
+    "company": "NTT DATA",
+    "provider": "phenom",
+    "careers_url": "https://careers.nttdata.com",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    },
+    "max_pages": 32,
+    "domain": "it-services"
+  },
+  {
+    "company": "NTT DATA North America",
+    "provider": "successfactors",
+    "careers_url": "https://careers-inc.nttdata.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "DXC Technology",
+    "provider": "workday",
+    "careers_url": "https://dxctechnology.wd1.myworkdayjobs.com/DXCJobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Genpact",
+    "provider": "workday",
+    "careers_url": "https://genpact.wd108.myworkdayjobs.com/External_Careers",
+    "domain": "it-services"
+  },
+  {
+    "company": "WNS",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/WNSGlobalServices144",
+    "domain": "it-services"
+  },
+  {
+    "company": "EXL",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2",
+    "domain": "it-services"
+  },
+  {
+    "company": "EY",
+    "provider": "successfactors",
+    "careers_url": "https://careers.ey.com/ey",
+    "domain": "it-services",
+    "sfLocation": "India"
+  },
+  {
+    "company": "KPMG Global Services",
+    "provider": "oraclecloud",
+    "careers_url": "https://ejgk.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_3",
+    "domain": "it-services"
+  },
+  {
+    "company": "KPMG Delivery Network India",
+    "provider": "oraclecloud",
+    "careers_url": "https://ejgk.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_3001",
+    "domain": "it-services"
+  },
+  {
+    "company": "PwC",
+    "provider": "workday",
+    "careers_url": "https://pwc.wd3.myworkdayjobs.com/Global_Experienced_Careers",
+    "domain": "it-services",
+    "max_pages": 200
+  },
+  {
+    "company": "CRED",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/cred",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Freshworks",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/Freshworks",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Groww",
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.eu.greenhouse.io/groww",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "BrowserStack",
+    "provider": "workday",
+    "careers_url": "https://browserstack.wd3.myworkdayjobs.com/External",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Postman",
+    "provider": "workday",
+    "careers_url": "https://postman.wd108.myworkdayjobs.com/careers",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "InMobi",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/inmobi/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Druva",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/druva/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Icertis",
+    "provider": "oraclecloud",
+    "careers_url": "https://iaaviz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/Jobs-at-Icertis/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Salesforce",
+    "provider": "workday",
+    "careers_url": "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Oracle",
+    "provider": "oraclecloud",
+    "careers_url": "https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/jobsearch/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Adobe",
+    "provider": "workday",
+    "careers_url": "https://adobe.wd5.myworkdayjobs.com/external_experienced",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Nvidia",
+    "provider": "workday",
+    "careers_url": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    "domain": "big-tech",
+    "workday": {
+      "appliedFacets": {
+        "locationHierarchy1": [
+          "2fcb99c455831013ea52b82135ba3266"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Intel",
+    "provider": "workday",
+    "careers_url": "https://intel.wd1.myworkdayjobs.com/External",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Cisco",
+    "provider": "phenom",
+    "careers_url": "https://careers.cisco.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "SAP",
+    "provider": "successfactors",
+    "careers_url": "https://careers.sap.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Samsung",
+    "provider": "workday",
+    "careers_url": "https://sec.wd3.myworkdayjobs.com/Samsung_Careers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Walmart Global Tech",
+    "provider": "workday",
+    "careers_url": "https://walmart.wd504.myworkdayjobs.com/WalmartExternal",
+    "domain": "ecommerce-retail",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "ServiceNow",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/ServiceNow",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Intuit",
+    "provider": "radancy",
+    "careers_url": "https://jobs.intuit.com/search-jobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "PayPal",
+    "provider": "workday",
+    "careers_url": "https://paypal.wd1.myworkdayjobs.com/jobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Morgan Stanley",
+    "provider": "workday",
+    "careers_url": "https://ms.wd5.myworkdayjobs.com/External",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Deutsche Bank",
+    "provider": "workday",
+    "careers_url": "https://db.wd3.myworkdayjobs.com/DBWebsite",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Wells Fargo",
+    "provider": "workday",
+    "careers_url": "https://wf.wd1.myworkdayjobs.com/WellsFargoJobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Barclays",
+    "provider": "radancy",
+    "careers_url": "https://search.jobs.barclays/search-jobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Citi",
+    "provider": "radancy",
+    "careers_url": "https://jobs.citi.com/search-jobs",
+    "max_jobs": 3500,
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Virtusa",
+    "provider": "phenom",
+    "careers_url": "https://www.virtusa.com/careers/job-search",
+    "transport": "browser",
+    "phenom": {
+      "basePath": "careers/job-search"
+    },
+    "max_pages": 50,
+    "domain": "it-services"
+  },
+  {
+    "company": "Goldman Sachs",
+    "provider": "goldman-sachs",
+    "careers_url": "https://higher.gs.com/results",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "MakeMyTrip",
+    "provider": "makemytrip",
+    "careers_url": "https://careers.makemytrip.com/prod/jobs",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Flipkart",
+    "provider": "turbohire",
+    "careers_url": "https://flipkart.turbohire.co/dashboardv2?orgId=4d757ba0-3d57-448a-b82c-238ed87ac90f&type=0",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Navi",
+    "provider": "turbohire",
+    "careers_url": "https://navi.turbohire.co/dashboardv2?orgId=3e818601-0baa-429c-b6f8-4b21903ae0e6&type=0",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Ola",
+    "provider": "turbohire",
+    "careers_url": "https://olacareers.turbohire.co/dashboardv2?orgId=e0c1eb37-eb7a-4ca4-bcc5-d59ce4ce9212&type=0",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Juspay",
+    "provider": "juspay",
+    "careers_url": "https://juspay.io/careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Myntra",
+    "provider": "spire2grow",
+    "careers_url": "https://jobs.myntra.com/jobs",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Lenskart",
+    "provider": "ainterviews",
+    "careers_url": "https://ainterviews.com/job_board/lenskart_ho/",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Swiggy",
+    "provider": "mynexthire",
+    "careers_url": "https://swiggy.mynexthire.com",
+    "mynexthire": {
+      "tenant": "swiggy"
+    },
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "ShareChat",
+    "provider": "mynexthire",
+    "careers_url": "https://sharechat.mynexthire.com",
+    "mynexthire": {
+      "tenant": "sharechat"
+    },
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Urban Company",
+    "provider": "urbancompany",
+    "careers_url": "https://careers.urbancompany.com/jobs",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Uber",
+    "provider": "uber",
+    "careers_url": "https://jobs.uber.com/",
+    "transport": "browser",
+    "domain": "big-tech"
+  },
+  {
+    "company": "EPAM",
+    "provider": "epam",
+    "careers_url": "https://careers.epam.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Coforge",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.coforge.com",
+    "zwayam_path": "coforge",
+    "company_id": "MTUxNzM=",
+    "domain": "it-services"
+  },
+  {
+    "company": "Cyient",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.cyient.com",
+    "zwayam_path": "cyient",
+    "company_id": "MTU0ODY=",
+    "domain": "it-services"
+  },
+  {
+    "company": "Happiest Minds",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "jobs.happiestminds.com",
+    "zwayam_path": "happiestminds",
+    "company_id": "MTU5NzQ=",
+    "domain": "it-services"
+  },
+  {
+    "company": "KPIT",
+    "provider": "kpit",
+    "careers_url": "https://www.kpit.com/job-listing/",
+    "domain": "it-services"
+  },
+  {
+    "company": "Tata Elxsi",
+    "provider": "tata-elxsi",
+    "careers_url": "https://www.tataelxsi.com/careers/job-openings",
+    "domain": "it-services"
+  },
+  {
+    "company": "L&T Technology Services",
+    "provider": "sensehq",
+    "careers_url": "https://ltts.sensehq.com/careers",
+    "domain": "it-services"
+  },
+  {
+    "company": "Jio",
+    "provider": "jio",
+    "careers_url": "https://careers.jio.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Zoho",
+    "provider": "zohorecruit",
+    "careers_url": "https://careers.zohocorp.com/jobs/Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "GlobalLogic",
+    "provider": "globallogic",
+    "careers_url": "https://www.globallogic.com/career-search-page/",
+    "transport": "browser",
+    "domain": "it-services"
+  },
+  {
+    "company": "Sonata Software",
+    "provider": "darwinbox",
+    "careers_url": "https://sonataone.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "it-services",
+    "transport": "browser"
+  },
+  {
+    "company": "PhysicsWallah",
+    "provider": "darwinbox",
+    "careers_url": "https://pwhr.darwinbox.in/ms/candidatev2/a62d7a6e288992/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Delhivery",
+    "provider": "darwinbox",
+    "careers_url": "https://delhivery.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Zepto",
+    "provider": "darwinbox",
+    "careers_url": "https://zepto.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "BigBasket",
+    "provider": "darwinbox",
+    "careers_url": "https://bigbasket.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "upGrad",
+    "provider": "darwinbox",
+    "careers_url": "https://upgrad.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Rapido",
+    "provider": "darwinbox",
+    "careers_url": "https://rapido.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Microsoft",
+    "provider": "eightfold",
+    "api": "https://microsoft.eightfold.ai/careers?domain=microsoft.com",
+    "careers_url": "https://apply.careers.microsoft.com/careers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Qualcomm",
+    "provider": "eightfold",
+    "api": "https://qualcomm.eightfold.ai/careers?domain=qualcomm.com",
+    "careers_url": "https://careers.qualcomm.com/careers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Xoriant",
+    "domain": "it-services",
+    "provider": "phenom",
+    "careers_url": "https://careers.xoriant.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Altimetrik",
+    "domain": "it-services",
+    "provider": "ripplehire",
+    "careers_url": "https://altimetrik.ripplehire.com",
+    "ripplehire": {
+      "token": "SWCslMw2ct8eSm7LyqVb"
+    }
+  },
+  {
+    "company": "CitiusTech",
+    "domain": "it-services",
+    "provider": "ripplehire",
+    "careers_url": "https://citiustech.ripplehire.com",
+    "ripplehire": {
+      "token": "bCKlfz3OO8vQIgiM2vuI"
+    }
+  },
+  {
+    "company": "ITC Infotech",
+    "domain": "it-services",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "jobs.itcinfotech.com",
+    "zwayam_path": "itcinfotech",
+    "company_id": "MTUxNTQ="
+  },
+  {
+    "company": "Subex",
+    "provider": "darwinbox",
+    "careers_url": "https://subex.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Route Mobile",
+    "provider": "phenom",
+    "careers_url": "https://jobs.proximus.com/be/en/search-results",
+    "phenom": {
+      "lang": "en_be",
+      "country": "be",
+      "urlPrefix": "be/en",
+      "selectedFields": {
+        "company": [
+          "Route Mobile"
+        ]
+      }
+    },
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Fractal",
+    "provider": "workday",
+    "careers_url": "https://fractal.wd1.myworkdayjobs.com/Careers",
+    "domain": "it-services"
+  },
+  {
+    "company": "Tiger Analytics",
+    "provider": "workable",
+    "careers_url": "https://apply.workable.com/tiger-analytics/",
+    "domain": "it-services"
+  },
+  {
+    "company": "LatentView Analytics",
+    "provider": "darwinbox",
+    "careers_url": "https://latentview.darwinbox.in/ms/candidate/careers",
+    "transport": "browser",
+    "domain": "it-services"
+  },
+  {
+    "company": "Tredence",
+    "provider": "ripplehire",
+    "careers_url": "https://tredence.ripplehire.com/candidate/?token=rzuz0vttMaz0VxxVzDiY&source=CAREERSITE",
+    "domain": "it-services"
+  },
+  {
+    "company": "Quantiphi",
+    "provider": "workday",
+    "careers_url": "https://quantiphi.wd1.myworkdayjobs.com/Careers_at_Quantiphi",
+    "domain": "it-services"
+  },
+  {
+    "company": "HDFC Bank",
+    "domain": "banking-finance",
+    "provider": "ripplehire",
+    "careers_url": "https://hdfcbank.ripplehire.com/candidate/?token=pvB5iAMcmu4ydUh2IW2O&source=CAREERSITE",
+    "ripplehire": {
+      "token": "pvB5iAMcmu4ydUh2IW2O"
+    }
+  },
+  {
+    "company": "Axis Bank",
+    "domain": "banking-finance",
+    "provider": "ripplehire",
+    "careers_url": "https://axisbank.ripplehire.com/candidate/?token=WIXhCuz0XRZ7H0GZCwjJ&source=CAREERSITE",
+    "ripplehire": {
+      "token": "WIXhCuz0XRZ7H0GZCwjJ"
+    }
+  },
+  {
+    "company": "Kotak Mahindra Bank",
+    "domain": "banking-finance",
+    "provider": "oraclecloud",
+    "careers_url": "https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "max_pages": 100
+  },
+  {
+    "company": "Bharti Airtel",
+    "domain": "big-tech",
+    "provider": "darwinbox",
+    "careers_url": "https://airtel.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Sarvam AI",
+    "domain": "enterprise-saas",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/sarvam"
+  },
+  {
+    "company": "Unacademy",
+    "domain": "enterprise-saas",
+    "provider": "darwinbox",
+    "careers_url": "https://unacademy.darwinbox.in/ms/candidate/careers",
+    "transport": "browser"
+  },
+  {
+    "company": "Vedantu",
+    "domain": "enterprise-saas",
+    "provider": "workable",
+    "careers_url": "https://apply.workable.com/vedantu/"
+  },
+  {
+    "company": "PayU",
+    "provider": "successfactors",
+    "careers_url": "https://careers.payu.in",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Fi",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/epifi",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "CoinDCX",
+    "provider": "mynexthire",
+    "careers_url": "https://coindcx.mynexthire.com",
+    "mynexthire": {
+      "tenant": "coindcx"
+    },
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "BharatPe",
+    "provider": "darwinbox",
+    "careers_url": "https://bharatpe.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "MobiKwik",
+    "provider": "darwinbox",
+    "careers_url": "https://mobikwik.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Upstox",
+    "provider": "darwinbox",
+    "careers_url": "https://upstox.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "PharmEasy",
+    "provider": "darwinbox",
+    "careers_url": "https://myhr.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "HealthifyMe",
+    "provider": "darwinbox",
+    "careers_url": "https://healthify.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Spinny",
+    "provider": "darwinbox",
+    "careers_url": "https://spinzone.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Cult.fit",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.cult.fit",
+    "zwayam_path": "cult",
+    "company_id": "MTU0NzA=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Innovaccer",
+    "provider": "workable",
+    "careers_url": "https://apply.workable.com/innovaccer-analytics/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Practo",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.practo.com",
+    "zwayam_path": "practo",
+    "company_id": "MTYzMDI=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Tata 1mg",
+    "provider": "darwinbox",
+    "careers_url": "https://1mg.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Ixigo",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/ixigo",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "CarDekho",
+    "provider": "darwinbox",
+    "careers_url": "https://cardekho.darwinbox.in/ms/candidate/606876f7e2c79/careers",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Ather Energy",
+    "provider": "darwinbox",
+    "careers_url": "https://atherenergy.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Perfios",
+    "provider": "darwinbox",
+    "careers_url": "https://perfios.darwinbox.in/ms/candidate/careers",
+    "transport": "browser",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Khatabook",
+    "provider": "turbohire",
+    "careers_url": "https://khatabook.turbohire.co/dashboardv2?orgId=b0754b29-a4f0-4f96-bb26-16884e9e037c&type=0",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Zeta",
+    "provider": "lever",
+    "api": "https://api.lever.co/v0/postings/zeta",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Lendingkart",
+    "provider": "darwinbox",
+    "careers_url": "https://hrlendingkart.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "KreditBee",
+    "provider": "darwinbox",
+    "careers_url": "https://kreditbee.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Uniphore",
+    "domain": "enterprise-saas",
+    "provider": "workday",
+    "careers_url": "https://uniphore.wd503.myworkdayjobs.com/Uniphore"
+  },
+  {
+    "company": "Observe.AI",
+    "domain": "enterprise-saas",
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.greenhouse.io/observeai"
+  },
+  {
+    "company": "Zenoti",
+    "domain": "enterprise-saas",
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.greenhouse.io/zenoti"
+  },
+  {
+    "company": "HighRadius",
+    "domain": "enterprise-saas",
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.greenhouse.io/highradius"
+  },
+  {
+    "company": "Tekion",
+    "domain": "enterprise-saas",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/tekion"
+  },
+  {
+    "company": "Atlan",
+    "domain": "dev-tools-infra",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/atlan"
+  },
+  {
+    "company": "Hasura",
+    "domain": "dev-tools-infra",
+    "provider": "gem",
+    "careers_url": "https://jobs.gem.com/promptql"
+  },
+  {
+    "company": "Yellow.ai",
+    "domain": "enterprise-saas",
+    "provider": "zohorecruit",
+    "careers_url": "https://careers.yellow.ai/jobs/Careers"
+  },
+  {
+    "company": "Amagi",
+    "domain": "enterprise-saas",
+    "provider": "mynexthire",
+    "careers_url": "https://amagi.mynexthire.com/employer/jobs",
+    "mynexthire": {
+      "tenant": "amagi"
+    }
+  },
+  {
+    "company": "Darwinbox",
+    "domain": "enterprise-saas",
+    "provider": "darwinbox",
+    "careers_url": "https://dbx.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "CleverTap",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/clevertap",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Slice",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/slice",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Cashfree Payments",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/cashfree",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Rocketlane",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/rocketlane",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Keka",
+    "provider": "keka",
+    "careers_url": "https://hr.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Signzy",
+    "provider": "keka",
+    "careers_url": "https://signzy.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Jupiter",
+    "provider": "keka",
+    "careers_url": "https://jupiter.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Open",
+    "provider": "keka",
+    "careers_url": "https://openfinancial.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Haptik",
+    "provider": "freshteam",
+    "careers_url": "https://haptik.freshteam.com/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Mindtickle",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/mindtickle",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "LeadSquared",
+    "provider": "darwinbox",
+    "careers_url": "https://leadsquaredhrms.darwinbox.in/ms/candidatev2/main/careers/home",
+    "domain": "enterprise-saas",
+    "transport": "browser"
+  },
+  {
+    "company": "Games24x7",
+    "provider": "darwinbox",
+    "careers_url": "https://games24x7.darwinbox.in/ms/candidatev2/a6150564417204/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "WebEngage",
+    "provider": "sensehq",
+    "careers_url": "https://webengage.sensehq.com/careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "MPL",
+    "provider": "darwinbox",
+    "careers_url": "https://mpl.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "WinZO",
+    "provider": "keka",
+    "careers_url": "https://winzo.keka.com/careers/",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Licious",
+    "provider": "mynexthire",
+    "careers_url": "https://licious.mynexthire.com",
+    "mynexthire": {
+      "tenant": "licious"
+    },
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Mamaearth",
+    "provider": "darwinbox",
+    "careers_url": "https://honasa.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Info Edge",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.infoedge.com",
+    "zwayam_path": "infoedge",
+    "company_id": "MTU1Nzg=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Livspace",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.livspace.com",
+    "zwayam_path": "livspace",
+    "company_id": "MTU5MTk=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Pepperfry",
+    "provider": "darwinbox",
+    "careers_url": "https://trendsys.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Dailyhunt",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.careerswith-us.com/verse",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Pocket FM",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/pocketfm",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Porter",
+    "provider": "darwinbox",
+    "careers_url": "https://porter.darwinbox.in/ms/candidate/careers",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Udaan",
+    "provider": "darwinbox",
+    "careers_url": "https://udaan.darwinbox.in/ms/candidate/careers",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Purplle",
+    "provider": "turbohire",
+    "careers_url": "https://purplle.turbohire.co/careerpage/3ed17e54-f66f-4ade-90b9-ef064dc6fbd6",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Bajaj Finserv",
+    "provider": "peoplestrong",
+    "careers_url": "https://bflcareers.peoplestrong.com/home",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "MoEngage",
+    "provider": "trakstar",
+    "domain": "enterprise-saas",
+    "careers_url": "https://moengage.hire.trakstar.com/"
+  },
+  {
+    "company": "Whatfix",
+    "provider": "trakstar",
+    "domain": "enterprise-saas",
+    "careers_url": "https://whatfix101.hire.trakstar.com/"
+  },
+  {
+    "company": "Exotel",
+    "provider": "trakstar",
+    "domain": "enterprise-saas",
+    "careers_url": "https://exotel.hire.trakstar.com/"
+  },
+  {
+    "company": "Kuku FM",
+    "provider": "pyjamahr",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Kuku%20FM&company_uuid=8B92017E1E",
+    "pyjamahr": {
+      "company_uuid": "8B92017E1E"
+    }
+  },
+  {
+    "company": "IndiaMART",
+    "provider": "klimb",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://joblist.klimb.io/indiamart"
+  },
+  {
+    "company": "CoinSwitch",
+    "provider": "recruiterflow",
+    "domain": "fintech-payments",
+    "careers_url": "https://recruiterflow.com/coinswitch/jobs"
+  },
+  {
+    "company": "HTC Global Services",
+    "provider": "htc-global",
+    "domain": "it-services",
+    "careers_url": "https://www.htcinc.com/careers/"
+  },
+  {
+    "company": "Sasken Technologies",
+    "provider": "hirewand",
+    "domain": "it-services",
+    "careers_url": "https://careers.sasken.com/tb/saskenjobs/"
+  },
+  {
+    "company": "Infogain",
+    "provider": "infogain",
+    "domain": "it-services",
+    "careers_url": "https://career.tenarai.com/opportunities"
+  },
+  {
+    "company": "Brillio",
+    "provider": "brillio",
+    "domain": "it-services",
+    "careers_url": "https://careers.brillio.com/job-listing/"
+  },
+  {
+    "company": "Innova Solutions",
+    "provider": "workllama",
+    "domain": "it-services",
+    "careers_url": "https://innovasolutions.workllama.com/atsuser/",
+    "workllama": {
+      "code": "INNSOL",
+      "job_base": "https://jobsusa.innovasolutions.com"
+    }
+  },
+  {
+    "company": "Innova Solutions India",
+    "provider": "workllama",
+    "domain": "it-services",
+    "careers_url": "https://innovaindia.workllama.com/atsuser/",
+    "workllama": {
+      "code": "INNVIND"
+    }
+  },
+  {
+    "company": "Ramco Systems",
+    "provider": "ramco",
+    "domain": "enterprise-saas",
+    "careers_url": "https://www.ramco.com/careers/jobs-by-locations"
+  },
+  {
+    "company": "Tanla Platforms",
+    "provider": "tanla",
+    "domain": "fintech-payments",
+    "careers_url": "https://www.tanla.com/careers/jobs-listing"
+  },
+  {
+    "company": "Shiprocket",
+    "provider": "shiprocket",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://careers.shiprocket.in/#jobs"
+  },
+  {
+    "company": "Cars24",
+    "provider": "cars24",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://careers.cars24.com/"
+  },
+  {
+    "company": "JustDial",
+    "provider": "justdial",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://www.justdial.com/cms/career-opportunities/all-cities"
+  },
+  {
+    "company": "Housing.com",
+    "provider": "housing",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://careers.housing.com/join-us/"
   }
 ]

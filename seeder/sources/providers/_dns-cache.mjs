@@ -21,14 +21,12 @@
  * would still let a cold parallel burst through. With both, the 29 above
  * becomes 1.
  *
- * Why patch `dns.lookup` rather than configure the HTTP client: career-agent
- * depends on no HTTP library — providers call the global `fetch()`. Node
- * exposes no supported way to give `fetch()` a custom resolver without
- * taking on `undici` as a direct dependency to build an `Agent` with a
- * `connect.lookup` option. Patching the `node:dns` module object keeps the
- * dependency list untouched: `net.connect` reads `dns.lookup` at call time,
- * so importing this file once (`_http.mjs` does) covers every provider and
- * every direct `fetch()` in the process.
+ * Why patch `dns.lookup` rather than configure each HTTP client: providers
+ * normally call the global `fetch()`. `net.connect` reads `dns.lookup` at call
+ * time, so importing this file once (`_http.mjs` does) covers direct requests
+ * without changing their dispatcher. Proxy opt-in uses an undici dispatcher
+ * only for provider requests; direct and NO_PROXY requests still need this
+ * cache and address guard.
  *
  * Scope of the patch — deliberately narrow:
  *   - Only the callback-style `dns.lookup` on the `node:dns` module object.
@@ -43,13 +41,14 @@
  *   - Failed resolutions are never cached, so an outage cannot be pinned in.
  *
  * Two env knobs, both read at import time:
- *   - `CAREER_OPS_NO_DNS_CACHE=1` opts out entirely — no memoization AND no
+ *   - `CAREER_AGENT_NO_DNS_CACHE=1` opts out entirely — no memoization AND no
  *     pacing, since both live inside this patched lookup.
- *   - `CAREER_OPS_DNS_LOOKUPS_PER_MIN` caps resolver-bound lookups
+ *   - `CAREER_AGENT_DNS_LOOKUPS_PER_MIN` caps resolver-bound lookups
  *     (default 400; `0` disables pacing but keeps the cache).
  */
 
 import dns from 'node:dns';
+import { inProviderFetch, isTrustedProxyLookup, isBlockedAddress, blockedAddressError } from './_ip-guard.mjs';
 
 /**
  * DNS failures that mean *the resolver itself refused or failed*, as opposed
@@ -244,11 +243,40 @@ export function createCachedLookup(realLookup, options = {}) {
   /** @type {Map<string, Function[]>} */
   const inflight = new Map();
 
+  /**
+   * Wrap a lookup callback so a non-public address never reaches the connector
+   * (#3096).
+   *
+   * Applied at ENTRY, so it covers all three ways a result is delivered: a
+   * fresh resolver answer, a cache HIT, and a coalesced waiter. Validating
+   * only the resolver path would leave the cache as the hole — a hostname
+   * resolved outside a provider fetch is cached unvalidated, and the next
+   * provider fetch for that name would be served the private address from
+   * memory without ever reaching the check.
+   *
+   * Only inside a provider request: this lookup is patched process-wide, and
+   * loopback has to keep working for everything else (see _ip-guard.mjs).
+   */
+  function guarded(hostname, callback) {
+    if (!inProviderFetch()) return callback;
+    return (err, ...rest) => {
+      if (err) return callback(err, ...rest);
+      // all:true yields one array of {address, family}; otherwise (address, family).
+      const addresses = Array.isArray(rest[0])
+        ? rest[0].map((entry) => entry && entry.address)
+        : [rest[0]];
+      const bad = addresses.find((address) => isBlockedAddress(address));
+      if (bad !== undefined && !isTrustedProxyLookup(hostname)) return callback(blockedAddressError(hostname, bad));
+      return callback(err, ...rest);
+    };
+  }
+
   function cachedLookup(hostname, options, callback) {
     if (typeof options === 'function') {
       callback = options;
       options = {};
     }
+    callback = guarded(hostname, callback);
     // dns.lookup accepts a bare family number in place of an options object.
     const opts = typeof options === 'number' ? { family: options } : (options ?? {});
     const key = `${hostname}|${opts.family ?? 0}|${opts.all ? 1 : 0}|${opts.hints ?? 0}|${opts.verbatim ?? ''}`;
@@ -329,7 +357,7 @@ export function createCachedLookup(realLookup, options = {}) {
  * @returns {number} Lookups per minute; 0 disables pacing.
  */
 export function lookupsPerMinFromEnv(env = process.env) {
-  const raw = env.CAREER_OPS_DNS_LOOKUPS_PER_MIN;
+  const raw = env.CAREER_AGENT_DNS_LOOKUPS_PER_MIN;
   // Trim before the blank check: Number(' ') is 0, and 0 is the documented
   // "pacing off" value, so a whitespace-only setting would silently disable
   // the limiter rather than fall back like any other unusable value.
@@ -337,7 +365,7 @@ export function lookupsPerMinFromEnv(env = process.env) {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) {
     console.error(
-      `⚠ CAREER_OPS_DNS_LOOKUPS_PER_MIN=${raw} is not a non-negative number — `
+      `⚠ CAREER_AGENT_DNS_LOOKUPS_PER_MIN=${raw} is not a non-negative number — `
       + `using the default ${DEFAULT_LOOKUPS_PER_MIN} lookups/min`,
     );
     return DEFAULT_LOOKUPS_PER_MIN;
@@ -359,7 +387,7 @@ export function dnsPacingStats() {
   return patched ? patched.pacingStats() : { delayed: 0, waitedMs: 0 };
 }
 
-if (process.env.CAREER_OPS_NO_DNS_CACHE !== '1') {
+if (process.env.CAREER_AGENT_NO_DNS_CACHE !== '1') {
   patched = createCachedLookup(dns.lookup, { lookupsPerMin: lookupsPerMinFromEnv() });
   dns.lookup = patched;
 }

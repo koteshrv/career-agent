@@ -6,7 +6,7 @@ export default {
     const jobs = [];
     const keywords = entry.keywords && entry.keywords.length > 0 ? entry.keywords : [''];
     
-    // Read from career-ops standard careers_url instead of url
+    // Read from standard careers_url instead of url
     let baseUrl = entry.careers_url || entry.url || 'https://jobs.apple.com/en-us/search';
     const config = entry.apple || {};
     

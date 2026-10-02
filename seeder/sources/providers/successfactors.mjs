@@ -1,7 +1,7 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 import { decodeEntities } from './_html-entities.mjs';
-import { sleep } from './_http.mjs';
+import { fetchJsonWithRetry, fetchTextWithRetry, sleep } from './_http.mjs';
 
 // SAP SuccessFactors provider — Recruiting Marketing (RMK, ex-jobs2web) career
 // sites (Career Site Builder's branded job boards). These are the portals big
@@ -36,7 +36,7 @@ import { sleep } from './_http.mjs';
 // JSON API instead:
 //   POST {origin}/services/recruiting/v1/jobs
 //   Content-Type: application/json
-//   {"keywords":"","locale":"de_DE","location":"","pageNumber":0,"sortBy":"recent"}
+//   {"keywords":"","locale":"de_DE","location":"","pageNumber":0,"sortBy":"date"}
 //   → {"jobSearchResult":[{"response":{id,unifiedStandardTitle,unifiedUrlTitle,
 //        jobLocationShort:[…],unifiedStandardStart:"6/18/26",…}}], "totalJobs":N}
 // 10 results/page; pageNumber is 0-based. The detail URL the site itself builds
@@ -53,13 +53,42 @@ import { sleep } from './_http.mjs';
 // Strategy selection: `sfVariant: csb` on the portal entry forces CSB directly;
 // otherwise the RMK tile path runs first and, only if it yields zero postings
 // (the empty-shell signature), we fall back to CSB automatically.
+//
+// ── Scoping and time budget (entry keys) ─────────────────────────────────────
+//   sfLocation: "India"  server-side location search. RMK sends it as
+//                        `locationsearch=`, CSB as the body's `location`. A big
+//                        RMK board (EY: 8,000+ postings against the 200-page
+//                        cap) is only pulled whole when scoped like this.
+//   sfFacets: {"custCountryRegion": ["India"]}
+//                        CSB only: passed through as the body's `facetFilters`.
+//                        Field ids are per tenant (HCLTech custCountryRegion,
+//                        Wipro jobLocationCountry) and are the keys of the API
+//                        rows themselves. HCLTech answers 0 to a free-text
+//                        `location`, so a facet is the only way to scope it.
+// The caller kills the scan at 300 s and nothing is printed before the end, so
+// both strategies stop asking for pages at BUDGET_MS and return what they have.
+// CSB pages are 10 rows and cannot be enlarged, so after page 0 reports the
+// total, the rest of a locale is fetched CSB_CONCURRENCY pages at a time.
+//
+// CSB paging is not stable on big tenants: the search backend answers from two
+// replicas that break ties differently, so one page number is one of two row
+// sets, picked at random per request (a session cookie does not pin it). A
+// single walk therefore repeats some ids and misses as many — 6-10% on
+// HCLTech/Wipro with `sortBy: "date"`, 22% with the unsorted order. So: sort by
+// date (the widget's "Most Recent"; its only other value is "" = relevance —
+// the "recent" this module used to send is not a value and left rows unsorted),
+// which confines the shuffle to same-day ties, and when a walk comes back
+// short of `totalJobs` walk the locale once more (CSB_MAX_PASSES).
 
 const MAX_PAGES = 200; // safety cap on request count (RMK tile pagination)
 const MAX_JOBS = 20000; // cap total postings pulled per site (both strategies)
+const BUDGET_MS = 240_000; // stop paging here; the caller's hard kill is at 300 s
 
 // CSB knobs.
 const CSB_PAGE_SIZE = 10; // fixed by the /services/recruiting/v1/jobs API
 const CSB_MAX_PAGES_PER_LOCALE = 2000; // safety cap per locale (100*10 = 1000 postings)
+const CSB_CONCURRENCY = 6; // parallel page requests within one locale
+const CSB_MAX_PASSES = 2; // walks of one locale: the second only when the first came back short
 const CSB_MAX_LOCALES = 16; // guard against a tenant advertising an absurd locale list
 // Locales tried when /search/ discovery yields nothing (fetch failed / markup
 // changed). de_DE + en_US cover the DACH targets this provider is aimed at.
@@ -178,8 +207,13 @@ export function parseTiles(htmlText, jobBase) {
     // Anchor on id="…-section-city-value"> — the value div. The sibling label
     // span references the same id via aria-describedby, so a looser match would
     // swallow the "City" label text too.
-    const cityM = block.match(/id="[^"]*-section-city-value">([\s\S]*?)<\/div>/);
-    const city = cityM ? clean(cityM[1]) : cityFromSlug(path, title);
+    // Tenants name the field differently: most render `city`, some (Mastek)
+    // only `location` — and those put no city in the slug either, so without
+    // it the location was empty. City wins when a tile has both.
+    const cityM =
+      block.match(/id="[^"]*-section-city-value">([\s\S]*?)<\/div>/) ||
+      block.match(/id="[^"]*-section-location-value">([\s\S]*?)<\/div>/);
+    const city = (cityM && clean(cityM[1])) || cityFromSlug(path, title);
     const url = /^https?:\/\//i.test(path) ? path : jobBase + (path.startsWith('/') ? path : '/' + path);
     out.push({ id, title, url, location: city });
   }
@@ -245,10 +279,26 @@ export function cleanCsbLocation(raw) {
   const parts = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
   const cleaned = [];
   for (const p of parts) {
-    const s = clean(String(p));
+    // "Timisoara, ROU-TIM, ROU, " — an absent postcode leaves a dangling comma.
+    const s = clean(String(p)).replace(/[\s,]+$/, '');
     if (s && !cleaned.includes(s)) cleaned.push(s);
   }
   return cleaned.join(' / ');
+}
+
+// Some CSB tenants (HCLTech) leave jobLocationShort unset and carry the place
+// only in their own custom fields (custprimecity, custCountryRegion).
+// ponytail: matches custom fields by key name (city, then country); give a
+// tenant an explicit field list on its entry if one names them differently.
+/** @param {Record<string, unknown>} r */
+export function csbFallbackLocation(r) {
+  const pick = (re) =>
+    Object.keys(r)
+      .filter((k) => re.test(k))
+      .flatMap((k) => r[k])
+      .map((v) => (typeof v === 'string' ? clean(v) : ''))
+      .filter((v) => v && !/^others?$/i.test(v)); // "Others" is a placeholder city
+  return [...new Set([...pick(/city/i), ...pick(/country/i)])].join(', ');
 }
 
 // Map one CSB jobs-API response to raw {id, title, url, location, postedAt}.
@@ -279,12 +329,15 @@ export function parseCsbJobs(json, cfg, locale) {
       id,
       title,
       url,
-      location: cleanCsbLocation(r.jobLocationShort),
+      location: cleanCsbLocation(r.jobLocationShort) || csbFallbackLocation(r),
       postedAt: parseCsbDate(r.unifiedStandardStart),
     });
   }
   return out;
 }
+
+// Clock for the time budget; a test ctx may supply its own.
+const now = (ctx) => (typeof ctx?.now === 'function' ? ctx.now() : Date.now());
 
 /** Resolve the per-locale page cap: positive integer `max_pages`, else default. */
 function resolveCsbMaxPages(entry) {
@@ -294,14 +347,16 @@ function resolveCsbMaxPages(entry) {
 }
 
 // CSB strategy: discover locales, paginate the JSON jobs API per locale, dedup
-// by id across locales+pages. `total` from the first page bounds pagination;
-// an empty/short page also stops the loop.
+// by id across locales+pages. Page 0 goes alone and its `totalJobs` bounds the
+// rest, which CSB_CONCURRENCY workers pull in parallel; an empty/short page or
+// the time budget also stops them. Rows are newest first, so a pull cut short
+// keeps the most recent postings.
 //
 // `probe: true` marks the post-RMK fallback probe: RMK already answered (the
 // board is reachable, just empty of tiles), so an all-locales CSB failure must
 // NOT read as a dead board — return [] instead of throwing.
-/** @param {import('./_types.js').PortalEntry} entry @param {any} cfg @param {import('./_types.js').Context} ctx @param {{probe?: boolean}} [opts] */
-async function fetchCsb(entry, cfg, ctx, keyword, { probe = false } = {}) {
+/** @param {import('./_types.js').PortalEntry} entry @param {any} cfg @param {import('./_types.js').Context} ctx @param {{probe?: boolean, deadline?: number}} [opts] */
+async function fetchCsb(entry, cfg, ctx, keyword, { probe = false, deadline = Infinity } = {}) {
   let locales = CSB_DEFAULT_LOCALES;
   try {
     const html = await ctx.fetchText(cfg.searchPage, { redirect: 'error', headers: { accept: 'text/html' } });
@@ -322,47 +377,89 @@ async function fetchCsb(entry, cfg, ctx, keyword, { probe = false } = {}) {
   let succeededOnce = false;
   let firstErr = null;
 
+  const location = typeof entry.sfLocation === 'string' ? entry.sfLocation : '';
+  const facets = entry.sfFacets && typeof entry.sfFacets === 'object' ? entry.sfFacets : null;
+  const rawCount = (json) => (Array.isArray(json?.jobSearchResult) ? json.jobSearchResult.length : 0);
+
   for (const locale of locales) {
     if (jobs.length >= MAX_JOBS) break;
-    let total = null;
-    for (let page = 0; page < maxPages; page++) {
-      if (page > 0) await sleep(250, ctx);
-      let json;
-      try {
-        json = await ctx.fetchJson(cfg.jobsApi, {
-          method: 'POST',
-          redirect: 'error',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify({ keywords: keyword || '', locale, location: '', pageNumber: page, sortBy: 'recent' }),
-        });
-      } catch (err) {
-        firstErr ??= err;
-        break; // this locale failed (e.g. 307 legacy redirect) — try the next
-      }
-      succeededOnce = true;
-      if (total === null) {
-        total = typeof json?.totalJobs === 'number' ? json.totalJobs : null;
-      }
-      // Page-fullness checks below use the raw response count, not rows.length:
+    const request = (page) => [cfg.jobsApi, {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        keywords: keyword || '', locale, location, pageNumber: page, sortBy: 'date',
+        ...(facets && { facetFilters: facets }),
+      }),
+    }];
+    let first;
+    try {
+      // Retried like every other page: a timeout here would otherwise drop the
+      // whole locale and read as an empty board. A refused redirect (the
+      // legacy-tenant signature) is not retried, so the probe stays quick.
+      first = await fetchJsonWithRetry(ctx, ...request(0));
+    } catch (err) {
+      firstErr ??= err;
+      continue; // this locale failed (e.g. 307 legacy redirect) — try the next
+    }
+    succeededOnce = true;
+    const total = typeof first?.totalJobs === 'number' ? first.totalJobs : null;
+    // Pages to ask for: the reported total when there is one, never past the
+    // per-locale page cap or what is left of MAX_JOBS.
+    const end = Math.min(
+      maxPages,
+      total === null ? maxPages : Math.ceil(total / CSB_PAGE_SIZE),
+      Math.ceil((MAX_JOBS - jobs.length) / CSB_PAGE_SIZE),
+    );
+    const target = total === null ? Infinity : Math.min(total, end * CSB_PAGE_SIZE);
+    const localeIds = new Set();
+    let halted = false; // time budget or a failed page: no further requests
+
+    for (let pass = 0; pass < CSB_MAX_PASSES && !halted; pass++) {
+      /** @type {any[]} */
+      const pages = pass === 0 ? [first] : [];
+      // Page-fullness checks use the raw response count, not the parsed rows:
       // parseCsbJobs drops id/title-less records, and a full API page with a
       // few dropped records would otherwise look "short" and stop pagination
       // before reaching later pages that still hold valid jobs.
-      const rawCount = Array.isArray(json?.jobSearchResult) ? json.jobSearchResult.length : 0;
-      if (rawCount === 0) break;
-      const rows = parseCsbJobs(json, cfg, locale);
+      let done = pass === 0 && rawCount(first) < CSB_PAGE_SIZE;
+      let next = pages.length;
+      const worker = async () => {
+        while (!done && !halted && next < end) {
+          if (now(ctx) >= deadline) {
+            console.error(`⚠️  successfactors: ${entry.name} stopped at the time budget, pass ${pass + 1}, ${next} of ${end} pages (${locale})`);
+            halted = true;
+            return;
+          }
+          const page = next++;
+          try {
+            const json = await fetchJsonWithRetry(ctx, ...request(page));
+            pages[page] = json;
+            if (rawCount(json) < CSB_PAGE_SIZE) done = true; // short or empty page: the end
+          } catch (err) {
+            firstErr ??= err;
+            if (!halted) console.error(`⚠️  successfactors: ${entry.name} page ${page + 1} of ${end} failed (${locale}), keeping what was fetched: ${err?.message}`);
+            halted = true; // retries exhausted — stop asking, keep the pages we have
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: CSB_CONCURRENCY }, worker));
 
-      for (const row of rows) {
-        if (seen.has(row.id)) continue;
-        seen.add(row.id);
-        const job = { title: row.title, url: row.url, company: entry.name, location: row.location };
-        if (typeof row.postedAt === 'number') job.postedAt = row.postedAt;
-        jobs.push(job);
-        if (jobs.length >= MAX_JOBS) break;
+      // Emit in page order whatever order the responses landed in.
+      const had = localeIds.size;
+      for (const json of pages) {
+        if (!json) continue;
+        for (const row of parseCsbJobs(json, cfg, locale)) {
+          localeIds.add(row.id);
+          if (seen.has(row.id) || jobs.length >= MAX_JOBS) continue;
+          seen.add(row.id);
+          const job = { title: row.title, url: row.url, company: entry.name, location: row.location };
+          if (typeof row.postedAt === 'number') job.postedAt = row.postedAt;
+          jobs.push(job);
+        }
       }
-      if (jobs.length >= MAX_JOBS) break;
-      // Stop once we've covered the reported total, or on a short page.
-      if (total !== null && (page + 1) * CSB_PAGE_SIZE >= total) break;
-      if (rawCount < CSB_PAGE_SIZE) break;
+      // Walk again only while ids are still missing and the last walk found some.
+      if (localeIds.size >= target || localeIds.size === had) break;
     }
   }
   if (!probe && !succeededOnce && firstErr) throw firstErr;
@@ -371,13 +468,23 @@ async function fetchCsb(entry, cfg, ctx, keyword, { probe = false } = {}) {
 
 // RMK strategy: the original /tile-search-results/ HTML-fragment scraper.
 /** @param {import('./_types.js').PortalEntry} entry @param {any} cfg @param {import('./_types.js').Context} ctx */
-async function fetchRmk(entry, cfg, ctx, keyword) {
+async function fetchRmk(entry, cfg, ctx, keyword, deadline = Infinity) {
   const jobs = [];
   const seen = new Set();
   let startrow = 0;
+  const scope = typeof entry.sfLocation === 'string' && entry.sfLocation
+    ? '&locationsearch=' + encodeURIComponent(entry.sfLocation)
+    : '';
   for (let page = 0; page < MAX_PAGES; page++) {
-    if (page > 0) await sleep(250, ctx);
-    const htmlText = await ctx.fetchText(`${cfg.tileApi}?startrow=${startrow}${keyword ? "&q=" + encodeURIComponent(keyword) : ""}`, {
+    if (page > 0) {
+      if (now(ctx) >= deadline) {
+        console.error(`⚠️  successfactors: ${entry.name} stopped at the time budget after ${page} pages (${jobs.length} jobs)`);
+        break;
+      }
+      await sleep(250, ctx);
+    }
+    // Retried: one timed-out page must not discard a hundred good ones.
+    const htmlText = await fetchTextWithRetry(ctx, `${cfg.tileApi}?startrow=${startrow}${keyword ? "&q=" + encodeURIComponent(keyword) : ""}${scope}`, {
       redirect: 'error',
       headers: { accept: 'text/html' },
     });
@@ -423,16 +530,17 @@ export default {
     const allJobs = [];
     const seenUrls = new Set();
     const isCsb = String(entry.sfVariant || '').toLowerCase() === 'csb';
+    const deadline = now(ctx) + BUDGET_MS; // one budget for the whole pull
 
     for (const keyword of keywords) {
       if (allJobs.length >= MAX_JOBS) break;
       let jobs = [];
       if (isCsb) {
-        jobs = await fetchCsb(entry, cfg, ctx, keyword);
+        jobs = await fetchCsb(entry, cfg, ctx, keyword, { deadline });
       } else {
-        jobs = await fetchRmk(entry, cfg, ctx, keyword);
+        jobs = await fetchRmk(entry, cfg, ctx, keyword, deadline);
         if (jobs.length === 0) {
-          jobs = await fetchCsb(entry, cfg, ctx, keyword, { probe: true });
+          jobs = await fetchCsb(entry, cfg, ctx, keyword, { probe: true, deadline });
         }
       }
       for (const job of jobs) {
