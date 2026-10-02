@@ -1330,5 +1330,202 @@
     "provider": "workday",
     "careers_url": "https://quantiphi.wd1.myworkdayjobs.com/Careers_at_Quantiphi",
     "domain": "it-services"
+  },
+  {
+    "company": "HDFC Bank",
+    "domain": "banking-finance",
+    "provider": "ripplehire",
+    "careers_url": "https://hdfcbank.ripplehire.com/candidate/?token=pvB5iAMcmu4ydUh2IW2O&source=CAREERSITE",
+    "ripplehire": {
+      "token": "pvB5iAMcmu4ydUh2IW2O"
+    }
+  },
+  {
+    "company": "Axis Bank",
+    "domain": "banking-finance",
+    "provider": "ripplehire",
+    "careers_url": "https://axisbank.ripplehire.com/candidate/?token=WIXhCuz0XRZ7H0GZCwjJ&source=CAREERSITE",
+    "ripplehire": {
+      "token": "WIXhCuz0XRZ7H0GZCwjJ"
+    }
+  },
+  {
+    "company": "Kotak Mahindra Bank",
+    "domain": "banking-finance",
+    "provider": "oraclecloud",
+    "careers_url": "https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs"
+  },
+  {
+    "company": "Bharti Airtel",
+    "domain": "big-tech",
+    "provider": "darwinbox",
+    "careers_url": "https://airtel.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Sarvam AI",
+    "domain": "enterprise-saas",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/sarvam"
+  },
+  {
+    "company": "Unacademy",
+    "domain": "enterprise-saas",
+    "provider": "darwinbox",
+    "careers_url": "https://unacademy.darwinbox.in/ms/candidate/careers",
+    "transport": "browser"
+  },
+  {
+    "company": "Vedantu",
+    "domain": "enterprise-saas",
+    "provider": "workable",
+    "careers_url": "https://apply.workable.com/vedantu/"
+  },
+  {
+    "company": "PayU",
+    "provider": "successfactors",
+    "careers_url": "https://careers.payu.in",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Fi",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/epifi",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "CoinDCX",
+    "provider": "mynexthire",
+    "careers_url": "https://coindcx.mynexthire.com",
+    "mynexthire": {
+      "tenant": "coindcx"
+    },
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "BharatPe",
+    "provider": "darwinbox",
+    "careers_url": "https://bharatpe.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "MobiKwik",
+    "provider": "darwinbox",
+    "careers_url": "https://mobikwik.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Upstox",
+    "provider": "darwinbox",
+    "careers_url": "https://upstox.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "PharmEasy",
+    "provider": "darwinbox",
+    "careers_url": "https://myhr.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "HealthifyMe",
+    "provider": "darwinbox",
+    "careers_url": "https://healthify.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Spinny",
+    "provider": "darwinbox",
+    "careers_url": "https://spinzone.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Cult.fit",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.cult.fit",
+    "zwayam_path": "cult",
+    "company_id": "MTU0NzA=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Innovaccer",
+    "provider": "workable",
+    "careers_url": "https://apply.workable.com/innovaccer-analytics/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Practo",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.practo.com",
+    "zwayam_path": "practo",
+    "company_id": "MTYzMDI=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Tata 1mg",
+    "provider": "darwinbox",
+    "careers_url": "https://1mg.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Ixigo",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/ixigo",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "CarDekho",
+    "provider": "darwinbox",
+    "careers_url": "https://cardekho.darwinbox.in/ms/candidate/606876f7e2c79/careers",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Ather Energy",
+    "provider": "darwinbox",
+    "careers_url": "https://atherenergy.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Perfios",
+    "provider": "darwinbox",
+    "careers_url": "https://perfios.darwinbox.in/ms/candidate/careers",
+    "transport": "browser",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Khatabook",
+    "provider": "turbohire",
+    "careers_url": "https://khatabook.turbohire.co/dashboardv2?orgId=b0754b29-a4f0-4f96-bb26-16884e9e037c&type=0",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Zeta",
+    "provider": "lever",
+    "api": "https://api.lever.co/v0/postings/zeta",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Lendingkart",
+    "provider": "darwinbox",
+    "careers_url": "https://hrlendingkart.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "KreditBee",
+    "provider": "darwinbox",
+    "careers_url": "https://kreditbee.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "fintech-payments"
   }
 ]
