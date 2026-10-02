@@ -1757,5 +1757,11 @@
     "provider": "turbohire",
     "careers_url": "https://purplle.turbohire.co/careerpage/3ed17e54-f66f-4ade-90b9-ef064dc6fbd6",
     "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Bajaj Finserv",
+    "provider": "peoplestrong",
+    "careers_url": "https://bflcareers.peoplestrong.com/home",
+    "domain": "banking-finance"
   }
 ]
