@@ -30,7 +30,10 @@ from database.db import (
     get_db_stats,
     get_existing_fingerprints,
     get_jobs_for_enrichment,
+    get_unpushed_jobs,
     init_db,
+    mark_pushed,
+    record_company_sightings,
     upsert_job,
 )
 from database.geo import infer_country
@@ -419,6 +422,54 @@ def push_jobs_to_central_api(jobs: List[Dict], api_url: str = "https://api.caree
     except Exception as e:
         logger.error(f"Pushing jobs connection error: {e}")
     return False
+
+
+def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Dict[str, int]:
+    """
+    Pushes every enriched row the central API has not accepted yet, in batches,
+    and stamps pushed_at on each batch that succeeds. Rows from an earlier run
+    whose push failed (or that crashed before pushing) are picked up here, so a
+    failed push is retried on the next run instead of being lost.
+    """
+    pending = get_unpushed_jobs(session_factory)
+    pushed = failed = 0
+    for i in range(0, len(pending), batch_size):
+        batch = pending[i:i + batch_size]
+        records = []
+        for row in batch:
+            location = row.get("location")
+            metadata = row.get("structured_metadata") or {}
+            cleaned = row.get("cleaned_description") or ""
+            safe_jd = cleaned.encode("utf-8")[:63000].decode("utf-8", errors="ignore")
+            inferred_cc, inferred_country, inferred_wp = infer_country(location)
+            now_iso = datetime.now(timezone.utc).isoformat()
+            records.append({
+                "job_fingerprint": row["fingerprint"],
+                "company": row["company"],
+                "title": row["title"],
+                "url": row["url"],
+                "location": location,
+                "country_code": inferred_cc,
+                "country": inferred_country,
+                "workplace_type": inferred_wp or metadata.get("remote_policy") or row.get("workplace") or "onsite",
+                "raw_description": safe_jd,
+                "structured_metadata": metadata,
+                "posted_at": now_iso,
+                "canonical_url": row["url"],
+                "company_name": row["company"],
+                "job_title": row["title"],
+                "location_raw": location,
+                "description_raw": safe_jd,
+                "discovered_at": now_iso,
+            })
+        if push_jobs_to_central_api(records, api_url):
+            mark_pushed(session_factory, [r["fingerprint"] for r in batch])
+            pushed += len(batch)
+        else:
+            failed += len(batch)
+    if failed:
+        logger.warning(f"{failed} jobs could not be pushed; they stay queued and will be retried on the next run.")
+    return {"pushed": pushed, "failed": failed}
 
 
 async def job_worker(
@@ -1017,10 +1068,10 @@ async def run_seeder_async(
         total_enrich_dur = time.perf_counter() - t_enrich_start
         render_ai_metrics_report(metrics, slot_pool, total_elapsed=total_enrich_dur)
 
-        if not no_push and enriched_sink:
-            logger.info(f"Pushing {len(enriched_sink)} enriched jobs to {api_url} in batches of 50...")
-            for i in range(0, len(enriched_sink), 50):
-                push_jobs_to_central_api(enriched_sink[i:i + 50], api_url)
+        if not no_push:
+            logger.info(f"Pushing enriched jobs to {api_url} in batches of 50 ({len(enriched_sink)} from this run, plus any still queued)...")
+            result = push_pending_jobs(session_factory, api_url)
+            logger.info(f"Push complete: {result['pushed']} accepted, {result['failed']} queued for retry.")
         else:
             logger.info(f"Enrichment completed: {len(enriched_sink)} jobs saved locally in SQLite.")
 
@@ -1086,6 +1137,12 @@ async def run_seeder_async(
             target_queue.put_nowait((idx, target))
 
         discovery_lock = asyncio.Lock()
+        # A transport:"browser" company makes its bridge process launch its own
+        # Chromium (JD fetching shares one browser via tabs; board discovery
+        # does not), so only a few of those run at once.
+        browser_discovery_sem = asyncio.Semaphore(int(os.environ.get("SEEDER_BROWSER_DISCOVERY_CONCURRENCY", "3")))
+        close_after = int(os.environ.get("SEEDER_CLOSE_AFTER_MISSES", "2"))
+        closure_totals = {"closed": 0, "reopened": 0}
 
         async def discovery_worker(worker_id: int):
             while True:
@@ -1100,7 +1157,11 @@ async def run_seeder_async(
                 discovery_db.render()
                 t_co_start = time.perf_counter()
                 try:
-                    raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
+                    if target.get("transport") == "browser":
+                        async with browser_discovery_sem:
+                            raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
+                    else:
+                        raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
                     co_duration = time.perf_counter() - t_co_start
                     out_jobs = []
                     for j in raw_jobs:
@@ -1117,6 +1178,13 @@ async def run_seeder_async(
                                 j["force_playwright"] = True
                             out_jobs.append(j)
                     await metrics.record_discovery(company, len(out_jobs))
+                    # Closure detection: only when the board answered with jobs, so an
+                    # outage or a blocked run never closes anything.
+                    if out_jobs:
+                        seen_fps = {j["fingerprint"] for j in out_jobs}
+                        delta = await asyncio.to_thread(record_company_sightings, session_factory, company, seen_fps, close_after)
+                        closure_totals["closed"] += delta["closed"]
+                        closure_totals["reopened"] += delta["reopened"]
                     async with discovery_lock:
                         discovered_jobs.extend(out_jobs)
                     discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
@@ -1136,6 +1204,11 @@ async def run_seeder_async(
         discovery_db.finish()
 
         total_disc_time = time.perf_counter() - t_discovery_start
+        if closure_totals["closed"] or closure_totals["reopened"]:
+            logger.info(
+                f"Closure check: {closure_totals['closed']} jobs marked closed "
+                f"(missing from their board for {close_after} runs), {closure_totals['reopened']} reopened."
+            )
         logger.info(
             f"Discovery complete: {len(discovered_jobs)} total active jobs across "
             f"{len(targets)} companies in {total_disc_time:.2f}s."
@@ -1236,9 +1309,9 @@ async def run_seeder_async(
         if no_push:
             logger.info(f"Push disabled (--no-push): {len(enriched_sink)} jobs saved locally in SQLite.")
         else:
-            logger.info(f"Pushing {len(enriched_sink)} newly enriched jobs to {api_url} in batches of 50...")
-            for i in range(0, len(enriched_sink), 50):
-                push_jobs_to_central_api(enriched_sink[i:i + 50], api_url)
+            logger.info(f"Pushing enriched jobs to {api_url} in batches of 50 ({len(enriched_sink)} from this run, plus any still queued)...")
+            result = push_pending_jobs(session_factory, api_url)
+            logger.info(f"Push complete: {result['pushed']} accepted, {result['failed']} queued for retry.")
 
     stats = get_db_stats(session_factory)
     logger.info(f"=== Sweep Completed Successfully. DB Stats: {stats} ===")

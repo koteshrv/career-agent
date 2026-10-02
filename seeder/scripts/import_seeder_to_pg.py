@@ -98,8 +98,10 @@ s_cur = s_conn.cursor()
 s_cur.execute("PRAGMA table_info(seeded_jobs)")
 columns = [row["name"] for row in s_cur.fetchall()]
 has_cleaned_desc = "cleaned_description" in columns
+# Jobs the seeder saw disappear from their board are not imported.
+open_filter = " AND closed_at IS NULL" if "closed_at" in columns else ""
 
-s_cur.execute("SELECT COUNT(*) FROM seeded_jobs WHERE raw_description IS NOT NULL AND status != 'blocked'")
+s_cur.execute(f"SELECT COUNT(*) FROM seeded_jobs WHERE raw_description IS NOT NULL AND status != 'blocked'{open_filter}")
 total_jobs = s_cur.fetchone()[0]
 print(f"[*] Found {total_jobs:,} clean jobs to import into PostgreSQL.")
 
@@ -149,7 +151,7 @@ while True:
     s_cur.execute(f"""
         SELECT {select_cols}
         FROM seeded_jobs
-        WHERE raw_description IS NOT NULL AND status != 'blocked'
+        WHERE raw_description IS NOT NULL AND status != 'blocked'{open_filter}
         LIMIT ? OFFSET ?
     """, (BATCH_SIZE, offset))
     

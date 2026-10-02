@@ -77,20 +77,43 @@ export default {
       }
       if (postText.toLowerCase().includes(noResultsText)) continue;
 
-      const regex = /HdnJobCode"[^>]*value="(\d+)"[^>]*>\s*<span>[^<]*<\/span>\s*<div[^>]*>\s*([^<]+?)\s*<\/div>[\s\S]{1,1000}?<b>Location(?:<\/b>\s*:|:\s*<\/b>)\s*([^<]+)/g;
+      const regex = /HdnJobCode"[^>]*value="(\d+)"[\s\S]*?<span>([^<]*)<\/span>[\s\S]*?<div[^>]*>\s*([^<]+?)\s*<\/div>([\s\S]{1,1000}?)<input type="submit"/g;
       let match;
       while ((match = regex.exec(postText)) !== null) {
         const jid = match[1];
-        const title = match[2].trim();
-        const location = match[3].trim();
-        // Use CurrentOpportunity.aspx instead of JobDetails.aspx. 
-        // JobDetails.aspx throws a 500 error if accessed directly without an ASP.NET session.
-        // CurrentOpportunity.aspx will return a 200 OK (landing on the search page) 
-        // while safely keeping the JobCode in the URL as a stable identifier for tracking deduplication!
+        const category = match[2].trim();
+        const title = match[3].trim();
+        const detailsBlock = match[4];
+        const skillMatch = detailsBlock.match(/Skill Set\s*<\/b>\s*:\s*([^<\r\n]+)/i);
+        const expMatch = detailsBlock.match(/Experience\s*<\/b>\s*:\s*([^<\r\n]+)/i);
+        const locMatch = detailsBlock.match(/Location(?:<\/b>\s*:|:\s*<\/b>)\s*([^<\r\n]+)/i);
+        const location = locMatch ? locMatch[1].trim() : 'Remote / Unspecified';
+        const skills = skillMatch ? skillMatch[1].trim() : '';
+        const experience = expMatch ? expMatch[1].trim() : '';
+
+        // CurrentOpportunity.aspx?JobCode=X lands on the search page if visited directly,
+        // but keeps the JobCode in the URL as a stable identifier for tracking and deduplication.
         const href = `https://careers.techmahindra.com/CurrentOpportunity.aspx?JobCode=${jid}`;
         if (!title || seen.has(jid)) continue;
         seen.add(jid);
-        jobs.push({ title, url: href, company: entry.name || 'Tech Mahindra', location });
+
+        // Build informative description from the search card metadata
+        const descParts = [];
+        if (category) descParts.push(`Category: ${category}`);
+        if (title) descParts.push(`Role: ${title}`);
+        if (skills) descParts.push(`Key Skills: ${skills}`);
+        if (experience) descParts.push(`Required Experience: ${experience}`);
+        if (location) descParts.push(`Location: ${location}`);
+        const description = descParts.join('\n');
+
+        jobs.push({
+          title,
+          url: href,
+          company: entry.name || 'Tech Mahindra',
+          location,
+          description,
+          skip_jd_fetch: true,
+        });
       }
     }
     return jobs;

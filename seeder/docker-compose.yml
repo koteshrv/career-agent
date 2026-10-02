@@ -55,10 +55,6 @@ services:
     volumes:
       # Persistent local database storage (only writable volume)
       - ./data:/app/.data:rw
-      # Host credentials & binaries mounted strictly READ-ONLY
-      - ${HOME}/.claude.json:/home/seeder/.claude.json:ro
-      - ${HOST_AGY_BIN:-~/.local/bin/agy}:/usr/local/bin/agy:ro
-      - ${HOST_GEMINI_DIR:-${HOME}/.gemini}:/home/seeder/.gemini:ro
       - /sys/class/thermal:/sys/class/thermal:ro
 
     environment:
@@ -66,8 +62,8 @@ services:
       - SEEDER_CONCURRENCY=${SEEDER_CONCURRENCY:-12}
       - PLAYWRIGHT_CONCURRENCY=${PLAYWRIGHT_CONCURRENCY:-5}
       - SEEDER_DOMAIN_DELAY=${SEEDER_DOMAIN_DELAY:-1.0}
-      - LOCAL_CLI=${LOCAL_CLI:-agy}
-      - AGY_MODEL=${AGY_MODEL:-gemini-3.8-flash-low}
+      - SEEDER_BROWSER_DISCOVERY_CONCURRENCY=${SEEDER_BROWSER_DISCOVERY_CONCURRENCY:-3}
+      - SEEDER_CLOSE_AFTER_MISSES=${SEEDER_CLOSE_AFTER_MISSES:-2}
       - CENTRAL_API_URL=${CENTRAL_API_URL:-https://api.careeragent.fyi}
       - DATABASE_PATH=/app/.data/seeder.db
       - CHROMIUM_PATH=/usr/bin/chromium

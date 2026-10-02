@@ -34,6 +34,12 @@ class SeededJob(Base):
     cleaned_description = Column(Text, nullable=True)
     structured_metadata = Column(Text, nullable=True)
     status = Column(String(50), default="enriched")
+    # Set once the central API accepted the row; NULL rows are retried every run.
+    pushed_at = Column(DateTime, nullable=True)
+    # Consecutive discovery runs in which the company's board no longer listed this job.
+    missed_runs = Column(Integer, default=0)
+    # Set when missed_runs reaches the close threshold; cleared if the job reappears.
+    closed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -61,6 +67,20 @@ def init_db(db_path: str = ".data/seeder.db"):
             conn.commit()
     except Exception:
         pass
+    # Push-tracking and closure columns (one statement per try: a legacy database
+    # may already have some of them).
+    for ddl in (
+        "ALTER TABLE seeded_jobs ADD COLUMN pushed_at DATETIME",
+        "ALTER TABLE seeded_jobs ADD COLUMN missed_runs INTEGER DEFAULT 0",
+        "ALTER TABLE seeded_jobs ADD COLUMN closed_at DATETIME",
+    ):
+        try:
+            from sqlalchemy import text
+            with engine.connect() as conn:
+                conn.execute(text(ddl))
+                conn.commit()
+        except Exception:
+            pass
     return sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def get_existing_fingerprints(session_factory, fingerprints: List[str]) -> Set[str]:
@@ -161,6 +181,79 @@ def get_jobs_for_enrichment(session_factory, limit: Optional[int] = None) -> Lis
             for r in rows
         ]
 
+def get_unpushed_jobs(session_factory, limit: Optional[int] = None) -> List[Dict]:
+    """Enriched, still-open rows the central API has not accepted yet."""
+    with session_factory() as session:
+        query = session.query(SeededJob).filter(
+            SeededJob.status == "enriched",
+            SeededJob.pushed_at.is_(None),
+            SeededJob.closed_at.is_(None),
+        ).order_by(SeededJob.id.asc())
+        if limit:
+            query = query.limit(limit)
+        out = []
+        for r in query.all():
+            try:
+                meta = json.loads(r.structured_metadata) if r.structured_metadata else {}
+            except Exception:
+                meta = {}
+            out.append({
+                "fingerprint": r.fingerprint,
+                "company": r.company,
+                "title": r.title,
+                "url": r.url,
+                "location": r.location,
+                "workplace": r.workplace,
+                "cleaned_description": r.cleaned_description,
+                "structured_metadata": meta if isinstance(meta, dict) else {},
+            })
+        return out
+
+
+def mark_pushed(session_factory, fingerprints: List[str]) -> int:
+    """Stamps pushed_at on rows the central API accepted."""
+    if not fingerprints:
+        return 0
+    now = datetime.now(timezone.utc)
+    with session_factory() as session:
+        n = 0
+        for i in range(0, len(fingerprints), 500):
+            n += session.query(SeededJob).filter(SeededJob.fingerprint.in_(fingerprints[i:i + 500])).update(
+                {SeededJob.pushed_at: now}, synchronize_session=False
+            )
+        session.commit()
+        return n
+
+
+def record_company_sightings(session_factory, company: str, seen_fingerprints: Set[str], close_after: int = 2) -> Dict[str, int]:
+    """
+    Compares one company's freshly discovered board with what is stored for it.
+    A stored job the board no longer lists gets missed_runs + 1 and is closed once
+    that reaches `close_after`; a job that is listed again is reopened. Requiring
+    consecutive misses keeps a flaky or slightly short pull (some large boards
+    return 97-99% per run) from closing live postings.
+
+    Call this only for a company whose discovery succeeded and returned jobs.
+    """
+    now = datetime.now(timezone.utc)
+    closed = reopened = 0
+    with session_factory() as session:
+        rows = session.query(SeededJob).filter(SeededJob.company == company).all()
+        for r in rows:
+            if r.fingerprint in seen_fingerprints:
+                if r.closed_at is not None:
+                    r.closed_at = None
+                    reopened += 1
+                r.missed_runs = 0
+            elif r.closed_at is None:
+                r.missed_runs = (r.missed_runs or 0) + 1
+                if r.missed_runs >= close_after:
+                    r.closed_at = now
+                    closed += 1
+        session.commit()
+    return {"closed": closed, "reopened": reopened}
+
+
 def get_db_stats(session_factory) -> Dict[str, int]:
     """
     Returns counts of jobs grouped by status.
@@ -169,5 +262,7 @@ def get_db_stats(session_factory) -> Dict[str, int]:
         total = session.query(SeededJob).count()
         fetched = session.query(SeededJob).filter(SeededJob.status == "fetched").count()
         enriched = session.query(SeededJob).filter(SeededJob.status == "enriched").count()
-        return {"total": total, "fetched": fetched, "enriched": enriched}
+        pushed = session.query(SeededJob).filter(SeededJob.pushed_at.isnot(None)).count()
+        closed = session.query(SeededJob).filter(SeededJob.closed_at.isnot(None)).count()
+        return {"total": total, "fetched": fetched, "enriched": enriched, "pushed": pushed, "closed": closed}
 

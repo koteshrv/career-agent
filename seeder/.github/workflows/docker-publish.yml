@@ -12,8 +12,39 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js (same major as the image)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          cd sources && npm ci --omit=dev && cd ..
+          pip install -r requirements.txt
+
+      - name: Provider tests
+        run: node --test tests/providers/*.test.mjs
+
+      - name: Seeder tests
+        run: python tests/test_seeder.py
+
   build-seeder:
     name: Build & Publish Seeder (Crawler)
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -63,6 +94,7 @@ jobs:
 
   build-enricher:
     name: Build & Publish AI Enricher (Lightweight)
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
