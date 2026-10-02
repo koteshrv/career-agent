@@ -136,7 +136,15 @@ const MAX_JD_LENGTH = 64 * 1024; // 64 KB
 const MAX_METADATA_LENGTH = 16 * 1024; // 16 KB
 const MAX_JOBS_PER_REQUEST = 1000;
 const MAX_JOBS_PER_DAY = 100_000; // submitted per client, per rolling day
-const MAX_SEARCH_DEPTH = 500; // offset + limit
+const MAX_SEARCH_DEPTH = 500; // offset + limit, unfiltered feed
+// A filtered search can page much deeper: a candidate matching 2-3% of the index needs every match, while
+// rebuilding the whole index this way means enumerating filter combinations, which is slow and shows up in
+// the read alerts below.
+const FILTERED_SEARCH_DEPTH = 10_000;
+const FILTERED_PAGE_SIZE = 50;
+const EXCERPT_CHARS = 2000;
+// Diverse ordering: at most this many postings per company in each "round" before the next company's turn.
+const PER_COMPANY_ROUND = 3;
 const MIN_INTELLIGENCE_REPORTERS = 3; // distinct reporters before a company's numbers are published
 const COMPANIES_PAGE_SIZE = 50;
 const COMPANIES_CACHE_MS = 30 * 60_000;
@@ -613,16 +621,15 @@ app.get('/v1/jobs', async (request, reply) => {
   const rawLocation = sanitizeText(query.location);
   const atsProvider = sanitizeText(query.ats_provider).toLowerCase();
   const postedWithinDays = parseInt(String(query.posted_within_days ?? ''), 10);
+  // Title words to leave out, e.g. "Junior, Intern". Search has no negation, so this is its own parameter.
+  const excludeTerms = (typeof query.exclude === 'string' ? query.exclude : '')
+    .split(',')
+    .map((term) => sanitizeText(term))
+    .filter((term) => term.length >= 2)
+    .slice(0, 10);
+  const includeExcerpt = String(query.include ?? '').split(',').includes('excerpt');
+  const sort = String(query.sort ?? '') === 'recent' ? 'recent' : 'diverse';
 
-  const limitParam = parseInt(String(query.limit ?? '20'), 10);
-  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 20, 1), 20);
-  const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
-
-  if (offset + limit > MAX_SEARCH_DEPTH) {
-    return reply.status(400).send({
-      error: `Search depth limit reached (maximum ${MAX_SEARCH_DEPTH} results). Please refine your filter criteria.`,
-    });
-  }
   if (country && !/^[A-Z]{2}$/.test(country)) {
     return reply.status(400).send({ error: 'Invalid country (expected a two-letter ISO 3166-1 code, e.g. IN)' });
   }
@@ -631,9 +638,22 @@ app.get('/v1/jobs', async (request, reply) => {
   const hasWorkplaceType = VALID_WORKPLACE_TYPES.has(workplaceType);
   const hasPostedWithin = Number.isInteger(postedWithinDays) && postedWithinDays >= 1;
 
+  // `exclude`, `include` and `sort` only shape results; they do not make a query "filtered".
   const hasFilter = Boolean(
     qTerms.length > 0 || company || hasWorkplaceType || country || rawLocation || atsProvider || hasPostedWithin
   );
+
+  const pageMax = hasFilter ? FILTERED_PAGE_SIZE : 20;
+  const depthMax = hasFilter ? FILTERED_SEARCH_DEPTH : MAX_SEARCH_DEPTH;
+  const limitParam = parseInt(String(query.limit ?? '20'), 10);
+  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 20, 1), pageMax);
+  const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
+
+  if (offset + limit > depthMax) {
+    return reply.status(400).send({
+      error: `Search depth limit reached (maximum ${depthMax} results). Please refine your filter criteria.`,
+    });
+  }
 
   // Predefined Curated Diverse Feed (Max 1 job per company) when no filters are passed
   // Returns lightweight card fields to minimize traffic and latency
@@ -668,17 +688,11 @@ app.get('/v1/jobs', async (request, reply) => {
     });
   }
 
-  let sql = `
-    SELECT id, company, title, location, workplace_type, country_code, employment_type,
-           COALESCE(apply_url, url) AS url,
-           COALESCE(posted_at, created_at) AS posted_at
-    FROM jobs
-    WHERE is_flagged = false AND status = 'active'
-  `;
+  let where = `is_flagged = false AND status = 'active'`;
   const params: any[] = [];
 
   if (company) {
-    sql += ` AND company ILIKE ?`;
+    where += ` AND company ILIKE ?`;
     params.push(`%${escapeLike(company)}%`);
   }
 
@@ -687,12 +701,17 @@ app.get('/v1/jobs', async (request, reply) => {
   // comma-separated terms are alternatives. Whole words with English
   // stemming: "engineers" finds "engineer", "java" does not find "javascript".
   if (qTerms.length > 0) {
-    sql += ` AND search_tsv @@ (${qTerms.map(() => `plainto_tsquery('english', ?)`).join(' || ')})`;
+    where += ` AND search_tsv @@ (${qTerms.map(() => `plainto_tsquery('english', ?)`).join(' || ')})`;
     params.push(...qTerms);
   }
 
+  if (excludeTerms.length > 0) {
+    where += ` AND NOT (${excludeTerms.map(() => `title ILIKE ?`).join(' OR ')})`;
+    params.push(...excludeTerms.map((t) => `%${escapeLike(t)}%`));
+  }
+
   if (hasWorkplaceType) {
-    sql += ` AND workplace_type = ?`;
+    where += ` AND workplace_type = ?`;
     params.push(workplaceType);
   }
 
@@ -700,36 +719,67 @@ app.get('/v1/jobs', async (request, reply) => {
   // treated as available everywhere when remote. A job that does have a
   // country_code is only ever matched on it.
   if (isIndia) {
-    sql += ` AND (
+    where += ` AND (
       country_code = 'IN'
       OR (country_code IS NULL AND (location ~* ? OR workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%'))
     )`;
     params.push(INDIA_PLACE_SQL_RE);
   } else if (country) {
-    sql += ` AND (country_code = ? OR (workplace_type = 'remote' AND country_code IS NULL))`;
+    where += ` AND (country_code = ? OR (workplace_type = 'remote' AND country_code IS NULL))`;
     params.push(country);
   } else if (rawLocation) {
-    sql += ` AND (location ILIKE ? OR (workplace_type = 'remote' AND location IS NULL))`;
+    where += ` AND (location ILIKE ? OR (workplace_type = 'remote' AND location IS NULL))`;
     params.push(`%${escapeLike(rawLocation)}%`);
   }
 
   if (atsProvider) {
-    sql += ` AND ats_provider = ?`;
+    where += ` AND ats_provider = ?`;
     params.push(atsProvider);
   }
 
   if (hasPostedWithin) {
-    sql += ` AND COALESCE(posted_at, created_at) >= NOW() - (INTERVAL '1 day' * ?)`;
+    where += ` AND COALESCE(posted_at, created_at) >= NOW() - (INTERVAL '1 day' * ?)`;
     params.push(postedWithinDays);
   }
 
-  sql += ` ORDER BY posted_at DESC NULLS LAST, created_at DESC, id LIMIT ? OFFSET ?`;
-  params.push(limit + 1, offset);
+  // Excerpts let a client triage a page of matches without one detail request per posting.
+  const excerptCols = includeExcerpt
+    ? `, LEFT(COALESCE(cleaned_description, raw_description), ${EXCERPT_CHARS}) AS excerpt, structured_metadata`
+    : '';
+  // "diverse" interleaves employers (PER_COMPANY_ROUND per company per round, newest first) so one large
+  // employer's backlog cannot fill the first pages; within one company it is the same as "recent".
+  const sql = `
+    WITH matched AS (
+      SELECT id, company, title, location, workplace_type, country_code, employment_type,
+             COALESCE(apply_url, url) AS url,
+             COALESCE(posted_at, created_at) AS posted_at,
+             created_at${excerptCols},
+             ROW_NUMBER() OVER (
+               PARTITION BY LOWER(TRIM(company))
+               ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
+             ) AS company_rank
+      FROM jobs
+      WHERE ${where}
+    )
+    SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at${includeExcerpt ? ', excerpt, structured_metadata' : ''}
+    FROM matched
+    ORDER BY ${sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : ''}posted_at DESC NULLS LAST, created_at DESC, id
+    LIMIT ? OFFSET ?
+  `;
 
-  const statement = DB.prepare(sql).bind(...params);
-  const candidates = await (qTerms.length > 0 ? statement.allUsingIndex() : statement.all());
-  const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
+  const run = (text: string, values: any[]) => {
+    const statement = DB.prepare(text).bind(...values);
+    return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
+  };
+
+  const [candidates, counted] = await Promise.all([
+    run(sql, [...params, limit + 1, offset]),
+    // The total is only computed for the first page; later pages reuse the client's copy.
+    offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${where}`, params) : Promise.resolve(null),
+  ]);
+  const hasMore = candidates.results.length > limit && offset + limit < FILTERED_SEARCH_DEPTH;
   const toReturn = candidates.results.slice(0, limit);
+  const total = counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : undefined;
 
   return reply.send({
     success: true,
@@ -737,6 +787,7 @@ app.get('/v1/jobs', async (request, reply) => {
     limit,
     offset,
     has_more: hasMore,
+    ...(total !== undefined ? { total, max_depth: FILTERED_SEARCH_DEPTH } : {}),
   });
 });
 
