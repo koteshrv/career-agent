@@ -1353,7 +1353,8 @@
     "company": "Kotak Mahindra Bank",
     "domain": "banking-finance",
     "provider": "oraclecloud",
-    "careers_url": "https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs"
+    "careers_url": "https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "max_pages": 100
   },
   {
     "company": "Bharti Airtel",
@@ -1763,5 +1764,56 @@
     "provider": "peoplestrong",
     "careers_url": "https://bflcareers.peoplestrong.com/home",
     "domain": "banking-finance"
+  },
+  {
+    "company": "MoEngage",
+    "provider": "trakstar",
+    "domain": "enterprise-saas",
+    "careers_url": "https://moengage.hire.trakstar.com/"
+  },
+  {
+    "company": "Whatfix",
+    "provider": "trakstar",
+    "domain": "enterprise-saas",
+    "careers_url": "https://whatfix101.hire.trakstar.com/"
+  },
+  {
+    "company": "Exotel",
+    "provider": "trakstar",
+    "domain": "enterprise-saas",
+    "careers_url": "https://exotel.hire.trakstar.com/"
+  },
+  {
+    "company": "Kuku FM",
+    "provider": "pyjamahr",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Kuku%20FM&company_uuid=8B92017E1E",
+    "pyjamahr": {
+      "company_uuid": "8B92017E1E"
+    }
+  },
+  {
+    "company": "IndiaMART",
+    "provider": "klimb",
+    "domain": "ecommerce-retail",
+    "careers_url": "https://joblist.klimb.io/indiamart"
+  },
+  {
+    "company": "CoinSwitch",
+    "provider": "recruiterflow",
+    "domain": "fintech-payments",
+    "careers_url": "https://recruiterflow.com/coinswitch/jobs"
+  },
+  {
+    "company": "HTC Global Services",
+    "provider": "htc-global",
+    "domain": "it-services",
+    "careers_url": "https://www.htcinc.com/careers/"
+  },
+  {
+    "company": "Sasken Technologies",
+    "provider": "hirewand",
+    "domain": "it-services",
+    "careers_url": "https://careers.sasken.com/tb/saskenjobs/"
   }
 ]

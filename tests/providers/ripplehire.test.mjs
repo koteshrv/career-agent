@@ -79,7 +79,7 @@ test('fetch paginates to the total, POSTing the token with redirect:error every 
     assert.equal(c.url, 'https://acme.ripplehire.com/candidate/candidatejobsearch');
     assert.equal(c.opts.method, 'POST');
     assert.equal(c.opts.redirect, 'error');
-    assert.deepEqual(sentParams(c), { page: i, search: '*:*', token: 'tok123', source: 'CAREERSITE', pagesize: 10 });
+    assert.deepEqual(sentParams(c), { page: i, search: '*:*', token: 'tok123', source: 'CAREERSITE', pagesize: 100 });
   }
   assert.deepEqual(jobs[0], {
     title: 'Engineer 1',

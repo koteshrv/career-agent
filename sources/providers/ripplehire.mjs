@@ -5,7 +5,7 @@
 //   careers_url        https://<tenant>.ripplehire.com[/candidate/?token=...]
 //   ripplehire.token   the board token (else read from careers_url ?token=)
 //   keywords           optional search terms (default: everything, `*:*`)
-//   max_pages          optional page limit (10 jobs per page)
+//   max_pages          optional page limit (100 jobs per page)
 //
 // API: POST https://<tenant>.ripplehire.com/candidate/candidatejobsearch
 //   form body: careerSiteUrlParams=<JSON {page,search,token,source,pagesize}>&lang=en
@@ -20,8 +20,8 @@ import { fetchTextWithRetry, sleep } from './_http.mjs';
 import { safeEncodeURIComponent } from './_safe-url.mjs';
 
 const HOST_RE = /^[a-z0-9-]+\.ripplehire\.com$/i;
-const PAGE_SIZE = 10;
-const MAX_PAGES = 500;            // hard ceiling (5000 jobs); largest seen live is 127 pages
+const PAGE_SIZE = 100;           // the site asks for 10; 100 is honoured (Axis Bank: 10,000+ postings)
+const MAX_PAGES = 500;            // hard ceiling on requests, whatever page size the server honours
 const INTER_PAGE_DELAY_MS = 250;
 
 // Boards carry an evergreen "Can't see the right job to apply to? Upload your
@@ -122,6 +122,9 @@ export default {
     const jobs = [];
     const seen = new Set();
     for (const search of keywords) {
+      // Count the rows each page really returned: a tenant that ignores
+      // `pagesize` and serves 10 must not end the walk early.
+      let fetchedRows = 0;
       for (let page = 0; page < maxPages; page++) {
         if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
         const params = { page, search, token, source: 'CAREERSITE', pagesize: PAGE_SIZE };
@@ -149,7 +152,8 @@ export default {
         // Stop on an empty page or once the reported total is covered. A short
         // page is NOT the end: it is counted on raw rows, and rows get dropped.
         if (parsed.rows === 0) break;
-        if (parsed.total && (page + 1) * PAGE_SIZE >= parsed.total) break;
+        fetchedRows += parsed.rows;
+        if (parsed.total && fetchedRows >= parsed.total) break;
       }
     }
     return jobs;
