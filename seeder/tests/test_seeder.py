@@ -1,16 +1,27 @@
 """
 Checks for the seeder's own logic. No network, no framework needed:
     python tests/test_seeder.py        (also collected by pytest)
+
+With TEST_DATABASE_URL set to an empty Postgres that has career-agent-api's
+schema, the Postgres write path is exercised too; otherwise that test is skipped.
 """
+import json
 import os
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import runner
-from database.db import SeededJob, get_db_stats, get_unpushed_jobs, init_db, record_company_sightings, upsert_job
-from fetcher.jd_fetcher import canonicalize_url, compute_job_fingerprint
+from database import pg
+from database.db import (
+    SeededJob, get_db_stats, get_unpushed_jobs, init_db, record_company_run, get_company_runs,
+    record_company_sightings, upsert_job,
+)
+from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint
+
+HERE = os.path.dirname(__file__)
 
 
 def _db():
@@ -20,38 +31,52 @@ def _db():
 def _job(fp, company="Acme", status="enriched"):
     return {"fingerprint": fp, "company": company, "title": f"Engineer {fp}", "url": f"https://acme.example/jobs/{fp}",
             "location": "Pune, India", "raw_description": "x" * 200, "cleaned_description": "y" * 200,
-            "structured_metadata": {"remote_policy": "hybrid"}, "status": status}
+            "structured_metadata": {"remote_policy": "hybrid"}, "status": status, "ats_provider": "greenhouse"}
 
 
-def test_canonicalize_keeps_what_identifies_a_job():
-    c = canonicalize_url
-    # Tracking parameters, plain anchors and trailing slashes go.
-    assert c("https://x.example/jobs/1/?utm_source=li&gh_src=1&source=x#apply") == "https://x.example/jobs/1"
-    # A route-style fragment, jobId, and a blank-valued key are the job's identity.
-    assert c("https://a.ripplehire.com/candidate/?token=t#detail/job/12") != c("https://a.ripplehire.com/candidate/?token=t#detail/job/13")
-    assert c("https://careers.example.com/JobDetail?jobId=1") != c("https://careers.example.com/JobDetail?jobId=2")
-    assert c("https://www.example.com/jd?src%3Dcareers%26p%3DAAA") != c("https://www.example.com/jd?src%3Dcareers%26p%3DBBB")
-    assert compute_job_fingerprint("https://a.example/c/?token=t#detail/job/1", "Manager") != \
-        compute_job_fingerprint("https://a.example/c/?token=t#detail/job/2", "Manager")
+def _age(sf, hours):
+    """Pretend every row was last seen `hours` ago."""
+    with sf() as s:
+        s.query(SeededJob).update({SeededJob.last_seen_at: datetime.now(timezone.utc) - timedelta(hours=hours)})
+        s.commit()
 
 
-def test_job_closes_after_consecutive_misses_and_reopens():
+def test_fingerprint_matches_shared_vectors():
+    doc = json.load(open(os.path.join(HERE, "fingerprint-vectors.json")))
+    assert len(doc["vectors"]) >= 20
+    for v in doc["vectors"]:
+        assert canonicalize_url(v["input"]) == v["canonical"], v["input"]
+        assert compute_job_fingerprint(v["input"]) == v["fingerprint"], v["input"]
+
+
+def test_closure_needs_both_runs_and_hours():
     sf = _db()
     for fp in ("a", "b", "c"):
         upsert_job(sf, _job(fp))
     upsert_job(sf, _job("z", company="OtherCo"))
 
-    assert record_company_sightings(sf, "Acme", {"a", "b"}, close_after=2) == {"closed": 0, "reopened": 0}
-    assert record_company_sightings(sf, "Acme", {"a", "b", "c"}, close_after=2) == {"closed": 0, "reopened": 0}  # c came back: counter resets
-    record_company_sightings(sf, "Acme", {"a", "b"}, close_after=2)
-    assert record_company_sightings(sf, "Acme", {"a", "b"}, close_after=2) == {"closed": 1, "reopened": 0}
+    # Seen moments ago: two misses in quick succession (an hourly schedule) close nothing.
+    record_company_sightings(sf, "Acme", {"a", "b"}, close_after_runs=2, close_after_hours=24)
+    assert record_company_sightings(sf, "Acme", {"a", "b"}, close_after_runs=2, close_after_hours=24) == {"closed": 0, "reopened": 0}
+
+    # Last seen 30 hours ago and missed again: closes.
+    _age(sf, 30)
+    assert record_company_sightings(sf, "Acme", {"a", "b"}, close_after_runs=2, close_after_hours=24) == {"closed": 1, "reopened": 0}
     assert get_db_stats(sf)["closed"] == 1
-    assert record_company_sightings(sf, "Acme", {"a", "b", "c"}, close_after=2) == {"closed": 0, "reopened": 1}
+    assert record_company_sightings(sf, "Acme", {"a", "b", "c"}) == {"closed": 0, "reopened": 1}
     with sf() as s:  # another company's rows are never touched
         assert s.query(SeededJob).filter(SeededJob.company == "OtherCo").one().missed_runs in (0, None)
 
 
+def test_old_but_single_miss_does_not_close():
+    sf = _db()
+    upsert_job(sf, _job("a"))
+    _age(sf, 100)
+    assert record_company_sightings(sf, "Acme", {"other"}, close_after_runs=2, close_after_hours=24) == {"closed": 0, "reopened": 0}
+
+
 def test_failed_push_stays_queued_and_is_retried():
+    os.environ.pop("DATABASE_URL", None)  # API path
     sf = _db()
     for fp in ("a", "b", "c"):
         upsert_job(sf, _job(fp))
@@ -60,12 +85,12 @@ def test_failed_push_stays_queued_and_is_retried():
     original = runner.push_jobs_to_central_api
     try:
         runner.push_jobs_to_central_api = lambda jobs, api_url: False
-        assert runner.push_pending_jobs(sf, "https://api.example") == {"pushed": 0, "failed": 3}
+        assert runner.push_pending_jobs(sf, "https://api.example")["failed"] == 3
         assert len(get_unpushed_jobs(sf)) == 3
 
         runner.push_jobs_to_central_api = lambda jobs, api_url: sent.extend(jobs) or True
-        assert runner.push_pending_jobs(sf, "https://api.example", batch_size=2) == {"pushed": 3, "failed": 0}
-        assert runner.push_pending_jobs(sf, "https://api.example") == {"pushed": 0, "failed": 0}  # nothing sent twice
+        assert runner.push_pending_jobs(sf, "https://api.example", batch_size=2)["pushed"] == 3
+        assert runner.push_pending_jobs(sf, "https://api.example")["pushed"] == 0  # nothing sent twice
     finally:
         runner.push_jobs_to_central_api = original
     assert sorted(r["job_fingerprint"] for r in sent) == ["a", "b", "c"]
@@ -76,8 +101,64 @@ def test_failed_push_stays_queued_and_is_retried():
 def test_closed_jobs_are_not_pushed():
     sf = _db()
     upsert_job(sf, _job("a"))
-    record_company_sightings(sf, "Acme", {"other"}, close_after=1)
+    _age(sf, 30)
+    record_company_sightings(sf, "Acme", {"other"}, close_after_runs=1, close_after_hours=24)
     assert get_unpushed_jobs(sf) == []
+
+
+def test_postgres_params_are_bounded_and_clean():
+    row = {"fingerprint": "f" * 64, "company": "Acme\x00", "title": "T" * 900, "location": None,
+           "url": "https://jobs.lever.co/acme/1", "ats_provider": None, "workplace": "Hybrid",
+           "country_code": "in", "raw_description": "a\x00b" * 40_000, "cleaned_description": None,
+           "structured_metadata": {"remote_policy": "remote", "note": "x\u0000y"}}
+    p = pg.to_params(row)
+    assert p["company"] == "Acme" and len(p["title"]) == 512 and "\x00" not in p["raw_description"]
+    assert len(p["raw_description"]) == pg.MAX_TEXT and p["content_hash"]
+    assert p["ats_provider"] == "lever" and p["workplace_type"] == "remote" and p["country_code"] == "IN"
+    assert "\\u0000" not in p["structured_metadata"]
+    assert pg.to_params({**row, "country_code": "India", "structured_metadata": {}})["country_code"] is None
+
+
+def test_scheduled_run_skips_heavy_boards_off_slot():
+    sf = _db()
+    record_company_run(sf, "Big", 9000, 30, True)       # heavy by size
+    record_company_run(sf, "Slow", 50, 120, True)       # heavy by time
+    record_company_run(sf, "Small", 40, 2, True)
+    record_company_run(sf, "Small", 0, 3, False)        # a failed run keeps the last good count
+    runs = get_company_runs(sf)
+    assert runs["Small"]["jobs_found"] == 40 and runs["Small"]["ok"] is False
+    targets = [{"company": c} for c in ("Big", "Slow", "Small", "New")]
+    pick = lambda hour: [t["company"] for t in runner.select_scheduled_targets(targets, runs, datetime(2026, 1, 1, hour))]
+    assert pick(5) == ["Small", "New"]
+    assert pick(8) == ["Big", "Slow", "Small", "New"]
+
+
+def test_postgres_round_trip():
+    dsn = os.environ.get("TEST_DATABASE_URL")
+    if not dsn:
+        print("skip test_postgres_round_trip (TEST_DATABASE_URL not set)")
+        return
+    os.environ["DATABASE_URL"] = dsn
+    fps = [f"{i:064x}" for i in range(3)]
+    try:
+        sf = _db()
+        for fp in fps:
+            upsert_job(sf, _job(fp))
+        assert runner.push_pending_jobs(sf, "unused")["pushed"] == 3
+        _age(sf, 30)
+        record_company_sightings(sf, "Acme", set(fps[:2]))
+        record_company_sightings(sf, "Acme", set(fps[:2]))
+        assert runner.push_pending_jobs(sf, "unused")["expired"] == 1
+        with pg.connect() as conn:
+            rows = dict(conn.execute("SELECT job_fingerprint, status FROM jobs WHERE job_fingerprint = ANY(%s)", (fps,)).fetchall())
+        assert rows == {fps[0]: "active", fps[1]: "active", fps[2]: "expired"}
+    finally:
+        os.environ.pop("DATABASE_URL", None)
+        cleanup = os.environ.get("TEST_DATABASE_ADMIN_URL")
+        if cleanup:
+            import psycopg
+            with psycopg.connect(cleanup, autocommit=True) as conn:
+                conn.execute("DELETE FROM jobs WHERE job_fingerprint = ANY(%s)", (fps,))
 
 
 if __name__ == "__main__":

@@ -38,10 +38,26 @@ class SeededJob(Base):
     pushed_at = Column(DateTime, nullable=True)
     # Consecutive discovery runs in which the company's board no longer listed this job.
     missed_runs = Column(Integer, default=0)
-    # Set when missed_runs reaches the close threshold; cleared if the job reappears.
+    # Set when the close rule fires (see record_company_sightings); cleared if the job reappears.
     closed_at = Column(DateTime, nullable=True)
+    # Last discovery run whose board listed this job.
+    last_seen_at = Column(DateTime, nullable=True)
+    # When last_seen_at was last copied to Postgres jobs.last_verified_at.
+    verified_synced_at = Column(DateTime, nullable=True)
+    # Provider id from providers.json ("greenhouse", "darwinbox", ...).
+    ats_provider = Column(String(32), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class CompanyRun(Base):
+    """Outcome of each company's most recent board discovery; drives the heavy tier."""
+    __tablename__ = "company_runs"
+    company = Column(String(255), primary_key=True)
+    last_run_at = Column(DateTime, nullable=False)
+    jobs_found = Column(Integer, default=0)   # from the last successful run
+    seconds = Column(Integer, default=0)      # wall-clock of the last run
+    ok = Column(Integer, default=1)           # 0 when the last run failed or returned nothing
 
 def get_engine(db_path: str = ".data/seeder.db"):
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -73,6 +89,10 @@ def init_db(db_path: str = ".data/seeder.db"):
         "ALTER TABLE seeded_jobs ADD COLUMN pushed_at DATETIME",
         "ALTER TABLE seeded_jobs ADD COLUMN missed_runs INTEGER DEFAULT 0",
         "ALTER TABLE seeded_jobs ADD COLUMN closed_at DATETIME",
+        "ALTER TABLE seeded_jobs ADD COLUMN last_seen_at DATETIME",
+        "ALTER TABLE seeded_jobs ADD COLUMN verified_synced_at DATETIME",
+        "ALTER TABLE seeded_jobs ADD COLUMN ats_provider VARCHAR(32)",
+        "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_company ON seeded_jobs (company)",
     ):
         try:
             from sqlalchemy import text
@@ -132,6 +152,8 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     existing.country = country
                 if workplace:
                     existing.workplace = workplace
+                if job_data.get("ats_provider"):
+                    existing.ats_provider = job_data["ats_provider"]
                 existing.updated_at = datetime.now(timezone.utc)
             else:
                 new_job = SeededJob(
@@ -147,6 +169,8 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     cleaned_description=job_data.get("cleaned_description"),
                     structured_metadata=meta_json,
                     status=job_data.get("status", "enriched"),
+                    ats_provider=job_data.get("ats_provider"),
+                    last_seen_at=datetime.now(timezone.utc),
                 )
                 session.add(new_job)
             session.commit()
@@ -181,8 +205,28 @@ def get_jobs_for_enrichment(session_factory, limit: Optional[int] = None) -> Lis
             for r in rows
         ]
 
+def _row_for_sync(r) -> Dict:
+    try:
+        meta = json.loads(r.structured_metadata) if r.structured_metadata else {}
+    except Exception:
+        meta = {}
+    return {
+        "fingerprint": r.fingerprint,
+        "company": r.company,
+        "title": r.title,
+        "url": r.url,
+        "location": r.location,
+        "country_code": r.country_code,
+        "workplace": r.workplace,
+        "ats_provider": r.ats_provider,
+        "raw_description": r.raw_description,
+        "cleaned_description": r.cleaned_description,
+        "structured_metadata": meta if isinstance(meta, dict) else {},
+    }
+
+
 def get_unpushed_jobs(session_factory, limit: Optional[int] = None) -> List[Dict]:
-    """Enriched, still-open rows the central API has not accepted yet."""
+    """Enriched, still-open rows not yet written to the central store (API or Postgres)."""
     with session_factory() as session:
         query = session.query(SeededJob).filter(
             SeededJob.status == "enriched",
@@ -191,27 +235,32 @@ def get_unpushed_jobs(session_factory, limit: Optional[int] = None) -> List[Dict
         ).order_by(SeededJob.id.asc())
         if limit:
             query = query.limit(limit)
-        out = []
-        for r in query.all():
-            try:
-                meta = json.loads(r.structured_metadata) if r.structured_metadata else {}
-            except Exception:
-                meta = {}
-            out.append({
-                "fingerprint": r.fingerprint,
-                "company": r.company,
-                "title": r.title,
-                "url": r.url,
-                "location": r.location,
-                "workplace": r.workplace,
-                "cleaned_description": r.cleaned_description,
-                "structured_metadata": meta if isinstance(meta, dict) else {},
-            })
-        return out
+        return [_row_for_sync(r) for r in query.all()]
 
 
-def mark_pushed(session_factory, fingerprints: List[str]) -> int:
-    """Stamps pushed_at on rows the central API accepted."""
+def get_unsynced_closures(session_factory) -> List[str]:
+    """Fingerprints closed locally whose closure has not reached Postgres yet."""
+    with session_factory() as session:
+        rows = session.query(SeededJob.fingerprint).filter(
+            SeededJob.closed_at.isnot(None),
+            (SeededJob.pushed_at.is_(None)) | (SeededJob.pushed_at < SeededJob.closed_at),
+        ).all()
+        return [r[0] for r in rows]
+
+
+def get_unsynced_sightings(session_factory) -> List[str]:
+    """Pushed, open rows seen on their board again since last_verified_at was last refreshed."""
+    with session_factory() as session:
+        rows = session.query(SeededJob.fingerprint).filter(
+            SeededJob.pushed_at.isnot(None),
+            SeededJob.closed_at.is_(None),
+            SeededJob.last_seen_at.isnot(None),
+            (SeededJob.verified_synced_at.is_(None)) | (SeededJob.verified_synced_at < SeededJob.last_seen_at),
+        ).all()
+        return [r[0] for r in rows]
+
+
+def _stamp(session_factory, fingerprints: List[str], column) -> int:
     if not fingerprints:
         return 0
     now = datetime.now(timezone.utc)
@@ -219,19 +268,43 @@ def mark_pushed(session_factory, fingerprints: List[str]) -> int:
         n = 0
         for i in range(0, len(fingerprints), 500):
             n += session.query(SeededJob).filter(SeededJob.fingerprint.in_(fingerprints[i:i + 500])).update(
-                {SeededJob.pushed_at: now}, synchronize_session=False
+                {column: now}, synchronize_session=False
             )
         session.commit()
         return n
 
 
-def record_company_sightings(session_factory, company: str, seen_fingerprints: Set[str], close_after: int = 2) -> Dict[str, int]:
+def mark_pushed(session_factory, fingerprints: List[str]) -> int:
+    """Stamps pushed_at on rows the central store accepted (also marks a closure as synced)."""
+    return _stamp(session_factory, fingerprints, SeededJob.pushed_at)
+
+
+def mark_verified_synced(session_factory, fingerprints: List[str]) -> int:
+    return _stamp(session_factory, fingerprints, SeededJob.verified_synced_at)
+
+
+def _as_utc(dt):
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def record_company_sightings(
+    session_factory,
+    company: str,
+    seen_fingerprints: Set[str],
+    close_after_runs: int = 2,
+    close_after_hours: float = 24.0,
+) -> Dict[str, int]:
     """
     Compares one company's freshly discovered board with what is stored for it.
-    A stored job the board no longer lists gets missed_runs + 1 and is closed once
-    that reaches `close_after`; a job that is listed again is reopened. Requiring
-    consecutive misses keeps a flaky or slightly short pull (some large boards
-    return 97-99% per run) from closing live postings.
+
+    A stored job the board lists gets last_seen_at = now (and is reopened if it
+    had been closed). A job the board no longer lists gets missed_runs + 1 and is
+    closed once it has been missing for at least `close_after_runs` runs AND at
+    least `close_after_hours` since it was last seen. Both conditions: an hourly
+    schedule would otherwise close jobs after two hours, and some large boards
+    return 97-99% of their postings on any single pull.
 
     Call this only for a company whose discovery succeeded and returned jobs.
     """
@@ -243,15 +316,41 @@ def record_company_sightings(session_factory, company: str, seen_fingerprints: S
             if r.fingerprint in seen_fingerprints:
                 if r.closed_at is not None:
                     r.closed_at = None
+                    r.pushed_at = None  # write it back to Postgres as active
                     reopened += 1
                 r.missed_runs = 0
+                r.last_seen_at = now
             elif r.closed_at is None:
                 r.missed_runs = (r.missed_runs or 0) + 1
-                if r.missed_runs >= close_after:
+                last_seen = _as_utc(r.last_seen_at or r.updated_at or r.created_at) or now
+                if r.missed_runs >= close_after_runs and (now - last_seen).total_seconds() >= close_after_hours * 3600:
                     r.closed_at = now
                     closed += 1
         session.commit()
     return {"closed": closed, "reopened": reopened}
+
+
+def record_company_run(session_factory, company: str, jobs_found: int, seconds: float, ok: bool) -> None:
+    """Stores a company's discovery outcome. A failed run keeps the last good job count."""
+    with session_factory() as session:
+        row = session.get(CompanyRun, company)
+        if row is None:
+            row = CompanyRun(company=company, jobs_found=0, seconds=0, ok=1, last_run_at=datetime.now(timezone.utc))
+            session.add(row)
+        row.last_run_at = datetime.now(timezone.utc)
+        row.seconds = int(round(seconds))
+        row.ok = 1 if ok else 0
+        if ok:
+            row.jobs_found = jobs_found
+        session.commit()
+
+
+def get_company_runs(session_factory) -> Dict[str, Dict]:
+    with session_factory() as session:
+        return {
+            r.company: {"jobs_found": r.jobs_found or 0, "seconds": r.seconds or 0, "ok": bool(r.ok), "last_run_at": r.last_run_at}
+            for r in session.query(CompanyRun).all()
+        }
 
 
 def get_db_stats(session_factory) -> Dict[str, int]:

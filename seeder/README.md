@@ -15,7 +15,7 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
    - Runs **4–6 concurrent workers** across jobs.
    - Enforces a strict per-domain token bucket delay (e.g. 1.0s cooldown) so no individual employer domain is hammered, preventing Cloudflare or WAF rate-limit blocks.
 5. **ProtonVPN WireGuard Container Sidecar**:
-   - Outbound traffic is bound directly to a `gluetun` ProtonVPN container (`network_mode: "service:vpn"`).
+   - Outbound traffic is bound directly to a `gluetun` ProtonVPN container (`network_mode: "service:vpn1"`).
    - Built-in killswitch prevents any traffic leaks if the VPN drops.
 
 ---
@@ -47,34 +47,19 @@ python3 runner.py --concurrency 4
 
 ---
 
-## 🐳 Docker Deployment on Raspberry Pi 5 (ProtonVPN Sidecar)
+## 🐳 Deployment
 
-### 1. Setup Environment
-```bash
-cp .env.example .env
-```
-Edit `.env` with your ProtonVPN WireGuard private key:
-```ini
-PROTONVPN_PRIVATE_KEY=your_wireguard_private_key_here
-PROTONVPN_COUNTRY=Netherlands
-SEEDER_CONCURRENCY=4
-SEEDER_DOMAIN_DELAY=1.0
-```
+The production compose file, `.env` template, cron schedule and runbook live in
+**[career-agent-infra](https://github.com/koteshrv/career-agent-infra)**
+(`seeder/` and `SEEDER_PIPELINE.md`). This repo builds two images:
 
-### 2. Start the Stack
-```bash
-docker compose up -d
-```
+| Image | Runs | Network |
+| :--- | :--- | :--- |
+| `career-agent-seeder` | board discovery + JD fetch (`--scheduled --fetch-only` from cron) | behind the ProtonVPN `gluetun` container |
+| `career-agent-enricher` | AI extraction, then writes to the production Postgres `jobs` table (`DATABASE_URL`) | the API's Docker network, no VPN |
 
-To view live extraction logs:
-```bash
-docker compose logs -f seeder
-```
-
-To verify egress IP is masked by ProtonVPN:
-```bash
-docker compose exec vpn wget -qO- https://ipinfo.io
-```
+The two share one SQLite file (`/app/.data/seeder.db`), which is the work queue
+between them.
 
 ---
 
@@ -87,11 +72,43 @@ docker compose exec vpn wget -qO- https://ipinfo.io
 | `--title <Role>` | `Job Role` | Title to pair with `--url` for AI extraction testing. |
 | `--limit <N>` | `None` | Limit number of companies to scrape from `providers.json`. |
 | `--max-jobs <N>` | `None` | Limit total unindexed jobs to process in this run. |
-| `--concurrency <N>`| `4` | Number of concurrent async workers (tested 2–6 on RPi 5). |
+| `--concurrency <N>`| `20` | Number of concurrent async workers (`SEEDER_CONCURRENCY`). |
 | `--domain-delay <S>`| `1.0` | Minimum delay in seconds between requests to the same domain. |
 | `--no-push` | `False` | Saves to local SQLite database only (`.data/seeder.db`), skips remote API. |
 | `--api-url <URL>` | `https://api.careeragent.fyi` | Central crowdsourced API endpoint. |
 | `--db-path <Path>`| `.data/seeder.db` | Local SQLite database file path. |
+| `--fetch-only` | `False` | Discovery + JD fetch only; no AI calls. |
+| `--enrich-only` | `False` | AI extraction of `fetched` rows, then write pending results (the enricher image's entrypoint). |
+| `--scheduled` | `False` | Hourly mode: heavy boards (> `SEEDER_HEAVY_JOBS` jobs or > `SEEDER_HEAVY_SECONDS` s last time) run only every `SEEDER_HEAVY_EVERY_HOURS` hours. |
+| `--sync-only` | `False` | Only write queued results (new jobs, closures, re-sightings) to Postgres or the API, then exit. |
+
+### Environment
+
+| Variable | Default | Used by |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | unset | enricher: write to Postgres instead of `POST /v1/jobs` |
+| `SEEDER_CLOSE_AFTER_MISSES` | `2` | a job closes after this many discovery runs without it… |
+| `SEEDER_CLOSE_AFTER_HOURS` | `24` | …and at least this many hours since its board last listed it |
+| `SEEDER_HEAVY_JOBS` / `SEEDER_HEAVY_SECONDS` / `SEEDER_HEAVY_EVERY_HOURS` | `2000` / `60` / `4` | `--scheduled` tiering |
+| `SEEDER_BROWSER_DISCOVERY_CONCURRENCY` | `3` | `transport: browser` boards discovered at once (each launches Chromium) |
+
+## 🧾 Job fingerprint
+
+A job's identity is `sha256(canonical_url)`, defined in `fetcher/fingerprint.py`.
+The same rule is implemented in career-agent-api and career-agent;
+`tests/fingerprint-vectors.json` is shared by all three and must stay identical.
+
+## 🧪 Tests
+
+```bash
+node --test tests/providers/*.test.mjs   # provider modules
+python tests/test_seeder.py              # fingerprint, closures, push queue, tiering
+# Postgres write path too (empty DB with career-agent-api's schema):
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db python tests/test_seeder.py
+```
+
+To merge old seeder databases into one with the current fingerprint rule:
+`python3 scripts/merge_seeder_dbs.py --out merged.db data/seeder.db data1/seeder.db ...`
 
 ---
 

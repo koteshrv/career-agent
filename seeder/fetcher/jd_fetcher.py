@@ -4,7 +4,6 @@ fetcher/jd_fetcher.py — Two-tier content retrieval (Fast HTTP + Playwright fal
 
 import asyncio
 import atexit
-import hashlib
 import json
 import logging
 import os
@@ -12,7 +11,7 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Optional, Set, Tuple
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+from urllib.parse import urlparse
 
 import httpx
 
@@ -23,61 +22,9 @@ BROWSER_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 )
 
-def canonicalize_url(url: str) -> str:
-    """
-    Normalizes a job URL by stripping tracking parameters, hash anchors,
-    and trailing slashes to guarantee deterministic cross-client matching.
-    """
-    if not url:
-        return ""
-    try:
-        parsed = urlparse(url.strip())
-        # keep_blank_values: a MyNextHire link's whole job context is one
-        # percent-encoded key with no "=" ("?src%3Dcareers%26p%3D..."), which
-        # parse_qs otherwise drops, collapsing every posting to the bare path.
-        query_params = parse_qs(parsed.query, keep_blank_values=True)
-        # "jobId" is not tracking: on careers.ibm.com it is the only thing that
-        # tells postings apart (stripping it turned 508 IBM jobs into 143).
-        clean_params = {
-            k: v for k, v in query_params.items()
-            if not (k.startswith("utm_") or k in {"gh_src", "source", "ref", "refId", "trackingId"})
-        }
-        clean_query = urlencode(clean_params, doseq=True)
-        path = parsed.path.rstrip("/")
-        # A fragment that is a client-side route (RippleHire "#detail/job/123",
-        # KPIT "#/Career Portal/45") IS the posting's identity: dropping it
-        # collapsed every job on such a board into one URL, and same-titled
-        # jobs into one fingerprint (Axis Bank: 10,334 jobs -> 670). Plain
-        # in-page anchors ("#apply") are still dropped.
-        fragment = parsed.fragment if "/" in parsed.fragment else ""
-        clean_url = urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), path, "", clean_query, fragment))
-        return clean_url
-    except Exception:
-        return url.strip().rstrip("/")
-
-def normalize_title(title: str) -> str:
-    """
-    Normalizes a job title: lowercases, collapses whitespace,
-    and strips common requisition/location tags in parentheses.
-    """
-    if not title:
-        return ""
-    t = title.lower().strip()
-    t = re.sub(r"[\(\[\{].*?[\)\]\}]", "", t)
-    t = re.sub(r"[\s\-_|/]+$", "", t)
-    t = re.sub(r"^\s*[\-_|/]+", "", t)
-    t = re.sub(r"\s+", " ", t).strip()
-    return t
-
-def compute_job_fingerprint(url: str, title: str) -> str:
-    """
-    Computes deterministic SHA-256 canonical job fingerprint.
-    Identical across any node discovering the same posting.
-    """
-    c_url = canonicalize_url(url)
-    n_title = normalize_title(title)
-    seed = f"{c_url}|{n_title}".encode("utf-8")
-    return hashlib.sha256(seed).hexdigest()
+# The fingerprint rule lives in fetcher/fingerprint.py (stdlib only); re-exported
+# here so existing imports keep working.
+from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint  # noqa: E402,F401
 
 def classify_liveness(text: str) -> str:
     """

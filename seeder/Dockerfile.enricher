@@ -16,8 +16,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy only the files needed for AI enrichment
 COPY extractor/ ./extractor/
 COPY database/ ./database/
-COPY fetcher/__init__.py ./fetcher/
-COPY fetcher/jd_fetcher.py ./fetcher/
+COPY fetcher/ ./fetcher/
+COPY scripts/ ./scripts/
 COPY providers.json .
 COPY runner.py .
 
@@ -26,6 +26,8 @@ RUN mkdir -p /app/.data && chown -R seeder:seeder /app
 
 USER seeder
 
+# Enriches the 'fetched' backlog, then writes everything pending to Postgres
+# (DATABASE_URL) or, without it, to the API. Add --no-push to keep results local.
 ENTRYPOINT ["python3", "runner.py", "--enrich-only"]
-CMD ["--no-push"]
+CMD []
 

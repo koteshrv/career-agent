@@ -30,12 +30,18 @@ from database.db import (
     get_db_stats,
     get_existing_fingerprints,
     get_jobs_for_enrichment,
+    get_company_runs,
     get_unpushed_jobs,
+    get_unsynced_closures,
+    get_unsynced_sightings,
     init_db,
     mark_pushed,
+    mark_verified_synced,
+    record_company_run,
     record_company_sightings,
     upsert_job,
 )
+from database import pg
 from database.geo import infer_country
 from extractor.ai_extractor import (
     PRIMARY_MODEL,
@@ -360,6 +366,27 @@ def load_all_providers(providers_path: str = "providers.json") -> List[Dict]:
     return []
 
 
+def select_scheduled_targets(targets: List[Dict], runs: Dict[str, Dict], now: Optional[datetime] = None) -> List[Dict]:
+    """
+    Hourly runs cover the light and medium boards; heavy boards join every
+    SEEDER_HEAVY_EVERY_HOURS hours (local time). A board is heavy when its last
+    successful run returned more than SEEDER_HEAVY_JOBS jobs or its last run
+    took longer than SEEDER_HEAVY_SECONDS. A board with no history runs now.
+    """
+    heavy_jobs = int(os.environ.get("SEEDER_HEAVY_JOBS", "2000"))
+    heavy_seconds = int(os.environ.get("SEEDER_HEAVY_SECONDS", "60"))
+    every = max(1, int(os.environ.get("SEEDER_HEAVY_EVERY_HOURS", "4")))
+    hour = (now or datetime.now()).hour
+    heavy = {c for c, r in runs.items() if r["jobs_found"] > heavy_jobs or r["seconds"] > heavy_seconds}
+    include_heavy = hour % every == 0
+    chosen = [t for t in targets if include_heavy or t.get("company") not in heavy]
+    logger.info(
+        f"Scheduled run (hour {hour}): {len(chosen)} of {len(targets)} companies; "
+        f"{len(heavy)} heavy boards {'included' if include_heavy else 'skipped until the next ' + str(every) + '-hour slot'}."
+    )
+    return chosen
+
+
 def scrape_provider_unfiltered(provider_target: Dict) -> List[Dict]:
     """Calls bridge.mjs to perform raw unfiltered job discovery for a provider."""
     import subprocess
@@ -424,52 +451,98 @@ def push_jobs_to_central_api(jobs: List[Dict], api_url: str = "https://api.caree
     return False
 
 
+def _push_via_api(rows: List[Dict], api_url: str) -> bool:
+    records = []
+    for row in rows:
+        location = row.get("location")
+        metadata = row.get("structured_metadata") or {}
+        cleaned = row.get("cleaned_description") or ""
+        safe_jd = cleaned.encode("utf-8")[:63000].decode("utf-8", errors="ignore")
+        inferred_cc, inferred_country, inferred_wp = infer_country(location)
+        now_iso = datetime.now(timezone.utc).isoformat()
+        records.append({
+            "job_fingerprint": row["fingerprint"],
+            "company": row["company"],
+            "title": row["title"],
+            "url": row["url"],
+            "location": location,
+            "country_code": row.get("country_code") or inferred_cc,
+            "country": inferred_country,
+            "ats_provider": row.get("ats_provider"),
+            "workplace_type": inferred_wp or metadata.get("remote_policy") or row.get("workplace") or "onsite",
+            "raw_description": safe_jd,
+            "structured_metadata": metadata,
+            "posted_at": now_iso,
+            "canonical_url": row["url"],
+            "company_name": row["company"],
+            "job_title": row["title"],
+            "location_raw": location,
+            "description_raw": safe_jd,
+            "discovered_at": now_iso,
+        })
+    return push_jobs_to_central_api(records, api_url)
+
+
 def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Dict[str, int]:
     """
-    Pushes every enriched row the central API has not accepted yet, in batches,
-    and stamps pushed_at on each batch that succeeds. Rows from an earlier run
-    whose push failed (or that crashed before pushing) are picked up here, so a
-    failed push is retried on the next run instead of being lost.
+    Writes everything the central store has not received yet, and stamps each
+    batch that succeeds; a failed or interrupted batch stays queued and is
+    retried on the next run.
+
+    With DATABASE_URL set (the enricher container) it writes straight to the
+    production Postgres `jobs` table: upserts enriched open jobs, expires jobs
+    that closed, and refreshes last_verified_at for jobs seen again. Without it
+    (the seeder container, behind the VPN) it falls back to POST /v1/jobs, which
+    only covers new jobs.
     """
     pending = get_unpushed_jobs(session_factory)
-    pushed = failed = 0
-    for i in range(0, len(pending), batch_size):
-        batch = pending[i:i + batch_size]
-        records = []
-        for row in batch:
-            location = row.get("location")
-            metadata = row.get("structured_metadata") or {}
-            cleaned = row.get("cleaned_description") or ""
-            safe_jd = cleaned.encode("utf-8")[:63000].decode("utf-8", errors="ignore")
-            inferred_cc, inferred_country, inferred_wp = infer_country(location)
-            now_iso = datetime.now(timezone.utc).isoformat()
-            records.append({
-                "job_fingerprint": row["fingerprint"],
-                "company": row["company"],
-                "title": row["title"],
-                "url": row["url"],
-                "location": location,
-                "country_code": inferred_cc,
-                "country": inferred_country,
-                "workplace_type": inferred_wp or metadata.get("remote_policy") or row.get("workplace") or "onsite",
-                "raw_description": safe_jd,
-                "structured_metadata": metadata,
-                "posted_at": now_iso,
-                "canonical_url": row["url"],
-                "company_name": row["company"],
-                "job_title": row["title"],
-                "location_raw": location,
-                "description_raw": safe_jd,
-                "discovered_at": now_iso,
-            })
-        if push_jobs_to_central_api(records, api_url):
-            mark_pushed(session_factory, [r["fingerprint"] for r in batch])
-            pushed += len(batch)
-        else:
-            failed += len(batch)
-    if failed:
-        logger.warning(f"{failed} jobs could not be pushed; they stay queued and will be retried on the next run.")
-    return {"pushed": pushed, "failed": failed}
+    result = {"pushed": 0, "failed": 0, "expired": 0, "verified": 0}
+
+    if not pg.is_configured():
+        for i in range(0, len(pending), batch_size):
+            batch = pending[i:i + batch_size]
+            if _push_via_api(batch, api_url):
+                mark_pushed(session_factory, [r["fingerprint"] for r in batch])
+                result["pushed"] += len(batch)
+            else:
+                result["failed"] += len(batch)
+    else:
+        try:
+            conn = pg.connect()
+        except Exception as e:
+            logger.error(f"Postgres connection failed: {e}. Everything stays queued for the next run.")
+            result["failed"] = len(pending)
+            return result
+        with conn:
+            for i in range(0, len(pending), batch_size):
+                batch = pending[i:i + batch_size]
+                try:
+                    pg.upsert_jobs(conn, batch)
+                    mark_pushed(session_factory, [r["fingerprint"] for r in batch])
+                    result["pushed"] += len(batch)
+                except Exception as e:
+                    logger.error(f"Postgres upsert of {len(batch)} jobs failed: {e}")
+                    result["failed"] += len(batch)
+            closures = get_unsynced_closures(session_factory)
+            for i in range(0, len(closures), 1000):
+                chunk = closures[i:i + 1000]
+                try:
+                    result["expired"] += pg.expire_jobs(conn, chunk)
+                    mark_pushed(session_factory, chunk)
+                except Exception as e:
+                    logger.error(f"Postgres expire of {len(chunk)} jobs failed: {e}")
+            seen = get_unsynced_sightings(session_factory)
+            for i in range(0, len(seen), 1000):
+                chunk = seen[i:i + 1000]
+                try:
+                    result["verified"] += pg.mark_verified(conn, chunk)
+                    mark_verified_synced(session_factory, chunk)
+                except Exception as e:
+                    logger.error(f"Postgres last_verified_at refresh failed: {e}")
+
+    if result["failed"]:
+        logger.warning(f"{result['failed']} jobs could not be written; they stay queued and will be retried on the next run.")
+    return result
 
 
 async def job_worker(
@@ -582,6 +655,7 @@ async def job_worker(
                 if liveness == "expired":
                     db_record = {
                         "fingerprint": job["fingerprint"],
+                        "ats_provider": ats_provider,
                         "company": company,
                         "title": title,
                         "url": url,
@@ -617,6 +691,7 @@ async def job_worker(
         if mode == "fetch_only":
             db_record = {
                 "fingerprint": job["fingerprint"],
+                "ats_provider": ats_provider,
                 "company": company,
                 "title": title,
                 "url": url,
@@ -716,6 +791,7 @@ async def job_worker(
         # Save locally in SQLite as 'enriched' or 'expired'
         db_record = {
             "fingerprint": job["fingerprint"],
+            "ats_provider": ats_provider,
             "company": company,
             "title": title,
             "url": url,
@@ -953,9 +1029,16 @@ async def run_seeder_async(
     verbose: bool = False,
     skip_discovery: bool = False,
     ai_batch_size: int = 15,
+    scheduled: bool = False,
+    sync_only: bool = False,
 ):
     session_factory = init_db(db_path)
     metrics = MetricsCollector()
+
+    if sync_only:
+        result = push_pending_jobs(session_factory, api_url)
+        logger.info(f"=== Sync only: {result}. DB Stats: {get_db_stats(session_factory)} ===")
+        return
 
     # -------------------------------------------------------------
     # DIRECT URL TEST MODE
@@ -970,7 +1053,7 @@ async def run_seeder_async(
         if text and liveness == "active":
             comp = company_filter or "Target Company"
             title = job_title or "Target Role"
-            fp = compute_job_fingerprint(target_url, title)
+            fp = compute_job_fingerprint(target_url)
 
             if fetch_only:
                 db_record = {
@@ -1004,6 +1087,9 @@ async def run_seeder_async(
         pending_jobs = get_jobs_for_enrichment(session_factory, limit=max_jobs)
         if not pending_jobs:
             logger.info("No pending 'fetched' jobs found in SQLite database. All jobs are enriched!")
+            if not no_push:
+                result = push_pending_jobs(session_factory, api_url)
+                logger.info(f"Sync: {result}")
             stats = get_db_stats(session_factory)
             logger.info(f"Current DB Stats: {stats}")
             return
@@ -1071,7 +1157,7 @@ async def run_seeder_async(
         if not no_push:
             logger.info(f"Pushing enriched jobs to {api_url} in batches of 50 ({len(enriched_sink)} from this run, plus any still queued)...")
             result = push_pending_jobs(session_factory, api_url)
-            logger.info(f"Push complete: {result['pushed']} accepted, {result['failed']} queued for retry.")
+            logger.info(f"Sync complete: {result}")
         else:
             logger.info(f"Enrichment completed: {len(enriched_sink)} jobs saved locally in SQLite.")
 
@@ -1096,6 +1182,9 @@ async def run_seeder_async(
         targets = all_targets[:limit_companies]
     else:
         targets = all_targets
+
+    if scheduled and not company_filter:
+        targets = select_scheduled_targets(targets, get_company_runs(session_factory))
 
     default_conc = int(os.environ.get("SEEDER_CONCURRENCY", "20"))
     effective_concurrency = concurrency or default_conc
@@ -1142,6 +1231,7 @@ async def run_seeder_async(
         # does not), so only a few of those run at once.
         browser_discovery_sem = asyncio.Semaphore(int(os.environ.get("SEEDER_BROWSER_DISCOVERY_CONCURRENCY", "3")))
         close_after = int(os.environ.get("SEEDER_CLOSE_AFTER_MISSES", "2"))
+        close_after_hours = float(os.environ.get("SEEDER_CLOSE_AFTER_HOURS", "24"))
         closure_totals = {"closed": 0, "reopened": 0}
 
         async def discovery_worker(worker_id: int):
@@ -1168,7 +1258,7 @@ async def run_seeder_async(
                         u = j.get("url")
                         t = j.get("title")
                         if u and t:
-                            fp = compute_job_fingerprint(u, t)
+                            fp = compute_job_fingerprint(u)
                             j["fingerprint"] = fp
                             j["company"] = company
                             j["provider"] = target.get("provider", "generic")
@@ -1182,13 +1272,17 @@ async def run_seeder_async(
                     # outage or a blocked run never closes anything.
                     if out_jobs:
                         seen_fps = {j["fingerprint"] for j in out_jobs}
-                        delta = await asyncio.to_thread(record_company_sightings, session_factory, company, seen_fps, close_after)
+                        delta = await asyncio.to_thread(
+                            record_company_sightings, session_factory, company, seen_fps, close_after, close_after_hours
+                        )
                         closure_totals["closed"] += delta["closed"]
                         closure_totals["reopened"] += delta["reopened"]
                     async with discovery_lock:
                         discovered_jobs.extend(out_jobs)
+                    await asyncio.to_thread(record_company_run, session_factory, company, len(out_jobs), co_duration, bool(out_jobs))
                     discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
                 except Exception as e:
+                    await asyncio.to_thread(record_company_run, session_factory, company, 0, time.perf_counter() - t_co_start, False)
                     discovery_db.update_worker(worker_id, f"❌ {company[:20]}: error ({str(e)[:20]})")
                 finally:
                     discovery_db.increment_done()
@@ -1215,7 +1309,7 @@ async def run_seeder_async(
         )
 
         # Cache discovered jobs for instant restarts
-        if discovered_jobs and not company_filter and not limit_companies:
+        if discovered_jobs and not company_filter and not limit_companies and not scheduled:
             try:
                 cache_file.parent.mkdir(parents=True, exist_ok=True)
                 with open(cache_file, "w") as f:
@@ -1311,7 +1405,7 @@ async def run_seeder_async(
         else:
             logger.info(f"Pushing enriched jobs to {api_url} in batches of 50 ({len(enriched_sink)} from this run, plus any still queued)...")
             result = push_pending_jobs(session_factory, api_url)
-            logger.info(f"Push complete: {result['pushed']} accepted, {result['failed']} queued for retry.")
+            logger.info(f"Sync complete: {result}")
 
     stats = get_db_stats(session_factory)
     logger.info(f"=== Sweep Completed Successfully. DB Stats: {stats} ===")
@@ -1350,6 +1444,8 @@ def main():
     parser.add_argument("--skip-discovery", action="store_true", help="Skip Phase 1 board discovery and resume using cached listings from .data/discovered_jobs.json")
 
     # Logging output
+    parser.add_argument("--scheduled", action="store_true", help="Hourly mode: skip heavy boards except every SEEDER_HEAVY_EVERY_HOURS hours, and don't overwrite the discovery cache")
+    parser.add_argument("--sync-only", action="store_true", help="Only write queued results to the central store (Postgres when DATABASE_URL is set, else the API) and exit")
     parser.add_argument("--verbose", action="store_true", help="Print verbose raw per-job logs instead of live dashboard")
 
     # AI Batching
@@ -1388,6 +1484,8 @@ def main():
         verbose=args.verbose,
         skip_discovery=args.skip_discovery,
         ai_batch_size=args.ai_batch_size,
+        scheduled=args.scheduled,
+        sync_only=args.sync_only,
     ))
 
 
