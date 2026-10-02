@@ -1815,5 +1815,17 @@
     "provider": "hirewand",
     "domain": "it-services",
     "careers_url": "https://careers.sasken.com/tb/saskenjobs/"
+  },
+  {
+    "company": "Infogain",
+    "provider": "infogain",
+    "domain": "it-services",
+    "careers_url": "https://career.tenarai.com/opportunities"
+  },
+  {
+    "company": "Brillio",
+    "provider": "brillio",
+    "domain": "it-services",
+    "careers_url": "https://careers.brillio.com/job-listing/"
   }
 ]
