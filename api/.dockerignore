@@ -8,7 +8,6 @@ dist
 *.db
 data.sql
 test
-migrations
 postman
 DATABASE_QUERIES.md
 README.md

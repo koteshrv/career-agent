@@ -1,16 +1,19 @@
 name: CI
 
+# Runs on every branch, not just main: work that lives on a feature branch for
+# weeks would otherwise never be tested. workflow_call lets the publish
+# workflow run the same checks before a manually triggered build.
 on:
   push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # test/api.test.ts runs real requests through the app against a real
-    # Postgres and Redis (see test/setup.ts) rather than mocking either —
-    # these services stand in for what docker-compose.yml provisions in prod.
+    # The tests run real requests through the app against a real Postgres and
+    # Redis (see test/setup.ts) rather than mocking either — these services
+    # stand in for what docker-compose.yml provisions in prod.
     services:
       postgres:
         image: postgres:16-alpine
@@ -42,7 +45,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Same major version as the runtime image (see Dockerfile).
+          node-version: 24
           cache: npm
 
       - name: Install dependencies

@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { pool } from '../src/db';
+import { migrate } from '../src/migrate';
+
+// test/setup.ts has already built the schema through migrate()'s fresh-install path.
+
+describe('migration runner', () => {
+  it('records every migration on a fresh install and does nothing on the next boot', async () => {
+    const recorded = await pool.query('SELECT name FROM schema_migrations ORDER BY name');
+    expect(recorded.rows.map((r) => r.name)).toContain('0009_job_search_index.sql');
+    expect(await migrate()).toEqual([]);
+  });
+
+  it('upgrades a database that predates the runner, applying only what it is missing', async () => {
+    // The shape production is in before this change: tables exist up to
+    // migration 0008, nothing is recorded, and the newer objects are absent.
+    await pool.query('DROP TABLE schema_migrations');
+    await pool.query('ALTER TABLE jobs DROP COLUMN search_tsv');
+    await pool.query('DROP INDEX idx_telemetry_reporter_job');
+    await pool.query(
+      `INSERT INTO hiring_telemetry (job_fingerprint, company_slug, applied_at, outcome, reporter_hash)
+       VALUES ('f', 'acme', NOW(), 'GHOSTED', 'r'), ('f', 'acme', NOW(), 'GHOSTED', 'r')`
+    );
+
+    expect(await migrate()).toEqual(['0009_job_search_index.sql', '0010_funnel_one_report_per_job.sql']);
+
+    const column = await pool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_name = 'jobs' AND column_name = 'search_tsv'"
+    );
+    expect(column.rowCount).toBe(1);
+    // The duplicate report was collapsed so the unique index could be built.
+    const telemetry = await pool.query('SELECT COUNT(*)::int AS n FROM hiring_telemetry');
+    expect(telemetry.rows[0].n).toBe(1);
+    expect(await migrate()).toEqual([]);
+  });
+});

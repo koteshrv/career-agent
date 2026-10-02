@@ -1,17 +1,30 @@
 import app from "./app";
+import { config } from "./config";
+import { migrate } from "./migrate";
 
 /**
- * Process entry point: boots the app built in ./app.ts onto a real listening
- * socket. Kept separate from app.ts so tests can import the app itself and
- * drive it with app.inject() without ever binding a port. app.ts already
- * loads .env (quietly) as part of its own module evaluation, which happens
- * before any of this file's own code runs.
+ * Process entry point: brings the database schema up to date, then boots the
+ * app built in ./app.ts onto a real listening socket. Kept separate from
+ * app.ts so tests can import the app itself and drive it with app.inject()
+ * without ever binding a port.
  */
-const port = process.env.PORT ? parseInt(process.env.PORT) : 3000;
-app.listen({ port, host: '0.0.0.0' }, (err, address) => {
-  if (err) {
-    app.log.error(err);
-    process.exit(1);
-  }
-  console.log(`Server is running on ${address}`);
+async function main() {
+  const ran = await migrate();
+  if (ran.length > 0) app.log.info({ migrations: ran }, 'Applied database migrations');
+  await app.listen({ port: config.port, host: '0.0.0.0' });
+}
+
+// `docker stop` sends SIGTERM. app.close() stops accepting connections, lets
+// in-flight requests finish, then closes the Postgres pool and Redis (see the
+// onClose hook in app.ts).
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => {
+    app.log.info({ signal }, 'Shutting down');
+    app.close().then(() => process.exit(0), () => process.exit(1));
+  });
+}
+
+main().catch((err) => {
+  app.log.error(err);
+  process.exit(1);
 });

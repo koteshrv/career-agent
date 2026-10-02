@@ -1,26 +1,28 @@
 import Redis from 'ioredis';
-import dotenv from 'dotenv';
-dotenv.config({ quiet: true });
+import { config } from './config';
 
-const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
-export const redis = new Redis(redisUrl);
+// Fail fast instead of queueing: with the defaults a Redis outage makes every
+// command wait through 20 reconnect attempts, which would hang each request
+// that checks a rate limit. Callers treat a rejected command as "allow".
+export const redis = new Redis(config.redisUrl, {
+  maxRetriesPerRequest: 1,
+  enableOfflineQueue: false,
+});
 
-// Rate limiter helper function (Token Bucket).
-// `bucket` namespaces the Redis key so independent limits (e.g. the blanket
-// per-IP limit vs. a tighter one just for /v1/auth/login) don't share a
-// counter and clobber each other.
+// Fixed-window counter. `bucket` namespaces the key so independent limits
+// (the blanket per-IP limit, a tighter one for reports, a daily job budget)
+// don't share a counter. `amount` lets one request consume more than one unit.
+// INCRBY and EXPIRE run in one transaction: a counter left without a TTL
+// would block that client permanently.
 export async function checkRateLimit(
-  ip: string,
+  key: string,
   limit: number,
   windowSeconds: number,
-  bucket: string = 'global'
+  bucket: string = 'global',
+  amount: number = 1
 ): Promise<boolean> {
-  const key = `ratelimit:${bucket}:${ip}`;
-  const current = await redis.incr(key);
-
-  if (current === 1) {
-    await redis.expire(key, windowSeconds);
-  }
-
+  const redisKey = `ratelimit:${bucket}:${key}`;
+  const results = await redis.multi().incrby(redisKey, amount).expire(redisKey, windowSeconds, 'NX').exec();
+  const current = results?.[0]?.[1] as number;
   return current <= limit;
 }

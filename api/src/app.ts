@@ -1,21 +1,16 @@
-import dotenv from 'dotenv';
-dotenv.config({ quiet: true });
-import Fastify, { FastifyRequest, FastifyReply, FastifyError } from 'fastify';
+import Fastify, { FastifyRequest, FastifyError } from 'fastify';
 import crypto from 'node:crypto';
-import { DB } from './db';
-import { checkRateLimit } from './redis';
+import net from 'node:net';
+import { config } from './config';
+import { DB, pool } from './db';
+import { checkRateLimit, redis } from './redis';
+import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 
-const TRUSTED_IP_HEADER = (process.env.TRUSTED_IP_HEADER || '').toLowerCase();
-const IP_SALT = process.env.IP_SALT || 'career-agent-ip-salt-v1';
-const CLIENT_HMAC_SECRET = process.env.CLIENT_HMAC_SECRET || 'career-agent-hmac-secret-v1';
-const ENFORCE_CLIENT_HMAC = process.env.ENFORCE_CLIENT_HMAC === 'true';
-const APP_VERSION = process.env.APP_VERSION || process.env.npm_package_version || '1.0.0';
-
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
-  if (!TRUSTED_IP_HEADER) return undefined;
-  const value = request.headers[TRUSTED_IP_HEADER];
+  if (!config.trustedIpHeader) return undefined;
+  const value = request.headers[config.trustedIpHeader];
   return typeof value === 'string' ? value : undefined;
 }
 
@@ -31,12 +26,33 @@ export function isPrivateIp(ip: string): boolean {
   return false;
 }
 
+/**
+ * The identity a client IP counts as, for rate limits and for "distinct
+ * reporter" checks. An IPv4 address is itself. An IPv6 address is reduced to
+ * its /64: providers hand each customer at least a /64, so the 2^64 addresses
+ * inside one are a single person, not that many independent clients.
+ */
+export function ipKey(ip: string): string {
+  const clean = ip.trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
+  if (!net.isIPv6(clean)) return clean;
+  const [head, tail] = clean.split('::');
+  const before = head ? head.split(':') : [];
+  const after = tail ? tail.split(':') : [];
+  const groups = clean.includes('::')
+    ? [...before, ...Array(Math.max(8 - before.length - after.length, 0)).fill('0'), ...after]
+    : before;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
 export function hashClientIp(ip: string): string {
-  return crypto.createHash('sha256').update(ip + IP_SALT).digest('hex');
+  return crypto.createHmac('sha256', config.ipSalt).update(ipKey(ip)).digest('hex');
 }
 
 export function sanitizeText(v: unknown): string {
-  return typeof v === 'string' ? v.replace(/\0/g, '').trim() : '';
+  // toWellFormed: a lone UTF-16 surrogate is valid in a JS string but rejected
+  // by Postgres JSONB, where it would fail the insert of every row sharing
+  // its transaction.
+  return typeof v === 'string' ? v.replace(/\0/g, '').toWellFormed().trim() : '';
 }
 
 export function escapeLike(str: string): string {
@@ -59,10 +75,6 @@ export function computeJobFingerprint(url: string, title: string): string {
   } catch {}
   const normalizedTitle = title.trim().toLowerCase();
   return crypto.createHash('sha256').update(`${canonicalUrl}|${normalizedTitle}`).digest('hex');
-}
-
-export function computeContentHash(description: string): string {
-  return crypto.createHash('sha256').update(description.trim()).digest('hex');
 }
 
 export function detectAtsProvider(hostname: string): string {
@@ -101,24 +113,10 @@ const app = Fastify({
 
 app.register(cors, {
   origin: (origin, cb) => {
-    const allowed = (process.env.ALLOWED_ORIGIN || 'http://localhost:5173')
-      .split(',')
-      .map((o: string) => o.trim());
-    if (!origin || allowed.includes(origin)) { cb(null, true); } else { cb(null, false); }
+    if (!origin || config.allowedOrigins.includes(origin)) { cb(null, true); } else { cb(null, false); }
   },
-  allowedHeaders: [
-    'Content-Type',
-    'Authorization',
-    'x-admin-key',
-    'x-node-id',
-    'x-app-version',
-    'x-app-type',
-    'x-app-os',
-    'x-app-arch',
-    'x-career-agent-timestamp',
-    'x-career-agent-signature',
-  ],
-  methods: ['POST', 'GET', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'x-node-id'],
+  methods: ['POST', 'GET', 'OPTIONS'],
   maxAge: 600,
 });
 
@@ -131,64 +129,80 @@ app.register(helmet, {
   },
 });
 
-app.addHook('onRequest', async (request, reply) => {
-  const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress;
-  if (rawIp && isPrivateIp(rawIp)) {
-    // Local LAN, loopback, or internal Docker traffic bypasses rate limiting
-    return;
-  }
-  const ip = getTrustedClientIp(request);
-  if (ip) {
-    const limit = parseInt(process.env.RATE_LIMIT_MAX || '100', 10);
-    const windowSecs = parseInt(process.env.RATE_LIMIT_WINDOW_SECS || '60', 10);
-    const isAllowed = await checkRateLimit(ip, limit, windowSecs);
-    if (!isAllowed) {
-      return reply.status(429).send({ error: 'Too Many Requests' });
-    }
-  }
-});
-
 const REPORTS_TO_FLAG_JOB = 3;
 const MAX_FIELD_LENGTH = 512;
 const MAX_URL_LENGTH = 2048;
 const MAX_JD_LENGTH = 64 * 1024; // 64 KB
 const MAX_METADATA_LENGTH = 16 * 1024; // 16 KB
-const PULL_MAX_JOB_AGE_DAYS = 60;
+const MAX_JOBS_PER_REQUEST = 1000;
+const MAX_JOBS_PER_DAY = 100_000; // submitted per client, per rolling day
+const MAX_SEARCH_DEPTH = 500; // offset + limit
+const MIN_INTELLIGENCE_REPORTERS = 3; // distinct reporters before a company's numbers are published
 const VALID_WORKPLACE_TYPES = new Set(['remote', 'hybrid', 'onsite']);
 const VALID_REPORT_REASONS = new Set(['dead_link', 'already_closed', 'spam_or_scam', 'incorrect_metadata']);
+const FINGERPRINT_RE = /^[0-9a-f]{64}$/i;
+
+// Per-client budgets for the unauthenticated write routes, on top of the
+// blanket limit. Every write is anonymous, so these are what bound how fast
+// one client can grow a table. They only mean something while they sit below
+// what the edge proxy already allows per client.
+type Budget = { bucket: string; max: number; windowSecs: number };
+const BUDGETS = {
+  report: { bucket: 'report', max: 10, windowSecs: 60 },
+  heartbeat: { bucket: 'heartbeat', max: 10, windowSecs: 60 },
+  funnel: { bucket: 'funnel', max: 30, windowSecs: 60 },
+  discover: { bucket: 'discover', max: 30, windowSecs: 60 },
+} satisfies Record<string, Budget>;
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    budget?: Budget;
+  }
+}
 
 /**
- * Verifies optional or enforced HMAC signature from client containers
+ * Counts `amount` against one of the client's budgets and reports whether the
+ * request still fits. Not applied when there is no trusted client IP (no
+ * proxy in front, e.g. local development) or when it is a private address
+ * (LAN, loopback, other containers). If Redis is unreachable the request is
+ * allowed: losing rate limiting for a while is better than the whole API
+ * failing with it.
  */
-function verifyHmacSignature(request: FastifyRequest, reply: FastifyReply): boolean {
-  const signature = request.headers['x-career-agent-signature'] as string | undefined;
-  const timestampHeader = request.headers['x-career-agent-timestamp'] as string | undefined;
+async function withinBudget(request: FastifyRequest, budget: Budget, amount: number = 1): Promise<boolean> {
+  const ip = getTrustedClientIp(request);
+  if (!ip || isPrivateIp(ip)) return true;
+  try {
+    return await checkRateLimit(ipKey(ip), budget.max, budget.windowSecs, budget.bucket, amount);
+  } catch (err) {
+    request.log.warn({ err, bucket: budget.bucket }, 'Rate limiter unavailable, allowing request');
+    return true;
+  }
+}
 
-  if (ENFORCE_CLIENT_HMAC || signature) {
-    if (!signature || !timestampHeader) {
-      reply.status(401).send({ error: 'Missing client signature or timestamp headers' });
-      return false;
-    }
-    const ts = parseInt(timestampHeader, 10);
-    if (isNaN(ts) || Math.abs(Math.floor(Date.now() / 1000) - ts) > 60) {
-      reply.status(401).send({ error: 'Client timestamp expired or out of bounds (>60s skew)' });
-      return false;
-    }
-    const payloadStr = JSON.stringify(request.body || {});
-    const expectedSig = crypto
-      .createHmac('sha256', CLIENT_HMAC_SECRET)
-      .update(`${ts}:${payloadStr}`)
-      .digest('hex');
-
-    const sigBuf = Buffer.from(signature, 'hex');
-    const expBuf = Buffer.from(expectedSig, 'hex');
-    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-      reply.status(401).send({ error: 'Invalid client signature' });
-      return false;
+app.addHook('onRequest', async (request, reply) => {
+  reply.header('x-request-id', request.id);
+  const routeBudget = request.routeOptions?.config?.budget;
+  const budgets: Budget[] = [
+    { bucket: 'global', max: config.rateLimitMax, windowSecs: config.rateLimitWindowSecs },
+    ...(routeBudget ? [routeBudget] : []),
+  ];
+  for (const budget of budgets) {
+    if (!(await withinBudget(request, budget))) {
+      return reply.status(429).header('Retry-After', budget.windowSecs).send({ error: 'Too Many Requests' });
     }
   }
-  return true;
-}
+});
+
+// India is the one country matched by place name as well as country_code:
+// many postings arrive with a city in `location` and no country. One list,
+// used both when a job is submitted and when jobs are searched, matched on
+// word boundaries so "India" does not match "Indiana" or "Indianapolis".
+const INDIA_PLACES = [
+  'india', 'bengaluru', 'bangalore', 'hyderabad', 'pune', 'mumbai', 'chennai', 'delhi',
+  'noida', 'gurgaon', 'gurugram', 'kolkata', 'ahmedabad',
+].join('|');
+const INDIA_PLACE_RE = new RegExp(`\\b(${INDIA_PLACES})\\b`, 'i');
+const INDIA_PLACE_SQL_RE = `\\y(${INDIA_PLACES})\\y`; // \y is Postgres's \b
 
 const VALID_REMOTE_POLICIES = new Set(['remote', 'hybrid', 'onsite']);
 
@@ -300,8 +314,11 @@ app.post('/v1/jobs', async (request, reply) => {
   if (rawList.length === 0) {
     return reply.status(400).send({ error: 'Empty jobs payload provided' });
   }
-  if (rawList.length > 5000) {
-    return reply.status(413).send({ error: 'Payload exceeds maximum limit of 5,000 jobs per request.' });
+  if (rawList.length > MAX_JOBS_PER_REQUEST) {
+    return reply.status(413).send({ error: 'Payload exceeds maximum limit of 1,000 jobs per request.' });
+  }
+  if (!(await withinBudget(request, { bucket: 'jobs-daily', max: MAX_JOBS_PER_DAY, windowSecs: 86_400 }, rawList.length))) {
+    return reply.status(429).send({ error: 'Daily job submission limit reached for this client.' });
   }
 
   // Fetch allowed domains from database
@@ -310,8 +327,14 @@ app.post('/v1/jobs', async (request, reply) => {
 
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const submitterIpHash = hashClientIp(rawIp);
-  const rawNodeId = request.headers['x-node-id'] as string | undefined;
-  const submitterNodeId = isValidUuid(rawNodeId) ? rawNodeId : null;
+  // submitter_node_id references client_nodes. A node that has not sent a
+  // heartbeat yet is recorded as anonymous instead of failing every insert
+  // in the request on the foreign key.
+  const rawNodeId = request.headers['x-node-id'];
+  const knownNode = isValidUuid(rawNodeId)
+    ? await DB.prepare('SELECT node_id FROM client_nodes WHERE node_id = ?').bind(rawNodeId.trim()).first<{ node_id: string }>()
+    : null;
+  const submitterNodeId = knownNode?.node_id ?? null;
 
   const insertSubmissionStmt = DB.prepare(
     `INSERT INTO job_submissions (
@@ -325,7 +348,9 @@ app.post('/v1/jobs', async (request, reply) => {
       last_submitted_at = CURRENT_TIMESTAMP`
   );
 
-  const validStmts: any[] = [];
+  // Keyed by fingerprint: the same job twice in one request is stored once.
+  const byFingerprint = new Map<string, ReturnType<typeof insertSubmissionStmt.bind>>();
+  let duplicates = 0;
   let firstFingerprint: string | null = null;
 
   for (const item of rawList) {
@@ -352,10 +377,8 @@ app.post('/v1/jobs', async (request, reply) => {
     const location = item.location ? sanitizeText(item.location).slice(0, MAX_FIELD_LENGTH) : null;
     const rawCc = typeof item.country_code === 'string' ? item.country_code.trim().toUpperCase() : null;
     let countryCode = rawCc && /^[A-Z]{2}$/.test(rawCc) ? rawCc : null;
-    if (!countryCode && location) {
-      if (/\b(bengaluru|bangalore|hyderabad|pune|mumbai|chennai|delhi|noida|gurgaon|gurugram|kolkata|ahmedabad|india)\b/i.test(location)) {
-        countryCode = 'IN';
-      }
+    if (!countryCode && location && INDIA_PLACE_RE.test(location)) {
+      countryCode = 'IN';
     }
 
     const rawDesc = typeof item.raw_description === 'string' ? sanitizeText(item.raw_description).slice(0, MAX_JD_LENGTH) : null;
@@ -372,11 +395,15 @@ app.post('/v1/jobs', async (request, reply) => {
       ? item.workplace_type.toLowerCase()
       : 'onsite';
 
-    const fingerprint = typeof item.job_fingerprint === 'string' && /^[0-9a-f]{64}$/i.test(item.job_fingerprint.trim())
+    const fingerprint = typeof item.job_fingerprint === 'string' && FINGERPRINT_RE.test(item.job_fingerprint.trim())
       ? item.job_fingerprint.trim().toLowerCase()
       : computeJobFingerprint(url, title);
 
     if (!firstFingerprint) firstFingerprint = fingerprint;
+    if (byFingerprint.has(fingerprint)) {
+      duplicates++;
+      continue;
+    }
 
     let atsProvider = typeof item.ats_provider === 'string' ? sanitizeText(item.ats_provider).slice(0, 32).toLowerCase() : '';
     if (!atsProvider) {
@@ -387,7 +414,8 @@ app.post('/v1/jobs', async (request, reply) => {
       }
     }
 
-    validStmts.push(
+    byFingerprint.set(
+      fingerprint,
       insertSubmissionStmt.bind(
         fingerprint,
         company,
@@ -406,29 +434,53 @@ app.post('/v1/jobs', async (request, reply) => {
     );
   }
 
-  if (validStmts.length === 0) {
+  if (byFingerprint.size === 0) {
     return reply.status(400).send({
       error: 'No valid jobs in payload. Required: company, title, and supported ATS URL.',
     });
   }
 
+  // Sorted by fingerprint so that concurrent requests upserting the same jobs
+  // take their row locks in the same order and cannot deadlock each other.
+  const statements = [...byFingerprint.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, stmt]) => stmt);
+
   const CHUNK_SIZE = 100;
   let accepted = 0;
-  for (let i = 0; i < validStmts.length; i += CHUNK_SIZE) {
-    const chunk = validStmts.slice(i, i + CHUNK_SIZE);
+  let failed = 0;
+  for (let i = 0; i < statements.length; i += CHUNK_SIZE) {
+    const chunk = statements.slice(i, i + CHUNK_SIZE);
     try {
-      const results = await DB.batch(chunk);
-      accepted += results.length;
+      await DB.batch(chunk);
+      accepted += chunk.length;
     } catch (err) {
-      request.log.error({ err }, 'Failed batch insertion into job_submissions');
+      // One failing row aborts its whole transaction. Retry the chunk row by
+      // row so that only the rows that really cannot be stored are lost.
+      request.log.warn({ err }, 'Batch insert into job_submissions failed, retrying rows individually');
+      for (const stmt of chunk) {
+        try {
+          await stmt.run();
+          accepted++;
+        } catch (rowErr) {
+          failed++;
+          request.log.error({ err: rowErr }, 'Failed to insert job submission');
+        }
+      }
     }
+  }
+
+  // Nothing stored because of a server-side failure is not a success: say so,
+  // so the client keeps the jobs and retries.
+  if (accepted === 0 && failed > 0) {
+    return reply.status(500).send({ error: 'Could not store the submitted jobs. Please retry.', requestId: request.id });
   }
 
   return reply.status(202).send({
     success: true,
     message: `Received and queued ${accepted} job(s) in staging for verification.`,
     jobs_queued: accepted,
-    invalid_skipped: rawList.length - validStmts.length,
+    invalid_skipped: rawList.length - byFingerprint.size - duplicates,
+    duplicates_skipped: duplicates,
+    failed,
     job_fingerprint: rawList.length === 1 ? firstFingerprint : undefined,
   });
 });
@@ -505,54 +557,48 @@ app.post('/v1/jobs/check', async (request, reply) => {
 
 /**
  * GET /v1/jobs
- * Full-text search and feeds across active jobs. Hardcoded max limit: 20, max depth: 100.
+ * Search and feeds across active jobs. At most 20 per page, and
+ * offset + limit at most MAX_SEARCH_DEPTH.
  */
 app.get('/v1/jobs', async (request, reply) => {
-  const rawQ = typeof (request.query as any)?.q === 'string' ? (request.query as any).q : '';
+  const query = (request.query ?? {}) as Record<string, unknown>;
+  const rawQ = typeof query.q === 'string' ? query.q : '';
   const qTerms = rawQ
     .split(',')
-    .map((term: string) => sanitizeText(term).trim())
-    .filter((term: string) => term.length > 0)
+    .map((term) => sanitizeText(term))
+    .filter((term) => term.length > 0)
     .slice(0, 5); // cap at 5 terms to prevent query explosion
-  const company = sanitizeText((request.query as any)?.company);
-  const workplaceType = sanitizeText((request.query as any)?.workplace_type).toLowerCase();
-  const rawCountry = sanitizeText((request.query as any)?.country || (request.query as any)?.country_code);
-  const rawLocation = sanitizeText((request.query as any)?.location);
-  const atsProvider = sanitizeText((request.query as any)?.ats_provider).toLowerCase();
-  const sort = sanitizeText((request.query as any)?.sort); // 'random' or 'recent'
+  const company = sanitizeText(query.company);
+  const workplaceType = sanitizeText(query.workplace_type).toLowerCase();
+  const country = sanitizeText(query.country || query.country_code).toUpperCase();
+  const rawLocation = sanitizeText(query.location);
+  const atsProvider = sanitizeText(query.ats_provider).toLowerCase();
+  const postedWithinDays = parseInt(String(query.posted_within_days ?? ''), 10);
 
-  const limitParam = parseInt((request.query as any)?.limit || '20', 10);
+  const limitParam = parseInt(String(query.limit ?? '20'), 10);
   const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 20, 1), 20);
-  const offset = Math.max(parseInt((request.query as any)?.offset || '0', 10) || 0, 0);
-  const includeStale = (request.query as any).include_stale === 'true';
+  const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
 
-  // Anti-scraping hard depth ceiling: strictly reject deep pagination attempts
-  const MAX_SEARCH_DEPTH = 100;
   if (offset + limit > MAX_SEARCH_DEPTH) {
     return reply.status(400).send({
-      error: 'Search depth limit reached (maximum 100 results). Please refine your filter criteria.',
+      error: `Search depth limit reached (maximum ${MAX_SEARCH_DEPTH} results). Please refine your filter criteria.`,
     });
   }
+  if (country && !/^[A-Z]{2}$/.test(country)) {
+    return reply.status(400).send({ error: 'Invalid country (expected a two-letter ISO 3166-1 code, e.g. IN)' });
+  }
 
-  const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
-  const requesterIpHash = hashClientIp(rawIp);
-
-  const isIndia = (rawCountry && rawCountry.toUpperCase() === 'IN') ||
-                  (rawLocation && (rawLocation.toLowerCase().includes('india') || rawLocation.toUpperCase() === 'IN'));
+  const isIndia = country === 'IN' || (!country && (/\bindia\b/i.test(rawLocation) || rawLocation.toUpperCase() === 'IN'));
+  const hasWorkplaceType = VALID_WORKPLACE_TYPES.has(workplaceType);
+  const hasPostedWithin = Number.isInteger(postedWithinDays) && postedWithinDays >= 1;
 
   const hasFilter = Boolean(
-    qTerms.length > 0 ||
-    company ||
-    (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) ||
-    rawCountry ||
-    rawLocation ||
-    atsProvider
+    qTerms.length > 0 || company || hasWorkplaceType || country || rawLocation || atsProvider || hasPostedWithin
   );
 
   // Predefined Curated Diverse Feed (Max 1 job per company) when no filters are passed
   // Returns lightweight card fields to minimize traffic and latency
-  if (!hasFilter && sort !== 'random') {
-    reply.header('Cache-Control', 'public, max-age=300'); // 5-minute CDN edge cache
+  if (!hasFilter) {
     const diverseQuery = `
       WITH ranked_jobs AS (
         SELECT id, company, title, location, workplace_type, country_code, employment_type,
@@ -565,13 +611,15 @@ app.get('/v1/jobs', async (request, reply) => {
       SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
       FROM ranked_jobs
       WHERE rn <= 1
-      ORDER BY posted_at DESC NULLS LAST
+      ORDER BY posted_at DESC NULLS LAST, id
       LIMIT ? OFFSET ?
     `;
     const candidates = await DB.prepare(diverseQuery).bind(limit + 1, offset).all();
     const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
     const toReturn = candidates.results.slice(0, limit);
 
+    // Set only once the query has succeeded, so an error response is never cacheable.
+    reply.header('Cache-Control', 'public, max-age=300');
     return reply.send({
       success: true,
       jobs: toReturn,
@@ -581,7 +629,7 @@ app.get('/v1/jobs', async (request, reply) => {
     });
   }
 
-  let query = `
+  let sql = `
     SELECT id, company, title, location, workplace_type, country_code, employment_type,
            COALESCE(apply_url, url) AS url,
            COALESCE(posted_at, created_at) AS posted_at
@@ -590,78 +638,56 @@ app.get('/v1/jobs', async (request, reply) => {
   `;
   const params: any[] = [];
 
-  if (sort === 'random') {
-    query += ` AND id NOT IN (SELECT job_id FROM job_reports WHERE reporter_ip_hash = ?)`;
-    params.push(requesterIpHash);
-    query += ` AND (? OR created_at >= NOW() - (INTERVAL '1 day' * ?))`;
-    params.push(includeStale, PULL_MAX_JOB_AGE_DAYS);
-  }
-
   if (company) {
-    query += ` AND company ILIKE ?`;
+    sql += ` AND company ILIKE ?`;
     params.push(`%${escapeLike(company)}%`);
   }
 
-  // Deep search across: title, company, JD description, and structured AI skills/tech_stack metadata
+  // Full-text search over title, company, description and structured metadata
+  // (jobs.search_tsv, GIN-indexed). The words of one term must all match;
+  // comma-separated terms are alternatives. Whole words with English
+  // stemming: "engineers" finds "engineer", "java" does not find "javascript".
   if (qTerms.length > 0) {
-    const termClauses = qTerms.map(() => `(
-      title ILIKE ?
-      OR company ILIKE ?
-      OR COALESCE(cleaned_description, raw_description, '') ILIKE ?
-      OR structured_metadata::text ILIKE ?
-    )`).join(' OR ');
-
-    query += ` AND (${termClauses})`;
-    for (const term of qTerms) {
-      const qPattern = `%${escapeLike(term)}%`;
-      params.push(qPattern, qPattern, qPattern, qPattern);
-    }
+    sql += ` AND search_tsv @@ (${qTerms.map(() => `plainto_tsquery('english', ?)`).join(' || ')})`;
+    params.push(...qTerms);
   }
 
-  if (workplaceType && VALID_WORKPLACE_TYPES.has(workplaceType)) {
-    query += ` AND workplace_type = ?`;
+  if (hasWorkplaceType) {
+    sql += ` AND workplace_type = ?`;
     params.push(workplaceType);
   }
 
-  // Location / Country filter with smart India expansion & remote/NULL fallback
+  // A job with no country_code is matched by its location text (India) or
+  // treated as available everywhere when remote. A job that does have a
+  // country_code is only ever matched on it.
   if (isIndia) {
-    query += ` AND (
+    sql += ` AND (
       country_code = 'IN'
-      OR location ILIKE '%India%'
-      OR location ILIKE '%Bangalore%'
-      OR location ILIKE '%Bengaluru%'
-      OR location ILIKE '%Hyderabad%'
-      OR location ILIKE '%Pune%'
-      OR location ILIKE '%Gurgaon%'
-      OR location ILIKE '%Gurugram%'
-      OR location ILIKE '%Noida%'
-      OR location ILIKE '%Delhi%'
-      OR location ILIKE '%Mumbai%'
-      OR location ILIKE '%Chennai%'
-      OR ((workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%') AND (country_code IS NULL OR country_code = 'IN'))
+      OR (country_code IS NULL AND (location ~* ? OR workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%'))
     )`;
-  } else if (rawCountry) {
-    const cc = rawCountry.slice(0, 2).toUpperCase();
-    query += ` AND (country_code = ? OR (workplace_type = 'remote' AND country_code IS NULL))`;
-    params.push(cc);
+    params.push(INDIA_PLACE_SQL_RE);
+  } else if (country) {
+    sql += ` AND (country_code = ? OR (workplace_type = 'remote' AND country_code IS NULL))`;
+    params.push(country);
   } else if (rawLocation) {
-    query += ` AND (location ILIKE ? OR (workplace_type = 'remote' AND location IS NULL))`;
+    sql += ` AND (location ILIKE ? OR (workplace_type = 'remote' AND location IS NULL))`;
     params.push(`%${escapeLike(rawLocation)}%`);
   }
 
   if (atsProvider) {
-    query += ` AND ats_provider = ?`;
+    sql += ` AND ats_provider = ?`;
     params.push(atsProvider);
   }
 
-  if (sort === 'random') {
-    query += ` ORDER BY RANDOM() LIMIT ? OFFSET ?`;
-  } else {
-    query += ` ORDER BY posted_at DESC NULLS LAST, created_at DESC LIMIT ? OFFSET ?`;
+  if (hasPostedWithin) {
+    sql += ` AND COALESCE(posted_at, created_at) >= NOW() - (INTERVAL '1 day' * ?)`;
+    params.push(postedWithinDays);
   }
+
+  sql += ` ORDER BY posted_at DESC NULLS LAST, created_at DESC, id LIMIT ? OFFSET ?`;
   params.push(limit + 1, offset);
 
-  const candidates = await DB.prepare(query).bind(...params).all();
+  const candidates = await DB.prepare(sql).bind(...params).all();
   const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
   const toReturn = candidates.results.slice(0, limit);
 
@@ -728,8 +754,6 @@ app.get('/v1/jobs/:id', async (request, reply) => {
 const regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
 app.get('/v1/countries', async (request, reply) => {
-  reply.header('Cache-Control', 'public, max-age=1800'); // 30-minute CDN/browser edge cache
-
   const result = await DB.prepare(`
     SELECT DISTINCT UPPER(country_code) AS code
     FROM jobs
@@ -749,6 +773,7 @@ app.get('/v1/countries', async (request, reply) => {
     })
     .sort((a: any, b: any) => a.name.localeCompare(b.name));
 
+  reply.header('Cache-Control', 'public, max-age=1800'); // 30-minute CDN/browser edge cache
   return reply.send({
     success: true,
     countries,
@@ -757,9 +782,12 @@ app.get('/v1/countries', async (request, reply) => {
 
 /**
  * POST /v1/jobs/report
- * Community quality control with taxonomy validation and Trust Score quarantine.
+ * Community quality control. Once REPORTS_TO_FLAG_JOB distinct clients have
+ * reported a job it is hidden from search and the admins are alerted (see
+ * notify.ts); a person then restores it or marks it expired (see
+ * DATABASE_QUERIES.md). Reports alone never expire a job.
  */
-app.post('/v1/jobs/report', async (request, reply) => {
+app.post('/v1/jobs/report', { config: { budget: BUDGETS.report } }, async (request, reply) => {
   const body = request.body as any;
   const jobId = body?.job_id;
   const reason = sanitizeText(body?.reason).toLowerCase();
@@ -777,9 +805,19 @@ app.post('/v1/jobs/report', async (request, reply) => {
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const reporterIpHash = hashClientIp(rawIp);
 
-  const job = await DB.prepare('SELECT id, is_flagged, uploader_ip_hash, uploader_node_id FROM jobs WHERE id = ?')
+  const job = await DB.prepare(
+    'SELECT id, company, title, COALESCE(apply_url, url) AS url, is_flagged, uploader_ip_hash, uploader_node_id FROM jobs WHERE id = ?'
+  )
     .bind(jobId)
-    .first<{ id: string; is_flagged: boolean; uploader_ip_hash: string | null; uploader_node_id: string | null }>();
+    .first<{
+      id: string;
+      company: string;
+      title: string;
+      url: string;
+      is_flagged: boolean;
+      uploader_ip_hash: string | null;
+      uploader_node_id: string | null;
+    }>();
 
   if (!job) {
     return reply.status(404).send({ error: 'Job not found' });
@@ -805,12 +843,28 @@ app.post('/v1/jobs/report', async (request, reply) => {
   let jobFlagged = false;
 
   if (reportCount >= REPORTS_TO_FLAG_JOB && !job.is_flagged) {
-    const flagResult = await DB.prepare("UPDATE jobs SET is_flagged = true, status = 'expired' WHERE id = ? AND is_flagged = false")
+    const flagResult = await DB.prepare('UPDATE jobs SET is_flagged = true WHERE id = ? AND is_flagged = false')
       .bind(jobId)
       .run();
 
+    // Only the request that actually flipped the flag alerts, so concurrent
+    // reports produce exactly one alert. Not awaited: the reporter's response
+    // does not wait on Discord/Telegram, and notifyAdmins never rejects.
     if (flagResult.meta.changes > 0) {
       jobFlagged = true;
+      const reports = await DB.prepare('SELECT reason, details FROM job_reports WHERE job_id = ? ORDER BY created_at')
+        .bind(jobId)
+        .all<{ reason: string; details: string | null }>();
+      void notifyAdmins(
+        [
+          `Job hidden after ${reportCount} reports`,
+          `${job.title} at ${job.company}`,
+          job.url,
+          `id: ${job.id}`,
+          ...reports.results.map((r) => `- ${r.reason}${r.details ? `: ${r.details}` : ''}`),
+        ].join('\n'),
+        request.log
+      );
     }
 
     // Mathematical Trust Score calculation
@@ -858,7 +912,7 @@ app.post('/v1/jobs/report', async (request, reply) => {
  * POST /v1/telemetry/heartbeat
  * Background node heartbeat for reporting scraper error rates and health metrics.
  */
-app.post('/v1/telemetry/heartbeat', async (request, reply) => {
+app.post('/v1/telemetry/heartbeat', { config: { budget: BUDGETS.heartbeat } }, async (request, reply) => {
   const body = request.body as any;
   const nodeId = body?.node_id;
   if (!isValidUuid(nodeId)) {
@@ -895,15 +949,16 @@ app.post('/v1/telemetry/heartbeat', async (request, reply) => {
 
 /**
  * POST /v1/telemetry/funnel
- * Ingests anonymous candidate pipeline stage transitions.
+ * Ingests anonymous candidate pipeline stage transitions. One row per
+ * reporter per job: reporting the same job again updates the earlier report.
  */
-app.post('/v1/telemetry/funnel', async (request, reply) => {
+app.post('/v1/telemetry/funnel', { config: { budget: BUDGETS.funnel } }, async (request, reply) => {
   const body = request.body as any;
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ error: 'Invalid request body' });
   }
 
-  const jobFingerprint = sanitizeText(body.job_fingerprint);
+  const jobFingerprint = sanitizeText(body.job_fingerprint).toLowerCase();
   const companySlug = sanitizeText(body.company_slug).toLowerCase();
   const outcome = sanitizeText(body.outcome).toUpperCase();
   const appliedAtStr = body.applied_at;
@@ -912,6 +967,9 @@ app.post('/v1/telemetry/funnel', async (request, reply) => {
 
   if (!jobFingerprint || !companySlug || !outcome || !appliedAtStr) {
     return reply.status(400).send({ error: 'Missing required fields: job_fingerprint, company_slug, outcome, applied_at' });
+  }
+  if (!FINGERPRINT_RE.test(jobFingerprint)) {
+    return reply.status(400).send({ error: 'Invalid job_fingerprint (expected a 64-character SHA-256 hex string)' });
   }
 
   const VALID_OUTCOMES = new Set(['INTERVIEW', 'REJECTED', 'OFFER', 'GHOSTED']);
@@ -951,26 +1009,35 @@ app.post('/v1/telemetry/funnel', async (request, reply) => {
   await DB.prepare(
     `INSERT INTO hiring_telemetry (
       job_fingerprint, company_slug, applied_at, response_at, outcome, days_to_response, reporter_hash
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (reporter_hash, job_fingerprint) DO UPDATE SET
+      company_slug = EXCLUDED.company_slug,
+      applied_at = EXCLUDED.applied_at,
+      response_at = EXCLUDED.response_at,
+      outcome = EXCLUDED.outcome,
+      days_to_response = EXCLUDED.days_to_response`
   )
     .bind(jobFingerprint, companySlug, appliedAt.toISOString(), responseAt ? responseAt.toISOString() : null, outcome, daysToResponse, reporterHash)
     .run();
 
-  // Update company_intelligence aggregated stats
+  // Update company_intelligence aggregated stats. Nothing is published for a
+  // company until MIN_INTELLIGENCE_REPORTERS distinct clients have reported
+  // on it: below that, one person would be setting a named company's scores.
   const stats = await DB.prepare(
-    `SELECT 
+    `SELECT
       COUNT(*)::int AS total_apps,
+      COUNT(DISTINCT reporter_hash)::int AS reporters,
       COUNT(*) FILTER (WHERE outcome = 'INTERVIEW')::int AS interviews,
       COUNT(*) FILTER (WHERE outcome = 'REJECTED')::int AS rejections,
       COUNT(*) FILTER (WHERE outcome = 'GHOSTED')::int AS ghosts,
-      AVG(days_to_response)::numeric(5,1) AS avg_days
+      (percentile_cont(0.5) WITHIN GROUP (ORDER BY days_to_response))::numeric(5,1) AS median_days
     FROM hiring_telemetry
     WHERE company_slug = ?`
   )
     .bind(companySlug)
-    .first<{ total_apps: number; interviews: number; rejections: number; ghosts: number; avg_days: number | null }>();
+    .first<{ total_apps: number; reporters: number; interviews: number; rejections: number; ghosts: number; median_days: number | null }>();
 
-  if (stats && stats.total_apps > 0) {
+  if (stats && stats.reporters >= MIN_INTELLIGENCE_REPORTERS) {
     const ghostScore = Math.round((stats.ghosts / stats.total_apps) * 100) / 100;
     await DB.prepare(
       `INSERT INTO company_intelligence (
@@ -984,7 +1051,7 @@ app.post('/v1/telemetry/funnel', async (request, reply) => {
         median_response_days = EXCLUDED.median_response_days,
         last_updated_at = CURRENT_TIMESTAMP`
     )
-      .bind(companySlug, companySlug, stats.total_apps, stats.interviews, stats.rejections, ghostScore, stats.avg_days)
+      .bind(companySlug, companySlug, stats.total_apps, stats.interviews, stats.rejections, ghostScore, stats.median_days)
       .run();
   }
 
@@ -1036,13 +1103,16 @@ app.get('/v1/intelligence/company/:slug', async (request, reply) => {
  * POST /v1/boards/discover
  * Ingests newly spotted ATS career boards from browser extensions and scouts.
  */
-app.post('/v1/boards/discover', async (request, reply) => {
+app.post('/v1/boards/discover', { config: { budget: BUDGETS.discover } }, async (request, reply) => {
   const body = request.body as any;
   const rawUrl = sanitizeText(body?.ats_url);
   const provider = sanitizeText(body?.provider).toLowerCase();
 
   if (!rawUrl || !provider) {
     return reply.status(400).send({ error: 'Missing ats_url or provider' });
+  }
+  if (rawUrl.length > MAX_URL_LENGTH) {
+    return reply.status(400).send({ error: `ats_url exceeds ${MAX_URL_LENGTH} characters` });
   }
 
   let parsed: URL;
@@ -1072,29 +1142,65 @@ app.post('/v1/boards/discover', async (request, reply) => {
 app.get('/', async (request, reply) => {
   return reply.send({
     name: 'CareerAgent API',
-    version: APP_VERSION,
+    version: config.version,
     status: 'online',
     health: '/health',
   });
 });
 
 app.get('/health', async (request, reply) => {
-  try {
-    await DB.prepare('SELECT 1').first();
-    return reply.status(200).send({ status: 'ok', database: 'ok', version: APP_VERSION });
-  } catch {
-    return reply.status(503).send({ status: 'degraded', database: 'unreachable', version: APP_VERSION });
-  }
+  const [database, cache] = await Promise.allSettled([DB.prepare('SELECT 1').first(), redis.ping()]);
+  const databaseOk = database.status === 'fulfilled';
+  const redisOk = cache.status === 'fulfilled';
+  // Redis only backs rate limiting, which fails open, so without it the API
+  // is degraded but still serving: 503 is reserved for the database.
+  return reply.status(databaseOk ? 200 : 503).send({
+    status: databaseOk && redisOk ? 'ok' : 'degraded',
+    database: databaseOk ? 'ok' : 'unreachable',
+    redis: redisOk ? 'ok' : 'unreachable',
+    version: config.version,
+    commit: config.commit,
+  });
 });
 
+app.setNotFoundHandler((request, reply) => {
+  return reply.status(404).send({ error: 'Not found' });
+});
+
+// Postgres "data exception" codes that mean a request carried a value its
+// column cannot hold: too long, out of range, malformed, or badly encoded.
+// These are the client's mistake, not a server fault.
+const PG_BAD_INPUT_CODES = new Set(['22001', '22003', '22007', '22008', '22P02', '22021']);
+
 app.setErrorHandler((error: FastifyError, request, reply) => {
-  request.log.error(error);
-  const statusCode =
-    typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500
+  const badInput = PG_BAD_INPUT_CODES.has(error.code);
+  const statusCode = badInput
+    ? 400
+    : typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500
       ? error.statusCode
       : 500;
-  const message = statusCode < 500 ? error.message : 'Internal server error';
+  if (statusCode >= 500) {
+    request.log.error(error);
+  } else {
+    request.log.info({ err: error }, 'Request rejected');
+  }
+  const message = badInput
+    ? 'Invalid input: a field is too long, out of range, or malformed'
+    : statusCode < 500
+      ? error.message
+      : 'Internal server error';
   return reply.status(statusCode).send({ error: message, requestId: request.id });
+});
+
+// An error on an idle pooled connection (Postgres restarting, a dropped
+// network link) is emitted on the pool itself. With no listener Node treats
+// it as an uncaught exception and the process exits.
+pool.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
+redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connection error'));
+
+app.addHook('onClose', async () => {
+  await pool.end();
+  redis.disconnect();
 });
 
 export default app;

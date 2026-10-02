@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   api:
     image: ghcr.io/koteshrv/career-agent-api:latest
@@ -13,16 +11,18 @@ services:
     # TRUSTED_IP_HEADER (below) to anything — see README.md's Security notes
     # before changing this.
     environment:
-      - DATABASE_URL=postgres://careeragent:secretpassword@postgres:5432/careeragent
+      # Set DB_PASSWORD in .env before the first boot (alphanumeric: it is not
+      # URL-encoded here). The fallback exists only so a quick local trial works.
+      - DATABASE_URL=postgres://careeragent:${DB_PASSWORD:-secretpassword}@postgres:5432/careeragent
       - REDIS_URL=redis://redis:6379
-      - JWT_SECRET=${JWT_SECRET}
-      - PRIVATE_KEY=${PRIVATE_KEY}
-      - PUBLIC_KEY=${PUBLIC_KEY}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}
-      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET}
+      # Required: the container exits at boot without it. See .env.example.
+      - IP_SALT=${IP_SALT:?set IP_SALT in .env - see .env.example}
       - ALLOWED_ORIGIN=${ALLOWED_ORIGIN}
       - TRUSTED_IP_HEADER=${TRUSTED_IP_HEADER}
+      # Admin alerts (optional; see src/notify.ts)
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - PORT=3000
     depends_on:
       postgres:
@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: careeragent
-      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpassword}
       POSTGRES_DB: careeragent
     volumes:
       - postgres-data:/var/lib/postgresql/data

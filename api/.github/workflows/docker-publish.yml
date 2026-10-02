@@ -1,8 +1,9 @@
 name: Build and Publish Docker Image
 
-# Publishing is gated on the CI workflow (typecheck + test) having actually
-# passed on main — a push trigger here would publish `:latest` regardless of
-# whether the build compiles or the suite is green.
+# Publishing is gated on the CI checks (typecheck + test) having actually
+# passed for the commit being built — on main via workflow_run, and on a
+# manual run by running the same checks first (the `verify` job below).
+# Nothing is published from a commit whose suite is red.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -15,11 +16,17 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # A manual run can target any branch, so it runs the checks itself. Skipped
+  # on workflow_run, where CI has already run for that commit.
+  verify:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    uses: ./.github/workflows/ci.yml
+
   build-and-push-image:
     runs-on: ubuntu-latest
-    # workflow_dispatch (manual run) always proceeds; a workflow_run trigger
-    # only proceeds if CI's conclusion was success.
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    needs: [verify]
+    # always(): evaluate this even though `verify` is skipped on workflow_run.
+    if: ${{ always() && (needs.verify.result == 'success' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')) }}
     permissions:
       contents: read
       packages: write

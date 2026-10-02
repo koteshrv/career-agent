@@ -1,4 +1,9 @@
 -- PostgreSQL Schema for Public Career-Agent API
+--
+-- This is the schema of a fresh install and always includes every file under
+-- migrations/. It is applied automatically on first boot (src/migrate.ts);
+-- there is no need to load it by hand. A schema change needs both an edit
+-- here and a new migrations/NNNN_*.sql for databases that already exist.
 
 -- 1. Telemetry & Reputation Registry for Scraping Nodes
 CREATE TABLE IF NOT EXISTS client_nodes (
@@ -45,8 +50,15 @@ CREATE TABLE IF NOT EXISTS jobs (
     last_verified_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     uploader_node_id UUID REFERENCES client_nodes(node_id) ON DELETE SET NULL,
-    uploader_ip_hash VARCHAR(64),                     -- Salted SHA256(IP + salt)
-    is_flagged BOOLEAN DEFAULT FALSE
+    uploader_ip_hash VARCHAR(64),                     -- HMAC-SHA256 of the client IP, keyed by IP_SALT
+    is_flagged BOOLEAN DEFAULT FALSE,                 -- Hidden from search after community reports, pending admin review
+    -- What GET /v1/jobs?q= searches. Description cut at 100,000 characters: a tsvector cannot exceed 1 MB.
+    search_tsv tsvector GENERATED ALWAYS AS (
+        to_tsvector('english',
+            coalesce(title, '') || ' ' || coalesce(company, '') || ' ' ||
+            left(coalesce(cleaned_description, raw_description, ''), 100000))
+        || jsonb_to_tsvector('english', coalesce(structured_metadata, '{}'::jsonb), '["string"]')
+    ) STORED
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_fingerprint ON jobs(job_fingerprint);
@@ -54,6 +66,7 @@ CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_jobs_provider ON jobs(ats_provider);
 CREATE INDEX IF NOT EXISTS idx_jobs_workplace_country ON jobs(workplace_type, country_code);
 CREATE INDEX IF NOT EXISTS idx_jobs_status_active ON jobs(status) WHERE status = 'active' AND is_flagged = FALSE;
+CREATE INDEX IF NOT EXISTS idx_jobs_search_tsv ON jobs USING GIN (search_tsv);
 
 -- 3. Community Reporting & Moderation
 CREATE TABLE IF NOT EXISTS job_reports (
@@ -153,6 +166,8 @@ CREATE TABLE IF NOT EXISTS hiring_telemetry (
 CREATE INDEX IF NOT EXISTS idx_telemetry_fingerprint ON hiring_telemetry(job_fingerprint);
 CREATE INDEX IF NOT EXISTS idx_telemetry_company ON hiring_telemetry(company_slug);
 CREATE INDEX IF NOT EXISTS idx_telemetry_applied_at ON hiring_telemetry(applied_at DESC);
+-- One report per reporter per job; a repeat report updates the earlier row.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_telemetry_reporter_job ON hiring_telemetry(reporter_hash, job_fingerprint);
 
 -- 7. Aggregated Company Intelligence
 CREATE TABLE IF NOT EXISTS company_intelligence (

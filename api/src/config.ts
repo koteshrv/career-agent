@@ -1,0 +1,39 @@
+import dotenv from 'dotenv';
+dotenv.config({ quiet: true });
+
+const isProduction = process.env.NODE_ENV === 'production';
+
+// Outside production a development default is fine. In production a missing
+// value stops the boot: a silently defaulted secret or connection string is
+// far harder to notice than a container that refuses to start.
+function required(name: string, devDefault: string): string {
+  const value = process.env[name];
+  if (value) return value;
+  if (isProduction) throw new Error(`Missing required environment variable ${name}`);
+  return devDefault;
+}
+
+function int(name: string, fallback: number): number {
+  const parsed = parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export const config = {
+  port: int('PORT', 3000),
+  databaseUrl: required('DATABASE_URL', 'postgres://postgres:postgres@localhost:5432/career_agent'),
+  redisUrl: required('REDIS_URL', 'redis://localhost:6379'),
+  // Keys the HMAC that turns client IPs into the hashes stored in the
+  // database. It must be secret: with a known key every stored hash can be
+  // reversed by hashing the whole IPv4 space.
+  ipSalt: required('IP_SALT', 'dev-only-ip-salt'),
+  trustedIpHeader: (process.env.TRUSTED_IP_HEADER || '').toLowerCase(),
+  allowedOrigins: (process.env.ALLOWED_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim()),
+  rateLimitMax: int('RATE_LIMIT_MAX', 100),
+  rateLimitWindowSecs: int('RATE_LIMIT_WINDOW_SECS', 60),
+  dbPoolMax: int('DB_POOL_MAX', 20),
+  dbPoolTimeoutMs: int('DB_POOL_TIMEOUT_MS', 10_000),
+  version: process.env.APP_VERSION || process.env.npm_package_version || '1.0.0',
+  // Baked into the image at build time (see Dockerfile), so it says which
+  // build is running even when APP_VERSION is left at its default.
+  commit: (process.env.GIT_COMMIT_HASH || '').slice(0, 7) || 'unknown',
+};
