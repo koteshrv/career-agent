@@ -1737,5 +1737,25 @@
     "provider": "lever",
     "careers_url": "https://jobs.lever.co/pocketfm",
     "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Porter",
+    "provider": "darwinbox",
+    "careers_url": "https://porter.darwinbox.in/ms/candidate/careers",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Udaan",
+    "provider": "darwinbox",
+    "careers_url": "https://udaan.darwinbox.in/ms/candidate/careers",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Purplle",
+    "provider": "turbohire",
+    "careers_url": "https://purplle.turbohire.co/careerpage/3ed17e54-f66f-4ade-90b9-ef064dc6fbd6",
+    "domain": "ecommerce-retail"
   }
 ]
