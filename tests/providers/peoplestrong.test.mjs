@@ -65,7 +65,7 @@ test('probe makes one request and rejections propagate; a later failure keeps ea
   assert.equal(probe.calls.length, 1);
   const boom = Object.assign(new Error('HTTP 404'), { status: 404 });
   await assert.rejects(peoplestrong.fetch(entry, mockCtx(() => boom, { maxPages: 1 })), (e) => e === boom);
-  const jobs = await peoplestrong.fetch(entry, mockCtx((offset) => (offset === 300 ? boom : page(offset, 100, 5000))));
+  const jobs = await peoplestrong.fetch(entry, mockCtx((offset) => (offset === 297 ? boom : page(offset, 100, 5000))));
   assert.ok(jobs.length >= 100 && jobs.length < 5000);
 });
 
