@@ -839,6 +839,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const toReturn = candidates.results.slice(0, limit);
   const total = counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : undefined;
 
+  // Searches repeat a lot (same defaults, same pages). Five minutes at the edge and in the browser absorbs that; the
+  // index itself only changes hourly. Set only after the query succeeded, so errors are never cached.
+  reply.header('Cache-Control', 'public, max-age=300');
   return reply.send({
     success: true,
     jobs: toReturn,
