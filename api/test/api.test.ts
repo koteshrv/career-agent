@@ -20,7 +20,7 @@ async function seedJob(fields: Record<string, unknown>): Promise<string> {
   const id = crypto.randomUUID();
   const row: Record<string, unknown> = {
     id,
-    job_fingerprint: computeJobFingerprint(`https://boards.greenhouse.io/seed/${id}`, String(fields.title ?? 'Role')),
+    job_fingerprint: computeJobFingerprint(`https://boards.greenhouse.io/seed/${id}`),
     company: 'Seed Co',
     title: 'Role',
     url: `https://boards.greenhouse.io/seed/${id}`,
@@ -48,8 +48,8 @@ beforeEach(async () => {
 
 describe('Canonical Registry & Security Utilities', () => {
   it('computes deterministic job fingerprint', () => {
-    const fp1 = computeJobFingerprint('https://boards.greenhouse.io/stripe/jobs/123/', '  Senior Backend Engineer  ');
-    const fp2 = computeJobFingerprint('https://boards.greenhouse.io/stripe/jobs/123', 'senior backend engineer');
+    const fp1 = computeJobFingerprint('  https://Boards.Greenhouse.io/stripe/jobs/123/?utm_source=x ');
+    const fp2 = computeJobFingerprint('https://boards.greenhouse.io/stripe/jobs/123');
     expect(fp1).toBe(fp2);
     expect(fp1).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -298,7 +298,7 @@ describe('POST /v1/jobs - Community & Scout Submissions (Staging Queue)', () => 
 describe('POST /v1/jobs/check - Bulk Fingerprint Lookup', () => {
   it('correctly partitions indexed jobs from missing fingerprints', async () => {
     // Seed one job directly into DB
-    const existingFp = computeJobFingerprint('https://boards.greenhouse.io/stripe/jobs/check-test', 'Product Engineer');
+    const existingFp = computeJobFingerprint('https://boards.greenhouse.io/stripe/jobs/check-test');
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, workplace_type, structured_metadata, ats_provider)
        VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?)`
@@ -359,7 +359,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       crypto.randomUUID(),
-      computeJobFingerprint('https://boards.greenhouse.io/remoteco/jobs/1', 'Backend Dev'),
+      computeJobFingerprint('https://boards.greenhouse.io/remoteco/jobs/1'),
       'Remote Co',
       'Backend Dev',
       'https://boards.greenhouse.io/remoteco/jobs/1',
@@ -373,7 +373,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       crypto.randomUUID(),
-      computeJobFingerprint('https://jobs.lever.co/onsiteco/jobs/2', 'Backend Dev'),
+      computeJobFingerprint('https://jobs.lever.co/onsiteco/jobs/2'),
       'Onsite Co',
       'Backend Dev',
       'https://jobs.lever.co/onsiteco/jobs/2',
@@ -406,9 +406,9 @@ describe('GET /v1/jobs - Search & Facets', () => {
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, structured_metadata)
        VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
     ).bind(
-      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j1', 'Java Architect'), 'Company A', 'Java Architect', 'https://boards.greenhouse.io/j1', '{}',
-      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j2', 'Data Scientist'), 'Company B', 'Data Scientist', 'https://boards.greenhouse.io/j2', JSON.stringify({ tech_stack: ['Python', 'Pandas'] }),
-      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j3', 'Frontend Dev'), 'Company C', 'Frontend Dev', 'https://boards.greenhouse.io/j3', JSON.stringify({ tech_stack: ['React', 'CSS'] })
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j1'), 'Company A', 'Java Architect', 'https://boards.greenhouse.io/j1', '{}',
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j2'), 'Company B', 'Data Scientist', 'https://boards.greenhouse.io/j2', JSON.stringify({ tech_stack: ['Python', 'Pandas'] }),
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j3'), 'Company C', 'Frontend Dev', 'https://boards.greenhouse.io/j3', JSON.stringify({ tech_stack: ['React', 'CSS'] })
     ).run();
 
     // Query for java, python (with comma and space)
@@ -427,7 +427,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
 
   it('retrieves full job details via GET /v1/jobs/:id by UUID and fingerprint', async () => {
     const jobId = crypto.randomUUID();
-    const fp = computeJobFingerprint('https://boards.greenhouse.io/stripe/deep-job', 'Staff Engineer');
+    const fp = computeJobFingerprint('https://boards.greenhouse.io/stripe/deep-job');
 
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, workplace_type, country_code, ats_provider, cleaned_description, structured_metadata)
@@ -470,9 +470,9 @@ describe('GET /v1/jobs - Search & Facets', () => {
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, country_code)
        VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
     ).bind(
-      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/in1', 'Dev 1'), 'A', 'Dev 1', 'https://boards.greenhouse.io/in1', 'IN',
-      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/in2', 'Dev 2'), 'B', 'Dev 2', 'https://boards.greenhouse.io/in2', 'IN',
-      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/us1', 'Dev 3'), 'C', 'Dev 3', 'https://boards.greenhouse.io/us1', 'US'
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/in1'), 'A', 'Dev 1', 'https://boards.greenhouse.io/in1', 'IN',
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/in2'), 'B', 'Dev 2', 'https://boards.greenhouse.io/in2', 'IN',
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/us1'), 'C', 'Dev 3', 'https://boards.greenhouse.io/us1', 'US'
     ).run();
 
     const res = await app.inject({
@@ -578,10 +578,10 @@ describe('GET /v1/jobs - Search & Facets', () => {
 
   it('serves diverse curated feed with at most 1 job per company when no search filters are provided', async () => {
     // Seed 3 Capgemini jobs and 1 Stripe job
-    const fp1 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job1', 'Developer 1');
-    const fp2 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job2', 'Developer 2');
-    const fp3 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job3', 'Developer 3');
-    const fp4 = computeJobFingerprint('https://boards.greenhouse.io/stripe/job1', 'Software Engineer');
+    const fp1 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job1');
+    const fp2 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job2');
+    const fp3 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job3');
+    const fp4 = computeJobFingerprint('https://boards.greenhouse.io/stripe/job1');
 
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, ats_provider)
@@ -688,7 +688,7 @@ describe('POST /v1/jobs/report - Taxonomy, Hiding & Admin Alerts', () => {
 
   it('hides a job after 3 distinct reporter IPs without expiring it', async () => {
     const jobId = crypto.randomUUID();
-    const fp = computeJobFingerprint('https://boards.greenhouse.io/flagtest/jobs/1', 'Dead Job');
+    const fp = computeJobFingerprint('https://boards.greenhouse.io/flagtest/jobs/1');
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, ats_provider)
        VALUES (?, ?, ?, ?, ?, ?)`

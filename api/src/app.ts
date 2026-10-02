@@ -63,18 +63,45 @@ export function isValidUuid(str: unknown): str is string {
   return typeof str === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str.trim());
 }
 
-export function computeJobFingerprint(url: string, title: string): string {
-  let canonicalUrl = url.trim();
-  try {
-    const parsed = new URL(canonicalUrl);
-    let pathname = parsed.pathname;
-    if (pathname.length > 1 && pathname.endsWith('/')) {
-      pathname = pathname.slice(0, -1);
-    }
-    canonicalUrl = `${parsed.protocol}//${parsed.hostname.toLowerCase()}${pathname}${parsed.search}`;
-  } catch {}
-  const normalizedTitle = title.trim().toLowerCase();
-  return crypto.createHash('sha256').update(`${canonicalUrl}|${normalizedTitle}`).digest('hex');
+const TRACKING_PARAM_KEYS = new Set(['gh_src', 'source', 'ref', 'refid', 'trackingid']);
+
+function isTrackingParam(key: string): boolean {
+  const k = key.toLowerCase();
+  return k.startsWith('utm_') || TRACKING_PARAM_KEYS.has(k);
+}
+
+/**
+ * The URL form a job's identity is computed from. Shared rule with
+ * career-agent-seeder (fetcher/fingerprint.py) and career-agent
+ * (backend/services/jd_fetcher.py); test/fingerprint-vectors.json is the same
+ * file in all three repos. Works on the raw string — nothing is decoded or
+ * re-encoded — so every implementation produces identical bytes:
+ *   1. trim; 2. lowercase scheme + authority; 3. drop trailing "/" from the path;
+ *   4. drop utm_* / gh_src / source / ref / refId / trackingId query params
+ *      (case-insensitive), keep the rest raw and in order;
+ *   5. keep the fragment only when it contains "/" (a client-side route such as
+ *      RippleHire's "#detail/job/123"); drop plain anchors ("#apply").
+ */
+export function canonicalizeJobUrl(url: string): string {
+  let s = url.trim();
+  if (!s) return '';
+  const hash = s.indexOf('#');
+  const fragment = hash >= 0 ? s.slice(hash + 1) : '';
+  if (hash >= 0) s = s.slice(0, hash);
+  const qmark = s.indexOf('?');
+  const query = qmark >= 0 ? s.slice(qmark + 1) : '';
+  if (qmark >= 0) s = s.slice(0, qmark);
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/[^/]*)([\s\S]*)$/.exec(s);
+  let out = (m ? m[1].toLowerCase() + m[2] : s).replace(/\/+$/, '');
+  const kept = query.split('&').filter((p) => p !== '' && !isTrackingParam(p.split('=')[0]));
+  if (kept.length) out += '?' + kept.join('&');
+  if (fragment.includes('/')) out += '#' + fragment;
+  return out;
+}
+
+/** A job's identity: sha256 of its canonical URL. The title is not part of it. */
+export function computeJobFingerprint(url: string): string {
+  return crypto.createHash('sha256').update(canonicalizeJobUrl(url)).digest('hex');
 }
 
 export function detectAtsProvider(hostname: string): string {
@@ -443,7 +470,7 @@ app.post('/v1/jobs', async (request, reply) => {
 
     const fingerprint = typeof item.job_fingerprint === 'string' && FINGERPRINT_RE.test(item.job_fingerprint.trim())
       ? item.job_fingerprint.trim().toLowerCase()
-      : computeJobFingerprint(url, title);
+      : computeJobFingerprint(url);
 
     if (!firstFingerprint) firstFingerprint = fingerprint;
     if (byFingerprint.has(fingerprint)) {

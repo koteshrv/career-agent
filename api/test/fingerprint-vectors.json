@@ -1,0 +1,125 @@
+{
+  "_comment": "Shared job-fingerprint test vectors. Identical copies live in career-agent-api, career-agent-seeder and career-agent; change all three together. Rule: fetcher/fingerprint.py in career-agent-seeder.",
+  "vectors": [
+    {
+      "input": "https://boards.greenhouse.io/acme/jobs/123",
+      "canonical": "https://boards.greenhouse.io/acme/jobs/123",
+      "fingerprint": "3682592ef7498cb9987654e0e7b2bbb43f397d96ca5fd5022e396f07b78f8167"
+    },
+    {
+      "input": "  HTTPS://Boards.Greenhouse.IO/acme/jobs/123/  ",
+      "canonical": "https://boards.greenhouse.io/acme/jobs/123",
+      "fingerprint": "3682592ef7498cb9987654e0e7b2bbb43f397d96ca5fd5022e396f07b78f8167"
+    },
+    {
+      "input": "https://boards.greenhouse.io/acme/jobs/123?gh_src=abc&utm_source=linkedin&utm_medium=social",
+      "canonical": "https://boards.greenhouse.io/acme/jobs/123",
+      "fingerprint": "3682592ef7498cb9987654e0e7b2bbb43f397d96ca5fd5022e396f07b78f8167"
+    },
+    {
+      "input": "https://boards.greenhouse.io/acme/jobs/123#app",
+      "canonical": "https://boards.greenhouse.io/acme/jobs/123",
+      "fingerprint": "3682592ef7498cb9987654e0e7b2bbb43f397d96ca5fd5022e396f07b78f8167"
+    },
+    {
+      "input": "https://jobs.lever.co/acme/5c7e1b2a-0000-4000-8000-000000000001/",
+      "canonical": "https://jobs.lever.co/acme/5c7e1b2a-0000-4000-8000-000000000001",
+      "fingerprint": "d07593b256fc2ab6288890639b2e5d6feaff9ff8ee716cdcc699f609981f5819"
+    },
+    {
+      "input": "https://jobs.lever.co/acme/5c7e1b2a-0000-4000-8000-000000000001?lever-source=LinkedIn&ref=foo",
+      "canonical": "https://jobs.lever.co/acme/5c7e1b2a-0000-4000-8000-000000000001?lever-source=LinkedIn",
+      "fingerprint": "1b2de2a312cc40da3bdf2844e25df8dcd0f4eb9feb15b765d70d1fd6e859e487"
+    },
+    {
+      "input": "https://acme.ripplehire.com/candidate/?token=xviyQvbnyYZdGtozXoNm&lang=en&source=CAREERSITE#detail/job/12345",
+      "canonical": "https://acme.ripplehire.com/candidate?token=xviyQvbnyYZdGtozXoNm&lang=en#detail/job/12345",
+      "fingerprint": "bc0400e1523c6a76c73ba90de97b84a6c06627acbb6a8deb3cc3ac8294529f03"
+    },
+    {
+      "input": "https://acme.ripplehire.com/candidate/?token=xviyQvbnyYZdGtozXoNm&lang=en&source=CAREERSITE#detail/job/12346",
+      "canonical": "https://acme.ripplehire.com/candidate?token=xviyQvbnyYZdGtozXoNm&lang=en#detail/job/12346",
+      "fingerprint": "4ee1407b76b28a25c158dc83c646d6a5324778ad56cdd4500bebfed73058858a"
+    },
+    {
+      "input": "https://talentojo.example.com/tojo/app/job-apply/#/Career%20Portal/45",
+      "canonical": "https://talentojo.example.com/tojo/app/job-apply#/Career%20Portal/45",
+      "fingerprint": "0bdcd4ef5522f25a2d12fdb6830ffa6dfde15665afcfb5a133c76376bb5cc775"
+    },
+    {
+      "input": "https://careers.example.com/careers/JobDetail?jobId=126739",
+      "canonical": "https://careers.example.com/careers/JobDetail?jobId=126739",
+      "fingerprint": "c941308ae72dc152185126f3a6b726996c7960fb7a1c6ee5602830101876af30"
+    },
+    {
+      "input": "https://careers.example.com/careers/JobDetail?JobID=126739&trackingId=xyz&refId=1",
+      "canonical": "https://careers.example.com/careers/JobDetail?JobID=126739",
+      "fingerprint": "aef5e3af1276b8349da220fa42069bc159a635714d918c3461d415a819a61088"
+    },
+    {
+      "input": "https://www.example.com/job-description?src%3Dcareers%26p%3DeyJyZXFJZCI6NDM5fQ%3D%3D",
+      "canonical": "https://www.example.com/job-description?src%3Dcareers%26p%3DeyJyZXFJZCI6NDM5fQ%3D%3D",
+      "fingerprint": "e5e866baa65e942864f96f93d2bb8f85aa990348328998c93b9081a26a1a092b"
+    },
+    {
+      "input": "https://www.example.com/job-description?src%3Dcareers%26p%3DeyJyZXFJZCI6NDAxfQ%3D%3D",
+      "canonical": "https://www.example.com/job-description?src%3Dcareers%26p%3DeyJyZXFJZCI6NDAxfQ%3D%3D",
+      "fingerprint": "b1e983cc360d57bd999eddfcb8ba6a271ea1e516448228202f2f47992cb0b8a5"
+    },
+    {
+      "input": "https://careers.example.com/search?q=engineer&location=Bengaluru%2C%20India&page=2",
+      "canonical": "https://careers.example.com/search?q=engineer&location=Bengaluru%2C%20India&page=2",
+      "fingerprint": "013a8a073305e8607b528086c703a69944c8fc7e439c31c4a5345e6f0ba1edd9"
+    },
+    {
+      "input": "https://careers.example.com/search?Source=ads&UTM_Campaign=x&q=a+b",
+      "canonical": "https://careers.example.com/search?q=a+b",
+      "fingerprint": "7e35dbbf9141628f879845a6306a01f8dd0ccbcdadb7bed693974e306fb07fc9"
+    },
+    {
+      "input": "https://careers.example.com/jobs?&&a=1&&",
+      "canonical": "https://careers.example.com/jobs?a=1",
+      "fingerprint": "e08548a0845fcbfb670d723f851819a87c0a98c63b62bcdda163ca29eaec4717"
+    },
+    {
+      "input": "https://careers.example.com/",
+      "canonical": "https://careers.example.com",
+      "fingerprint": "3bfadad926394080aaac2d316437fd8862e5c673031348a37ebce14fe4a70f75"
+    },
+    {
+      "input": "https://careers.example.com",
+      "canonical": "https://careers.example.com",
+      "fingerprint": "3bfadad926394080aaac2d316437fd8862e5c673031348a37ebce14fe4a70f75"
+    },
+    {
+      "input": "https://Careers.Example.com:8443/Path/With/Case/?A=B",
+      "canonical": "https://careers.example.com:8443/Path/With/Case?A=B",
+      "fingerprint": "ffc3961cb82ab28dd033b2f4ed98db4a7678bb821f889150cf9d0f230d2ec320"
+    },
+    {
+      "input": "https://example.wd5.myworkdayjobs.com/en-US/External/job/Bengaluru/Engineer_R-12345",
+      "canonical": "https://example.wd5.myworkdayjobs.com/en-US/External/job/Bengaluru/Engineer_R-12345",
+      "fingerprint": "ece8e9b29a6a0db3f11a65cbe463e819b36c35105c8357a25c594595fdb1b1dd"
+    },
+    {
+      "input": "https://www.example.com/careers/jobs/42?source=",
+      "canonical": "https://www.example.com/careers/jobs/42",
+      "fingerprint": "42cf359608bd3b2825190c8aff9484896fa0d0b251035f2b9642d8fcb3abfa71"
+    },
+    {
+      "input": "https://www.example.com/careers/jobs/42#",
+      "canonical": "https://www.example.com/careers/jobs/42",
+      "fingerprint": "42cf359608bd3b2825190c8aff9484896fa0d0b251035f2b9642d8fcb3abfa71"
+    },
+    {
+      "input": "https://www.example.com/careers/jobs/42?#/route/x",
+      "canonical": "https://www.example.com/careers/jobs/42#/route/x",
+      "fingerprint": "2c860999a22b8ce88ef881bcce43fa56987628f2ce06117de2bbe27146078cf6"
+    },
+    {
+      "input": "not a url/",
+      "canonical": "not a url",
+      "fingerprint": "d8b5bf9b9fd4760c61234d12614d80c96892c75fe92d8819c6320f1ca6b3533d"
+    }
+  ]
+}

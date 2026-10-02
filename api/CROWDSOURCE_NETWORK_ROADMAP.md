@@ -147,7 +147,7 @@ The API is **100% public with zero sign-in** (no user accounts, passwords, JWTs,
 - `POST /v1/jobs` is open to community contributors and Chrome extension scouts.
 - Submissions are staged in an isolated `job_submissions` table (`status = 'pending'`), protected by:
   - Whitelist of 34 approved ATS domains (`greenhouse.io`, `lever.co`, `ashbyhq.com`, etc.).
-  - Deduplication via `job_fingerprint` (SHA-256 of `canonical_url + "|" + normalized_title`).
+  - Deduplication via `job_fingerprint` (SHA-256 of the canonical URL; see `canonicalizeJobUrl` in `src/app.ts`).
   - Size caps: max 64 KB per description, max 16 KB structured metadata.
   - Spammers and bots **cannot write or overwrite the master active `jobs` table directly**.
 

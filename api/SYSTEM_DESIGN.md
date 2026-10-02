@@ -254,7 +254,7 @@ CREATE INDEX idx_client_nodes_ip_hash ON client_nodes(ip_hash);
 -- 3. Core Canonical Jobs Table
 CREATE TABLE jobs (
     id UUID PRIMARY KEY,
-    job_fingerprint VARCHAR(64) UNIQUE NOT NULL,      -- SHA256(canonical_url + "|" + normalized_title)
+    job_fingerprint VARCHAR(64) UNIQUE NOT NULL,      -- SHA256(canonical_url); rule in src/app.ts canonicalizeJobUrl
     company TEXT NOT NULL,
     title TEXT NOT NULL,
     location TEXT,
