@@ -1645,5 +1645,97 @@
     "provider": "freshteam",
     "careers_url": "https://haptik.freshteam.com/jobs",
     "domain": "enterprise-saas"
+  },
+  {
+    "company": "Mindtickle",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/mindtickle",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "LeadSquared",
+    "provider": "darwinbox",
+    "careers_url": "https://leadsquaredhrms.darwinbox.in/ms/candidatev2/main/careers/home",
+    "domain": "enterprise-saas",
+    "transport": "browser"
+  },
+  {
+    "company": "Games24x7",
+    "provider": "darwinbox",
+    "careers_url": "https://games24x7.darwinbox.in/ms/candidatev2/a6150564417204/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "WebEngage",
+    "provider": "sensehq",
+    "careers_url": "https://webengage.sensehq.com/careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "MPL",
+    "provider": "darwinbox",
+    "careers_url": "https://mpl.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "WinZO",
+    "provider": "keka",
+    "careers_url": "https://winzo.keka.com/careers/",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Licious",
+    "provider": "mynexthire",
+    "careers_url": "https://licious.mynexthire.com",
+    "mynexthire": {
+      "tenant": "licious"
+    },
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Mamaearth",
+    "provider": "darwinbox",
+    "careers_url": "https://honasa.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Info Edge",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.infoedge.com",
+    "zwayam_path": "infoedge",
+    "company_id": "MTU1Nzg=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Livspace",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.livspace.com",
+    "zwayam_path": "livspace",
+    "company_id": "MTU5MTk=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Pepperfry",
+    "provider": "darwinbox",
+    "careers_url": "https://trendsys.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Dailyhunt",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.careerswith-us.com/verse",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Pocket FM",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/pocketfm",
+    "domain": "ecommerce-retail"
   }
 ]
