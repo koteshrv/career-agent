@@ -7,7 +7,7 @@ import { migrate } from '../src/migrate';
 describe('migration runner', () => {
   it('records every migration on a fresh install and does nothing on the next boot', async () => {
     const recorded = await pool.query('SELECT name FROM schema_migrations ORDER BY name');
-    expect(recorded.rows.map((r) => r.name)).toContain('0009_job_search_index.sql');
+    expect(recorded.rows.map((r) => r.name)).toContain('0011_search_full_posting_text.sql');
     expect(await migrate()).toEqual([]);
   });
 
@@ -22,7 +22,11 @@ describe('migration runner', () => {
        VALUES ('f', 'acme', NOW(), 'GHOSTED', 'r'), ('f', 'acme', NOW(), 'GHOSTED', 'r')`
     );
 
-    expect(await migrate()).toEqual(['0009_job_search_index.sql', '0010_funnel_one_report_per_job.sql']);
+    expect(await migrate()).toEqual([
+      '0009_job_search_index.sql',
+      '0010_funnel_one_report_per_job.sql',
+      '0011_search_full_posting_text.sql',
+    ]);
 
     const column = await pool.query(
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'jobs' AND column_name = 'search_tsv'"

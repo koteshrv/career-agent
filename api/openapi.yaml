@@ -179,7 +179,7 @@ paths:
             type: string
             example: "java, python"
           description: >
-            Full-text search over job title, company, description, and AI skills/tech stack. Matches whole
+            Full-text search over job title, company, the full posting text, and AI skills/tech stack. Matches whole
             words with English stemming (`engineers` finds `engineer`; `java` does not find `javascript`).
             All words of a term must match; comma-separated terms (e.g. `java, python`) are alternatives (up to 5 terms).
         - in: query
@@ -292,6 +292,79 @@ paths:
           description: Invalid job ID format (expected UUID or 64-character fingerprint).
         '404':
           description: Job not found or no longer active.
+
+  /v1/companies:
+    get:
+      summary: Indexed Companies
+      description: >
+        Every company that currently has at least one active job, largest first, with totals for the
+        whole index. Use `name` with `GET /v1/jobs?company=` to list that company's jobs.
+        Recomputed every 30 minutes.
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+            maxLength: 100
+            example: "acc"
+          description: Only companies whose name contains this text (case-insensitive).
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 50
+          description: Companies per page (hard maximum of 50).
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: One page of companies, plus totals for the whole index.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: "public, max-age=1800"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  totals:
+                    type: object
+                    description: The whole index, regardless of `q`.
+                    properties:
+                      companies:
+                        type: integer
+                        example: 53
+                      active_jobs:
+                        type: integer
+                        example: 38755
+                  companies:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Company'
+                  total:
+                    type: integer
+                    description: Companies matching `q` (all companies when `q` is absent).
+                    example: 53
+                  limit:
+                    type: integer
+                    example: 50
+                  offset:
+                    type: integer
+                    example: 0
+                  has_more:
+                    type: boolean
+                    example: true
 
   /v1/countries:
     get:
@@ -773,6 +846,17 @@ components:
           description: Clean Markdown description of the job posting.
         structured_metadata:
           $ref: '#/components/schemas/StructuredMetadata'
+
+    Company:
+      type: object
+      properties:
+        name:
+          type: string
+          example: "Accenture"
+        job_count:
+          type: integer
+          description: Active jobs indexed for this company.
+          example: 10000
 
     CountryFacet:
       type: object

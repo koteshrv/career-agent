@@ -174,6 +174,41 @@
       "response": []
     },
     {
+      "name": "List Companies",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/companies?q=acc&limit=50&offset=0",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "companies"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "acc",
+              "description": "Optional. Only companies whose name contains this text."
+            },
+            {
+              "key": "limit",
+              "value": "50",
+              "description": "Maximum 50 per page"
+            },
+            {
+              "key": "offset",
+              "value": "0"
+            }
+          ]
+        },
+        "description": "Every company with at least one active job, largest first, with totals for the whole index. Recomputed every 30 minutes."
+      },
+      "response": []
+    },
+    {
       "name": "Get Countries (Dropdown Facet)",
       "request": {
         "method": "GET",

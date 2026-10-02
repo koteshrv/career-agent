@@ -40,6 +40,29 @@ class PgStatement {
     return { results: res.rows as T[] };
   }
 
+  /**
+   * Like all(), but with sequential scans disabled for this one query, so the
+   * planner has to use an index. For full-text search: the planner does not
+   * count the cost of reading each row's stored search vector, so for a broad
+   * search it prefers a sequential scan that is in fact 15-25 times slower
+   * than the GIN index (measured: 750 ms against 50 ms on 39,000 jobs).
+   * SET LOCAL lasts only until the transaction ends.
+   */
+  async allUsingIndex<T = any>(): Promise<{ results: T[] }> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN; SET LOCAL enable_seqscan = off');
+      const res = await client.query(this.queryText, this.params);
+      await client.query('COMMIT');
+      return { results: res.rows as T[] };
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
   async run(): Promise<{ success: boolean; meta: { changes: number } }> {
     const res = await pool.query(this.queryText, this.params);
     return { success: true, meta: { changes: res.rowCount ?? 0 } };

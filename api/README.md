@@ -47,6 +47,7 @@ curl "https://api.careeragent.fyi/v1/jobs?q=python,golang&country=IN&limit=5"
 |---|---|
 | `GET /v1/jobs` | Search active jobs (20 per page, up to 500 deep) |
 | `GET /v1/jobs/:id` | One job with its full description |
+| `GET /v1/companies` | Companies in the index with their job counts, and index totals |
 | `GET /v1/countries` | Countries that currently have active jobs |
 | `POST /v1/jobs` | Submit one job or a batch (up to 1,000) to the staging table |
 | `POST /v1/jobs/check` | Which of these fingerprints are already indexed? |
@@ -130,6 +131,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the PR 
 * **Client identity**: an IPv4 address is one client; an IPv6 address counts as its /64, since one subscriber controls that whole range. Stored hashes are HMAC-SHA256 keyed by `IP_SALT`.
 * **Rate limits**: a blanket per-client limit on every route, tighter budgets on the write routes (for example 10 reports a minute), and 100,000 submitted jobs per client per day. If Redis is unreachable, rate limiting is skipped rather than failing requests; `/health` then reports `degraded`.
 * **Cloning**: the search depth cap and page size slow bulk copying but do not prevent it — on an unauthenticated API nothing can. The effective control is the per-client request rate at your proxy.
+* **Read-volume alerts**: when one client makes 2,000 job-detail or 3,000 search requests within 24 hours, the admin channels get one message with a hash of the client and a request id (the address is in the API's logs under that id). Nothing is blocked; the thresholds are `READ_ALERTS` in `src/app.ts`.
 * **Reporting a vulnerability**: please don't open a public issue — see [CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-security-issue).
 
 ## License

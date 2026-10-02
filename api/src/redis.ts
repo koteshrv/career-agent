@@ -9,11 +9,22 @@ export const redis = new Redis(config.redisUrl, {
   enableOfflineQueue: false,
 });
 
-// Fixed-window counter. `bucket` namespaces the key so independent limits
-// (the blanket per-IP limit, a tighter one for reports, a daily job budget)
-// don't share a counter. `amount` lets one request consume more than one unit.
-// INCRBY and EXPIRE run in one transaction: a counter left without a TTL
-// would block that client permanently.
+// Fixed-window counter: adds `amount` and returns the new total for the
+// window. `bucket` namespaces the key so independent counters (the blanket
+// per-IP limit, a tighter one for reports, a daily job budget) don't share
+// one. INCRBY and EXPIRE run in one transaction: a counter left without a
+// TTL would never reset.
+export async function incrementCounter(
+  key: string,
+  windowSeconds: number,
+  bucket: string = 'global',
+  amount: number = 1
+): Promise<number> {
+  const redisKey = `ratelimit:${bucket}:${key}`;
+  const results = await redis.multi().incrby(redisKey, amount).expire(redisKey, windowSeconds, 'NX').exec();
+  return results?.[0]?.[1] as number;
+}
+
 export async function checkRateLimit(
   key: string,
   limit: number,
@@ -21,8 +32,5 @@ export async function checkRateLimit(
   bucket: string = 'global',
   amount: number = 1
 ): Promise<boolean> {
-  const redisKey = `ratelimit:${bucket}:${key}`;
-  const results = await redis.multi().incrby(redisKey, amount).expire(redisKey, windowSeconds, 'NX').exec();
-  const current = results?.[0]?.[1] as number;
-  return current <= limit;
+  return (await incrementCounter(key, windowSeconds, bucket, amount)) <= limit;
 }

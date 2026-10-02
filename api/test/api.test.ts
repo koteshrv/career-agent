@@ -6,6 +6,7 @@ import app, {
   sanitizeText,
   hashClientIp,
   ipKey,
+  resetCompanyIndex,
 } from '../src/app';
 import { DB, pool } from '../src/db';
 import { checkRateLimit, redis } from '../src/redis';
@@ -37,6 +38,7 @@ const searchTitles = async (url: string): Promise<string[]> =>
   (await app.inject({ method: 'GET', url })).json().jobs.map((j: any) => j.title);
 
 beforeEach(async () => {
+  resetCompanyIndex();
   await pool.query('TRUNCATE TABLE job_submissions, job_reports, jobs, client_nodes, hiring_telemetry, company_intelligence, discovered_boards CASCADE');
   // Seed default allowed domains if empty
   await DB.prepare(
@@ -521,6 +523,32 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect((await searchTitles('/v1/jobs?q=platform,architect')).sort()).toEqual(['Java Architect', 'Platform Engineer']);
   });
 
+  it('finds a word that appears in the raw posting but not in its AI summary', async () => {
+    await seedJob({
+      title: 'Cloud Engineer',
+      cleaned_description: 'Run our platform reliably.',
+      raw_description: 'Run our platform reliably. Nice to have: Terraform and Salesforce experience.',
+    });
+
+    expect(await searchTitles('/v1/jobs?q=terraform')).toEqual(['Cloud Engineer']);
+    expect(await searchTitles('/v1/jobs?q=reliably')).toEqual(['Cloud Engineer']);
+  });
+
+  it('runs text search through the GIN index even when the planner would rather scan the table', async () => {
+    await seedJob({ title: 'Platform Engineer' });
+    const explain = DB.prepare(
+      `EXPLAIN SELECT id FROM jobs WHERE search_tsv @@ plainto_tsquery('english', ?)`
+    ).bind('engineer');
+    const plan = async (rows: Promise<{ results: any[] }>) =>
+      (await rows).results.map((r) => r['QUERY PLAN']).join('\n');
+
+    // On a table this small the planner's own choice is a sequential scan.
+    expect(await plan(explain.all())).toContain('Seq Scan');
+    expect(await plan(explain.allUsingIndex())).toContain('idx_jobs_search_tsv');
+    // The setting does not leak into later queries on the same connection.
+    expect(await plan(explain.all())).toContain('Seq Scan');
+  });
+
   it('does not treat Indiana as India', async () => {
     await seedJob({ title: 'US coded', location: 'Indianapolis, Indiana', country_code: 'US' });
     await seedJob({ title: 'US uncoded', location: 'Indianapolis, Indiana' });
@@ -862,6 +890,92 @@ describe('Processed Intelligence & Telemetry Network', () => {
       payload: { ats_url: 'https://jobs.ashbyhq.com/' + 'a'.repeat(6000), provider: 'ashby' },
     });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('GET /v1/companies - What the index covers', () => {
+  const companies = (qs = '') => app.inject({ method: 'GET', url: `/v1/companies${qs}` });
+
+  beforeEach(async () => {
+    for (let i = 0; i < 3; i++) await seedJob({ company: 'Accenture', title: `Consultant ${i}` });
+    await seedJob({ company: 'Stripe', title: 'Engineer A' });
+    await seedJob({ company: ' stripe ', title: 'Engineer B' }); // same company, different spelling
+    await seedJob({ company: 'Acme', title: 'Engineer C' });
+    await seedJob({ company: 'Hidden Co', title: 'Flagged', is_flagged: true });
+    await seedJob({ company: 'Closed Co', title: 'Expired', status: 'expired' });
+  });
+
+  it('lists every company with active jobs, largest first, with totals for the whole index', async () => {
+    const res = await companies();
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=1800');
+    expect(res.json()).toEqual({
+      success: true,
+      totals: { companies: 3, active_jobs: 6 },
+      companies: [
+        { name: 'Accenture', job_count: 3 },
+        { name: 'Stripe', job_count: 2 },
+        { name: 'Acme', job_count: 1 },
+      ],
+      total: 3,
+      limit: 50,
+      offset: 0,
+      has_more: false,
+    });
+  });
+
+  it('narrows by name with q while the totals still describe the whole index', async () => {
+    const body = (await companies('?q=AC')).json();
+    expect(body.companies.map((c: any) => c.name)).toEqual(['Accenture', 'Acme']);
+    expect(body.total).toBe(2);
+    expect(body.totals).toEqual({ companies: 3, active_jobs: 6 });
+  });
+
+  it('pages through the list', async () => {
+    const first = (await companies('?limit=2')).json();
+    expect(first.companies).toHaveLength(2);
+    expect(first.has_more).toBe(true);
+    const second = (await companies('?limit=2&offset=2')).json();
+    expect(second.companies.map((c: any) => c.name)).toEqual(['Acme']);
+    expect(second.has_more).toBe(false);
+    expect((await companies('?limit=5000')).json().limit).toBe(50);
+  });
+
+  it('serves the cached list until it expires, so the database is not queried per request', async () => {
+    await companies();
+    await seedJob({ company: 'Newcomer', title: 'Role' });
+    expect((await companies()).json().totals.companies).toBe(3);
+
+    resetCompanyIndex();
+    expect((await companies()).json().totals.companies).toBe(4);
+  });
+});
+
+describe('read-volume alerts', () => {
+  it('alerts the admins once when a client reaches the daily read threshold, without blocking it', async () => {
+    vi.stubEnv('DISCORD_WEBHOOK_URL', 'https://discord.test/api/webhooks/1/secret');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
+    const jobId = await seedJob({ title: 'Popular Job' });
+    const ip = '203.0.113.60';
+    const read = () => app.inject({ method: 'GET', url: `/v1/jobs/${jobId}`, headers: { 'x-trusted-client-ip': ip } });
+    // The client has already made 1,998 detail requests today.
+    await redis.set(`ratelimit:reads-detail:${ip}`, 1998, 'EX', 60);
+
+    expect((await read()).statusCode).toBe(200); // 1,999: below the threshold
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    expect((await read()).statusCode).toBe(200); // 2,000: alert
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const text = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).content;
+    expect(text).toContain('2000 job-detail requests');
+    expect(text).not.toContain(ip); // a hash, never the address
+
+    expect((await read()).statusCode).toBe(200); // 2,001: still served, no second alert
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await redis.del(`ratelimit:reads-detail:${ip}`);
+    vi.unstubAllEnvs();
   });
 });
 

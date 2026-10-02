@@ -39,6 +39,10 @@ beforeAll(async () => {
   // The client rejects commands until it is connected (enableOfflineQueue is
   // off), and a rejected rate-limit check allows the request.
   if (redis.status !== 'ready') await once(redis, 'ready');
+  // Rate-limit counters outlive a test run by up to a day. Left in place, a
+  // second run inside the same window starts with part of each budget spent.
+  const counters = await redis.keys('ratelimit:*');
+  if (counters.length > 0) await redis.del(...counters);
 }, 30_000);
 
 afterEach(() => {

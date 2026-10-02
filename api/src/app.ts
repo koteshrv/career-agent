@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
 import { DB, pool } from './db';
-import { checkRateLimit, redis } from './redis';
+import { checkRateLimit, incrementCounter, redis } from './redis';
 import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -138,6 +138,16 @@ const MAX_JOBS_PER_REQUEST = 1000;
 const MAX_JOBS_PER_DAY = 100_000; // submitted per client, per rolling day
 const MAX_SEARCH_DEPTH = 500; // offset + limit
 const MIN_INTELLIGENCE_REPORTERS = 3; // distinct reporters before a company's numbers are published
+const COMPANIES_PAGE_SIZE = 50;
+const COMPANIES_CACHE_MS = 30 * 60_000;
+// Requests per client per rolling day after which the admins are told. Far
+// above what a person reads in a day; a bulk copier passes it quickly.
+// Nothing is blocked: many real users can share one address, so these stay
+// alerts until real traffic shows what an enforced limit should be.
+const READ_ALERTS = {
+  detail: { bucket: 'reads-detail', threshold: 2_000, label: 'job-detail' },
+  list: { bucket: 'reads-list', threshold: 3_000, label: 'job-search' },
+};
 const VALID_WORKPLACE_TYPES = new Set(['remote', 'hybrid', 'onsite']);
 const VALID_REPORT_REASONS = new Set(['dead_link', 'already_closed', 'spam_or_scam', 'incorrect_metadata']);
 const FINGERPRINT_RE = /^[0-9a-f]{64}$/i;
@@ -192,6 +202,34 @@ app.addHook('onRequest', async (request, reply) => {
     }
   }
 });
+
+/**
+ * Counts a read against the client's daily total and alerts the admins the
+ * moment it reaches the threshold (once per client per window, since the
+ * counter equals the threshold exactly once). Never delays or fails the
+ * request: it is not awaited, and a Redis failure just skips the count.
+ * The alert carries a hash, not the address; the request id leads to the
+ * address in the API's own logs.
+ */
+function trackRead(request: FastifyRequest, kind: keyof typeof READ_ALERTS): void {
+  const ip = getTrustedClientIp(request);
+  if (!ip || isPrivateIp(ip)) return;
+  const { bucket, threshold, label } = READ_ALERTS[kind];
+  incrementCounter(ipKey(ip), 86_400, bucket)
+    .then((count) => {
+      if (count !== threshold) return;
+      const country = sanitizeText(request.headers['cf-ipcountry']).slice(0, 2).toUpperCase();
+      return notifyAdmins(
+        [
+          `High read volume: one client has made ${threshold} ${label} requests within 24 hours. Not blocked.`,
+          `client: ${hashClientIp(ip).slice(0, 12)}${country ? ` (${country})` : ''}`,
+          `request id: ${request.id} (its log line has the address)`,
+        ].join('\n'),
+        request.log
+      );
+    })
+    .catch(() => {});
+}
 
 // India is the one country matched by place name as well as country_code:
 // many postings arrive with a city in `location` and no country. One list,
@@ -561,6 +599,7 @@ app.post('/v1/jobs/check', async (request, reply) => {
  * offset + limit at most MAX_SEARCH_DEPTH.
  */
 app.get('/v1/jobs', async (request, reply) => {
+  trackRead(request, 'list');
   const query = (request.query ?? {}) as Record<string, unknown>;
   const rawQ = typeof query.q === 'string' ? query.q : '';
   const qTerms = rawQ
@@ -643,8 +682,8 @@ app.get('/v1/jobs', async (request, reply) => {
     params.push(`%${escapeLike(company)}%`);
   }
 
-  // Full-text search over title, company, description and structured metadata
-  // (jobs.search_tsv, GIN-indexed). The words of one term must all match;
+  // Full-text search over title, company, the AI summary, the raw posting and
+  // structured metadata (jobs.search_tsv, GIN-indexed). The words of one term must all match;
   // comma-separated terms are alternatives. Whole words with English
   // stemming: "engineers" finds "engineer", "java" does not find "javascript".
   if (qTerms.length > 0) {
@@ -687,7 +726,8 @@ app.get('/v1/jobs', async (request, reply) => {
   sql += ` ORDER BY posted_at DESC NULLS LAST, created_at DESC, id LIMIT ? OFFSET ?`;
   params.push(limit + 1, offset);
 
-  const candidates = await DB.prepare(sql).bind(...params).all();
+  const statement = DB.prepare(sql).bind(...params);
+  const candidates = await (qTerms.length > 0 ? statement.allUsingIndex() : statement.all());
   const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
   const toReturn = candidates.results.slice(0, limit);
 
@@ -706,6 +746,7 @@ app.get('/v1/jobs', async (request, reply) => {
  * including full cleaned markdown JD and validated AI structured metadata.
  */
 app.get('/v1/jobs/:id', async (request, reply) => {
+  trackRead(request, 'detail');
   const idParam = (request.params as any)?.id?.trim();
   if (!idParam) {
     return reply.status(400).send({ error: 'Missing job id' });
@@ -743,6 +784,63 @@ app.get('/v1/jobs/:id', async (request, reply) => {
   return reply.send({
     success: true,
     job,
+  });
+});
+
+/**
+ * GET /v1/companies
+ * Every company with at least one active job, largest first, with totals for
+ * the whole index. `q` narrows by name. The list comes from one aggregate
+ * query whose result is kept for COMPANIES_CACHE_MS, so this route costs the
+ * database one query per half hour however often it is called.
+ */
+type CompanyIndex = { companies: { name: string; job_count: number }[]; activeJobs: number };
+// ponytail: in-process cache, fine for one API process. Move it to Redis if the API ever runs as several replicas.
+let companyIndex: { loadedAt: number; value: Promise<CompanyIndex> } | null = null;
+
+/** Drops the cached company list. Used by the tests; the cache otherwise expires on its own. */
+export function resetCompanyIndex(): void {
+  companyIndex = null;
+}
+
+function loadCompanyIndex(): Promise<CompanyIndex> {
+  if (companyIndex && Date.now() - companyIndex.loadedAt < COMPANIES_CACHE_MS) return companyIndex.value;
+  // The same employer appears with varying case and spacing; they are one
+  // company, shown under its most common spelling.
+  const value = DB.prepare(
+    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company)) AS name, COUNT(*)::int AS job_count
+     FROM jobs
+     WHERE is_flagged = false AND status = 'active'
+     GROUP BY LOWER(TRIM(company))
+     ORDER BY job_count DESC, name`
+  )
+    .all<{ name: string; job_count: number }>()
+    .then(({ results }) => ({ companies: results, activeJobs: results.reduce((sum, c) => sum + c.job_count, 0) }));
+  companyIndex = { loadedAt: Date.now(), value };
+  // A failed load must not be served for the next half hour.
+  value.catch(() => resetCompanyIndex());
+  return value;
+}
+
+app.get('/v1/companies', async (request, reply) => {
+  const query = (request.query ?? {}) as Record<string, unknown>;
+  const q = sanitizeText(query.q).slice(0, 100).toLowerCase();
+  const limitParam = parseInt(String(query.limit ?? COMPANIES_PAGE_SIZE), 10);
+  const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : COMPANIES_PAGE_SIZE, 1), COMPANIES_PAGE_SIZE);
+  const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
+
+  const index = await loadCompanyIndex();
+  const matching = q ? index.companies.filter((c) => c.name.toLowerCase().includes(q)) : index.companies;
+
+  reply.header('Cache-Control', 'public, max-age=1800');
+  return reply.send({
+    success: true,
+    totals: { companies: index.companies.length, active_jobs: index.activeJobs },
+    companies: matching.slice(offset, offset + limit),
+    total: matching.length,
+    limit,
+    offset,
+    has_more: offset + limit < matching.length,
   });
 });
 

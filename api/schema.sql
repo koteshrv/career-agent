@@ -52,11 +52,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     uploader_node_id UUID REFERENCES client_nodes(node_id) ON DELETE SET NULL,
     uploader_ip_hash VARCHAR(64),                     -- HMAC-SHA256 of the client IP, keyed by IP_SALT
     is_flagged BOOLEAN DEFAULT FALSE,                 -- Hidden from search after community reports, pending admin review
-    -- What GET /v1/jobs?q= searches. Description cut at 100,000 characters: a tsvector cannot exceed 1 MB.
+    -- What GET /v1/jobs?q= searches: title, company, the AI summary and the raw
+    -- posting. Each text is cut at 100,000 characters: a tsvector cannot exceed 1 MB.
     search_tsv tsvector GENERATED ALWAYS AS (
         to_tsvector('english',
             coalesce(title, '') || ' ' || coalesce(company, '') || ' ' ||
-            left(coalesce(cleaned_description, raw_description, ''), 100000))
+            left(coalesce(cleaned_description, ''), 100000) || ' ' ||
+            left(coalesce(raw_description, ''), 100000))
         || jsonb_to_tsvector('english', coalesce(structured_metadata, '{}'::jsonb), '["string"]')
     ) STORED
 );
