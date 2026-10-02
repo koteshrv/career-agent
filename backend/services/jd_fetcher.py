@@ -6,7 +6,6 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Optional, Tuple
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
 
 import httpx
 
@@ -18,28 +17,40 @@ BROWSER_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 )
 
+# --- Job fingerprint -----------------------------------------------------------
+# fingerprint = sha256(canonical_url). Shared rule with career-agent-api
+# (src/app.ts canonicalizeJobUrl) and career-agent-seeder (fetcher/fingerprint.py);
+# tests/fingerprint-vectors.json is the same file in all three repos. Works on the
+# raw string, so every implementation produces identical bytes:
+#   1. trim; 2. lowercase scheme + authority; 3. drop trailing "/" from the path;
+#   4. drop utm_* / gh_src / source / ref / refId / trackingId query params
+#      (case-insensitive), keep the rest raw and in order;
+#   5. keep the fragment only when it contains "/" (a client-side route such as
+#      "#detail/job/123"); drop plain anchors ("#apply").
+_TRACKING_KEYS = frozenset({"gh_src", "source", "ref", "refid", "trackingid"})
+_ORIGIN_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.\-]*://[^/]*)(.*)$", re.DOTALL)
+
+
+def _is_tracking_param(key: str) -> bool:
+    k = key.lower()
+    return k.startswith("utm_") or k in _TRACKING_KEYS
+
+
 def canonicalize_url(url: str) -> str:
-    """
-    Normalizes a job URL by stripping tracking parameters, hash anchors,
-    and trailing slashes to guarantee deterministic cross-client matching.
-    """
-    if not url:
+    s = (url or "").strip()
+    if not s:
         return ""
-    try:
-        parsed = urlparse(url.strip())
-        # Strip tracking queries (utm_*, gh_src, source, ref, etc.)
-        query_params = parse_qs(parsed.query)
-        clean_params = {
-            k: v for k, v in query_params.items()
-            if not (k.startswith("utm_") or k in {"gh_src", "source", "ref", "refId", "trackingId", "jobId"})
-        }
-        clean_query = urlencode(clean_params, doseq=True)
-        # Drop fragment (#app, #content, etc.)
-        path = parsed.path.rstrip("/")
-        clean_url = urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), path, "", clean_query, ""))
-        return clean_url
-    except Exception:
-        return url.strip().rstrip("/")
+    s, _, fragment = s.partition("#")
+    s, _, query = s.partition("?")
+    m = _ORIGIN_RE.match(s)
+    origin, path = (m.group(1).lower(), m.group(2)) if m else ("", s)
+    out = origin + path.rstrip("/")
+    kept = [p for p in query.split("&") if p and not _is_tracking_param(p.split("=", 1)[0])]
+    if kept:
+        out += "?" + "&".join(kept)
+    if "/" in fragment:
+        out += "#" + fragment
+    return out
 
 def normalize_title(title: str) -> str:
     """
@@ -57,15 +68,9 @@ def normalize_title(title: str) -> str:
     t = re.sub(r"\s+", " ", t).strip()
     return t
 
-def compute_job_fingerprint(url: str, title: str) -> str:
-    """
-    Computes deterministic SHA-256 canonical job fingerprint.
-    Identical across any node discovering the same posting.
-    """
-    c_url = canonicalize_url(url)
-    n_title = normalize_title(title)
-    seed = f"{c_url}|{n_title}".encode("utf-8")
-    return hashlib.sha256(seed).hexdigest()
+def compute_job_fingerprint(url: str) -> str:
+    """A job's identity: sha256 of its canonical URL (the title is not part of it)."""
+    return hashlib.sha256(canonicalize_url(url).encode("utf-8")).hexdigest()
 
 def classify_liveness(text: str) -> str:
     """
