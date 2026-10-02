@@ -10,6 +10,12 @@ const PAGE_SIZE = 100;
 const DEFAULT_MAX_PAGES = 100;
 const MAX_PAGES_CAP = 1500;
 const INTER_PAGE_DELAY_MS = 250;
+// A page is ~1.3 MB (full JD per row) and takes over a second. The India site
+// alone holds ~29,000 postings (290+ pages), so pages are fetched a few at a
+// time to finish inside the caller's 300 s timeout.
+const CONCURRENCY = 3;
+const PAGE_TIMEOUT_MS = 30_000;
+const TIME_BUDGET_MS = 240_000;
 
 function resolveMaxPages(entry) {
   const v = entry?.max_pages;
@@ -59,92 +65,95 @@ export default {
       : [''];
 
     let jobs = [];
+    const started = Date.now();
+
+    const fetchPage = (kw, page) => {
+      const payload = new FormData();
+      payload.append('startIndex', (page * PAGE_SIZE).toString());
+      payload.append('maxResultSize', PAGE_SIZE.toString());
+      payload.append('jobKeyword', kw);
+      payload.append('jobCountry', '');
+      payload.append('jobLanguage', '');
+      payload.append('countrySite', siteLang);
+      payload.append('sortBy', '2'); // recent
+      payload.append('searchType', 'vectorSearch');
+      payload.append('enableQueryBoost', 'true');
+      payload.append('minScore', '0.6');
+      payload.append('getFeedbackJudgmentEnabled', 'true');
+      payload.append('useCleanEmbedding', 'true');
+      payload.append('score', 'true');
+      payload.append('totalHits', 'true');
+      payload.append('debugQuery', 'false');
+      payload.append('jobFilters', '[]');
+      return fetchJsonWithRetry(ctx, 'https://www.accenture.com/api/accenture/elastic/findjobs', {
+        method: 'POST',
+        body: payload,
+        redirect: 'error',
+        timeoutMs: PAGE_TIMEOUT_MS,
+      });
+    };
 
     for (const kw of keywords) {
       let page = 0;
-      let totalForKeyword = 0;
+      let done = false;
 
-      while (page < pagesToFetch) {
-        if (page > 0 || (page === 0 && kw !== keywords[0])) {
-          await sleep(INTER_PAGE_DELAY_MS, ctx);
+      // The API's totalHits stops counting at 10,000, so the end of the list is
+      // only known when a short or empty page arrives: walk in small batches.
+      while (page < pagesToFetch && !done) {
+        if (page > 0 || kw !== keywords[0]) await sleep(INTER_PAGE_DELAY_MS, ctx);
+        if (Date.now() - started > TIME_BUDGET_MS) {
+          console.warn(`[accenture] stopped at page ${page} after ${Math.round(TIME_BUDGET_MS / 1000)}s to stay inside the caller's timeout (keeping ${jobs.length} jobs)`);
+          break;
         }
 
-        const startIndex = page * PAGE_SIZE;
+        const batch = [];
+        for (let p = page; p < Math.min(page + CONCURRENCY, pagesToFetch); p++) batch.push(p);
+        const results = await Promise.allSettled(batch.map((p) => fetchPage(kw, p)));
 
-        // Construct the FormData payload
-        const payload = new FormData();
-        payload.append('startIndex', startIndex.toString());
-        payload.append('maxResultSize', PAGE_SIZE.toString());
-        payload.append('jobKeyword', kw);
-        payload.append('jobCountry', '');
-        payload.append('jobLanguage', '');
-        payload.append('countrySite', siteLang);
-        payload.append('sortBy', '2'); // recent
-        payload.append('searchType', 'vectorSearch');
-        payload.append('enableQueryBoost', 'true');
-        payload.append('minScore', '0.6');
-        payload.append('getFeedbackJudgmentEnabled', 'true');
-        payload.append('useCleanEmbedding', 'true');
-        payload.append('score', 'true');
-        payload.append('totalHits', 'true');
-        payload.append('debugQuery', 'false');
-        payload.append('jobFilters', '[]');
-
-        let data;
-        try {
-          data = await fetchJsonWithRetry(
-            ctx,
-            'https://www.accenture.com/api/accenture/elastic/findjobs',
-            {
-              method: 'POST',
-              body: payload,
-              redirect: 'error'
-            }
-          );
-        } catch (err) {
-          if (ctx.maxPages) throw err; // propagate probe errors
-          console.warn(`[accenture] fetch error on keyword "${kw}", page ${page}:`, err);
-          break; // keep partial jobs
-        }
-
-        if (!data || !data.data || data.data.length === 0) {
-          break; // no more jobs
-        }
-
-        for (const item of data.data) {
-          if (!item.title || !item.jobDetailUrl) continue;
-
-          let url = item.jobDetailUrl.replace('{0}', siteLang);
-          if (url.startsWith('/')) {
-            url = 'https://www.accenture.com' + url;
+        for (let i = 0; i < results.length; i++) {
+          const res = results[i];
+          if (res.status === 'rejected') {
+            if (ctx.maxPages) throw res.reason; // propagate probe errors
+            console.warn(`[accenture] fetch error on keyword "${kw}", page ${batch[i]}:`, res.reason);
+            done = true; // keep partial jobs
+            break;
           }
+          const rows = Array.isArray(res.value?.data) ? res.value.data : [];
+          for (const item of rows) {
+            if (!item.title || !item.jobDetailUrl) continue;
 
-          let postedAt = undefined;
-          if (item.updateDate) {
-            const parsed = Date.parse(item.updateDate);
-            if (!Number.isNaN(parsed)) {
-              postedAt = parsed;
+            let url = item.jobDetailUrl.replace('{0}', siteLang);
+            if (url.startsWith('/')) {
+              url = 'https://www.accenture.com' + url;
             }
-          }
 
-          jobs.push({
-            title: item.title,
-            url,
-            company: 'Accenture',
-            location: item.country || '',
-            postedAt
-          });
+            let postedAt = undefined;
+            if (item.updateDate) {
+              const parsed = Date.parse(item.updateDate);
+              if (!Number.isNaN(parsed)) {
+                postedAt = parsed;
+              }
+            }
+
+            const cities = Array.isArray(item.location) ? item.location.filter(Boolean).join(' | ') : (item.feedCity || '');
+            jobs.push({
+              title: item.title,
+              url,
+              company: 'Accenture',
+              location: [cities, item.country].filter(Boolean).join(', '),
+              postedAt
+            });
+          }
+          if (rows.length < PAGE_SIZE) {
+            done = true; // last page
+            break;
+          }
         }
-        
-        totalForKeyword += data.data.length;
-        if (data.data.length < PAGE_SIZE) {
-          break; // last page
-        }
-        
-        page++;
+
+        page += batch.length;
       }
-      
-      if (page === resolveMaxPages(entry) && !ctxMaxPages) {
+
+      if (!done && page === resolveMaxPages(entry) && !ctxMaxPages) {
         console.warn(`[accenture] raise max_pages on this entry, capped at ${page}`);
       }
     }

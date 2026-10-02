@@ -259,10 +259,12 @@ export default {
       // Stop conditions. NOTE: `hasMore` is unreliable on some tenants (e.g.
       // JPMC returns hasMore:false on EVERY page even with 7000+ jobs), so it's
       // NOT used to stop — trusting it caps the scan at one page. The
-      // authoritative signals are the returned list length and TotalJobsCount:
-      //   - an empty or short page means we've reached the end;
+      // authoritative signals are an empty page and TotalJobsCount:
+      //   - an empty page means we've reached the end. A SHORT page does not:
+      //     the API returns short pages mid-list (KPMG: 200, 199, 156), so
+      //     stopping on one silently drops every later page;
       //   - once we've paged past TotalJobsCount there's nothing left to fetch.
-      if (listLen === 0 || listLen < PAGE_SIZE) break;
+      if (listLen === 0) break;
       if (total !== null && offset + PAGE_SIZE >= total) break;
     }
     return all;

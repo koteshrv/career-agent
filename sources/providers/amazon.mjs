@@ -19,7 +19,7 @@
 // larger values return an empty `jobs`), and we page via `offset`.
 
 const PAGE_SIZE = 100; // amazon.jobs caps result_limit at 100
-const MAX_PAGES = 20; // safety cap — at most 2000 postings per entry
+const MAX_PAGES = 100; // the API itself refuses offsets past 10,000 results
 const ORIGIN = 'https://www.amazon.jobs';
 
 /** @param {import('./_types.js').PortalEntry & {amazon?: Record<string, unknown>}} entry */
