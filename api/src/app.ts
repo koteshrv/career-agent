@@ -153,7 +153,6 @@ app.register(fastifyJwt, {
 });
 
 app.decorate('authenticate', async (request: FastifyRequest, reply: any) => {
-  if (process.env.NODE_ENV === 'test') return;
   try {
     await request.jwtVerify();
   } catch (err) {

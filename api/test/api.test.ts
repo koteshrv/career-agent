@@ -11,8 +11,20 @@ import app, {
 import { DB, pool } from '../src/db';
 import { checkRateLimit, redis } from '../src/redis';
 
+let testJwt: string;
+
 beforeAll(async () => {
   await app.ready();
+  // Generate a valid JWT for the test suite
+  testJwt = (app as any).jwt.sign({ human: true, ip: 'test-ip-hash' }, { expiresIn: '1h' });
+  
+  // Automatically attach it to every simulated request in the test suite
+  // so we actually exercise the auth middleware instead of bypassing it
+  app.addHook('onRequest', async (request, reply) => {
+    if (!request.headers.authorization) {
+      request.headers.authorization = `Bearer ${testJwt}`;
+    }
+  });
 });
 
 /** Inserts an active job straight into the canonical table, as the importer does. */
@@ -551,6 +563,17 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(await plan(explain.allUsingIndex())).toContain('idx_jobs_search_tsv');
     // The setting does not leak into later queries on the same connection.
     expect(await plan(explain.all())).toContain('Seq Scan');
+  });
+
+  it('rejects API requests that lack a valid Turnstile JWT session', async () => {
+    // Explicitly wipe the authorization header for this request
+    const response = await app.inject({ 
+      method: 'GET', 
+      url: '/v1/jobs',
+      headers: { authorization: '' } 
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().error).toContain('Unauthorized');
   });
 
   it('does not treat Indiana as India', async () => {
