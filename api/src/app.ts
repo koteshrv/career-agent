@@ -1526,11 +1526,6 @@ app.post('/v1/telemetry/autofill', async (request, reply) => {
   return reply.send({ success: true });
 });
 
-app.post('/v1/telemetry/funnel', async (request, reply) => {
-  request.log.info({ body: request.body }, 'Funnel telemetry');
-  return reply.send({ success: true });
-});
-
 app.addHook('onClose', async () => {
   await pool.end();
   redis.disconnect();
