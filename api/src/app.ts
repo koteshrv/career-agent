@@ -389,7 +389,7 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
  * Submissions are enqueued into the separate `job_submissions` staging table for verification.
  * Accepts either a single job object or a batch: { jobs: [...] }.
  */
-app.post('/v1/jobs', async (request, reply) => {
+app.post('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const body = request.body as any;
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ error: 'Invalid request body, expected JSON object' });
@@ -575,7 +575,7 @@ app.post('/v1/jobs', async (request, reply) => {
  * POST /v1/jobs/check
  * Fast bulk fingerprint lookup endpoint to check existing jobs before LLM extraction.
  */
-app.post('/v1/jobs/check', async (request, reply) => {
+app.post('/v1/jobs/check', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const fingerprints = (request.body as any)?.fingerprints ?? (request.body as any)?.job_fingerprints;
   if (!fingerprints || !Array.isArray(fingerprints) || fingerprints.length === 0) {
     return reply.status(400).send({ error: 'Invalid payload, expected non-empty array of fingerprints' });
@@ -646,7 +646,7 @@ app.post('/v1/jobs/check', async (request, reply) => {
  * Search and feeds across active jobs. At most 20 per page, and
  * offset + limit at most MAX_SEARCH_DEPTH.
  */
-app.get('/v1/jobs', async (request, reply) => {
+app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   trackRead(request, 'list');
   const query = (request.query ?? {}) as Record<string, unknown>;
   const rawQ = typeof query.q === 'string' ? query.q : '';
@@ -836,7 +836,7 @@ app.get('/v1/jobs', async (request, reply) => {
  * Retrieve full details for a single job posting by UUID or 64-char fingerprint,
  * including full cleaned markdown JD and validated AI structured metadata.
  */
-app.get('/v1/jobs/:id', async (request, reply) => {
+app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   trackRead(request, 'detail');
   const idParam = (request.params as any)?.id?.trim();
   if (!idParam) {
@@ -916,7 +916,7 @@ function loadCompanyIndex(): Promise<CompanyIndex> {
   return value;
 }
 
-app.get('/v1/companies', async (request, reply) => {
+app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const query = (request.query ?? {}) as Record<string, unknown>;
   const q = sanitizeText(query.q).slice(0, 100).toLowerCase();
   const limitParam = parseInt(String(query.limit ?? COMPANIES_PAGE_SIZE), 10);
@@ -945,7 +945,7 @@ app.get('/v1/companies', async (request, reply) => {
  */
 const regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
-app.get('/v1/countries', async (request, reply) => {
+app.get('/v1/countries', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const result = await DB.prepare(`
     SELECT DISTINCT UPPER(country_code) AS code
     FROM jobs
@@ -979,7 +979,7 @@ app.get('/v1/countries', async (request, reply) => {
  * notify.ts); a person then restores it or marks it expired (see
  * DATABASE_QUERIES.md). Reports alone never expire a job.
  */
-app.post('/v1/jobs/report', { config: { budget: BUDGETS.report } }, async (request, reply) => {
+app.post('/v1/jobs/report', { config: { budget: BUDGETS.report }, preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const body = request.body as any;
   const jobId = body?.job_id;
   const reason = sanitizeText(body?.reason).toLowerCase();
@@ -1104,7 +1104,7 @@ app.post('/v1/jobs/report', { config: { budget: BUDGETS.report } }, async (reque
  * POST /v1/telemetry/heartbeat
  * Background node heartbeat for reporting scraper error rates and health metrics.
  */
-app.post('/v1/telemetry/heartbeat', { config: { budget: BUDGETS.heartbeat } }, async (request, reply) => {
+app.post('/v1/telemetry/heartbeat', { config: { budget: BUDGETS.heartbeat }, preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const body = request.body as any;
   const nodeId = body?.node_id;
   if (!isValidUuid(nodeId)) {
@@ -1144,7 +1144,7 @@ app.post('/v1/telemetry/heartbeat', { config: { budget: BUDGETS.heartbeat } }, a
  * Ingests anonymous candidate pipeline stage transitions. One row per
  * reporter per job: reporting the same job again updates the earlier report.
  */
-app.post('/v1/telemetry/funnel', { config: { budget: BUDGETS.funnel } }, async (request, reply) => {
+app.post('/v1/telemetry/funnel', { config: { budget: BUDGETS.funnel }, preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const body = request.body as any;
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ error: 'Invalid request body' });
@@ -1254,7 +1254,7 @@ app.post('/v1/telemetry/funnel', { config: { budget: BUDGETS.funnel } }, async (
  * GET /v1/intelligence/company/:slug
  * Returns aggregated hiring velocity, ghost scores, and application friction.
  */
-app.get('/v1/intelligence/company/:slug', async (request, reply) => {
+app.get('/v1/intelligence/company/:slug', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const slug = sanitizeText((request.params as any)?.slug).toLowerCase();
   if (!slug || slug.length === 0) {
     return reply.status(400).send({ error: 'Missing company slug parameter' });
