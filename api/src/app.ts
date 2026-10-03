@@ -1517,10 +1517,6 @@ app.get('/v1/seo/sitemap.xml', async (request, reply) => {
   return reply.send(xml);
 });
 
-app.get('/v1/config/extension', async (request, reply) => {
-  return reply.send({ prompts: {}, selectors: {} });
-});
-
 app.post('/v1/telemetry/autofill', async (request, reply) => {
   request.log.info({ body: request.body }, 'Autofill telemetry');
   return reply.send({ success: true });
