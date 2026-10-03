@@ -1021,6 +1021,7 @@ async def run_seeder_async(
     db_path: str,
     target_url: Optional[str] = None,
     job_title: Optional[str] = None,
+    discovery_only: bool = False,
     fetch_only: bool = False,
     enrich_only: bool = False,
     api_keys: Optional[List[str]] = None,
@@ -1323,6 +1324,9 @@ async def run_seeder_async(
     if not discovered_jobs:
         logger.info("No jobs discovered. Exiting.")
         return
+    if discovery_only:
+        logger.info(f"=== Discovery Only completed. Exiting before JD pull. ===")
+        return
 
     # Phase 2: Deduplication against Local SQLite
     all_fps = [j["fingerprint"] for j in discovered_jobs]
@@ -1423,6 +1427,7 @@ def main():
     parser.add_argument("--domain-delay", type=float, default=float(os.environ.get("SEEDER_DOMAIN_DELAY", "1.0")), help="Minimum delay between requests to same domain in seconds")
     
     # Pipeline stages
+    parser.add_argument("--discovery-only", action="store_true", help="Stage 1a: Only discover URLs, do not pull JD content")
     parser.add_argument("--fetch-only", action="store_true", help="Stage 1: Crawl boards, fetch full JDs, save to SQLite with status='fetched' (0 AI calls)")
     parser.add_argument("--enrich-only", action="store_true", help="Stage 2: Read 'fetched' jobs from SQLite and enrich in parallel across Gemma SlotPool")
 
@@ -1479,6 +1484,7 @@ def main():
         db_path=args.db_path,
         target_url=args.url,
         job_title=args.title,
+        discovery_only=args.discovery_only,
         fetch_only=args.fetch_only,
         enrich_only=args.enrich_only,
         api_keys=parsed_keys,
