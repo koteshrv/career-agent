@@ -24,6 +24,7 @@
   "dependencies": {
     "@fastify/cors": "^11.3.0",
     "@fastify/helmet": "^13.1.1",
+    "@fastify/jwt": "^10.2.2",
     "dotenv": "^17.4.2",
     "fastify": "^5.12.3",
     "ioredis": "^6.0.0",
