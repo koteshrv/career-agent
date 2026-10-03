@@ -1432,6 +1432,105 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
 pool.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
 redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connection error'));
 
+app.get('/v1/seo/jobs/:id', async (request, reply) => {
+  const id = (request.params as any)?.id;
+  if (!isValidUuid(id)) {
+    return reply.status(400).send({ error: 'Invalid job ID' });
+  }
+
+  const job = await DB.prepare(
+    `SELECT id, company, title, url, apply_url, country_code, raw_description, cleaned_description, structured_metadata, posted_at, created_at
+     FROM jobs
+     WHERE id = ? AND status = 'active' AND is_flagged = false`
+  ).bind(id).first<any>();
+
+  if (!job) {
+    return reply.status(404).send({ error: 'Job not found' });
+  }
+
+  const title = sanitizeText(job.title);
+  const company = sanitizeText(job.company);
+  const desc = job.cleaned_description || job.raw_description || '';
+  const jobUrl = `https://careeragent.fyi/jobs/${job.id}`;
+
+  const jsonLd = {
+    "@context": "https://schema.org/",
+    "@type": "JobPosting",
+    "title": title,
+    "description": desc,
+    "datePosted": job.posted_at || job.created_at,
+    "hiringOrganization": {
+      "@type": "Organization",
+      "name": company
+    },
+    "jobLocation": {
+      "@type": "Place",
+      "address": {
+        "@type": "PostalAddress",
+        "addressCountry": job.country_code || "US"
+      }
+    }
+  };
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <title>${title} at ${company}</title>
+  <meta property="og:title" content="${title} at ${company}">
+  <meta property="og:description" content="${title} job opening at ${company}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="${jobUrl}">
+  <script type="application/ld+json">
+    ${JSON.stringify(jsonLd)}
+  </script>
+</head>
+<body>
+  <h1>${title} at ${company}</h1>
+  <div>${desc}</div>
+</body>
+</html>`;
+
+  reply.header('Cache-Control', 'public, s-maxage=86400');
+  reply.header('Content-Type', 'text/html; charset=utf-8');
+  return reply.send(html);
+});
+
+app.get('/v1/seo/sitemap.xml', async (request, reply) => {
+  const rows = await DB.prepare(
+    `SELECT id, COALESCE(posted_at, created_at) AS lastmod
+     FROM jobs
+     WHERE status = 'active' AND is_flagged = false
+     ORDER BY COALESCE(posted_at, created_at) DESC
+     LIMIT 10000`
+  ).all<any>();
+
+  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`;
+  for (const row of rows.results) {
+    const url = `https://careeragent.fyi/jobs/${row.id}`;
+    const date = new Date(row.lastmod).toISOString().split('T')[0];
+    xml += `\n  <url>\n    <loc>${url}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`;
+  }
+  xml += `\n</urlset>`;
+
+  reply.header('Cache-Control', 'public, s-maxage=43200');
+  reply.header('Content-Type', 'application/xml');
+  return reply.send(xml);
+});
+
+app.get('/v1/config/extension', async (request, reply) => {
+  return reply.send({ prompts: {}, selectors: {} });
+});
+
+app.post('/v1/telemetry/autofill', async (request, reply) => {
+  request.log.info({ body: request.body }, 'Autofill telemetry');
+  return reply.send({ success: true });
+});
+
+app.post('/v1/telemetry/funnel', async (request, reply) => {
+  request.log.info({ body: request.body }, 'Funnel telemetry');
+  return reply.send({ success: true });
+});
+
 app.addHook('onClose', async () => {
   await pool.end();
   redis.disconnect();
