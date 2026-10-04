@@ -15,7 +15,7 @@ const INTER_PAGE_DELAY_MS = 250;
 // time to finish inside the caller's 300 s timeout.
 const CONCURRENCY = 3;
 const PAGE_TIMEOUT_MS = 30_000;
-const TIME_BUDGET_MS = 240_000;
+const TIME_BUDGET_MS = 720_000;
 
 function resolveMaxPages(entry) {
   const v = entry?.max_pages;

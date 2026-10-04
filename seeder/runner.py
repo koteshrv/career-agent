@@ -395,7 +395,7 @@ def scrape_provider_unfiltered(provider_target: Dict) -> List[Dict]:
         cmd,
         capture_output=True,
         text=True,
-        timeout=300  # matches the 240 s time budgets inside the large providers
+        timeout=900  # matches the 240 s time budgets inside the large providers
     )
     if result.returncode != 0:
         logger.warning(f"Discovery script error for {provider_target.get('company')}: {result.stderr.strip()}")
@@ -1178,7 +1178,7 @@ async def run_seeder_async(
         return
 
     if company_filter:
-        targets = [t for t in all_targets if t.get("company", "").lower() == company_filter.lower()]
+        c_list = [c.strip().lower() for c in company_filter.split(",")]; targets = [t for t in all_targets if t.get("company", "").lower() in c_list]
         if not targets:
             logger.error(f"Company '{company_filter}' not found in providers.json")
             return
@@ -1209,7 +1209,7 @@ async def run_seeder_async(
             with open(cache_file, "r") as f:
                 cached_data = json.load(f)
             if company_filter:
-                discovered_jobs = [j for j in cached_data if j.get("company", "").lower() == company_filter.lower()]
+                discovered_jobs = [j for j in cached_data if j.get("company", "").lower() in c_list]
             elif limit_companies:
                 allowed_comps = set(t.get("company") for t in targets)
                 discovered_jobs = [j for j in cached_data if j.get("company") in allowed_comps]
