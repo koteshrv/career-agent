@@ -15,8 +15,11 @@
 // the site's CORS policy, exactly as its own scripts do).
 
 import { existsSync } from 'fs';
-import { chromium } from 'playwright';
+import { chromium } from 'playwright-extra';
+import stealth from 'puppeteer-extra-plugin-stealth';
 import { BROWSER_LIKE_USER_AGENT } from '../user-agent.mjs';
+
+chromium.use(stealth());
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 3_000; // lets a WAF's in-page check finish before the first call

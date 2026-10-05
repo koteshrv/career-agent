@@ -5,7 +5,10 @@
 
 import http from 'http';
 import fs from 'fs';
-import { chromium } from 'playwright';
+import { chromium } from 'playwright-extra';
+import stealth from 'puppeteer-extra-plugin-stealth';
+
+chromium.use(stealth());
 
 const PORT = parseInt(process.env.BROWSER_SERVICE_PORT || '9228', 10);
 const HOST = '127.0.0.1';

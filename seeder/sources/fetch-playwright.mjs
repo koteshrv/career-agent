@@ -3,8 +3,11 @@
 // Usage: node fetch-playwright.mjs <url>
 // Outputs JSON to stdout: {"url": "...", "text": "...", "liveness": "active"|"expired"|"uncertain"}
 
-import { chromium } from 'playwright';
+import { chromium } from 'playwright-extra';
+import stealth from 'puppeteer-extra-plugin-stealth';
 import fs from 'fs';
+
+chromium.use(stealth());
 
 function classifyText(text) {
   if (!text || text.trim().length === 0) return 'uncertain';
