@@ -319,7 +319,7 @@ CRITICAL CONSTRAINTS:
 - Output MUST be a single, valid JSON object starting with '{{' and ending with '}}'.
 - Do NOT output any analysis, notes, thinking steps, checklists, self-corrections, or text before or after the JSON.
 - Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
-- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false).
+- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false). IMPORTANT: Do NOT set to true if the text merely states "technical difficulties", "access denied", "page not found", or indicates a scraper block.
 - Do NOT output markdown code blocks (like ```json). Start directly with '{{'.
 
 Example JSON output structure:
@@ -378,7 +378,7 @@ CRITICAL CONSTRAINTS:
 - Each object in the array MUST include 'batch_id' matching the integer batch_id in the input.
 - Do NOT output any analysis, notes, thinking steps, markdown explanations, or text before or after the JSON.
 - Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
-- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false).
+- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false). IMPORTANT: Do NOT set to true if the text merely states "technical difficulties", "access denied", "page not found", or indicates a scraper block.
 - Do NOT wrap in markdown code blocks (no ```json). Start directly with '[' and end with ']'.
 
 Required schema for each item in the array:
