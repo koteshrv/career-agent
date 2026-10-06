@@ -48,9 +48,10 @@ def _model_tag(model_name: str) -> str:
 
 class RateLimitException(Exception):
     """Raised when Google AI Studio returns HTTP 429 (quota) or 503 (high demand)."""
-    def __init__(self, retry_after: float = 20.0, message: str = "Rate limit or high demand"):
+    def __init__(self, retry_after: float = 20.0, message: str = "Rate limit or high demand", status_code: int = 429):
         super().__init__(message)
         self.retry_after = retry_after
+        self.status_code = status_code
 
 
 @dataclass
@@ -59,70 +60,71 @@ class GemmaSlot:
     key: str
     model: str
     name: str
+    daily_limit: int = 500
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     cooldown_until: float = 0.0
     total_requests: int = 0
     total_errors: int = 0
     total_in_tokens: int = 0
     total_out_tokens: int = 0
+    is_exhausted: bool = False
 
     @property
     def is_cooling_down(self) -> bool:
-        return time.monotonic() < self.cooldown_until
+        return self.is_exhausted or time.monotonic() < self.cooldown_until
 
     @property
     def remaining_cooldown(self) -> float:
+        if self.is_exhausted: return float("inf")
         return max(0.0, self.cooldown_until - time.monotonic())
 
 
 class SlotPool:
     """
     Manages a collection of execution slots across multiple API keys and models.
-    Every API key yields 2 distinct execution slots:
-      - (Key, Primary Model)   — e.g. gemini-3.5-flash-lite
-      - (Key, Secondary Model) — e.g. gemini-3.1-flash-lite
+    Every API key yields multiple execution slots based on MODELS_CONFIG.
     """
 
     def __init__(
         self,
         api_keys: Optional[List[str]] = None,
-        primary_model: str = PRIMARY_MODEL,
-        secondary_model: str = SECONDARY_MODEL,
+        models_config: Optional[List[Tuple[str, int]]] = None,
     ):
         raw_keys = api_keys or self._discover_keys()
-        self.primary_model = primary_model
-        self.secondary_model = secondary_model
+        self.models_config = models_config or [
+            ("gemini-3.5-flash-lite", 500),
+            ("gemini-3.1-flash-lite", 500),
+            ("gemini-2.5-flash", 20),
+            ("gemini-2.5-flash-lite", 20),
+            ("gemini-3-flash", 20),
+            ("gemini-3.5-flash", 20),
+            ("gemini-3.6-flash", 20),
+            ("gemini-3.8-flash", 20),
+        ]
         self.slots: List[GemmaSlot] = []
         self._rr_index = 0
         self._pool_lock = asyncio.Lock()
         self._cumulative_tokens = {"in": 0, "out": 0, "total": 0}
 
-        p_tag = _model_tag(self.primary_model)
-        s_tag = _model_tag(self.secondary_model)
-
         for idx, key in enumerate(raw_keys, 1):
             key_snippet = f"...{key[-6:]}" if len(key) > 6 else f"K{idx}"
-            self.slots.append(
-                GemmaSlot(
-                    key=key,
-                    model=self.primary_model,
-                    name=f"Key{idx}[{key_snippet}|{p_tag}]",
+            for model_name, daily_limit in self.models_config:
+                m_tag = _model_tag(model_name)
+                self.slots.append(
+                    GemmaSlot(
+                        key=key,
+                        model=model_name,
+                        daily_limit=daily_limit,
+                        name=f"Key{idx}[{key_snippet}|{m_tag}]",
+                    )
                 )
-            )
-            self.slots.append(
-                GemmaSlot(
-                    key=key,
-                    model=self.secondary_model,
-                    name=f"Key{idx}[{key_snippet}|{s_tag}]",
-                )
-            )
 
         if not self.slots:
             logger.warning("[SlotPool] No API keys configured! Set GEMINI_API_KEYS (or GEMMA_API_KEYS) in .env.")
         else:
             logger.info(
                 f"[SlotPool] Initialized {len(self.slots)} parallel slots across "
-                f"{len(raw_keys)} API keys ({len(raw_keys)}x {p_tag} + {len(raw_keys)}x {s_tag})."
+                f"{len(raw_keys)} API keys with {len(self.models_config)} models per key."
             )
 
     @staticmethod
@@ -174,6 +176,9 @@ class SlotPool:
                 for i in range(total):
                     idx = (self._rr_index + i) % total
                     slot = self.slots[idx]
+
+                    if slot.is_exhausted:
+                        continue
 
                     if slot.is_cooling_down:
                         min_cooldown = min(min_cooldown, slot.remaining_cooldown)
@@ -286,7 +291,8 @@ async def call_gemma_api(
             pass
         raise RateLimitException(
             retry_after=retry_after,
-            message=f"HTTP {resp.status_code} from {slot.name} (server load/rate limit): {resp.text[:200]}"
+            message=f"HTTP {resp.status_code} from {slot.name} (server load/rate limit): {resp.text[:200]}",
+            status_code=resp.status_code
         )
 
     if resp.status_code != 200:
@@ -333,11 +339,20 @@ Example JSON output structure:
   "required_skills": ["Backend Services", "API Development"],
   "remote_policy": "remote",
   "location_restrictions": ["US Only"],
+  "location_city": "San Francisco",
+  "location_state": "CA",
+  "location_country": "US",
   "clearance_required": false,
   "visa_sponsorship": null,
   "salary_min": 120000,
   "salary_max": 140000,
-  "currency": "USD"
+  "currency": "USD",
+  "employment_type": "full_time",
+  "degree_required": "bachelors",
+  "has_equity": true,
+  "benefits": ["Unlimited PTO", "401k Match", "Health Insurance"],
+  "travel_percentage": 0,
+  "certifications_required": []
 }}
 
 ---
@@ -393,11 +408,20 @@ Required schema for each item in the array:
   "required_skills": ["Backend Development", "API Design"],
   "remote_policy": "remote",
   "location_restrictions": ["US Only"],
+  "location_city": "San Francisco",
+  "location_state": "CA",
+  "location_country": "US",
   "clearance_required": false,
   "visa_sponsorship": null,
   "salary_min": 120000,
   "salary_max": 140000,
-  "currency": "USD"
+  "currency": "USD",
+  "employment_type": "full_time",
+  "degree_required": "bachelors",
+  "has_equity": true,
+  "benefits": ["Unlimited PTO", "401k Match", "Health Insurance"],
+  "travel_percentage": 0,
+  "certifications_required": []
 }}
 
 ---
@@ -498,7 +522,11 @@ async def extract_batch_metadata_async(
                 return results
 
             except RateLimitException as rle:
-                slot_pool.report_cooldown(slot, retry_after=rle.retry_after, reason=str(rle))
+                if rle.status_code == 429 and (slot.total_requests >= max(1, slot.daily_limit - 10) or slot.daily_limit <= 20):
+                    slot.is_exhausted = True
+                    logger.warning(f"🚨 [{slot.name}] 429 Quota exhausted ({slot.total_requests} reqs). Dropping slot permanently.")
+                else:
+                    slot_pool.report_cooldown(slot, retry_after=rle.retry_after, reason=str(rle))
                 last_error = str(rle)
                 backoff = min(1.5 * attempt, 6.0)
                 await asyncio.sleep(backoff)

@@ -80,6 +80,9 @@ async function fetchJobUrl(targetUrl, timeoutMs = 40000) {
 
     // Abort heavy media, fonts, images, and tracking scripts to save 70% RAM & 50% CPU
     await page.route('**/*', route => {
+      if (route.request().resourceType() === 'document') {
+        return route.continue();
+      }
       const url = route.request().url().toLowerCase();
       if (
         url.match(/\.(png|jpg|jpeg|gif|webp|svg|ico|woff|woff2|ttf|otf|eot|mp4|webm|mp3)$/i) ||

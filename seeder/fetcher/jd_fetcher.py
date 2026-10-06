@@ -265,14 +265,48 @@ def get_playwright_semaphore() -> asyncio.Semaphore:
         _playwright_semaphore = asyncio.Semaphore(max_pw)
     return _playwright_semaphore
 
+_RULES_FILE = Path(__file__).parent.parent / ".data" / "scraping_rules.json"
 _failed_http_companies: Set[str] = set()
 _failed_http_domains: Set[str] = set()
 
+def _load_scraping_rules():
+    global _failed_http_companies, _failed_http_domains
+    if _RULES_FILE.exists():
+        try:
+            with open(_RULES_FILE, "r") as f:
+                data = json.load(f)
+                _failed_http_companies = set(data.get("companies", []))
+                _failed_http_domains = set(data.get("domains", []))
+        except Exception as e:
+            logger.warning(f"Failed to load scraping rules: {e}")
+
+def _save_scraping_rules():
+    _RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(_RULES_FILE, "w") as f:
+            json.dump({
+                "companies": list(_failed_http_companies),
+                "domains": list(_failed_http_domains)
+            }, f, indent=2)
+    except Exception as e:
+        logger.warning(f"Failed to save scraping rules: {e}")
+
+_load_scraping_rules()
+
 def mark_http_failed(company: Optional[str] = None, domain: Optional[str] = None):
+    changed = False
     if company:
-        _failed_http_companies.add(company.lower().strip())
+        c = company.lower().strip()
+        if c not in _failed_http_companies:
+            _failed_http_companies.add(c)
+            changed = True
     if domain:
-        _failed_http_domains.add(domain.lower().strip())
+        d = domain.lower().strip()
+        if d not in _failed_http_domains:
+            _failed_http_domains.add(d)
+            changed = True
+    if changed:
+        _save_scraping_rules()
 
 def is_http_failed(company: Optional[str] = None, domain: Optional[str] = None) -> bool:
     if company and company.lower().strip() in _failed_http_companies:
@@ -299,20 +333,47 @@ async def fetch_jd_two_tier(
 
     if not force_playwright:
         text, liveness = await fetch_jd_http(url)
-        if text and liveness == "active":
+        
+        # If Fast HTTP succeeded and got a reasonably long JD, trust it.
+        if text and liveness == "active" and len(text) > 2500:
             return text, liveness
+            
         if liveness == "expired":
             return None, "expired"
-        
-        # Fast HTTP was inconclusive, timed out, or bot-blocked (403).
-        # Remember this company & domain so ALL remaining jobs skip HTTP and use Playwright directly!
-        mark_http_failed(company, domain)
-        logger.info(f"[Fetcher] Fast HTTP failed for '{company or domain}'. Auto-routed all subsequent jobs for this company directly to Playwright.")
+            
+        if not allow_playwright:
+            # Playwright disabled, return whatever HTTP got
+            return text, liveness
+            
+        # Fast HTTP was inconclusive, timed out, bot-blocked, or unusually short (< 2500 chars).
+        # We PROBE with Playwright to see if it yields significantly more text.
+        logger.info(f"[Fetcher] HTTP returned {len(text) if text else 0} chars for {url}. Probing with Playwright...")
+        sem = get_playwright_semaphore()
+        async with sem:
+            pw_text, pw_liveness = await fetch_jd_playwright(url)
+            
+        if not text:
+            # HTTP completely failed
+            mark_http_failed(company, domain)
+            logger.info(f"[Fetcher] Fast HTTP timed out or failed completely for '{company or domain}'. Auto-routed all subsequent jobs to Playwright.")
+            return pw_text, pw_liveness
+            
+        if pw_text and len(pw_text) > len(text) + 200:
+            # Playwright extracted significantly more content (e.g., bypassed a JS skeleton or cookie wall).
+            mark_http_failed(company, domain)
+            logger.info(f"[Fetcher] Probe result: HTTP={len(text)} chars, Playwright={len(pw_text)} chars. Auto-routed '{company or domain}' to Playwright.")
+            return pw_text, pw_liveness
+        else:
+            # Playwright did not extract more content. The short HTTP response was likely accurate (or both failed identically).
+            # Do NOT mark HTTP as failed, so we don't waste Playwright compute on subsequent jobs.
+            logger.info(f"[Fetcher] Probe result: HTTP={len(text)} chars, Playwright={len(pw_text) if pw_text else 0} chars. HTTP is sufficient.")
+            return pw_text or text, pw_liveness or liveness
 
+    # Direct Playwright path (if forced or previously failed)
     if not allow_playwright:
         return None, "uncertain"
 
-    logger.info(f"[Fetcher] {'Direct Playwright' if force_playwright else 'Fast HTTP inconclusive'} for {url}. Invoking Playwright fallback...")
+    logger.info(f"[Fetcher] Direct Playwright for {url}...")
     sem = get_playwright_semaphore()
     async with sem:
         text, liveness = await fetch_jd_playwright(url)
