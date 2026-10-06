@@ -125,7 +125,10 @@ def get_existing_fingerprints(session_factory, fingerprints: List[str]) -> Set[s
         chunk_size = 500
         for i in range(0, len(fingerprints), chunk_size):
             chunk = fingerprints[i:i + chunk_size]
-            rows = session.query(SeededJob.fingerprint).filter(SeededJob.fingerprint.in_(chunk)).all()
+            rows = session.query(SeededJob.fingerprint).filter(
+                SeededJob.fingerprint.in_(chunk),
+                SeededJob.status != 'discovered'
+            ).all()
             for r in rows:
                 existing.add(r[0])
         return existing
