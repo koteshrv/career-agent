@@ -1,0 +1,51 @@
+{
+ "displayId": "4524734408",
+ "jobTitle": "Technical Lead-Backend Engineering",
+ "requiredExperienceInMonths": {
+  "from": 60,
+  "to": 84
+ },
+ "jobType": "HYBRID",
+ "employmentType": "FULL_TIME",
+ "jobLocation": [
+  {
+   "city": "Bangalore",
+   "state": "Karnataka",
+   "country": "India",
+   "fqLocationName": "Bangalore, Karnataka, India",
+   "cityCode": "Bangalore",
+   "stateCode": "Karnataka",
+   "countryCode": "India",
+   "geoCode": {
+    "lat": 12.9715987,
+    "lon": 77.5945627
+   },
+   "originalCityName": "MYNHQ",
+   "originalStatename": "Karnataka",
+   "originalCountryName": "India"
+  }
+ ],
+ "jobStatus": {
+  "statusDisplay": "Open",
+  "statusCode": "OPEN"
+ },
+ "jobPosting": {
+  "startDate": 1787581699000,
+  "endDate": 1792765699000,
+  "status": "ACTIVE"
+ },
+ "skills": [
+  {
+   "skill": "java"
+  },
+  {
+   "skill": "spring boot"
+  }
+ ],
+ "jobDescription": "<b><p>As a Technical Lead, you will guide a team &amp; own design.</p></b><ul><li>Build services</li><li>Mentor engineers</li></ul>",
+ "aboutCompany": "<b>Who are we?</b> boilerplate",
+ "recruiter": {
+  "fullName": "R",
+  "emailId": "r@example.com"
+ }
+}

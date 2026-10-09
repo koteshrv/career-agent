@@ -1,0 +1,16 @@
+{
+ "status": "success",
+ "job_counts": 1,
+ "data": [
+  {
+   "id": "a6a756fef6f7dc",
+   "title": "Payroll SME (Implementation)",
+   "department_name_only": "Implementation",
+   "emp_type_name": "Full-time",
+   "experience": "5 - 8 Years",
+   "locations": "Bengaluru, Karnataka\r, India",
+   "jd": "&lt;p style=&quot;margin:0&quot;&gt;Own payroll go-lives &amp;amp; migrations.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Configure statutory rules&lt;/li&gt;&lt;li&gt;Train customers&lt;/li&gt;&lt;/ul&gt;",
+   "recruiter_email": "x@example.com"
+  }
+ ]
+}
