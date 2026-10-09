@@ -12,6 +12,7 @@ Supports a decoupled Two-Stage Pipeline:
 
 import argparse
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -55,10 +56,14 @@ from fetcher.jd_fetcher import compute_job_fingerprint, fetch_jd_two_tier
 
 try:
     from fetcher.jd_quality import assess
+    from fetcher.jd_quality import _plain as _strip_html
 except ImportError:  # jd_quality not present: keep the old rule (>= 100 chars is usable)
     def assess(text: str, title: str = "", company: str = "") -> Dict:
         n = len((text or "").strip())
         return {"ok": n >= 100, "reason": None if n >= 100 else "too_short", "closed": False, "chars": n}
+
+    def _strip_html(text: str) -> str:
+        return text
 
 
 def build_slot_pool(api_keys: Optional[List[str]] = None) -> SlotPool:
@@ -354,12 +359,14 @@ def render_ai_metrics_report(
     print("=" * 96 + "\n")
 
 
-def render_fetch_failure_table(metrics: MetricsCollector):
-    """Per-company fetch outcomes for every company with at least one failed fetch."""
+def render_fetch_failure_table(metrics: MetricsCollector, max_rows: int = 30):
+    """Per-company fetch outcomes, worst `max_rows` companies by failed fetches."""
     rows = [m for m in metrics.companies.values() if m.fetch_reasons]
     if not rows:
         return
     rows.sort(key=lambda m: sum(m.fetch_reasons.values()), reverse=True)
+    skipped = len(rows) - max_rows
+    rows = rows[:max_rows]
     print("\n" + "=" * 96)
     print("FETCH FAILURES BY COMPANY")
     print(f"{'Company':<28} | {'Tried':>6} | {'OK':>6} | Failed by reason")
@@ -368,6 +375,8 @@ def render_fetch_failure_table(metrics: MetricsCollector):
         failed = sum(m.fetch_reasons.values())
         reasons = ", ".join(f"{r}={n}" for r, n in sorted(m.fetch_reasons.items(), key=lambda x: -x[1]))
         print(f"{m.company[:28]:<28} | {m.jobs_fetched + failed:>6} | {m.jobs_fetched:>6} | {reasons}")
+    if skipped > 0:
+        print(f"... and {skipped} more companies with failures (full detail in {_log_file}).")
     print("=" * 96 + "\n")
 
 
@@ -416,10 +425,8 @@ class DomainRateLimiter:
             await asyncio.sleep(sleep_duration)
 
 
-def load_all_providers(providers_path: str = "providers.json") -> List[Dict]:
-    p = Path(providers_path)
+def _read_providers_file(p: Path) -> List[Dict]:
     if not p.exists():
-        logger.error(f"Providers file not found: {providers_path}")
         return []
     with open(p, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -428,6 +435,43 @@ def load_all_providers(providers_path: str = "providers.json") -> List[Dict]:
     elif isinstance(data, dict):
         return data.get("companies", [])
     return []
+
+
+def load_all_providers(providers_path: str = "providers.json", tier: str = "all") -> List[Dict]:
+    """
+    Curated boards from providers.json plus, when present, enumerated boards
+    from providers-enumerated.json next to it (entries carry tier="enumerated"
+    and jobs_found, and may name the company "name" instead of "company").
+    A curated entry wins any name collision. `tier` filters the result:
+    "curated", "enumerated" or "all".
+    """
+    p = Path(providers_path)
+    curated = _read_providers_file(p)
+    if not curated and not p.exists():
+        logger.error(f"Providers file not found: {providers_path}")
+
+    curated_names = {t.get("company", "").lower() for t in curated}
+    enumerated: List[Dict] = []
+    for e in _read_providers_file(p.with_name("providers-enumerated.json")):
+        e = dict(e)
+        e["company"] = e.get("company") or e.get("name") or ""
+        e["tier"] = "enumerated"
+        # Enumerated board JSON ships inline descriptions; the per-job quality
+        # gate in job_worker decides whether a remote fetch is still needed.
+        e.setdefault("skip_jd_fetch", True)
+        if e["company"] and e["company"].lower() not in curated_names:
+            enumerated.append(e)
+
+    if tier == "curated":
+        return curated
+    if tier == "enumerated":
+        return enumerated
+    return curated + enumerated
+
+
+def _enum_bucket(name: str, slots: int = 24) -> int:
+    """Deterministic scheduling bucket for an enumerated board."""
+    return int(hashlib.sha256((name or "").encode("utf-8")).hexdigest(), 16) % slots
 
 
 def select_scheduled_targets(targets: List[Dict], runs: Dict[str, Dict], now: Optional[datetime] = None) -> List[Dict]:
@@ -443,9 +487,28 @@ def select_scheduled_targets(targets: List[Dict], runs: Dict[str, Dict], now: Op
     hour = (now or datetime.now()).hour
     heavy = {c for c, r in runs.items() if r["jobs_found"] > heavy_jobs or r["seconds"] > heavy_seconds}
     include_heavy = hour % every == 0
-    chosen = [t for t in targets if include_heavy or t.get("company") not in heavy]
+    heavy_slots = max(1, 24 // every)
+    chosen = []
+    for t in targets:
+        company = t.get("company")
+        if t.get("tier") == "enumerated":
+            # Enumerated boards run once a DAY, spread deterministically across
+            # the 24 hourly runs by hash bucket.
+            if company in heavy:
+                # A heavy enumerated board keeps the heavy cadence by bucketing
+                # into the heavy-slot hours only (a bucket off the every-N grid
+                # would otherwise never run).
+                if not include_heavy or _enum_bucket(company, heavy_slots) != hour // every:
+                    continue
+            elif _enum_bucket(company) != hour:
+                continue
+        elif company in heavy and not include_heavy:
+            continue
+        chosen.append(t)
+    n_enum = sum(1 for t in chosen if t.get("tier") == "enumerated")
     logger.info(
-        f"Scheduled run (hour {hour}): {len(chosen)} of {len(targets)} companies; "
+        f"Scheduled run (hour {hour}): {len(chosen)} of {len(targets)} companies "
+        f"({n_enum} enumerated in this hour's bucket); "
         f"{len(heavy)} heavy boards {'included' if include_heavy else 'skipped until the next ' + str(every) + '-hour slot'}."
     )
     return chosen
@@ -684,7 +747,7 @@ async def job_worker(
             if not provider_ok:
                 outcome = f"bad:{provider_q['reason']}"
             else:
-                logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+                logger.debug(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
                 if live_dashboard and mode == "fetch_only":
                     live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
                 if metrics:
@@ -748,7 +811,7 @@ async def job_worker(
             save_fetch_result(session_factory, job, jd_text, "active")
             fetch_total_dur = time.perf_counter() - t_job_start
             end_clock = datetime.now().strftime("%H:%M:%S")
-            logger.info(
+            logger.debug(
                 f"[W{worker_id}] [{current_num}/{total_count}] ✅ Saved raw JD to SQLite ({len(jd_text):,} chars) "
                 f"in {fetch_total_dur:.2f}s (Started: {start_clock} | Ended: {end_clock}): {company} - {title}"
             )
@@ -1039,6 +1102,152 @@ async def batch_enrich_worker(
             queue.task_done()
 
 
+async def run_enumerated_batches(
+    enum_targets: List[Dict],
+    session_factory,
+    metrics: MetricsCollector,
+    concurrency: int,
+    min_domain_delay: float = 1.0,
+    fetch_only: bool = True,
+    discovery_only: bool = False,
+    max_jobs: Optional[int] = None,
+    api_keys: Optional[List[str]] = None,
+) -> Dict[str, int]:
+    """
+    Memory-bounded pipeline for the enumerated tier: discover -> dedupe ->
+    fetch/save one batch of SEEDER_ENUM_BATCH companies at a time, releasing
+    each batch's job dicts before the next, so a 25k-board sweep never holds
+    the whole discovery (~900k jobs with inline descriptions) in RSS.
+    No discovery cache file is written; logging is one aggregate line per batch.
+    """
+    batch_size = max(1, int(os.environ.get("SEEDER_ENUM_BATCH", "200")))  # companies per batch: ~5-10k jobs peak, sane for 4 GB
+    close_after = int(os.environ.get("SEEDER_CLOSE_AFTER_MISSES", "2"))
+    close_after_hours = float(os.environ.get("SEEDER_CLOSE_AFTER_HOURS", "24"))
+    browser_sem = asyncio.Semaphore(int(os.environ.get("SEEDER_BROWSER_DISCOVERY_CONCURRENCY", "3")))
+    disc_sem = asyncio.Semaphore(concurrency)
+    rate_limiter = DomainRateLimiter(min_delay_seconds=min_domain_delay)
+    slot_pool = None if fetch_only else build_slot_pool(api_keys)
+    worker_mode = "fetch_only" if fetch_only else "all"
+
+    totals = {"companies": 0, "new": 0, "seen": 0, "discovery_failures": 0, "closed": 0, "reopened": 0}
+    num_batches = (len(enum_targets) + batch_size - 1) // batch_size
+    logger.info(f"=== Enumerated tier: {len(enum_targets)} boards in {num_batches} batches of {batch_size} ===")
+
+    async def discover_one(target: Dict) -> List[Dict]:
+        company = target.get("company", "Unknown")
+        t0 = time.perf_counter()
+        try:
+            async with disc_sem:
+                if target.get("transport") == "browser":
+                    async with browser_sem:
+                        raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
+                else:
+                    raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
+        except Exception as e:
+            logger.debug(f"[enumerated] discovery failed for {company}: {e}")
+            await asyncio.to_thread(record_company_run, session_factory, company, 0, time.perf_counter() - t0, False)
+            totals["discovery_failures"] += 1
+            return []
+        out = []
+        for j in raw_jobs:
+            if j.get("url") and j.get("title"):
+                j["fingerprint"] = compute_job_fingerprint(j["url"])
+                j["company"] = company
+                j["provider"] = target.get("provider", "generic")
+                # Some providers (e.g. greenhouse) ship the inline description as
+                # escaped HTML and rely on a page fetch; strip it to plain text
+                # here so the no-fetch path can use it directly.
+                if j.get("description"):
+                    j["description"] = _strip_html(j["description"])
+                if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
+                    j["skip_jd_fetch"] = True
+                if target.get("retriever") == "playwright" or target.get("force_playwright"):
+                    j["force_playwright"] = True
+                out.append(j)
+        if out:
+            delta = await asyncio.to_thread(
+                record_company_sightings, session_factory, company,
+                {j["fingerprint"] for j in out}, close_after, close_after_hours,
+            )
+            totals["closed"] += delta["closed"]
+            totals["reopened"] += delta["reopened"]
+        else:
+            totals["discovery_failures"] += 1
+        await metrics.record_discovery(company, len(out))
+        await asyncio.to_thread(record_company_run, session_factory, company, len(out), time.perf_counter() - t0, bool(out))
+        return out
+
+    processed = 0
+    async with httpx.AsyncClient(timeout=150.0) as http_client:
+        for bn in range(num_batches):
+            batch_targets = enum_targets[bn * batch_size:(bn + 1) * batch_size]
+            t_batch = time.perf_counter()
+            results = await asyncio.gather(*(discover_one(t) for t in batch_targets))
+            batch_jobs = [j for out in results for j in out]
+            results = None
+            existing = get_existing_fingerprints(session_factory, [j["fingerprint"] for j in batch_jobs])
+            delta_jobs = [j for j in batch_jobs if j["fingerprint"] not in existing]
+            seen_count = len(batch_jobs) - len(delta_jobs)
+            batch_jobs = None  # release discovery payloads before fetching
+            if max_jobs:
+                delta_jobs = delta_jobs[: max(0, max_jobs - processed)]
+
+            if delta_jobs and not discovery_only:
+                delta_jobs = interleave_by_domain(delta_jobs)
+                queue: asyncio.Queue = asyncio.Queue()
+                for j in delta_jobs:
+                    queue.put_nowait(j)
+                dash = LiveDashboard(f"Enumerated batch {bn + 1}/{num_batches}", concurrency, len(delta_jobs))
+                sink: List = []
+                progress_counter = {"done": 0}
+                counter_lock = asyncio.Lock()
+                workers = [
+                    asyncio.create_task(job_worker(
+                        worker_id=w,
+                        queue=queue,
+                        rate_limiter=rate_limiter,
+                        session_factory=session_factory,
+                        slot_pool=slot_pool,
+                        http_client=http_client,
+                        enriched_sink=sink,
+                        total_count=len(delta_jobs),
+                        progress_counter=progress_counter,
+                        counter_lock=counter_lock,
+                        mode=worker_mode,
+                        live_dashboard=dash,
+                        metrics=metrics,
+                    ))
+                    for w in range(1, concurrency + 1)
+                ]
+                await queue.join()
+                for _ in workers:
+                    await queue.put(None)
+                await asyncio.gather(*workers)
+                dash.finish()
+
+            processed += len(delta_jobs or [])
+            totals["companies"] += len(batch_targets)
+            totals["new"] += len(delta_jobs or [])
+            totals["seen"] += seen_count
+            line = (
+                f"[enumerated] batch {bn + 1}/{num_batches}: "
+                f"companies {totals['companies']}/{len(enum_targets)} | "
+                f"jobs new={totals['new']:,} seen={totals['seen']:,} | "
+                f"discovery failures={totals['discovery_failures']} | "
+                f"{time.perf_counter() - t_batch:.1f}s"
+            )
+            delta_jobs = None
+            logger.info(line)
+            print(line)
+            if max_jobs and processed >= max_jobs:
+                logger.info(f"[enumerated] --max-jobs {max_jobs} reached; stopping.")
+                break
+
+    if totals["closed"] or totals["reopened"]:
+        logger.info(f"[enumerated] closure check: {totals['closed']} jobs closed, {totals['reopened']} reopened.")
+    return totals
+
+
 async def run_seeder_async(
     limit_companies: Optional[int],
     max_jobs: Optional[int],
@@ -1060,6 +1269,7 @@ async def run_seeder_async(
     scheduled: bool = False,
     sync_only: bool = False,
     refetch: bool = False,
+    tier: str = "all",
 ):
     session_factory = init_db(db_path)
     metrics = MetricsCollector()
@@ -1233,7 +1443,7 @@ async def run_seeder_async(
             logger.info("Nothing to refetch.")
             return
     else:
-        all_targets = load_all_providers("providers.json")
+        all_targets = load_all_providers("providers.json", tier=tier)
         if not all_targets:
             logger.error("No targets available. Exiting.")
             return
@@ -1250,6 +1460,30 @@ async def run_seeder_async(
 
         if scheduled and not company_filter:
             targets = select_scheduled_targets(targets, get_company_runs(session_factory))
+
+        # Enumerated boards go through their own memory-bounded batch pipeline;
+        # the curated path below is unchanged.
+        enum_targets = [t for t in targets if t.get("tier") == "enumerated"]
+        targets = [t for t in targets if t.get("tier") != "enumerated"]
+        if enum_targets:
+            print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
+            await run_enumerated_batches(
+                enum_targets,
+                session_factory,
+                metrics,
+                concurrency=effective_concurrency,
+                min_domain_delay=min_domain_delay,
+                fetch_only=fetch_only,
+                discovery_only=discovery_only,
+                max_jobs=max_jobs,
+                api_keys=api_keys,
+            )
+        if not targets:
+            render_fetch_failure_table(metrics)
+            if not fetch_only and not discovery_only and not no_push:
+                logger.info(f"Sync: {push_pending_jobs(session_factory, api_url)}")
+            logger.info(f"=== Sweep Completed Successfully. DB Stats: {get_db_stats(session_factory)} ===")
+            return
 
         logger.info(
             f"=== Starting Seeder (Mode: {'Fetch-Only' if fetch_only else 'Full Pipeline'}, "
@@ -1484,6 +1718,8 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="Limit number of companies to scrape")
     parser.add_argument("--max-jobs", type=int, default=None, help="Limit total jobs to process")
     parser.add_argument("--company", type=str, default=None, help="Filter for single company name (e.g. 'Meesho', 'TCS')")
+    parser.add_argument("--tier", type=str, choices=("curated", "enumerated", "all"), default="all",
+                        help="Board tier to run: curated (providers.json), enumerated (providers-enumerated.json), or all (default)")
     parser.add_argument("--concurrency", type=int, default=int(os.environ.get("SEEDER_CONCURRENCY", "20")), help="Number of concurrent workers (default: 20)")
     parser.add_argument("--domain-delay", type=float, default=float(os.environ.get("SEEDER_DOMAIN_DELAY", "1.0")), help="Minimum delay between requests to same domain in seconds")
     
@@ -1554,6 +1790,7 @@ def main():
         scheduled=args.scheduled,
         sync_only=args.sync_only,
         refetch=args.refetch,
+        tier=args.tier,
     ))
 
 
