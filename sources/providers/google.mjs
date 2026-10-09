@@ -40,7 +40,7 @@ export default {
             try {
                 data = JSON.parse(cleanText);
             } catch (e) {
-                break; // Failed to parse
+                console.error("Failed to parse cleanText"); break;
             }
 
             const row = data.find(r => r[0] === 'wrb.fr' && r[1] === 'r06xKb');
@@ -50,7 +50,7 @@ export default {
             try {
                 inner = JSON.parse(row[2]);
             } catch (e) {
-                break; // Failed to parse inner RPC payload
+                console.error("Failed to parse cleanText"); break; // inner RPC payload
             }
 
             const jobList = inner[0];

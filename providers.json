@@ -36,13 +36,15 @@
     "ibm": {
       "country": "India"
     },
-    "domain": "big-tech"
+    "domain": "big-tech",
+    "retriever": "playwright"
   },
   {
     "company": "Tech Mahindra",
     "url": "https://careers.techmahindra.com/",
     "provider": "tech-mahindra",
-    "domain": "it-services"
+    "domain": "it-services",
+    "skip_jd_fetch": true
   },
   {
     "company": "Amazon",
@@ -108,7 +110,8 @@
     "api_url": "https://public.zwayam.com/jobs/search",
     "zwayam_domain": "careers.persistent.com",
     "company_id": "MTYzNDQ=",
-    "domain": "it-services"
+    "domain": "it-services",
+    "retriever": "playwright"
   },
   {
     "company": "Anthropic",
@@ -390,7 +393,8 @@
     "company": "Allianz",
     "url": "https://careers.allianz.com",
     "provider": "phenom",
-    "notes": "Munich. Insurance group."
+    "notes": "Munich. Insurance group.",
+    "retriever": "playwright"
   },
   {
     "company": "N26",
@@ -525,14 +529,16 @@
     "url": "https://jobs.bmwgroup.com",
     "api": "https://jobs.bmwgroup.com",
     "provider": "successfactors",
-    "notes": "Munich/Remote DE. Automotive software. SuccessFactors portal."
+    "notes": "Munich/Remote DE. Automotive software. SuccessFactors portal.",
+    "retriever": "playwright"
   },
   {
     "company": "CARIAD (Volkswagen)",
     "url": "https://jobs.volkswagen-group.com/cariad",
     "api": "https://jobs.volkswagen-group.com",
     "provider": "successfactors",
-    "notes": "Germany. VW Group software. Board on the VW Group SuccessFactors portal."
+    "notes": "Germany. VW Group software. Board on the VW Group SuccessFactors portal.",
+    "retriever": "playwright"
   },
   {
     "company": "Mollie",
@@ -637,7 +643,8 @@
     "careers_url": "https://ibegin.tcsapps.com",
     "tcs": {
       "region": "en-IN"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Infosys",
@@ -646,36 +653,42 @@
     "careers_url": "https://career.infosys.com",
     "infosys": {
       "countryCode": "IN"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Cognizant",
     "domain": "it-services",
     "provider": "cognizant",
-    "careers_url": "https://careers.cognizant.com"
+    "careers_url": "https://careers.cognizant.com",
+    "retriever": "playwright"
   },
   {
     "company": "Capgemini",
     "url": "https://careers.capgemini.com/",
-    "provider": "capgemini"
+    "provider": "capgemini",
+    "retriever": "playwright"
   },
   {
     "company": "Deloitte",
     "domain": "it-services",
     "provider": "successfactors",
-    "careers_url": "https://southasiacareers.deloitte.com"
+    "careers_url": "https://southasiacareers.deloitte.com",
+    "retriever": "playwright"
   },
   {
     "company": "HCLTech",
     "domain": "it-services",
     "provider": "successfactors",
-    "careers_url": "https://careers.hcltech.com"
+    "careers_url": "https://careers.hcltech.com",
+    "retriever": "playwright"
   },
   {
     "company": "Wipro",
     "domain": "it-services",
     "provider": "successfactors",
-    "careers_url": "https://careers.wipro.com"
+    "careers_url": "https://careers.wipro.com",
+    "retriever": "playwright"
   },
   {
     "company": "Accenture",
@@ -685,7 +698,8 @@
     "accenture": {
       "siteLang": "in-en"
     },
-    "max_pages": 400
+    "max_pages": 400,
+    "retriever": "playwright"
   },
   {
     "company": "LTIMindtree",
@@ -694,7 +708,8 @@
     "careers_url": "https://ltimindtree.ripplehire.com",
     "ripplehire": {
       "token": "xviyQvbnyYZdGtozXoNm"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Mphasis",
@@ -703,14 +718,16 @@
     "careers_url": "https://mphasis.ripplehire.com",
     "ripplehire": {
       "token": "ty4DfyWddnOrtpclQeia"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Hexaware Technologies",
     "domain": "it-services",
     "provider": "oraclecloud",
     "api": "https://fa-etqo-saasfaprod1.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions",
-    "careers_url": "https://jobs.hexaware.com"
+    "careers_url": "https://jobs.hexaware.com",
+    "retriever": "playwright"
   },
   {
     "company": "Mastercard",
@@ -721,13 +738,15 @@
       "urlPrefix": "us/en",
       "lang": "en_us",
       "country": "us"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Google",
     "domain": "tech",
     "provider": "google",
-    "careers_url": "https://www.google.com/about/careers/applications"
+    "careers_url": "https://www.google.com/about/careers/applications",
+    "retriever": "playwright"
   },
   {
     "company": "Apple",
@@ -736,7 +755,8 @@
     "careers_url": "https://jobs.apple.com/en-in/search",
     "apple": {
       "location": "india-INDC"
-    }
+    },
+    "retriever": "playwright"
   },
   {
     "company": "Birlasoft",
