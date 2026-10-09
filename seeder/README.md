@@ -92,6 +92,21 @@ between them.
 | `SEEDER_HEAVY_JOBS` / `SEEDER_HEAVY_SECONDS` / `SEEDER_HEAVY_EVERY_HOURS` | `2000` / `60` / `4` | `--scheduled` tiering |
 | `SEEDER_BROWSER_DISCOVERY_CONCURRENCY` | `3` | `transport: browser` boards discovered at once (each launches Chromium) |
 
+## 🌐 Enumerated boards (25k-company tier)
+
+Besides the curated `providers.json`, the seeder loads `providers-enumerated.json`
+(public ATS boards found mechanically; entries carry `tier: "enumerated"` and run
+once a day, spread across the 24 hourly runs). Regenerate it:
+
+```bash
+python scripts/harvest_seed_lists.py        # board slugs from public GitHub datasets (minutes)
+python scripts/discover_boards.py --cdx-only # long tail from Common Crawl (hours, resumable)
+python scripts/probe_boards.py --rps 3       # verify each board once (resumable)
+python scripts/probe_boards.py --emit        # -> providers-enumerated.json
+```
+
+`--tier curated|enumerated|all` picks which set a run uses.
+
 ## 🧾 Job fingerprint
 
 A job's identity is `sha256(canonical_url)`, defined in `fetcher/fingerprint.py`.
