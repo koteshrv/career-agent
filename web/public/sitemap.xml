@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap>
+    <loc>https://careeragent.fyi/sitemap-static.xml</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://api.careeragent.fyi/v1/seo/sitemap.xml</loc>
+  </sitemap>
+</sitemapindex>
