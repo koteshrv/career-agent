@@ -1,5 +1,6 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { htmlToText } from './_html-to-text.mjs';
 
 // RemoteOK provider — board-wide aggregator feed (https://remoteok.com/api).
 // Returns the latest ~100 remote postings as a JSON array; index 0 is a
@@ -7,8 +8,12 @@
 // configured title_filter / location_filter to the returned rows.
 //
 // Wire in via a `job_boards:` entry with `provider: remoteok`.
-// RemoteOK API ToS asks for a follow link-back when republishing — N/A for
-// private scanning, but don't redistribute this feed publicly without it.
+//
+// ATTRIBUTION (RemoteOK API ToS, shipped as the feed's `legal` field): when
+// displaying these jobs you must mention Remote OK as the source and link
+// back (follow, NOT nofollow) to the job's remoteok.com URL (the `url` field
+// below — keep it intact), and must not use the Remote OK logo without
+// permission. Non-compliance gets API access suspended.
 
 const FEED_URL = 'https://remoteok.com/api';
 
@@ -38,6 +43,8 @@ export default {
         url: j.url.trim(),
         company: typeof j.company === 'string' && j.company.trim() ? j.company.trim() : (entry.name || 'RemoteOK'),
         location: typeof j.location === 'string' ? j.location.trim() : '',
+        // The feed ships the full JD (`description`, HTML) for free.
+        ...(htmlToText(j.description) ? { description: htmlToText(j.description) } : {}),
       }));
   },
 };

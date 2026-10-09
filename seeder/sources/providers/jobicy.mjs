@@ -1,8 +1,14 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { htmlToText } from './_html-to-text.mjs';
 
 // Jobicy provider — board-wide remote-jobs aggregator feed
 // (https://jobicy.com/api/v2/remote-jobs?count=50). Returns { jobs: [...] }.
+//
+// ATTRIBUTION (Jobicy API friendlyNotice, shipped in every response): Jobicy
+// must be clearly credited with a direct link to the source, and application
+// buttons must redirect to the original job URL provided in the feed (the
+// `url` field below — host-locked to jobicy.com and kept intact).
 //
 // Wire in via a `job_boards:` entry with `provider: jobicy`.
 
@@ -71,12 +77,16 @@ export function parseJobicyResponse(json, defaultCompany = 'Jobicy') {
       const company = typeof j.companyName === 'string' && j.companyName.trim() ? j.companyName.trim() : defaultCompany;
       const location = typeof j.jobGeo === 'string' ? j.jobGeo.trim() : '';
       const postedAt = toEpochMs(j.pubDate);
+      // The feed ships the full JD (`jobDescription`, HTML) for free;
+      // `jobExcerpt` is the short teaser fallback.
+      const description = htmlToText(j.jobDescription) || htmlToText(j.jobExcerpt);
 
       return {
         title,
         url,
         company,
         location,
+        ...(description ? { description } : {}),
         postedAt,
       };
     })

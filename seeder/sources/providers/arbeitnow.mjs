@@ -1,5 +1,6 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { htmlToText } from './_html-to-text.mjs';
 
 // Arbeitnow provider — board-wide aggregator feed (EU/DACH-heavy, but
 // international): https://www.arbeitnow.com/api/job-board-api
@@ -89,8 +90,11 @@ export function normalizeArbeitnowJob(j, fallbackCompany) {
   const baseLocation = typeof j.location === 'string' ? j.location.trim() : '';
   const location = [baseLocation, j.remote === true ? 'Remote' : ''].filter(Boolean).join(', ');
 
-  /** @type {{ title: string, url: string, company: string, location: string, postedAt?: number }} */
+  /** @type {{ title: string, url: string, company: string, location: string, description?: string, postedAt?: number }} */
   const job = { title, url, company, location };
+  // The feed ships the full JD (`description`, HTML) for free.
+  const description = htmlToText(j.description);
+  if (description) job.description = description;
   if (Number.isFinite(j.created_at)) job.postedAt = j.created_at * 1000; // epoch seconds → ms
   return job;
 }
