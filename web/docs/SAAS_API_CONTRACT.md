@@ -16,8 +16,8 @@ Product rule this enforces: everything that does not call an AI model stays free
 |---|---|---|
 | 400 | `invalid_input` | Validation failed (zod/ajv on every body). |
 | 401 | `unauthenticated` | No or expired session. `GET /auth/session` uses this to mean "signed out". |
-| 402 | `plan_required` | Signed in, but the plan lacks the feature. |
-| 402 | `credits_exhausted` | Plan has the feature, no credits left this period. Include `resetsAt`. |
+| 402 | `upgrade_required` | Signed in, but the plan lacks the feature. |
+| 402 | `out_of_credits` | Plan has the feature, no credits left this period. Include `resetsAt`. |
 | 403 | `csrf` | Origin check failed (see 2.3). |
 | 404 | `not_found` | |
 | 409 | `conflict` | E.g. checkout while already Pro. |
@@ -237,6 +237,64 @@ Rules for every `/v1/ai/*` route (auth: session, CSRF as 2.3):
 6. Profile and resume text are sent per request and **not stored** beyond the request (except the 30-day `usage_events` metadata, which holds no content).
 
 `Session.usage` reflects the server counters; the client refreshes the session after each AI call (or reads `creditsLeft` from the response). The client-side gate (`UpgradeGate`, `useAiGate`) only avoids pointless 402s; the server re-checks every call.
+
+### 6.1 Endpoints (as built)
+
+What `career-agent-api` serves today (`src/saas/ai.ts`, `src/saas/credits.ts`) and `client.ts` calls (`evaluate`, `draft`, `resumeImport`). Where this section and the table above differ, this section wins.
+
+Common to all three: auth session, CSRF as 2.3, and in this order:
+
+| HTTP | `code` | When |
+|---|---|---|
+| 401 | `unauthenticated` | No session. |
+| 400 | `invalid_input` | Body fails validation (limits below). 413 for an oversized body. |
+| 429 | `rate_limited` | More than 30 AI requests per user per minute (`AI_RATE_LIMIT_PER_MIN`). `Retry-After: 60`. |
+| 403 | `upgrade_required` | Plan lacks the feature (Free). The model is not called. |
+| 402 | `out_of_credits` | No credits left this period. Body also has `resetsAt` (ISO). The model is not called. |
+| 502 | `upstream` | Model failed or returned output that does not validate. Every reserved credit is refunded; the provider's error is never passed through. |
+
+Credits are reserved before the model call in one conditional upsert (concurrent requests cannot overspend), refunded in full on failure and in part for results the model did not return. Each request writes a content-free `ai_requests` row (feature, model, credits billed, tokens, cost estimate, status). The credit period is monthly, anchored on the subscription's `currentPeriodEnd` (yearly plans get 500 each month); `Session.usage.resetsAt` is the end of that month. `creditsLeft` in every success response is `creditsIncluded - creditsUsed` after the call.
+
+#### `POST /v1/ai/evaluate` — feature `ai_evaluate`, 1 credit per result returned
+
+```ts
+// request (≤ 256 KB)
+{ jobs: AiJob[]   /* 1–20 */, profile: CandidateProfile /* ≤ 20,000 chars as JSON */ }
+interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string /* ≤ 4000 */ }
+// response 200
+{ results: JobEvaluation[], creditsLeft: number }
+// JobEvaluation = { id, score /* 0–100 */, verdict: 'PASS' | 'MARGINAL' | 'FAIL', reason, matches: string[], gaps: string[], evaluatedAt }
+```
+
+A job sent without `description` is looked up by `id` in the API's jobs index (ids from `GET /v1/jobs`); unknown ids are skipped and not billed (`404 not_found` if none are left). With fewer credits left than jobs, only the first `remaining` jobs are scored. Results come back in any order; a job the model could not score is missing from `results` and not billed.
+
+#### `POST /v1/ai/draft` — feature `ai_drafts`, 1 credit
+
+```ts
+// request (≤ 128 KB)
+{ kind: 'cover_letter' | 'cold_email' | 'answer',
+  job: { title: string; company: string; description?: string /* ≤ 8000 */ },
+  profile: CandidateProfile,
+  question?: string /* required for kind 'answer', ≤ 2000 */ }
+// response 200
+{ kind, text: string, creditsLeft: number }
+```
+
+`cold_email` text starts with the subject line. The tailored resume (`kind: 'resume'`, feature `ai_tailor`) is not built yet.
+
+#### `POST /v1/ai/resume-import` — feature `ai_resume_import`, 1 credit
+
+```ts
+// request (≤ 128 KB): the resume's text, extracted in the browser
+{ resumeText: string /* 50–50,000 chars */ }
+// response 200
+{ profile: ImportedProfile, creditsLeft: number }
+// ImportedProfile = CandidateProfile fields firstName, lastName, email, phone, location, linkedinUrl,
+// githubUrl, portfolioUrl, headline, summary, skills, keyAccomplishments, experiences, education
+// (experiences/education items carry fresh ids); missing values are '' or [].
+```
+
+The client merges `profile` into the stored profile; nothing about the resume is kept on the server.
 
 ## 7. Entitlements
 

@@ -1,6 +1,6 @@
 import { ApiError, type CheckoutOrder, type Invoice, type SaasClient } from './client';
 import { planById, priceFor } from './plans';
-import type { BillingInterval, Currency, Session } from './types';
+import type { BillingInterval, Currency, Feature, Session } from './types';
 
 /**
  * In-browser stand-in for the account API, installed only when VITE_SAAS_MOCK=1.
@@ -57,6 +57,33 @@ async function withAccount(fn: (a: Session, s: MockState) => Session): Promise<S
   save(s);
   return delay(s.account);
 }
+
+/**
+ * Mock AI metering: 401 signed out, 403 without the feature, 402 with no
+ * credits; otherwise spends min(n, remaining) and returns how many it spent.
+ */
+function spend(feature: Feature, n: number): { spent: number; creditsLeft: number } {
+  const s = load();
+  if (!s.signedIn || !s.account) throw new ApiError(401, 'Sign in to use AI features.');
+  if (!s.account.entitlements.includes(feature)) throw new ApiError(403, 'AI features need CareerAgent Pro.');
+  const { creditsIncluded, creditsUsed } = s.account.usage;
+  const spent = Math.min(n, creditsIncluded - creditsUsed);
+  if (spent <= 0) throw new ApiError(402, 'You have used all your AI credits for this period.');
+  s.account = { ...s.account, usage: { ...s.account.usage, creditsUsed: creditsUsed + spent } };
+  save(s);
+  return { spent, creditsLeft: creditsIncluded - creditsUsed - spent };
+}
+
+/** Stable 0..99 from a string, so the same job always gets the same mock score. */
+const hash100 = (str: string) => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 100;
+
+const tryAsync = <T>(fn: () => T): Promise<T> => {
+  try {
+    return delay(fn(), 600);
+  } catch (e) {
+    return Promise.reject(e);
+  }
+};
 
 export const mockClient: SaasClient = {
   getSession: () => {
@@ -137,4 +164,53 @@ export const mockClient: SaasClient = {
     localStorage.removeItem(KEY);
     return delay(undefined);
   },
+
+  evaluate: ({ jobs, profile }) =>
+    tryAsync(() => {
+      const { spent, creditsLeft } = spend('ai_evaluate', jobs.length);
+      const evaluatedAt = new Date().toISOString();
+      const results = jobs.slice(0, spent).map((j) => {
+        const score = 35 + Math.round(hash100(j.id) * 0.6);
+        return {
+          id: j.id,
+          score,
+          verdict: score >= 75 ? ('PASS' as const) : score >= 55 ? ('MARGINAL' as const) : ('FAIL' as const),
+          reason: `Mock evaluation of ${j.title || 'this role'}: ${score >= 75 ? 'strong' : score >= 55 ? 'partial' : 'weak'} overlap with your profile.`,
+          matches: profile.skills.slice(0, 3),
+          gaps: score >= 75 ? [] : ['Mock gap: a skill the posting asks for'],
+          evaluatedAt,
+          model: 'mock',
+        };
+      });
+      return { results, creditsLeft };
+    }),
+
+  draft: ({ kind, job, profile, question }) =>
+    tryAsync(() => {
+      const { creditsLeft } = spend('ai_drafts', 1);
+      const name = [profile.firstName, profile.lastName].filter(Boolean).join(' ') || 'A candidate';
+      const text =
+        kind === 'cold_email'
+          ? `Subject: ${job.title} at ${job.company}\n\nHi,\n\n${name} here (mock draft). I would love to talk about the ${job.title} role.\n\nThanks,\n${name}`
+          : kind === 'answer'
+            ? `Mock answer to "${question ?? ''}" for ${job.title} at ${job.company}.`
+            : `Dear ${job.company} hiring team,\n\nThis is a mock cover letter from ${name} for the ${job.title} role.\n\nSincerely,\n${name}`;
+      return { kind, text, creditsLeft };
+    }),
+
+  resumeImport: ({ resumeText }) =>
+    tryAsync(() => {
+      const { creditsLeft } = spend('ai_resume_import', 1);
+      const email = resumeText.match(/[^\s@]+@[^\s@]+\.[^\s@]+/)?.[0] ?? '';
+      return {
+        profile: {
+          firstName: 'Mock', lastName: 'Candidate', email, phone: '', location: '',
+          linkedinUrl: '', githubUrl: '', portfolioUrl: '',
+          headline: 'Software Engineer (mock import)', summary: resumeText.slice(0, 200),
+          skills: ['TypeScript', 'React'], keyAccomplishments: [],
+          experiences: [], education: [],
+        },
+        creditsLeft,
+      };
+    }),
 };

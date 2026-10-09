@@ -1,4 +1,6 @@
 import { API_BASE_URL } from '../api';
+import type { CandidateProfile } from '../../types/profile';
+import type { JobEvaluation } from '../evaluations';
 import type { BillingInterval, Currency, Session } from './types';
 
 /**
@@ -21,7 +23,25 @@ export interface SaasClient {
   resumeSubscription(): Promise<Session>;
   listInvoices(): Promise<Invoice[]>;
   deleteAccount(): Promise<void>;
+  // AI (contract 6.1). 403 = needs Pro, 402 = out of credits, 502 = model failed (credits refunded).
+  evaluate(input: { jobs: AiJob[]; profile: CandidateProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
+  draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
+  resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
 }
+
+/** A job to score: full text, or just an id from the jobs index (the server fills it in). */
+export interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string }
+export type AiDraftKind = 'cover_letter' | 'cold_email' | 'answer';
+export interface AiDraftInput {
+  kind: AiDraftKind;
+  job: { title: string; company: string; description?: string };
+  profile: CandidateProfile;
+  /** Required when kind is 'answer'. */
+  question?: string;
+}
+export type ImportedProfile = Pick<CandidateProfile,
+  'firstName' | 'lastName' | 'email' | 'phone' | 'location' | 'linkedinUrl' | 'githubUrl' | 'portfolioUrl' |
+  'headline' | 'summary' | 'skills' | 'keyAccomplishments' | 'experiences' | 'education'>;
 
 export interface CheckoutOrder {
   provider: 'razorpay' | 'stripe';
@@ -64,6 +84,9 @@ const http: SaasClient = {
   resumeSubscription: () => call('/v1/billing/subscription/resume', { method: 'POST' }),
   listInvoices: () => call('/v1/billing/invoices'),
   deleteAccount: () => call('/v1/account', { method: 'DELETE' }),
+  evaluate: (input) => call('/v1/ai/evaluate', { method: 'POST', body: JSON.stringify(input) }),
+  draft: (input) => call('/v1/ai/draft', { method: 'POST', body: JSON.stringify(input) }),
+  resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),
 };
 
 let client: SaasClient = http;
