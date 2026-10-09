@@ -14,13 +14,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/settings", tags=["Settings"])
 
 @router.get("", response_model=schemas.Settings)
-def get_settings(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+def get_settings(db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     return crud.get_settings(db, current_user.id)
 def get_settings(db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     return crud.get_settings(db)
 
 @router.put("", response_model=schemas.Settings)
-def update_settings(settings: schemas.SettingsBase, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+def update_settings(settings: schemas.SettingsBase, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     updated = crud.update_settings(db, current_user.id, settings)
 def update_settings(settings: schemas.SettingsBase, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     updated = crud.update_settings(db, settings)
@@ -38,7 +38,7 @@ def update_settings(settings: schemas.SettingsBase, db: Session = Depends(get_db
     return updated
 
 @router.get("/usage")
-def get_usage(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+def get_usage(db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     settings = crud.get_settings(db, current_user.id)
 def get_usage(db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     settings = crud.get_settings(db)
