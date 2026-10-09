@@ -177,6 +177,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         payload = auth.decode_token(token)
         if not payload:
             return JSONResponse(status_code=401, content={"detail": "Not authenticated"})
+        request.state.user_id = payload.get("uid", 1)
         request.state.username = payload.get("u", auth.APP_USERNAME)
         request.state.role = payload.get("role", "ADMIN")
         return await call_next(request)

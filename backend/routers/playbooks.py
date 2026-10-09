@@ -61,7 +61,6 @@ def generate_playbook(job_id: int, playbook_name: str, db: Session = Depends(get
         try:
             # We use the sync _generate function in a thread to stream. Actually, _generate isn't streaming, it blocks and returns the full string.
             # We'll just run it in a thread and yield the final result.
-            result = await asyncio.to_thread(agent._generate, prompt, settings.gemini_api_key, settings.gemini_model, user_id)
             result = await asyncio.to_thread(agent._generate, prompt, settings.gemini_api_key, settings.gemini_model)
             yield json.dumps({"status": "success", "data": result}) + "\n"
         except Exception as e:

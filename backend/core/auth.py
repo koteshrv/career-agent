@@ -72,11 +72,11 @@ def check_credentials(username: str, password: str) -> bool:
 def get_current_user(request: Request) -> CurrentUser:
     """FastAPI dependency: validates that the request was authenticated by AuthMiddleware."""
     user_id = getattr(request.state, "user_id", None)
-    if user_id is None:
+    username = getattr(request.state, "username", None)
+    if user_id is None and username is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    username = getattr(request.state, "username", APP_USERNAME)
     role = getattr(request.state, "role", "ADMIN")
-    return CurrentUser(id=1, username=username, role=role)
+    return CurrentUser(id=user_id or 1, username=username or APP_USERNAME, role=role)
 
 def get_current_admin(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
     if current_user.role != "ADMIN":
