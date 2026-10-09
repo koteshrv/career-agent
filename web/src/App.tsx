@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Header } from './components/Header';
 import { BottomTabs } from './components/BottomTabs';
 import { Home } from './pages/Home';
@@ -26,10 +26,18 @@ import { Pricing } from './pages/billing/Pricing';
 import { Checkout } from './pages/billing/Checkout';
 import { Account } from './pages/account/Account';
 import { AccountBilling } from './pages/account/Billing';
+import { LocalSignIn } from './pages/auth/LocalSignIn';
+import { IS_SELFHOSTED } from './lib/mode';
+
+// Selfhosted has no Turnstile security check; render children straight through.
+const Guard = IS_SELFHOSTED
+  ? ({ children }: { children: ReactNode }) => <>{children}</>
+  : SecurityGuard;
 
 function App() {
   // Pull the extension's copy of profile + tracker on load and whenever the tab regains focus.
   useEffect(() => {
+    if (IS_SELFHOSTED) return; // the server is the only pipeline source
     hydrateFromExtension();
     const onVisible = () => {
       if (document.visibilityState === 'visible') hydrateFromExtension();
@@ -45,9 +53,9 @@ function App() {
         <Router>
           <SEOUpdater />
           <Routes>
-            <Route path="/security" element={<SecurityCheck />} />
+            {!IS_SELFHOSTED && <Route path="/security" element={<SecurityCheck />} />}
             <Route path="*" element={
-              <SecurityGuard>
+              <Guard>
                 <div className="h-[100dvh] flex flex-col bg-background text-foreground">
                   <Header />
                   <ResumeImportDialog />
@@ -80,12 +88,14 @@ function App() {
                         <Route path="/settings/activity" element={<Logs />} />
                         <Route path="/logs" element={<Navigate to="/settings/activity" replace />} />
 
-                        <Route path="/signin" element={<SignIn />} />
-                        <Route path="/auth/callback" element={<AuthCallback />} />
-                        <Route path="/pricing" element={<Pricing />} />
-                        <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
+                        <Route path="/signin" element={IS_SELFHOSTED ? <LocalSignIn /> : <SignIn />} />
                         <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
-                        <Route path="/account/billing" element={<RequireAuth><AccountBilling /></RequireAuth>} />
+                        {!IS_SELFHOSTED && <>
+                          <Route path="/auth/callback" element={<AuthCallback />} />
+                          <Route path="/pricing" element={<Pricing />} />
+                          <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
+                          <Route path="/account/billing" element={<RequireAuth><AccountBilling /></RequireAuth>} />
+                        </>}
 
                         <Route path="*" element={<Navigate to="/jobs" replace />} />
                       </Routes>
@@ -93,7 +103,7 @@ function App() {
                   </ErrorBoundary>
                   <BottomTabs />
                 </div>
-              </SecurityGuard>
+              </Guard>
             } />
           </Routes>
         </Router>

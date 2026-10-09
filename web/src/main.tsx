@@ -9,11 +9,14 @@ import { setSaasClient } from './lib/saas/client'
 applyPalette(getPalette())
 pruneCache()
 
-// The mock account API loads only in VITE_SAAS_MOCK=1 builds. The env check is
-// inline (not SAAS_MOCK) so the bundler sees a constant and drops the mock chunk.
-const ready = import.meta.env.VITE_SAAS_MOCK === '1'
-  ? import('./lib/saas/mock').then((m) => setSaasClient(m.mockClient))
-  : Promise.resolve()
+// Selfhosted builds swap the account API for the local FastAPI adapter; mock
+// builds swap in the in-browser mock. The env checks are inline (not
+// IS_SELFHOSTED/SAAS_MOCK) so the bundler sees constants and drops dead chunks.
+const ready = import.meta.env.VITE_APP_MODE === 'selfhosted'
+  ? import('./lib/selfhosted/saasAdapter').then((m) => setSaasClient(m.selfhostedSaasAdapter))
+  : import.meta.env.VITE_SAAS_MOCK === '1'
+    ? import('./lib/saas/mock').then((m) => setSaasClient(m.mockClient))
+    : Promise.resolve()
 
 void ready.then(() =>
   createRoot(document.getElementById('root')!).render(
