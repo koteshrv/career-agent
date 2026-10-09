@@ -113,7 +113,7 @@ def test_batch_pipeline_bounded_upserts_and_inline_skip():
             c = target["company"]
             jobs = [{"url": f"https://jobs.example/{c}/{n}", "title": f"Role {n}",
                      "location": "Remote", "description": GOOD_JD} for n in range(10)]
-            jobs[0]["description"] = "apply now"  # fails the quality gate -> 'discovered', still no fetch
+            jobs[0]["description"] = "apply now"  # fails the quality gate -> falls back to a real fetch
             return jobs
 
         peak = {"n": 0}
@@ -123,8 +123,11 @@ def test_batch_pipeline_bounded_upserts_and_inline_skip():
             peak["n"] = max(peak["n"], len(fps))
             return real_gef(sf_, fps)
 
-        async def no_fetch(*a, **kw):
-            raise AssertionError("fetch_jd_two_tier must not be called for inline descriptions")
+        fetch_calls = {"n": 0}
+
+        async def fake_fetch(*a, **kw):
+            fetch_calls["n"] += 1  # only bad-card jobs reach here; inline JDs never do
+            return None, "bad:empty"
 
         def run():
             m = runner.MetricsCollector()
@@ -133,7 +136,7 @@ def test_batch_pipeline_bounded_upserts_and_inline_skip():
 
         with _patch([(runner, "scrape_provider_unfiltered", fake_scrape),
                      (runner, "get_existing_fingerprints", spy_gef),
-                     (runner, "fetch_jd_two_tier", no_fetch)]):
+                     (runner, "fetch_jd_two_tier", fake_fetch)]):
             totals = run()
             assert totals["companies"] == 500 and totals["new"] == 5000
             assert peak["n"] <= 1000  # 100 companies x 10 jobs per batch, never the full 5000
@@ -146,6 +149,7 @@ def test_batch_pipeline_bounded_upserts_and_inline_skip():
                 bad = s.query(SeededJob).filter(SeededJob.status == "discovered").first()
                 assert bad is not None and bad.fetch_error.startswith("bad:")
                 assert s.query(SeededJob).filter(SeededJob.status == "discovered").count() == 500
+            assert fetch_calls["n"] == 500  # one fallback fetch per bad card, none for inline JDs
 
             # No discovery cache file for enumerated runs.
             assert not os.path.exists(os.path.join(db_dir, "discovered_jobs.json"))

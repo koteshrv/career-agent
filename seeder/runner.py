@@ -743,15 +743,15 @@ async def job_worker(
         provider_ok = provider_q["ok"]
         jd_truncated = len(jd_text) >= 4000
         outcome = "ok"
-        if skip_jd_fetch and mode != "enrich_only":
-            if not provider_ok:
-                outcome = f"bad:{provider_q['reason']}"
-            else:
-                logger.debug(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
-                if live_dashboard and mode == "fetch_only":
-                    live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
-                if metrics:
-                    await metrics.record_fetch(company, success=True, duration=0.0)
+        # A card description only skips the fetch when it is actually usable;
+        # platforms whose list API ships no body (e.g. SmartRecruiters) fall
+        # through to the normal fetch path instead of being recorded as bad.
+        if skip_jd_fetch and mode != "enrich_only" and provider_ok and not jd_truncated:
+            logger.debug(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+            if live_dashboard and mode == "fetch_only":
+                live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
+            if metrics:
+                await metrics.record_fetch(company, success=True, duration=0.0)
         elif mode != "enrich_only" and (force_pw or jd_truncated or not provider_ok):
             domain = rate_limiter.get_domain(url)
             sem = rate_limiter.get_domain_semaphore(domain)
