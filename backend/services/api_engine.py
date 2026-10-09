@@ -97,6 +97,15 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
         if not db_jobs:
             continue
 
+        # Delta-sync pull (CROWDSOURCE_NETWORK_ROADMAP Phase 3): before fetching
+        # any full JD, pre-fill structured_metadata for jobs the shared network
+        # registry has already indexed. No-op offline or when disabled in Settings.
+        try:
+            from backend.services import crowdsourcing
+            crowdsourcing.prefill_jobs_from_network(db, db_jobs, settings)
+        except Exception as e:
+            logger.warning(f"Network delta-sync prefill skipped: {e}")
+
         ai_payload = []
 
         # For a job whose description is already populated (e.g. by the Chrome

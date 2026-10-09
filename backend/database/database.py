@@ -48,6 +48,8 @@ def ensure_db_schema():
                     conn.execute(text("ALTER TABLE settings ADD COLUMN cerebras_api_key TEXT"))
                 if "cerebras_model" not in cols:
                     conn.execute(text("ALTER TABLE settings ADD COLUMN cerebras_model TEXT DEFAULT 'llama3.1-8b'"))
+                if "crowdsource_delta_sync" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN crowdsource_delta_sync BOOLEAN DEFAULT 1"))
             
             job_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(jobs)")).fetchall()]
             if job_cols:

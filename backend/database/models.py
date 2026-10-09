@@ -105,6 +105,9 @@ class Settings(Base):
     career_agent_cloud_token = Column(String, nullable=True)
     career_agent_account_email = Column(String, nullable=True)
     crowdsourcing_enabled = Column(Boolean, default=True)
+    # Delta-sync pull: check discovered job fingerprints against the central
+    # registry before fetching full JDs, pre-filling structured_metadata.
+    crowdsource_delta_sync = Column(Boolean, default=True)
 
 class Knowledge(Base):
     __tablename__ = "knowledge"
