@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { loadDetailers, findDetailer, hostMatches } from '../../sources/detail/_registry.mjs';
+import { run } from '../../sources/fetch-detail.mjs';
+import { htmlToTextFull } from '../../sources/detail/_text.mjs';
+
+const mod = (id, extra = '') => `export default { id: '${id}', hosts: ['${id}.test'], matches: j => j.url.includes('${id}.test'), async fetch(j) { ${extra || 'return { text: "hello " + j.url };'} } };`;
+
+function tmpRegistry(files) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'detail-'));
+  for (const [f, src] of Object.entries(files)) writeFileSync(path.join(dir, f), src);
+  return loadDetailers(dir);
+}
+
+test('loads non-underscore modules, skips malformed/duplicate/underscore', async () => {
+  const d = await tmpRegistry({
+    'a.mjs': mod('a'), 'b.mjs': mod('b'), 'dup.mjs': mod('a'),
+    '_helper.mjs': mod('h'), 'bad.mjs': 'export default { id: "bad" };', 'broken.mjs': 'throw new Error("x");',
+  });
+  assert.deepEqual([...d.keys()], ['a', 'b']);
+  assert.deepEqual(d.get('a').hosts, ['a.test']);
+});
+
+test('real folder loads, ids are unique and every module declares hosts', async () => {
+  const d = await loadDetailers();
+  for (const id of ['lever', 'cars24', 'amazon', 'oraclecloud', 'greenhouse']) assert.ok(d.has(id), id);
+  for (const x of d.values()) assert.ok(x.hosts.length > 0, `${x.id} hosts`);
+});
+
+test('findDetailer: first match wins; a throwing matcher is ignored', async () => {
+  const d = await tmpRegistry({ 'a.mjs': 'export default { id:"a", matches(){ throw new Error("boom"); }, fetch(){} };', 'b.mjs': mod('b') });
+  assert.equal(findDetailer(d, { url: 'https://b.test/x' }).id, 'b');
+  assert.equal(findDetailer(d, { url: 'https://nope.example' }), null);
+});
+
+test('hostMatches matches suffixes on label boundaries', () => {
+  assert.ok(hostMatches('https://jobs.lever.co/x', ['lever.co']));
+  assert.ok(!hostMatches('https://evillever.co/x', ['lever.co']));
+  assert.ok(!hostMatches('not a url', ['lever.co']));
+});
+
+test('run: none / text / closed / cap / timeout', async () => {
+  const d = await tmpRegistry({
+    'a.mjs': mod('a'),
+    'n.mjs': mod('n', 'return null;'),
+    'c.mjs': mod('c', 'return { text: "", closed: true };'),
+    'big.mjs': mod('big', 'return { text: "x".repeat(70000) };'),
+    'slow.mjs': mod('slow', 'await new Promise(r => setTimeout(r, 500)); return { text: "late" };'),
+  });
+  assert.deepEqual(await run({ url: 'https://zzz.example' }, d, {}), { none: true });
+  assert.deepEqual(await run({ url: 'https://a.test/1' }, d, {}), { text: 'hello https://a.test/1', closed: false, via: 'a' });
+  assert.deepEqual(await run({ url: 'https://n.test/1' }, d, {}), { none: true });
+  assert.deepEqual(await run({ url: 'https://c.test/1' }, d, {}), { text: '', closed: true, via: 'c' });
+  assert.equal((await run({ url: 'https://big.test/1' }, d, {})).text.length, 60000);
+  await assert.rejects(run({ url: 'https://slow.test/1' }, d, {}, 50), /timeout/);
+});
+
+test('htmlToTextFull: uncapped, keeps list/paragraph breaks, decodes escaped markup', () => {
+  assert.equal(htmlToTextFull('<p>a</p><ul><li>b</li><li>c &amp; d</li></ul>'), 'a\n\n- b\n- c & d');
+  assert.equal(htmlToTextFull('&lt;p&gt;x &amp;amp; y&lt;/p&gt;'), 'x & y');
+  assert.equal(htmlToTextFull('<p>' + 'w '.repeat(5000) + '</p>').length, 9999);
+});
