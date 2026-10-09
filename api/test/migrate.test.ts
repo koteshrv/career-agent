@@ -22,11 +22,15 @@ describe('migration runner', () => {
        VALUES ('f', 'acme', NOW(), 'GHOSTED', 'r'), ('f', 'acme', NOW(), 'GHOSTED', 'r')`
     );
 
-    expect(await migrate()).toEqual([
+    // Everything after 0008, in order (0012+ are the SaaS tables).
+    const ran = await migrate();
+    expect(ran.slice(0, 4)).toEqual([
       '0009_job_search_index.sql',
       '0010_funnel_one_report_per_job.sql',
       '0011_search_full_posting_text.sql',
+      '0012_saas_accounts.sql',
     ]);
+    expect(ran).toEqual([...ran].sort());
 
     const column = await pool.query(
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'jobs' AND column_name = 'search_tsv'"

@@ -197,3 +197,151 @@ CREATE TABLE IF NOT EXISTS discovered_boards (
 
 CREATE INDEX IF NOT EXISTS idx_discovered_boards_status ON discovered_boards(status);
 
+
+-- 0012_saas_accounts
+-- SaaS accounts: users, their OAuth identities, sessions and email sign-in
+-- codes. Deleting a user removes identities and sessions with it; billing and
+-- usage tables decide their own ON DELETE behaviour.
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email TEXT UNIQUE NOT NULL CHECK (email = lower(email)),
+    name TEXT,
+    avatar_url TEXT,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    sign_in_method TEXT CHECK (sign_in_method IN ('email', 'google', 'github')),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE IF NOT EXISTS user_identities (
+    provider TEXT NOT NULL,
+    provider_user_id TEXT NOT NULL,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (provider, provider_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_identities_user ON user_identities(user_id);
+
+-- id is sha256(hex) of the cookie value; the raw token is never stored.
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    user_agent TEXT,
+    ip_hash TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+-- One live code per address; a new start replaces it. code_hash is an HMAC
+-- of the code, never the code itself.
+CREATE TABLE IF NOT EXISTS email_codes (
+    email TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_email_codes_created ON email_codes(created_at);
+
+-- 0013_saas_billing
+-- SaaS billing: the server's price table, subscriptions, invoices and the
+-- webhook idempotency log. Prices are in major units (299 = ₹299).
+CREATE TABLE IF NOT EXISTS billing_prices (
+    plan TEXT NOT NULL,
+    interval TEXT NOT NULL CHECK (interval IN ('month', 'year')),
+    currency TEXT NOT NULL CHECK (currency IN ('INR', 'USD')),
+    amount INT NOT NULL,
+    PRIMARY KEY (plan, interval, currency)
+);
+INSERT INTO billing_prices (plan, interval, currency, amount) VALUES
+    ('pro', 'month', 'INR', 299),
+    ('pro', 'year', 'INR', 2990),
+    ('pro', 'month', 'USD', 9),
+    ('pro', 'year', 'USD', 90)
+ON CONFLICT DO NOTHING;
+
+-- One row per provider subscription. A checkout creates the row in status
+-- 'created'; confirm or the activation webhook moves it on. user_id is
+-- detached (NULL) when the account is deleted so payment records survive.
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    provider TEXT NOT NULL,
+    provider_subscription_id TEXT NOT NULL UNIQUE,
+    plan TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('created', 'active', 'past_due', 'canceled')),
+    interval TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    amount INT NOT NULL,
+    current_period_start TIMESTAMP WITH TIME ZONE,
+    current_period_end TIMESTAMP WITH TIME ZONE,
+    cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id, updated_at DESC);
+
+-- Kept after account deletion (GST records), detached from the user.
+CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY,                      -- provider invoice id, else payment id
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL,
+    provider TEXT NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL,
+    currency TEXT NOT NULL,
+    status TEXT NOT NULL,
+    url TEXT,
+    issued_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id, issued_at DESC);
+
+-- A duplicate insert means the event was already processed. Purge after 90 days.
+CREATE TABLE IF NOT EXISTS webhook_events (
+    provider TEXT NOT NULL,
+    id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    received_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (provider, id)
+);
+
+-- 0014_saas_ai_usage
+
+-- Credits used per user per monthly credit period. The single conditional
+-- upsert in src/saas/credits.ts reserve() is what stops overspending.
+CREATE TABLE IF NOT EXISTS ai_credit_usage (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_start TIMESTAMP WITH TIME ZONE NOT NULL,
+    credits_used INT NOT NULL DEFAULT 0 CHECK (credits_used >= 0),
+    PRIMARY KEY (user_id, period_start)
+);
+
+-- One 'reserve' row and at most one 'refund' row per request: makes reserve
+-- and refund idempotent per request id.
+CREATE TABLE IF NOT EXISTS credit_ledger (
+    id BIGSERIAL PRIMARY KEY,
+    request_id UUID NOT NULL,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_start TIMESTAMP WITH TIME ZONE NOT NULL,
+    delta INT NOT NULL,
+    reason VARCHAR(16) NOT NULL CHECK (reason IN ('reserve', 'refund')),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (request_id, reason)
+);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger(user_id, created_at DESC);
+
+-- Metadata only: never the prompt, profile, resume or model output.
+CREATE TABLE IF NOT EXISTS ai_requests (
+    id UUID PRIMARY KEY,                              -- the request id used in credit_ledger
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    feature VARCHAR(32) NOT NULL,
+    model TEXT,
+    credits INT NOT NULL DEFAULT 0,                   -- credits actually billed
+    tokens_in INT,
+    tokens_out INT,
+    cost_usd NUMERIC(12, 6),
+    status VARCHAR(16) NOT NULL,                      -- 'ok', 'upstream_error', 'bad_output'
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ai_requests_user ON ai_requests(user_id, created_at DESC);

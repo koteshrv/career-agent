@@ -8,6 +8,7 @@ import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
+import { saasPlugin } from './saas';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!config.trustedIpHeader) return undefined;
@@ -144,7 +145,9 @@ app.register(cors, {
     if (!origin || config.allowedOrigins.includes(origin)) { cb(null, true); } else { cb(null, false); }
   },
   allowedHeaders: ['Content-Type', 'x-node-id'],
-  methods: ['POST', 'GET', 'OPTIONS'],
+  methods: ['POST', 'GET', 'DELETE', 'OPTIONS'],
+  // The SaaS routes (src/saas) authenticate with the ca_session cookie.
+  credentials: true,
   maxAge: 600,
 });
 
@@ -1521,6 +1524,8 @@ app.post('/v1/telemetry/autofill', async (request, reply) => {
   request.log.info({ body: request.body }, 'Autofill telemetry');
   return reply.send({ success: true });
 });
+
+app.register(saasPlugin);
 
 app.addHook('onClose', async () => {
   await pool.end();
