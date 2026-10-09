@@ -23,6 +23,8 @@ export interface User {
   name: string | null;
   avatarUrl: string | null;
   emailVerified: boolean;
+  /** How the user signs in; absent when the server does not say. */
+  signInMethod?: 'email' | 'google' | 'github';
   createdAt: string;
 }
 

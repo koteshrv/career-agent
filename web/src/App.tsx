@@ -18,6 +18,14 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/toast';
 import { hydrateFromExtension } from './lib/profileStorage';
 import { SEOUpdater } from './components/SEOUpdater';
+import { AuthProvider } from './context/AuthContext';
+import { RequireAuth } from './components/auth/RequireAuth';
+import { SignIn } from './pages/auth/SignIn';
+import { AuthCallback } from './pages/auth/AuthCallback';
+import { Pricing } from './pages/billing/Pricing';
+import { Checkout } from './pages/billing/Checkout';
+import { Account } from './pages/account/Account';
+import { AccountBilling } from './pages/account/Billing';
 
 function App() {
   // Pull the extension's copy of profile + tracker on load and whenever the tab regains focus.
@@ -33,6 +41,7 @@ function App() {
   return (
     <ThemeProvider defaultTheme="system" storageKey="careeragent-theme">
       <ToastProvider>
+        <AuthProvider>
         <Router>
           <SEOUpdater />
           <Routes>
@@ -70,7 +79,14 @@ function App() {
                         <Route path="/settings" element={<Settings />} />
                         <Route path="/settings/activity" element={<Logs />} />
                         <Route path="/logs" element={<Navigate to="/settings/activity" replace />} />
-                        
+
+                        <Route path="/signin" element={<SignIn />} />
+                        <Route path="/auth/callback" element={<AuthCallback />} />
+                        <Route path="/pricing" element={<Pricing />} />
+                        <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
+                        <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
+                        <Route path="/account/billing" element={<RequireAuth><AccountBilling /></RequireAuth>} />
+
                         <Route path="*" element={<Navigate to="/jobs" replace />} />
                       </Routes>
                     </div>
@@ -81,6 +97,7 @@ function App() {
             } />
           </Routes>
         </Router>
+        </AuthProvider>
       </ToastProvider>
     </ThemeProvider>
   );

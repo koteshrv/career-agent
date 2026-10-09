@@ -13,6 +13,8 @@ import { sendExtensionMessage, type MaterialKind, type MaterialResult, type Resu
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
 import { cn } from '../lib/utils';
+import { UpgradeGate } from '../components/billing/UpgradeGate';
+import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
 
 const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
@@ -58,6 +60,8 @@ export function Drafts() {
   const [output, setOutput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const aiFeature = kind === 'resume' ? 'ai_tailor' : 'ai_drafts';
+  const aiGate = useAiGate(aiFeature);
   const [copied, setCopied] = useState(false);
   const [pdf, setPdf] = useState<string | null>(null);
   const [compileLog, setCompileLog] = useState<string | null>(null);
@@ -137,6 +141,7 @@ export function Drafts() {
   }, [params]);
 
   const generate = async () => {
+    if (extension && aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
     setError(null);
     setCopied(false);
     setPdf(null);
@@ -236,6 +241,13 @@ export function Drafts() {
     }
   };
 
+  const submit = (
+    <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
+      <Sparkles className={busy ? 'animate-pulse' : ''} />
+      {busy ? 'Writing' : extension ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
+    </Button>
+  );
+
   return (
     <Page width="wide">
       <PageHeader
@@ -250,7 +262,9 @@ export function Drafts() {
               to get drafts written by your AI for the specific posting.
             </>
           ) : (
-            'Written by your own AI key through the extension, from your profile and the posting. Edit before you send; nothing goes to CareerAgent servers.'
+            BYOK_ENABLED
+              ? 'Written by your own AI key through the extension, from your profile and the posting. Edit before you send; nothing goes to CareerAgent servers.'
+              : 'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
           )
         }
       />
@@ -301,10 +315,7 @@ export function Drafts() {
               {error}
             </p>
           )}
-          <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
-            <Sparkles className={busy ? 'animate-pulse' : ''} />
-            {busy ? 'Writing' : extension ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
-          </Button>
+          {extension ? <UpgradeGate feature={aiFeature}>{submit}</UpgradeGate> : submit}
         </form>
 
         <div className="flex min-h-[420px] min-w-0 flex-col rounded-md border border-border bg-card">

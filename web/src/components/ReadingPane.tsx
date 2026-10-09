@@ -21,6 +21,7 @@ import { VERDICT_LABEL, type JobEvaluation } from '../lib/evaluations';
 import { usePins, togglePin } from '../lib/foryou';
 import { useDrafts, draftKey } from '../lib/drafts';
 import { primaryLocation } from './JobRow';
+import { UpgradeGate } from './billing/UpgradeGate';
 
 interface ReadingPaneProps {
   job: Job;
@@ -238,10 +239,12 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                  
                  {/* Overlay CTA */}
                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/20 backdrop-blur-[1px] text-center p-4">
-                   <Button onClick={() => navigate('/settings')} variant="primary" className="shadow-lg mb-2">
-                     <Sparkles className="size-4" />
-                     Evaluate with AI
-                   </Button>
+                   <UpgradeGate feature="ai_evaluate" className="shadow-lg mb-2">
+                     <Button onClick={() => navigate('/settings')} variant="primary" className="shadow-lg mb-2">
+                       <Sparkles className="size-4" />
+                       Evaluate with AI
+                     </Button>
+                   </UpgradeGate>
                    <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
                      Extension required
                    </span>

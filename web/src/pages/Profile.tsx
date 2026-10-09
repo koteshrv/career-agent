@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, X, Upload, Sparkles } from 'lucide-react';
+import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Chip } from '../components/ui/chip';
@@ -124,10 +125,12 @@ export function Profile() {
         title="Profile"
         description="The extension fills applications from this. Fill it by hand, or let the extension's AI read your resume. It stays in your browser."
         actions={
-          <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
-            <Sparkles />
-            Fill from resume with AI
-          </Button>
+          <UpgradeGate feature="ai_resume_import">
+            <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
+              <Sparkles />
+              Fill from resume with AI
+            </Button>
+          </UpgradeGate>
         }
       />
 

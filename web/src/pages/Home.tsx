@@ -17,6 +17,9 @@ import { Button } from '../components/ui/button';
 import { Popover } from '../components/ui/popover';
 import { EmptyState } from '../components/ui/empty-state';
 import { cn } from '../lib/utils';
+import { UpgradeGate } from '../components/billing/UpgradeGate';
+import { useEntitlement } from '../context/AuthContext';
+import { BYOK_ENABLED } from '../lib/saas/flags';
 
 const PAGE_SIZE = 50;
 
@@ -32,6 +35,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const evaluations = useEvaluations();
   const extension = useExtensionStatus();
   const run = useEvaluationRun();
+  const { creditsLeft } = useEntitlement('ai_evaluate');
   const pins = usePins();
   const [isRetrying, setIsRetrying] = useState(false);
 
@@ -205,6 +209,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         </>
       ) : (
         <>
+          <UpgradeGate feature="ai_evaluate" size="sm">
           <Button
             ref={evalBtnRef}
             size="sm"
@@ -213,11 +218,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             aria-haspopup="dialog"
             aria-expanded={evalOpen}
             onClick={() => setEvalOpen((o) => !o)}
-            title={extension ? undefined : 'Connect the extension to evaluate with your AI key'}
+            title={extension ? undefined : BYOK_ENABLED ? 'Connect the extension to evaluate with your AI key' : 'Connect the extension to evaluate with AI'}
           >
             <Sparkles />
             {available === 0 ? 'All evaluated' : 'Evaluate with AI'}
           </Button>
+          </UpgradeGate>
           <Popover open={evalOpen} onClose={() => setEvalOpen(false)} anchorRef={evalBtnRef} align="end" className="w-80 p-4">
             <div role="dialog" aria-label="Evaluate postings with AI">
               <p className="text-sm font-medium text-foreground">How many postings?</p>
@@ -255,7 +261,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 />
               )}
               <p className="mt-3 text-xs text-muted-foreground">
-                {chosen > 0
+                {chosen > 0 && !BYOK_ENABLED
+                  ? `Uses ${chosen.toLocaleString()} AI ${chosen === 1 ? 'credit' : 'credits'} of your ${creditsLeft.toLocaleString()} left. Scores save as they arrive; you can stop any time.`
+                  : chosen > 0
                   ? `${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'} to your own AI key, ${BATCH} postings each. Scores save as they arrive; you can stop any time.`
                   : 'Pick how many to score.'}
               </p>
