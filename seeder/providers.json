@@ -1902,5 +1902,49 @@
     "provider": "housing",
     "domain": "ecommerce-retail",
     "careers_url": "https://careers.housing.com/join-us/"
+  },
+  {
+    "company": "Teknorix",
+    "provider": "jobsoid",
+    "domain": "enterprise-saas",
+    "careers_url": "https://teknorix.jobsoid.com/"
+  },
+  {
+    "company": "Edge Tutor",
+    "provider": "jobsoid",
+    "careers_url": "https://workatedge.jobsoid.com/"
+  },
+  {
+    "company": "Transwest",
+    "provider": "paylocity",
+    "careers_url": "https://recruiting.paylocity.com/recruiting/jobs/All/c09eff2a-9505-4908-8040-82469dd8902b/All-Open-Positions"
+  },
+  {
+    "company": "Silicon Valley Clean Energy",
+    "provider": "paylocity",
+    "careers_url": "https://recruiting.paylocity.com/recruiting/jobs/All/15f46a4e-cb32-41bb-b20a-500a6d911d96/Silicon-Valley-Clean-Energy-Open-Positions"
+  },
+  {
+    "company": "Manatal",
+    "provider": "manatal",
+    "domain": "enterprise-saas",
+    "careers_url": "https://www.careers-page.com/manatal"
+  },
+  {
+    "company": "Bloom Education",
+    "provider": "manatal",
+    "careers_url": "https://www.careers-page.com/bloomeducation"
+  },
+  {
+    "company": "Dover",
+    "provider": "dover",
+    "domain": "enterprise-saas",
+    "careers_url": "https://app.dover.com/jobs/dover"
+  },
+  {
+    "company": "Replo",
+    "provider": "dover",
+    "domain": "dev-tools-infra",
+    "careers_url": "https://app.dover.com/jobs/replo"
   }
 ]
