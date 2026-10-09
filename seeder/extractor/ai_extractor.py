@@ -17,16 +17,27 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-PRIMARY_MODEL = (
-    os.getenv("GEMINI_MODEL_PRIMARY")
-    or os.getenv("AI_MODEL_PRIMARY")
-    or os.getenv("GEMMA_MODEL_PRIMARY", "gemini-3.5-flash-lite")
-)
-SECONDARY_MODEL = (
-    os.getenv("GEMINI_MODEL_SECONDARY")
-    or os.getenv("AI_MODEL_SECONDARY")
-    or os.getenv("GEMMA_MODEL_SECONDARY", "gemini-3.1-flash-lite")
-)
+# (model, nominal daily request limit). A name the API does not know answers 404
+# and is retired for the run, so a stale entry costs one request, not a hang.
+DEFAULT_MODELS: List[Tuple[str, int]] = [
+    ("gemini-3.5-flash-lite", 500),
+    ("gemini-3.1-flash-lite", 500),
+    ("gemini-2.5-flash", 20),
+    ("gemini-2.5-flash-lite", 20),
+    ("gemini-3-flash", 20),
+    ("gemini-3.5-flash", 20),
+    ("gemini-3.6-flash", 20),
+    ("gemini-3.8-flash", 20),
+]
+# A slot that answers 429 this many times in a row without a success is retired for the run.
+MAX_429_STRIKES = 3
+
+
+def models_from_env() -> List[Tuple[str, int]]:
+    """GEMINI_MODELS="m1,m2,..." overrides DEFAULT_MODELS (order = preference)."""
+    names = [m.strip() for m in os.getenv("GEMINI_MODELS", "").split(",") if m.strip()]
+    known = dict(DEFAULT_MODELS)
+    return [(m, known.get(m, 20)) for m in names] or list(DEFAULT_MODELS)
 
 
 def _model_tag(model_name: str) -> str:
@@ -48,10 +59,23 @@ def _model_tag(model_name: str) -> str:
 
 class RateLimitException(Exception):
     """Raised when Google AI Studio returns HTTP 429 (quota) or 503 (high demand)."""
-    def __init__(self, retry_after: float = 20.0, message: str = "Rate limit or high demand", status_code: int = 429):
+    def __init__(self, retry_after: float = 20.0, message: str = "Rate limit or high demand", status_code: int = 429, daily: bool = False):
         super().__init__(message)
         self.retry_after = retry_after
         self.status_code = status_code
+        self.daily = daily  # a per-day quota: nothing left on this slot until tomorrow
+
+
+class ModelNotFound(RuntimeError):
+    """HTTP 404: the model name does not exist for this API."""
+
+
+class KeyRejected(RuntimeError):
+    """HTTP 400/401/403 naming the API key (invalid, revoked, API not enabled)."""
+
+
+class QuotaExhausted(RuntimeError):
+    """Every slot is retired (daily quota, unknown model) or the wait budget ran out."""
 
 
 @dataclass
@@ -68,6 +92,7 @@ class GemmaSlot:
     total_in_tokens: int = 0
     total_out_tokens: int = 0
     is_exhausted: bool = False
+    strikes: int = 0  # consecutive 429s since the last success
 
     @property
     def is_cooling_down(self) -> bool:
@@ -91,16 +116,7 @@ class SlotPool:
         models_config: Optional[List[Tuple[str, int]]] = None,
     ):
         raw_keys = api_keys or self._discover_keys()
-        self.models_config = models_config or [
-            ("gemini-3.5-flash-lite", 500),
-            ("gemini-3.1-flash-lite", 500),
-            ("gemini-2.5-flash", 20),
-            ("gemini-2.5-flash-lite", 20),
-            ("gemini-3-flash", 20),
-            ("gemini-3.5-flash", 20),
-            ("gemini-3.6-flash", 20),
-            ("gemini-3.8-flash", 20),
-        ]
+        self.models_config = models_config or models_from_env()
         self.slots: List[GemmaSlot] = []
         self._rr_index = 0
         self._pool_lock = asyncio.Lock()
@@ -162,41 +178,52 @@ class SlotPool:
     def total_slots(self) -> int:
         return len(self.slots)
 
-    async def acquire_slot(self) -> GemmaSlot:
-        """
-        Fairly acquires an available slot that is neither locked nor cooling down.
-        If all slots are busy or cooling down, waits asynchronously.
-        """
-        while True:
-            candidate: Optional[GemmaSlot] = None
-            min_cooldown = float("inf")
+    @property
+    def num_keys(self) -> int:
+        return len({s.key for s in self.slots})
 
+    async def acquire_slot(self, max_wait: Optional[float] = None) -> Optional[GemmaSlot]:
+        """
+        Leases a slot that is neither in use nor cooling down. Returns None, never
+        blocks forever, when every slot is retired or nothing frees up within
+        `max_wait` seconds (AI_MAX_SLOT_WAIT, default 600).
+        """
+        if max_wait is None:
+            max_wait = float(os.getenv("AI_MAX_SLOT_WAIT", "600"))
+        deadline = time.monotonic() + max_wait
+        while True:
             async with self._pool_lock:
+                live = [s for s in self.slots if not s.is_exhausted]
+                if not live:
+                    return None
                 total = len(self.slots)
                 for i in range(total):
                     idx = (self._rr_index + i) % total
                     slot = self.slots[idx]
-
-                    if slot.is_exhausted:
-                        continue
-
-                    if slot.is_cooling_down:
-                        min_cooldown = min(min_cooldown, slot.remaining_cooldown)
-                        continue
-
-                    if not slot.lock.locked():
-                        candidate = slot
+                    if not slot.is_cooling_down and not slot.lock.locked():
                         self._rr_index = (idx + 1) % total
-                        break
+                        await slot.lock.acquire()  # free and we hold the pool lock: no wait
+                        return slot
+                # A slot that is merely in use has remaining_cooldown 0.
+                soonest = min(s.remaining_cooldown for s in live)
+            left = deadline - time.monotonic()
+            if soonest > left or left <= 0:
+                return None
+            await asyncio.sleep(min(max(soonest, 0.2), 1.0, left))
 
-            if candidate is not None:
-                await candidate.lock.acquire()
-                if not candidate.is_cooling_down:
-                    return candidate
-                candidate.lock.release()
+    def retire(self, slot: GemmaSlot, reason: str):
+        slot.is_exhausted = True
+        logger.warning(f"🚨 [{slot.name}] retired for this run: {reason}")
 
-            wait_time = min(min_cooldown, 1.0) if min_cooldown < float("inf") else 0.5
-            await asyncio.sleep(max(wait_time, 0.2))
+    def retire_model(self, model: str, reason: str):
+        for s in self.slots:
+            if s.model == model and not s.is_exhausted:
+                self.retire(s, reason)
+
+    def retire_key(self, key: str, reason: str):
+        for s in self.slots:
+            if s.key == key and not s.is_exhausted:
+                self.retire(s, reason)
 
     def release_slot(self, slot: GemmaSlot):
         if slot.lock.locked():
@@ -285,15 +312,25 @@ async def call_gemma_api(
         retry_after = 20.0
         try:
             ra_hdr = resp.headers.get("retry-after")
+            m = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', resp.text)
             if ra_hdr:
                 retry_after = float(ra_hdr)
+            elif m:
+                retry_after = float(m.group(1))
         except Exception:
             pass
         raise RateLimitException(
             retry_after=retry_after,
             message=f"HTTP {resp.status_code} from {slot.name} (server load/rate limit): {resp.text[:200]}",
-            status_code=resp.status_code
+            status_code=resp.status_code,
+            # Google names the violated quota, e.g. "GenerateRequestsPerDayPerProjectPerModel-FreeTier".
+            daily=resp.status_code == 429 and "PerDay" in resp.text,
         )
+
+    if resp.status_code == 404:
+        raise ModelNotFound(f"HTTP 404 from {slot.name}: {resp.text[:200]}")
+    if resp.status_code in (400, 401, 403) and "API_KEY" in resp.text.upper().replace(" ", "_"):
+        raise KeyRejected(f"HTTP {resp.status_code} from {slot.name}: {resp.text[:200]}")
 
     if resp.status_code != 200:
         raise RuntimeError(f"HTTP {resp.status_code} from {slot.name}: {resp.text[:300]}")
@@ -457,8 +494,11 @@ async def extract_batch_metadata_async(
 
     try:
         last_error = ""
+        split = False
         for attempt in range(1, max_retries + 1):
             slot = await slot_pool.acquire_slot()
+            if slot is None:
+                raise QuotaExhausted("no AI slot available (daily quota used up or every model retired)")
             if on_slot_acquired:
                 try:
                     on_slot_acquired(slot)
@@ -487,6 +527,7 @@ async def extract_batch_metadata_async(
                 if not isinstance(parsed_list, list):
                     raise ValueError(f"Expected JSON array, got {type(parsed_list).__name__}")
 
+                slot.strikes = 0
                 slot_pool.report_success(slot, usage.get("in", 0), usage.get("out", 0), elapsed)
 
                 # Map returned objects by batch_id
@@ -522,40 +563,34 @@ async def extract_batch_metadata_async(
                 return results
 
             except RateLimitException as rle:
-                if rle.status_code == 429 and (slot.total_requests >= max(1, slot.daily_limit - 10) or slot.daily_limit <= 20):
-                    slot.is_exhausted = True
-                    logger.warning(f"🚨 [{slot.name}] 429 Quota exhausted ({slot.total_requests} reqs). Dropping slot permanently.")
+                # Per-minute limits and 5xx: cool down, then reuse. A daily quota, or
+                # 429s that keep coming, retire the slot for the run. acquire_slot does
+                # the waiting, so no extra sleep here.
+                last_error = str(rle)
+                slot.strikes += rle.status_code == 429
+                if rle.daily:
+                    slot_pool.retire(slot, f"daily quota exhausted ({slot.total_requests} reqs this run)")
+                elif slot.strikes >= MAX_429_STRIKES:
+                    slot_pool.retire(slot, f"{slot.strikes} consecutive 429s")
                 else:
                     slot_pool.report_cooldown(slot, retry_after=rle.retry_after, reason=str(rle))
-                last_error = str(rle)
-                backoff = min(1.5 * attempt, 6.0)
-                await asyncio.sleep(backoff)
+                continue
+            except ModelNotFound as e:
+                last_error = str(e)
+                slot_pool.retire_model(slot.model, f"model {slot.model} not found (404)")
+                continue
+            except KeyRejected as e:
+                last_error = str(e)
+                slot_pool.retire_key(slot.key, f"API key rejected: {e}")
                 continue
             except (json.JSONDecodeError, ValueError) as jerr:
                 slot.total_errors += 1
                 last_error = str(jerr)
                 logger.warning(f"[{slot.name}] JSON parse error in batch of {len(batch)}: {jerr}")
-                # Resilient fallback: If batch > 1, split in half!
+                # Resilient fallback: If batch > 1, split in half (after releasing this slot).
                 if len(batch) > 1:
-                    mid = len(batch) // 2
-                    logger.info(f"Splitting failed batch of {len(batch)} into {mid} and {len(batch) - mid}...")
-                    left = await extract_batch_metadata_async(
-                        batch[:mid],
-                        slot_pool,
-                        max_retries=max_retries,
-                        http_client=client,
-                        on_slot_acquired=on_slot_acquired,
-                        max_output_tokens=max_output_tokens,
-                    )
-                    right = await extract_batch_metadata_async(
-                        batch[mid:],
-                        slot_pool,
-                        max_retries=max_retries,
-                        http_client=client,
-                        on_slot_acquired=on_slot_acquired,
-                        max_output_tokens=max_output_tokens,
-                    )
-                    return left + right
+                    split = True
+                    break
                 await asyncio.sleep(1.0)
             except Exception as e:
                 slot.total_errors += 1
@@ -564,6 +599,13 @@ async def extract_batch_metadata_async(
                 await asyncio.sleep(1.0)
             finally:
                 slot_pool.release_slot(slot)
+
+        if split:
+            mid = len(batch) // 2
+            logger.info(f"Splitting failed batch of {len(batch)} into {mid} and {len(batch) - mid}...")
+            kw = dict(max_retries=max_retries, http_client=client, on_slot_acquired=on_slot_acquired, max_output_tokens=max_output_tokens)
+            return (await extract_batch_metadata_async(batch[:mid], slot_pool, **kw)
+                    + await extract_batch_metadata_async(batch[mid:], slot_pool, **kw))
 
         logger.error(f"[AI Extractor] Failed all {max_retries} attempts for batch of {len(batch)}. Last error: {last_error}")
         return [{} for _ in batch]
