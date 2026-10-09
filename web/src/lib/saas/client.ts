@@ -36,7 +36,8 @@ export interface CheckoutOrder {
 export interface Invoice { id: string; date: string; amount: number; currency: Currency; status: 'paid' | 'open' | 'failed'; url: string | null }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
