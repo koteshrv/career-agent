@@ -60,8 +60,7 @@ export function Drafts() {
   const [output, setOutput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const aiFeature = kind === 'resume' ? 'ai_tailor' : 'ai_drafts';
-  const aiGate = useAiGate(aiFeature);
+  const aiGate = useAiGate('ai_drafts');
   const [copied, setCopied] = useState(false);
   const [pdf, setPdf] = useState<string | null>(null);
   const [compileLog, setCompileLog] = useState<string | null>(null);
@@ -315,7 +314,7 @@ export function Drafts() {
               {error}
             </p>
           )}
-          {extension ? <UpgradeGate feature={aiFeature}>{submit}</UpgradeGate> : submit}
+          {extension ? <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate> : submit}
         </form>
 
         <div className="flex min-h-[420px] min-w-0 flex-col rounded-md border border-border bg-card">

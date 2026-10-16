@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
 import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
-import { PLANS, formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { PLANS, USD_BILLING_ENABLED, billableCurrency, formatPrice, planById, priceFor } from '../../lib/saas/plans';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { cn } from '../../lib/utils';
@@ -30,7 +30,6 @@ const COMPARE: { label: string; free: boolean | string; pro: boolean | string }[
   { label: 'AI credits each month', free: false, pro: String(pro.credits) },
   { label: 'AI match score and fit summary', free: false, pro: true },
   { label: 'Cover letters, answers and outreach drafts', free: false, pro: true },
-  { label: 'Resume tailored to each job', free: false, pro: true },
   { label: 'Fill your profile from your resume', free: false, pro: true },
 ];
 
@@ -77,12 +76,12 @@ function Cell({ v }: { v: boolean | string }) {
 export function Pricing() {
   const { session } = useAuth();
   const [billing, setBilling] = useState<BillingInterval>('year');
-  const [currency, setCurrency] = useState<Currency>(() => getInitialCurrency().currency);
+  const [currency, setCurrency] = useState<Currency>(() => billableCurrency(getInitialCurrency().currency));
   const [currencyPicked, setCurrencyPicked] = useState(false);
 
   // Refine the timezone guess with the IP lookup, unless the visitor already picked one.
   useEffect(() => {
-    if (currencyPicked) return;
+    if (currencyPicked || !USD_BILLING_ENABLED) return;
     let live = true;
     void detectCountryFromIP().then((r) => { if (live && r) setCurrency(r.currency); });
     return () => { live = false; };
@@ -115,12 +114,18 @@ export function Pricing() {
             { value: 'year', label: <>Yearly{saving > 0 && <span className="text-xs font-semibold text-success">Save {saving}%</span>}</> },
           ]}
         />
-        <SegmentedControl<Currency>
-          ariaLabel="Currency"
-          value={currency}
-          onChange={pickCurrency}
-          options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]}
-        />
+        {USD_BILLING_ENABLED ? (
+          <SegmentedControl<Currency>
+            ariaLabel="Currency"
+            value={currency}
+            onChange={pickCurrency}
+            options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Priced in rupees for everyone. Cards from outside India work; billing in your own currency is coming soon.
+          </p>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -192,8 +197,8 @@ export function Pricing() {
         <Section title="What is an AI credit?" id="credits">
           <div className="max-w-prose space-y-3 text-sm text-muted-foreground">
             <p>
-              One credit is one AI action: scoring a job against your profile, drafting a cover letter or an answer, tailoring your resume to a
-              posting, or reading your resume into your profile. Pro includes <span className="text-foreground">{pro.credits} credits a month</span>,
+              One credit is one AI action: scoring a job against your profile, drafting a cover letter or an answer, or reading your resume
+              into your profile. Pro includes <span className="text-foreground">{pro.credits} credits a month</span>,
               enough to evaluate and apply to a dozen or more jobs every day.
             </p>
             <p>Credits reset at the start of each billing month and do not roll over. Searching, filtering and tracking never use credits.</p>

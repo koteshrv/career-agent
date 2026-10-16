@@ -2,14 +2,14 @@ import { Link, useLocation } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { Dialog } from '../ui/dialog';
 import { Button } from '../ui/button';
-import { formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { billableCurrency, formatPrice, planById, priceFor } from '../../lib/saas/plans';
 import { getInitialCurrency } from '../../lib/geoPricing';
 
 /** What Pro unlocks and what it costs, with a straight path to checkout. Prices are display-only; the server charges from its own table. */
 export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const location = useLocation();
   const pro = planById('pro');
-  const { currency } = getInitialCurrency();
+  const currency = billableCurrency(getInitialCurrency().currency);
   const monthly = priceFor(pro, currency, 'month');
   const yearly = priceFor(pro, currency, 'year');
   const next = encodeURIComponent(location.pathname + location.search);

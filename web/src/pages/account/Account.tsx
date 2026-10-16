@@ -101,7 +101,7 @@ export function Account() {
           <CreditMeter usage={usage} />
         ) : (
           <p className="text-sm text-muted-foreground max-w-prose">
-            Free covers search, the pipeline, follow-ups and extension autofill. Pro adds AI match scores, drafts and tailored resumes.
+            Free covers search, the pipeline, follow-ups and extension autofill. Pro adds AI match scores, drafts and resume import.
           </p>
         )}
         <div className="mt-4 flex flex-wrap gap-2">

@@ -66,7 +66,7 @@ export function AccountBilling() {
   const otherInterval = sub.interval === 'year' ? 'month' : 'year';
   const current = sub.interval ? priceFor(planById('pro'), currency, sub.interval) : undefined;
   const other = priceFor(planById('pro'), currency, otherInterval);
-  const checkout = (interval: string) => `/checkout?interval=${interval}&next=${encodeURIComponent('/account/billing')}`;
+  const checkout = (interval: string) => `/checkout?interval=${interval}&currency=${currency}&next=${encodeURIComponent('/account/billing')}`;
 
   const run = async (kind: 'cancel' | 'resume') => {
     setBusy(kind);
@@ -239,7 +239,7 @@ export function AccountBilling() {
           <div>
             <p className="font-medium text-foreground">You lose</p>
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-              <li>New AI scores, drafts and tailored resumes</li>
+              <li>New AI scores and drafts</li>
               <li>Unused AI credits</li>
             </ul>
           </div>

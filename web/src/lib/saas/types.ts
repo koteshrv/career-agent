@@ -14,8 +14,7 @@ export type Currency = 'INR' | 'USD';
 export type Feature =
   | 'ai_evaluate'      // Evaluate with AI / match scores
   | 'ai_drafts'        // Cover letters, answers, cold emails
-  | 'ai_resume_import' // Fill profile from resume with AI
-  | 'ai_tailor';       // Tailored resume per job
+  | 'ai_resume_import'; // Fill profile from resume with AI
 
 export interface User {
   id: string;

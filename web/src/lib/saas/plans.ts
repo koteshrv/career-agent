@@ -36,13 +36,12 @@ export const PLANS: Plan[] = [
     name: 'Pro',
     tagline: 'AI that reads every posting for you.',
     credits: 500,
-    entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor'],
+    entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import'],
     features: [
       'Everything in Free',
       '500 AI credits a month',
       'Match score and fit summary for any job',
       'Cover letters, answers and outreach drafts',
-      'Resume tailored to each job',
       'Fill your profile from your resume',
     ],
     prices: [
@@ -56,6 +55,16 @@ export const PLANS: Plan[] = [
 
 export const planById = (id: PlanId) => PLANS.find((p) => p.id === id)!;
 
+/**
+ * USD checkout needs Stripe, which the API does not have yet (/v1/billing/checkout
+ * answers 501 for USD). Until it ships we price and charge in INR only, worldwide.
+ * Flip this to true when Stripe lands; the USD prices below are already here.
+ */
+export const USD_BILLING_ENABLED = false;
+
+/** The currency we can actually charge, whatever the visitor's region suggests. */
+export const billableCurrency = (c: Currency): Currency => (USD_BILLING_ENABLED ? c : 'INR');
+
 export function priceFor(plan: Plan, currency: Currency, interval: BillingInterval): PlanPrice | undefined {
   return plan.prices.find((p) => p.currency === currency && p.interval === interval);
 }
@@ -65,10 +74,3 @@ export function formatPrice(p: PlanPrice): string {
     style: 'currency', currency: p.currency, maximumFractionDigits: 0,
   }).format(p.amount);
 }
-
-export const FEATURE_LABEL: Record<Feature, string> = {
-  ai_evaluate: 'AI match scores',
-  ai_drafts: 'AI drafts',
-  ai_resume_import: 'Fill from resume with AI',
-  ai_tailor: 'Tailored resumes',
-};

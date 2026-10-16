@@ -7,7 +7,7 @@ import { CreditMeter } from '../../components/billing/CreditMeter';
 import { safeNext } from '../../components/auth/next';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, SAAS_MOCK, saas, type CheckoutOrder } from '../../lib/saas/client';
-import { formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { billableCurrency, formatPrice, planById, priceFor } from '../../lib/saas/plans';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { getInitialCurrency } from '../../lib/geoPricing';
 
@@ -62,7 +62,7 @@ export function Checkout() {
 
   const interval: BillingInterval = params.get('interval') === 'year' ? 'year' : 'month';
   const qc = params.get('currency');
-  const currency: Currency = qc === 'INR' || qc === 'USD' ? qc : getInitialCurrency().currency;
+  const currency: Currency = billableCurrency(qc === 'INR' || qc === 'USD' ? qc : getInitialCurrency().currency);
   const next = safeNext(params.get('next'), '/jobs');
   const price = priceFor(pro, currency, interval);
 
