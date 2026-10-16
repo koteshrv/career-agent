@@ -219,7 +219,7 @@ The server owns prices: `PLANS` in `src/lib/saas/plans.ts` is display-only, and 
 
 Today every AI feature runs in the extension with the user's own key (BYOK). In the SaaS build that path is off (`BYOK_ENABLED = false` in `src/lib/saas/flags.ts`) and AI runs on the server. The browser never holds a provider key; the API holds them (Gemini, OpenAI, Anthropic, Groq…) and picks the model.
 
-These endpoints are **not yet in `client.ts`**; they are the next step and should land with the server:
+These endpoints are in `client.ts` and called through `src/lib/saas/ai.ts`, which keeps the credit meter in step and maps 401/403/402 onto the existing gate. The table below is the original sketch; **6.1 below is what is built and what the client calls**:
 
 | Method, path | Feature | Request | Response | Credits |
 |---|---|---|---|---|
