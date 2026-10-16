@@ -5,6 +5,9 @@ Checks for the seeder's own logic. No network, no framework needed:
 With TEST_DATABASE_URL set to an empty Postgres that has career-agent-api's
 schema, the Postgres write path is exercised too; otherwise that test is skipped.
 """
+import asyncio
+import contextlib
+import io
 import json
 import os
 import sys
@@ -116,6 +119,31 @@ def test_raw_description_is_pushed_when_cleaning_left_nothing():
     assert sent[0]["cleaned_description"] is None
     # the 63 KB cap still holds and never splits a multi-byte character
     assert runner._cap_utf8("\u20ac" * 40_000) == "\u20ac" * 21_000
+
+
+def test_sync_only_reports_what_it_did_on_stdout():
+    """The console log handler is CRITICAL-only, so --sync-only used to print
+    nothing and look like a no-op."""
+    os.environ.pop("DATABASE_URL", None)
+    db_path = os.path.join(tempfile.mkdtemp(), "t.db")
+    sf = init_db(db_path)
+    for fp in ("a", "b"):
+        upsert_job(sf, _job(fp))
+    original = runner.push_jobs_to_central_api
+    out = io.StringIO()
+    try:
+        runner.push_jobs_to_central_api = lambda jobs, api_url: True
+        with contextlib.redirect_stdout(out):
+            asyncio.run(runner.run_seeder_async(
+                limit_companies=None, max_jobs=None, company_filter=None, concurrency=1,
+                min_domain_delay=0.0, no_push=False, api_url="https://api.example",
+                db_path=db_path, sync_only=True,
+            ))
+    finally:
+        runner.push_jobs_to_central_api = original
+    printed = out.getvalue()
+    assert "pushed=2" in printed and "failed=0" in printed
+    assert str(runner._log_file) in printed
 
 
 def test_closed_jobs_are_not_pushed():

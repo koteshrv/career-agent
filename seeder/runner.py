@@ -106,7 +106,7 @@ def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness:
 LOGS_DIR = Path(".data/logs")
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
 _start_ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-_log_file = LOGS_DIR / f"seeder_{_start_ts}.log"
+_log_file = (LOGS_DIR / f"seeder_{_start_ts}.log").resolve()  # absolute: the path is printed for the operator
 
 _file_handler = logging.FileHandler(_log_file, encoding="utf-8")
 _file_handler.setLevel(logging.DEBUG)
@@ -121,6 +121,25 @@ _root_logger.setLevel(logging.INFO)
 _root_logger.handlers = [_file_handler, _console_handler]
 
 logger = logging.getLogger("seeder")
+
+
+def _report(msg: str) -> None:
+    """
+    Logs a line and also puts it on stdout. The console log handler is pinned to
+    CRITICAL so the live dashboard stays readable, which otherwise leaves the
+    quiet modes (--sync-only, --refetch, --enrich-only) printing nothing at all
+    and looking like they no-opped. Only end-of-run summaries use this; the
+    noisy per-job logging stays in the log file.
+    """
+    logger.info(msg)
+    print(msg, flush=True)
+
+
+def _sync_summary(result: Dict[str, int]) -> str:
+    return (
+        "Sync: " + ", ".join(f"{k}={v}" for k, v in result.items())
+        + f" | log: {_log_file}"
+    )
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
@@ -1294,7 +1313,8 @@ async def run_seeder_async(
 
     if sync_only:
         result = push_pending_jobs(session_factory, api_url)
-        logger.info(f"=== Sync only: {result}. DB Stats: {get_db_stats(session_factory)} ===")
+        _report(_sync_summary(result))
+        _report(f"DB stats: {get_db_stats(session_factory)}")
         return
 
     # -------------------------------------------------------------
@@ -1334,24 +1354,23 @@ async def run_seeder_async(
     # -------------------------------------------------------------
     if enrich_only:
         logger.info(f"=== Stage 2: Parallel AI Enrichment Mode (Batch Size: {ai_batch_size}) ===")
+        print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
         pending_total = count_jobs_for_enrichment(session_factory)
         if max_jobs:
             pending_total = min(pending_total, max_jobs)
         if not pending_total:
-            logger.info("No pending 'fetched' jobs found in SQLite database. All jobs are enriched!")
+            _report("No pending 'fetched' jobs found in SQLite database. All jobs are enriched!")
             if not no_push:
-                result = push_pending_jobs(session_factory, api_url)
-                logger.info(f"Sync: {result}")
-            stats = get_db_stats(session_factory)
-            logger.info(f"Current DB Stats: {stats}")
+                _report(_sync_summary(push_pending_jobs(session_factory, api_url)))
+            _report(f"DB stats: {get_db_stats(session_factory)}")
             return
 
         slot_pool = build_slot_pool(api_keys)
         if slot_pool.total_slots == 0:
-            logger.error("No valid Gemma API keys configured! Cannot proceed with enrichment.")
+            _report("No valid Gemma API keys configured! Cannot proceed with enrichment.")
             # Closures and re-sightings don't need AI: still write those.
             if not no_push:
-                logger.info(f"Sync: {push_pending_jobs(session_factory, api_url)}")
+                _report(_sync_summary(push_pending_jobs(session_factory, api_url)))
             return
 
         num_keys = slot_pool.num_keys
@@ -1434,13 +1453,11 @@ async def run_seeder_async(
 
         if not no_push:
             logger.info(f"Pushing enriched jobs to {api_url} in batches of 50 ({len(enriched_sink)} from this run, plus any still queued)...")
-            result = push_pending_jobs(session_factory, api_url)
-            logger.info(f"Sync complete: {result}")
+            _report(_sync_summary(push_pending_jobs(session_factory, api_url)))
         else:
-            logger.info(f"Enrichment completed: {len(enriched_sink)} jobs saved locally in SQLite.")
+            _report(f"Enrichment completed: {len(enriched_sink)} jobs saved locally in SQLite.")
 
-        stats = get_db_stats(session_factory)
-        logger.info(f"=== Enrichment Completed. DB Stats: {stats} ===")
+        _report(f"=== Enrichment completed. DB stats: {get_db_stats(session_factory)} ===")
         return
 
     # -------------------------------------------------------------
@@ -1458,7 +1475,7 @@ async def run_seeder_async(
         logger.info(f"=== Refetch: {len(delta_jobs)} 'discovered' rows (Concurrency: {effective_concurrency}) ===")
         print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
         if not delta_jobs:
-            logger.info("Nothing to refetch.")
+            _report(f"Nothing to refetch. | log: {_log_file}")
             return
     else:
         all_targets = load_all_providers("providers.json", tier=tier)
@@ -1499,8 +1516,8 @@ async def run_seeder_async(
         if not targets:
             render_fetch_failure_table(metrics)
             if not fetch_only and not discovery_only and not no_push:
-                logger.info(f"Sync: {push_pending_jobs(session_factory, api_url)}")
-            logger.info(f"=== Sweep Completed Successfully. DB Stats: {get_db_stats(session_factory)} ===")
+                _report(_sync_summary(push_pending_jobs(session_factory, api_url)))
+            _report(f"=== Sweep completed. DB stats: {get_db_stats(session_factory)} ===")
             return
 
         logger.info(
@@ -1724,11 +1741,9 @@ async def run_seeder_async(
             logger.info(f"Push disabled (--no-push): {len(enriched_sink)} jobs saved locally in SQLite.")
         else:
             logger.info(f"Pushing enriched jobs to {api_url} in batches of 50 ({len(enriched_sink)} from this run, plus any still queued)...")
-            result = push_pending_jobs(session_factory, api_url)
-            logger.info(f"Sync complete: {result}")
+            _report(_sync_summary(push_pending_jobs(session_factory, api_url)))
 
-    stats = get_db_stats(session_factory)
-    logger.info(f"=== Sweep Completed Successfully. DB Stats: {stats} ===")
+    _report(f"=== Sweep completed. DB stats: {get_db_stats(session_factory)} ===")
 
 
 def main():
