@@ -15,7 +15,6 @@ env/
 
 # Node / build output
 node_modules/
-frontend/dist/
 dist/
 
 # Logs & OS cruft
@@ -26,6 +25,7 @@ Thumbs.db
 
 # Editor / tooling
 .claude
+.playwright-mcp/
 .vscode/
 .idea/
 *.db

@@ -29,17 +29,17 @@ while ! curl -s http://127.0.0.1:8000/healthz > /dev/null 2>&1; do
   sleep 0.5
 done
 
-# Start Vite Frontend
-echo "✨ Starting Vite Frontend..."
-cd frontend
+# Start the web UI (web/) in selfhosted mode — its vite proxy sends /api to :8000
+echo "✨ Starting the web UI..."
+cd web
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-npm run dev &
+VITE_APP_MODE=selfhosted npm run dev &
 FRONTEND_PID=$!
 
 echo "====================================="
 echo "✅ Backend running on http://localhost:8000"
-echo "✅ Frontend running on http://localhost:5173"
+echo "✅ Web UI running on http://localhost:5173"
 echo "====================================="
 echo "Press Ctrl+C to stop both servers."
 cleanup() {

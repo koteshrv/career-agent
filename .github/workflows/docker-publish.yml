@@ -26,31 +26,11 @@ jobs:
       - name: Run tests
         run: pytest
 
-  test-frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-        working-directory: ./frontend
-
-      - name: Lint and typecheck
-        run: |
-          npm run lint || true
-          npx tsc --noEmit
-        working-directory: ./frontend
+      - name: Run the scrape-layer node tests
+        run: node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/universal/*.test.mjs tests/page-text.test.mjs
 
   build-and-push:
-    needs: [test, test-frontend]
+    needs: [test]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -89,20 +69,3 @@ jobs:
           push: true
           tags: ${{ steps.meta-backend.outputs.tags }}
           labels: ${{ steps.meta-backend.outputs.labels }}
-
-      # Frontend Image
-      - name: Extract metadata (tags, labels) for Frontend
-        id: meta-frontend
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend
-
-      - name: Build and push Frontend Docker image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./frontend
-          file: ./frontend/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta-frontend.outputs.tags }}
-          labels: ${{ steps.meta-frontend.outputs.labels }}

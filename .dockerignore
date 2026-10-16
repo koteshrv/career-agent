@@ -14,10 +14,9 @@ venv/
 **/__pycache__/
 **/*.py[cod]
 
-# Node (frontend has its own build, not part of this context anyway)
+# Node — web/ IS in this context (the webbuild stage builds it), but its
+# local install and dist are rebuilt in the image, so never ship them.
 node_modules/
-frontend/node_modules/
-frontend/dist/
 web/node_modules/
 web/dist/
 
