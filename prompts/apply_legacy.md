@@ -20,6 +20,7 @@ CRITICAL RULES:
 1. NEVER invent, hallucinate, or fabricate ANY experience, metrics, or skills that are not explicitly present in the Relevant Career Experiences Context.
 2. If tailoring the resume, ONLY modify bullet points, summaries, and skills. Do NOT change the company names, dates, or titles.
 3. Keep the Cover Letter under 300 words. Focus on impact and why the company's mission aligns with the candidate.
+{format_directive}
 
 OUTPUT FORMAT:
 You MUST output your response exactly using these delimiters so my parser can extract them. DO NOT add any other text outside these tags.

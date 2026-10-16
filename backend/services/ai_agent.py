@@ -71,6 +71,17 @@ RESUMES_DIR = UPLOAD_DIR / "resumes"
 RESUMES_DIR.mkdir(parents=True, exist_ok=True)
 ALLOWED_RESUME_EXT = (".pdf", ".tex")
 
+# Flatten the pre-single-user per-user resume subdirectories (resumes/<user_id>/x.pdf).
+for _sub in [d for d in RESUMES_DIR.iterdir() if d.is_dir()]:
+    for _f in _sub.iterdir():
+        _dest = RESUMES_DIR / _f.name
+        if not _dest.exists():
+            _f.rename(_dest)
+    try:
+        _sub.rmdir()
+    except OSError:
+        pass  # left-over files we did not recognise — keep the directory
+
 # Migrate a legacy single resume.pdf into the resumes/ directory.
 _legacy_resume = UPLOAD_DIR / "resume.pdf"
 if _legacy_resume.exists() and not any(RESUMES_DIR.iterdir()):
@@ -83,52 +94,51 @@ def safe_resume_name(name: str) -> str:
     """
     return Path(name).name
 
-def _user_resumes_dir(user_id: int) -> Path:
+def _resumes_dir() -> Path:
     """
-    Get the directory for a specific user's resumes.
+    Get the directory holding the uploaded resumes.
     Creates the directory if it does not exist.
     """
-    d = RESUMES_DIR / str(user_id)
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    RESUMES_DIR.mkdir(parents=True, exist_ok=True)
+    return RESUMES_DIR
 
-def list_resumes(user_id: int) -> list:
+def list_resumes() -> list:
     """
-    List all uploaded resumes for a user.
+    List all uploaded resumes.
     Only returns files with allowed extensions (.pdf, .tex).
     """
-    return sorted(p.name for p in _user_resumes_dir(user_id).glob("*") if p.suffix.lower() in ALLOWED_RESUME_EXT)
+    return sorted(p.name for p in _resumes_dir().glob("*") if p.suffix.lower() in ALLOWED_RESUME_EXT)
 
-def _resume_path(user_id: int, name: str = None):
+def _resume_path(name: str = None):
     """
     Get the Path to a specific resume, or the primary/first resume if name is omitted.
     Returns None if no matching resume exists.
     """
-    files = list_resumes(user_id)
+    files = list_resumes()
     if not files:
         return None
     if name:
         n = safe_resume_name(name)
-        return _user_resumes_dir(user_id) / n if n in files else None
-    return _user_resumes_dir(user_id) / files[0]
+        return _resumes_dir() / n if n in files else None
+    return _resumes_dir() / files[0]
 
-def delete_resume(user_id: int, name: str) -> bool:
+def delete_resume(name: str) -> bool:
     """
-    Delete a specific resume from the user's directory.
+    Delete a specific resume.
     Returns True if successful, False if the file didn't exist.
     """
-    path = _resume_path(user_id, name)
+    path = _resume_path(name)
     if path and path.exists():
         path.unlink()
         return True
     return False
 
-def extract_resume_text(user_id: int, name: str = None) -> str:
+def extract_resume_text(name: str = None) -> str:
     """
     Extract readable text from a resume file.
     Reads .tex files directly as plain text, or parses .pdf files using PyPDF2.
     """
-    path = _resume_path(user_id, name)
+    path = _resume_path(name)
     if not path or not path.exists():
         return ""
     try:
@@ -161,7 +171,7 @@ def record_token_usage(user_id: int, model_name: str, prompt_tokens: int, candid
         return
     db = SessionLocal()
     try:
-        settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
+        settings = db.query(models.Settings).first()
         if settings:
             # 1. Update global metrics
             settings.total_prompt_tokens = (settings.total_prompt_tokens or 0) + prompt_tokens
@@ -303,8 +313,7 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
         "opencode": ["opencode", "run"],
         "copilot": ["copilot", "-p"],
         "qwen": ["qwen", "-p"],
-        "agy": ["agy", "--sandbox", "--dangerously-skip-permissions", "-p"],
-        "agy": None,   # built dynamically via _build_bwrap_agy_cmd
+        "agy": None,   # built dynamically below via _build_bwrap_agy_cmd
         "grok": ["grok", "-p"],
         "kimi": ["kimi", "-p"]
     }
@@ -312,9 +321,6 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
     if cli_name not in cmd_map:
         return f"Error: Unknown CLI '{cli_name}'"
 
-    cmd = list(cmd_map[cli_name])
-    cmd.append(prompt)
-    
     # Build the command — agy gets a bwrap sandbox
     if cli_name == "agy":
         if shutil.which("bwrap"):
@@ -463,7 +469,7 @@ def _get_custom_guidelines(user_id: int) -> str:
     from backend.database import models
     db = SessionLocal()
     try:
-        settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
+        settings = db.query(models.Settings).first()
         if settings and settings.custom_guidelines:
             return settings.custom_guidelines.strip()
     except Exception:
@@ -492,17 +498,16 @@ async def generate_application_materials(job_title: str, company: str, location:
         yield json.dumps({"status": "error", "message": f"Error accessing Knowledge Base: {str(e)}"}) + "\n"
         return
         
-    from backend.database import models
-    settings = db.query(models.Settings).filter(models.Settings.user_id == user_id).first()
+    settings = crud.get_settings(db)
     db.close()
 
-    path = _resume_path(user_id, resume_name)
+    path = _resume_path(resume_name)
     is_tex = bool(path) and path.suffix.lower() == ".tex"
 
     preamble = ""
     resume_text = ""
     if path and path.exists():
-        resume_text = extract_resume_text(user_id, resume_name)
+        resume_text = extract_resume_text(resume_name)
         if is_tex:
             try:
                 with open(path, "r", encoding="utf-8") as f:
@@ -542,7 +547,7 @@ async def generate_application_materials(job_title: str, company: str, location:
     prompt = prompt_template.format(
         job_title=job_title,
         company=company,
-        location=location,
+        location_str=location,
         jd_context=jd_context,
         relevant_experience=relevant_experience,
         resume_template=resume_template,
@@ -606,8 +611,8 @@ async def generate_application_materials(job_title: str, company: str, location:
             cl=cl,
             em=em,
             tr=tr,
-            resume_text=resume_text,
-            relevant_experience=relevant_experience
+            tex_context=tex_context,
+            escape_directive=escape_directive,
         )
         final_result = await asyncio.to_thread(_route_generation, refinement_prompt, generation_mode, settings, False, False, user_id)
         
