@@ -8,10 +8,12 @@ from datetime import datetime, timedelta, timezone
 def get_jobs(db: Session, *args, **kwargs):
     skip = kwargs.get("skip", 0)
     limit = kwargs.get("limit", 100)
-    pos = [a for a in args if not isinstance(a, int) or a > 1000] # skip user_id if passed
+    statuses = kwargs.get("statuses")
+    query = db.query(models.Job).filter(models.Job.status != 'FALSE_POSITIVE')
+    if statuses:
+        query = query.filter(models.Job.status.in_(statuses))
     return (
-        db.query(models.Job)
-        .filter(models.Job.status != 'FALSE_POSITIVE')
+        query
         .order_by(models.Job.created_at.desc())
         .offset(skip).limit(limit).all()
     )

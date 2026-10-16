@@ -249,10 +249,10 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
                 db_job.score_red_flags = str(res.get("score_red_flags")) if res.get("score_red_flags") else None
                 db_job.legitimacy_tier = str(res.get("legitimacy_tier")) if res.get("legitimacy_tier") else None
 
-                if score is not None and score < min_match_score:
-                    db_job.status = "IGNORED"
-                elif db_job.status in ("NEW", "IGNORED"):
-                    db_job.status = "NEW"
+                # Only untriaged jobs get demoted: a low score must not pull a job
+                # the user staged (SAVED/APPLIED/…) out of their pipeline.
+                if db_job.status in ("NEW", "IGNORED"):
+                    db_job.status = "IGNORED" if (score is not None and score < min_match_score) else "NEW"
 
                 ext_id = res.get("external_id")
                 if ext_id:

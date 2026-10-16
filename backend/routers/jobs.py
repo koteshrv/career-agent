@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 import logging
 logger = logging.getLogger(__name__)
 import asyncio
@@ -16,9 +17,34 @@ from backend.services import ai_agent as agent
 router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
 
 @router.get("", response_model=List[schemas.Job])
-def read_jobs(skip: int = 0, limit: int = 100, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
-    jobs = crud.get_jobs(db, skip=skip, limit=limit)
+def read_jobs(skip: int = 0, limit: int = 100, status: str = None, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
+    """`status` is a comma-separated allow-list, e.g. the pipeline's SAVED,APPLIED,…"""
+    statuses = [s.strip().upper() for s in status.split(",") if s.strip()] if status else None
+    jobs = crud.get_jobs(db, skip=skip, limit=limit, statuses=statuses)
     return jobs
+
+class ManualJob(BaseModel):
+    company: str
+    title: str
+    url: Optional[str] = None
+    location: Optional[str] = None
+    status: Optional[str] = "SAVED"
+    notes: Optional[str] = None
+
+@router.post("", response_model=schemas.Job)
+def create_job(job: ManualJob, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
+    """A job the user added by hand (not from a scraper): tagged so deleting it is safe."""
+    from backend.services.common import record_job
+    import time
+    url = (job.url or "").strip() or f"local://manual/{int(time.time() * 1000)}"
+    db_job = record_job(db, company=job.company, title=job.title, url=url, location=job.location or "")
+    db_job.status = job.status or "SAVED"
+    db_job.external_id = db_job.external_id or "manual"
+    if job.notes:
+        db_job.notes = job.notes
+    db.commit()
+    db.refresh(db_job)
+    return db_job
 
 @router.delete("")
 def clear_jobs(db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
@@ -176,7 +202,6 @@ async def test_global_search(db: Session = Depends(get_db), current_user = Depen
     
     return {"status": "success", "found_jobs": len(jobs), "sample": jobs[:5]}
 
-from pydantic import BaseModel
 class ExtractUrlRequest(BaseModel):
     url: str
 
