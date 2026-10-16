@@ -1,11 +1,17 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { htmlToText } from './_html-to-text.mjs';
 
 // Remotive provider — board-wide aggregator feed
 // (https://remotive.com/api/remote-jobs). Returns { jobs: [...] }. The full
 // feed (no ?search=) is fetched so scan.mjs's title_filter can gate on the
 // configured AI/ML titles; the feed's own ?search= is too narrow (a substring
 // match that misses e.g. "ML Engineer").
+//
+// ATTRIBUTION (Remotive API legal notice, shipped in every response): when
+// displaying or redistributing these jobs you must mention Remotive as the
+// source AND link back to the job's Remotive URL (the `url` field below —
+// keep it intact, never rewrite it to the employer's site).
 //
 // Wire in via a `job_boards:` entry with `provider: remotive`.
 
@@ -37,6 +43,8 @@ export default {
         url: j.url.trim(),
         company: typeof j.company_name === 'string' && j.company_name.trim() ? j.company_name.trim() : (entry.name || 'Remotive'),
         location: typeof j.candidate_required_location === 'string' ? j.candidate_required_location.trim() : '',
+        // The feed ships the full JD (`description`, HTML) for free.
+        ...(htmlToText(j.description) ? { description: htmlToText(j.description) } : {}),
       }));
   },
 };
