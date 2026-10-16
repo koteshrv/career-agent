@@ -145,6 +145,32 @@ def test_scheduled_run_skips_heavy_boards_off_slot():
     assert pick(8) == ["Big", "Slow", "Small", "New"]
 
 
+def test_api_calls_carry_the_node_key():
+    """Every central-API POST must send x-api-key, or the API 401s every push."""
+    import httpx
+    seen = {}
+
+    class FakeClient:
+        def __init__(self, *a, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def post(self, url, json=None, headers=None):
+            seen[url.rsplit("/", 1)[-1]] = headers or {}
+            return httpx.Response(200, json={})
+
+    real, os.environ["CAREERAGENT_API_KEY"] = httpx.Client, "sekrit"
+    try:
+        httpx.Client = FakeClient
+        runner.check_remote_fingerprints(["a"], "https://api.example")
+        runner.push_jobs_to_central_api([{"job_fingerprint": "a"}], "https://api.example")
+    finally:
+        httpx.Client = real
+        os.environ.pop("CAREERAGENT_API_KEY", None)
+    assert seen["check"]["x-api-key"] == "sekrit"
+    assert seen["jobs"]["x-api-key"] == "sekrit"
+    assert runner._api_headers() == {}  # unset key sends no header at all
+
+
 def test_postgres_round_trip():
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:

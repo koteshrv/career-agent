@@ -543,6 +543,12 @@ def scrape_provider_unfiltered(provider_target: Dict) -> List[Dict]:
     return []
 
 
+def _api_headers() -> Dict[str, str]:
+    """The central API guards /v1/jobs* with a shared node key; without it every push 401s."""
+    key = os.environ.get("CAREERAGENT_API_KEY", "").strip()
+    return {"x-api-key": key} if key else {}
+
+
 def check_remote_fingerprints(fingerprints: List[str], api_url: str = "https://api.careeragent.fyi") -> Dict:
     """Checks central API /v1/jobs/check for already ingested fingerprints."""
     if not fingerprints:
@@ -550,11 +556,12 @@ def check_remote_fingerprints(fingerprints: List[str], api_url: str = "https://a
     url = f"{api_url.rstrip('/')}/v1/jobs/check"
     try:
         with httpx.Client(timeout=30.0) as client:
-            resp = client.post(url, json={"job_fingerprints": fingerprints})
+            resp = client.post(url, json={"job_fingerprints": fingerprints}, headers=_api_headers())
             if resp.status_code == 200:
                 return resp.json()
             else:
-                logger.warning(f"Remote fingerprint check failed with code {resp.status_code}")
+                hint = " (set CAREERAGENT_API_KEY to the API's NODE_API_KEY)" if resp.status_code == 401 else ""
+                logger.warning(f"Remote fingerprint check failed with code {resp.status_code}{hint}")
     except Exception as e:
         logger.warning(f"Remote fingerprint check connection error: {e}")
     return {}
@@ -567,12 +574,13 @@ def push_jobs_to_central_api(jobs: List[Dict], api_url: str = "https://api.caree
     url = f"{api_url.rstrip('/')}/v1/jobs"
     try:
         with httpx.Client(timeout=45.0) as client:
-            resp = client.post(url, json={"jobs": jobs})
+            resp = client.post(url, json={"jobs": jobs}, headers=_api_headers())
             if resp.status_code in (200, 201, 202):
                 logger.info(f"Successfully pushed batch of {len(jobs)} jobs to {url} (status: {resp.status_code})")
                 return True
             else:
-                logger.error(f"Pushing jobs failed with code {resp.status_code}: {resp.text[:200]}")
+                hint = " (set CAREERAGENT_API_KEY to the API's NODE_API_KEY)" if resp.status_code == 401 else ""
+                logger.error(f"Pushing jobs failed with code {resp.status_code}{hint}: {resp.text[:200]}")
     except Exception as e:
         logger.error(f"Pushing jobs connection error: {e}")
     return False

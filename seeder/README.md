@@ -92,6 +92,7 @@ between them.
 | Variable | Default | Used by |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | unset | enricher: write to Postgres instead of `POST /v1/jobs` |
+| `CAREERAGENT_API_KEY` | unset | sent as `x-api-key` on every central-API call; must equal the API's `NODE_API_KEY` or `/v1/jobs*` answers 401 |
 | `SEEDER_CLOSE_AFTER_MISSES` | `2` | a job closes after this many discovery runs without it… |
 | `SEEDER_CLOSE_AFTER_HOURS` | `24` | …and at least this many hours since its board last listed it |
 | `SEEDER_HEAVY_JOBS` / `SEEDER_HEAVY_SECONDS` / `SEEDER_HEAVY_EVERY_HOURS` | `2000` / `60` / `4` | `--scheduled` tiering |
