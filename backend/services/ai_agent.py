@@ -134,11 +134,14 @@ def list_resumes() -> list:
 
 def _resume_path(name: str = None):
     """
-    Get the Path to a specific resume, or the primary/first resume if name is omitted.
-    Returns None if no matching resume exists.
+    Get the Path to a specific resume, or the primary/first resume if name is None.
+
+    An *empty* name ("") means "no resume" explicitly — the UI's "Knowledge base
+    only" choice — and returns None rather than falling back to whichever resume
+    happens to be first on disk.
     """
     files = list_resumes()
-    if not files:
+    if not files or name == "":
         return None
     if name:
         n = safe_resume_name(name)
@@ -506,6 +509,14 @@ async def generate_application_materials(job_title: str, company: str, location:
     Generates a tailored cover letter, cold email, and resume based on job details.
     Runs a 3-phase AI pipeline: Draft, Review (Critic), and Refinement.
     Streams progress updates back to the client as JSON strings.
+
+    One pass always yields all three materials (they share the same LLM call),
+    so there is no per-material switch here.
+
+    resume_name: a filename grounds generation in that resume; None uses the
+    primary (first) resume; "" means "knowledge base only" — no resume is read
+    and generation is grounded solely in the RAG/knowledge-base context and the
+    job description.
     """
     yield json.dumps({"status": "progress", "message": "Fetching RAG Context and initializing..."}) + "\n"
     await asyncio.sleep(0)
@@ -549,7 +560,15 @@ async def generate_application_materials(job_title: str, company: str, location:
 
     jd_context = f"\n\nJob Description Context:\n---\n{description}\n---\n" if description else ""
     tex_context = f"\n\nOriginal LaTeX Preamble (YOU MUST USE THIS):\n---\n{preamble}\n---\n" if preamble else ""
-    resume_template = f"\n\nOriginal Resume (USE THIS STRICTLY AS A FORMATTING TEMPLATE):\n---\n{resume_text}\n---\n" if resume_text else ""
+    resume_template = (
+        f"\n\nOriginal Resume (USE THIS STRICTLY AS A FORMATTING TEMPLATE):\n---\n{resume_text}\n---\n"
+        if resume_text else
+        # "Knowledge base only": the prompt still asks for a tailored resume, so say
+        # where the facts come from rather than leaving a hole the model fills itself.
+        "\n\nNo original resume was provided. Build the tailored resume from scratch in a clean, "
+        "conventional single-column layout, using ONLY the Relevant Career Experiences Context above "
+        "for every fact (names, dates, titles, metrics). Invent nothing to fill a gap — omit instead.\n"
+    )
 
     escape_directive = (
         "\nCRITICAL LATEX REQUIREMENT for the Resume:\n"

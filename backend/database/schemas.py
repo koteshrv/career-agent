@@ -104,6 +104,9 @@ class ExtensionPayload(BaseModel):
 class ExtensionBatchPayload(BaseModel):
     jobs: List[ExtensionPayload]
 
+# `resume`: a filename grounds generation in that resume; null/omitted uses the
+# primary (first) uploaded resume; "" means "knowledge base only" — no resume is
+# read at all and generation is grounded in the knowledge base + job description.
 class GenerationRequest(BaseModel):
     resume: Optional[str] = None
     generation_mode: Optional[str] = None

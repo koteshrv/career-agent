@@ -180,3 +180,51 @@ def test_settings_lookup_is_singleton(in_memory_sessionmaker, resumes_dir, monke
     assert lines[-1]["status"] == "success", lines[-1]
     assert "Ten years of backend work." in prompts[0]
     assert "Be terse." in prompts[0]
+
+
+# --- "Knowledge base only" must really skip the resume -------------------------
+# Regression: the UI's "Knowledge base only" option sent no resume name, and
+# _resume_path(None) fell back to the *first* resume on disk, so generation was
+# silently grounded in whatever file happened to be there.
+
+
+def test_resume_path_empty_name_means_no_resume(resumes_dir):
+    (resumes_dir / "cv.tex").write_text("Led the payments rewrite.")
+
+    assert ai_agent._resume_path() == resumes_dir / "cv.tex"   # None -> primary
+    assert ai_agent._resume_path("") is None                   # "" -> no resume
+    assert ai_agent.extract_resume_text("") == ""
+    assert ai_agent.delete_resume("") is False                 # and deletes nothing
+
+
+def test_generation_knowledge_base_only_ignores_disk_resume(
+    in_memory_sessionmaker, resumes_dir, monkeypatch
+):
+    (resumes_dir / "cv.tex").write_text(
+        r"\documentclass{article}" + "\n" + r"\begin{document}" + "\nSECRET-RESUME-FACT\n"
+    )
+    with in_memory_sessionmaker() as db:
+        db.add(models.Settings(profile_narrative="Ten years of backend work."))
+        db.commit()
+
+    lines, prompts = _run(monkeypatch, "[APPROVED]", resume_name="")
+
+    assert lines[-1]["status"] == "success", lines[-1]
+    assert "SECRET-RESUME-FACT" not in prompts[0], "resume leaked into a knowledge-base-only run"
+    assert "Ten years of backend work." in prompts[0]
+    # The prompt still asks for a tailored resume, so it must say where facts come from...
+    assert "No original resume was provided" in prompts[0]
+    # ...and must not demand LaTeX, since there is no preamble to preserve.
+    assert "COMPILABLE LaTeX" not in prompts[0]
+    assert "markdown format" in prompts[0]
+
+
+def test_generation_without_resume_name_still_uses_primary(
+    in_memory_sessionmaker, resumes_dir, monkeypatch
+):
+    """None (omitted) keeps the old behaviour: the primary resume is used."""
+    (resumes_dir / "cv.tex").write_text("SECRET-RESUME-FACT")
+    lines, prompts = _run(monkeypatch, "[APPROVED]")
+
+    assert lines[-1]["status"] == "success", lines[-1]
+    assert "SECRET-RESUME-FACT" in prompts[0]
