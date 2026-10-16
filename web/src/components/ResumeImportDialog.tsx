@@ -9,6 +9,7 @@ import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from '../lib/profileS
 import { addLog, type ApiLog } from '../lib/logger';
 import type { CandidateProfile } from '../types/profile';
 import { cn } from '../lib/utils';
+import { BYOK_ENABLED } from '../lib/saas/flags';
 
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
@@ -120,7 +121,9 @@ export function ResumeImportDialog() {
       description={
         result
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
-          : 'The extension sends the PDF to the AI provider you configured and returns your profile and search defaults. Nothing goes to CareerAgent servers.'
+          : BYOK_ENABLED
+          ? 'The extension sends the PDF to the AI provider you configured and returns your profile and search defaults. Nothing goes to CareerAgent servers.'
+          : 'AI reads the PDF and returns your profile and search defaults. Uses one AI credit.'
       }
       size="lg"
       footer={
@@ -146,7 +149,7 @@ export function ResumeImportDialog() {
           >
             {fileName && !error ? <FileText className="size-7 text-muted-foreground" /> : <Upload className="size-7 text-muted-foreground" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName && !error ? fileName : 'Choose a PDF resume'}</span>
-            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : 'Up to 5 MB. Gemini, OpenAI or Claude keys can read PDFs.'}</span>
+            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : BYOK_ENABLED ? 'Up to 5 MB. Gemini, OpenAI or Claude keys can read PDFs.' : 'Up to 5 MB.'}</span>
             <input type="file" accept=".pdf" onChange={handleFile} disabled={busy} className="sr-only" />
           </label>
           {error && (
