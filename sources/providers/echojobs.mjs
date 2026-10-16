@@ -11,6 +11,12 @@
 // unlike the feed host — job URLs are not pinned to echojobs.io; only the feed
 // fetch is host-locked. The url is display-only and never server-fetched here.
 //
+// BLOCKED (checked 2026-10-17): echojobs.io now answers /api/jobs and
+// /robots.txt with HTTP 429 and a "Vercel Security Checkpoint" challenge page
+// (x-vercel-mitigated: challenge). That is bot protection, which we do not work
+// around, so no entry is shipped. Revisit only if the challenge is lifted for
+// plain HTTP clients or the operator publishes an API/permission.
+//
 // Wire in via a `job_boards:` entry with `provider: echojobs`.
 
 const FEED_BASE = 'https://echojobs.io/api/jobs';

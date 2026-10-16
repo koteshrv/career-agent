@@ -6,10 +6,23 @@
 // full feed is fetched so scan.mjs's title_filter / location_filter can do
 // the local gating consistently with other zero-token board providers.
 //
+// TERMS (himalayas.app/api): every Apply action must use the supplied
+// `applicationLink`, Himalayas must be credited with a visible source link, and
+// listings must NOT be redistributed to other job boards or aggregators. This
+// module keeps `url` = applicationLink (a himalayas.app job page) untouched and
+// `company` = the real employer (`companyName`); downstream display must show
+// "via Himalayas" and link that url. The payload carries the full description
+// HTML inline. Pagination is cursor-based (`nextCursor` -> `?cursor=`), 20 jobs
+// per page; `max_pages` on the entry (default 3, cap 25) bounds the walk.
+//
 // Wire in via a `job_boards:` entry with `provider: himalayas`.
+
+import { htmlToText } from './_html-to-text.mjs';
 
 const FEED_URL = 'https://himalayas.app/jobs/api?limit=50';
 const TRUSTED_HOST = 'himalayas.app';
+const DEFAULT_MAX_PAGES = 3;
+const MAX_PAGES_CAP = 25;
 
 /** @param {string} url */
 function assertHimalayasUrl(url) {
@@ -81,14 +94,23 @@ export default {
    * @returns {Promise<Array<{title: string, url: string, company: string, location: string, postedAt?: number}>>}
    */
   async fetch(entry, ctx) {
-    const feedUrl = assertHimalayasUrl(FEED_URL);
-    // redirect:'error' prevents SSRF via server-side redirects; combined with
-    // assertHimalayasUrl above it keeps the request pinned to himalayas.app.
-    const json = await ctx.fetchJson(feedUrl, { redirect: 'error' });
-    if (!json || !Array.isArray(json.jobs)) {
-      throw new Error(`himalayas: unexpected API response - expected { jobs: [...] }, got keys: [${json ? Object.keys(json).join(', ') : 'null'}]`);
+    const mp = entry?.max_pages;
+    const maxPages = Number.isInteger(mp) && mp > 0 ? Math.min(mp, MAX_PAGES_CAP) : DEFAULT_MAX_PAGES;
+    const out = [];
+    let cursor = '';
+    for (let page = 1; page <= maxPages; page++) {
+      const feedUrl = assertHimalayasUrl(cursor ? `${FEED_URL}&cursor=${encodeURIComponent(cursor)}` : FEED_URL);
+      // redirect:'error' prevents SSRF via server-side redirects; combined with
+      // assertHimalayasUrl above it keeps the request pinned to himalayas.app.
+      const json = await ctx.fetchJson(feedUrl, { redirect: 'error' });
+      if (!json || !Array.isArray(json.jobs)) {
+        throw new Error(`himalayas: unexpected API response - expected { jobs: [...] }, got keys: [${json ? Object.keys(json).join(', ') : 'null'}]`);
+      }
+      out.push(...parseHimalayasResponse(json));
+      cursor = typeof json.nextCursor === 'string' ? json.nextCursor : '';
+      if (!cursor || json.jobs.length === 0) break;
     }
-    return parseHimalayasResponse(json);
+    return out;
   },
 };
 
@@ -116,13 +138,16 @@ export function parseHimalayasResponse(json) {
     const url = cleanHimalayasUrl(item.applicationLink) || cleanHimalayasUrl(item.guid);
     if (!url) continue;
 
-    jobs.push({
+    const job = {
       title,
       url,
       company: cleanText(item.companyName),
       location: locationText(item.locationRestrictions),
       postedAt: toEpochMs(item.pubDate),
-    });
+    };
+    const description = htmlToText(item.description) || cleanText(item.excerpt);
+    if (description) job.description = description;
+    jobs.push(job);
   }
 
   return jobs;
