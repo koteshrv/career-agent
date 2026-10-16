@@ -14,7 +14,9 @@ import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
+import { UpgradeDialog } from '../components/billing/UpgradeDialog';
 import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
+import { aiError, draftWithAi } from '../lib/saas/ai';
 
 const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
@@ -61,6 +63,7 @@ export function Drafts() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const aiGate = useAiGate('ai_drafts');
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pdf, setPdf] = useState<string | null>(null);
   const [compileLog, setCompileLog] = useState<string | null>(null);
@@ -100,6 +103,13 @@ export function Drafts() {
   const profile = getStoredProfile();
   const current = KINDS.find((k) => k.value === kind)!;
   const isResume = kind === 'resume';
+  // Server AI writes letters and emails (1 credit each). A tailored resume has no server endpoint yet:
+  // it needs the extension, which rewrites the LaTeX and typesets it locally; without one it falls back
+  // to the profile template. BYOK, when switched on, keeps every kind in the extension.
+  // ponytail: move the resume kind to the server when POST /v1/ai/draft grows kind:'resume' (feature ai_tailor).
+  const extensionAi = BYOK_ENABLED && extension === true;
+  const serverAi = !extensionAi && !isResume;
+  const aiPath = serverAi || extensionAi || (isResume && extension === true);
 
   // Compare: the chosen base resume's source, or the plain profile facts when drafting from our template.
   useEffect(() => {
@@ -140,12 +150,36 @@ export function Drafts() {
   }, [params]);
 
   const generate = async () => {
-    if (extension && aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
+    if (aiPath && aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
     setError(null);
     setCopied(false);
     setPdf(null);
     setCompileLog(null);
-    if (extension) {
+    if (serverAi) {
+      setBusy(true);
+      try {
+        const res = await draftWithAi({ kind, job: { title: jobTitle, company, description: description.slice(0, 8000) }, profile });
+        setOutput(res.text);
+        setChanges([]);
+        persist(res.text, null, []);
+        setView('source');
+        addLog({
+          endpoint: 'POST /v1/ai/draft',
+          action: `Draft: ${current.label}`,
+          timestamp: new Date().toISOString(),
+          status: 200,
+          requestBody: { kind, company, title: jobTitle, description, profile: { name: `${profile.firstName} ${profile.lastName}`.trim(), skills: profile.skills.length, experiences: profile.experiences.length } },
+          responseBody: { chars: res.text.length, creditsLeft: res.creditsLeft, text: res.text },
+        });
+      } catch (e: unknown) {
+        const { message, upgrade } = aiError(e);
+        if (upgrade) setUpgradeOpen(true);
+        else setError(message);
+        addLog({ endpoint: 'POST /v1/ai/draft', action: `Draft: ${current.label}`, timestamp: new Date().toISOString(), status: 500, requestBody: { kind, company, title: jobTitle, description }, responseBody: { error: message } });
+      } finally {
+        setBusy(false);
+      }
+    } else if (extension) {
       setBusy(true);
       try {
         const res = await sendExtensionMessage<MaterialResult>({ action: 'generate_material', payload: { kind, baseResumeId: baseId || undefined, job: { title: jobTitle, company, description } } }, 300_000);
@@ -243,27 +277,30 @@ export function Drafts() {
   const submit = (
     <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
       <Sparkles className={busy ? 'animate-pulse' : ''} />
-      {busy ? 'Writing' : extension ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
+      {busy ? 'Writing' : aiPath ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
     </Button>
   );
 
   return (
     <Page width="wide">
+      <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
       <PageHeader
         title="Drafts"
         description={
-          extension === false ? (
+          extensionAi ? (
+            'Written by your own AI key through the extension, from your profile and the posting. Edit before you send; nothing goes to CareerAgent servers.'
+          ) : serverAi ? (
+            'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
+          ) : extension ? (
+            'The extension rewrites your LaTeX resume for this posting with your own AI key and typesets the PDF in your browser.'
+          ) : (
             <>
-              The extension is not connected, so these are templates built from your profile.{' '}
+              Tailored resumes need the extension, which rewrites the LaTeX and typesets the PDF on your machine, so this is a template built from your profile.{' '}
               <Link to="/settings" className="text-primary-text underline-offset-2 hover:underline">
                 Connect it
-              </Link>{' '}
-              to get drafts written by your AI for the specific posting.
+              </Link>
+              , or switch to a cover letter or cold email, which AI writes on the server.
             </>
-          ) : (
-            BYOK_ENABLED
-              ? 'Written by your own AI key through the extension, from your profile and the posting. Edit before you send; nothing goes to CareerAgent servers.'
-              : 'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
           )
         }
       />
@@ -314,7 +351,7 @@ export function Drafts() {
               {error}
             </p>
           )}
-          {extension ? <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate> : submit}
+          {serverAi || extensionAi ? <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate> : submit}
         </form>
 
         <div className="flex min-h-[420px] min-w-0 flex-col rounded-md border border-border bg-card">
