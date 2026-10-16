@@ -9,15 +9,26 @@ info:
     Features canonical SHA-256 fingerprinting, a separate community staging queue, full-text search,
     and community reporting with admin review.
 
-    No authentication. Every route is rate limited per client (an IPv4 address, or an IPv6 /64); a client
-    over a limit receives `429` with a `Retry-After` header. Errors are always `{ "error": "..." }`, with a
-    `requestId` on server-side failures, and every response carries an `x-request-id` header.
-  version: 2.2.0
+    The index is anonymous but not open: reading or contributing takes a reader JWT, which
+    `POST /v1/auth/session` issues for a Cloudflare Turnstile token, or the shared `x-api-key` of a
+    trusted server-to-server caller. Accounts exist only for the paid AI layer and authenticate with
+    the `ca_session` cookie.
+
+    Every route is rate limited per client (an IPv4 address, or an IPv6 /64); a client over a limit
+    receives `429` with a `Retry-After` header. Index errors are `{ "error": "..." }`, with a
+    `requestId` on server-side failures; the account, billing and AI routes add a machine-readable
+    `code` (see SaasError). Every response carries an `x-request-id` header.
+  version: 2.3.0
 servers:
   - url: https://api.careeragent.fyi
     description: Live production instance
   - url: http://localhost:3000
     description: Local development server
+
+# The index routes; the account/billing/AI routes override this.
+security:
+  - readerJwt: []
+  - nodeApiKey: []
 
 paths:
   /:
@@ -300,7 +311,7 @@ paths:
       description: >
         Every company that currently has at least one active job, largest first, with totals for the
         whole index. Use `name` with `GET /v1/jobs?company=` to list that company's jobs.
-        Recomputed every 30 minutes.
+        Recomputed every 5 minutes.
       parameters:
         - in: query
           name: q
@@ -330,7 +341,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-                example: "public, max-age=1800"
+                example: "public, max-age=300"
           content:
             application/json:
               schema:
@@ -371,9 +382,8 @@ paths:
     get:
       summary: Active Countries Facet
       description: >
-        Returns distinct countries present in active, unflagged jobs, sorted alphabetically.
+        Every country with active, unflagged jobs, with how many, sorted alphabetically by name.
         Intended for frontends to populate dynamic country dropdowns and filter bars.
-        Cached at CDN edge for 30 minutes.
       responses:
         '200':
           description: List of active countries ordered alphabetically by name.
@@ -381,7 +391,7 @@ paths:
             Cache-Control:
               schema:
                 type: string
-                example: "public, max-age=1800"
+                example: "public, max-age=300"
           content:
             application/json:
               schema:
@@ -641,7 +651,798 @@ paths:
           description: Invalid URL or provider, or a URL longer than 2,048 characters.
 
 
+  /v1/auth/session:
+    post:
+      summary: Reader Token (Turnstile)
+      description: >
+        Trades a Cloudflare Turnstile token for the reader JWT the index routes expect in
+        `Authorization: Bearer`. Valid for 7 days. Answers `500` when `TURNSTILE_SECRET` is unset.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  description: The token the Turnstile widget produced.
+      responses:
+        '200':
+          description: A reader token.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  session_token:
+                    type: string
+                    description: "JWT; send it as `Authorization: Bearer <token>`."
+        '400':
+          description: No token in the body.
+        '403':
+          description: The challenge did not verify.
+        '500':
+          description: Turnstile is not configured on this instance.
+    get:
+      summary: The Signed-in Session
+      description: >
+        The account behind the `ca_session` cookie: user, subscription, credit usage for the current
+        period and the features it is entitled to. `Cache-Control: no-store`.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/auth/email/start:
+    post:
+      summary: Email a Sign-in Code
+      description: >
+        Sends a six-digit code, valid for 10 minutes, and replaces any code already outstanding for
+        the address. Rate limited per address (1/min, 5/hour, 10/day) and per client subnet, and
+        capped by the mail provider's daily quota. Always answers `{ "sent": true }`, whether or not
+        the address has an account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        '200':
+          description: The code was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent:
+                    type: boolean
+                    example: true
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '403':
+          $ref: '#/components/responses/Csrf'
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+        '502':
+          description: "The mail provider would not take it (`code: upstream`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+
+  /v1/auth/email/verify:
+    post:
+      summary: Verify the Sign-in Code
+      description: >
+        Exchanges the code for a session: sets the `ca_session` cookie (HttpOnly, 30 days, slid
+        forward on use, never past 90 days from sign-in) and returns the session. Five wrong tries
+        burn the code. Creates the account on first sign-in.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                example: "ca_session=...; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: "Wrong, expired or already used code (`code: invalid_code`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '403':
+          $ref: '#/components/responses/Csrf'
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+
+  /v1/auth/oauth/{provider}:
+    get:
+      summary: Start an OAuth Sign-in
+      description: >
+        Redirects to Google or GitHub with PKCE, and binds the flow to this browser with a
+        short-lived `ca_oauth` cookie. Always a `302`: a provider this instance has no client id for
+        redirects straight back to `return_to` with `error=provider_unavailable`.
+      security: []
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema:
+            type: string
+            enum: [google, github]
+        - in: query
+          name: return_to
+          schema:
+            type: string
+            example: "https://careeragent.fyi/auth/callback"
+          description: >
+            Where the callback lands. Must be `<an ALLOWED_ORIGIN>/auth/callback`; anything else
+            falls back to `<WEB_APP_URL>/auth/callback`.
+      responses:
+        '302':
+          description: To the provider, or back to `return_to` with an `error`.
+        '404':
+          description: Unknown provider.
+
+  /v1/auth/oauth/{provider}/callback:
+    get:
+      summary: Finish an OAuth Sign-in
+      description: >
+        The provider's redirect target. Verifies state against the `ca_oauth` cookie, exchanges the
+        code (the access token is used once for the profile and never stored), signs the user in and
+        redirects to `return_to`. Every failure redirects there too, with `error` and
+        `error_description` (`state_mismatch`, `access_denied`, `provider_error`,
+        `unverified_email`). Identities are matched by provider id, then by verified email address.
+      security: []
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema:
+            type: string
+            enum: [google, github]
+        - in: query
+          name: code
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Back to the web app, signed in or with an `error` query parameter.
+
+  /v1/auth/signout:
+    post:
+      summary: Sign Out
+      description: Deletes this session server-side and clears the cookie. Idempotent.
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Signed out.
+        '403':
+          $ref: '#/components/responses/Csrf'
+
+  /v1/account:
+    delete:
+      summary: Delete the Account
+      description: >
+        Erases the account: the user row, its OAuth identities, every session and all AI credit and
+        request history go, and the person loses access immediately. Invoices are kept for tax
+        records with no user attached. Any live subscription is cancelled at the provider first; if
+        the provider cannot be reached the deletion still goes through and
+        `POST /v1/billing/reconcile` cancels the subscription on a later run.
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Csrf'
+
+  /v1/billing/checkout:
+    post:
+      summary: Start a Pro Subscription
+      description: >
+        Creates a Razorpay subscription and returns what Checkout.js needs to open. A checkout the
+        same account started for the same plan in the last 30 minutes is handed back instead of a new
+        one. USD answers `501` until Stripe ships.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [interval, currency]
+              properties:
+                interval:
+                  type: string
+                  enum: [month, year]
+                currency:
+                  type: string
+                  enum: [INR, USD]
+      responses:
+        '200':
+          description: Open Checkout.js with this.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider:
+                    type: string
+                    example: razorpay
+                  orderId:
+                    type: string
+                    description: The Razorpay subscription id.
+                    example: sub_Nxxxxxxxxxxxxx
+                  keyId:
+                    type: string
+                    example: rzp_live_xxxxxxxx
+                  amount:
+                    type: integer
+                    description: Major units (299 = INR 299).
+                    example: 299
+                  currency:
+                    type: string
+                    example: INR
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Csrf'
+        '409':
+          description: "This account already has Pro (`code: already_subscribed`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+        '501':
+          description: "USD is not available yet (`code: not_implemented`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '502':
+          $ref: '#/components/responses/Upstream'
+        '503':
+          description: "Payments are not configured on this instance (`code: internal`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+
+  /v1/billing/confirm:
+    post:
+      summary: Confirm a Payment
+      description: >
+        What the client posts from the Checkout.js handler. The signature is verified locally and the
+        subscription read back from the provider; the activation webhook may have applied it already,
+        in which case this is a no-op. Returns the fresh session.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, paymentId, signature]
+              properties:
+                orderId:
+                  type: string
+                  description: razorpay_subscription_id
+                paymentId:
+                  type: string
+                  description: razorpay_payment_id
+                signature:
+                  type: string
+                  description: razorpay_signature
+      responses:
+        '200':
+          description: The session, with the subscription as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: "Incomplete body, or a signature that does not verify (`code: bad_signature`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Csrf'
+        '404':
+          description: That payment does not belong to this account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '502':
+          $ref: '#/components/responses/Upstream'
+
+  /v1/billing/subscription/cancel:
+    post:
+      summary: Cancel at Period End
+      description: >
+        Stops the renewal. Pro keeps working until `currentPeriodEnd`, and
+        `/v1/billing/subscription/resume` undoes it until then.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: "The session, with `cancelAtPeriodEnd: true`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: "Nothing to cancel (`code: no_subscription`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Csrf'
+        '502':
+          $ref: '#/components/responses/Upstream'
+
+  /v1/billing/subscription/resume:
+    post:
+      summary: Undo a Pending Cancellation
+      description: Only while the paid period is still running; afterwards, start a new subscription.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: "The session, with `cancelAtPeriodEnd: false`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: "There is no pending cancellation (`code: no_subscription`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Csrf'
+        '502':
+          $ref: '#/components/responses/Upstream'
+
+  /v1/billing/invoices:
+    get:
+      summary: This Account's Invoices
+      description: Newest first. One row per paid charge, written by the `subscription.charged` webhook.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The invoices.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/billing/webhooks/razorpay:
+    post:
+      summary: Razorpay Webhook
+      description: >
+        The source of truth for subscription state. Authenticated by `x-razorpay-signature` over the
+        raw body, de-duplicated by `x-razorpay-event-id`, and applied in one transaction, so a retry
+        of an event already seen changes nothing. Handles `subscription.authenticated|activated|
+        charged|pending|halted|cancelled|completed` and `payment.failed`; `subscription.charged` also
+        records the invoice. Anything else is acknowledged and ignored.
+      security:
+        - razorpaySignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: The provider's event envelope, read as raw bytes for the signature check.
+      responses:
+        '200':
+          description: Applied, or already known.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+        '400':
+          description: "Bad signature, invalid JSON, or a missing event id (`code: bad_signature` / `invalid_input`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+
+  /v1/billing/reconcile:
+    post:
+      summary: Reconcile Subscriptions (cron)
+      description: >
+        Re-checks every subscription that is not canceled against the provider and re-applies what it
+        says, so a missed or out-of-order webhook cannot strand a payer on `past_due` or Free, or keep
+        an unpaid one on Pro. It is also what cancels a deleted account's subscription when the
+        provider was unreachable during `DELETE /v1/account`, so an instance with billing enabled
+        should run it daily. Idempotent. Answers `404` unless `x-cron-token` matches `CRON_TOKEN`,
+        which also hides the route when no token is configured.
+      security:
+        - cronToken: []
+      responses:
+        '200':
+          description: What the run did.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  checked:
+                    type: integer
+                    example: 12
+                  updated:
+                    type: integer
+                    example: 1
+                  failed:
+                    type: integer
+                    description: Subscriptions the provider would not answer for; retried next run.
+                    example: 0
+        '404':
+          description: Wrong or missing cron token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+
+  /v1/ai/evaluate:
+    post:
+      summary: Score Jobs Against a Profile
+      description: >
+        One credit per job scored, up to 20 a call. A job already in the index can be sent as
+        `{ "id": "<job id>" }` and the description is filled in from there; ids that match nothing are
+        dropped and not billed. When fewer credits are left than jobs were sent, as many as the
+        credits allow are scored. Nothing about the request is stored beyond token counts.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jobs, profile]
+              properties:
+                jobs:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [id]
+                    properties:
+                      id:
+                        type: string
+                        maxLength: 128
+                      title:
+                        type: string
+                        maxLength: 300
+                      company:
+                        type: string
+                        maxLength: 200
+                      location:
+                        type: string
+                        maxLength: 200
+                      description:
+                        type: string
+                        maxLength: 4000
+                profile:
+                  type: object
+                  description: The candidate profile, at most 20,000 characters of JSON.
+      responses:
+        '200':
+          description: One result per job scored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/JobEvaluation'
+                  creditsLeft:
+                    type: integer
+                    example: 487
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/OutOfCredits'
+        '403':
+          $ref: '#/components/responses/UpgradeRequired'
+        '404':
+          description: None of those job ids could be found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+        '502':
+          $ref: '#/components/responses/AiUpstream'
+
+  /v1/ai/draft:
+    post:
+      summary: Draft a Cover Letter, Cold Email or Answer
+      description: One credit. Grounded only in the profile sent with the request.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, job, profile]
+              properties:
+                kind:
+                  type: string
+                  enum: [cover_letter, cold_email, answer]
+                job:
+                  type: object
+                  required: [title, company]
+                  properties:
+                    title:
+                      type: string
+                      maxLength: 300
+                    company:
+                      type: string
+                      maxLength: 200
+                    description:
+                      type: string
+                      maxLength: 8000
+                profile:
+                  type: object
+                question:
+                  type: string
+                  maxLength: 2000
+                  description: Required when `kind` is `answer`.
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind:
+                    type: string
+                    enum: [cover_letter, cold_email, answer]
+                  text:
+                    type: string
+                    description: Plain text. A cold email carries its subject line on the first line.
+                  creditsLeft:
+                    type: integer
+                    example: 486
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/OutOfCredits'
+        '403':
+          $ref: '#/components/responses/UpgradeRequired'
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+        '502':
+          $ref: '#/components/responses/AiUpstream'
+
+  /v1/ai/resume-import:
+    post:
+      summary: Resume Text to a Structured Profile
+      description: >
+        One credit. Returns the profile shape the CareerAgent clients use, with empty strings for
+        anything the resume does not say. The resume text is never stored.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resumeText]
+              properties:
+                resumeText:
+                  type: string
+                  minLength: 50
+                  maxLength: 50000
+      responses:
+        '200':
+          description: The extracted profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profile:
+                    $ref: '#/components/schemas/CandidateProfile'
+                  creditsLeft:
+                    type: integer
+                    example: 485
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/OutOfCredits'
+        '403':
+          $ref: '#/components/responses/UpgradeRequired'
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+        '502':
+          $ref: '#/components/responses/AiUpstream'
+
 components:
+  securitySchemes:
+    readerJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The reader token from `POST /v1/auth/session`, valid for 7 days.
+    nodeApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: >
+        `NODE_API_KEY`, for trusted server-to-server callers (the seeder) that have no browser to
+        solve a Turnstile challenge with. Empty on an instance that disables this path.
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ca_session
+      description: >
+        The sign-in session cookie: HttpOnly, 30 days, slid forward at most once a day and never past
+        90 days from sign-in. On top of it, `POST` and `DELETE` need an `Origin` header listed in
+        `ALLOWED_ORIGIN` and `content-type: application/json`, or the call is refused with `403`
+        `csrf` / `415`.
+    cronToken:
+      type: apiKey
+      in: header
+      name: x-cron-token
+      description: "`CRON_TOKEN`, for the cron-only routes. A miss answers 404, not 401."
+    razorpaySignature:
+      type: apiKey
+      in: header
+      name: x-razorpay-signature
+      description: HMAC-SHA256 of the raw request body under `RAZORPAY_WEBHOOK_SECRET`.
+
+  responses:
+    Unauthenticated:
+      description: "No session, or one that has expired (`code: unauthenticated`)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaasError'
+    Csrf:
+      description: "Missing or disallowed `Origin` (`code: csrf`), or a body that is not JSON (`415`)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaasError'
+    SaasBadRequest:
+      description: "The request was not valid (`code: invalid_input`)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaasError'
+    SaasRateLimited:
+      description: "Too many requests (`code: rate_limited`). Carries `Retry-After`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaasError'
+    Upstream:
+      description: "The payment provider did not answer (`code: upstream`). Nothing was changed."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaasError'
+    UpgradeRequired:
+      description: "This feature needs Pro (`code: upgrade_required`)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaasError'
+    OutOfCredits:
+      description: >
+        No credits left in this period (`code: out_of_credits`). The body carries `resetsAt`.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/SaasError'
+              - type: object
+                properties:
+                  resetsAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+    AiUpstream:
+      description: >
+        The model could not answer, or answered something unusable (`code: upstream`). No credits are
+        spent on a failed call.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SaasError'
+
   schemas:
     StructuredMetadata:
       type: object
@@ -871,3 +1672,238 @@ components:
           type: string
           example: "India"
           description: Standard English country name.
+        count:
+          type: integer
+          example: 1873
+          description: Active, unflagged jobs with this country code.
+
+    SaasError:
+      type: object
+      description: >
+        The error shape of the account, billing and AI routes. `error` is written for the person
+        reading it and can be shown as it is; `code` is the stable one to branch on.
+      properties:
+        error:
+          type: string
+          example: "AI features need CareerAgent Pro."
+        code:
+          type: string
+          example: upgrade_required
+          description: >
+            unauthenticated, csrf, invalid_input, invalid_code, not_found, conflict,
+            already_subscribed, no_subscription, bad_signature, upgrade_required, out_of_credits,
+            rate_limited, upstream, not_implemented or internal.
+
+    Session:
+      type: object
+      description: Everything a client needs to render the account.
+      properties:
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+              format: email
+            name:
+              type: string
+              nullable: true
+            avatarUrl:
+              type: string
+              nullable: true
+            emailVerified:
+              type: boolean
+            signInMethod:
+              type: string
+              enum: [email, google, github]
+              description: Absent on an account that has never completed a sign-in method.
+            createdAt:
+              type: string
+              format: date-time
+        subscription:
+          type: object
+          properties:
+            plan:
+              type: string
+              enum: [free, pro]
+            status:
+              type: string
+              enum: [active, trialing, past_due, canceled, none]
+            interval:
+              type: string
+              enum: [month, year]
+              nullable: true
+            currency:
+              type: string
+              enum: [INR, USD]
+              nullable: true
+            currentPeriodEnd:
+              type: string
+              format: date-time
+              nullable: true
+            cancelAtPeriodEnd:
+              type: boolean
+            provider:
+              type: string
+              enum: [razorpay, stripe]
+              nullable: true
+          description: >
+            `plan` is `pro` while the subscription is active, within 3 days of a past_due period
+            ending, or canceled but not yet expired.
+        usage:
+          type: object
+          description: The current monthly credit period.
+          properties:
+            creditsIncluded:
+              type: integer
+              example: 500
+            creditsUsed:
+              type: integer
+              example: 13
+            resetsAt:
+              type: string
+              format: date-time
+              nullable: true
+        entitlements:
+          type: array
+          description: The AI features this plan may call. Free gets none.
+          items:
+            type: string
+            enum: [ai_evaluate, ai_drafts, ai_resume_import]
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The provider's invoice id, or its payment id when there is no invoice.
+          example: inv_Nxxxxxxxxxxxxx
+        date:
+          type: string
+          format: date-time
+        amount:
+          type: number
+          description: Major units.
+          example: 299
+        currency:
+          type: string
+          example: INR
+        status:
+          type: string
+          example: paid
+        url:
+          type: string
+          nullable: true
+
+    JobEvaluation:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The job id as it was sent.
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+          example: 78
+        verdict:
+          type: string
+          enum: [PASS, MARGINAL, FAIL]
+        reason:
+          type: string
+          maxLength: 600
+        matches:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+        gaps:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+        evaluatedAt:
+          type: string
+          format: date-time
+
+    CandidateProfile:
+      type: object
+      description: >
+        The profile shape the CareerAgent clients use. Every string field is always present; what the
+        resume does not say comes back empty, never invented. Ids on experiences and education are
+        generated here.
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        location:
+          type: string
+        linkedinUrl:
+          type: string
+        githubUrl:
+          type: string
+        portfolioUrl:
+          type: string
+        headline:
+          type: string
+        summary:
+          type: string
+          maxLength: 3000
+        skills:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+        keyAccomplishments:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+        experiences:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              company:
+                type: string
+              role:
+                type: string
+              startDate:
+                type: string
+                example: "2020-06"
+              endDate:
+                type: string
+                description: Empty while this is the current role.
+              current:
+                type: boolean
+              description:
+                type: string
+        education:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              institution:
+                type: string
+              degree:
+                type: string
+              fieldOfStudy:
+                type: string
+              graduationYear:
+                type: string
+                example: "2020"

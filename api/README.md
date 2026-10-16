@@ -20,28 +20,44 @@ The public job registry behind the open-source [CareerAgent](https://github.com/
 
 ## Overview
 
-The API is fully public: there are no accounts, API keys, or sign-in. Anyone can search jobs, and anyone can submit postings, report bad ones, or send anonymous telemetry. Because every write is anonymous, abuse is contained by per-client rate limits, input limits, and human review rather than by identity:
+The index itself is public and anonymous — nobody signs up to search it, submit to it, or report a bad posting. The only thing an account buys is the paid AI layer on top (`/v1/ai/*`). Because every contribution is anonymous, abuse is contained by per-client rate limits, input limits, and human review rather than by identity:
 
 - **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
 - **Submissions** — community submissions go to a staging table (`job_submissions`), never straight into the searchable `jobs` table.
 - **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
-- **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart.
+- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, a Razorpay subscription, and 500 monthly AI credits for Pro. `DELETE /v1/account` erases the account; invoices stay for GST with no user attached.
+- **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart. AI requests are logged as metadata only: never the prompt, profile, resume or model output.
+
+### How a request authenticates
+
+| Route group | Credential |
+|---|---|
+| The index (`GET /v1/jobs`, `/v1/companies`, `/v1/countries`, every `POST` contribution route) | `Authorization: Bearer <reader JWT>`, issued by `POST /v1/auth/session` against a Cloudflare Turnstile token. Or `x-api-key: $NODE_API_KEY` for trusted server-to-server callers (the seeder). |
+| Accounts, billing and AI (`/v1/auth/email/*`, `/v1/auth/oauth/*`, `/v1/account`, `/v1/billing/*` except the two below, `/v1/ai/*`) | The `ca_session` cookie (`HttpOnly`, 30 days, sliding, capped at 90). State-changing calls also need an allowlisted `Origin` and a JSON body — see `ALLOWED_ORIGIN`. |
+| `POST /v1/billing/webhooks/razorpay` | `x-razorpay-signature` over the raw body. |
+| `POST /v1/billing/reconcile` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
 
 ## Quick Start
-
-No setup required to try the live instance:
 
 ```bash
 curl https://api.careeragent.fyi/health
 # {"status":"ok","database":"ok","redis":"ok","version":"...","commit":"..."}
+```
 
-curl "https://api.careeragent.fyi/v1/jobs?q=python,golang&country=IN&limit=5"
+Reading the index needs a reader token, which costs nothing but a Turnstile challenge — the web app at [careeragent.fyi](https://careeragent.fyi) solves one for you, or `POST /v1/auth/session` with a token of your own:
+
+```bash
+TOKEN=$(curl -fsS -X POST https://api.careeragent.fyi/v1/auth/session \
+  -H 'content-type: application/json' -d '{"token":"<turnstile token>"}' | jq -r .session_token)
+
+curl -H "Authorization: Bearer $TOKEN" \
+  "https://api.careeragent.fyi/v1/jobs?q=python,golang&country=IN&limit=5"
 ```
 
 ## API Documentation
 
 - **[openapi.yaml](openapi.yaml)** — the full request/response reference, as an OpenAPI 3.0 spec
-- **[postman/postman_collection.json](postman/postman_collection.json)** — ready-to-run requests for every endpoint
+- **[postman/postman_collection.json](postman/postman_collection.json)** — ready-to-run requests for the index endpoints (it does not cover the account, billing and AI routes)
 
 | Endpoint | Purpose |
 |---|---|
@@ -56,10 +72,33 @@ curl "https://api.careeragent.fyi/v1/jobs?q=python,golang&country=IN&limit=5"
 | `POST /v1/telemetry/funnel` | Anonymous application outcome |
 | `GET /v1/intelligence/company/:slug` | Aggregated response rates for a company |
 | `POST /v1/boards/discover` | Suggest a newly found careers board |
+| `POST /v1/auth/session` | Trade a Turnstile token for a reader JWT |
 | `GET /` | API metadata |
 | `GET /health` | Database and Redis status, running build |
 
-Errors are always `{ "error": "..." }`, with a `requestId` on server-side failures. Every response carries an `x-request-id` header matching the server log line.
+Accounts, billing and the paid AI layer:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /v1/auth/session` | The signed-in user, subscription, credit usage and entitlements |
+| `POST /v1/auth/email/start` | Email a six-digit sign-in code |
+| `POST /v1/auth/email/verify` | Exchange the code for a session cookie |
+| `GET /v1/auth/oauth/{google,github}` | Start an OAuth sign-in (PKCE) |
+| `GET /v1/auth/oauth/{provider}/callback` | Finish it and redirect back to the web app |
+| `POST /v1/auth/signout` | End this session |
+| `DELETE /v1/account` | Delete the account and everything personal in it |
+| `POST /v1/billing/checkout` | Start a Pro subscription (Razorpay; INR only so far) |
+| `POST /v1/billing/confirm` | Confirm the payment Checkout.js returned |
+| `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period |
+| `POST /v1/billing/subscription/resume` | Undo a pending cancellation |
+| `GET /v1/billing/invoices` | This account's invoices |
+| `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified) |
+| `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
+| `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
+| `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |
+| `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit) |
+
+Index errors are `{ "error": "..." }`, with a `requestId` on server-side failures. The account, billing and AI routes add a stable machine-readable code: `{ "error": "<text for the user>", "code": "unauthenticated" | "upgrade_required" | "out_of_credits" | ... }`. Every response carries an `x-request-id` header matching the server log line.
 
 ## Production Deployment (Docker)
 
@@ -75,7 +114,7 @@ Errors are always `{ "error": "..." }`, with a `requestId` on server-side failur
 | `IP_SALT` | yes | Secret key for hashing client IPs. Generate with `openssl rand -hex 32`. The container refuses to start without it. |
 | `DB_PASSWORD` | yes | Password for the bundled Postgres (alphanumeric). |
 | `TRUSTED_IP_HEADER` | behind a proxy | Header your reverse proxy sets with the real client IP, e.g. `cf-connecting-ip`. |
-| `ALLOWED_ORIGIN` | for browsers | Comma-separated origins allowed by CORS. |
+| `ALLOWED_ORIGIN` | for browsers | Comma-separated origins allowed by CORS (`Authorization` and the session cookie are allowed from them), and the only origins accepted on a state-changing account/billing/AI call or as an OAuth `return_to`. |
 | `DISCORD_WEBHOOK_URL` | no | Admin alerts to a Discord channel. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. |
 | `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
@@ -83,6 +122,18 @@ Errors are always `{ "error": "..." }`, with a `requestId` on server-side failur
 | `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, see below). Unset leaves them at 404. |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
 | `DB_POOL_MAX` | no | Postgres connections (default 20). |
+| `TURNSTILE_SECRET` | for browsers | Cloudflare Turnstile secret `POST /v1/auth/session` verifies tokens against. Unset, that route answers `500` and no browser can get a reader token. |
+
+Accounts, billing and AI are off until they are configured; each group is independent, and the full annotated list is in [.env.example](.env.example).
+
+| Variable | Needed for | Purpose |
+|---|---|---|
+| `PUBLIC_API_URL`, `WEB_APP_URL` | accounts | This API's public base URL (the OAuth `redirect_uri` is built from it) and the web app to land on. |
+| `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | email sign-in | `log` (default, writes the code to the log outside production) or `resend`. |
+| `GOOGLE_CLIENT_ID`/`_SECRET`, `GITHUB_CLIENT_ID`/`_SECRET` | OAuth sign-in | Per provider; an unconfigured provider redirects back with `provider_unavailable` instead of failing. |
+| `COOKIE_SECURE`, `COOKIE_SAMESITE` | accounts | Session cookie flags. `Secure` defaults to on when `NODE_ENV=production`. |
+| `RAZORPAY_KEY_ID`/`_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR_MONTH`/`_YEAR` | billing | Checkout answers `503` until all of them are set. Also set `CRON_TOKEN` and run the reconcile below. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_RATE_LIMIT_PER_MIN` | the AI layer | Server-side only; the browser never sees the key. |
 
 ### 2. Boot the Servers
 ```bash
@@ -95,7 +146,7 @@ There is no database step. On every boot the API brings the schema up to date be
 `api` publishes no host port on purpose (see the comment in `docker-compose.yml`) — put a reverse proxy of your choice in front of it (nginx, Caddy, a tunneling service), added as its own service on `db-network` and pointed at `api:3000`. Set `TRUSTED_IP_HEADER` to the header that proxy sets with the real client IP. Without it, rate limiting is off and every client behind the proxy counts as the same reporter.
 
 ### Billing reconcile (cron)
-Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay and re-applies its status, writing nothing when the two already agree:
+Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. It is also what cancels a deleted account's subscription when the provider was unreachable at the time (`DELETE /v1/account` erases the account anyway rather than refusing), so with billing enabled this is not optional. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay and re-applies its status, writing nothing when the two already agree:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconcile
 # -> {"checked":12,"updated":1,"failed":0}
@@ -140,7 +191,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the PR 
 * **Exposing the API**: `api` has no published host port — the reverse proxy you add is meant to be the only path in. This is load-bearing: the app trusts the header named by `TRUSTED_IP_HEADER` for rate limiting and for telling reporters apart, which is only safe because nothing else can reach the container directly. Don't add a `ports:` mapping onto `api` without reconsidering it.
 * **Client identity**: an IPv4 address is one client; an IPv6 address counts as its /64, since one subscriber controls that whole range. Stored hashes are HMAC-SHA256 keyed by `IP_SALT`.
 * **Rate limits**: a blanket per-client limit on every route, tighter budgets on the write routes (for example 10 reports a minute), and 100,000 submitted jobs per client per day. If Redis is unreachable, rate limiting is skipped rather than failing requests; `/health` then reports `degraded`.
-* **Cloning**: the search depth cap and page size slow bulk copying but do not prevent it — on an unauthenticated API nothing can. The effective control is the per-client request rate at your proxy.
+* **Cloning**: the search depth cap and page size slow bulk copying but do not prevent it — when a Turnstile challenge is all it takes to read, nothing can. The effective control is the per-client request rate at your proxy.
 * **Read-volume alerts**: when one client makes 2,000 job-detail or 3,000 search requests within 24 hours, the admin channels get one message with a hash of the client and a request id (the address is in the API's logs under that id). Nothing is blocked; the thresholds are `READ_ALERTS` in `src/app.ts`.
 * **Reporting a vulnerability**: please don't open a public issue — see [CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-security-issue).
 
