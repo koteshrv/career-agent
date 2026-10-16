@@ -1,4 +1,5 @@
 import { decodeEntities } from './_html-entities.mjs';
+import { htmlToText, DESCRIPTION_CAP } from './_html-to-text.mjs';
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 
@@ -139,14 +140,21 @@ function tagText(block, tag) {
 export function parsePersonioXml(xml, companyName, host) {
   if (typeof xml !== 'string') return [];
   const jobs = [];
-  // Strip every <jobDescriptions> subtree from the WHOLE feed before splitting
-  // into <position> blocks: descriptions are free-text HTML that can carry a
-  // literal "</position>" which would otherwise truncate the non-greedy block
-  // match. It also drops the per-section <name>/<value> pairs whose nested
-  // <name> would race the position's own <name> (same for any other scalar tag).
-  const stripped = xml.replace(/<jobDescriptions\b[^>]*>[\s\S]*?<\/jobDescriptions>/gi, '');
-  const blocks = stripped.match(/<position\b[^>]*>[\s\S]*?<\/position>/g) || [];
-  for (const scalar of blocks) {
+  // Descriptions are free-text HTML in CDATA that can carry a literal
+  // "</position>", which would truncate the non-greedy block match. Mask every
+  // CDATA section behind a placeholder first (outside CDATA a literal tag
+  // can't hide in valid XML), split into <position> blocks, then restore per
+  // block. Each block's <jobDescriptions> subtree is lifted out into
+  // `description` so its nested <name> can't race the position's own <name>.
+  const cdata = [];
+  const masked = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, (m) => `\u0000${cdata.push(m) - 1}\u0000`);
+  const unmask = (str) => str.replace(/\u0000(\d+)\u0000/g, (_, i) => cdata[Number(i)]);
+  const blocks = masked.match(/<position\b[^>]*>[\s\S]*?<\/position>/g) || [];
+  for (const block of blocks) {
+    const descBlock = (block.match(/<jobDescriptions\b[^>]*>[\s\S]*?<\/jobDescriptions>/i) || [''])[0];
+    const scalar = unmask(descBlock ? block.replace(descBlock, '') : block);
+    const description = [...descBlock.matchAll(/<value\b[^>]*>([\s\S]*?)<\/value>/g)]
+      .map((m) => htmlToText(extractText(unmask(m[1])))).filter(Boolean).join(' ').slice(0, DESCRIPTION_CAP);
     const title = tagText(scalar, 'name');
     if (!title) continue;
 
@@ -164,13 +172,15 @@ export function parsePersonioXml(xml, companyName, host) {
       }
     }
 
-    jobs.push({
+    const job = {
       title,
       url: `https://${host}/job/${id}`,
       location: offices.join(', '),
       company: companyName,
       postedAt: toEpochMs(tagText(scalar, 'createdAt')),
-    });
+    };
+    if (description) job.description = description;
+    jobs.push(job);
   }
   return jobs;
 }
