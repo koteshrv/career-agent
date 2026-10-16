@@ -1,5 +1,6 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { htmlToText } from './_html-to-text.mjs';
 
 // Comeet (Spark Hire Recruit) provider — hits the public, no-auth careers API.
 //
@@ -87,9 +88,14 @@ export default {
     const apiUrl = resolveApiUrl(entry);
     if (!apiUrl) throw new Error(`comeet: cannot derive API URL for ${entry.name} (set api: to the full careers-api positions URL)`);
     assertComeetUrl(apiUrl);
+    // details=true makes the list payload carry each position's description/requirements
+    // HTML, so JDs come for free (no per-job request). Same query-param approach the
+    // official Careers API documents; skipped when the entry already sets it.
+    const u = new URL(apiUrl);
+    if (!u.searchParams.has('details')) u.searchParams.set('details', 'true');
     // redirect:'error' prevents SSRF via server-side redirects; combined with
     // assertComeetUrl above it guarantees the final hostname stays www.comeet.co.
-    const json = await ctx.fetchJson(apiUrl, { redirect: 'error' });
+    const json = await ctx.fetchJson(u.href, { redirect: 'error' });
     return parseComeetResponse(json, entry.name);
   },
 };
@@ -138,12 +144,18 @@ export function parseComeetResponse(json, companyName) {
         ? [base, remote].filter(Boolean).join(', ')
         : base;
 
+      // details: [{ name: 'Description'|'Requirements', value: '<html>' }] (present with details=true).
+      const description = Array.isArray(j.details)
+        ? htmlToText(j.details.map(d => (d && typeof d.value === 'string' ? d.value : '')).join(' '))
+        : '';
+
       return {
         title: (typeof j.name === 'string' ? j.name.trim() : ''),
         url,
         location,
         company: companyName,
         postedAt: toEpochMs(j.time_updated),
+        ...(description ? { description } : {}),
       };
     })
     .filter(job => job.title && job.url);
