@@ -1,0 +1,15 @@
+[
+  {"company": "Hacker News - Who is hiring?", "provider": "hackernews", "domain": "startup"},
+  {"company": "Welcome to the Jungle", "provider": "wttj", "domain": "startup", "wttj": {"queries": ["software engineer", "backend developer", "frontend developer", "full stack developer", "data engineer", "machine learning engineer", "devops engineer", "product manager"], "max_hits": 100}},
+  {"company": "Founderful (portfolio)", "provider": "consider", "consider_board": "wingman", "url": "https://jobs.founderful.com/jobs", "domain": "startup"},
+  {"company": "Notion Capital (portfolio)", "provider": "consider", "consider_board": "notion-capital", "consider_size": 1000, "url": "https://jobs.notion.vc/jobs", "domain": "startup"},
+  {"company": "Kleiner Perkins (portfolio)", "provider": "consider", "consider_board": "kleiner-perkins", "consider_size": 1500, "url": "https://jobs.kleinerperkins.com/jobs", "domain": "startup"},
+  {"company": "Sequoia Capital (portfolio)", "provider": "consider", "consider_board": "sequoia-capital", "consider_size": 1500, "url": "https://jobs.sequoiacap.com/jobs", "domain": "startup"},
+  {"company": "Lightspeed (portfolio)", "provider": "consider", "consider_board": "lightspeed", "consider_size": 1500, "url": "https://jobs.lsvp.com/jobs", "domain": "startup"},
+  {"company": "Bessemer Venture Partners (portfolio)", "provider": "consider", "consider_board": "bessemer-ventures", "consider_size": 1500, "url": "https://jobs.bvp.com/jobs", "domain": "startup"},
+  {"company": "a16z speedrun Talent Network", "provider": "a16z-speedrun-talent", "url": "https://speedrun-talent-network.com", "max_pages": 20, "domain": "startup"},
+  {"company": "Generalist World", "provider": "generalist-world", "url": "https://generalist.world/jobs/", "domain": "startup"},
+  {"company": "CryptocurrencyJobs", "provider": "cryptocurrencyjobs", "domain": "crypto-web3"},
+  {"company": "LaraJobs", "provider": "larajobs", "domain": "startup"},
+  {"company": "Python.org Jobs", "provider": "pythonorg", "url": "https://www.python.org/jobs/", "domain": "startup"}
+]
