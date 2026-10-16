@@ -24,6 +24,7 @@
 //   ID-Main  → id.jobstreet.com (Indonesia)
 //   SG-Main  → sg.jobstreet.com (Singapore)
 //   MY-Main  → my.jobstreet.com (Malaysia)
+//   PH-Main  → ph.jobstreet.com (Philippines)
 
 const DEFAULT_API = 'https://id.jobstreet.com/api/jobsearch/v5/search';
 const DEFAULT_SITE_KEY = 'ID-Main';
@@ -38,6 +39,7 @@ const ALLOWED_JOBSTREET_HOSTS = new Set([
   'jobstreet.co.id',
   'sg.jobstreet.com',
   'my.jobstreet.com',
+  'ph.jobstreet.com',
   'www.seek.com.au',
   'www.seek.co.nz',
 ]);
@@ -119,7 +121,9 @@ export function parseJobstreetItem(item, origin, fallbackCompany) {
   // Build job URL from the job ID
   const jobId = (item.id || '').trim();
   if (!jobId) return null;
-  const url = `${origin}/id/job/${jobId}`;
+  // Live job pages: id.jobstreet.com serves /id/job/<id>; sg/my/ph serve /job/<id>
+  // (the /id/ prefix 404s there).
+  const url = `${origin}${new URL(origin).hostname.startsWith('id.') ? '/id' : ''}/job/${jobId}`;
 
   // Validate URL hostname belongs to allowed set
   try {
