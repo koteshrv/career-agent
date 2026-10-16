@@ -39,7 +39,7 @@ async function meter<T extends { creditsLeft: number }>(call: () => Promise<T>):
 }
 
 /** Drops the fields the AI routes must not see (see AiProfile). */
-export const forPrompt = ({ resumeText, resumeFileName, gender, veteranStatus, disabilityStatus, updatedAt, ...profile }: CandidateProfile): AiProfile => profile;
+export const forPrompt = ({ resumeText: _t, resumeFileName: _f, gender: _g, veteranStatus: _v, disabilityStatus: _d, updatedAt: _u, ...profile }: CandidateProfile): AiProfile => profile;
 
 /** The server scores 0–100; every screen here shows the extension's 0–5. */
 const toFive = (r: JobEvaluation): JobEvaluation => ({ ...r, score: Math.round(r.score / 2) / 10 });
