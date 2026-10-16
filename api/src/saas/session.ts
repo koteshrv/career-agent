@@ -8,7 +8,10 @@ import { entitlementsFor, getUsage } from './credits';
 
 // Shapes the web client reads (career-agent-web src/lib/saas/types.ts).
 export type PlanId = 'free' | 'pro';
-export type Feature = 'ai_evaluate' | 'ai_drafts' | 'ai_resume_import' | 'ai_tailor';
+// Only features with a route behind them: an entitlement the API cannot
+// serve is a promise to the client it has to break. ai_requests.feature is a
+// plain text column, so rows logged under a retired name stay readable.
+export type Feature = 'ai_evaluate' | 'ai_drafts' | 'ai_resume_import';
 export interface User {
   id: string;
   email: string;

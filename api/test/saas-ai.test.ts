@@ -3,7 +3,7 @@ import Fastify from 'fastify';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pool } from '../src/db';
 import { aiRoutes, type ModelClient, type ModelResult } from '../src/saas/ai';
-import { creditPeriod, getUsage, refund, reserve } from '../src/saas/credits';
+import { creditPeriod, entitlementsFor, getUsage, refund, reserve } from '../src/saas/credits';
 
 // The fake model answers with whatever `nextReply` builds from the prompt.
 let nextReply: (prompt: string) => Promise<string>;
@@ -223,6 +223,17 @@ describe('credits', () => {
     await refund(rid);
     expect((await getUsage(u.id)).creditsUsed).toBe(0);
     expect(await reserve(u.id, 501, crypto.randomUUID())).toBe(false);
+  });
+
+  it('sells only entitlements it has a route for', () => {
+    // Every Pro feature must be gated by a real /v1/ai route; an entitlement
+    // with nothing behind it is a promise the API cannot keep.
+    const routed = app
+      .printRoutes({ commonPrefix: false })
+      .split('\n')
+      .flatMap((line) => line.match(/\/v1\/ai\/[a-z-]+/) ?? []);
+    expect(routed.length).toBeGreaterThan(0);
+    expect(entitlementsFor('pro').length).toBe(routed.length);
   });
 
   it('credit periods are monthly, anchored on the subscription end', () => {

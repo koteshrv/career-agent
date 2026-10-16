@@ -5,7 +5,7 @@ import type { Feature, PlanId, Usage } from './session';
 const PLAN_CREDITS: Record<PlanId, number> = { free: 0, pro: 500 };
 const PLAN_FEATURES: Record<PlanId, Feature[]> = {
   free: [],
-  pro: ['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor'],
+  pro: ['ai_evaluate', 'ai_drafts', 'ai_resume_import'],
 };
 
 /** Contract section 7, the server's single definition. */
