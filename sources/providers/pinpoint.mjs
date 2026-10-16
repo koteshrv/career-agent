@@ -1,5 +1,6 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { htmlToText } from './_html-to-text.mjs';
 
 // Pinpoint provider — hits the public per-tenant postings.json feed.
 // Auto-detects from careers_url pattern `https://<slug>.pinpointhq.com`.
@@ -122,7 +123,11 @@ export function parsePinpointResponse(json, companyName) {
       const province = typeof loc.province === 'string' ? loc.province.trim() : '';
       const location = name || [city, province].filter(Boolean).join(', ');
 
-      return { title, url, location, company: companyName };
+      // The list payload carries the JD as HTML sections — free inline description.
+      const description = htmlToText([j.description, j.key_responsibilities, j.skills_knowledge_expertise]
+        .filter(v => typeof v === 'string').join(' '));
+
+      return { title, url, location, company: companyName, ...(description ? { description } : {}) };
     })
     .filter(Boolean);
 }
