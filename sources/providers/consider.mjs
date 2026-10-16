@@ -41,6 +41,7 @@ function toEpochMs(value) {
 
 const ENDPOINT_PATH = '/api-boards/search-jobs';
 const DEFAULT_SIZE = 500;
+const PAGE_MAX = 500;
 
 // SSRF guard. The POST target host is config-driven (built from the portals.yml
 // careers_url), so pin it to a public HTTPS origin before fetching. Consider
@@ -93,20 +94,43 @@ export default {
     if (!entry.consider_board) throw new Error(`consider: ${entry.name} needs a 'consider_board' id in portals.yml`);
     const size = Number.isInteger(entry.consider_size) && entry.consider_size > 0 ? entry.consider_size : DEFAULT_SIZE;
 
-    const json = await ctx.fetchJson(origin + ENDPOINT_PATH, {
-      method: 'POST',
-      // redirect:'error' so a 3xx from the (config-driven) board host can't be
-      // followed to a private/metadata IP — the host guard above pins the first hop.
-      redirect: 'error',
-      headers: { 'content-type': 'application/json', accept: 'application/json', referer: origin + '/jobs' },
-      body: JSON.stringify({
-        meta: { size },
-        board: { id: String(entry.consider_board), isParent: true },
-        query: { promoteFeatured: true },
-      }),
-    });
+    // Boards now enforce an anti-forgery handshake on the search endpoint
+    // (bare POST → {"error":"INVALID_CSRF"}): load the board page like a
+    // browser would, then replay its session cookie + embedded csrfToken.
+    /** @type {Record<string, string>} */
+    const headers = { 'content-type': 'application/json', accept: 'application/json', referer: origin + '/jobs' };
+    const page = await ctx.fetchResponse(origin + '/jobs', { redirect: 'error' });
+    const token = /"csrfToken":"([^"]+)"/.exec(await page.text())?.[1];
+    const cookie = typeof page.headers?.getSetCookie === 'function'
+      ? page.headers.getSetCookie().map((/** @type {string} */ c) => c.split(';')[0].trim()).filter(Boolean).join('; ')
+      : '';
+    if (token) headers['csrf-token'] = token;
+    if (cookie) headers.cookie = cookie;
 
-    const jobs = Array.isArray(json?.jobs) ? json.jobs : [];
+    // The endpoint caps one response at 500 jobs (larger `size` is rejected);
+    // `meta.sequence` in each response is the cursor for the next page. Stop at
+    // `consider_size` jobs, an empty page, or a missing cursor.
+    const jobs = [];
+    let sequence;
+    while (jobs.length < size) {
+      const json = await ctx.fetchJson(origin + ENDPOINT_PATH, {
+        method: 'POST',
+        // redirect:'error' so a 3xx from the (config-driven) board host can't be
+        // followed to a private/metadata IP — the host guard above pins the first hop.
+        redirect: 'error',
+        headers,
+        body: JSON.stringify({
+          meta: { size: Math.min(size - jobs.length, PAGE_MAX), ...(sequence ? { sequence } : {}) },
+          board: { id: String(entry.consider_board), isParent: true },
+          query: { promoteFeatured: true },
+        }),
+      });
+      const batch = Array.isArray(json?.jobs) ? json.jobs : [];
+      jobs.push(...batch);
+      sequence = json?.meta?.sequence;
+      if (batch.length === 0 || !sequence) break;
+    }
+
     return jobs
       .map(j => {
         const rawUrl = j.url || j.applyUrl || '';

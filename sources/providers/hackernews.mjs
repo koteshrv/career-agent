@@ -39,8 +39,10 @@ function itemUrl(id) {
  * @param {string} text
  */
 function extractUrl(text) {
-  const m = text.match(/https?:\/\/[^\s<>"')]+/);
-  return m ? m[0].replace(/[.,;!?)]+$/, '') : '';
+  const urls = (text.match(/https?:\/\/[^\s<>"')]+/g) || []).map(u => u.replace(/[.,;!?)]+$/, ''));
+  // Posts often cite press/blog/GitHub links before the apply link; prefer a
+  // careers-looking URL, else the first one.
+  return urls.find(u => /career|jobs?\b|apply|greenhouse|lever\.co|ashbyhq|workable|grnh\.se|workday|smartrecruiters|dover\.com|join\./i.test(u)) || urls[0] || '';
 }
 
 // Shared decoder instead of a local map (#2487, #2921). The local ENTITY_RE
@@ -49,6 +51,21 @@ function extractUrl(text) {
 // (&uuml;, &eacute;) sitting in the title — where an undecoded entity does not
 // just look wrong, it fails the user's title_filter and the posting is dropped.
 import { decodeEntities } from './_html-entities.mjs';
+
+// Header-segment classifiers for the pipe convention.
+const ROLE_RE = /\b(engineers?|engineering|developers?|designers?|managers?|scientists?|analysts?|architects?|devops|sre|swe|researchers?|programmers?|administrators?|specialists?|consultants?|recruiters?|writers?|directors?|leads?|head of|vp|cto|cfo|coo|founders?|interns?|internship|marketer|marketing|sales|accountants?|counsel|officers?)\b/i;
+// Employment type / pay / flags that are neither a role nor a location.
+const META_RE = /^(full[- ]?time|part[- ]?time|contract(or)?|freelance|interns?(hips?)?|visa|h-?1b|equity|salary|paid|hiring|remote ok|\$|€|£|₹)|[$€£₹]\s?\d|\d+\s?[kK]\b|\bequity\b|\bvisa\b|\bfull[- ]?time\b|\bpart[- ]?time\b/i;
+const URL_RE = /^(https?:\/\/|www\.)|\bhttps?:\/\//i;
+
+/** Drop "(https://…)" / "(YC S21)" / "(Series B)" annotations from a company segment. */
+function cleanCompany(s) {
+  return s
+    .replace(/\((?:[^)]*https?:\/\/[^)]*|\s*(?:YC|Y Combinator|Series|Seed|Pre-?seed|backed)\b[^)]*)\)/gi, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
 
 /**
  * Parse a single HN comment text into a normalized job object.
@@ -81,30 +98,31 @@ export function parseHnComment(text, threadUrl = '') {
   const lines = plain.split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length === 0) return null;
 
-  const firstLine = lines[0];
-  if (!firstLine) return null;
+  // Only the pipe convention ("Company | Role | Location | ...") is parsed.
+  // Free-form first lines (job-seekers, meta chatter such as "there used to be
+  // 800+ posts here", "Okta (Auth0)") yield no reliable company/role, and a
+  // wrong guess pollutes the job feed, so those comments are dropped.
+  const parts = lines[0].split('|').map(p => p.trim()).filter(Boolean);
+  if (parts.length < 3) return null;
 
-  // Try to parse pipe-delimited header: Company | Role | Location | URL (4+ parts)
-  // or Company | Role | Location (3 parts).
-  const parts = firstLine.split('|').map(p => p.trim());
+  let company = cleanCompany(parts[0]);
+  // "Senior Python Backend Engineer | REMOTE | ..." — first segment is a role.
+  const firstIsRole = ROLE_RE.test(company);
+  if (firstIsRole) company = '';
 
-  let company = '';
-  let location = '';
-
-  if (parts.length >= 3) {
-    company = parts[0];
-    // Role is parts[1] — used in title construction below, not stored separately.
-    // Strip any embedded URL from the location field (e.g. when the URL is run
-    // into the same pipe segment rather than given its own 4th segment).
-    location = parts[2].replace(/https?:\/\/\S+/g, '').trim();
-  } else if (parts.length === 2) {
-    company = parts[0];
+  const roles = [];
+  const where = [];
+  for (const p of parts.slice(1)) {
+    if (URL_RE.test(p)) continue;
+    if (ROLE_RE.test(p)) roles.push(p);
+    else if (!META_RE.test(p)) where.push(p);
   }
-  // Single-part first line: title only, company/location stay empty.
+  // No role in the header → no honest title. Drop rather than invent one.
+  if (roles.length === 0 && firstIsRole) roles.push(parts[0]);
+  if (roles.length === 0) return null;
 
-  // Build a clean title from the first line (strip any embedded URL from it).
-  const title = firstLine.replace(/https?:\/\/[^\s]+/g, '').replace(/\s{2,}/g, ' ').trim();
-  if (!title) return null;
+  const title = roles.join('; ').slice(0, 200);
+  const location = where.slice(0, 2).join(', ').slice(0, 120);
 
   // Find first URL anywhere in the full text.
   const url = extractUrl(plain) || threadUrl;
@@ -132,6 +150,15 @@ export function resolveLatestThreadId(data) {
     }
   }
   return null;
+}
+
+/** "careers.reef.pl" → "reef"; '' for HN permalinks and generic hosts. */
+function hostLabel(url) {
+  try {
+    const labels = new URL(url).hostname.replace(/^www\./, '').split('.');
+    const l = labels.length > 2 && labels[labels.length - 2].length <= 3 ? labels[labels.length - 3] : labels[labels.length - 2];
+    return !l || /^(ycombinator|greenhouse|lever|ashbyhq|workable|linkedin|notion|google|twitter|x)$/.test(l) ? '' : l;
+  } catch { return ''; }
 }
 
 /** @type {Provider} */
@@ -165,13 +192,13 @@ export default {
       const text = typeof child.text === 'string' ? child.text : '';
       if (!text.trim()) continue;
 
-      const parsed = parseHnComment(text, threadHnUrl);
+      const parsed = parseHnComment(text, `https://news.ycombinator.com/item?id=${child.id}`);
       if (!parsed) continue;
 
       jobs.push({
         title: parsed.title,
         url: parsed.url,
-        company: parsed.company || (entry.name || 'HN Hiring'),
+        company: parsed.company || hostLabel(parsed.url) || (entry.name || 'HN Hiring'),
         location: parsed.location,
         // Algolia returns created_at as ISO string.
         ...(child.created_at
