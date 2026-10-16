@@ -3535,5 +3535,147 @@
     "url": "https://4dayweek.io/",
     "max_pages": 8,
     "domain": "remote-job-board"
+  },
+  {
+    "company": "Siemens",
+    "provider": "avature",
+    "careers_url": "https://jobs.siemens.com/en_US/externaljobs/SearchJobs",
+    "max_pages": 200,
+    "domain": "it-services",
+    "notes": "Branded Avature tenant (jobs.siemens.com), no avature.net host so provider is explicit. Pagination key self-heals jobOffset->offset. max_pages 200 = 1200-job ceiling; board is larger, so older postings can fall off."
+  },
+  {
+    "company": "Synopsys",
+    "provider": "avature",
+    "careers_url": "https://synopsys.avature.net/careers/SearchJobs",
+    "max_pages": 200,
+    "domain": "enterprise-saas",
+    "notes": "Avature list carries no location for this tenant, so location filters see an empty string. Bengaluru/Noida/Hyderabad hiring is real but not filterable from the list."
+  },
+  {
+    "company": "Mercedes-Benz Group",
+    "provider": "taleo",
+    "careers_url": "https://daimler.taleo.net/careersection/ex/jobsearch.ftl",
+    "domain": "big-tech",
+    "notes": "Tenant is still named daimler. Includes Mercedes-Benz R&D India (Bengaluru)."
+  },
+  {
+    "company": "Hyatt",
+    "provider": "taleo",
+    "careers_url": "https://hyatt.taleo.net/careersection/1/jobsearch.ftl",
+    "domain": "ecommerce-retail",
+    "notes": "Hotel properties worldwide incl. India. ~2.4k postings, ~25 list pages."
+  },
+  {
+    "company": "Nutanix",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/nutanix",
+    "company_eid": "qKr9VfwZ",
+    "domain": "enterprise-saas",
+    "notes": "Bengaluru/Pune engineering. company_eid skips the board-scrape discovery request."
+  },
+  {
+    "company": "Ness Digital Engineering",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/ness",
+    "company_eid": "qQ0bVfwG",
+    "domain": "it-services",
+    "notes": "Large India delivery presence (Bengaluru, Pune, Hyderabad)."
+  },
+  {
+    "company": "Egnyte",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/egnyte",
+    "company_eid": "qLHaVfwh",
+    "domain": "enterprise-saas",
+    "notes": "Roorkee/Pune engineering."
+  },
+  {
+    "company": "Gigamon",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/gigamon",
+    "company_eid": "qtA9VfwR",
+    "domain": "enterprise-saas",
+    "notes": "Bengaluru engineering."
+  },
+  {
+    "company": "FieldCore (GE Vernova)",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/fieldcore",
+    "company_eid": "qjFaVfwN",
+    "domain": "tech",
+    "notes": "GE Vernova field services; India roles included."
+  },
+  {
+    "company": "Tyler Technologies",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/tylertech",
+    "company_eid": "q6NaVfwI",
+    "domain": "enterprise-saas",
+    "notes": "Few India roles (Bengaluru); mostly US. The tenant that proved the JSON API is dead and the XML feed is live."
+  },
+  {
+    "company": "Havas",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/havas",
+    "company_eid": "qqyaVfwN",
+    "domain": "tech",
+    "notes": "Advertising/communications group."
+  },
+  {
+    "company": "Rippling",
+    "provider": "rippling",
+    "careers_url": "https://ats.rippling.com/rippling/jobs",
+    "domain": "enterprise-saas",
+    "notes": "Public board API; Bengaluru is a large engineering/support hub."
+  },
+  {
+    "company": "Park Place Technologies",
+    "provider": "ultipro",
+    "careers_url": "https://recruiting.ultipro.com/PAR1035PPTL/JobBoard/e104637a-c3c6-4682-96d2-d7cc2662dc13/",
+    "domain": "it-services",
+    "notes": "Data-center maintenance; Hyderabad office. List payload carries a short description."
+  },
+  {
+    "company": "Advarra",
+    "provider": "ultipro",
+    "careers_url": "https://recruiting.ultipro.com/adv1023avr/JobBoard/6051d363-03fe-4650-945e-f836306a8388/",
+    "domain": "enterprise-saas",
+    "notes": "Clinical-research IRB/tech; Bengaluru roles."
+  },
+  {
+    "company": "Macmillan Publishers",
+    "provider": "ultipro",
+    "careers_url": "https://recruiting.ultipro.com/HOL1002HPHM/JobBoard/be27b89b-3cb9-491f-a1b0-42f8b077a9dd/",
+    "domain": "tech",
+    "notes": "US-centric; recognisable name."
+  },
+  {
+    "company": "Copyright Clearance Center",
+    "provider": "adp-workforcenow",
+    "careers_url": "https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=4d442aa2-f6ae-4be5-8bdd-f5eafb273d07&ccId=19000101_000001&type=MP&lang=en_US",
+    "domain": "enterprise-saas",
+    "notes": "Small board (~9)."
+  },
+  {
+    "company": "MSC Mediterranean Shipping",
+    "provider": "csod",
+    "careers_url": "https://msc.csod.com/ux/ats/careersite/4/home?c=msc",
+    "domain": "tech",
+    "notes": "csod site 4 of several (5 and 6 are other MSC sites with 16/35 postings)."
+  },
+  {
+    "company": "Vanguard",
+    "provider": "icims",
+    "careers_url": "https://careers-vanguard.icims.com/jobs/search?ss=1",
+    "domain": "banking-finance",
+    "notes": "Small classic-portal board (16 postings at test time)."
+  },
+  {
+    "company": "SAS",
+    "provider": "icims",
+    "careers_url": "https://careers-sas.icims.com/jobs/search?ss=1",
+    "domain": "enterprise-saas",
+    "notes": "Pune R&D centre. Locations only parse with the label fix in icims.mjs. Alternate host globalcareers-sas.icims.com returns 0."
   }
 ]
