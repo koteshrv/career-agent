@@ -18,6 +18,10 @@ except ImportError:
 
 Base = declarative_base()
 
+# A row whose fetch failed this many times becomes status 'failed' (counted as
+# stored, so discovery stops retrying it until it is requeued).
+MAX_FETCH_ATTEMPTS = 5
+
 class SeededJob(Base):
     __tablename__ = "seeded_jobs"
 
@@ -46,6 +50,10 @@ class SeededJob(Base):
     verified_synced_at = Column(DateTime, nullable=True)
     # Provider id from providers.json ("greenhouse", "darwinbox", ...).
     ats_provider = Column(String(32), nullable=True)
+    # Last fetch failure ("blocked", "uncertain", "bad:<reason>"); NULL after a good fetch.
+    fetch_error = Column(String(64), nullable=True)
+    # Failed fetches since the last good one; MAX_FETCH_ATTEMPTS turns the row 'failed'.
+    fetch_attempts = Column(Integer, default=0)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -105,6 +113,8 @@ def init_db(db_path: str = ".data/seeder.db"):
         "ALTER TABLE seeded_jobs ADD COLUMN last_seen_at DATETIME",
         "ALTER TABLE seeded_jobs ADD COLUMN verified_synced_at DATETIME",
         "ALTER TABLE seeded_jobs ADD COLUMN ats_provider VARCHAR(32)",
+        "ALTER TABLE seeded_jobs ADD COLUMN fetch_error VARCHAR(64)",
+        "ALTER TABLE seeded_jobs ADD COLUMN fetch_attempts INTEGER DEFAULT 0",
         "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_company ON seeded_jobs (company)",
     ):
         try:
@@ -134,6 +144,13 @@ def get_existing_fingerprints(session_factory, fingerprints: List[str]) -> Set[s
         return existing
 
 def upsert_job(session_factory, job_data: Dict) -> bool:
+    """
+    Inserts or updates one row. A failed fetch is passed with `fetch_error` set:
+    it only bumps fetch_attempts/fetch_error/status ('discovered', or 'failed'
+    after MAX_FETCH_ATTEMPTS) and never touches the stored description. A new
+    raw_description clears the old enrichment and pushed_at, so the row is
+    re-enriched and re-pushed.
+    """
     with session_factory() as session:
         try:
             fp = job_data["fingerprint"]
@@ -153,15 +170,33 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                 if inferred_wp == 'remote' and workplace == 'onsite':
                     workplace = 'remote'
 
-            if existing:
-                if job_data.get("raw_description"):
-                    existing.raw_description = job_data["raw_description"]
+            fetch_error = job_data.get("fetch_error")
+            if fetch_error:
+                attempts = ((existing.fetch_attempts or 0) if existing else 0) + 1
+                fail_status = "failed" if attempts >= MAX_FETCH_ATTEMPTS else "discovered"
+            if existing and fetch_error:
+                existing.fetch_error = fetch_error[:64]
+                existing.fetch_attempts = attempts
+                existing.status = fail_status
+                existing.updated_at = datetime.now(timezone.utc)
+            elif existing:
+                new_raw = job_data.get("raw_description")
+                if new_raw:
+                    if new_raw != existing.raw_description:
+                        existing.raw_description = new_raw
+                        existing.cleaned_description = None
+                        existing.structured_metadata = None
+                        existing.pushed_at = None
+                    existing.fetch_error = None
+                    existing.fetch_attempts = 0
                 if job_data.get("cleaned_description"):
                     existing.cleaned_description = job_data["cleaned_description"]
                 if meta_json:
                     existing.structured_metadata = meta_json
                 if job_data.get("status"):
                     existing.status = job_data["status"]
+                    if existing.status == "expired" and existing.closed_at is None:
+                        existing.closed_at = datetime.now(timezone.utc)  # syncs the closure to Postgres
                 if country_code:
                     existing.country_code = country_code
                 if country:
@@ -184,9 +219,12 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     raw_description=job_data.get("raw_description"),
                     cleaned_description=job_data.get("cleaned_description"),
                     structured_metadata=meta_json,
-                    status=job_data.get("status", "enriched"),
+                    status=fail_status if fetch_error else job_data.get("status", "enriched"),
                     ats_provider=job_data.get("ats_provider"),
+                    fetch_error=fetch_error[:64] if fetch_error else None,
+                    fetch_attempts=attempts if fetch_error else 0,
                     last_seen_at=datetime.now(timezone.utc),
+                    closed_at=datetime.now(timezone.utc) if job_data.get("status") == "expired" else None,
                 )
                 session.add(new_job)
             session.commit()
@@ -195,31 +233,59 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
             session.rollback()
             return False
 
-def get_jobs_for_enrichment(session_factory, limit: Optional[int] = None) -> List[Dict]:
+def _enrichment_filter():
+    # Only 'fetched' rows that are still open: expired, closed, requeued
+    # ('discovered') and failed rows never go to the AI.
+    return (SeededJob.status == "fetched", SeededJob.closed_at.is_(None))
+
+
+def count_jobs_for_enrichment(session_factory) -> int:
+    with session_factory() as session:
+        return session.query(SeededJob).filter(*_enrichment_filter()).count()
+
+
+def get_jobs_for_enrichment(session_factory, limit: int = 500, after_id: int = 0) -> List[Dict]:
     """
-    Retrieves jobs from SQLite that have raw JD text fetched but have not yet been enriched with AI metadata.
+    One chunk (ordered by id, ids > after_id) of rows waiting for AI enrichment.
+    Callers page with after_id = last chunk's last "id", so the whole backlog
+    is never in memory at once.
     """
     with session_factory() as session:
-        query = session.query(SeededJob).filter(
-            (SeededJob.status == "fetched") | 
-            (SeededJob.structured_metadata.is_(None) & SeededJob.raw_description.isnot(None))
-        ).order_by(SeededJob.id.asc())
-        if limit:
-            query = query.limit(limit)
-        rows = query.all()
+        rows = session.query(SeededJob).filter(*_enrichment_filter(), SeededJob.id > after_id) \
+            .order_by(SeededJob.id.asc()).limit(limit).all()
         return [
             {
+                "id": r.id,
                 "fingerprint": r.fingerprint,
                 "company": r.company,
                 "title": r.title,
                 "url": r.url,
                 "location": r.location,
                 "workplace": r.workplace,
+                "ats_provider": r.ats_provider,
                 "raw_description": r.raw_description,
                 "status": r.status
             }
             for r in rows
         ]
+
+
+def get_jobs_to_refetch(session_factory, companies: Optional[List[str]] = None, limit: Optional[int] = None) -> List[Dict]:
+    """Open 'discovered' rows (a failed or requeued fetch), optionally for some companies (case-insensitive)."""
+    from sqlalchemy import func
+    with session_factory() as session:
+        q = session.query(SeededJob).filter(SeededJob.status == "discovered", SeededJob.closed_at.is_(None))
+        if companies:
+            q = q.filter(func.lower(SeededJob.company).in_([c.strip().lower() for c in companies]))
+        q = q.order_by(SeededJob.id.asc())
+        if limit:
+            q = q.limit(limit)
+        return [
+            {"fingerprint": r.fingerprint, "company": r.company, "title": r.title, "url": r.url,
+             "location": r.location, "provider": r.ats_provider}
+            for r in q.all()
+        ]
+
 
 def _row_for_sync(r) -> Dict:
     try:
@@ -330,7 +396,8 @@ def record_company_sightings(
         rows = session.query(SeededJob).filter(SeededJob.company == company).all()
         for r in rows:
             if r.fingerprint in seen_fingerprints:
-                if r.closed_at is not None:
+                # A posting whose own page says it is closed stays closed even while the board lists it.
+                if r.closed_at is not None and r.status != "expired":
                     r.closed_at = None
                     r.pushed_at = None  # write it back to Postgres as active
                     reopened += 1

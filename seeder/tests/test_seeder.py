@@ -106,6 +106,18 @@ def test_closed_jobs_are_not_pushed():
     assert get_unpushed_jobs(sf) == []
 
 
+def test_page_closed_job_stays_closed_while_listed():
+    sf = _db()
+    upsert_job(sf, _job("a"))
+    upsert_job(sf, {"fingerprint": "a", "status": "expired", "raw_description": ""})
+    with sf() as s:
+        r = s.query(SeededJob).one()
+        assert r.status == "expired" and r.closed_at is not None and r.raw_description == "x" * 200
+    assert record_company_sightings(sf, "Acme", {"a"}) == {"closed": 0, "reopened": 0}
+    with sf() as s:
+        assert s.query(SeededJob).one().closed_at is not None
+
+
 def test_postgres_params_are_bounded_and_clean():
     row = {"fingerprint": "f" * 64, "company": "Acme\x00", "title": "T" * 900, "location": None,
            "url": "https://jobs.lever.co/acme/1", "ats_provider": None, "workplace": "Hybrid",

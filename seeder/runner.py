@@ -27,9 +27,11 @@ from urllib.parse import urlparse
 import httpx
 
 from database.db import (
+    count_jobs_for_enrichment,
     get_db_stats,
     get_existing_fingerprints,
     get_jobs_for_enrichment,
+    get_jobs_to_refetch,
     get_company_runs,
     get_unpushed_jobs,
     get_unsynced_closures,
@@ -44,13 +46,56 @@ from database.db import (
 from database import pg
 from database.geo import infer_country
 from extractor.ai_extractor import (
-    PRIMARY_MODEL,
-    SECONDARY_MODEL,
+    QuotaExhausted,
     SlotPool,
     extract_batch_metadata_async,
     extract_job_metadata_async,
 )
 from fetcher.jd_fetcher import compute_job_fingerprint, fetch_jd_two_tier
+
+try:
+    from fetcher.jd_quality import assess
+except ImportError:  # jd_quality not present: keep the old rule (>= 100 chars is usable)
+    def assess(text: str, title: str = "", company: str = "") -> Dict:
+        n = len((text or "").strip())
+        return {"ok": n >= 100, "reason": None if n >= 100 else "too_short", "closed": False, "chars": n}
+
+
+def build_slot_pool(api_keys: Optional[List[str]] = None) -> SlotPool:
+    """The one place the runner builds its SlotPool (models: GEMINI_MODELS env, see ai_extractor)."""
+    return SlotPool(api_keys=api_keys)
+
+
+def has_metadata(extraction: Dict) -> bool:
+    """True when the AI returned real fields, not just our own bookkeeping keys."""
+    return any(not k.startswith("_") and k != "batch_id" for k in (extraction or {}))
+
+
+def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness: str) -> str:
+    """
+    Stores one fetch outcome per the fetch contract and returns "ok" or the
+    failure reason: active -> 'fetched'; expired -> 'expired'; anything else
+    (blocked, bad:<reason>, uncertain) -> 'discovered' + fetch_error, which
+    upsert_job turns into 'failed' after too many attempts.
+    """
+    rec = {
+        "fingerprint": job["fingerprint"],
+        "company": job.get("company", "Unknown"),
+        "title": job.get("title", "Unknown"),
+        "url": job.get("url", ""),
+        "location": job.get("location", "Unknown"),
+        "ats_provider": job.get("provider") or job.get("ats_provider"),
+    }
+    if liveness == "active" and text:
+        rec.update(raw_description=text, status="fetched")
+        liveness = "ok"
+    elif liveness == "expired":
+        rec.update(raw_description="", status="expired")
+    else:
+        liveness = liveness or "uncertain"
+        rec.update(status="discovered", fetch_error=liveness)
+    upsert_job(session_factory, rec)
+    return liveness
 
 # Initialize dedicated timestamped log file + clean console
 LOGS_DIR = Path(".data/logs")
@@ -107,6 +152,7 @@ class CompanyMetric:
     tokens_out: int = 0
     total_tokens: int = 0
     durations: List[float] = field(default_factory=list)
+    fetch_reasons: Dict[str, int] = field(default_factory=dict)  # failed fetches by reason
 
     @property
     def avg_duration(self) -> float:
@@ -133,13 +179,14 @@ class MetricsCollector:
             m = self.get_or_create(company)
             m.jobs_discovered += count
 
-    async def record_fetch(self, company: str, success: bool, duration: float):
+    async def record_fetch(self, company: str, success: bool, duration: float, reason: str = "failed"):
         async with self._lock:
             m = self.get_or_create(company)
             if success:
                 m.jobs_fetched += 1
             else:
                 m.jobs_failed += 1
+                m.fetch_reasons[reason] = m.fetch_reasons.get(reason, 0) + 1
 
     async def record_enrichment(self, company: str, tokens: Dict[str, int], duration: float, success: bool, count: int = 1):
         async with self._lock:
@@ -307,6 +354,23 @@ def render_ai_metrics_report(
     print("=" * 96 + "\n")
 
 
+def render_fetch_failure_table(metrics: MetricsCollector):
+    """Per-company fetch outcomes for every company with at least one failed fetch."""
+    rows = [m for m in metrics.companies.values() if m.fetch_reasons]
+    if not rows:
+        return
+    rows.sort(key=lambda m: sum(m.fetch_reasons.values()), reverse=True)
+    print("\n" + "=" * 96)
+    print("FETCH FAILURES BY COMPANY")
+    print(f"{'Company':<28} | {'Tried':>6} | {'OK':>6} | Failed by reason")
+    print("-" * 96)
+    for m in rows:
+        failed = sum(m.fetch_reasons.values())
+        reasons = ", ".join(f"{r}={n}" for r, n in sorted(m.fetch_reasons.items(), key=lambda x: -x[1]))
+        print(f"{m.company[:28]:<28} | {m.jobs_fetched + failed:>6} | {m.jobs_fetched:>6} | {reasons}")
+    print("=" * 96 + "\n")
+
+
 class DomainRateLimiter:
     """
     Ensures polite pacing across concurrent workers.
@@ -395,7 +459,7 @@ def scrape_provider_unfiltered(provider_target: Dict) -> List[Dict]:
         cmd,
         capture_output=True,
         text=True,
-        timeout=900  # matches the 240 s time budgets inside the large providers
+        timeout=900  # 15 min: headroom over the 240 s time budgets inside the large providers
     )
     if result.returncode != 0:
         logger.warning(f"Discovery script error for {provider_target.get('company')}: {result.stderr.strip()}")
@@ -610,97 +674,78 @@ async def job_worker(
         # -------------------------------------------------------------
         # Providers cap a free list-payload description at 4,000 chars
         # (DESCRIPTION_CAP in sources/providers/_html-to-text.mjs); one that
-        # long is truncated, so fetch the full posting instead.
+        # long is truncated, so fetch the full posting instead. So is one that
+        # fails the quality check (empty, nav menu, loading shell, ...).
+        provider_q = assess(jd_text, title, company)
+        provider_ok = provider_q["ok"]
         jd_truncated = len(jd_text) >= 4000
-        if not skip_jd_fetch and mode != "enrich_only" and (force_pw or jd_truncated or not jd_text or len(jd_text.strip()) < 100):
-            provider_jd = jd_text  # fallback if the full fetch fails
+        outcome = "ok"
+        if skip_jd_fetch and mode != "enrich_only":
+            if not provider_ok:
+                outcome = f"bad:{provider_q['reason']}"
+            else:
+                logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+                if live_dashboard and mode == "fetch_only":
+                    live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
+                if metrics:
+                    await metrics.record_fetch(company, success=True, duration=0.0)
+        elif mode != "enrich_only" and (force_pw or jd_truncated or not provider_ok):
             domain = rate_limiter.get_domain(url)
             sem = rate_limiter.get_domain_semaphore(domain)
             liveness = "uncertain"
-            fetch_duration = 0.0
+            text = None
 
-            max_attempts = 2
-            for attempt in range(1, max_attempts + 1):
+            # Only a network failure ("uncertain") is worth a quick second try;
+            # blocked / bad:<reason> / expired answers would just repeat.
+            for attempt in (1, 2):
                 async with sem:
                     await rate_limiter.wait(url)
                     t_fetch_start = time.perf_counter()
-                    jd_text, liveness = await fetch_jd_two_tier(
+                    text, liveness = await fetch_jd_two_tier(
                         url,
                         allow_playwright=True,
                         force_playwright=force_pw,
                         company=company,
+                        title=title,
+                        ats_provider=ats_provider,
                     )
                     fetch_duration = time.perf_counter() - t_fetch_start
-
-                if jd_text and liveness != "expired":
+                if liveness != "uncertain" or attempt == 2:
                     break
-
-                if liveness == "expired":
-                    break
-
-                # Quick retry on attempt 1 failure
-                if attempt == 1:
-                    if live_dashboard:
-                        live_dashboard.update_worker(worker_id, f"🟠 [{company}] Quick retry...")
-                        live_dashboard.render()
-                    await asyncio.sleep(1.0)
-
-            # A failed fetch is not proof the posting is gone: keep the provider's
-            # own (possibly truncated) description rather than dropping the job.
-            if not jd_text and liveness != "expired" and len(provider_jd.strip()) >= 100:
-                jd_text, liveness = provider_jd, "active"
-
-            if not jd_text or liveness == "expired":
-                reason = "expired" if liveness == "expired" else "fetch failed (2 strikes)"
-                if liveness == "expired":
-                    db_record = {
-                        "fingerprint": job["fingerprint"],
-                        "ats_provider": ats_provider,
-                        "company": company,
-                        "title": title,
-                        "url": url,
-                        "location": location,
-                        "workplace": "onsite",
-                        "raw_description": "",
-                        "status": "expired",
-                    }
-                    upsert_job(session_factory, db_record)
-                if verbose or not live_dashboard:
-                    logger.warning(f"[W{worker_id}] Skipped ({reason}) in {fetch_duration:.2f}s: {title}")
                 if live_dashboard:
-                    live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} ({reason})")
-                    live_dashboard.increment_failed()
+                    live_dashboard.update_worker(worker_id, f"🟠 [{company}] Quick retry...")
                     live_dashboard.render()
-                if metrics:
-                    await metrics.record_fetch(company, success=False, duration=fetch_duration)
-                queue.task_done()
-                continue
+                await asyncio.sleep(1.0)
+
+            # A failed fetch is not proof the posting is gone: otherwise keep the
+            # provider's own (possibly truncated) description if it passes the quality check.
+            if liveness == "active" and text:
+                jd_text = text
+            elif liveness == "expired" or not provider_ok:
+                outcome = liveness
+
+        if outcome != "ok":
+            save_fetch_result(session_factory, job, None, outcome)
+            if verbose or not live_dashboard:
+                logger.warning(f"[W{worker_id}] Skipped ({outcome}) in {fetch_duration:.2f}s: {title}")
+            if live_dashboard:
+                live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} ({outcome})")
+                live_dashboard.increment_failed()
+                live_dashboard.render()
+            if metrics:
+                await metrics.record_fetch(company, success=False, duration=fetch_duration, reason=outcome)
+            queue.task_done()
+            continue
+        if fetch_duration:
             logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {company} - {title}")
             if live_dashboard and mode == "fetch_only":
                 live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} ({fetch_duration:.2f}s)")
             if metrics:
                 await metrics.record_fetch(company, success=True, duration=fetch_duration)
-        elif skip_jd_fetch and mode != "enrich_only":
-            logger.info(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
-            if live_dashboard and mode == "fetch_only":
-                live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
-            if metrics:
-                await metrics.record_fetch(company, success=True, duration=0.0)
 
         # If in fetch_only mode, save to SQLite with status='fetched' and stop
         if mode == "fetch_only":
-            db_record = {
-                "fingerprint": job["fingerprint"],
-                "ats_provider": ats_provider,
-                "company": company,
-                "title": title,
-                "url": url,
-                "location": location,
-                "workplace": "onsite",
-                "raw_description": jd_text,
-                "status": "fetched",
-            }
-            upsert_job(session_factory, db_record)
+            save_fetch_result(session_factory, job, jd_text, "active")
             fetch_total_dur = time.perf_counter() - t_job_start
             end_clock = datetime.now().strftime("%H:%M:%S")
             logger.info(
@@ -732,14 +777,18 @@ async def job_worker(
                 live_dashboard.render()
 
         t_ai_start = time.perf_counter()
-        extraction = await extract_job_metadata_async(
-            raw_description=jd_text,
-            title=title,
-            company=company,
-            slot_pool=slot_pool,
-            http_client=http_client,
-            on_slot_acquired=_on_slot_leased,
-        )
+        try:
+            extraction = await extract_job_metadata_async(
+                raw_description=jd_text,
+                title=title,
+                company=company,
+                slot_pool=slot_pool,
+                http_client=http_client,
+                on_slot_acquired=_on_slot_leased,
+            )
+        except QuotaExhausted as e:
+            logger.warning(f"[W{worker_id}] {e}; saving {company} - {title} as 'fetched' for the enricher.")
+            extraction = {}
         ai_duration = time.perf_counter() - t_ai_start
         total_job_duration = time.perf_counter() - t_job_start
         end_clock = datetime.now().strftime("%H:%M:%S")
@@ -750,7 +799,16 @@ async def job_worker(
         tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
 
         if metrics:
-            await metrics.record_enrichment(company, token_usage, ai_duration, success=bool(extraction))
+            await metrics.record_enrichment(company, token_usage, ai_duration, success=has_metadata(extraction))
+
+        if not has_metadata(extraction):
+            # No usable AI answer: keep the fetched text as 'fetched' so the enricher retries it.
+            save_fetch_result(session_factory, job, jd_text, "active")
+            if live_dashboard:
+                live_dashboard.increment_failed()
+                live_dashboard.render()
+            queue.task_done()
+            continue
 
         if live_dashboard:
             slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used
@@ -804,32 +862,8 @@ async def job_worker(
         }
         upsert_job(session_factory, db_record)
 
-        # Add to remote push sink only if active
-        if not is_expired:
-            safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
-            inferred_cc, inferred_country, inferred_wp = infer_country(location)
-            effective_wp = inferred_wp or metadata.get("remote_policy", "onsite")
-            api_record = {
-                "job_fingerprint": job["fingerprint"],
-                "company": company,
-                "title": title,
-                "url": url,
-                "location": location,
-                "country_code": inferred_cc,
-                "country": inferred_country,
-                "ats_provider": ats_provider,
-                "workplace_type": effective_wp,
-                "raw_description": safe_jd,
-                "structured_metadata": metadata,
-                "posted_at": datetime.now(timezone.utc).isoformat(),
-                "canonical_url": url,
-                "company_name": company,
-                "job_title": title,
-                "location_raw": location,
-                "description_raw": safe_jd,
-                "discovered_at": datetime.now(timezone.utc).isoformat(),
-            }
-            enriched_sink.append(api_record)
+        if not is_expired:  # counted only; push_pending_jobs reads SQLite
+            enriched_sink.append(job["fingerprint"])
         queue.task_done()
 
 
@@ -846,9 +880,11 @@ async def batch_enrich_worker(
     live_dashboard: Optional[LiveDashboard] = None,
     metrics: Optional[MetricsCollector] = None,
     verbose: bool = False,
+    stop: Optional[Dict[str, bool]] = None,
 ):
     """
-    Dedicated worker for Stage 2 (--enrich-only).
+    Dedicated worker for Stage 2 (--enrich-only). Sets stop["quota"] when the
+    AI quota runs out; later batches are then skipped and stay 'fetched'.
     Processes multi-job batches in a single AI request per leased slot,
     massively improving throughput and staying well within Google AI Studio RPD limits.
     """
@@ -871,6 +907,9 @@ async def batch_enrich_worker(
         batch_len = len(batch)
         sample_company = batch[0].get("company", "Unknown")
         sample_title = batch[0].get("title", "Unknown")
+        if stop is not None and stop.get("quota"):
+            queue.task_done()
+            continue
 
         try:
             if live_dashboard:
@@ -909,8 +948,13 @@ async def batch_enrich_worker(
                 token_usage = results[0].get("_tokens", {})
                 tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
 
-            # Save all results to SQLite and enriched_sink
+            # Save all results to SQLite and enriched_sink. A job without a real AI
+            # answer is left untouched ('fetched'), so the next run retries it.
+            ok = 0
             for job, extraction in zip(batch, results):
+                if not has_metadata(extraction):
+                    continue
+                ok += 1
                 company = job.get("company", "Unknown")
                 title = job.get("title", "Unknown")
                 url = job.get("url", "")
@@ -941,37 +985,14 @@ async def batch_enrich_worker(
                 upsert_job(session_factory, db_record)
                 logger.debug(f"[W{worker_id}] DB Updated [status={status}]: {job['fingerprint'][:12]} | {company} — {title[:40]}")
 
-                # Prepare for central push (only if active / not expired)
-                if not is_expired:
-                    safe_jd = cleaned_jd.encode("utf-8")[:63000].decode("utf-8", errors="ignore") if cleaned_jd else ""
-                    inferred_cc, inferred_country, inferred_wp = infer_country(location)
-                    effective_wp = inferred_wp or metadata.get("remote_policy", "onsite")
-                    api_record = {
-                        "job_fingerprint": job["fingerprint"],
-                        "company": company,
-                        "title": title,
-                        "url": url,
-                        "location": location,
-                        "country_code": inferred_cc,
-                        "country": inferred_country,
-                        "ats_provider": job.get("ats_provider") or job.get("provider", "generic"),
-                        "workplace_type": effective_wp,
-                        "raw_description": safe_jd,
-                        "structured_metadata": metadata,
-                        "posted_at": datetime.now(timezone.utc).isoformat(),
-                        "canonical_url": url,
-                        "company_name": company,
-                        "job_title": title,
-                        "location_raw": location,
-                        "description_raw": safe_jd,
-                        "discovered_at": datetime.now(timezone.utc).isoformat(),
-                    }
-                    enriched_sink.append(api_record)
+                if not is_expired:  # counted only; push_pending_jobs reads SQLite
+                    enriched_sink.append(job["fingerprint"])
 
             if metrics:
-                await metrics.record_enrichment(
-                    sample_company, token_usage, duration, success=bool(results), count=batch_len
-                )
+                if ok:
+                    await metrics.record_enrichment(sample_company, token_usage, duration, success=True, count=ok)
+                if batch_len - ok:
+                    await metrics.record_enrichment(sample_company, {}, duration, success=False, count=batch_len - ok)
 
             async with counter_lock:
                 progress_counter["done"] += batch_len
@@ -980,7 +1001,7 @@ async def batch_enrich_worker(
             pct = round((done_so_far / total_count) * 100, 1)
 
             logger.info(
-                f"[W{worker_id}] [{slot_used}] ✅ Batch of {batch_len} jobs successfully committed to SQLite as 'enriched' "
+                f"[W{worker_id}] [{slot_used}] Batch of {batch_len}: {ok} enriched, {batch_len - ok} left 'fetched' "
                 f"({duration:.2f}s, {tot_tok:,} tokens). Sample: {sample_company} - {sample_title} | Progress: {done_so_far}/{total_count} ({pct}%)"
             )
 
@@ -990,7 +1011,8 @@ async def batch_enrich_worker(
                     worker_id,
                     f"🟢 [{slot_tag}] {batch_len} jobs ({duration:.1f}s, {tot_tok:,}t)"
                 )
-                live_dashboard.increment_done(count=batch_len)
+                live_dashboard.increment_done(count=ok)
+                live_dashboard.increment_failed(count=batch_len - ok)
                 live_dashboard.render()
 
             if verbose or not live_dashboard:
@@ -1000,6 +1022,13 @@ async def batch_enrich_worker(
                 if batch_len > 2:
                     print(f"   ... and {batch_len - 2} more jobs in batch.")
 
+        except QuotaExhausted as e:
+            if stop is not None:
+                stop["quota"] = True
+            logger.warning(f"[W{worker_id}] {e}: stopping enrichment; this batch stays 'fetched'.")
+            if live_dashboard:
+                live_dashboard.update_worker(worker_id, "⛔ AI quota exhausted")
+                live_dashboard.render()
         except Exception as e:
             logger.error(f"[W{worker_id}] Unhandled error processing batch from {sample_company}: {e}", exc_info=True)
             if live_dashboard:
@@ -1025,13 +1054,12 @@ async def run_seeder_async(
     fetch_only: bool = False,
     enrich_only: bool = False,
     api_keys: Optional[List[str]] = None,
-    primary_model: str = PRIMARY_MODEL,
-    secondary_model: str = SECONDARY_MODEL,
     verbose: bool = False,
     skip_discovery: bool = False,
     ai_batch_size: int = 15,
     scheduled: bool = False,
     sync_only: bool = False,
+    refetch: bool = False,
 ):
     session_factory = init_db(db_path)
     metrics = MetricsCollector()
@@ -1047,34 +1075,27 @@ async def run_seeder_async(
     if target_url:
         logger.info(f"=== Direct URL Mode: {target_url} ===")
         t_fetch_start = time.perf_counter()
-        text, liveness = await fetch_jd_two_tier(target_url)
+        comp = company_filter or "Target Company"
+        title = job_title or "Target Role"
+        text, liveness = await fetch_jd_two_tier(target_url, company=comp, title=title)
         fetch_duration = time.perf_counter() - t_fetch_start
         logger.info(f"Fetch result: liveness='{liveness}', length={len(text) if text else 0} chars ({fetch_duration:.2f}s)")
-        
+
+        if fetch_only:
+            job = {"fingerprint": compute_job_fingerprint(target_url), "company": comp, "title": title, "url": target_url}
+            outcome = save_fetch_result(session_factory, job, text, liveness)
+            logger.info(f"Saved to SQLite ({db_path}): {outcome}.")
+            return
+
         if text and liveness == "active":
-            comp = company_filter or "Target Company"
-            title = job_title or "Target Role"
-            fp = compute_job_fingerprint(target_url)
-
-            if fetch_only:
-                db_record = {
-                    "fingerprint": fp,
-                    "company": comp,
-                    "title": title,
-                    "url": target_url,
-                    "location": "Unknown",
-                    "workplace": "onsite",
-                    "raw_description": text,
-                    "status": "fetched",
-                }
-                upsert_job(session_factory, db_record)
-                logger.info(f"Saved raw JD to SQLite ({db_path}) with status='fetched'.")
-                return
-
-            slot_pool = SlotPool(api_keys=api_keys, primary_model=primary_model, secondary_model=secondary_model)
+            slot_pool = build_slot_pool(api_keys)
             logger.info("Extracting structured metadata using Gemma SlotPool...")
             t_ai_start = time.perf_counter()
-            meta = await extract_job_metadata_async(text, title, comp, slot_pool=slot_pool)
+            try:
+                meta = await extract_job_metadata_async(text, title, comp, slot_pool=slot_pool)
+            except QuotaExhausted as e:
+                logger.error(f"{e}")
+                return
             ai_duration = time.perf_counter() - t_ai_start
             logger.info(f"Gemma Extraction completed in {ai_duration:.2f}s")
             logger.info(f"Extracted Metadata:\n{json.dumps(meta, indent=2)}")
@@ -1085,8 +1106,10 @@ async def run_seeder_async(
     # -------------------------------------------------------------
     if enrich_only:
         logger.info(f"=== Stage 2: Parallel AI Enrichment Mode (Batch Size: {ai_batch_size}) ===")
-        pending_jobs = get_jobs_for_enrichment(session_factory, limit=max_jobs)
-        if not pending_jobs:
+        pending_total = count_jobs_for_enrichment(session_factory)
+        if max_jobs:
+            pending_total = min(pending_total, max_jobs)
+        if not pending_total:
             logger.info("No pending 'fetched' jobs found in SQLite database. All jobs are enriched!")
             if not no_push:
                 result = push_pending_jobs(session_factory, api_url)
@@ -1095,7 +1118,7 @@ async def run_seeder_async(
             logger.info(f"Current DB Stats: {stats}")
             return
 
-        slot_pool = SlotPool(api_keys=api_keys, primary_model=primary_model, secondary_model=secondary_model)
+        slot_pool = build_slot_pool(api_keys)
         if slot_pool.total_slots == 0:
             logger.error("No valid Gemma API keys configured! Cannot proceed with enrichment.")
             # Closures and re-sightings don't need AI: still write those.
@@ -1103,60 +1126,83 @@ async def run_seeder_async(
                 logger.info(f"Sync: {push_pending_jobs(session_factory, api_url)}")
             return
 
-        num_keys = max(1, len(slot_pool.slots) // 2)
+        num_keys = slot_pool.num_keys
         effective_concurrency = slot_pool.total_slots
         logger.info(
-            f"Enriching {len(pending_jobs)} jobs from SQLite in batches of {ai_batch_size} with "
+            f"Enriching up to {pending_total} jobs from SQLite in batches of {ai_batch_size} with "
             f"{effective_concurrency} parallel workers across {slot_pool.total_slots} slots ({num_keys} API keys)."
         )
 
-        # Chunk into multi-job batches
-        job_batches = [
-            pending_jobs[i : i + ai_batch_size]
-            for i in range(0, len(pending_jobs), ai_batch_size)
-        ]
+        # Rows are read in chunks of 500 and fed through a bounded queue, so the
+        # backlog (100k+ descriptions) is never held in memory at once.
+        queue: asyncio.Queue = asyncio.Queue(maxsize=effective_concurrency * 2)
+        stop = {"quota": False}
+        skipped = {"bad": 0}
 
-        queue: asyncio.Queue = asyncio.Queue()
-        for b in job_batches:
-            queue.put_nowait(b)
+        async def produce():
+            queued, after_id = 0, 0
+            try:
+                while not stop["quota"] and (not max_jobs or queued < max_jobs):
+                    rows = get_jobs_for_enrichment(session_factory, limit=500, after_id=after_id)
+                    if not rows:
+                        break
+                    after_id = rows[-1]["id"]
+                    good = []
+                    for r in rows:
+                        q = assess(r["raw_description"] or "", r["title"], r["company"])
+                        if q["ok"]:
+                            good.append(r)
+                        else:  # junk text: back to 'discovered' to be re-fetched, not sent to the AI
+                            save_fetch_result(session_factory, r, None, f"bad:{q['reason']}")
+                            skipped["bad"] += 1
+                    if max_jobs:
+                        good = good[: max_jobs - queued]
+                    queued += len(good)
+                    for i in range(0, len(good), ai_batch_size):
+                        if stop["quota"]:
+                            break
+                        await queue.put(good[i : i + ai_batch_size])
+            finally:
+                for _ in range(effective_concurrency):
+                    await queue.put(None)
 
-        enriched_sink: List[Dict] = []
+        enriched_sink: List[str] = []
         progress_counter = {"done": 0}
         counter_lock = asyncio.Lock()
 
         t_enrich_start = time.perf_counter()
         ai_title = f"AI Processing ({slot_pool.total_slots} Slots / {num_keys} Keys, Batch={ai_batch_size})"
-        ai_db = LiveDashboard(ai_title, effective_concurrency, len(pending_jobs))
+        ai_db = LiveDashboard(ai_title, effective_concurrency, pending_total)
 
         async with httpx.AsyncClient(timeout=150.0) as http_client:
-            workers = []
-            for w_id in range(1, effective_concurrency + 1):
-                w = asyncio.create_task(
-                    batch_enrich_worker(
-                        worker_id=w_id,
-                        queue=queue,
-                        session_factory=session_factory,
-                        slot_pool=slot_pool,
-                        http_client=http_client,
-                        enriched_sink=enriched_sink,
-                        total_count=len(pending_jobs),
-                        progress_counter=progress_counter,
-                        counter_lock=counter_lock,
-                        live_dashboard=ai_db,
-                        metrics=metrics,
-                        verbose=verbose,
-                    )
+            await asyncio.gather(produce(), *[
+                batch_enrich_worker(
+                    worker_id=w_id,
+                    queue=queue,
+                    session_factory=session_factory,
+                    slot_pool=slot_pool,
+                    http_client=http_client,
+                    enriched_sink=enriched_sink,
+                    total_count=pending_total,
+                    progress_counter=progress_counter,
+                    counter_lock=counter_lock,
+                    live_dashboard=ai_db,
+                    metrics=metrics,
+                    verbose=verbose,
+                    stop=stop,
                 )
-                workers.append(w)
-
-            await queue.join()
-            for _ in workers:
-                await queue.put(None)
-            await asyncio.gather(*workers)
+                for w_id in range(1, effective_concurrency + 1)
+            ])
             ai_db.finish()
 
         total_enrich_dur = time.perf_counter() - t_enrich_start
         render_ai_metrics_report(metrics, slot_pool, total_elapsed=total_enrich_dur)
+        if skipped["bad"]:
+            logger.info(f"{skipped['bad']} rows failed the quality check and went back to 'discovered' for a re-fetch.")
+        if stop["quota"]:
+            msg = f"AI quota exhausted, {count_jobs_for_enrichment(session_factory)} jobs left 'fetched' for the next run."
+            logger.warning(msg)
+            print(msg)
 
         if not no_push:
             logger.info(f"Pushing enriched jobs to {api_url} in batches of 50 ({len(enriched_sink)} from this run, plus any still queued)...")
@@ -1172,190 +1218,203 @@ async def run_seeder_async(
     # -------------------------------------------------------------
     # STAGE 1 / FULL PIPELINE: DISCOVERY & FETCHING
     # -------------------------------------------------------------
-    all_targets = load_all_providers("providers.json")
-    if not all_targets:
-        logger.error("No targets available. Exiting.")
-        return
-
-    if company_filter:
-        c_list = [c.strip().lower() for c in company_filter.split(",")]; targets = [t for t in all_targets if t.get("company", "").lower() in c_list]
-        if not targets:
-            logger.error(f"Company '{company_filter}' not found in providers.json")
-            return
-    elif limit_companies:
-        targets = all_targets[:limit_companies]
-    else:
-        targets = all_targets
-
-    if scheduled and not company_filter:
-        targets = select_scheduled_targets(targets, get_company_runs(session_factory))
-
     default_conc = int(os.environ.get("SEEDER_CONCURRENCY", "20"))
     effective_concurrency = concurrency or default_conc
-    logger.info(
-        f"=== Starting Seeder (Mode: {'Fetch-Only' if fetch_only else 'Full Pipeline'}, "
-        f"Concurrency: {effective_concurrency}) ==="
-    )
-    logger.info(f"Loaded {len(targets)} target companies for discovery sweep.")
-    print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
 
-    # Phase 1: Parallel Unfiltered Board Discovery
-    cache_file = Path(db_path).parent / "discovered_jobs.json"
-    discovered_jobs: List[Dict] = []
+    if refetch:
+        # Re-fetch rows whose last fetch failed (or that were requeued) straight
+        # from SQLite: no board discovery, no AI.
+        fetch_only = True
+        companies = company_filter.split(",") if company_filter else None
+        delta_jobs = get_jobs_to_refetch(session_factory, companies, max_jobs)
+        logger.info(f"=== Refetch: {len(delta_jobs)} 'discovered' rows (Concurrency: {effective_concurrency}) ===")
+        print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
+        if not delta_jobs:
+            logger.info("Nothing to refetch.")
+            return
+    else:
+        all_targets = load_all_providers("providers.json")
+        if not all_targets:
+            logger.error("No targets available. Exiting.")
+            return
 
-    if skip_discovery and cache_file.exists():
-        logger.info(f"Skipping board discovery (--skip-discovery): loading cached listings from {cache_file}...")
-        try:
-            with open(cache_file, "r") as f:
-                cached_data = json.load(f)
-            if company_filter:
-                discovered_jobs = [j for j in cached_data if j.get("company", "").lower() in c_list]
-            elif limit_companies:
-                allowed_comps = set(t.get("company") for t in targets)
-                discovered_jobs = [j for j in cached_data if j.get("company") in allowed_comps]
-            else:
-                discovered_jobs = cached_data
-            logger.info(f"⚡ Loaded {len(discovered_jobs):,} jobs from local discovery cache in 0.1s.")
-        except Exception as e:
-            logger.warning(f"Failed to read discovery cache: {e}. Falling back to live discovery.")
-            discovered_jobs = []
+        if company_filter:
+            c_list = [c.strip().lower() for c in company_filter.split(",")]; targets = [t for t in all_targets if t.get("company", "").lower() in c_list]
+            if not targets:
+                logger.error(f"Company '{company_filter}' not found in providers.json")
+                return
+        elif limit_companies:
+            targets = all_targets[:limit_companies]
+        else:
+            targets = all_targets
 
-    if not discovered_jobs:
-        t_discovery_start = time.perf_counter()
-        logger.info(f"Initiating parallel discovery across {len(targets)} companies with concurrency {effective_concurrency}...")
+        if scheduled and not company_filter:
+            targets = select_scheduled_targets(targets, get_company_runs(session_factory))
 
-        discovery_db = LiveDashboard("Jobs Pulling (Board Discovery)", effective_concurrency, len(targets))
-        target_queue = asyncio.Queue()
-        for idx, target in enumerate(targets, 1):
-            target_queue.put_nowait((idx, target))
-
-        discovery_lock = asyncio.Lock()
-        # A transport:"browser" company makes its bridge process launch its own
-        # Chromium (JD fetching shares one browser via tabs; board discovery
-        # does not), so only a few of those run at once.
-        browser_discovery_sem = asyncio.Semaphore(int(os.environ.get("SEEDER_BROWSER_DISCOVERY_CONCURRENCY", "3")))
-        close_after = int(os.environ.get("SEEDER_CLOSE_AFTER_MISSES", "2"))
-        close_after_hours = float(os.environ.get("SEEDER_CLOSE_AFTER_HOURS", "24"))
-        closure_totals = {"closed": 0, "reopened": 0}
-
-        async def discovery_worker(worker_id: int):
-            while True:
-                item = await target_queue.get()
-                if item is None:
-                    discovery_db.update_worker(worker_id, "Idle")
-                    target_queue.task_done()
-                    break
-                idx, target = item
-                company = target.get("company", "Unknown")
-                discovery_db.update_worker(worker_id, f"🔍 Scraping: {company[:30]}")
-                discovery_db.render()
-                t_co_start = time.perf_counter()
-                try:
-                    if target.get("transport") == "browser":
-                        async with browser_discovery_sem:
-                            raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
-                    else:
-                        raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
-                    co_duration = time.perf_counter() - t_co_start
-                    out_jobs = []
-                    for j in raw_jobs:
-                        u = j.get("url")
-                        t = j.get("title")
-                        if u and t:
-                            fp = compute_job_fingerprint(u)
-                            j["fingerprint"] = fp
-                            j["company"] = company
-                            j["provider"] = target.get("provider", "generic")
-                            if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
-                                j["skip_jd_fetch"] = True
-                            if target.get("retriever") == "playwright" or target.get("force_playwright"):
-                                j["force_playwright"] = True
-                            out_jobs.append(j)
-                    await metrics.record_discovery(company, len(out_jobs))
-                    # Closure detection: only when the board answered with jobs, so an
-                    # outage or a blocked run never closes anything.
-                    if out_jobs:
-                        seen_fps = {j["fingerprint"] for j in out_jobs}
-                        delta = await asyncio.to_thread(
-                            record_company_sightings, session_factory, company, seen_fps, close_after, close_after_hours
-                        )
-                        closure_totals["closed"] += delta["closed"]
-                        closure_totals["reopened"] += delta["reopened"]
-                    async with discovery_lock:
-                        discovered_jobs.extend(out_jobs)
-                    await asyncio.to_thread(record_company_run, session_factory, company, len(out_jobs), co_duration, bool(out_jobs))
-                    discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
-                except Exception as e:
-                    await asyncio.to_thread(record_company_run, session_factory, company, 0, time.perf_counter() - t_co_start, False)
-                    discovery_db.update_worker(worker_id, f"❌ {company[:20]}: error ({str(e)[:20]})")
-                finally:
-                    discovery_db.increment_done()
-                    discovery_db.set_extra_info(f"Jobs Found: {len(discovered_jobs):,}")
-                    discovery_db.render()
-                    target_queue.task_done()
-
-        disc_workers = [asyncio.create_task(discovery_worker(w)) for w in range(1, effective_concurrency + 1)]
-        await target_queue.join()
-        for _ in disc_workers:
-            await target_queue.put(None)
-        await asyncio.gather(*disc_workers)
-        discovery_db.finish()
-
-        total_disc_time = time.perf_counter() - t_discovery_start
-        if closure_totals["closed"] or closure_totals["reopened"]:
-            logger.info(
-                f"Closure check: {closure_totals['closed']} jobs marked closed "
-                f"(missing from their board for {close_after} runs), {closure_totals['reopened']} reopened."
-            )
         logger.info(
-            f"Discovery complete: {len(discovered_jobs)} total active jobs across "
-            f"{len(targets)} companies in {total_disc_time:.2f}s."
+            f"=== Starting Seeder (Mode: {'Fetch-Only' if fetch_only else 'Full Pipeline'}, "
+            f"Concurrency: {effective_concurrency}) ==="
         )
+        logger.info(f"Loaded {len(targets)} target companies for discovery sweep.")
+        print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
 
-        # Cache discovered jobs for instant restarts
-        if discovered_jobs and not company_filter and not limit_companies and not scheduled:
+        # Phase 1: Parallel Unfiltered Board Discovery
+        cache_file = Path(db_path).parent / "discovered_jobs.json"
+        discovered_jobs: List[Dict] = []
+
+        if skip_discovery and cache_file.exists():
+            logger.info(f"Skipping board discovery (--skip-discovery): loading cached listings from {cache_file}...")
             try:
-                cache_file.parent.mkdir(parents=True, exist_ok=True)
-                with open(cache_file, "w") as f:
-                    json.dump(discovered_jobs, f)
-                logger.info(f"Cached {len(discovered_jobs):,} discovered jobs to {cache_file}.")
+                with open(cache_file, "r") as f:
+                    cached_data = json.load(f)
+                if company_filter:
+                    discovered_jobs = [j for j in cached_data if j.get("company", "").lower() in c_list]
+                elif limit_companies:
+                    allowed_comps = set(t.get("company") for t in targets)
+                    discovered_jobs = [j for j in cached_data if j.get("company") in allowed_comps]
+                else:
+                    discovered_jobs = cached_data
+                logger.info(f"⚡ Loaded {len(discovered_jobs):,} jobs from local discovery cache in 0.1s.")
             except Exception as e:
-                logger.warning(f"Failed to cache discovered jobs: {e}")
-    if not discovered_jobs:
-        logger.info("No jobs discovered. Exiting.")
-        return
-    if discovery_only:
-        logger.info(f"=== Discovery Only completed. Exiting before JD pull. ===")
-        return
+                logger.warning(f"Failed to read discovery cache: {e}. Falling back to live discovery.")
+                discovered_jobs = []
 
-    # Phase 2: Deduplication against Local SQLite
-    all_fps = [j["fingerprint"] for j in discovered_jobs]
-    existing_local_fps = get_existing_fingerprints(session_factory, all_fps)
-    logger.info(f"Local SQLite cache contains {len(existing_local_fps)} of these jobs.")
-    delta_jobs = [j for j in discovered_jobs if j["fingerprint"] not in existing_local_fps]
+        if not discovered_jobs:
+            t_discovery_start = time.perf_counter()
+            logger.info(f"Initiating parallel discovery across {len(targets)} companies with concurrency {effective_concurrency}...")
 
-    # Phase 3: Deduplication against Central Registry (if pushing and not fetch-only)
-    if not no_push and not fetch_only and delta_jobs:
-        logger.info(f"Checking {len(delta_jobs)} candidate jobs against central registry: {api_url}")
-        delta_fps = [j["fingerprint"] for j in delta_jobs]
-        remote_status = check_remote_fingerprints(delta_fps, api_url)
-        indexed_remote_fps = set(remote_status.get("indexed", {}).keys())
-        logger.info(f"Central registry returned {len(indexed_remote_fps)} pre-indexed jobs.")
-        delta_jobs = [j for j in delta_jobs if j["fingerprint"] not in indexed_remote_fps]
+            discovery_db = LiveDashboard("Jobs Pulling (Board Discovery)", effective_concurrency, len(targets))
+            target_queue = asyncio.Queue()
+            for idx, target in enumerate(targets, 1):
+                target_queue.put_nowait((idx, target))
 
-    if max_jobs and delta_jobs:
-        delta_jobs = delta_jobs[:max_jobs]
+            discovery_lock = asyncio.Lock()
+            # A transport:"browser" company makes its bridge process launch its own
+            # Chromium (JD fetching shares one browser via tabs; board discovery
+            # does not), so only a few of those run at once.
+            browser_discovery_sem = asyncio.Semaphore(int(os.environ.get("SEEDER_BROWSER_DISCOVERY_CONCURRENCY", "3")))
+            close_after = int(os.environ.get("SEEDER_CLOSE_AFTER_MISSES", "2"))
+            close_after_hours = float(os.environ.get("SEEDER_CLOSE_AFTER_HOURS", "24"))
+            closure_totals = {"closed": 0, "reopened": 0}
 
-    logger.info(f"Jobs requiring processing/ingestion: {len(delta_jobs)}")
-    if not delta_jobs:
-        logger.info("All discovered jobs are already in database! Done.")
-        return
+            async def discovery_worker(worker_id: int):
+                while True:
+                    item = await target_queue.get()
+                    if item is None:
+                        discovery_db.update_worker(worker_id, "Idle")
+                        target_queue.task_done()
+                        break
+                    idx, target = item
+                    company = target.get("company", "Unknown")
+                    discovery_db.update_worker(worker_id, f"🔍 Scraping: {company[:30]}")
+                    discovery_db.render()
+                    t_co_start = time.perf_counter()
+                    try:
+                        if target.get("transport") == "browser":
+                            async with browser_discovery_sem:
+                                raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
+                        else:
+                            raw_jobs = await asyncio.to_thread(scrape_provider_unfiltered, target)
+                        co_duration = time.perf_counter() - t_co_start
+                        out_jobs = []
+                        for j in raw_jobs:
+                            u = j.get("url")
+                            t = j.get("title")
+                            if u and t:
+                                fp = compute_job_fingerprint(u)
+                                j["fingerprint"] = fp
+                                j["company"] = company
+                                j["provider"] = target.get("provider", "generic")
+                                if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
+                                    j["skip_jd_fetch"] = True
+                                if target.get("retriever") == "playwright" or target.get("force_playwright"):
+                                    j["force_playwright"] = True
+                                out_jobs.append(j)
+                        await metrics.record_discovery(company, len(out_jobs))
+                        # Closure detection: only when the board answered with jobs, so an
+                        # outage or a blocked run never closes anything.
+                        if out_jobs:
+                            seen_fps = {j["fingerprint"] for j in out_jobs}
+                            delta = await asyncio.to_thread(
+                                record_company_sightings, session_factory, company, seen_fps, close_after, close_after_hours
+                            )
+                            closure_totals["closed"] += delta["closed"]
+                            closure_totals["reopened"] += delta["reopened"]
+                        async with discovery_lock:
+                            discovered_jobs.extend(out_jobs)
+                        await asyncio.to_thread(record_company_run, session_factory, company, len(out_jobs), co_duration, bool(out_jobs))
+                        discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
+                    except Exception as e:
+                        await asyncio.to_thread(record_company_run, session_factory, company, 0, time.perf_counter() - t_co_start, False)
+                        discovery_db.update_worker(worker_id, f"❌ {company[:20]}: error ({str(e)[:20]})")
+                    finally:
+                        discovery_db.increment_done()
+                        discovery_db.set_extra_info(f"Jobs Found: {len(discovered_jobs):,}")
+                        discovery_db.render()
+                        target_queue.task_done()
+
+            disc_workers = [asyncio.create_task(discovery_worker(w)) for w in range(1, effective_concurrency + 1)]
+            await target_queue.join()
+            for _ in disc_workers:
+                await target_queue.put(None)
+            await asyncio.gather(*disc_workers)
+            discovery_db.finish()
+
+            total_disc_time = time.perf_counter() - t_discovery_start
+            if closure_totals["closed"] or closure_totals["reopened"]:
+                logger.info(
+                    f"Closure check: {closure_totals['closed']} jobs marked closed "
+                    f"(missing from their board for {close_after} runs), {closure_totals['reopened']} reopened."
+                )
+            logger.info(
+                f"Discovery complete: {len(discovered_jobs)} total active jobs across "
+                f"{len(targets)} companies in {total_disc_time:.2f}s."
+            )
+
+            # Cache discovered jobs for instant restarts
+            if discovered_jobs and not company_filter and not limit_companies and not scheduled:
+                try:
+                    cache_file.parent.mkdir(parents=True, exist_ok=True)
+                    with open(cache_file, "w") as f:
+                        json.dump(discovered_jobs, f)
+                    logger.info(f"Cached {len(discovered_jobs):,} discovered jobs to {cache_file}.")
+                except Exception as e:
+                    logger.warning(f"Failed to cache discovered jobs: {e}")
+        if not discovered_jobs:
+            logger.info("No jobs discovered. Exiting.")
+            return
+        if discovery_only:
+            logger.info(f"=== Discovery Only completed. Exiting before JD pull. ===")
+            return
+
+        # Phase 2: Deduplication against Local SQLite
+        all_fps = [j["fingerprint"] for j in discovered_jobs]
+        existing_local_fps = get_existing_fingerprints(session_factory, all_fps)
+        logger.info(f"Local SQLite cache contains {len(existing_local_fps)} of these jobs.")
+        delta_jobs = [j for j in discovered_jobs if j["fingerprint"] not in existing_local_fps]
+
+        # Phase 3: Deduplication against Central Registry (if pushing and not fetch-only)
+        if not no_push and not fetch_only and delta_jobs:
+            logger.info(f"Checking {len(delta_jobs)} candidate jobs against central registry: {api_url}")
+            delta_fps = [j["fingerprint"] for j in delta_jobs]
+            remote_status = check_remote_fingerprints(delta_fps, api_url)
+            indexed_remote_fps = set(remote_status.get("indexed", {}).keys())
+            logger.info(f"Central registry returned {len(indexed_remote_fps)} pre-indexed jobs.")
+            delta_jobs = [j for j in delta_jobs if j["fingerprint"] not in indexed_remote_fps]
+
+        if max_jobs and delta_jobs:
+            delta_jobs = delta_jobs[:max_jobs]
+
+        logger.info(f"Jobs requiring processing/ingestion: {len(delta_jobs)}")
+        if not delta_jobs:
+            logger.info("All discovered jobs are already in database! Done.")
+            return
 
     # Phase 4: Concurrent Worker Ingestion
     t_phase_start = time.perf_counter()
     slot_pool = None
     if not fetch_only:
-        slot_pool = SlotPool(api_keys=api_keys, primary_model=primary_model, secondary_model=secondary_model)
+        slot_pool = build_slot_pool(api_keys)
 
     delta_jobs = interleave_by_domain(delta_jobs)
     queue = asyncio.Queue()
@@ -1400,6 +1459,8 @@ async def run_seeder_async(
         await asyncio.gather(*workers)
         phase_db.finish()
 
+    render_fetch_failure_table(metrics)
+
     # Render AI report if AI enrichment took place
     if not fetch_only:
         total_ai_time = time.perf_counter() - t_phase_start
@@ -1430,11 +1491,10 @@ def main():
     parser.add_argument("--discovery-only", action="store_true", help="Stage 1a: Only discover URLs, do not pull JD content")
     parser.add_argument("--fetch-only", action="store_true", help="Stage 1: Crawl boards, fetch full JDs, save to SQLite with status='fetched' (0 AI calls)")
     parser.add_argument("--enrich-only", action="store_true", help="Stage 2: Read 'fetched' jobs from SQLite and enrich in parallel across Gemma SlotPool")
+    parser.add_argument("--refetch", action="store_true", help="Re-fetch 'discovered' rows (failed or requeued fetches) from SQLite, honouring --company/--max-jobs; no discovery, no AI")
 
     # API Keys & Models
-    parser.add_argument("--api-keys", type=str, default=None, help="Comma-separated Gemma API keys (overrides GEMMA_API_KEYS env)")
-    parser.add_argument("--primary-model", type=str, default=PRIMARY_MODEL, help=f"Primary Gemma model (default: {PRIMARY_MODEL})")
-    parser.add_argument("--secondary-model", type=str, default=SECONDARY_MODEL, help=f"Secondary Gemma model (default: {SECONDARY_MODEL})")
+    parser.add_argument("--api-keys", type=str, default=None, help="Comma-separated Gemma API keys (overrides GEMMA_API_KEYS env); models come from GEMINI_MODELS")
 
     # Central API & Database
     parser.add_argument("--no-push", action="store_true", help="Save locally in SQLite only, skip pushing to central API")
@@ -1488,13 +1548,12 @@ def main():
         fetch_only=args.fetch_only,
         enrich_only=args.enrich_only,
         api_keys=parsed_keys,
-        primary_model=args.primary_model,
-        secondary_model=args.secondary_model,
         verbose=args.verbose,
         skip_discovery=args.skip_discovery,
         ai_batch_size=args.ai_batch_size,
         scheduled=args.scheduled,
         sync_only=args.sync_only,
+        refetch=args.refetch,
     ))
 
 

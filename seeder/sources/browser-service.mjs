@@ -7,6 +7,7 @@ import http from 'http';
 import fs from 'fs';
 import { chromium } from 'playwright-extra';
 import stealth from 'puppeteer-extra-plugin-stealth';
+import { extractJobText } from './page-text.mjs';
 
 chromium.use(stealth());
 
@@ -18,24 +19,6 @@ let context = null;
 let activeTabs = 0;
 let totalRequests = 0;
 let isShuttingDown = false;
-
-function classifyText(text) {
-  if (!text || !text.trim()) return 'uncertain';
-  const t = text.toLowerCase();
-  const botChallenges = [
-    'security service to protect against malicious bots',
-    'performing security verification',
-    'verifies you are not a bot',
-    'attention required! | cloudflare',
-    'please enable javascript and cookies',
-    'just a moment...',
-    'access denied',
-    'pardon our interruption',
-    'press and hold to confirm',
-  ];
-  if (botChallenges.some(b => t.includes(b))) return 'uncertain';
-  return 'active';
-}
 
 async function initBrowser() {
   const chromiumPath = process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
@@ -105,75 +88,17 @@ async function fetchJobUrl(targetUrl, timeoutMs = 40000) {
     const response = await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: effectiveTimeout });
 
     const statusCode = response ? response.status() : 200;
-    // Strictly follow rule: only HTTP 404/410 confirms closed/expired
     if (statusCode === 404 || statusCode === 410) {
       return {
         url: targetUrl,
         text: '',
-        liveness: 'expired',
         statusCode,
       };
     }
 
-    // Wait dynamically for SPA / Angular hydration to render text into the DOM (6s max)
-    try {
-      await page.waitForFunction(() => {
-        const s = document.querySelectorAll('script[type="application/ld+json"]');
-        for (const el of s) {
-          if (el.innerText && el.innerText.includes('JobPosting')) return true;
-        }
-        const m = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"], .job-description, #jobDetail, .job-details, .jd-desc, app-job-detail, [class*="job-detail"]');
-        if (m && m.innerText && m.innerText.trim().length > 100) return true;
-        const b = document.body;
-        return b && b.innerText && (b.innerText.includes('Job Description') || b.innerText.includes('Responsibilities') || b.innerText.includes('Qualifications') || b.innerText.includes('Experience')) && b.innerText.trim().length > 600;
-      }, { timeout: 6000 });
-    } catch (_) {}
-
-    // Check for JSON-LD JobPosting schema first inside DOM
-    const jsonLdContent = await page.evaluate(() => {
-      const scripts = document.querySelectorAll('script[type="application/ld+json"]');
-      for (const s of scripts) {
-        try {
-          const data = JSON.parse(s.innerText.trim());
-          const items = Array.isArray(data) ? data : [data];
-          for (const item of items) {
-            if (item && (item['@type'] === 'JobPosting' || item['@type']?.includes?.('JobPosting'))) {
-              if (item.description && item.description.length > 50) {
-                return item.description;
-              }
-            }
-          }
-        } catch (_) {}
-      }
-      return null;
-    });
-
-    let cleanText = "";
-    if (jsonLdContent) {
-      cleanText = jsonLdContent
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    } else {
-      cleanText = await page.evaluate(() => {
-        const main = document.querySelector('main, article, [role="main"], [data-automation-id="jobPostingDescription"]');
-        if (main && main.innerText.trim().length > 100) {
-          return main.innerText.replace(/\s+/g, ' ').trim();
-        }
-        const noisy = document.querySelectorAll('header, footer, nav, script, style, noscript, svg');
-        noisy.forEach(el => el.remove());
-        const root = document.querySelector('#content, .content') || document.body;
-        return root ? root.innerText.replace(/\s+/g, ' ').trim() : '';
-      });
-    }
-
-    const liveness = classifyText(cleanText);
-    return {
-      url: targetUrl,
-      text: cleanText,
-      liveness: liveness,
-      statusCode,
-    };
+    // Wait (bounded) for the JD to render, then extract it; Python judges the text.
+    const { text, title } = await extractJobText(page, 15000);
+    return { url: targetUrl, finalUrl: page.url(), text, title, statusCode };
   } finally {
     activeTabs--;
     if (page) {
@@ -223,7 +148,6 @@ async function startServer() {
           res.end(JSON.stringify({
             url: '',
             text: '',
-            liveness: 'uncertain',
             error: err.message,
           }));
         }

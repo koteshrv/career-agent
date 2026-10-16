@@ -1,0 +1,17 @@
+{
+ "result": true,
+ "status": 200,
+ "message": "Ok",
+ "payload": {
+  "jobId": 434101,
+  "title": "Tower Lead",
+  "location": "Chennai",
+  "qualifications": "BACHELOR OF COMMERCE",
+  "skilldetail": "Finance and Accounting",
+  "experience": "10 - 15 Years",
+  "role": "Lead",
+  "country": "India",
+  "applyby": "2099-01-01 00:00:00",
+  "description": " <div><strong>Role: </strong>Tower Lead\r\n</div>\r\n<div><strong>Must Have:</strong>\r\n</div>\r\n<div>Proficiency in core accounting, IFRS &amp; GAAP.\r\n</div>"
+ }
+}
