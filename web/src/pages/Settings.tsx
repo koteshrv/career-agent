@@ -229,7 +229,7 @@ export function Settings() {
             </label>
           </Button>
           <Button asChild>
-            <Link to="/settings/activity">View AI activity log</Link>
+            <Link to="/settings/activity">{IS_SELFHOSTED ? 'Run history & live logs' : 'View AI activity log'}</Link>
           </Button>
           <Button variant="danger" onClick={() => setConfirmClear(true)}>
             <Trash2 />
