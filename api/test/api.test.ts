@@ -1102,3 +1102,22 @@ describe('service endpoints', () => {
     expect(res.json()).toEqual({ error: 'Not found' });
   });
 });
+
+describe('CORS', () => {
+  it('lets a browser send the reader JWT', async () => {
+    const res = await app.inject({
+      method: 'OPTIONS',
+      url: '/v1/jobs',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'authorization',
+      },
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    // Case-insensitive on the wire, but the browser only sends Authorization
+    // on the real request when the preflight lists it.
+    expect(String(res.headers['access-control-allow-headers']).toLowerCase().split(/,\s*/)).toContain('authorization');
+  });
+});

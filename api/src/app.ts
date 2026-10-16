@@ -144,7 +144,9 @@ app.register(cors, {
   origin: (origin, cb) => {
     if (!origin || config.allowedOrigins.includes(origin)) { cb(null, true); } else { cb(null, false); }
   },
-  allowedHeaders: ['Content-Type', 'x-node-id'],
+  // Authorization carries the reader JWT every browser client sends; without
+  // it here the preflight passes but the request itself never leaves the browser.
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-node-id'],
   methods: ['POST', 'GET', 'DELETE', 'OPTIONS'],
   // The SaaS routes (src/saas) authenticate with the ca_session cookie.
   credentials: true,
