@@ -1,0 +1,681 @@
+[
+  {
+    "company": "Lenskart",
+    "provider": "recruitee",
+    "careers_url": "https://lenskartcareers.recruitee.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Tether",
+    "provider": "recruitee",
+    "careers_url": "https://tether.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Bitfinex",
+    "provider": "recruitee",
+    "careers_url": "https://bitfinex.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "TransPerfect",
+    "provider": "recruitee",
+    "careers_url": "https://transperfect.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Framestore",
+    "provider": "recruitee",
+    "careers_url": "https://framestore.recruitee.com"
+  },
+  {
+    "company": "TrackMan",
+    "provider": "recruitee",
+    "careers_url": "https://trackman.recruitee.com"
+  },
+  {
+    "company": "FlexTrade",
+    "provider": "recruitee",
+    "careers_url": "https://flextrade.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Delta Capita",
+    "provider": "recruitee",
+    "careers_url": "https://careersdeltacapita.recruitee.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Hostaway",
+    "provider": "recruitee",
+    "careers_url": "https://hostaway.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "MGID",
+    "provider": "recruitee",
+    "careers_url": "https://mgid.recruitee.com"
+  },
+  {
+    "company": "Qualifyze",
+    "provider": "recruitee",
+    "careers_url": "https://qualifyzegmbh.recruitee.com"
+  },
+  {
+    "company": "Advancy Partners",
+    "provider": "recruitee",
+    "careers_url": "https://advancy.recruitee.com"
+  },
+  {
+    "company": "iO Digital",
+    "provider": "recruitee",
+    "careers_url": "https://iodigital.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Trafilea",
+    "provider": "recruitee",
+    "careers_url": "https://trafilea.recruitee.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "shopware",
+    "provider": "recruitee",
+    "careers_url": "https://shopwareag.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Trusted Shops",
+    "provider": "recruitee",
+    "careers_url": "https://trustedshops.recruitee.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "epilot",
+    "provider": "recruitee",
+    "careers_url": "https://epilot.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "causaLens",
+    "provider": "recruitee",
+    "careers_url": "https://causalens.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "SeQura",
+    "provider": "recruitee",
+    "careers_url": "https://sequra.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Payconiq",
+    "provider": "recruitee",
+    "careers_url": "https://payconiq.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Huuuge Games",
+    "provider": "recruitee",
+    "careers_url": "https://huuuge.recruitee.com"
+  },
+  {
+    "company": "Tylko",
+    "provider": "recruitee",
+    "careers_url": "https://tylko.recruitee.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Better Collective",
+    "provider": "recruitee",
+    "careers_url": "https://bettercollective.recruitee.com"
+  },
+  {
+    "company": "UP42",
+    "provider": "recruitee",
+    "careers_url": "https://up42gmbh.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Livestorm",
+    "provider": "recruitee",
+    "careers_url": "https://livestorm.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Huawei Canada",
+    "provider": "recruitee",
+    "careers_url": "https://huaweicanada.recruitee.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Erste Digital",
+    "provider": "recruitee",
+    "careers_url": "https://erstedigital.recruitee.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Fastned",
+    "provider": "recruitee",
+    "careers_url": "https://fastned.recruitee.com"
+  },
+  {
+    "company": "Natuvion",
+    "provider": "recruitee",
+    "careers_url": "https://natuvion.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Bluecrux",
+    "provider": "recruitee",
+    "careers_url": "https://bluecrux.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Cartrack Asia",
+    "provider": "teamtailor",
+    "careers_url": "https://cartrackasiacareerpage.teamtailor.com"
+  },
+  {
+    "company": "ATEME",
+    "provider": "teamtailor",
+    "careers_url": "https://ateme.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "IQM Quantum Computers",
+    "provider": "teamtailor",
+    "careers_url": "https://iqm.teamtailor.com"
+  },
+  {
+    "company": "TradingView",
+    "provider": "teamtailor",
+    "careers_url": "https://tradingview.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Fortnox",
+    "provider": "teamtailor",
+    "careers_url": "https://fortnoxab.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Paradox Interactive",
+    "provider": "teamtailor",
+    "careers_url": "https://paradox-interactive.teamtailor.com"
+  },
+  {
+    "company": "Polestar",
+    "provider": "teamtailor",
+    "careers_url": "https://polestar.teamtailor.com"
+  },
+  {
+    "company": "Luminor Group",
+    "provider": "teamtailor",
+    "careers_url": "https://luminorbank.teamtailor.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "SOFTSWISS",
+    "provider": "teamtailor",
+    "careers_url": "https://softswiss.teamtailor.com"
+  },
+  {
+    "company": "EveryMatrix",
+    "provider": "teamtailor",
+    "careers_url": "https://everymatrix.teamtailor.com"
+  },
+  {
+    "company": "Mintos",
+    "provider": "teamtailor",
+    "careers_url": "https://mintos.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Securitas",
+    "provider": "teamtailor",
+    "careers_url": "https://securitas.teamtailor.com"
+  },
+  {
+    "company": "Team Lewis",
+    "provider": "teamtailor",
+    "careers_url": "https://teamlewis.teamtailor.com"
+  },
+  {
+    "company": "Swiss AviationSoftware",
+    "provider": "teamtailor",
+    "careers_url": "https://swissas.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Bobobox",
+    "provider": "teamtailor",
+    "careers_url": "https://bobobox.teamtailor.com"
+  },
+  {
+    "company": "Swan",
+    "provider": "teamtailor",
+    "careers_url": "https://swanio.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Multiverse Computing",
+    "provider": "teamtailor",
+    "careers_url": "https://multiversecomputing.teamtailor.com"
+  },
+  {
+    "company": "RavenPack",
+    "provider": "teamtailor",
+    "careers_url": "https://ravenpack.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Global66",
+    "provider": "teamtailor",
+    "careers_url": "https://global66.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Job&Talent",
+    "provider": "teamtailor",
+    "careers_url": "https://jobandtalent.teamtailor.com"
+  },
+  {
+    "company": "Innovamat",
+    "provider": "teamtailor",
+    "careers_url": "https://innovamat.teamtailor.com"
+  },
+  {
+    "company": "CDP",
+    "provider": "teamtailor",
+    "careers_url": "https://cdpworldwide.teamtailor.com"
+  },
+  {
+    "company": "Biotage",
+    "provider": "teamtailor",
+    "careers_url": "https://biotage-1708019070.teamtailor.com"
+  },
+  {
+    "company": "SBAB",
+    "provider": "teamtailor",
+    "careers_url": "https://sbab.teamtailor.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Bankdata",
+    "provider": "teamtailor",
+    "careers_url": "https://bankdata.teamtailor.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Avarda",
+    "provider": "teamtailor",
+    "careers_url": "https://tfbank.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Footasylum",
+    "provider": "teamtailor",
+    "careers_url": "https://footasylum.teamtailor.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Space NK",
+    "provider": "teamtailor",
+    "careers_url": "https://spacenk.teamtailor.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "TechSeed",
+    "provider": "teamtailor",
+    "careers_url": "https://techseed.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Astek Sweden",
+    "provider": "teamtailor",
+    "careers_url": "https://astekswedenab.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "1KOMMA5",
+    "provider": "personio",
+    "careers_url": "https://1komma5grad.jobs.personio.de",
+    "domain": "tech"
+  },
+  {
+    "company": "MaibornWolff",
+    "provider": "personio",
+    "careers_url": "https://maibornwolff.jobs.personio.de",
+    "domain": "it-services"
+  },
+  {
+    "company": "Jung von Matt",
+    "provider": "personio",
+    "careers_url": "https://jungvonmatt.jobs.personio.de"
+  },
+  {
+    "company": "DocuWare",
+    "provider": "personio",
+    "careers_url": "https://docuware.jobs.personio.de",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Personio",
+    "provider": "personio",
+    "careers_url": "https://personio.jobs.personio.de",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "MILES Mobility",
+    "provider": "personio",
+    "careers_url": "https://miles-mobility.jobs.personio.de"
+  },
+  {
+    "company": "meteocontrol",
+    "provider": "personio",
+    "careers_url": "https://meteocontrol.jobs.personio.de"
+  },
+  {
+    "company": "Gisma University of Applied Sciences",
+    "provider": "personio",
+    "careers_url": "https://gus-germany.jobs.personio.de"
+  },
+  {
+    "company": "Fieldfisher",
+    "provider": "personio",
+    "careers_url": "https://fieldfisher.jobs.personio.de"
+  },
+  {
+    "company": "GOERG",
+    "provider": "personio",
+    "careers_url": "https://goerg-partnerschaft-von-rechtsanwaelten.jobs.personio.de"
+  },
+  {
+    "company": "H&Z Digital",
+    "provider": "personio",
+    "careers_url": "https://huz.jobs.personio.de",
+    "domain": "it-services"
+  },
+  {
+    "company": "Consileon",
+    "provider": "personio",
+    "careers_url": "https://consileon.jobs.personio.de",
+    "domain": "it-services"
+  },
+  {
+    "company": "Ramp106",
+    "provider": "personio",
+    "careers_url": "https://ramp106-gmbh.jobs.personio.de"
+  },
+  {
+    "company": "ITS Gruppe",
+    "provider": "personio",
+    "careers_url": "https://its-gruppe.jobs.personio.de",
+    "domain": "it-services"
+  },
+  {
+    "company": "AfB",
+    "provider": "personio",
+    "careers_url": "https://afb-ggmbh.jobs.personio.de"
+  },
+  {
+    "company": "UniCredit Poland",
+    "provider": "personio",
+    "careers_url": "https://aionbank.jobs.personio.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Stark Defence",
+    "provider": "personio",
+    "careers_url": "https://stark.jobs.personio.com",
+    "domain": "tech"
+  },
+  {
+    "company": "Cloover",
+    "provider": "personio",
+    "careers_url": "https://cloover.jobs.personio.com",
+    "domain": "tech"
+  },
+  {
+    "company": "Matrix42",
+    "provider": "personio",
+    "careers_url": "https://matrix42.jobs.personio.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Gnosis",
+    "provider": "personio",
+    "careers_url": "https://gnosis.jobs.personio.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "TP-Link Deutschland",
+    "provider": "personio",
+    "careers_url": "https://tp-link-gmbh.jobs.personio.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Aily Labs",
+    "provider": "personio",
+    "careers_url": "https://ailylabs.jobs.personio.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Quantum Motion",
+    "provider": "personio",
+    "careers_url": "https://quantummotion.jobs.personio.com"
+  },
+  {
+    "company": "Spectrum.Life ANZ",
+    "provider": "personio",
+    "careers_url": "https://spectrum-life.jobs.personio.com"
+  },
+  {
+    "company": "QPLIX",
+    "provider": "personio",
+    "careers_url": "https://qplix.jobs.personio.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Trina Solar Europe",
+    "provider": "personio",
+    "careers_url": "https://trina-solar-1.jobs.personio.com"
+  },
+  {
+    "company": "War Child Alliance",
+    "provider": "personio",
+    "careers_url": "https://war-child-alliance.jobs.personio.com"
+  },
+  {
+    "company": "cylib",
+    "provider": "personio",
+    "careers_url": "https://cylib-gmbh.jobs.personio.com"
+  },
+  {
+    "company": "nuuEnergy",
+    "provider": "personio",
+    "careers_url": "https://nuuenergy.jobs.personio.com"
+  },
+  {
+    "company": "Hypoport",
+    "provider": "softgarden",
+    "careers_url": "https://hypoport.softgarden.io/de/widgets/jobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Wavestone Germany",
+    "provider": "softgarden",
+    "careers_url": "https://wavestone.softgarden.io/de/widgets/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "DATAGROUP",
+    "provider": "softgarden",
+    "careers_url": "https://datagroup.softgarden.io/de/widgets/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Serviceplan Group",
+    "provider": "softgarden",
+    "careers_url": "https://serviceplan.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "Axians Deutschland",
+    "provider": "softgarden",
+    "careers_url": "https://axians.softgarden.io/de/widgets/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Actemium",
+    "provider": "softgarden",
+    "careers_url": "https://actemium.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "Omexom",
+    "provider": "softgarden",
+    "careers_url": "https://omexom.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "RENK Group",
+    "provider": "softgarden",
+    "careers_url": "https://renk-group.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "JD Sports",
+    "provider": "softgarden",
+    "careers_url": "https://jdsports.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "KIKO Milano",
+    "provider": "softgarden",
+    "careers_url": "https://kiko.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "Meyer Werft",
+    "provider": "softgarden",
+    "careers_url": "https://meyerwerft.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "FitX",
+    "provider": "softgarden",
+    "careers_url": "https://fitx.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "ONLY Stores (Bestseller)",
+    "provider": "softgarden",
+    "careers_url": "https://onlystores.softgarden.io/de/widgets/jobs",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "VINCI Energies Germany",
+    "provider": "softgarden",
+    "careers_url": "https://vinci.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "Muehlbauer Group",
+    "provider": "softgarden",
+    "careers_url": "https://muehlbauer.softgarden.io/de/widgets/jobs"
+  },
+  {
+    "company": "Ulla Popken",
+    "provider": "softgarden",
+    "careers_url": "https://popken.softgarden.io/de/widgets/jobs",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "3one4 Capital (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.3one4capital.com/jobs"
+  },
+  {
+    "company": "Accel (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.accel.com/jobs"
+  },
+  {
+    "company": "b2venture (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.b2venture.vc/jobs"
+  },
+  {
+    "company": "Khosla Ventures (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.khoslaventures.com/jobs"
+  },
+  {
+    "company": "Insight Partners (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.insightpartners.com/jobs"
+  },
+  {
+    "company": "General Catalyst (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.generalcatalyst.com/jobs"
+  },
+  {
+    "company": "Lux Capital (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.luxcapital.com/jobs"
+  },
+  {
+    "company": "ENIAC (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.eniac.vc/jobs"
+  },
+  {
+    "company": "DCVC (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.dcvc.com/jobs"
+  },
+  {
+    "company": "Techstars (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.techstars.com/jobs"
+  },
+  {
+    "company": "MMC Ventures (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.mmc.vc/jobs"
+  },
+  {
+    "company": "Sapphire Ventures (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.sapphireventures.com/jobs"
+  },
+  {
+    "company": "Menlo Ventures (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.menlovc.com/jobs"
+  },
+  {
+    "company": "Upfront Ventures (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.upfront.com/jobs"
+  },
+  {
+    "company": "Foundation Capital (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.foundationcapital.com/jobs"
+  },
+  {
+    "company": "NFX (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.nfx.com/jobs"
+  },
+  {
+    "company": "Earlybird (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.earlybird.com/jobs"
+  },
+  {
+    "company": "Atomico (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://careers.atomico.com/jobs"
+  },
+  {
+    "company": "Point Nine (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.pointnine.com/jobs"
+  }
+]
