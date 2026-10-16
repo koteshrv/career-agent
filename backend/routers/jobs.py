@@ -233,20 +233,11 @@ Web Page Text:
 ---
 """
     response = await asyncio.to_thread(agent._generate, prompt, api_key, model_name)
-    
-    import re
-    cleaned_text = response.strip()
-    if cleaned_text.startswith("```json"):
-        cleaned_text = cleaned_text[7:]
-    elif cleaned_text.startswith("```"):
-        cleaned_text = cleaned_text[3:]
-    if cleaned_text.endswith("```"):
-        cleaned_text = cleaned_text[:-3]
-        
+
+    # Local CLI providers wrap their JSON in prose, which naive fence-stripping
+    # leaves behind; extract_json() finds the first balanced value instead.
     try:
-        import json
-        data = json.loads(cleaned_text.strip())
-        return data
-    except Exception as e:
+        return agent.extract_json(response)
+    except ValueError as e:
         logger.error(f"Failed to parse extraction: {e}")
         return {"title": "Unknown Title", "description": compact_text}
