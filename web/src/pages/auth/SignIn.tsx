@@ -5,7 +5,7 @@ import { Page } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
 import { Field, Input } from '../../components/ui/field';
 import { useAuth } from '../../context/AuthContext';
-import { saas, SAAS_MOCK } from '../../lib/saas/client';
+import { saas, SAAS_MOCK, ApiError } from '../../lib/saas/client';
 import { safeNext } from '../../components/auth/next';
 
 const RESEND_SECONDS = 30;
@@ -80,7 +80,16 @@ export function SignIn() {
       setResendIn(RESEND_SECONDS);
       setStatus(`We sent a code to ${addr}.`);
     } catch (err) {
-      setError(errorText(err));
+      // 429 means a code was already sent and is still valid — stranding the
+      // user on the email step leaves them holding a code with nowhere to type it.
+      if (err instanceof ApiError && err.status === 429) {
+        setEmail(addr);
+        setStep('code');
+        setResendIn(RESEND_SECONDS);
+        setStatus(errorText(err));
+      } else {
+        setError(errorText(err));
+      }
     } finally {
       setBusy(null);
     }
