@@ -15,12 +15,22 @@ import { addLog } from '../lib/logger';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
+import { IS_SELFHOSTED } from '../lib/mode';
+import { get as apiGet, ndjson, postBlob } from '../lib/selfhosted/client';
 
 const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
   { value: 'cover_letter', label: 'Cover letter', title: 'Cover letter' },
   { value: 'cold_email', label: 'Cold email', title: 'Cold email' },
 ];
+
+const blobToBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
 
 function readContext(): { jobId?: string; company: string; title: string; description: string } | null {
   try {
@@ -140,13 +150,80 @@ export function Drafts() {
     if (k && KINDS.some((x) => x.value === k)) setKind(k);
   }, [params]);
 
+  // ── Selfhosted: the local FastAPI backend generates and typesets ──
+  const [progress, setProgress] = useState<string[]>([]);
+  const [serverResumes, setServerResumes] = useState<string[]>([]);
+  useEffect(() => {
+    if (!IS_SELFHOSTED) return;
+    apiGet<{ resumes: string[] }>('/api/resumes').then((r) => setServerResumes(r.resumes || [])).catch(() => undefined);
+  }, []);
+
+  /** Compile LaTeX to a PDF on the backend (pdflatex). Returns base64, or null with the log set. */
+  const compileOnServer = async (tex: string): Promise<string | null> => {
+    try {
+      return await blobToBase64(await postBlob('/api/generate/on-demand/pdf', { latex_content: tex, company }));
+    } catch (e) {
+      setCompileLog(e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  };
+
+  const generateOnServer = async () => {
+    setBusy(true);
+    setProgress([]);
+    let failed: string | null = null;
+    let tex = '';
+    try {
+      // One pass returns all three materials; each is saved under its own draft key.
+      await ndjson(
+        '/api/generate/on-demand',
+        { company, title: jobTitle, description, type: isResume ? 'resume' : 'cover_letter', resume: baseId || undefined },
+        (msg) => {
+          if (msg.status === 'progress' && msg.message) setProgress((p) => [...p, msg.message!]);
+          else if (msg.status === 'error') failed = msg.message || 'Generation failed';
+          else if (msg.status === 'success' && msg.data) {
+            const byKind: Record<MaterialKind, string> = {
+              resume: msg.data.tailored_resume || '',
+              cover_letter: msg.data.cover_letter || '',
+              cold_email: msg.data.cold_email || '',
+            };
+            tex = byKind.resume;
+            const now = new Date().toISOString();
+            for (const k of KINDS) {
+              const text = byKind[k.value];
+              if (text) saveDraft({ key: draftKey(k.value, ctx?.jobId, company, jobTitle), jobId: ctx?.jobId, company, title: jobTitle, kind: k.value, text, pdf: null, changes: [], savedAt: now });
+            }
+            setOutput(byKind[kind]);
+            setSavedAt(now);
+            setChanges([]);
+            setView(isResume ? 'source' : 'preview');
+          }
+        },
+      );
+      if (failed) setError(failed);
+      else if (isResume && tex) {
+        setProgress((p) => [...p, 'Typesetting the PDF with pdflatex...']);
+        const b64 = await compileOnServer(tex);
+        setPdf(b64);
+        if (b64) setView('preview');
+        persist(tex, b64, []);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const generate = async () => {
     if (extension && aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
     setError(null);
     setCopied(false);
     setPdf(null);
     setCompileLog(null);
-    if (extension) {
+    if (IS_SELFHOSTED) {
+      await generateOnServer();
+    } else if (extension) {
       setBusy(true);
       try {
         const res = await sendExtensionMessage<MaterialResult>({ action: 'generate_material', payload: { kind, baseResumeId: baseId || undefined, job: { title: jobTitle, company, description } } }, 300_000);
@@ -209,6 +286,15 @@ export function Drafts() {
 
   const recompile = async () => {
     setCompiling(true);
+    if (IS_SELFHOSTED) {
+      setCompileLog(null);
+      const b64 = await compileOnServer(output);
+      setPdf(b64);
+      if (b64) setView('preview');
+      persist(output, b64, changes);
+      setCompiling(false);
+      return;
+    }
     try {
       const res = await sendExtensionMessage<{ pdf: string | null; log?: string }>({ action: 'compile_latex', payload: { tex: output } }, 300_000);
       setPdf(res.pdf);
@@ -244,7 +330,7 @@ export function Drafts() {
   const submit = (
     <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
       <Sparkles className={busy ? 'animate-pulse' : ''} />
-      {busy ? 'Writing' : extension ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
+      {busy ? 'Writing' : extension || IS_SELFHOSTED ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
     </Button>
   );
 
@@ -253,7 +339,15 @@ export function Drafts() {
       <PageHeader
         title="Drafts"
         description={
-          extension === false ? (
+          IS_SELFHOSTED ? (
+            <>
+              Written by your local backend's Actor/Critic/Fixer pipeline, grounded in your resumes and{' '}
+              <Link to="/profile#knowledge" className="text-primary-text underline-offset-2 hover:underline">
+                knowledge base
+              </Link>
+              . One pass writes all three materials.
+            </>
+          ) : extension === false ? (
             <>
               The extension is not connected, so these are templates built from your profile.{' '}
               <Link to="/settings" className="text-primary-text underline-offset-2 hover:underline">
@@ -268,7 +362,7 @@ export function Drafts() {
           )
         }
       />
-      {profileThin && (
+      {profileThin && !IS_SELFHOSTED && (
         <p className="mb-5 rounded-md border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-foreground">
           Your profile is empty, so drafts will be generic.{' '}
           <Link to="/profile" className="font-medium text-primary-text underline-offset-2 hover:underline">
@@ -297,6 +391,16 @@ export function Drafts() {
               <Input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="Senior Software Engineer" />
             </Field>
           </div>
+          {IS_SELFHOSTED && serverResumes.length > 0 && (
+            <Field label="Base resume" hint="A .tex file keeps its layout; the AI rewrites it for this posting.">
+              <Select value={baseId} onChange={(e) => setBaseId(e.target.value)}>
+                <option value="">Knowledge base only</option>
+                {serverResumes.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
           {extension && bases.length > 0 && (
             <Field label="Base" hint="Your own LaTeX resume keeps its layout; Markdown or text adds facts the profile may lack.">
               <Select value={baseId} onChange={(e) => setBaseId(e.target.value)}>
@@ -335,7 +439,7 @@ export function Drafts() {
                         PDF
                       </Button>
                     )}
-                    {pdf && extension && (
+                    {pdf && extension && !IS_SELFHOSTED && (
                       <Button size="sm" onClick={useForUploads} title="Attach this PDF when the extension autofills an application">
                         <Upload />
                         Use for uploads
@@ -379,14 +483,26 @@ export function Drafts() {
                 </Button>
               )}
               {view === 'source' && (
-                <Button size="sm" onClick={recompile} disabled={compiling || !extension}>
+                <Button size="sm" onClick={recompile} disabled={compiling || !(extension || IS_SELFHOSTED)}>
                   <RefreshCw className={compiling ? 'animate-spin' : ''} />
                   {compiling ? 'Compiling' : 'Recompile'}
                 </Button>
               )}
             </div>
           )}
-          {busy ? (
+          {busy && IS_SELFHOSTED ? (
+            <div className="flex-1 overflow-auto p-5" aria-busy="true" aria-live="polite">
+              <ol className="space-y-2 text-sm">
+                {progress.map((line, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span aria-hidden="true" className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', i === progress.length - 1 ? 'animate-pulse bg-primary' : 'bg-success')} />
+                    <span className={cn('min-w-0 whitespace-pre-wrap', i === progress.length - 1 ? 'text-foreground' : 'text-muted-foreground')}>{line}</span>
+                  </li>
+                ))}
+                {progress.length === 0 && <li className="text-muted-foreground">Starting the local pipeline…</li>}
+              </ol>
+            </div>
+          ) : busy ? (
             <div className="space-y-3 p-5" aria-busy="true">
               <div className="h-4 w-1/2 animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-full animate-pulse rounded-sm bg-muted" />
@@ -447,7 +563,7 @@ export function Drafts() {
               <iframe title="Resume preview" src={`${pdfUrl}#toolbar=0&view=FitH`} className="min-h-[720px] flex-1 w-full bg-white" />
             ) : (
               <div className="p-5 text-sm">
-                {!extension ? (
+                {!extension && !IS_SELFHOSTED ? (
                   <>
                     <p className="font-medium text-foreground">Extension not connected</p>
                     <p className="mt-1 text-muted-foreground">The extension compiles LaTeX to PDF entirely in your browser to keep your data private. Connect it to see previews.</p>

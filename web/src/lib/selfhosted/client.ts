@@ -72,6 +72,18 @@ export async function postForm<T>(path: string, form: FormData): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** POST JSON and read the response as a binary blob (PDF compiles). */
+export async function postBlob(path: string, body: unknown): Promise<Blob> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) on401();
+  if (!res.ok) await throwHttpError(res);
+  return res.blob();
+}
+
 /** POST /api/login and store the bearer token. */
 export async function login(username: string, password: string): Promise<void> {
   const res = await fetch('/api/login', {
