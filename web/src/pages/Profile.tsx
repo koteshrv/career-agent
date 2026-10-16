@@ -123,7 +123,7 @@ export function Profile() {
     <Page bottomBar>
       <PageHeader
         title="Profile"
-        description="The extension fills applications from this. Fill it by hand, or let the extension's AI read your resume. It stays in your browser."
+        description="Everything AI writes and scores for you starts here, and the extension fills applications from it. Fill it by hand, or let AI read your resume. It stays in your browser."
         actions={
           <UpgradeGate feature="ai_resume_import">
             <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
@@ -162,7 +162,7 @@ export function Profile() {
             <div>
               <p className="text-sm font-medium text-foreground">How it works</p>
               <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                Once these defaults are set, head over to the <strong>For you</strong> tab. The app will constantly search for these target roles, and you can use the <strong>Evaluate with AI</strong> button to have your AI instantly score every new posting against your resume and skills.
+                Once these defaults are set, head over to the <strong>For you</strong> tab. The app will constantly search for these target roles, and you can use the <strong>Evaluate with AI</strong> button to score every new posting against your profile, one credit each.
               </p>
             </div>
           </div>
