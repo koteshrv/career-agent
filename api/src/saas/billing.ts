@@ -65,10 +65,21 @@ export async function getSubscription(userId: string): Promise<Subscription> {
   };
 }
 
+/** Closes a row locally: Pro access ends now and there is nothing left to cancel. */
+const markCanceled = (id: string) =>
+  pool.query(
+    `UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = FALSE,
+       current_period_end = LEAST(COALESCE(current_period_end, now()), now()), updated_at = now()
+     WHERE id = $1`,
+    [id]
+  );
+
 /**
  * Account deletion: cancels every live subscription immediately (no further
- * charges). Throws if the provider refuses a paid one, so the account is not
- * deleted while it can still be charged; unpaid checkouts are best effort.
+ * charges). Throws if the provider refuses a paid one — the deletion still
+ * goes ahead (see DELETE /v1/account), and the row is left uncanceled with
+ * user_id NULL for reconcileSubscriptions() to retry. Unpaid checkouts are
+ * best effort.
  */
 export async function cancelAllForUser(userId: string): Promise<void> {
   const { rows } = await pool.query<SubscriptionRow>(
@@ -81,12 +92,7 @@ export async function cancelAllForUser(userId: string): Promise<void> {
     } catch (err) {
       if (row.status !== 'created') throw err;
     }
-    await pool.query(
-      `UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = FALSE,
-         current_period_end = LEAST(COALESCE(current_period_end, now()), now()), updated_at = now()
-       WHERE id = $1`,
-      [row.id]
-    );
+    await markCanceled(row.id);
   }
 }
 
@@ -344,6 +350,11 @@ const STATUS_BY_REMOTE: Record<string, SubscriptionRow['status']> = {
  * cannot strand a paying user on past_due or free (or keep an unpaid one on
  * Pro). Idempotent: a row already in the remote state is not written.
  * Called by cron through POST /v1/billing/reconcile.
+ *
+ * It is also the retry path for a deletion the provider would not take: a row
+ * whose user_id is NULL belongs to a deleted account (ON DELETE SET NULL is
+ * the only thing that nulls it), so it is cancelled here instead of read.
+ * Deletion therefore needs this on cron to stop the charges.
  */
 export async function reconcileSubscriptions(
   log?: FastifyBaseLogger,
@@ -357,6 +368,26 @@ export async function reconcileSubscriptions(
   let updated = 0;
   let failed = 0;
   for (const row of rows) {
+    // A deleted account's subscription is cancelled, not read: there is no one
+    // left to charge for.
+    if (!row.user_id) {
+      try {
+        await razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 });
+      } catch (err) {
+        // An unpaid checkout can never be charged and Razorpay refuses to
+        // cancel it: close it here rather than retry it forever.
+        if (row.status !== 'created') {
+          failed++;
+          log?.warn({ err, subscriptionId: row.provider_subscription_id }, 'Reconcile could not cancel a deleted account subscription');
+          continue;
+        }
+      }
+      await markCanceled(row.id);
+      updated++;
+      log?.info({ subscriptionId: row.provider_subscription_id }, 'Reconcile cancelled a deleted account subscription');
+      continue;
+    }
+
     let remote: RazorpaySubscription;
     try {
       remote = await razorpay<RazorpaySubscription>('GET', `/subscriptions/${row.provider_subscription_id}`);

@@ -256,6 +256,40 @@ describe('billing', () => {
       expect((await getSubscription(userId)).status).toBe('active');
     });
 
+    it('cancels a deleted account\'s subscription the provider would not take', async () => {
+      const orderId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(orderId));
+      // What DELETE /v1/account leaves behind when Razorpay is unreachable:
+      // user gone, row still live (ON DELETE SET NULL).
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+      calls = [];
+
+      expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 1, failed: 0 });
+      expect(calls).toEqual([
+        { method: 'POST', path: `/subscriptions/${orderId}/cancel`, body: { cancel_at_cycle_end: 0 } },
+      ]);
+      expect((await pool.query('SELECT status FROM subscriptions')).rows).toEqual([{ status: 'canceled' }]);
+    });
+
+    it('closes a deleted account\'s unpaid checkout the provider refuses to cancel', async () => {
+      await checkout();                                       // row stays in 'created'
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+      http.fetch = vi.fn(async () => new Response('cannot cancel', { status: 400 })) as any;
+
+      expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 1, failed: 0 });
+      expect((await pool.query('SELECT status FROM subscriptions')).rows).toEqual([{ status: 'canceled' }]);
+    });
+
+    it('retries a deleted account\'s subscription while the provider is down', async () => {
+      const orderId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(orderId));
+      await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+      http.fetch = vi.fn(async () => new Response('down', { status: 500 })) as any;
+
+      expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 0, failed: 1 });
+      expect((await pool.query('SELECT status FROM subscriptions')).rows).toEqual([{ status: 'active' }]);
+    });
+
     it('is reachable for cron with the token only', async () => {
       await checkout();
       remote('active');

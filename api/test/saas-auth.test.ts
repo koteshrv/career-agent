@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
+import { reconcileSubscriptions } from '../src/saas/billing';
 import { redis } from '../src/redis';
 
 const ORIGIN = 'http://localhost:5173';
@@ -40,7 +41,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE users, email_codes CASCADE');
+  await pool.query('TRUNCATE users, email_codes, subscriptions, invoices CASCADE');
 });
 
 describe('email code sign-in', () => {
@@ -373,19 +374,48 @@ describe('DELETE /v1/account', () => {
     expect((await getSession(cookie)).statusCode).toBe(401);
   });
 
-  it('keeps the account when the provider will not cancel', async () => {
+  it('deletes the account even when the provider will not cancel, and reconcile cancels later', async () => {
     const cookie = await signIn(freshEmail());
     const userId = (await pool.query('SELECT id FROM users')).rows[0].id;
+    const subId = (
+      await pool.query(
+        `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
+         VALUES ($1, 'razorpay', 'sub_2', 'pro', 'active', 'month', 'INR', 299, now() + interval '20 days') RETURNING id`,
+        [userId]
+      )
+    ).rows[0].id;
     await pool.query(
-      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount)
-       VALUES ($1, 'razorpay', 'sub_2', 'pro', 'active', 'month', 'INR', 299)`,
+      `INSERT INTO invoices (id, user_id, subscription_id, provider, amount, currency, status)
+       VALUES ('inv_2', $1, $2, 'razorpay', 299, 'INR', 'paid')`,
+      [userId, subId]
+    );
+    await pool.query(
+      `INSERT INTO ai_credit_usage (user_id, period_start, credits_used) VALUES ($1, now(), 3)`,
       [userId]
     );
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 500 }));
+
     const res = await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } });
-    expect(res.statusCode).toBe(502);
-    expect(res.json().code).toBe('upstream');
-    expect((await getSession(cookie)).statusCode).toBe(200);
+    expect(res.statusCode).toBe(204);
+    expect((await pool.query('SELECT 1 FROM users')).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM ai_credit_usage')).rowCount).toBe(0);
+    expect((await getSession(cookie)).statusCode).toBe(401);
+    // The GST record survives, detached from the person.
+    expect((await pool.query('SELECT id, user_id FROM invoices')).rows).toEqual([{ id: 'inv_2', user_id: null }]);
+    // Still cancellable: user_id NULL and a live status is what reconcile acts on.
+    expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([
+      { user_id: null, status: 'active' },
+    ]);
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ id: 'sub_2', status: 'cancelled', current_start: null, current_end: null })
+    );
+    expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 1, failed: 0 });
+    expect(String(fetchSpy.mock.calls[0][0])).toBe('https://api.razorpay.com/v1/subscriptions/sub_2/cancel');
+    expect((await pool.query('SELECT status FROM subscriptions')).rows).toEqual([{ status: 'canceled' }]);
+    // Settled: a later run leaves it alone.
+    expect(await reconcileSubscriptions()).toMatchObject({ checked: 0 });
   });
 
   it('needs a session', async () => {

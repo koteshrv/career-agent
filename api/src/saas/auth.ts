@@ -348,11 +348,15 @@ export async function authRoutes(app: FastifyInstance) {
     try {
       await cancelAllForUser(user.id);
     } catch (err) {
-      request.log.error({ err }, 'Subscription cancel failed during account deletion');
-      throw new SaasError(502, 'upstream', 'We could not cancel your subscription just now, so your account was not deleted. Please try again in a few minutes.');
+      // The deletion is honoured regardless: a provider outage must not make
+      // erasure impossible. The subscription row survives the delete with
+      // user_id NULL, which is reconcileSubscriptions()' cue to cancel it at
+      // the provider on its next run (cron: POST /v1/billing/reconcile).
+      request.log.error({ err, userId: user.id }, 'Account deleted before its subscription could be cancelled');
     }
-    // Identities and sessions go with the user (ON DELETE CASCADE); payment
-    // records are detached by their own foreign keys (ON DELETE SET NULL).
+    // Identities, sessions and credit rows go with the user (ON DELETE
+    // CASCADE); payment records are detached by their own foreign keys
+    // (ON DELETE SET NULL).
     await DB.batch([
       DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(user.email),
       DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
