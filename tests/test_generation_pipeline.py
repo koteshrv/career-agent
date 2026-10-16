@@ -228,3 +228,16 @@ def test_generation_without_resume_name_still_uses_primary(
 
     assert lines[-1]["status"] == "success", lines[-1]
     assert "SECRET-RESUME-FACT" in prompts[0]
+
+
+# --- /api/generate/on-demand produces all three materials, and says so --------
+# Regression: OnDemandRequest carried a `type` field the pipeline never read.
+
+
+def test_on_demand_request_has_no_type_field():
+    from backend.database import schemas
+
+    assert "type" not in schemas.OnDemandRequest.model_fields
+    # Old clients that still send it must not start failing.
+    req = schemas.OnDemandRequest(company="Acme", title="Staff Engineer", description="x", type="resume")
+    assert not hasattr(req, "type")
