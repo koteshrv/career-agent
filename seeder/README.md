@@ -98,6 +98,73 @@ between them.
 | `SEEDER_HEAVY_JOBS` / `SEEDER_HEAVY_SECONDS` / `SEEDER_HEAVY_EVERY_HOURS` | `2000` / `60` / `4` | `--scheduled` tiering |
 | `SEEDER_BROWSER_DISCOVERY_CONCURRENCY` | `3` | `transport: browser` boards discovered at once (each launches Chromium) |
 
+## 📬 Where a push lands (and the missing promotion step)
+
+Two write paths, and only one of them makes a posting searchable:
+
+| Path | When | Lands in | Searchable? |
+| :--- | :--- | :--- | :--- |
+| Postgres direct (`database/pg.py`) | `DATABASE_URL` set — the enricher container | `jobs` | yes |
+| `POST /v1/jobs` (`_push_via_api`) | no `DATABASE_URL` — the seeder container, any community node | `job_submissions` (`status='pending'`) | **no** |
+
+Nothing promotes `job_submissions` into `jobs`, so a community node's
+contributions never reach `GET /v1/jobs`. This is confirmed in
+career-agent-api's own `SYSTEM_DESIGN.md`.
+
+**The promotion belongs in `career-agent-api`, not here.** `job_submissions`
+lives in the API's database; the only credential this repo has
+(`seeder_writer`, see `career-agent-infra/api/create-seeder-role.sh`) is granted
+`SELECT, INSERT, UPDATE` on `jobs` alone, and the seeder container shares
+gluetun's network namespace, so it cannot reach Postgres at all. Every input a
+trust rule needs (`submission_count`, `submitter_node_id` →
+`client_nodes.trust_score` / `is_quarantined`, `allowed_domains`) is API-side
+too.
+
+What the API needs to add — one periodic task (a Fastify interval task in
+`src/`, or a `psql` cron script next to `api/backup-postgres.sh`), batched and
+idempotent, in one transaction per batch:
+
+```sql
+WITH promotable AS (
+  SELECT s.* FROM job_submissions s
+  LEFT JOIN client_nodes n ON n.node_id = s.submitter_node_id
+  WHERE s.status = 'pending'
+    AND s.raw_description IS NOT NULL
+    AND length(s.raw_description) >= 200            -- an empty JD is not a posting
+    AND COALESCE(n.is_quarantined, false) = false
+    AND (s.submission_count >= 2                    -- two independent sightings, or
+         OR COALESCE(n.trust_score, 0) >= 0.8)      -- one trusted node
+  ORDER BY s.last_submitted_at
+  LIMIT 500
+)
+INSERT INTO jobs (
+  id, job_fingerprint, company, title, location, url, ats_provider, workplace_type,
+  country_code, status, raw_description, cleaned_description, content_hash,
+  structured_metadata, uploader_node_id, uploader_ip_hash, last_verified_at
+)
+SELECT gen_random_uuid(), job_fingerprint, company, title, location, url, ats_provider,
+       workplace_type, country_code, 'active', raw_description, cleaned_description,
+       encode(sha256(convert_to(raw_description, 'UTF8')), 'hex'), structured_metadata,
+       submitter_node_id, submitter_ip_hash, now()
+FROM promotable
+ON CONFLICT (job_fingerprint) DO UPDATE SET
+  verification_count  = jobs.verification_count + 1,
+  raw_description     = COALESCE(NULLIF(jobs.raw_description, ''), EXCLUDED.raw_description),
+  cleaned_description = COALESCE(jobs.cleaned_description, EXCLUDED.cleaned_description),
+  country_code        = COALESCE(jobs.country_code, EXCLUDED.country_code),
+  last_verified_at    = now()
+  -- deliberately NOT status/title/company: a crowd push must not resurrect an
+  -- expired or community-reported job, nor overwrite enriched fields.
+WHERE jobs.is_flagged = false;
+```
+
+Then, in the same transaction, `UPDATE job_submissions SET status = 'verified'`
+for the fingerprints just handled (`INSERT ... RETURNING job_fingerprint`
+covers both the inserted and the conflicting rows), so a batch is never
+promoted twice and a failed batch stays `pending`. Rows that keep failing the
+`length(raw_description)` or trust predicate should be aged out to
+`status = 'rejected'` by the same task rather than sitting pending forever.
+
 ## 🌐 Enumerated boards (25k-company tier)
 
 Besides the curated `providers.json` (307 entries), the seeder loads
