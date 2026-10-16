@@ -30,3 +30,6 @@ logs/
 *.log
 logs.txt
 
+
+# Git worktrees
+.worktrees/

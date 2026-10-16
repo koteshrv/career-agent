@@ -6,10 +6,13 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
 
 ## 🌟 Key Features
 
-1. **Unfiltered Multi-ATS Discovery**: Connects to 290+ employer career targets (Lever, Greenhouse, SmartRecruiters, Workday, TCS, Infosys, Tech Mahindra, etc.) pulling all active postings.
-2. **2-Tier Content Retriever**:
-   - **Tier 1 (Fast HTTP)**: Fetches static job postings in < 150ms.
-   - **Tier 2 (Playwright Fallback)**: Automatically launches headless Chromium for client-side SPAs (e.g. TCS iBegin, Oracle Cloud) to render dynamic DOM and extract hydrated descriptions.
+1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 307 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,138 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
+2. **3-Stage Quality-Gated Content Retriever** (`fetcher/jd_fetcher.py`):
+   - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints (`sources/detail/*.mjs`: Greenhouse, Lever, Darwinbox, Oracle Cloud, TCS, Amazon, Turbohire, Zwayam, Cars24, Spire2Grow) return the real JD without rendering a page.
+   - **Stage 2 (Fast HTTP)**: Fetches static job postings in < 150ms.
+   - **Stage 3 (Playwright fallback)**: Launches headless Chromium for client-side SPAs (e.g. TCS iBegin, Oracle Cloud) to render dynamic DOM and extract hydrated descriptions.
+
+   Every candidate text is judged by `fetcher/jd_quality.assess()`; junk (placeholders, cookie banners, apply forms, listing pages, closed notices, truncated text) is never stored as an active JD — the next stage is tried instead.
 3. **Structured Extraction**: Uses the Google AI Studio API (Gemini Flash-Lite, batched across one or more API keys) to extract structured metadata matching the OpenAPI specification (`yoe_min`, `yoe_max`, `seniority`, `tech_stack`, `required_skills`, `remote_policy`, `salary_min`, `salary_max`, `currency`).
 4. **Concurrent Worker Queue & Domain Rate Limiter**:
    - Runs **4–6 concurrent workers** across jobs.
@@ -71,6 +74,7 @@ between them.
 | `--url <URL>` | `None` | Directly test a single job posting URL (skips discovery sweep). |
 | `--title <Role>` | `Job Role` | Title to pair with `--url` for AI extraction testing. |
 | `--limit <N>` | `None` | Limit number of companies to scrape from `providers.json`. |
+| `--tier <set>` | `all` | Which target set to run: `curated` (`providers.json`), `enumerated` (`providers-enumerated.json`) or `all`. |
 | `--max-jobs <N>` | `None` | Limit total unindexed jobs to process in this run. |
 | `--concurrency <N>`| `20` | Number of concurrent async workers (`SEEDER_CONCURRENCY`). |
 | `--domain-delay <S>`| `1.0` | Minimum delay in seconds between requests to the same domain. |
@@ -78,6 +82,7 @@ between them.
 | `--api-url <URL>` | `https://api.careeragent.fyi` | Central crowdsourced API endpoint. |
 | `--db-path <Path>`| `.data/seeder.db` | Local SQLite database file path. |
 | `--fetch-only` | `False` | Discovery + JD fetch only; no AI calls. |
+| `--refetch` | `False` | Re-fetch `discovered` rows (failed or requeued fetches) from SQLite, honouring `--company`/`--max-jobs`; no discovery, no AI. |
 | `--enrich-only` | `False` | AI extraction of `fetched` rows, then write pending results (the enricher image's entrypoint). |
 | `--scheduled` | `False` | Hourly mode: heavy boards (> `SEEDER_HEAVY_JOBS` jobs or > `SEEDER_HEAVY_SECONDS` s last time) run only every `SEEDER_HEAVY_EVERY_HOURS` hours. |
 | `--sync-only` | `False` | Only write queued results (new jobs, closures, re-sightings) to Postgres or the API, then exit. |
@@ -94,9 +99,10 @@ between them.
 
 ## 🌐 Enumerated boards (25k-company tier)
 
-Besides the curated `providers.json`, the seeder loads `providers-enumerated.json`
-(public ATS boards found mechanically; entries carry `tier: "enumerated"` and run
-once a day, spread across the 24 hourly runs). Regenerate it:
+Besides the curated `providers.json` (307 entries), the seeder loads
+`providers-enumerated.json` — 2,138 live public ATS boards (~244k open jobs) found
+mechanically; entries carry `tier: "enumerated"` and run once a day, spread across the
+24 hourly runs. Regenerate it:
 
 ```bash
 python scripts/harvest_seed_lists.py        # board slugs from public GitHub datasets (minutes)
@@ -105,7 +111,25 @@ python scripts/probe_boards.py --rps 3       # verify each board once (resumable
 python scripts/probe_boards.py --emit        # -> providers-enumerated.json
 ```
 
-`--tier curated|enumerated|all` picks which set a run uses.
+Each step appends to the gitignored `.data/discovery/` (`candidates-<platform>.jsonl`,
+`probed.jsonl`, `cdx_state.json`), so a rerun resumes from the harvest and probe results
+already there instead of crawling again — keep that directory to avoid a re-harvest.
+
+## 🧹 JD quality gate
+
+`fetcher/jd_quality.assess(text)` decides whether a stored or freshly fetched text is
+really a job description (reasons: `placeholder`, `closed_posting`, `apply_form`,
+`listing_page`, `banner_only`, `teaser`, `too_short`, `escaped_html`, `truncated_cap`, …).
+It gates every fetch, and the same rule audits what is already in the database:
+
+```bash
+python scripts/export_bad_jds.py --db .data/seeder.db --out reports/bad_jds.json  # read-only audit
+python scripts/requeue_bad_jds.py --db .data/seeder.db --from reports/bad_jds.json --apply
+python runner.py --refetch          # re-fetch the requeued rows
+```
+
+`requeue_bad_jds.py` is a dry run until `--apply`; closed postings are expired instead
+of requeued, and entity-escaped text is decoded in place without a refetch.
 
 ## 🧾 Job fingerprint
 
@@ -116,8 +140,10 @@ The same rule is implemented in career-agent-api and career-agent;
 ## 🧪 Tests
 
 ```bash
-node --test tests/providers/*.test.mjs   # provider modules
-python tests/test_seeder.py              # fingerprint, closures, push queue, tiering
+python -m pytest tests/ -q                                    # 87 tests: fingerprint, closures, push
+                                                              # queue, tiering, fetcher, enricher,
+                                                              # JD quality, discovery scripts
+node --test tests/providers/*.test.mjs tests/detail/*.test.mjs # 467 tests: provider + detail modules
 # Postgres write path too (empty DB with career-agent-api's schema):
 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db python tests/test_seeder.py
 ```
