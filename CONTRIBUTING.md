@@ -10,7 +10,7 @@ First off, thank you for considering contributing to Job Tracker Pro! It's peopl
 
 ## Development Setup
 
-The project is split into a **FastAPI backend** and a **Vite + React frontend**.
+The project is split into a **FastAPI backend** and the **vendored Vite + React web UI** in `web/`.
 
 ### Running the Backend
 1. `cd` into the project root.
@@ -20,16 +20,21 @@ The project is split into a **FastAPI backend** and a **Vite + React frontend**.
 5. Start the server: `python -m uvicorn backend.main:app --reload`
 
 ### Running the Backend Tests
-The backend has a `pytest` suite covering core scraper/AI/CRUD logic (`tests/`). It runs
-automatically in CI on every push and PR, and must pass before a Docker image is published.
+The backend has a `pytest` suite covering core scraper/AI/CRUD logic, and the scrape layer in
+`sources/` has `node --test` suites (`tests/providers/`, `tests/detail/`, `tests/universal/`).
+Both run in CI and must pass before a Docker image is published.
 ```bash
 pytest
+node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/universal/*.test.mjs tests/page-text.test.mjs
 ```
 
-### Running the Frontend
-1. `cd frontend`
+### Running the Web UI
+1. `cd web`
 2. Install dependencies: `npm install`
-3. Start the dev server: `npm run dev`
+3. Start the dev server: `VITE_APP_MODE=selfhosted npm run dev` (selfhosted mode proxies `/api` to the backend on :8000)
+
+`web/` is vendored from [career-agent-web](https://github.com/koteshrv/career-agent-web); UI changes
+belong upstream there, or the next sync overwrites them.
 
 Alternatively, you can just run `./scripts/run.sh` from the root directory to spin up both!
 

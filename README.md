@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/public/favicon.svg" alt="CareerAgent Logo" width="64" height="64" />
+  <img src="web/public/favicon.svg" alt="CareerAgent Logo" width="64" height="64" />
 </p>
 
 <h1 align="center">CareerAgent</h1>
@@ -77,7 +77,8 @@ curl -O https://raw.githubusercontent.com/koteshrv/career-agent/main/docker-comp
 docker compose up -d
 ```
 
-Visit **[http://localhost:5173](http://localhost:5173)** to open your dashboard:
+Visit **[http://localhost:8000](http://localhost:8000)** to open your dashboard — the backend
+serves the web UI and the API from one origin:
 - Set up your profile and paste or upload your resume (`.pdf` or `.tex`).
 - Configure your AI preference under **Settings → Resume & AI**.
 
@@ -87,12 +88,17 @@ Your jobs, resume, and settings are stored locally in a SQLite database via Dock
 
 ### Chrome Extension (for LinkedIn & Naukri)
 
-The companion Chrome extension lets you save job postings directly as you browse platforms that restrict automated scraping:
+The extension in `chrome-extension/` lets you save job postings directly as you browse platforms that restrict automated scraping, queueing them into your local pipeline:
 
 1. Open `chrome://extensions/` in Chrome or Brave.
 2. Enable **Developer mode** (top-right toggle).
 3. Click **Load unpacked** and select the `chrome-extension/` directory from this repository.
-4. Pin the CareerAgent extension and click **Save Job** on any posting to send it to your local pipeline.
+4. Pin the CareerAgent extension and click **Queue** on any posting, then **Process queue** in the popup to send the batch to your local pipeline.
+
+A separate, richer extension — ATS form autofill for Greenhouse/Lever/Ashby/Workday, local
+LaTeX compilation, bring-your-own-key AI — lives in its own repository
+([career-agent-extension](https://github.com/koteshrv/career-agent-extension)). It talks to the
+hosted dashboard rather than to a self-hosted backend, so the two do not replace each other.
 
 ---
 
@@ -110,8 +116,8 @@ pip install -r requirements.txt -r requirements-dev.txt
 # 3. Provider layer & Playwright setup
 cd sources && npm install && npx playwright install chromium && cd ..
 
-# 4. Frontend setup
-cd frontend && npm install && cd ..
+# 4. Web UI setup
+cd web && npm install && cd ..
 
 # 5. Launch CareerAgent
 ./scripts/run.sh
@@ -126,7 +132,7 @@ cd frontend && npm install && cd ..
 ```mermaid
 flowchart TD
     subgraph ClientLayer["User Interface Layer"]
-        UI["React Dashboard<br/>(Port 5173)"]
+        UI["Web UI (web/)<br/>served by the backend"]
         Ext["Chrome Extension<br/>(LinkedIn / Naukri / Indeed)"]
     end
 

@@ -50,7 +50,7 @@ need an explicit `provider:` field plus a config block (see `ibm.mjs`'s and
    node sources/bridge.mjs '{"name":"NewCo","provider":"newco","careers_url":"https://..."}'
    ```
 4. Add the `providers.json` entry: `company`, `careers_url`/`api`, `domain`
-   (for the frontend's company-picker grouping — see `/api/companies`), and
+   (for the UI's company-picker grouping — see `/api/companies`), and
    whatever `provider`/config keys the new module reads. No `type` field —
    every entry dispatches through `process_universal_api()` the same way.
    No `enabled` field either: whether a company is active is per-user
@@ -78,7 +78,7 @@ network-facing logic, it belongs in a `.mjs` module here.
 The AI logic is located in `backend/ai_agent.py`.
 - `bulk_evaluate_jobs`: Uses an LLM to assign a 0-100 `match_score` based on the candidate's resume and job description.
 - `generate_application_materials`: A 3-phase generator (Actor -> Critic -> Fixer) that produces cover letters, cold emails, and LaTeX resumes.
-- If adding a new generation step or template, ensure it adheres to the NDJSON streaming format expected by the frontend (yielding objects with `"status"` and `"message"` or `"data"`).
+- If adding a new generation step or template, ensure it adheres to the NDJSON streaming format expected by the UI (yielding objects with `"status"` and `"message"` or `"data"`).
 
 ## 4. Key Rules
 - **Do not introduce heavy dependencies** without user approval (the Docker image must stay lean).
@@ -125,27 +125,30 @@ local dashboard token if that email is already an `ACTIVE` `models.User` — see
   collection documenting career-agent-api's actual contract, checked in here for
   convenience; the sibling repo's own copy is still the source of truth if they ever diverge.
 
-# Frontend Developer Instructions
+# Web UI Developer Instructions
 
-This document provides focused instructions for AI agents modifying the `career-agent` frontend.
+The UI lives in `web/`, **vendored from [career-agent-web](https://github.com/koteshrv/career-agent-web)**.
+It replaced the old `frontend/` app (deleted). Treat it as vendored code: a real UI change belongs
+upstream, or the next sync overwrites it. Only fix selfhosted-mode wiring here.
 
 ## 1. Stack and Architecture
-- **Framework**: React 19, TypeScript, Vite.
-- **Styling**: Tailwind CSS.
-- **Routing**: React Router DOM (`App.tsx`).
-- **Components**: `frontend/src/components/` contains both UI components and page layouts.
-- **API Client**: A customized Axios instance is available in `frontend/src/lib/api.ts` which handles bearer token injection and redirecting on 401 Unauthorized.
+- **Framework**: React 19, TypeScript, Vite 8, Tailwind 4, `oxlint`.
+- **Routing**: React Router DOM, all routes declared in `web/src/App.tsx`; pages in `web/src/pages/`.
+- **Two modes, one build**: `IS_SELFHOSTED` (`web/src/lib/mode.ts`) is `VITE_APP_MODE === 'selfhosted'`,
+  which Vite inlines as a literal so the unused mode tree-shakes away. **This repo always builds with
+  `VITE_APP_MODE=selfhosted`** (`scripts/run.sh`, and the `webbuild` stage in `backend/Dockerfile`).
+- **API client**: selfhosted mode uses the plain-`fetch` client in `web/src/lib/selfhosted/client.ts`
+  — relative `/api/*` paths (same origin in production, the Vite dev proxy in development), bearer
+  token in `localStorage.authToken`, and a redirect to `/signin` on 401. `web/src/lib/saas/*` is the
+  hosted path and is not reachable in a selfhosted build; `web/src/lib/selfhosted/saasAdapter.ts`
+  is what makes the shared components work against the local backend.
+- **Serving**: the built `dist/` is copied to `backend/static/` and served by the SPA fallback at the
+  bottom of `backend/main.py`. `AuthMiddleware` only guards `/api/*`, so static assets are public.
 
-## 2. Modifying the Kanban Board
-- Location: `frontend/src/components/KanbanBoard.tsx`.
-- Library: `@hello-pangea/dnd` is used for drag-and-drop capability.
-- Columns are defined at the top of the file in the `COLUMNS` array.
-- Job grouping by company is implemented dynamically within the `Droppable` mapping for the `NEW` column. If modifying grouping logic, pay close attention to how `Draggable` index props are managed, as React Beautiful DnD requires strictly sequential integer indices even across nested company groups.
-
-## 3. Streaming UI Responses
+## 2. Streaming UI Responses
 - Endpoints like `generate_application_materials` use NDJSON streaming (newline-delimited JSON).
-- On the frontend, this is consumed using the native `fetch` API and a `ReadableStreamDefaultReader` instead of Axios.
-- Example pattern (seen in `JobModal.tsx`):
+- The client consumes them with `fetch` + `ReadableStreamDefaultReader` (the readers in
+  `web/src/lib/selfhosted/client.ts`), never a JSON-parsing wrapper:
   ```typescript
   const response = await fetch('/api/endpoint', { headers: { Authorization: `Bearer ${token}` } })
   const reader = response.body?.getReader()
@@ -157,28 +160,20 @@ This document provides focused instructions for AI agents modifying the `career-
     // split on newlines and parse JSON objects
   }
   ```
-- Always implement a progress UI (like a terminal/logs window) when consuming streamed endpoints.
+- Always show progress (a log/terminal pane) when consuming a streamed endpoint.
 
-## 4. Toast Notifications
-- Do not import standard toast libraries.
-- The project has a custom toast system located in `frontend/src/components/Toast.tsx`.
-- Usage:
-  ```typescript
-  import { useToast } from "./Toast"
-  
-  function MyComponent() {
-      const { toast } = useToast()
-      
-      const doSomething = () => {
-          toast("Operation successful!", "success") // "success", "error", "info", "warning"
-      }
-  }
-  ```
+## 3. Toast Notifications
+- Do not add a toast library. Use the custom `useToast()` from `web/src/components/ui/toast.tsx`.
 
-## 5. Adding New Routes
-1. Create the page component in `frontend/src/components/`.
-2. Add a route definition in `frontend/src/App.tsx` within the `<Routes>` block.
-3. If the route should appear in the sidebar, add an entry to the `NAV` array at the top of `App.tsx`. The layout automatically renders the sidebar links based on this array.
+## 4. Adding New Routes
+1. Create the page component in `web/src/pages/`.
+2. Add a `<Route>` to `web/src/App.tsx`.
+3. Navigation lives in `web/src/components/Header.tsx` and `BottomTabs.tsx`.
+
+## 5. Backend Changes That Affect the UI
+When a route's request/response shape changes, update `web/src/lib/selfhosted/client.ts` and the
+types in `web/src/lib/api.ts`, and mirror the change upstream in career-agent-web — the selfhosted
+adapter is the only thing holding the two contracts together.
 
 # Chrome Extension Developer Instructions
 
@@ -251,8 +246,10 @@ This guide is intended for AI agents to quickly diagnose common issues in the `c
 **Symptom**: Clicking "Save" in the extension works, but clicking "Submit Batch" does nothing.
 - **Diagnosis**: The extension cannot communicate with the FastAPI backend.
 - **Fix**: 
-  1. Ensure the user is logged into the web dashboard first (the extension pulls the Bearer token from localStorage/cookies).
-  2. If running locally, ensure the popup's target API URL matches the FastAPI port (usually `http://localhost:8000`).
+  1. The popup has its own sign-in (it calls `POST /api/login` and keeps the bearer token in
+     `chrome.storage.local`) — being signed into the dashboard is not enough, sign in there too.
+  2. Ensure the popup's API URL matches the backend (`http://localhost:8000` by default; the Docker
+     install serves the UI from that same origin).
 
 ## 5. LaTeX Compilation Errors
 

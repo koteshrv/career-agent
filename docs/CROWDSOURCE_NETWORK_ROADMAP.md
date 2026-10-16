@@ -180,7 +180,7 @@ CareerAgent supports two deployment profiles via Docker:
 To solve the initial cold-start problem before organic user traffic reaches scale, the network utilizes a **Genesis Ingestion Pipeline (User 0)**.
 
 ### Profile 1: Standard Interactive Client (Default)
-- Runs `backend` and `frontend` web UI.
+- Runs the `backend`, which serves both the API and the `web/` UI.
 - Pulls pre-computed job intelligence from the crowdsourced network on sync.
 - Light resource footprint (<250MB RAM).
 ### How it Works:

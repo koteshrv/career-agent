@@ -22,12 +22,12 @@ pytest tests/test_ai_agent.py                  # single file
 pytest tests/test_ai_agent.py::test_name -v    # single test
 ```
 
-**Frontend** (from `frontend/`):
+**Web UI** (from `web/` — vendored from career-agent-web; always build it in selfhosted mode here):
 ```bash
 npm install
-npm run dev       # Vite dev server
-npm run build     # tsc -b && vite build
-npm run lint      # eslint .
+VITE_APP_MODE=selfhosted npm run dev     # Vite dev server, proxies /api to :8000
+VITE_APP_MODE=selfhosted npm run build   # tsc -b && vite build
+npm run lint                             # oxlint
 ```
 
 **Both at once:** `./scripts/run.sh` from repo root.
@@ -38,7 +38,9 @@ npm run lint      # eslint .
 
 ## Architecture
 
-**Layout:** FastAPI backend (`backend/`) + React/Vite frontend (`frontend/src/`) + vanilla-JS Chrome MV3 extension (`chrome-extension/`) + `pytest` suite (`tests/`), sharing one local SQLite DB (`.data/jobs.db`).
+**Layout:** FastAPI backend (`backend/`) + the vendored React/Vite web UI (`web/src/`) + vanilla-JS Chrome MV3 extension (`chrome-extension/`) + `pytest` and `node --test` suites (`tests/`), sharing one local SQLite DB (`.data/jobs.db`). There is no `frontend/` any more — `web/` replaced it.
+
+**Serving the UI:** `web/` is built with `VITE_APP_MODE=selfhosted` into `backend/static/` (the `webbuild` stage of `backend/Dockerfile`) and FastAPI serves it with an SPA fallback at the bottom of `backend/main.py`, so a Docker install gets UI and API on `:8000` from one origin. `AuthMiddleware` only guards `/api/*`, so the static pages are public and the SPA handles its own sign-in. Without `backend/static/index.html` (a plain dev checkout) the mount is a no-op and the UI runs on the Vite dev server instead.
 
 **Single-user model:** CareerAgent runs as a dedicated single-user local application. All multi-tenant user models, tables, and foreign keys have been eliminated. State is managed locally through singleton `Settings`, and authentication is streamlined for the local instance administrator.
 
@@ -54,9 +56,9 @@ npm run lint      # eslint .
 - `generate_application_materials()` is an async generator streaming NDJSON (`{"status": ..., "message"|"data": ...}` lines) through `StreamingResponse` — Actor drafts → Critic reviews (must end in `[APPROVED]`/`[REVISION_REQUIRED]`) → Fixer only runs on revision-required.
 - RAG grounding (`backend/services/rag_engine.py`) is a local ChromaDB `PersistentClient` at `.data/vector_store/`, queried by `retrieve_relevant_experience()` for top-k chunks used in generation prompts.
 
-**Frontend conventions:** Axios instance in `frontend/src/lib/api.ts` injects the bearer token and redirects on 401 — use it for all non-streaming calls. Toasts go through the custom `useToast()` in `Toast.tsx`. Kanban DnD (`KanbanBoard.tsx`, `@hello-pangea/dnd`) requires strictly sequential integer indices even across nested company groupings. UI uses shadcn/ui components (`components/ui/`).
+**Web UI conventions:** `web/` carries both modes behind one seam — `IS_SELFHOSTED` (`web/src/lib/mode.ts`) is a build-time literal, so the other mode tree-shakes out. In selfhosted mode every call goes through the plain-`fetch` client in `web/src/lib/selfhosted/client.ts` (relative `/api/*` paths, bearer token in `localStorage.authToken`, redirect to `/signin` on 401); `web/src/lib/saas/*` is the hosted path and is not used here. Routes live in `web/src/App.tsx`, pages in `web/src/pages/`, and toasts go through the custom `useToast()` in `web/src/components/ui/toast.tsx`. Treat `web/` as vendored: changes belong upstream in career-agent-web, otherwise the next sync overwrites them.
 
-**Chrome extension sync:** Jobs queue in `chrome.storage.local` (`jobQueue`), then POST to `/api/jobs/extension/batch`, which processes them in background chunks through the AI extraction path (`backend/routers/extension.py`).
+**Chrome extension sync:** `chrome-extension/` (vanilla MV3) injects Queue buttons on LinkedIn and Naukri; jobs queue in `chrome.storage.local` (`jobQueue`), then POST to `/api/jobs/extension/batch`, which processes them in background chunks through the AI extraction path (`backend/routers/extension.py`). The separate career-agent-extension repo (WXT, ATS autofill, hosted-dashboard bridge) is a different product and has no self-hosted endpoint — it does not replace this folder.
 
 **Config & secrets — two tiers, do not conflate them:**
 1. *Bootstrap config* (`backend/config.json`, loaded by `backend/config.py`; copy `backend/config.example.json` to start) — login credentials, token signing secret, DB URL, log level. File-based, not env vars.

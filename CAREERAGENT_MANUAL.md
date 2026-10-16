@@ -62,7 +62,7 @@ flowchart TD
 ### Stage 1: Sourcing & Discovery
 - **Universal ATS Engine**: Fetches job openings using zero-token HTTP API adapters (`backend/universal/providers/*.mjs`) for Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Oracle Cloud, etc.
 - **Browser Fetcher**: Playwright fallback with persistent browser context for complex client-rendered JavaScript SPAs (e.g., TCS iBegin, Infosys, Tech Mahindra).
-- **Chrome Extension**: One-click job capture directly from LinkedIn, Indeed, Glassdoor, and other boards with automatic DOM extraction.
+- **Chrome Extension** (`chrome-extension/`): One-click job capture from LinkedIn and Naukri with automatic DOM extraction, queued locally and batch-pushed to `/api/jobs/extension/batch`.
 
 ### Stage 2: 5-Level Automated Filtering (Free)
 Before consuming LLM tokens, jobs pass through a multi-tier gate:
