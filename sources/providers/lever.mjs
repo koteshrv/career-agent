@@ -5,7 +5,31 @@
 // Auto-detects from careers_url via jobs.(eu.)?lever.co/<slug>.
 // Handles both explicit `api:` URLs and auto-detection from `careers_url`.
 
+import { DESCRIPTION_CAP, htmlToText } from './_html-to-text.mjs';
+
 const ALLOWED_LEVER_HOSTS = new Set(['api.lever.co', 'api.eu.lever.co']);
+
+// The v0 postings endpoint returns the whole board in one response, with every
+// description inlined, so a large board outgrows _http.mjs's 10s default
+// (Paytm's is 13 MB and aborted at 10s).
+const LEVER_TIMEOUT_MS = 30_000;
+
+/**
+ * The posting body is split across fields: the intro (`descriptionPlain`, empty
+ * on some postings that only fill the HTML `description`), the
+ * responsibilities/requirements sections (`lists`) and the closing text.
+ * @param {any} j
+ */
+function leverDescription(j) {
+  const str = (/** @type {unknown} */ v) => (typeof v === 'string' ? v.trim() : '');
+  const parts = [str(j.descriptionPlain) || htmlToText(str(j.description))];
+  for (const l of Array.isArray(j.lists) ? j.lists : []) {
+    const body = htmlToText(str(l?.content));
+    if (body) parts.push([str(l?.text), body].filter(Boolean).join('\n'));
+  }
+  parts.push(str(j.additionalPlain) || htmlToText(str(j.additional)));
+  return parts.filter(Boolean).join('\n\n').slice(0, DESCRIPTION_CAP);
+}
 
 /** @param {string} url */
 function assertLeverUrl(url) {
@@ -60,7 +84,7 @@ export default {
     const apiUrl = resolveApiUrl(entry);
     if (!apiUrl) throw new Error(`lever: cannot derive API URL for ${entry.name}`);
     assertLeverUrl(apiUrl);
-    const json = await ctx.fetchJson(apiUrl, { redirect: 'error' });
+    const json = await ctx.fetchJson(apiUrl, { redirect: 'error', timeoutMs: LEVER_TIMEOUT_MS });
     if (!Array.isArray(json)) return [];
     return json.map(j => ({
       title: j.text || '',
@@ -69,7 +93,7 @@ export default {
       location: j.categories?.location || '',
       // Lever's v0 postings list ships the full description for free (same
       // payload, no per-job request) — enables scan.mjs content_filter.
-      description: typeof j.descriptionPlain === 'string' ? j.descriptionPlain : '',
+      description: leverDescription(j),
       postedAt: typeof j.createdAt === 'number' ? j.createdAt : undefined,
     }));
   },

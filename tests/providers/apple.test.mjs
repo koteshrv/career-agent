@@ -42,7 +42,7 @@ test('apple provider extracts jobs correctly', async () => {
     };
 
     const entry = { url: 'https://jobs.apple.com/en-us/search', keywords: [''] };
-    const jobs = await apple(entry, mockCtx);
+    const jobs = await apple.fetch(entry, mockCtx);
 
     assert.strictEqual(requests, 1);
     assert.strictEqual(jobs.length, 2);

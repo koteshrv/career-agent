@@ -32,12 +32,33 @@
 // costs count/10 requests; the page cap below is what keeps that bounded, and
 // `max_pages` on the entry raises it for a genuinely huge tenant.
 //
+// PCSX TENANTS (Microsoft, Qualcomm, …). Eightfold's newer "PCSX" front end
+// answers the classic API above with 403 {"message":"Not authorized for PCSX"}.
+// When page 0 gets exactly that, fetch() falls back to
+//   https://<tenant>.eightfold.ai/api/pcsx/search
+//   ?domain=<domain>&query=&location=<filter>&start=<n>&sort_by=timestamp
+//   Response: { data: { positions: [...], count: <total> } }.
+//   Per position: id, name, locations[], postedTs/creationTs (epoch SECONDS),
+//   positionUrl ("/careers/job/<id>").
+// Classic tenants never see that 403, so their behaviour is unchanged.
+// Entry keys for a PCSX tenant:
+//   careers_url / api   as above; `domain` is REQUIRED by the PCSX API. With
+//                       `api` on the eightfold.ai host, a branded https
+//                       `careers_url` becomes the base of the job links.
+//   eightfold.location  optional free-text server-side location filter
+//                       (e.g. { "location": "India" }).
+// PCSX is also 10 rows per page (page_size>10 → 400 "Too many rows
+// requested"; num/limit ignored), so a 2,400-posting board is ~240 requests.
+// It fits the caller's 300 s timeout only because the visitor cookie from
+// page 0 is replayed (see PCSX_PAGE_DELAY_MS) and two pages run at a time;
+// the loop still stops at PCSX_BUDGET_MS with a warning rather than be killed.
+//
 // Known limitation: several tenants front the API with a WAF that 403s
 // datacenter/cloud egress IPs. That is an environment/IP issue, not a provider
 // bug — the same request succeeds from a residential IP. A browser-like
 // User-Agent is sent to reduce (not eliminate) the friction.
 
-import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from './_http.mjs';
+import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry, fetchResponseWithRetry } from './_http.mjs';
 
 const EIGHTFOLD_HOST_RE = /^[a-z0-9-]+\.eightfold\.ai$/i;
 
@@ -54,6 +75,24 @@ const MAX_PAGES_CAP = 1000;
 const INTER_PAGE_DELAY_MS = 150;
 
 const RETRY_POLICY = { retries: 3, baseDelayMs: 500, maxDelayMs: 8_000 };
+
+// PCSX pacing. The search response sets visitor cookies (_vs, _vscid); sent
+// back like a browser does, 60 consecutive pages at 250 ms drew no 429.
+// WITHOUT them every request looks like a new visitor and is throttled hard
+// (~36% 429s at 1 s spacing, still ~25% at 2 s on one tenant), so a transport
+// that hides Set-Cookie drops to one slow worker.
+const PCSX_PAGE_DELAY_MS = 250;
+const PCSX_CONCURRENCY = 2;
+const PCSX_NO_COOKIE_DELAY_MS = 2_000;
+// A 429 carries no Retry-After and clears within ~3–10 s, hence the longer backoff.
+const PCSX_RETRY_POLICY = { retries: 4, baseDelayMs: 2_000, maxDelayMs: 10_000 };
+// Wall-clock budget for one PCSX pull: the Python caller kills the bridge at
+// 300 s and would lose everything, so stop early and return what we have.
+const PCSX_BUDGET_MS = 240_000;
+// PCSX page cap when the entry sets no max_pages (5,000 postings). The known
+// PCSX tenants are 2,000+ posting boards, past the classic 200-page default;
+// PCSX_BUDGET_MS is what actually bounds a huge one.
+const PCSX_DEFAULT_MAX_PAGES = 500;
 
 /**
  * SSRF guard — every request URL passes through here before it is fetched.
@@ -99,7 +138,8 @@ function epochSecondsToMs(value) {
  * Resolve the tenant host from a portal entry. `entry.api` takes precedence
  * over `entry.careers_url` (mirrors greenhouse/ashby/oraclecloud) so a branded
  * careers page can stay as careers_url while the tenant host is pinned via
- * api:. An explicit `entry.domain` overrides any `?domain=` in the URL.
+ * api:. An explicit `entry.eightfold.domain` (or a dotted `entry.domain`)
+ * overrides any `?domain=` in the URL.
  *
  * @param {import('./_types.js').PortalEntry & {domain?: string}} entry
  * @returns {{host: string, domain: (string|null)}|null}
@@ -116,9 +156,12 @@ export function resolveTenant(entry) {
     if (parsed.protocol !== 'https:') continue;
     if (!EIGHTFOLD_HOST_RE.test(parsed.hostname)) continue;
 
-    const override = typeof entry.domain === 'string' && entry.domain.trim()
-      ? entry.domain.trim()
-      : null;
+    // In providers.json `domain` is the company CATEGORY ("big-tech"), which
+    // the bridge passes through — so it only counts as an Eightfold domain
+    // when it looks like one (has a dot). `eightfold.domain` is unambiguous.
+    const override = [/** @type {any} */ (entry).eightfold?.domain, entry.domain]
+      .map((d) => (typeof d === 'string' ? d.trim() : ''))
+      .find((d) => d.includes('.')) || null;
     const fromUrl = parsed.searchParams.get('domain');
     const domain = override || (fromUrl && fromUrl.trim() ? fromUrl.trim() : null);
 
@@ -244,17 +287,153 @@ export function parseEightfoldResponse(json, tenant, companyName) {
 }
 
 /**
+ * Build the PCSX search URL for one page.
+ *
+ * @param {{host: string, domain?: (string|null)}} tenant
+ * @param {number} [start] - Row offset (0-based).
+ * @param {string} [location] - Free-text server-side location filter.
+ * @returns {string}
+ */
+export function buildPcsxUrl(tenant, start = 0, location = '') {
+  const params = new URLSearchParams();
+  if (tenant.domain) params.set('domain', tenant.domain);
+  params.set('query', '');
+  params.set('location', location);
+  params.set('start', String(start));
+  params.set('sort_by', 'timestamp');
+  return `https://${tenant.host}/api/pcsx/search?${params.toString()}`;
+}
+
+/**
+ * Pure normalizer for one `/api/pcsx/search` response. Exported for unit
+ * tests. Returns [] for null / {} / {data: null} / non-array positions; rows
+ * without a title or an id are dropped.
+ *
+ * @param {unknown} json
+ * @param {string} base - https origin the job links hang off.
+ * @param {string} companyName
+ * @returns {Array<{title: string, url: string, company: string, location: string, postedAt?: number}>}
+ */
+export function parsePcsxResponse(json, base, companyName) {
+  const positions = /** @type {any} */ (json)?.data?.positions;
+  if (!Array.isArray(positions)) return [];
+
+  const out = [];
+  for (const p of positions) {
+    if (!p || typeof p !== 'object') continue;
+    const title = typeof p.name === 'string' ? p.name.trim() : '';
+    const pid = p.id != null ? `${p.id}`.trim() : '';
+    if (!title || !pid) continue;
+
+    // positionUrl is a site-relative path; anything that resolves off `base`
+    // (e.g. "//other.host/x") is ignored in favour of the id-built path.
+    let url = '';
+    try {
+      const fallback = new URL(`/careers/job/${encodeURIComponent(pid)}`, base);
+      const fromApi = typeof p.positionUrl === 'string' && p.positionUrl.startsWith('/')
+        ? new URL(p.positionUrl, base)
+        : null;
+      url = (fromApi && fromApi.origin === fallback.origin ? fromApi : fallback).href;
+    } catch {
+      continue; // lone surrogate in the id, or an unusable base
+    }
+
+    /** @type {{title: string, url: string, company: string, location: string, postedAt?: number}} */
+    const job = { title, url, company: companyName, location: assembleLocation(p) };
+    const postedAt = epochSecondsToMs(p.postedTs) ?? epochSecondsToMs(p.creationTs);
+    if (postedAt !== undefined) job.postedAt = postedAt;
+    out.push(job);
+  }
+  return out;
+}
+
+/**
+ * Page a PCSX tenant's board (see the header comment for limits).
+ *
+ * @param {any} entry
+ * @param {{host: string, domain?: (string|null)}} tenant
+ * @param {any} ctx
+ * @param {number} maxPages
+ */
+async function fetchPcsx(entry, tenant, ctx, maxPages) {
+  const location = typeof entry?.eightfold?.location === 'string' ? entry.eightfold.location.trim() : '';
+  // Job links: the branded careers host when the entry gives one (display-only,
+  // never fetched — same reasoning as canonicalPositionUrl), else the tenant host.
+  let base = `https://${tenant.host}`;
+  try {
+    const branded = new URL(entry.careers_url);
+    if (branded.protocol === 'https:') base = branded.origin;
+  } catch {
+    // no usable careers_url — keep the tenant host
+  }
+
+  const deadline = Date.now() + PCSX_BUDGET_MS;
+  /** @type {Map<string, any>} url → job; rows shift between pages on a live board */
+  const byUrl = new Map();
+  /** @type {number|null} */
+  let total = null;
+  let cookie = '';
+  let ended = false; // a short/empty page: the board has no more rows
+
+  /** @param {number} page */
+  const fetchPage = async (page) => {
+    const apiUrl = assertEightfoldUrl(buildPcsxUrl(tenant, page * PAGE_SIZE, location));
+    /** @type {Record<string, string>} */
+    const headers = { 'User-Agent': BROWSER_LIKE_USER_AGENT, Accept: 'application/json' };
+    if (cookie) headers.Cookie = cookie;
+    const res = await fetchResponseWithRetry(ctx, apiUrl, { redirect: 'error', headers }, PCSX_RETRY_POLICY);
+    if (!cookie && typeof res?.headers?.getSetCookie === 'function') {
+      cookie = res.headers.getSetCookie().map((/** @type {string} */ c) => c.split(';')[0].trim()).filter(Boolean).join('; ');
+    }
+    const json = /** @type {any} */ (await res.json());
+    for (const job of parsePcsxResponse(json, base, entry.name)) byUrl.set(job.url, job);
+    const count = json?.data?.count;
+    if (total === null && typeof count === 'number' && Number.isFinite(count)) total = count;
+    const positions = json?.data?.positions;
+    if (!Array.isArray(positions) || positions.length < PAGE_SIZE) ended = true;
+  };
+
+  // Page 0 alone: it yields the total and the visitor cookie the rest reuse.
+  await fetchPage(0);
+  const pages = total === null ? maxPages : Math.min(maxPages, Math.ceil(total / PAGE_SIZE));
+  const delayMs = cookie ? PCSX_PAGE_DELAY_MS : PCSX_NO_COOKIE_DELAY_MS;
+  let next = 1;
+  let timedOut = false;
+  const worker = async () => {
+    while (!ended && next < pages) {
+      if (Date.now() > deadline) { timedOut = true; return; }
+      const page = next++;
+      await sleep(delayMs, ctx);
+      await fetchPage(page);
+    }
+  };
+  await Promise.all(Array.from({ length: cookie ? PCSX_CONCURRENCY : 1 }, worker));
+
+  if (total !== null && byUrl.size < total && (timedOut || maxPages * PAGE_SIZE < total)) {
+    const why = timedOut ? `the ${PCSX_BUDGET_MS / 1000}s time budget` : `max_pages=${maxPages}`;
+    console.error(`⚠️  eightfold: ${entry.name} (PCSX) truncated at ${why} (${byUrl.size} of ${total} jobs) — narrow it with eightfold.location`);
+  } else if (total !== null && byUrl.size < total) {
+    // Measured on two 2,000+ boards, sequential or not, any sort: the server's
+    // page order is not stable, so ~0.5–1.5% of rows come back twice and as
+    // many are skipped. A different handful each run; not worth a second pass.
+    console.error(`eightfold: ${entry.name} (PCSX) got ${byUrl.size} of ${total} jobs — the API repeated some rows across pages`);
+  }
+  return [...byUrl.values()];
+}
+
+/**
  * Resolve the page cap: a positive integer `max_pages` on the entry, capped
  * at MAX_PAGES_CAP; then narrowed further by ctx.maxPages when the caller is
  * only probing (verify-portals.mjs's health check passes 1).
  *
  * @param {any} entry
  * @param {any} ctx
+ * @param {number} [fallback] - page cap when the entry sets none.
  * @returns {number}
  */
-function resolveMaxPages(entry, ctx) {
+function resolveMaxPages(entry, ctx, fallback = DEFAULT_MAX_PAGES) {
   const v = entry?.max_pages;
-  const fromEntry = Number.isInteger(v) && v > 0 ? Math.min(v, MAX_PAGES_CAP) : DEFAULT_MAX_PAGES;
+  const fromEntry = Number.isInteger(v) && v > 0 ? Math.min(v, MAX_PAGES_CAP) : fallback;
   const hint = Number(ctx?.maxPages);
   return Number.isFinite(hint) && hint > 0 ? Math.min(fromEntry, Math.floor(hint)) : fromEntry;
 }
@@ -287,18 +466,28 @@ export default {
       assertEightfoldUrl(apiUrl); // SSRF guard before every fetch
       if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
 
-      const json = /** @type {any} */ (await fetchJsonWithRetry(
-        /** @type {any} */ (ctx),
-        apiUrl,
-        {
-          // redirect:'error' prevents SSRF via a server-side redirect; with
-          // assertEightfoldUrl above it guarantees the final hostname stays
-          // inside *.eightfold.ai.
-          redirect: 'error',
-          headers: { 'User-Agent': BROWSER_LIKE_USER_AGENT, Accept: 'application/json' },
-        },
-        RETRY_POLICY,
-      ));
+      let json;
+      try {
+        json = /** @type {any} */ (await fetchJsonWithRetry(
+          /** @type {any} */ (ctx),
+          apiUrl,
+          {
+            // redirect:'error' prevents SSRF via a server-side redirect; with
+            // assertEightfoldUrl above it guarantees the final hostname stays
+            // inside *.eightfold.ai.
+            redirect: 'error',
+            headers: { 'User-Agent': BROWSER_LIKE_USER_AGENT, Accept: 'application/json' },
+          },
+          RETRY_POLICY,
+        ));
+      } catch (err) {
+        // A PCSX tenant refuses the classic API outright — switch front ends.
+        const e = /** @type {any} */ (err);
+        if (page === 0 && e?.status === 403 && /Not authorized for PCSX/i.test(`${e?.body ?? ''}`)) {
+          return fetchPcsx(entry, tenant, ctx, resolveMaxPages(entry, ctx, PCSX_DEFAULT_MAX_PAGES));
+        }
+        throw err;
+      }
 
       all.push(...parseEightfoldResponse(json, tenant, entry.name));
 

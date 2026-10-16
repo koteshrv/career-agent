@@ -33,7 +33,7 @@ test('google provider extracts jobs correctly', async () => {
     };
 
     const entry = { keywords: [''] };
-    const jobs = await google(entry, mockCtx);
+    const jobs = await google.fetch(entry, mockCtx);
 
     assert.strictEqual(requests, 1);
     assert.strictEqual(jobs.length, 2);
@@ -77,7 +77,7 @@ test('google provider handles pagination and keyword', async () => {
     };
 
     const entry = { keywords: ['Python'] };
-    const jobs = await google(entry, mockCtx);
+    const jobs = await google.fetch(entry, mockCtx);
 
     assert.strictEqual(requests, 2); // 20 per page, 25 total -> 2 pages needed
     assert.strictEqual(jobs.length, 40);

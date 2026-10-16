@@ -10,6 +10,11 @@
 // Workday only exposes a relative "postedOn" label ("Posted Today",
 // "Posted 5 Days Ago", "Posted 30+ Days Ago"); postedAt is derived from it
 // and omitted for the unbounded "30+ Days Ago" form.
+//
+// Optional `workday: { appliedFacets: { <facetParameter>: [<id>, ...] } }` on
+// the entry scopes the pull server-side. Needed for a tenant whose global board
+// is larger than Workday's 2000-result cap (Walmart: India is only reachable
+// through its locationCountry facet).
 
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from './_http.mjs';
 
@@ -191,10 +196,11 @@ export default {
     const sinceMs = typeof ctx?.sinceMs === 'number' ? ctx.sinceMs : null;
 
     // 1. Initial Pre-Flight Request to grab Facets & First Page
-    let first = await fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(0, {}) }, RETRY_POLICY);
+    const entryFacets = entry.workday?.appliedFacets;
+    let activeFacets = entryFacets && typeof entryFacets === 'object' && !Array.isArray(entryFacets) ? { ...entryFacets } : {};
+    let first = await fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(0, activeFacets) }, RETRY_POLICY);
     
     // 2. Dynamic Auto-Facet Mapping
-    let activeFacets = {};
     if (ctx?.location && Array.isArray(first?.facets)) {
         const targetLoc = ctx.location.toLowerCase();
         let foundFacetId = null;

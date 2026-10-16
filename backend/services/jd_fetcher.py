@@ -1,14 +1,26 @@
+"""
+backend/services/jd_fetcher.py — job-description retrieval: platform detail fetcher,
+then plain HTTP, then Playwright. Every candidate text is judged by
+backend/services/jd_quality.assess; junk is never returned as an active JD.
+(Same flow as career-agent-seeder's fetcher/jd_fetcher.py, minus its persistent
+browser-service daemon: Playwright runs through sources/fetch-playwright.mjs.)
+"""
+
 import asyncio
 import hashlib
+import html as html_lib
 import json
 import logging
+import os
 import re
 import subprocess
+import time
 from pathlib import Path
-from typing import Optional, Tuple
-from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+from typing import Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 import httpx
+from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
@@ -18,28 +30,52 @@ BROWSER_USER_AGENT = (
     "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 )
 
+_ROOT = Path(__file__).resolve().parents[2]
+_SOURCES = _ROOT / "sources"
+
+from backend.services.jd_quality import assess as _quality_assess  # noqa: E402
+
+
+def _assess(text: str, title: str = "", company: str = "") -> dict:
+    q = _quality_assess(text, title=title or "", company=company or "")
+    get = q.get if isinstance(q, dict) else (lambda k, d=None: getattr(q, k, d))
+    return {"ok": bool(get("ok")), "closed": bool(get("closed", False)), "reason": get("reason")}
+
+
+# --- Job fingerprint -----------------------------------------------------------
+# fingerprint = sha256(canonical_url). Shared rule with career-agent-api
+# (src/app.ts canonicalizeJobUrl) and career-agent-seeder (fetcher/fingerprint.py);
+# tests/fingerprint-vectors.json is the same file in all three repos. Works on the
+# raw string, so every implementation produces identical bytes:
+#   1. trim; 2. lowercase scheme + authority; 3. drop trailing "/" from the path;
+#   4. drop utm_* / gh_src / source / ref / refId / trackingId query params
+#      (case-insensitive), keep the rest raw and in order;
+#   5. keep the fragment only when it contains "/" (a client-side route such as
+#      "#detail/job/123"); drop plain anchors ("#apply").
+_TRACKING_KEYS = frozenset({"gh_src", "source", "ref", "refid", "trackingid"})
+_ORIGIN_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.\-]*://[^/]*)(.*)$", re.DOTALL)
+
+
+def _is_tracking_param(key: str) -> bool:
+    k = key.lower()
+    return k.startswith("utm_") or k in _TRACKING_KEYS
+
+
 def canonicalize_url(url: str) -> str:
-    """
-    Normalizes a job URL by stripping tracking parameters, hash anchors,
-    and trailing slashes to guarantee deterministic cross-client matching.
-    """
-    if not url:
+    s = (url or "").strip()
+    if not s:
         return ""
-    try:
-        parsed = urlparse(url.strip())
-        # Strip tracking queries (utm_*, gh_src, source, ref, etc.)
-        query_params = parse_qs(parsed.query)
-        clean_params = {
-            k: v for k, v in query_params.items()
-            if not (k.startswith("utm_") or k in {"gh_src", "source", "ref", "refId", "trackingId", "jobId"})
-        }
-        clean_query = urlencode(clean_params, doseq=True)
-        # Drop fragment (#app, #content, etc.)
-        path = parsed.path.rstrip("/")
-        clean_url = urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), path, "", clean_query, ""))
-        return clean_url
-    except Exception:
-        return url.strip().rstrip("/")
+    s, _, fragment = s.partition("#")
+    s, _, query = s.partition("?")
+    m = _ORIGIN_RE.match(s)
+    origin, path = (m.group(1).lower(), m.group(2)) if m else ("", s)
+    out = origin + path.rstrip("/")
+    kept = [p for p in query.split("&") if p and not _is_tracking_param(p.split("=", 1)[0])]
+    if kept:
+        out += "?" + "&".join(kept)
+    if "/" in fragment:
+        out += "#" + fragment
+    return out
 
 def normalize_title(title: str) -> str:
     """
@@ -57,19 +93,15 @@ def normalize_title(title: str) -> str:
     t = re.sub(r"\s+", " ", t).strip()
     return t
 
-def compute_job_fingerprint(url: str, title: str) -> str:
-    """
-    Computes deterministic SHA-256 canonical job fingerprint.
-    Identical across any node discovering the same posting.
-    """
-    c_url = canonicalize_url(url)
-    n_title = normalize_title(title)
-    seed = f"{c_url}|{n_title}".encode("utf-8")
-    return hashlib.sha256(seed).hexdigest()
+def compute_job_fingerprint(url: str) -> str:
+    """A job's identity: sha256 of its canonical URL (the title is not part of it)."""
+    return hashlib.sha256(canonicalize_url(url).encode("utf-8")).hexdigest()
 
 def classify_liveness(text: str) -> str:
     """
-    Classifies fetched posting text as 'active' | 'expired' | 'uncertain'.
+    Legacy coarse classifier: 'active' | 'expired' | 'uncertain'. The fetch flow
+    itself now judges text with jd_quality.assess; this remains for callers that
+    only need a cheap closed/open check on already-stored text.
     """
     if not text:
         return "expired"
@@ -94,41 +126,230 @@ def classify_liveness(text: str) -> str:
 
     return "active"
 
+
+# ---------------------------------------------------------------------------
+# Bot walls: recorded as 'blocked', never retried or worked around.
+# ---------------------------------------------------------------------------
+_BOT_MARKERS = (
+    "attention required! | cloudflare",
+    "just a moment...",
+    "checking your browser",
+    "checking if the site connection is secure",
+    "please enable javascript and cookies",
+    "performing security verification",
+    "verifies you are not a bot",
+    "verify you are human",
+    "security service to protect against malicious bots",
+    "incapsula incident id",
+    "pardon our interruption",
+    "press and hold to confirm",
+    "access denied",
+    "you don't have permission to access",
+    "are you a robot",
+    "captcha-delivery.com",
+)
+
+
+def _is_bot_wall(text: str) -> bool:
+    # Challenge pages are short; a long page that mentions "access denied" is a JD.
+    t = (text or "").lower()
+    return len(t) < 3000 and any(m in t for m in _BOT_MARKERS)
+
+
+# ---------------------------------------------------------------------------
+# HTML -> text
+# ---------------------------------------------------------------------------
+_MEDIA_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1\s*>", re.S | re.I)
+_BLOCK_END_RE = re.compile(r"<br\s*/?>|</(?:p|li|div|h[1-6]|tr|ul|ol|section)\s*>", re.I)
+_TAG_RE = re.compile(r"<(?:[^>\"']|\"[^\"]*\"|'[^']*')+>")
+_LEFTOVER_TAG_RE = re.compile(r"</?(?:p|div|span|li|ul|ol|br|strong|em|h[1-6]|table|tr|td)\b[^>]*>", re.I)
+
+# Containers that hold the JD itself, then generic page landmarks.
+_JD_SELECTORS = ", ".join((
+    '[data-automation-id="jobPostingDescription"]', '[itemprop="description"]',
+    '[id*="job-detail" i]', '[class*="job-detail" i]', '[id*="jobdetail" i]', '[class*="jobdetail" i]',
+    '[id*="job-description" i]', '[class*="job-description" i]',
+    '[id*="jobdescription" i]', '[class*="jobdescription" i]', '.jd-desc',
+))
+_MAIN_SELECTORS = 'main, article, [role="main"]'
+_CHROME = ("script, style, noscript, template, svg, iframe, nav, header, footer, "
+           "[role=navigation], [role=banner], [role=contentinfo]")
+_BLOCK_TAGS = ["br", "p", "li", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section"]
+
+
+def _norm(text: str) -> str:
+    text = re.sub(r"[ \t\r\f\v\xa0]+", " ", text)
+    return re.sub(r" ?\n[\n ]*", "\n", text).strip()
+
+
+def html_fragment_to_text(fragment: str) -> str:
+    """Markup (possibly entity-escaped, e.g. Greenhouse's `&lt;p&gt;`) -> plain text, uncapped."""
+    s = fragment or ""
+    for _ in range(2):  # 1st pass reveals escaped tags, 2nd strips them and decodes text entities
+        s = html_lib.unescape(_TAG_RE.sub(" ", _BLOCK_END_RE.sub("\n", _MEDIA_RE.sub(" ", s))))
+    return _norm(s)
+
+
+def _jsonld_description(soup: BeautifulSoup) -> str:
+    for tag in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(tag.string or tag.get_text() or "")
+        except Exception:
+            continue
+        items = data if isinstance(data, list) else [data]
+        items += [g for i in items if isinstance(i, dict) for g in (i.get("@graph") or [])]
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            types = item.get("@type")
+            if "JobPosting" in (types if isinstance(types, list) else [types]):
+                desc = item.get("description")
+                if isinstance(desc, str) and len(desc.strip()) > 50:
+                    return html_fragment_to_text(desc)
+    return ""
+
+
+def _container_text(soup: BeautifulSoup) -> str:
+    for el in soup.select(_CHROME):
+        el.decompose()
+    for el in soup.find_all(_BLOCK_TAGS):
+        el.insert_before("\n")
+
+    def largest(selector):
+        best = ""
+        for el in soup.select(selector):
+            if el.name in ("html", "body"):
+                continue
+            t = _norm(el.get_text())
+            if len(t) > len(best):
+                best = t
+        return best
+
+    for selector in (_JD_SELECTORS, _MAIN_SELECTORS):
+        t = largest(selector)
+        if len(t) >= 200:
+            return t
+    return _norm((soup.body or soup).get_text())
+
+
 def extract_text_from_html(html: str) -> str:
     """
-    Extracts readable text from HTML:
-    1. Looks for Schema.org JobPosting in JSON-LD first.
-    2. Strips script/style/nav/header/footer tags.
+    Readable JD text from a job page: the schema.org JobPosting description when it is
+    substantial, else the largest JD container / main landmark, else the page body
+    minus site chrome. Line breaks between blocks (list items) are kept.
     """
     if not html:
         return ""
-    # 1. JSON-LD check
-    json_ld_matches = re.finditer(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.DOTALL | re.IGNORECASE)
-    for m in json_ld_matches:
-        try:
-            data = json.loads(m.group(1).strip())
-            items = data if isinstance(data, list) else [data]
-            for item in items:
-                if isinstance(item, dict) and item.get("@type") == "JobPosting":
-                    desc = item.get("description", "")
-                    if desc and len(desc.strip()) > 50:
-                        # Strip HTML tags from description
-                        clean_desc = re.sub(r"<[^>]+>", " ", desc)
-                        return re.sub(r"\s+", " ", clean_desc).strip()
-        except Exception:
-            pass
+    soup = BeautifulSoup(html, "html.parser")
+    ld = _jsonld_description(soup)
+    if len(ld) >= 500:
+        return ld
+    text = _container_text(soup)
+    if _LEFTOVER_TAG_RE.search(text):  # the page shows escaped markup as text
+        text = html_fragment_to_text(text)
+    return ld if len(ld) >= len(text) else text
 
-    # 2. Universal HTML strip
-    # Remove script, style, nav, header, footer
-    cleaned = re.sub(r"<(script|style|nav|header|footer|svg|noscript)[^>]*>.*?</\1>", " ", html, flags=re.DOTALL | re.IGNORECASE)
-    # Remove all remaining HTML tags
-    cleaned = re.sub(r"<[^>]+>", " ", cleaned)
-    return re.sub(r"\s+", " ", cleaned).strip()
 
+def redirected_away(url: str, final_url: str) -> bool:
+    """
+    True when a redirect lost the posting's identity (e.g. a closed vacancy bounced to
+    /jobs): the final URL contains neither the original's last path segment nor any of
+    its query values (gh_jid=..., id=...). Scheme/host/locale/trailing-slash changes pass.
+    """
+    if not final_url or final_url.rstrip("/") == (url or "").rstrip("/"):
+        return False
+    o, f = urlparse(url), urlparse(final_url)
+    final = (f.path + "?" + f.query).lower()
+    seg = next((p for p in reversed(o.path.lower().split("/")) if p), "")
+    ids = [v for kv in o.query.split("&") for v in kv.split("=")[1:] if len(v) >= 4]
+    if not seg and not ids:
+        return False
+    return not ((seg and seg in final) or any(v.lower() in final for v in ids))
+
+
+# ---------------------------------------------------------------------------
+# Tier 1: platform detail fetcher (sources/fetch-detail.mjs)
+# ---------------------------------------------------------------------------
+_DETAIL_CLI = _SOURCES / "fetch-detail.mjs"
+DETAIL_TIMEOUT = float(os.getenv("DETAIL_FETCH_TIMEOUT", "45"))
+_detail_rules = None  # None = not asked yet, False = no --list support, else [{"id", "hosts"}]
+_detail_rules_lock = asyncio.Lock()
+
+
+async def _run_node(args: List[str], timeout: float) -> Optional[str]:
+    proc = await asyncio.create_subprocess_exec(
+        "node", *args, cwd=str(_ROOT),
+        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        logger.warning(f"[Fetcher] node {Path(args[0]).name} timed out after {timeout}s")
+        return None
+    if proc.returncode != 0:
+        logger.warning(f"[Fetcher] node {Path(args[0]).name} exited {proc.returncode}: "
+                       f"{err.decode(errors='replace')[:200]}")
+        return None
+    return out.decode(errors="replace")
+
+
+async def _get_detail_rules():
+    """`fetch-detail.mjs --list` -> [{"id", "hosts"}], asked once per process."""
+    global _detail_rules
+    async with _detail_rules_lock:
+        if _detail_rules is None:
+            try:
+                out = await _run_node([str(_DETAIL_CLI), "--list"], 20)
+                parsed = json.loads(out) if out else None
+            except Exception:
+                parsed = None
+            _detail_rules = parsed if isinstance(parsed, list) else False
+    return _detail_rules
+
+
+def _detail_matches(rules: List[dict], host: str, ats_provider: Optional[str]) -> bool:
+    for r in rules:
+        if not isinstance(r, dict):
+            continue
+        if ats_provider and r.get("id") == ats_provider:
+            return True
+        for h in r.get("hosts") or []:
+            h = str(h).lower().lstrip("*.")
+            if h and (host == h or host.endswith("." + h)):
+                return True
+    return False
+
+
+async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = "",
+                          ats_provider: Optional[str] = None) -> Optional[dict]:
+    """{"text", "closed", "via"} from a platform detail fetcher, or None when none applies or it fails."""
+    if not _DETAIL_CLI.exists():
+        return None
+    rules = await _get_detail_rules()
+    if rules is not False and not _detail_matches(rules, urlparse(url).netloc.lower(), ats_provider):
+        return None
+    job = {"url": url, "company": company or "", "title": title or "", "ats_provider": ats_provider}
+    try:
+        out = await _run_node([str(_DETAIL_CLI), json.dumps(job)], DETAIL_TIMEOUT)
+        data = json.loads(out) if out else None
+    except Exception as e:
+        logger.warning(f"[Fetcher] detail fetcher failed for {url}: {e}")
+        return None
+    if not isinstance(data, dict) or data.get("none") or not (data.get("text") or data.get("closed")):
+        return None
+    return data
+
+
+# ---------------------------------------------------------------------------
+# Tier 2: plain HTTP
+# ---------------------------------------------------------------------------
 async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str], str]:
     """
-    Tier 1: Fast asynchronous HTTP content retrieval.
-    Returns (clean_text, liveness_status).
+    (text, status): 'active' = got page text (not yet judged), 'expired' = 404/410,
+    'blocked' = bot wall / 401 / 403, 'redirected' = bounced off the posting (see
+    redirected_away), 'uncertain' = network or other failure.
     """
     headers = {
         "User-Agent": BROWSER_USER_AGENT,
@@ -138,33 +359,53 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
     try:
         async with httpx.AsyncClient(headers=headers, follow_redirects=True, timeout=timeout) as client:
             resp = await client.get(url)
-            if resp.status_code in (404, 410):
-                return None, "expired"
-            if resp.status_code != 200:
-                logger.warning(f"HTTP {resp.status_code} for {url}")
-                return None, "uncertain"
-
-            text = extract_text_from_html(resp.text)
-            liveness = classify_liveness(text)
-            return (text, liveness) if text and len(text) >= 150 else (None, "uncertain")
     except Exception as e:
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
         return None, "uncertain"
+    if resp.status_code in (404, 410):
+        return None, "expired"
+    if resp.status_code in (401, 403):
+        return None, "blocked"
+    body = resp.text or ""
+    if _is_bot_wall(_norm(_TAG_RE.sub(" ", _MEDIA_RE.sub(" ", body[:20000])))):
+        return None, "blocked"
+    if resp.status_code != 200:
+        logger.warning(f"HTTP {resp.status_code} for {url}")
+        return None, "uncertain"
+    if resp.history and redirected_away(url, str(resp.url)):
+        return None, "redirected"
+    text = extract_text_from_html(body)
+    return (text, "active") if text else (None, "uncertain")
 
-def fetch_jd_playwright_sync(url: str, timeout: int = 30) -> Tuple[Optional[str], str]:
-    """
-    Tier 2: Headless Playwright fallback for SPA shells or bot checks.
-    Runs Node playwright helper inside `sources/fetch-playwright.mjs`.
-    """
-    script_path = Path(__file__).parent.parent.parent / "sources" / "fetch-playwright.mjs"
+
+# ---------------------------------------------------------------------------
+# Tier 3: Playwright (sources/fetch-playwright.mjs)
+# ---------------------------------------------------------------------------
+def _browser_result(data: dict, url: str = "") -> Tuple[Optional[str], str]:
+    """Browser JSON ({text, title, statusCode, finalUrl, error}) -> (text, status), same contract as fetch_jd_http."""
+    if data.get("error"):
+        logger.warning(f"Browser error for {data.get('url')}: {data['error']}")
+    code = data.get("statusCode") or 200
+    text = (data.get("text") or "").strip()
+    if code in (404, 410):
+        return None, "expired"
+    if code in (401, 403) or _is_bot_wall(f"{data.get('title') or ''}\n{text}"):
+        return None, "blocked"
+    if url and redirected_away(url, data.get("finalUrl") or ""):
+        return None, "redirected"
+    return (text, "active") if text else (None, "uncertain")
+
+
+def fetch_jd_playwright_sync(url: str, timeout: int = 65) -> Tuple[Optional[str], str]:
+    """Runs `node sources/fetch-playwright.mjs <url>`; same (text, status) contract as fetch_jd_http."""
+    script_path = _SOURCES / "fetch-playwright.mjs"
     if not script_path.exists():
         logger.error(f"Playwright helper not found at {script_path}")
         return None, "uncertain"
 
     try:
-        cmd = ["node", str(script_path), url]
         res = subprocess.run(
-            cmd,
+            ["node", str(script_path), url],
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -173,15 +414,10 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 30) -> Tuple[Optional[str]
         if res.returncode != 0:
             logger.warning(f"Playwright execution returned {res.returncode}: {res.stderr[:200]}")
             return None, "uncertain"
-
         output = res.stdout.strip()
         if not output:
             return None, "uncertain"
-
-        data = json.loads(output)
-        text = data.get("text", "")
-        liveness = data.get("liveness", classify_liveness(text))
-        return (text, liveness) if text and len(text) >= 150 else (None, liveness)
+        return _browser_result(json.loads(output), url)
     except subprocess.TimeoutExpired:
         logger.warning(f"Playwright timed out after {timeout}s on {url}")
         return None, "uncertain"
@@ -189,21 +425,186 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 30) -> Tuple[Optional[str]
         logger.error(f"Playwright fallback error for {url}: {e}")
         return None, "uncertain"
 
-async def fetch_jd_two_tier(url: str, allow_playwright: bool = True) -> Tuple[Optional[str], str]:
-    """
-    Orchestrates the 2-Tier content fetch:
-    1. Tries Fast HTTP first.
-    2. If HTTP fails, returns an SPA shell, or uncertain content, falls back to Playwright.
-    """
-    # Tier 1: Fast HTTP
-    text, liveness = await fetch_jd_http(url)
-    if text and liveness == "active":
-        return text, liveness
 
-    if not allow_playwright:
-        return text, liveness
+async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional[str], str]:
+    """Renders the page in a one-shot headless Chromium; same contract as fetch_jd_http."""
+    # +25s covers the helper's own navigation (45s) + render wait (15s) budgets.
+    return await asyncio.to_thread(fetch_jd_playwright_sync, url, int(timeout) + 25)
 
-    # Tier 2: Playwright Fallback
-    logger.info(f"[Fetcher] Fast HTTP inconclusive for {url} ({liveness}). Invoking Playwright fallback...")
-    text, liveness = await asyncio.to_thread(fetch_jd_playwright_sync, url)
-    return text, liveness
+
+_playwright_semaphore: Optional[asyncio.Semaphore] = None
+
+def get_playwright_semaphore() -> asyncio.Semaphore:
+    """Bounds concurrent Playwright processes (PLAYWRIGHT_CONCURRENCY, default 8)."""
+    global _playwright_semaphore
+    if _playwright_semaphore is None:
+        _playwright_semaphore = asyncio.Semaphore(int(os.getenv("PLAYWRIGHT_CONCURRENCY", "8")))
+    return _playwright_semaphore
+
+
+# ---------------------------------------------------------------------------
+# "HTTP gives no usable JD here, go straight to Playwright" rules (.data/scraping_rules.json).
+# Keyed per company; a domain key is used only when no company is known and the host
+# is not a shared ATS host. Entries expire after RULE_TTL.
+# ---------------------------------------------------------------------------
+_RULES_FILE = _ROOT / ".data" / "scraping_rules.json"
+RULE_TTL = 7 * 24 * 3600
+_failed_http_companies: Dict[str, float] = {}
+_failed_http_domains: Dict[str, float] = {}
+
+_SHARED_HOSTS = {
+    "jobs.lever.co", "jobs.eu.lever.co", "boards.greenhouse.io", "job-boards.greenhouse.io",
+    "job-boards.eu.greenhouse.io", "boards.eu.greenhouse.io", "jobs.smartrecruiters.com",
+    "careers.smartrecruiters.com", "apply.workable.com", "jobs.workable.com", "jobs.ashbyhq.com",
+    "jobs.jobvite.com", "ats.rippling.com", "wellfound.com", "www.linkedin.com", "www.naukri.com",
+    "in.indeed.com", "www.indeed.com",
+}
+_SHARED_SUFFIXES = (
+    ".myworkdayjobs.com", ".myworkdaysite.com", ".darwinbox.in", ".oraclecloud.com", ".greenhouse.io",
+    ".lever.co", ".ashbyhq.com", ".smartrecruiters.com", ".workable.com", ".successfactors.com",
+    ".successfactors.eu", ".taleo.net", ".icims.com", ".jobvite.com", ".personio.de", ".personio.com",
+    ".recruitee.com", ".breezy.hr", ".bamboohr.com", ".teamtailor.com", ".zohorecruit.com",
+    ".zohorecruit.in", ".freshteam.com", ".keka.com", ".ripplehire.com", ".zwayam.com", ".eightfold.ai",
+    ".phenompeople.com", ".ultipro.com", ".paylocity.com", ".dayforcehcm.com", ".adp.com", ".csod.com",
+    ".pinpointhq.com", ".trakstar.com", ".peoplehum.com", ".linkedin.com", ".naukri.com", ".indeed.com",
+)
+
+
+def is_shared_host(host: str) -> bool:
+    host = (host or "").lower().strip()
+    return host in _SHARED_HOSTS or host.endswith(_SHARED_SUFFIXES) or ("." + host) in _SHARED_SUFFIXES
+
+
+def _fresh(entries, now: float, skip=lambda k: False) -> Dict[str, float]:
+    """Keeps {key: timestamp} entries younger than RULE_TTL (legacy lists carry no age and are dropped)."""
+    if not isinstance(entries, dict):
+        return {}
+    return {k: float(v) for k, v in entries.items()
+            if isinstance(k, str) and isinstance(v, (int, float)) and 0 <= now - v < RULE_TTL and not skip(k)}
+
+
+def _load_scraping_rules():
+    global _failed_http_companies, _failed_http_domains
+    _failed_http_companies, _failed_http_domains = {}, {}
+    if not _RULES_FILE.exists():
+        return
+    try:
+        data = json.loads(_RULES_FILE.read_text())
+    except Exception as e:
+        logger.warning(f"Failed to load scraping rules: {e}")
+        data = None
+    if not isinstance(data, dict):
+        data = {}
+    now = time.time()
+    _failed_http_companies = _fresh(data.get("companies"), now)
+    _failed_http_domains = _fresh(data.get("domains"), now, skip=is_shared_host)
+    if data != {"companies": _failed_http_companies, "domains": _failed_http_domains}:
+        _save_scraping_rules()  # rewrite without stale / legacy / shared-host entries
+
+def _save_scraping_rules():
+    try:
+        _RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _RULES_FILE.write_text(json.dumps(
+            {"companies": _failed_http_companies, "domains": _failed_http_domains}, indent=2))
+    except Exception as e:
+        logger.warning(f"Failed to save scraping rules: {e}")
+
+_load_scraping_rules()
+
+
+def _rule_target(company: Optional[str], domain: Optional[str]) -> Tuple[Optional[Dict[str, float]], str]:
+    if company and company.strip():
+        return _failed_http_companies, company.lower().strip()
+    d = (domain or "").lower().strip()
+    if d and not is_shared_host(d):
+        return _failed_http_domains, d
+    return None, ""
+
+
+def mark_http_failed(company: Optional[str] = None, domain: Optional[str] = None):
+    table, key = _rule_target(company, domain)
+    if table is not None:
+        table[key] = time.time()
+        _save_scraping_rules()
+
+
+def is_http_failed(company: Optional[str] = None, domain: Optional[str] = None) -> bool:
+    table, key = _rule_target(company, domain)
+    if table is None or key not in table:
+        return False
+    if time.time() - table[key] >= RULE_TTL:
+        del table[key]
+        return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator
+# ---------------------------------------------------------------------------
+async def fetch_jd_two_tier(
+    url: str,
+    allow_playwright: bool = True,
+    force_playwright: bool = False,
+    company: Optional[str] = None,
+    title: str = "",
+    ats_provider: Optional[str] = None,
+) -> Tuple[Optional[str], str]:
+    """
+    Detail fetcher -> HTTP -> Playwright. Returns (text, "active") only for text that
+    passes jd_quality.assess; otherwise (None, "expired" | "blocked" | "bad:<reason>" | "uncertain").
+    Playwright runs only when HTTP gave no passing text; the longest passing text wins.
+    """
+    passing: List[str] = []
+    outcome = "uncertain"  # last informative failure; a later network error does not hide it
+
+    def judge(text: Optional[str], status: str) -> bool:
+        """Records one tier's result; True means the posting is closed."""
+        nonlocal outcome
+        if status == "expired":
+            return True
+        if status == "blocked":
+            outcome = "blocked"
+        if status == "redirected":
+            outcome = "bad:redirected"
+        if not text:
+            return False
+        q = _assess(text, title, company or "")
+        if q["closed"]:
+            return True
+        if q["ok"]:
+            passing.append(text)
+        else:
+            outcome = f"bad:{q['reason'] or 'unknown'}"
+        return False
+
+    detail = await fetch_jd_detail(url, company, title, ats_provider)
+    if detail:
+        if detail.get("closed") or judge(detail.get("text"), "active"):
+            return None, "expired"
+        if passing:
+            return passing[0], "active"
+
+    domain = urlparse(url).netloc.lower() if url else ""
+    skip_http = allow_playwright and (force_playwright or is_http_failed(company, domain))
+    if not skip_http:
+        text, status = await fetch_jd_http(url)
+        if judge(text, status):
+            return None, "expired"
+        if status == "redirected":  # a browser follows the same server redirect
+            return None, outcome
+        if passing:
+            return passing[0], "active"
+
+    if allow_playwright:
+        logger.info(f"[Fetcher] Playwright for {url} (HTTP: {'skipped' if skip_http else outcome})")
+        async with get_playwright_semaphore():
+            text, status = await fetch_jd_playwright(url)
+        if judge(text, status):
+            return None, "expired"
+        if passing and not skip_http:
+            mark_http_failed(company, domain)
+            logger.info(f"[Fetcher] HTTP gave no usable JD but Playwright did; routing '{company or domain}' to Playwright.")
+
+    if passing:
+        return max(passing, key=len), "active"
+    return None, outcome

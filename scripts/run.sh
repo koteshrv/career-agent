@@ -1,6 +1,6 @@
 #!/bin/bash
 
-lsof -t -i:8000 -i:5173 | xargs kill -9
+lsof -t -i:8000 -i:5173 2>/dev/null | xargs -r kill -9 2>/dev/null || true
 
 # Change to the project root directory
 cd "$(dirname "$0")/.."
@@ -16,12 +16,12 @@ export LOG_LEVEL=INFO
 export ANONYMIZED_TELEMETRY=True
 
 # Create dump directory if it doesn't exist
-mkdir -p dump
+mkdir -p .data/dump
 TS=$(date +%s)
 
 # Run uvicorn in the background with reload, keep output in console AND save to dump/
 # Exclude log and db files from triggering reloads to prevent an infinite reload loop!
-venv/bin/python3 -m uvicorn backend.main:app --reload --reload-dir backend --reload-exclude "dump" --reload-exclude "*.log" --reload-exclude "*.db*" --port 8000 2>&1 | tee ".data/dump/run_$TS.log" &
+venv/bin/python3 -m uvicorn backend.main:app --reload --reload-dir backend --reload-exclude ".data" --reload-exclude "dump" --reload-exclude "*.log" --reload-exclude "*.db*" --port 8000 2>&1 | tee ".data/dump/run_$TS.log" &
 BACKEND_PID=$!
 
 # Wait until the health endpoint answers

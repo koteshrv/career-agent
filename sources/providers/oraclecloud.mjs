@@ -50,7 +50,13 @@ import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from './_http.mjs';
 const ORACLE_HOST_RE = /^[a-z0-9-]+\.fa\.(?:[a-z0-9-]+\.)?(?:ocs\.)?oraclecloud(?:[1-9][0-9]?)?\.com$/i;
 
 const PAGE_SIZE = 200;
-const MAX_PAGES = 25;             // safety cap (~5000 jobs); hard ceiling like workday
+const MAX_PAGES = 25;             // default cap (~5000 jobs) when the entry sets no max_pages
+const MAX_PAGES_CAP = 150;        // hard ceiling even for an entry override (~30,000 jobs)
+// A 200-row page takes ~3 s, so a large board (Kotak: 16,000+ postings, 81
+// pages) cannot be walked one page at a time inside the caller's 300 s
+// timeout. After page 0 reports the total, pages are fetched a few at a time.
+const CONCURRENCY = 3;
+const TIME_BUDGET_MS = 240_000;
 const RETRY_POLICY = { retries: 3 };
 const INTER_PAGE_DELAY_MS = 150;  // WAF-aware spacing between same-host pages
 
@@ -233,37 +239,62 @@ export default {
     if (!site) throw new Error(`oraclecloud: cannot derive API URL for ${entry.name}`);
 
     const maxPages = Number.isInteger(entry.max_pages) && entry.max_pages > 0
-      ? Math.min(entry.max_pages, MAX_PAGES)
+      ? Math.min(entry.max_pages, MAX_PAGES_CAP)
       : MAX_PAGES;
+    const started = Date.now();
 
-    const all = [];
-    let total = null;
-    for (let page = 0; page < maxPages; page++) {
-      const offset = page * PAGE_SIZE;
-      const apiUrl = buildApiUrl(site, offset, PAGE_SIZE);
+    const fetchPage = (page) => {
+      const apiUrl = buildApiUrl(site, page * PAGE_SIZE, PAGE_SIZE);
       assertOracleUrl(apiUrl); // SSRF guard before every fetch
-      if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
-
-      const json = await fetchJsonWithRetry(ctx, apiUrl, {
+      return fetchJsonWithRetry(ctx, apiUrl, {
         redirect: 'error',
         headers: { 'User-Agent': BROWSER_LIKE_USER_AGENT, Accept: 'application/json' },
       }, RETRY_POLICY);
+    };
 
-      const parsed = parseOracleResponse(json, site, entry.name);
-      all.push(...parsed);
+    const all = [];
+    let total = null;
+    let page = 0;
+    let done = false;
+    while (page < maxPages && !done) {
+      if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
+      if (Date.now() - started > TIME_BUDGET_MS) {
+        console.warn(`⚠️ oraclecloud: ${entry.name} stopped at page ${page} to stay inside the caller's timeout (keeping ${all.length} jobs)`);
+        break;
+      }
+      // Page 0 goes alone (it reports the total); later pages go in small
+      // batches, but only when the total is known — without it the end is found
+      // by an empty page, which a batch would overshoot.
+      const width = page === 0 || total === null ? 1 : CONCURRENCY;
+      const batch = [];
+      for (let p = page; p < Math.min(page + width, maxPages); p++) {
+        if (total !== null && p * PAGE_SIZE >= total) break;
+        batch.push(p);
+      }
+      if (batch.length === 0) break;
+      const responses = await Promise.all(batch.map(fetchPage));
 
-      const item = Array.isArray(json?.items) ? json.items[0] : null;
-      if (total === null && item && typeof item.TotalJobsCount === 'number') total = item.TotalJobsCount;
-      const listLen = item && Array.isArray(item.requisitionList) ? item.requisitionList.length : 0;
+      for (let i = 0; i < responses.length; i++) {
+        const json = responses[i];
+        const offset = batch[i] * PAGE_SIZE;
+        all.push(...parseOracleResponse(json, site, entry.name));
 
-      // Stop conditions. NOTE: `hasMore` is unreliable on some tenants (e.g.
-      // JPMC returns hasMore:false on EVERY page even with 7000+ jobs), so it's
-      // NOT used to stop — trusting it caps the scan at one page. The
-      // authoritative signals are the returned list length and TotalJobsCount:
-      //   - an empty or short page means we've reached the end;
-      //   - once we've paged past TotalJobsCount there's nothing left to fetch.
-      if (listLen === 0 || listLen < PAGE_SIZE) break;
-      if (total !== null && offset + PAGE_SIZE >= total) break;
+        const item = Array.isArray(json?.items) ? json.items[0] : null;
+        if (total === null && item && typeof item.TotalJobsCount === 'number') total = item.TotalJobsCount;
+        const listLen = item && Array.isArray(item.requisitionList) ? item.requisitionList.length : 0;
+
+        // Stop conditions. NOTE: `hasMore` is unreliable on some tenants (e.g.
+        // JPMC returns hasMore:false on EVERY page even with 7000+ jobs), so it's
+        // NOT used to stop — trusting it caps the scan at one page. The
+        // authoritative signals are an empty page and TotalJobsCount:
+        //   - an empty page means we've reached the end. A SHORT page does not:
+        //     the API returns short pages mid-list (KPMG: 200, 199, 156), so
+        //     stopping on one silently drops every later page;
+        //   - once we've paged past TotalJobsCount there's nothing left to fetch.
+        if (listLen === 0) { done = true; break; }
+        if (total !== null && offset + PAGE_SIZE >= total) { done = true; break; }
+      }
+      page += batch.length;
     }
     return all;
   },

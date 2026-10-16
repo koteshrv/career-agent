@@ -38,6 +38,10 @@ import { decodeEntities } from './_html-entities.mjs';
 //     country: global        # widget country scope (default global)
 //     urlPrefix: global/en   # public job-page path prefix (default global/en)
 //     selectedFields: { country: ["Germany"] }   # optional facet filter
+//     basePath: careers/job-search   # only when the site is mounted under a
+//                                    # path (Virtusa): widgets live at
+//                                    # {origin}/{basePath}/widgets and job pages
+//                                    # at {origin}/{basePath}/{urlPrefix}/job/…
 //
 // No auto-detection: every tenant we've found (Marsh McLennan, Baker Hughes,
 // Omnicable, KCE, ...) permanently 301-redirects its legacy
@@ -81,10 +85,12 @@ export function resolveConfig(entry) {
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   const block = entry.phenom && typeof entry.phenom === 'object' ? entry.phenom : {};
+  const basePath = String(block.basePath || '').replace(/^\/+|\/+$/g, '');
+  const base = basePath ? `${u.origin}/${basePath}` : u.origin;
   const urlPrefix = String(block.urlPrefix || 'global/en').replace(/^\/+|\/+$/g, '');
   return {
-    origin: u.origin,
-    widgetsApi: `${u.origin}/widgets`,
+    origin: base,
+    widgetsApi: `${base}/widgets`,
     lang: typeof block.lang === 'string' ? block.lang : 'en_global',
     country: typeof block.country === 'string' ? block.country : 'global',
     urlPrefix,
@@ -119,7 +125,9 @@ export function jobLocation(job) {
   const direct = decodeEntities(String(job?.location || job?.cityStateCountry || job?.cityState || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
   if (direct) return direct;
   const parts = [job?.city, job?.state, job?.country].map((p) => String(p || '').trim()).filter(Boolean);
-  return [...new Set(parts)].join(', ');
+  if (parts.length) return [...new Set(parts)].join(', ');
+  // Some tenants (Virtusa) carry only a multi_location array.
+  return Array.isArray(job?.multi_location) ? job.multi_location.map((p) => String(p || '').trim()).filter(Boolean).join(' | ') : '';
 }
 
 /**

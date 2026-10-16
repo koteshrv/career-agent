@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import lever from '../../sources/detail/lever.mjs';
+import cars24 from '../../sources/detail/cars24.mjs';
+import amazon from '../../sources/detail/amazon.mjs';
+import oracle from '../../sources/detail/oraclecloud.mjs';
+import greenhouse, { ghTarget } from '../../sources/detail/greenhouse.mjs';
+
+const fx = n => readFileSync(new URL(`../fixtures/detail/${n}`, import.meta.url), 'utf8');
+const fxJson = n => JSON.parse(fx(n));
+const httpErr = status => Object.assign(new Error(`HTTP ${status}`), { status });
+// Stub ctx: records URLs; replies with a value or throws an Error.
+const ctx = reply => ({ calls: [], sleep: async () => {},
+  fetchJson(u) { this.calls.push(u); if (reply instanceof Error) throw reply; return reply; },
+  fetchText(u) { this.calls.push(u); if (reply instanceof Error) throw reply; return reply; } });
+
+test('lever: matches us/eu, builds api URL, combines description + lists + additional', async () => {
+  const u = 'https://jobs.lever.co/spotify/5992c673-e493-48b1-bb63-9b82a4c31876';
+  assert.ok(lever.matches({ url: u }));
+  assert.ok(lever.matches({ url: u.replace('jobs.lever', 'jobs.eu.lever') }));
+  assert.ok(!lever.matches({ url: 'https://jobs.lever.co/spotify' }));
+  const c = ctx(fxJson('lever-posting.json'));
+  const r = await lever.fetch({ url: u }, c);
+  assert.equal(c.calls[0], 'https://api.lever.co/v0/postings/spotify/5992c673-e493-48b1-bb63-9b82a4c31876');
+  assert.match(r.text, /Join our Revenue Protection team\./); // from html even though descriptionPlain is empty
+  assert.match(r.text, /What You'll Do\n+- Detection & Mitigation: review flagged activity\.\n+- Tooling/);
+  assert.match(r.text, /Who You Are\n+- 3\+ years in fraud ops/);
+  assert.match(r.text, /equal opportunity employer\./);
+  const eu = ctx(fxJson('lever-posting.json'));
+  await lever.fetch({ url: u.replace('jobs.lever', 'jobs.eu.lever') }, eu);
+  assert.match(eu.calls[0], /^https:\/\/api\.eu\.lever\.co\//);
+});
+
+test('lever: 404 means closed, other errors propagate', async () => {
+  const u = 'https://jobs.lever.co/spotify/5992c673-e493-48b1-bb63-9b82a4c31876';
+  assert.deepEqual(await lever.fetch({ url: u }, ctx(httpErr(404))), { text: '', closed: true });
+  await assert.rejects(lever.fetch({ url: u }, ctx(httpErr(403))), /403/);
+});
+
+test('cars24: id from query, header + decoded JD; status 0 is closed', async () => {
+  const u = 'https://careers.cars24.com/builder-conversion/?id=a6a67542abc84f';
+  assert.ok(cars24.matches({ url: u }));
+  assert.ok(!cars24.matches({ url: 'https://careers.cars24.com/' }));
+  const c = ctx(fxJson('cars24-job.json'));
+  const r = await cars24.fetch({ url: u }, c);
+  assert.equal(c.calls[0], 'https://api.cars24.com/gw/plt/bffsvc/api/jobs/a6a67542abc84f');
+  assert.match(r.text, /^Builder - Conversion\nDepartment: Conversion\nEmployment type: Permanent\nExperience: 1-4 Years\nLocations: Gurgaon, Bangalore/);
+  assert.match(r.text, /Own a pipeline of leads & drive conversion\./);
+  assert.doesNotMatch(r.text, /&lt;|<p>/);
+  assert.deepEqual(await cars24.fetch({ url: u }, ctx({ status: 0, message: 'Job was not Found' })), { text: '', closed: true });
+});
+
+test('amazon: keeps Description/Qualifications, drops nav, sidebar, script and trailing null', async () => {
+  const u = 'https://www.amazon.jobs/en/jobs/10559372/software-engineer-ii?x=1';
+  assert.ok(amazon.matches({ url: u }));
+  assert.ok(!amazon.matches({ url: 'https://www.amazon.jobs/en/search' }));
+  const c = ctx(fx('amazon-job.html'));
+  const r = await amazon.fetch({ url: u, title: 'Software Engineer II' }, c);
+  assert.equal(c.calls[0], 'https://www.amazon.jobs/en/jobs/10559372/software-engineer-ii');
+  assert.match(r.text, /^Software Engineer II\n\nDescription\nBuild the associate experience platform\./);
+  assert.match(r.text, /Basic Qualifications\n- 3\+ years/);
+  assert.match(r.text, /Preferred Qualifications\n- Experience with LLMs$/);
+  assert.doesNotMatch(r.text, /Skip to main content|Seattle|Job details|CXT|id="job-detail-body"/);
+});
+
+test('amazon: 404 or redirect-away is closed; a page without the body block gives null', async () => {
+  const u = 'https://www.amazon.jobs/en/jobs/1/x';
+  assert.equal((await amazon.fetch({ url: u }, ctx(httpErr(404)))).closed, true);
+  assert.equal((await amazon.fetch({ url: u }, ctx(httpErr(302)))).closed, true);
+  assert.equal(await amazon.fetch({ url: u }, ctx('<html>Loading</html>')), null);
+});
+
+test('oraclecloud: any tenant host, ById finder URL, sections combined', async () => {
+  const u = 'https://fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2/job/11286';
+  assert.ok(oracle.matches({ url: u }));
+  assert.ok(!oracle.matches({ url: 'https://fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2' }));
+  const c = ctx(fxJson('oracle-details.json'));
+  const r = await oracle.fetch({ url: u }, c);
+  assert.equal(c.calls[0], 'https://fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById%3BId%3D%2211286%22%2CsiteNumber%3DCX_2');
+  assert.match(r.text, /^Senior Manager Data Center Hardware Support\n\nExciting new opportunity/);
+  assert.match(r.text, /Manages teams doing hardware installation\./);
+  assert.match(r.text, /Responsibilities\n\n?- Oversee data centre operations\n+- Resolve escalations/);
+  assert.match(r.text, /Qualifications\n10\+ years experience/);
+  assert.match(r.text, /Oracle is a global leader\.$/);
+  assert.deepEqual(await oracle.fetch({ url: u }, ctx({ items: [], count: 0 })), { text: '', closed: true });
+});
+
+test('greenhouse: hosted board URL, unescapes content, appends pay range, 404 closed', async () => {
+  const u = 'https://job-boards.greenhouse.io/anthropic/jobs/5436826008';
+  assert.ok(greenhouse.matches({ url: u }));
+  const c = ctx(fxJson('greenhouse-job.json'));
+  const r = await greenhouse.fetch({ url: u }, c);
+  assert.equal(c.calls[0], 'https://boards-api.greenhouse.io/v1/boards/anthropic/jobs/5436826008?pay_transparency=true');
+  assert.match(r.text, /^Controls Specialist, Security GRC\n\nAbout the team\nWe build safe & reliable AI\./);
+  assert.match(r.text, /Responsibilities\n+- Run control testing/);
+  assert.match(r.text, /Annual Salary: 270,000 - 345,000 USD$/);
+  assert.doesNotMatch(r.text, /&lt;|&amp;|<div/);
+  assert.equal((await greenhouse.fetch({ url: u }, ctx(httpErr(404)))).closed, true);
+});
+
+test('greenhouse: company-hosted gh_jid needs a derivable board', () => {
+  assert.deepEqual(ghTarget({ url: 'https://boards.greenhouse.io/figma/jobs/5426468004?gh_jid=5426468004' }), { board: 'figma', id: '5426468004' });
+  assert.deepEqual(ghTarget({ url: 'https://coreweave.com/careers/job?4716526006&board=coreweave&gh_jid=4716526006' }), { board: 'coreweave', id: '4716526006' });
+  // board from providers.json by company name
+  assert.deepEqual(ghTarget({ url: 'https://stripe.com/jobs/search?gh_jid=7983725', company: 'Stripe' }), { board: 'stripe', id: '7983725' });
+  assert.equal(ghTarget({ url: 'https://example.com/jobs?gh_jid=1', company: 'Nobody Inc' }), null);
+  assert.equal(ghTarget({ url: 'https://example.com/jobs?gh_jid=abc&board=x' }), null);
+});

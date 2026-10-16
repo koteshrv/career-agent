@@ -38,7 +38,9 @@ export default {
       let json
       try {
         json = await fetchJsonWithRetry(ctx, url.toString(), {
-          headers: { Accept: 'application/json' }
+          headers: { Accept: 'application/json' },
+          // Each 200-job page is ~2.5 MB and the body has been seen taking 24 s.
+          timeoutMs: 60_000
         })
       } catch (err) {
         if (ctxCap !== Infinity) throw err

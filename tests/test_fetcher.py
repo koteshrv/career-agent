@@ -1,0 +1,226 @@
+"""
+fetch_jd_two_tier contract checks. No network, no browser, no node:
+    python tests/test_fetcher.py        (also collected by pytest)
+"""
+import asyncio
+import json
+import tempfile
+import time
+from pathlib import Path
+
+from backend.services import jd_fetcher as jf
+
+JD = "Responsibilities: build things. " * 40
+SHORT_JD = "Requirements: Python. " * 20
+
+
+def fake_assess(text, title="", company=""):
+    if "no longer available" in text:
+        return {"ok": False, "reason": "closed_posting", "closed": True, "chars": len(text)}
+    if "Loading" in text:
+        return {"ok": False, "reason": "loading_shell", "closed": False, "chars": len(text)}
+    return {"ok": True, "reason": None, "closed": False, "chars": len(text)}
+
+
+def run(detail=None, http=(None, "uncertain"), pw=(None, "uncertain"), **kw):
+    """Runs fetch_jd_two_tier with stubbed tiers and a throwaway rules file; returns (result, calls)."""
+    calls = []
+
+    async def fake_detail(url, company=None, title="", ats_provider=None):
+        calls.append("detail")
+        return detail
+
+    async def fake_http(url, timeout=15.0):
+        calls.append("http")
+        return http
+
+    async def fake_pw(url, timeout=40.0):
+        calls.append("pw")
+        return pw
+
+    saved = {k: getattr(jf, k) for k in ("fetch_jd_detail", "fetch_jd_http", "fetch_jd_playwright",
+                                         "_quality_assess", "_RULES_FILE", "_playwright_semaphore")}
+    jf.fetch_jd_detail, jf.fetch_jd_http, jf.fetch_jd_playwright = fake_detail, fake_http, fake_pw
+    jf._quality_assess = fake_assess
+    jf._playwright_semaphore = None  # bind a fresh semaphore to this asyncio.run loop
+    if saved["_RULES_FILE"] is jf._RULES_FILE and not kw.pop("keep_rules", False):
+        jf._RULES_FILE = Path(tempfile.mkdtemp()) / "rules.json"
+        jf._failed_http_companies.clear()
+        jf._failed_http_domains.clear()
+    try:
+        url = kw.pop("url", "https://careers.acme.example/jobs/1")
+        return asyncio.run(jf.fetch_jd_two_tier(url, **kw)), calls
+    finally:
+        for k, v in saved.items():
+            setattr(jf, k, v)
+
+
+def test_detail_first_and_short_circuits():
+    res, calls = run(detail={"text": JD, "via": "x"}, http=("other", "active"), company="Acme")
+    assert res == (JD, "active") and calls == ["detail"]
+
+
+def test_detail_closed_is_expired():
+    assert run(detail={"text": "", "closed": True})[0] == (None, "expired")
+
+
+def test_detail_junk_falls_through_to_http():
+    res, calls = run(detail={"text": "Loading..."}, http=(JD, "active"), company="Acme")
+    assert res == (JD, "active") and calls == ["detail", "http"]
+
+
+def test_http_pass_skips_playwright():
+    res, calls = run(http=(SHORT_JD, "active"), pw=(JD, "active"), company="Acme")
+    assert res == (SHORT_JD, "active") and calls == ["detail", "http"]
+
+
+def test_http_junk_probes_playwright_and_marks_company():
+    res, calls = run(http=("Skip to main content Loading...", "active"), pw=(JD, "active"), company="Acme")
+    assert res == (JD, "active") and calls == ["detail", "http", "pw"]
+    assert "acme" in jf._failed_http_companies and jf._failed_http_domains == {}
+    jf._failed_http_companies.clear()
+    # Both fail: no rule.
+    run(http=("Loading...", "active"), pw=("Loading", "active"), company="Acme")
+    assert jf._failed_http_companies == {}
+
+
+def test_rule_routes_to_playwright_then_expires():
+    jf._RULES_FILE, saved = Path(tempfile.mkdtemp()) / "rules.json", jf._RULES_FILE
+    try:
+        jf._failed_http_companies.clear()
+        jf.mark_http_failed("Acme", "careers.acme.example")
+        assert jf.is_http_failed("Acme")
+        res, calls = run(http=(JD, "active"), pw=(JD, "active"), company="Acme", keep_rules=True)
+        assert calls == ["detail", "pw"]
+        jf._failed_http_companies["acme"] = time.time() - jf.RULE_TTL - 1
+        assert not jf.is_http_failed("Acme")
+    finally:
+        jf._RULES_FILE = saved
+        jf._failed_http_companies.clear()
+
+
+def test_junk_never_active():
+    res, _ = run(http=("Loading...", "active"), pw=("Loading complete", "active"), company="Acme")
+    assert res == (None, "bad:loading_shell")
+    res, _ = run(http=("Loading...", "active"), allow_playwright=False, company="Acme")
+    assert res == (None, "bad:loading_shell")
+
+
+def test_longest_passing_never_shorter():
+    # HTTP fails, Playwright passes: Playwright's text is returned (not HTTP's junk, even if longer).
+    junk = "Loading " * 1000
+    res, _ = run(http=(junk, "active"), pw=(SHORT_JD, "active"), company="Acme")
+    assert res == (SHORT_JD, "active")
+
+
+def test_closed_is_expired():
+    res, calls = run(http=("This job is no longer available", "active"), pw=(JD, "active"))
+    assert res == (None, "expired") and "pw" not in calls
+    assert run(http=(None, "expired"))[0] == (None, "expired")
+    assert run(http=("Loading", "active"), pw=(None, "expired"))[0] == (None, "expired")
+
+
+def test_blocked_and_uncertain():
+    assert run(http=(None, "blocked"), pw=(None, "blocked"))[0] == (None, "blocked")
+    # A later network failure does not hide an earlier informative result.
+    assert run(http=("Loading", "active"), pw=(None, "uncertain"))[0] == (None, "bad:loading_shell")
+    assert run()[0] == (None, "uncertain")
+
+
+def test_shared_hosts_never_marked():
+    jf._RULES_FILE, saved = Path(tempfile.mkdtemp()) / "rules.json", jf._RULES_FILE
+    try:
+        for host in ("jobs.lever.co", "boards.greenhouse.io", "job-boards.greenhouse.io", "jobs.smartrecruiters.com",
+                     "apply.workable.com", "jobs.ashbyhq.com", "acme.wd5.myworkdayjobs.com", "acme.darwinbox.in",
+                     "eeho.fa.us2.oraclecloud.com"):
+            jf.mark_http_failed(None, host)
+            assert not jf.is_http_failed(None, host), host
+        assert jf._failed_http_domains == {}
+        # Company given: keyed by company, the (shared) domain untouched.
+        jf.mark_http_failed("Spotify", "jobs.lever.co")
+        assert jf.is_http_failed("Spotify") and not jf.is_http_failed("Other Co", "jobs.lever.co")
+        assert not jf.is_http_failed(None, "jobs.lever.co")
+        # Single-company host with no company known: domain key.
+        jf.mark_http_failed(None, "careers.acme.example")
+        assert jf.is_http_failed(None, "careers.acme.example")
+    finally:
+        jf._RULES_FILE = saved
+        jf._failed_http_companies.clear()
+        jf._failed_http_domains.clear()
+
+
+def test_rules_file_cleaned_on_load():
+    path = Path(tempfile.mkdtemp()) / "rules.json"
+    now = time.time()
+    path.write_text(json.dumps({
+        "companies": {"fresh co": now - 60, "old co": now - jf.RULE_TTL - 60, "bad": "x"},
+        "domains": {"jobs.lever.co": now, "careers.acme.example": now - 60},
+    }))
+    jf._RULES_FILE, saved = path, jf._RULES_FILE
+    try:
+        jf._load_scraping_rules()
+        assert set(jf._failed_http_companies) == {"fresh co"}
+        assert set(jf._failed_http_domains) == {"careers.acme.example"}
+        on_disk = json.loads(path.read_text())
+        assert set(on_disk["companies"]) == {"fresh co"} and "jobs.lever.co" not in on_disk["domains"]
+        # Legacy list format (no timestamps) is dropped entirely.
+        path.write_text(json.dumps({"companies": ["amazon"], "domains": ["jobs.lever.co"]}))
+        jf._load_scraping_rules()
+        assert jf._failed_http_companies == {} and jf._failed_http_domains == {}
+    finally:
+        jf._RULES_FILE = saved
+        jf._failed_http_companies.clear()
+        jf._failed_http_domains.clear()
+
+
+def test_detail_spawn_gate():
+    rules = [{"id": "greenhouse", "hosts": ["greenhouse.io", "databricks.com"]}, {"id": "amazon", "hosts": ["amazon.jobs"]}]
+    assert jf._detail_matches(rules, "www.amazon.jobs", None)
+    assert jf._detail_matches(rules, "job-boards.greenhouse.io", None)
+    assert jf._detail_matches(rules, "careers.acme.example", "greenhouse")
+    assert not jf._detail_matches(rules, "careers.acme.example", "workday")
+    assert not jf._detail_matches(rules, "notamazon.jobs.example", None)
+
+
+def test_extract_text_unescapes_and_keeps_lists():
+    page = ('<html><head><script type="application/ld+json">' + json.dumps({
+        "@context": "https://schema.org", "@type": "JobPosting",
+        "description": "&lt;p&gt;About &amp;amp; us&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;li&gt;SQL&lt;/li&gt;&lt;/ul&gt;"
+                       + "&lt;p&gt;" + "x " * 300 + "&lt;/p&gt;"}) + '</script></head><body></body></html>')
+    text = jf.extract_text_from_html(page)
+    assert "<" not in text and "&lt;" not in text and "&amp;" not in text
+    assert "About & us\nPython\nSQL\n" in text
+    page = ('<html><body><nav>Home Teams Locations My profile Sign out</nav>'
+            '<div id="job-detail"><h1>Engineer</h1><div class="section">' + "Build systems. " * 30
+            + '</div><div class="section"><h2>Basic Qualifications</h2><ul><li>3+ years</li><li>Go</li></ul></div></div>'
+            '<footer>Privacy</footer></body></html>')
+    text = jf.extract_text_from_html(page)
+    assert "My profile" not in text and "Privacy" not in text
+    assert "Basic Qualifications\n3+ years\nGo" in text
+
+
+def test_redirect_away_is_bad_not_active():
+    assert jf.redirected_away("https://careers.epam.com/en/vacancy/dev-blt9q_en", "https://careers.epam.com/en/jobs")
+    assert jf.redirected_away("https://acme.example/careers/job?gh_jid=12345", "https://acme.example/careers")
+    assert not jf.redirected_away("http://acme.example/jobs/123", "https://www.acme.example/en/jobs/123/")
+    assert not jf.redirected_away("https://acme.example/careers/job?gh_jid=12345", "https://boards.greenhouse.io/acme/jobs/12345")
+    assert jf._browser_result({"text": JD, "finalUrl": "https://careers.epam.com/en/jobs"},
+                              "https://careers.epam.com/en/vacancy/dev-blt9q_en") == (None, "redirected")
+    res, calls = run(http=(None, "redirected"), pw=(JD, "active"))
+    assert res == (None, "bad:redirected") and "pw" not in calls
+
+
+def test_bot_wall_detection():
+    assert jf._is_bot_wall("Just a moment... Checking your browser")
+    assert jf._is_bot_wall("Request unsuccessful. Incapsula incident ID: 123")
+    assert not jf._is_bot_wall("Security Engineer. Investigate access denied events. " * 100)
+    assert jf._browser_result({"text": "Access Denied. Reference #18.abc", "statusCode": 403}) == (None, "blocked")
+    assert jf._browser_result({"text": "", "statusCode": 404}) == (None, "expired")
+    assert jf._browser_result({"text": JD, "statusCode": 200}) == (JD.strip(), "active")
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ok", name)

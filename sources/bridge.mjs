@@ -29,6 +29,12 @@ async function main() {
     return;
   }
 
+  // providers.json uses `company`/`url`; providers read `name`/`careers_url`.
+  // universal_api.py maps these before calling us — do it here too so every
+  // caller (health check, manual runs) gets the same entry.
+  if (!entry.name && entry.company) entry.name = entry.company;
+  if (!entry.careers_url && entry.url) entry.careers_url = entry.url;
+
   const providers = await loadProviders(path.join(__dirname, 'providers'));
   const resolved = resolveProvider(entry, providers);
 
@@ -37,8 +43,16 @@ async function main() {
     return;
   }
 
-  const ctx = makeHttpCtx();
+  // `"transport": "browser"` runs the provider's requests inside a real
+  // Chromium page (see providers/_browser.mjs) for boards whose WAF refuses a
+  // bare HTTP client. Imported lazily so plain entries never load Playwright.
+  let ctx = makeHttpCtx();
+  let closeBrowser = async () => {};
   try {
+    if (entry.transport === 'browser') {
+      const { makeBrowserCtx } = await import('./providers/_browser.mjs');
+      ({ ctx, close: closeBrowser } = await makeBrowserCtx(entry.browser_url || entry.careers_url));
+    }
     const detectResult = resolved.provider.detect ? resolved.provider.detect(entry) : null;
     // Remove keywords from the entry so providers pull completely unfiltered!
     const entryWithoutKeywords = { ...entry, keywords: [] };
@@ -59,6 +73,8 @@ async function main() {
     originalLog(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount }));
   } catch (err) {
     originalLog(JSON.stringify({ error: err.message }));
+  } finally {
+    await closeBrowser();
   }
 }
 
