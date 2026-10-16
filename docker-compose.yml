@@ -17,17 +17,3 @@ services:
       - PYTHONUNBUFFERED=1
     restart: unless-stopped
 
-  frontend:
-    image: ghcr.io/koteshrv/career-agent-frontend:main
-    ports:
-      - "5173:80"
-    volumes:
-      # Public, non-secret deployment config (OAuth client IDs, API URLs) — copy
-      # frontend/public/runtime-config.json to ./frontend-config.json and fill in your own
-      # values. Mounted at runtime so the same published image works for every self-hoster
-      # without rebuilding.
-      - ./frontend-config.json:/usr/share/nginx/html/runtime-config.json:ro
-    depends_on:
-      backend:
-        condition: service_healthy
-    restart: unless-stopped

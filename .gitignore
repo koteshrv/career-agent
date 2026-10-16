@@ -40,3 +40,6 @@ Thumbs.db
 # API specs
 openapi.yaml
 openapi.json
+
+# Built web UI copied into the backend image; never committed
+backend/static/

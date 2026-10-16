@@ -274,3 +274,22 @@ app.include_router(logo.router)
 def cancel_task_endpoint(task_id: str):
     success = task_manager.cancel_task(task_id)
     return {"status": "cancelled" if success else "not_found", "task_id": task_id}
+
+
+# ── Web UI (selfhosted build of web/, copied to backend/static at image build) ──
+# The auth middleware above only guards /api/*, so static pages are public and
+# the SPA handles its own sign-in. No static dir (plain dev checkout) → no-op.
+import os
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+_STATIC_DIR = os.path.realpath(os.path.join(os.path.dirname(__file__), "static"))
+if os.path.isfile(os.path.join(_STATIC_DIR, "index.html")):
+    app.mount("/assets", StaticFiles(directory=os.path.join(_STATIC_DIR, "assets")), name="spa-assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        candidate = os.path.realpath(os.path.join(_STATIC_DIR, path))
+        if path and candidate.startswith(_STATIC_DIR + os.sep) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+        return FileResponse(os.path.join(_STATIC_DIR, "index.html"))

@@ -1,0 +1,137 @@
+const defaultApiUrl = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
+export const API_BASE_URL = typeof window !== 'undefined' 
+  ? (localStorage.getItem('careeragent_api_url') || defaultApiUrl)
+  : defaultApiUrl;
+
+export interface StructuredMetadata {
+  yoe_min?: number | null;
+  yoe_max?: number | null;
+  seniority?: string | null;
+  tech_stack?: string[];
+  required_skills?: string[];
+  remote_policy?: string | null;
+  salary_min?: number | null;
+  salary_max?: number | null;
+  currency?: string | null;
+  location_restrictions?: string[];
+  clearance_required?: boolean | null;
+  visa_sponsorship?: boolean | null;
+}
+
+export interface Job {
+  id: string;
+  company: string;
+  title: string;
+  location: string | null;
+  url: string;
+  apply_url?: string | null;
+  ats_provider?: string;
+  workplace_type?: string;
+  country_code?: string | null;
+  employment_type?: string;
+  job_fingerprint?: string;
+  description?: string | null;
+  cleaned_description?: string | null;
+  raw_description?: string | null;
+  /** First 2,000 characters of the description, when requested with include=excerpt. */
+  excerpt?: string | null;
+  structured_metadata?: StructuredMetadata;
+  verification_count?: number;
+  created_at: string;
+  posted_at?: string | null;
+  last_verified_at?: string | null;
+}
+
+export interface CountryFacet {
+  code: string;
+  name: string;
+  count: number;
+}
+
+export interface CompanySummary {
+  name: string;
+  job_count: number;
+}
+
+export interface CompaniesResponse {
+  success: boolean;
+  totals: { companies: number; active_jobs: number };
+  companies: CompanySummary[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface CountriesResponse {
+  success: boolean;
+  countries: CountryFacet[];
+}
+
+export interface JobDetailResponse {
+  success: boolean;
+  job: Job;
+}
+
+export interface JobsResponse {
+  success: boolean;
+  jobs: Job[];
+  limit: number;
+  offset: number;
+  has_more: boolean;
+  /** Filtered searches only, on the first page: how many postings match in all. */
+  total?: number;
+  max_depth?: number;
+}
+
+export class ApiError extends Error {
+  status: number;
+  retryAfterSecs: number | null;
+  constructor(status: number, retryAfterSecs: number | null) {
+    super(status === 429 ? 'Too many requests to the job index. Wait a minute and try again.' : 'An error occurred while fetching the data.');
+    this.status = status;
+    this.retryAfterSecs = retryAfterSecs;
+  }
+}
+
+export const fetcher = async (url: string) => {
+  const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('careeragent_session_jwt') : null;
+  const headers: HeadersInit = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(API_BASE_URL + url, { headers });
+  if (!res.ok) {
+    const ra = Number(res.headers.get('retry-after'));
+    throw new ApiError(res.status, Number.isFinite(ra) && ra > 0 ? ra : null);
+  }
+  return res.json();
+};
+
+export type ReportReason = 'dead_link' | 'already_closed' | 'spam_or_scam' | 'incorrect_metadata';
+
+export async function reportJob(jobId: string, reason: ReportReason = 'dead_link', details?: string) {
+  const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('careeragent_session_jwt') : null;
+  const headers: HeadersInit = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE_URL}/v1/jobs/report`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ 
+      job_id: jobId, 
+      reason,
+      details: details?.trim() || undefined 
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to report job');
+  }
+  return res.json();
+}
