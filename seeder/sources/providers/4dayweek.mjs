@@ -15,6 +15,15 @@
 // Paginated 25/page via ?page=N; bounded by max_pages (default 3, cap 50) and
 // the has_more flag. Expired postings (is_expired) are dropped.
 //
+// The unauthenticated feed is early-access gated: the newest ~24h of postings
+// come back as `locked: true` stubs (empty slug and company), which this module
+// drops by design (no slug -> no url). Real rows start a few pages in, ~5 per
+// page, so set `max_pages` (e.g. 8) on the entry rather than relying on the
+// default 3. Do not try to unlock the gated rows.
+// TERMS: no published API terms were found. `url` is the job's own
+// 4dayweek.io/job/<slug> page (the link back); `company_name` is the employer.
+// The list payload carries no description.
+//
 // Wire in via a `job_boards:` entry with `provider: 4dayweek`.
 
 const FEED_BASE = 'https://4dayweek.io/api/jobs';

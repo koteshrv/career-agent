@@ -83,7 +83,8 @@ export default {
  *   `jobOpeningShareUrl`. Rows without a non-empty `id` are dropped (no stable
  *   URL, and url is the scanner's dedup key — a blank id would emit
  *   `/careers/` and collapse distinct postings together).
- * - location: join `city` + `state`; append "Remote" when `isRemote` is truthy.
+ * - location: join `city` + `state` (falling back to `atsLocation` city/state|province),
+ *   then `atsLocation.country`; append "Remote" when `isRemote` is truthy.
  *   BambooHR's `isRemote` is `1`/`true` when set and `null` otherwise.
  *
  * @param {any} json
@@ -98,8 +99,13 @@ export function parseBambooHRResponse(json, companyName, origin) {
     .filter(j => j && j.jobOpeningName && String(j.id ?? '').trim().length > 0)
     .map(j => {
       const loc = j.location || {};
+      // Many tenants (HeadSpin, etc.) leave `location` blank and carry the real
+      // place in `atsLocation` ({ country, state|province, city }) — fall back to it
+      // so the country (India/APAC relevance) is not lost.
+      const ats = j.atsLocation || {};
       const remote = j.isRemote ? 'Remote' : '';
-      const location = [loc.city, loc.state, remote].filter(Boolean).join(', ');
+      const location = [loc.city || ats.city, loc.state || ats.state || ats.province, ats.country, remote]
+        .filter(Boolean).join(', ');
       const id = String(j.id).trim();
       return {
         title: String(j.jobOpeningName),

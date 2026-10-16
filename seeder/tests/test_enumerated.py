@@ -169,3 +169,24 @@ if __name__ == "__main__":
         if name.startswith("test_") and callable(fn):
             fn()
             print("ok", name)
+
+
+def test_duplicate_company_in_providers_is_flagged(capsys=None):
+    """Two boards for one company silently close each other's jobs — warn about it."""
+    import logging, tempfile, json as _json, os as _os
+    d = tempfile.mkdtemp()
+    p = _os.path.join(d, "providers.json")
+    _json.dump([{"company": "Acme", "provider": "lever", "careers_url": "https://a"},
+                {"company": "acme", "provider": "greenhouse", "careers_url": "https://b"},
+                {"company": "Other", "provider": "lever", "careers_url": "https://c"}], open(p, "w"))
+    records = []
+    handler = logging.Handler()
+    handler.emit = lambda r: records.append(r.getMessage())
+    runner.logger.addHandler(handler)
+    try:
+        targets = runner.load_all_providers(p)
+    finally:
+        runner.logger.removeHandler(handler)
+    assert len(targets) == 3  # nothing dropped; the operator decides
+    warned = [m for m in records if "twice" in m]
+    assert warned and "acme" in warned[0].lower() and "greenhouse" in warned[0]

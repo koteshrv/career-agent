@@ -1,4 +1,5 @@
 import { decodeEntities } from './_html-entities.mjs';
+import { htmlToText } from './_html-to-text.mjs';
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 
@@ -89,10 +90,24 @@ export default {
     // redirect:'error' prevents SSRF via server-side redirects; combined with
     // assertFeedUrl above it keeps the request pinned to the trusted host
     // (*.teamtailor.com, or the branded host the user explicitly configured).
-    const text = await ctx.fetchText(feedUrl, { redirect: 'error' });
-    return parseTeamtailorFeed(text, fallbackCompany(entry));
+    // The feed is capped at FEED_PAGE_SIZE items per response; `?offset=N`
+    // (verified live) returns the next slice. Keep paging while a response is
+    // full, bounded by MAX_PAGES, de-duping on url.
+    const jobs = [];
+    const seen = new Set();
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const text = await ctx.fetchText(page === 0 ? feedUrl : `${feedUrl}?offset=${page * FEED_PAGE_SIZE}`, { redirect: 'error' });
+      for (const job of parseTeamtailorFeed(text, fallbackCompany(entry))) {
+        if (!seen.has(job.url)) { seen.add(job.url); jobs.push(job); }
+      }
+      if ((String(text).match(/<item\b/gi) || []).length < FEED_PAGE_SIZE) break;
+    }
+    return jobs;
   },
 };
+
+const FEED_PAGE_SIZE = 100;
+const MAX_PAGES = 10; // 1000 postings per tenant
 
 // Resolve a tag's inner text: unwrap a CDATA section, else decode entities.
 function extractText(inner) {
@@ -172,6 +187,9 @@ export function parseTeamtailorFeed(xml, defaultCompany = 'Teamtailor') {
       url,
     };
     if (postedAt !== undefined) job.postedAt = postedAt;
+    // The feed ships the full posting body (entity-escaped or CDATA HTML) inline.
+    const description = htmlToText(tagText(item, 'description'));
+    if (description) job.description = description;
     jobs.push(job);
   }
 

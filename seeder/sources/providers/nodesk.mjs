@@ -1,4 +1,5 @@
 import { decodeEntities } from './_html-entities.mjs';
+import { htmlToText } from './_html-to-text.mjs';
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 
@@ -6,6 +7,13 @@ import { decodeEntities } from './_html-entities.mjs';
 // (https://nodesk.co/remote-jobs/index.xml). The feed is public, no-auth,
 // and XML, so it is parsed in-process with the same tiny tag extractor
 // approach as providers/personio.mjs rather than adding an XML dependency.
+//
+// TERMS: nodesk.co/legal/terms/ forbids scraping/crawling the site's pages or
+// accessing it other than through the interfaces it provides; this module reads
+// only the published RSS feed. No explicit attribution clause was found, but the
+// convention is kept: `url` stays the job's own nodesk.co page (the link back),
+// and the employer is parsed from the "Role at Company" title. The feed holds
+// only the 10 newest jobs, with a short description excerpt inline.
 //
 // Wire in via a `job_boards:` entry with `provider: nodesk`.
 
@@ -129,6 +137,8 @@ export function parseNodeskFeed(xml, defaultCompany = 'NoDesk') {
       url,
     };
     if (postedAt !== undefined) job.postedAt = postedAt;
+    const description = htmlToText(tagText(item, 'description'));
+    if (description) job.description = description;
     jobs.push(job);
   }
 

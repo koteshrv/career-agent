@@ -7,6 +7,8 @@
 // regex match on `<safe-slug>.recruitee.com` rather than a static
 // allowlist.
 
+import { htmlToText } from './_html-to-text.mjs';
+
 const RECRUITEE_HOST_RE = /^[a-z0-9][a-z0-9-]*\.recruitee\.com$/;
 
 function assertRecruiteeUrl(url) {
@@ -104,11 +106,19 @@ export function parseRecruiteeResponse(json, companyName) {
       }
     }
 
-    return {
+    const job = {
       title: j.title || '',
       url,
       location,
       company: companyName,
     };
+    // The offers list carries the full posting inline (HTML), split across
+    // `description` and `requirements`.
+    const description = htmlToText(`${j.description || ''} ${j.requirements || ''}`);
+    if (description) job.description = description;
+    // "2026-10-15 13:41:34 UTC" → epoch ms (NaN-safe).
+    const posted = Date.parse(String(j.published_at || j.created_at || '').replace(' UTC', 'Z').replace(' ', 'T'));
+    if (!Number.isNaN(posted)) job.postedAt = posted;
+    return job;
   });
 }

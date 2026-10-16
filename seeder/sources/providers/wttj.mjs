@@ -1,5 +1,6 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { DESCRIPTION_CAP } from './_html-to-text.mjs';
 
 // Welcome to the Jungle provider — queries WTTJ's public Algolia search index
 // (the same one the welcometothejungle.com jobs UI calls). The Algolia app id
@@ -87,7 +88,7 @@ export function parseEnvPayload(text) {
  *   - salary:   {min, max, currency} from salary_yearly_minimum/salary_maximum
  *
  * @param {any} h
- * @returns {{ title: string, url: string, company: string, location: string, postedAt?: number, salary?: {min: number, max: number, currency: string} } | null}
+ * @returns {{ title: string, url: string, company: string, location: string, description?: string, postedAt?: number, salary?: {min: number, max: number, currency: string} } | null}
  */
 export function normalizeWttjHit(h) {
   if (!h || typeof h !== 'object') return null;
@@ -111,8 +112,17 @@ export function normalizeWttjHit(h) {
   if (h.remote === 'fulltime') parts.push('Remote');
   const location = parts.join(', ');
 
-  /** @type {{ title: string, url: string, company: string, location: string, postedAt?: number, salary?: {min: number, max: number, currency: string} }} */
+  /** @type {{ title: string, url: string, company: string, location: string, description?: string, postedAt?: number, salary?: {min: number, max: number, currency: string} }} */
   const job = { title, url, company, location };
+
+  // `summary` + `key_missions` ride along in the search payload (plain text),
+  // so the description is free — no per-job request.
+  const missions = Array.isArray(h.key_missions) ? h.key_missions.filter((m) => typeof m === 'string') : [];
+  const description = [typeof h.summary === 'string' ? h.summary.trim() : '', ...missions.map((m) => `- ${m.trim()}`)]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, DESCRIPTION_CAP);
+  if (description) job.description = description;
 
   const ts = h.published_at_timestamp;
   if (Number.isFinite(ts) && ts > 0) job.postedAt = ts * 1000;
@@ -180,7 +190,7 @@ export default {
         query,
         hitsPerPage: String(maxHits),
         attributesToRetrieve:
-          'name,slug,organization,offices,remote,published_at_timestamp,salary_yearly_minimum,salary_maximum,salary_period,salary_currency',
+          'name,slug,organization,offices,remote,summary,key_missions,published_at_timestamp,salary_yearly_minimum,salary_maximum,salary_period,salary_currency',
       });
       const json = /** @type {any} */ (
         await ctx.fetchJson(url, {

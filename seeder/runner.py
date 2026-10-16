@@ -469,6 +469,21 @@ def load_all_providers(providers_path: str = "providers.json", tier: str = "all"
     if not curated and not p.exists():
         logger.error(f"Providers file not found: {providers_path}")
 
+    # Two curated entries for one company would corrupt closure: sightings are
+    # recorded per company name, so each board would mark the other's jobs missing
+    # and close them. Warn loudly rather than silently expiring live jobs.
+    seen_curated = {}
+    for t in curated:
+        key = t.get("company", "").strip().lower()
+        if key and key in seen_curated:
+            logger.warning(
+                f"providers.json lists '{t.get('company')}' twice "
+                f"({seen_curated[key]} and {t.get('provider', '?')}); the second board's jobs "
+                f"will be closed as missing every run. Keep one entry per company."
+            )
+        elif key:
+            seen_curated[key] = t.get("provider", "?")
+
     curated_names = {t.get("company", "").lower() for t in curated}
     enumerated: List[Dict] = []
     for e in _read_providers_file(p.with_name("providers-enumerated.json")):
