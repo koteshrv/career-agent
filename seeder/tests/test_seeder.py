@@ -98,6 +98,26 @@ def test_failed_push_stays_queued_and_is_retried():
     assert get_db_stats(sf)["pushed"] == 3
 
 
+def test_raw_description_is_pushed_when_cleaning_left_nothing():
+    """~3.3% of enriched rows have an empty cleaned_description; the raw JD is
+    then the only description there is and must not be dropped on push."""
+    os.environ.pop("DATABASE_URL", None)
+    sf = _db()
+    upsert_job(sf, {**_job("a"), "cleaned_description": None, "raw_description": "RAW JD \u20ac" * 50})
+    sent = []
+    original = runner.push_jobs_to_central_api
+    try:
+        runner.push_jobs_to_central_api = lambda jobs, api_url: sent.extend(jobs) or True
+        runner.push_pending_jobs(sf, "https://api.example")
+    finally:
+        runner.push_jobs_to_central_api = original
+    assert sent[0]["raw_description"] == "RAW JD \u20ac" * 50
+    assert sent[0]["raw_description"] == sent[0]["description_raw"]
+    assert sent[0]["cleaned_description"] is None
+    # the 63 KB cap still holds and never splits a multi-byte character
+    assert runner._cap_utf8("\u20ac" * 40_000) == "\u20ac" * 21_000
+
+
 def test_closed_jobs_are_not_pushed():
     sf = _db()
     upsert_job(sf, _job("a"))

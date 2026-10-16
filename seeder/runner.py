@@ -586,13 +586,22 @@ def push_jobs_to_central_api(jobs: List[Dict], api_url: str = "https://api.caree
     return False
 
 
+def _cap_utf8(text: str, limit: int = 63000) -> str:
+    """Bounds a description to the API's 64 KB field without splitting a character."""
+    return (text or "").encode("utf-8")[:limit].decode("utf-8", errors="ignore")
+
+
 def _push_via_api(rows: List[Dict], api_url: str) -> bool:
     records = []
     for row in rows:
         location = row.get("location")
         metadata = row.get("structured_metadata") or {}
         cleaned = row.get("cleaned_description") or ""
-        safe_jd = cleaned.encode("utf-8")[:63000].decode("utf-8", errors="ignore")
+        # An enriched row can carry an empty cleaned_description (the AI step
+        # stored metadata only); the raw JD is then the description, and without
+        # this fallback the staging row lands with no description at all.
+        safe_jd = _cap_utf8(cleaned or row.get("raw_description") or "")
+        safe_cleaned = _cap_utf8(cleaned)
         inferred_cc, inferred_country, inferred_wp = infer_country(location)
         now_iso = datetime.now(timezone.utc).isoformat()
         records.append({
@@ -606,6 +615,7 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
             "ats_provider": row.get("ats_provider"),
             "workplace_type": inferred_wp or metadata.get("remote_policy") or row.get("workplace") or "onsite",
             "raw_description": safe_jd,
+            "cleaned_description": safe_cleaned or None,
             "structured_metadata": metadata,
             "posted_at": now_iso,
             "canonical_url": row["url"],
