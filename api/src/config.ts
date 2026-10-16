@@ -29,6 +29,16 @@ export const config = {
   trustedIpHeader: (process.env.TRUSTED_IP_HEADER || '').toLowerCase(),
   allowedOrigins: (process.env.ALLOWED_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim()),
   rateLimitMax: int('RATE_LIMIT_MAX', 100),
+  // Signs the Turnstile-backed reader JWT. The dev default is public, so in
+  // production a missing value stops the boot rather than minting forgeable
+  // tokens: anyone knowing it can read the whole index without a challenge.
+  jwtSecret: required('JWT_SECRET', 'career-agent-dev-secret-super-long-string-123'),
+  // Shared secret for trusted server-to-server callers (the seeder), sent as
+  // x-api-key instead of a reader JWT. Empty disables the API-key path.
+  nodeApiKey: process.env.NODE_API_KEY || '',
+  // Shared secret for the cron-only routes (POST /v1/billing/reconcile).
+  // Empty leaves them answering 404.
+  cronToken: process.env.CRON_TOKEN || '',
   rateLimitWindowSecs: int('RATE_LIMIT_WINDOW_SECS', 60),
   dbPoolMax: int('DB_POOL_MAX', 20),
   dbPoolTimeoutMs: int('DB_POOL_TIMEOUT_MS', 10_000),
@@ -36,4 +46,21 @@ export const config = {
   // Baked into the image at build time (see Dockerfile), so it says which
   // build is running even when APP_VERSION is left at its default.
   commit: (process.env.GIT_COMMIT_HASH || '').slice(0, 7) || 'unknown',
+
+  // SaaS accounts (src/saas). PUBLIC_API_URL builds the OAuth redirect_uri;
+  // WEB_APP_URL is where an OAuth flow lands when return_to is not allowed.
+  isProduction,
+  publicApiUrl: (process.env.PUBLIC_API_URL || `http://localhost:${int('PORT', 3000)}`).replace(/\/+$/, ''),
+  webAppUrl: (process.env.WEB_APP_URL || 'https://careeragent.fyi').replace(/\/+$/, ''),
+  cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isProduction,
+  cookieSameSite: process.env.COOKIE_SAMESITE || 'Lax',
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  githubClientId: process.env.GITHUB_CLIENT_ID || '',
+  githubClientSecret: process.env.GITHUB_CLIENT_SECRET || '',
+  emailProvider: process.env.EMAIL_PROVIDER || 'log',
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  emailFrom: process.env.EMAIL_FROM || 'CareerAgent <login@careeragent.fyi>',
+  // Circuit breaker on the mail provider's quota (Resend free tier: 100/day).
+  emailDailyLimit: int('EMAIL_DAILY_LIMIT', 100),
 };

@@ -1,0 +1,72 @@
+import type { FastifyError, FastifyInstance } from 'fastify';
+import { config } from '../config';
+import { aiRoutes } from './ai';
+import { authRoutes } from './auth';
+import { billingRoutes } from './billing';
+import { SaasError, applySessionRefresh } from './session';
+
+const DEFAULT_CODES: Record<number, string> = {
+  400: 'invalid_input', 401: 'unauthenticated', 403: 'csrf', 404: 'not_found',
+  409: 'conflict', 415: 'invalid_input', 429: 'rate_limited',
+};
+
+/**
+ * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai), as one
+ * encapsulated plugin: its CSRF check, JSON parser and `{ error, code }`
+ * error shape apply to these routes only.
+ */
+export async function saasPlugin(app: FastifyInstance) {
+  // The web client sends content-type: application/json on body-less POST and
+  // DELETE calls (signout, cancel, account delete); treat an empty body as {}.
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    if (body === '') return done(null, {});
+    try {
+      done(null, JSON.parse(body as string));
+    } catch {
+      done(new SaasError(400, 'invalid_input', 'The request body is not valid JSON.'), undefined);
+    }
+  });
+
+  // CSRF (contract 2.3): state-changing requests need an allowlisted Origin
+  // and a JSON body, which forces a preflight from any other origin. The
+  // provider webhooks are server-to-server and verify their own signature.
+  app.addHook('onRequest', async (request) => {
+    if (request.method !== 'POST' && request.method !== 'DELETE') return;
+    // Server-to-server, each with its own secret: the provider webhooks verify
+    // a signature, the reconcile route a cron token.
+    if (request.url.startsWith('/v1/billing/webhooks/') || request.url === '/v1/billing/reconcile') return;
+    const origin = request.headers.origin;
+    if (!origin || !config.allowedOrigins.includes(origin)) {
+      throw new SaasError(403, 'csrf', 'This request was blocked for your security. Please reload the page and try again.');
+    }
+    const type = (request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/json') throw new SaasError(415, 'invalid_input', 'Requests must be sent as JSON.');
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    applySessionRefresh(request, reply);
+    return payload;
+  });
+
+  app.setErrorHandler((error: FastifyError & { retryAfter?: number }, request, reply) => {
+    const status = typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
+    if (status >= 500) request.log.error(error);
+    else request.log.info({ err: error }, 'Request rejected');
+    // Our own errors carry a snake_case code and a user-facing message;
+    // anything else (Fastify, Postgres) gets a generic one.
+    const own = error instanceof SaasError || /^[a-z_]+$/.test(String(error.code));
+    const code = own ? String(error.code) : DEFAULT_CODES[status] ?? (status >= 500 ? 'internal' : 'invalid_input');
+    const message = own
+      ? error.message
+      : status >= 500
+        ? 'Something went wrong on our side. Please try again.'
+        : 'The request was not valid.';
+    if (error.retryAfter) reply.header('Retry-After', error.retryAfter);
+    return reply.status(status).send({ error: message, code });
+  });
+
+  await app.register(authRoutes);
+  await app.register(billingRoutes);
+  await app.register(aiRoutes);
+}

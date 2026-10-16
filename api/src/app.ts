@@ -8,6 +8,7 @@ import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
+import { saasPlugin } from './saas';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!config.trustedIpHeader) return undefined;
@@ -144,15 +145,25 @@ app.register(cors, {
     if (!origin || config.allowedOrigins.includes(origin)) { cb(null, true); } else { cb(null, false); }
   },
   allowedHeaders: ['Content-Type', 'x-node-id'],
-  methods: ['POST', 'GET', 'OPTIONS'],
+  methods: ['POST', 'GET', 'DELETE', 'OPTIONS'],
+  // The SaaS routes (src/saas) authenticate with the ca_session cookie.
+  credentials: true,
   maxAge: 600,
 });
 
-app.register(fastifyJwt, {
-  secret: process.env.JWT_SECRET || 'career-agent-dev-secret-super-long-string-123',
-});
+app.register(fastifyJwt, { secret: config.jwtSecret });
+
+/** Constant-time compare of a header against a configured secret. Empty secret: never matches. */
+export function secretEquals(given: unknown, expected: string): boolean {
+  if (!expected || typeof given !== 'string') return false;
+  const digest = (s: string) => crypto.createHash('sha256').update(s).digest();
+  return crypto.timingSafeEqual(digest(given), digest(expected));
+}
 
 app.decorate('authenticate', async (request: FastifyRequest, reply: any) => {
+  // Trusted nodes (the seeder, cron jobs) have no browser to solve a Turnstile
+  // challenge with, so they send the shared NODE_API_KEY instead of a JWT.
+  if (secretEquals(request.headers['x-api-key'], config.nodeApiKey)) return;
   try {
     await request.jwtVerify();
   } catch (err) {
@@ -1521,6 +1532,8 @@ app.post('/v1/telemetry/autofill', async (request, reply) => {
   request.log.info({ body: request.body }, 'Autofill telemetry');
   return reply.send({ success: true });
 });
+
+app.register(saasPlugin);
 
 app.addHook('onClose', async () => {
   await pool.end();

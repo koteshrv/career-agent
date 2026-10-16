@@ -1,0 +1,420 @@
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { pool } from '../db';
+import { checkRateLimit } from '../redis';
+import { secretEquals } from '../app';
+import { config } from '../config';
+import { env, razorpay, UpstreamError, verifyPaymentSignature, verifyWebhookSignature, type RazorpaySubscription } from './razorpay';
+import { getSessionPayload, requireUser, type Subscription } from './session';
+
+export type BillingInterval = 'month' | 'year';
+export type Currency = 'INR' | 'USD';
+
+const NO_SUBSCRIPTION: Subscription = {
+  plan: 'free', status: 'none', interval: null, currency: null,
+  currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null,
+};
+const PAST_DUE_GRACE_MS = 3 * 86_400_000;
+const CHECKOUT_REUSE_MS = 30 * 60_000;
+const DAY_MS = 86_400_000;
+
+interface SubscriptionRow {
+  id: string;
+  user_id: string | null;
+  provider: 'razorpay' | 'stripe';
+  provider_subscription_id: string;
+  plan: string;
+  status: 'created' | 'active' | 'past_due' | 'canceled';
+  interval: BillingInterval;
+  currency: Currency;
+  amount: number;
+  current_period_end: Date | null;
+  cancel_at_period_end: boolean;
+  created_at: Date;
+}
+
+/** The user's latest subscription that got past checkout, if any. */
+async function currentRow(userId: string): Promise<SubscriptionRow | null> {
+  const { rows } = await pool.query(
+    `SELECT * FROM subscriptions WHERE user_id = $1 AND status <> 'created' ORDER BY updated_at DESC LIMIT 1`,
+    [userId]
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Plan follows contract section 7: active → Pro; past_due → Pro until period
+ * end + 3 days; canceled → Pro until period end; otherwise Free.
+ */
+export async function getSubscription(userId: string): Promise<Subscription> {
+  const row = await currentRow(userId);
+  if (!row) return NO_SUBSCRIPTION;
+  const end = row.current_period_end?.getTime() ?? 0;
+  const now = Date.now();
+  const pro =
+    row.status === 'active' ||
+    (row.status === 'past_due' && now < end + PAST_DUE_GRACE_MS) ||
+    (row.status === 'canceled' && now < end);
+  return {
+    plan: pro ? 'pro' : 'free',
+    status: row.status === 'created' ? 'none' : row.status,
+    interval: row.interval,
+    currency: row.currency,
+    currentPeriodEnd: row.current_period_end?.toISOString() ?? null,
+    cancelAtPeriodEnd: row.cancel_at_period_end,
+    provider: row.provider,
+  };
+}
+
+/**
+ * Account deletion: cancels every live subscription immediately (no further
+ * charges). Throws if the provider refuses a paid one, so the account is not
+ * deleted while it can still be charged; unpaid checkouts are best effort.
+ */
+export async function cancelAllForUser(userId: string): Promise<void> {
+  const { rows } = await pool.query<SubscriptionRow>(
+    `SELECT * FROM subscriptions WHERE user_id = $1 AND status <> 'canceled'`,
+    [userId]
+  );
+  for (const row of rows) {
+    try {
+      await razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 });
+    } catch (err) {
+      if (row.status !== 'created') throw err;
+    }
+    await pool.query(
+      `UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = FALSE,
+         current_period_end = LEAST(COALESCE(current_period_end, now()), now()), updated_at = now()
+       WHERE id = $1`,
+      [row.id]
+    );
+  }
+}
+
+const fail = (reply: FastifyReply, status: number, code: string, error: string) =>
+  reply.status(status).send({ error, code });
+
+const PLAN_ENV = (interval: BillingInterval, currency: Currency) =>
+  `RAZORPAY_PLAN_PRO_${currency}_${interval.toUpperCase()}`;
+
+const toDate = (unixSeconds: number | null | undefined) =>
+  typeof unixSeconds === 'number' ? new Date(unixSeconds * 1000) : null;
+
+/** Turns a provider failure into 502 upstream; anything else propagates. */
+async function upstream<T>(reply: FastifyReply, request: FastifyRequest, fn: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!(err instanceof UpstreamError)) throw err;
+    request.log.error({ err }, 'Payment provider call failed');
+    fail(reply, 502, 'upstream', 'The payment provider is not responding. Please try again in a minute.');
+    return undefined;
+  }
+}
+
+async function checkout(request: FastifyRequest, reply: FastifyReply) {
+  const user = await requireUser(request);
+  const { interval, currency } = (request.body ?? {}) as { interval?: unknown; currency?: unknown };
+  if ((interval !== 'month' && interval !== 'year') || (currency !== 'INR' && currency !== 'USD')) {
+    return fail(reply, 400, 'invalid_input', 'Choose a monthly or yearly plan in INR or USD.');
+  }
+  if (currency === 'USD') {
+    // ponytail: Stripe is not built yet; USD answers 501 until it ships.
+    return fail(reply, 501, 'not_implemented', 'Payments in USD are not available yet. Please pay in INR.');
+  }
+  const price = (
+    await pool.query(`SELECT amount FROM billing_prices WHERE plan = 'pro' AND interval = $1 AND currency = $2`, [interval, currency])
+  ).rows[0];
+  const planId = env(PLAN_ENV(interval, currency));
+  if (!price) return fail(reply, 400, 'invalid_input', 'That plan is not available.');
+  if (!planId || !env('RAZORPAY_KEY_ID') || !env('RAZORPAY_KEY_SECRET')) {
+    request.log.error({ planEnv: PLAN_ENV(interval, currency) }, 'Razorpay is not configured');
+    return fail(reply, 503, 'internal', 'Payments are not available right now. Please try again later.');
+  }
+  const allowed = await checkRateLimit(user.id, 5, 600, 'billing-checkout').catch(() => true);
+  if (!allowed) {
+    reply.header('Retry-After', 600);
+    return fail(reply, 429, 'rate_limited', 'Too many checkout attempts. Please wait a few minutes and try again.');
+  }
+  if ((await getSubscription(user.id)).plan === 'pro') {
+    return fail(reply, 409, 'already_subscribed', 'You already have Pro.');
+  }
+
+  const order = (subscriptionId: string) => ({
+    provider: 'razorpay' as const, orderId: subscriptionId, keyId: env('RAZORPAY_KEY_ID'), amount: price.amount, currency,
+  });
+  const reusable = (
+    await pool.query(
+      `SELECT provider_subscription_id FROM subscriptions
+       WHERE user_id = $1 AND status = 'created' AND interval = $2 AND currency = $3 AND amount = $4
+         AND created_at > now() - $5 * interval '1 millisecond'
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id, interval, currency, price.amount, CHECKOUT_REUSE_MS]
+    )
+  ).rows[0];
+  if (reusable) return order(reusable.provider_subscription_id);
+
+  const created = await upstream(reply, request, () =>
+    razorpay<RazorpaySubscription>('POST', '/subscriptions', {
+      plan_id: planId,
+      total_count: interval === 'month' ? 120 : 10,
+      customer_notify: 1,
+      notes: { user_id: user.id },
+    })
+  );
+  if (!created) return reply;
+  await pool.query(
+    `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount)
+     VALUES ($1, 'razorpay', $2, 'pro', 'created', $3, $4, $5)`,
+    [user.id, created.id, interval, currency, price.amount]
+  );
+  return order(created.id);
+}
+
+async function confirm(request: FastifyRequest, reply: FastifyReply) {
+  const user = await requireUser(request);
+  const { orderId, paymentId, signature } = (request.body ?? {}) as Record<string, unknown>;
+  if (typeof orderId !== 'string' || typeof paymentId !== 'string' || typeof signature !== 'string') {
+    return fail(reply, 400, 'invalid_input', 'The payment confirmation is incomplete.');
+  }
+  if (!verifyPaymentSignature(paymentId, orderId, signature)) {
+    return fail(reply, 400, 'bad_signature', 'We could not verify this payment. If you were charged, it will be confirmed shortly.');
+  }
+  const row: SubscriptionRow | undefined = (
+    await pool.query(`SELECT * FROM subscriptions WHERE provider_subscription_id = $1 AND user_id = $2`, [orderId, user.id])
+  ).rows[0];
+  if (!row) return fail(reply, 404, 'not_found', 'That payment does not belong to this account.');
+
+  if (row.status === 'created') {
+    const remote = await upstream(reply, request, () =>
+      razorpay<RazorpaySubscription>('GET', `/subscriptions/${orderId}`)
+    );
+    if (!remote) return reply;
+    const start = toDate(remote.current_start) ?? new Date();
+    const end = toDate(remote.current_end) ?? new Date(start.getTime() + (row.interval === 'year' ? 365 : 30) * DAY_MS);
+    // Guarded by status: the activation webhook may have got here first.
+    await pool.query(
+      `UPDATE subscriptions SET status = 'active', current_period_start = $2, current_period_end = $3, updated_at = now()
+       WHERE id = $1 AND status = 'created'`,
+      [row.id, start, end]
+    );
+  }
+  return getSessionPayload(user.id);
+}
+
+async function cancel(request: FastifyRequest, reply: FastifyReply) {
+  const user = await requireUser(request);
+  const row = await currentRow(user.id);
+  if (!row || (row.status !== 'active' && row.status !== 'past_due') || row.cancel_at_period_end) {
+    return fail(reply, 400, 'no_subscription', 'There is no active subscription to cancel.');
+  }
+  const ok = await upstream(reply, request, () =>
+    razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 1 })
+  );
+  if (!ok) return reply;
+  await pool.query(`UPDATE subscriptions SET cancel_at_period_end = TRUE, updated_at = now() WHERE id = $1`, [row.id]);
+  return getSessionPayload(user.id);
+}
+
+async function resume(request: FastifyRequest, reply: FastifyReply) {
+  const user = await requireUser(request);
+  const row = await currentRow(user.id);
+  if (!row || !row.cancel_at_period_end || !row.current_period_end || row.current_period_end.getTime() <= Date.now()) {
+    return fail(reply, 400, 'no_subscription', 'There is no pending cancellation to undo. Start a new subscription instead.');
+  }
+  // Undoes the cancel_at_cycle_end scheduled by cancel().
+  const ok = await upstream(reply, request, () =>
+    razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel_scheduled_changes`)
+  );
+  if (!ok) return reply;
+  await pool.query(
+    `UPDATE subscriptions SET cancel_at_period_end = FALSE, status = 'active', updated_at = now() WHERE id = $1`,
+    [row.id]
+  );
+  return getSessionPayload(user.id);
+}
+
+async function invoices(request: FastifyRequest) {
+  const user = await requireUser(request);
+  const { rows } = await pool.query(
+    `SELECT id, issued_at, amount, currency, status, url FROM invoices WHERE user_id = $1 ORDER BY issued_at DESC`,
+    [user.id]
+  );
+  return rows.map((r) => ({
+    id: r.id, date: r.issued_at.toISOString(), amount: Number(r.amount), currency: r.currency, status: r.status, url: r.url,
+  }));
+}
+
+const STATUS_BY_EVENT: Record<string, SubscriptionRow['status']> = {
+  'subscription.authenticated': 'active',
+  'subscription.activated': 'active',
+  'subscription.charged': 'active',
+  'subscription.pending': 'past_due',
+  'subscription.halted': 'past_due',
+  'subscription.cancelled': 'canceled',
+  'subscription.completed': 'canceled',
+};
+
+/**
+ * The source of truth for subscription state. Verifies the signature over the
+ * raw bytes, then records the event id and applies it in one transaction: a
+ * duplicate is a no-op, and a failure rolls back so Razorpay's retry runs it
+ * again.
+ */
+async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
+  const raw = request.body;
+  if (!Buffer.isBuffer(raw) || !verifyWebhookSignature(raw, request.headers['x-razorpay-signature'])) {
+    return fail(reply, 400, 'bad_signature', 'Invalid signature.');
+  }
+  const eventId = request.headers['x-razorpay-event-id'];
+  let event: any;
+  try {
+    event = JSON.parse(raw.toString('utf-8'));
+  } catch {
+    return fail(reply, 400, 'invalid_input', 'Invalid JSON.');
+  }
+  if (typeof eventId !== 'string' || !eventId || typeof event?.event !== 'string') {
+    return fail(reply, 400, 'invalid_input', 'Missing event id or type.');
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const fresh = await client.query(
+      `INSERT INTO webhook_events (provider, id, type) VALUES ('razorpay', $1, $2) ON CONFLICT DO NOTHING`,
+      [eventId, event.event]
+    );
+    if (fresh.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return { ok: true };
+    }
+
+    const sub = event.payload?.subscription?.entity;
+    const payment = event.payload?.payment?.entity;
+    const status = STATUS_BY_EVENT[event.event];
+    if (event.event === 'payment.failed') {
+      request.log.warn({ paymentId: payment?.id, eventId }, 'Razorpay payment failed');
+    } else if (status && typeof sub?.id === 'string') {
+      // ponytail: applies events in arrival order; Razorpay can deliver out of
+      // order (rare). reconcileSubscriptions() below fixes the drift.
+      const updated = await client.query(
+        `UPDATE subscriptions SET status = $2,
+           current_period_start = COALESCE($3, current_period_start),
+           current_period_end = COALESCE($4, current_period_end),
+           cancel_at_period_end = CASE WHEN $2 = 'canceled' THEN TRUE ELSE cancel_at_period_end END,
+           updated_at = now()
+         WHERE provider_subscription_id = $1
+         RETURNING id, user_id`,
+        [sub.id, status, toDate(sub.current_start), toDate(sub.current_end)]
+      );
+      const local = updated.rows[0];
+      if (!local) {
+        request.log.warn({ subscriptionId: sub.id, eventId }, 'Razorpay webhook for an unknown subscription');
+      } else if (event.event === 'subscription.charged' && typeof payment?.id === 'string') {
+        await client.query(
+          `INSERT INTO invoices (id, user_id, subscription_id, provider, amount, currency, status, url, issued_at)
+           VALUES ($1, $2, $3, 'razorpay', $4, $5, 'paid', NULL, COALESCE($6, now()))
+           ON CONFLICT (id) DO NOTHING`,
+          [payment.invoice_id || payment.id, local.user_id, local.id, Number(payment.amount) / 100, payment.currency, toDate(payment.created_at)]
+        );
+      }
+    }
+    await client.query('COMMIT');
+    return { ok: true };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Razorpay's own subscription states, mapped to ours. 'created' means checkout
+ * was never paid; anything we do not know is left alone.
+ */
+const STATUS_BY_REMOTE: Record<string, SubscriptionRow['status']> = {
+  created: 'created', authenticated: 'active', active: 'active',
+  pending: 'past_due', halted: 'past_due', paused: 'past_due',
+  cancelled: 'canceled', completed: 'canceled', expired: 'canceled',
+};
+
+/**
+ * Re-checks every subscription that is not canceled against Razorpay and
+ * re-applies what the provider says, so a missed or out-of-order webhook
+ * cannot strand a paying user on past_due or free (or keep an unpaid one on
+ * Pro). Idempotent: a row already in the remote state is not written.
+ * Called by cron through POST /v1/billing/reconcile.
+ */
+export async function reconcileSubscriptions(
+  log?: FastifyBaseLogger,
+  max = 500
+): Promise<{ checked: number; updated: number; failed: number }> {
+  const { rows } = await pool.query<SubscriptionRow>(
+    `SELECT * FROM subscriptions WHERE provider = 'razorpay' AND status <> 'canceled'
+     ORDER BY updated_at ASC LIMIT $1`,
+    [max]
+  );
+  let updated = 0;
+  let failed = 0;
+  for (const row of rows) {
+    let remote: RazorpaySubscription;
+    try {
+      remote = await razorpay<RazorpaySubscription>('GET', `/subscriptions/${row.provider_subscription_id}`);
+    } catch (err) {
+      failed++;
+      log?.warn({ err, subscriptionId: row.provider_subscription_id }, 'Reconcile could not reach Razorpay');
+      continue;
+    }
+    const status = STATUS_BY_REMOTE[remote.status];
+    if (!status) {
+      failed++;
+      log?.warn({ status: remote.status, subscriptionId: remote.id }, 'Reconcile saw an unknown Razorpay status');
+      continue;
+    }
+    const start = toDate(remote.current_start);
+    const end = toDate(remote.current_end);
+    const { rowCount } = await pool.query(
+      `UPDATE subscriptions SET status = $2,
+         current_period_start = COALESCE($3, current_period_start),
+         current_period_end = COALESCE($4, current_period_end),
+         cancel_at_period_end = CASE WHEN $2 = 'canceled' THEN TRUE ELSE cancel_at_period_end END,
+         updated_at = now()
+       WHERE id = $1
+         AND (status <> $2
+              OR current_period_start IS DISTINCT FROM COALESCE($3, current_period_start)
+              OR current_period_end IS DISTINCT FROM COALESCE($4, current_period_end))`,
+      [row.id, status, start, end]
+    );
+    if (rowCount) {
+      updated++;
+      log?.info({ subscriptionId: remote.id, from: row.status, to: status }, 'Reconcile corrected a subscription');
+    }
+  }
+  if (rows.length) log?.info({ checked: rows.length, updated, failed }, 'Subscription reconcile finished');
+  return { checked: rows.length, updated, failed };
+}
+
+export async function billingRoutes(app: FastifyInstance) {
+  app.post('/v1/billing/checkout', checkout);
+  app.post('/v1/billing/confirm', confirm);
+  app.post('/v1/billing/subscription/cancel', cancel);
+  app.post('/v1/billing/subscription/resume', resume);
+  app.get('/v1/billing/invoices', invoices);
+
+  // Raw bytes for signature verification, scoped to the webhook route only.
+  app.register(async (webhooks) => {
+    webhooks.removeAllContentTypeParsers();
+    webhooks.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+    webhooks.post('/v1/billing/webhooks/razorpay', razorpayWebhook);
+
+    // Cron, not a browser: no Origin/CSRF check (src/saas/index.ts skips this
+    // path) and any content-type, authenticated by CRON_TOKEN. Unknown or
+    // missing token answers 404, so the route is not discoverable.
+    webhooks.post('/v1/billing/reconcile', async (request, reply) => {
+      if (!secretEquals(request.headers['x-cron-token'], config.cronToken)) {
+        return fail(reply, 404, 'not_found', 'Not found.');
+      }
+      return reconcileSubscriptions(request.log);
+    });
+  });
+}
