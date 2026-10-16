@@ -45,6 +45,7 @@ async def upload_resume(file: UploadFile = File(...), name: str = Form(None), db
 
     settings = crud.get_settings(db)
     resume_text = agent.extract_resume_text(target)
+    warning = None
     if resume_text and settings:
         try:
             import json
@@ -62,6 +63,9 @@ async def upload_resume(file: UploadFile = File(...), name: str = Form(None), db
                     profile_narrative=onboard_data.get("profile_narrative")
                 ))
         except Exception as e:
+            # Upload succeeded, profile extraction did not — report it rather
+            # than leaving the user to wonder why nothing changed.
             logger.error(f"Failed to extract keywords: {e}")
+            warning = f"Resume uploaded, but the AI could not extract keywords/target roles: {e}"
 
-    return {"message": "Resume uploaded successfully", "resumes": agent.list_resumes()}
+    return {"message": "Resume uploaded successfully", "resumes": agent.list_resumes(), "warning": warning}

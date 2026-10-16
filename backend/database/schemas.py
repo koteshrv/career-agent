@@ -104,17 +104,21 @@ class ExtensionPayload(BaseModel):
 class ExtensionBatchPayload(BaseModel):
     jobs: List[ExtensionPayload]
 
+# `resume`: a filename grounds generation in that resume; null/omitted uses the
+# primary (first) uploaded resume; "" means "knowledge base only" — no resume is
+# read at all and generation is grounded in the knowledge base + job description.
 class GenerationRequest(BaseModel):
     resume: Optional[str] = None
     generation_mode: Optional[str] = None
 
+# No `type` field: one generation pass always returns all three materials
+# (cover_letter, cold_email, tailored_resume) because they share one LLM call.
 class OnDemandRequest(BaseModel):
     company: str
     title: str
     description: str
     resume: Optional[str] = None
     generation_mode: Optional[str] = None
-    type: str = "cover_letter" # 'cover_letter' or 'resume'
 
 class SettingsBase(BaseModel):
     resume_text: Optional[str] = None

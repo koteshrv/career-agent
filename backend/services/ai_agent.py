@@ -62,6 +62,29 @@ def strip_code_fences(text: str) -> str:
         clean = "\n".join(lines).strip()
     return clean
 
+def extract_json(text: str):
+    """
+    Pull the first balanced JSON object/array out of a (possibly noisy) LLM response.
+
+    Local CLI providers (`claude -p`, `gemini -p`, ...) routinely wrap their answer
+    in a code fence *and* trailing prose ("Two notes on how this was produced: ..."),
+    which defeats both json.loads() on the raw text and a greedy `{.*}` regex.
+    json.JSONDecoder().raw_decode() already does balanced, string-aware parsing, so
+    we just offer it each candidate start position until one decodes.
+
+    Raises ValueError if no JSON value could be decoded — callers must report that,
+    never swallow it, or the user sees a silent no-op.
+    """
+    clean = strip_code_fences(text or "")
+    decoder = json.JSONDecoder()
+    for i, ch in enumerate(clean):
+        if ch in "{[":
+            try:
+                return decoder.raw_decode(clean, i)[0]
+            except ValueError:
+                continue  # a brace inside prose — keep looking
+    raise ValueError(f"No JSON object/array found in model response: {clean[:300]!r}")
+
 # Substrings that indicate retrying a different model won't help (auth/config issues).
 _FATAL_ERROR_HINTS = ("api key not valid", "api_key_invalid", "permission denied", "unauthenticated")
 
@@ -111,11 +134,14 @@ def list_resumes() -> list:
 
 def _resume_path(name: str = None):
     """
-    Get the Path to a specific resume, or the primary/first resume if name is omitted.
-    Returns None if no matching resume exists.
+    Get the Path to a specific resume, or the primary/first resume if name is None.
+
+    An *empty* name ("") means "no resume" explicitly — the UI's "Knowledge base
+    only" choice — and returns None rather than falling back to whichever resume
+    happens to be first on disk.
     """
     files = list_resumes()
-    if not files:
+    if not files or name == "":
         return None
     if name:
         n = safe_resume_name(name)
@@ -483,6 +509,14 @@ async def generate_application_materials(job_title: str, company: str, location:
     Generates a tailored cover letter, cold email, and resume based on job details.
     Runs a 3-phase AI pipeline: Draft, Review (Critic), and Refinement.
     Streams progress updates back to the client as JSON strings.
+
+    One pass always yields all three materials (they share the same LLM call),
+    so there is no per-material switch here.
+
+    resume_name: a filename grounds generation in that resume; None uses the
+    primary (first) resume; "" means "knowledge base only" — no resume is read
+    and generation is grounded solely in the RAG/knowledge-base context and the
+    job description.
     """
     yield json.dumps({"status": "progress", "message": "Fetching RAG Context and initializing..."}) + "\n"
     await asyncio.sleep(0)
@@ -526,7 +560,15 @@ async def generate_application_materials(job_title: str, company: str, location:
 
     jd_context = f"\n\nJob Description Context:\n---\n{description}\n---\n" if description else ""
     tex_context = f"\n\nOriginal LaTeX Preamble (YOU MUST USE THIS):\n---\n{preamble}\n---\n" if preamble else ""
-    resume_template = f"\n\nOriginal Resume (USE THIS STRICTLY AS A FORMATTING TEMPLATE):\n---\n{resume_text}\n---\n" if resume_text else ""
+    resume_template = (
+        f"\n\nOriginal Resume (USE THIS STRICTLY AS A FORMATTING TEMPLATE):\n---\n{resume_text}\n---\n"
+        if resume_text else
+        # "Knowledge base only": the prompt still asks for a tailored resume, so say
+        # where the facts come from rather than leaving a hole the model fills itself.
+        "\n\nNo original resume was provided. Build the tailored resume from scratch in a clean, "
+        "conventional single-column layout, using ONLY the Relevant Career Experiences Context above "
+        "for every fact (names, dates, titles, metrics). Invent nothing to fill a gap — omit instead.\n"
+    )
 
     escape_directive = (
         "\nCRITICAL LATEX REQUIREMENT for the Resume:\n"
@@ -639,6 +681,10 @@ def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None
     Extracts a full onboarding profile from a resume.
     Uses AI to parse out target roles, compensation, narrative, and keywords.
     Returns a dictionary of the parsed structured JSON.
+
+    Raises ValueError if the model errored or its answer could not be parsed —
+    callers must surface that, since silently returning {} looks to the user
+    like a successful upload that simply changed nothing.
     """
     if not resume_text:
         return {}
@@ -650,22 +696,19 @@ def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None
             interview_prompt = f.read()
     except Exception as e:
         logger.error(f"Failed to read intake.md: {e}")
-        return {}
-        
+        raise ValueError(f"Could not read the intake prompt: {e}")
+
     prompt = f"{interview_prompt}\n\nResume:\n---\n{resume_text}\n---"
-    
+
     result = _generate(prompt, api_key, model_name, user_id)
     if result.startswith("Error"):
         logger.error(f"Onboarding extraction error: {result}")
-        return {}
+        raise ValueError(result)
 
-    clean_json = strip_code_fences(result)
-    import json
-    try:
-        return json.loads(clean_json)
-    except Exception as e:
-        logger.error(f"Failed to parse onboarding JSON: {e}\nRaw: {clean_json}")
-        return {}
+    parsed = extract_json(result)   # raises ValueError on unparseable output
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Expected a JSON object from the intake prompt, got {type(parsed).__name__}.")
+    return parsed
 
 
 def batch_evaluate_jobs(jobs_data: list, resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None, provider: str = None) -> list:
@@ -705,12 +748,12 @@ Respond ONLY with a valid JSON array containing one evaluation object per job. D
 """
     try:
         result = _generate(prompt, api_key, model_name, user_id, provider=provider)
-        clean_json = strip_code_fences(result)
-        # Robust fallback for conversational preambles
-        match = re.search(r"\[\s*\{.*\}\s*\]", clean_json, re.DOTALL)
-        if match:
-            clean_json = match.group(0)
-        return json.loads(clean_json)
+        parsed = extract_json(result)
+        # Must be the array of evaluation objects, not e.g. a "[1]" footnote
+        # that happened to appear in the model's preamble.
+        if not isinstance(parsed, list) or not all(isinstance(x, dict) for x in parsed):
+            raise ValueError(f"Expected a JSON array of evaluation objects, got {type(parsed).__name__}.")
+        return parsed
     except Exception as e:
         logger.error(f"Batch evaluation error: {e}")
         return []
@@ -760,11 +803,7 @@ Respond ONLY with a valid JSON object matching these exact keys. Do not include 
 """
     try:
         raw_res = _generate(prompt, api_key, model_name, user_id, provider=provider)
-        clean_json = strip_code_fences(raw_res)
-        match = re.search(r"\{.*\}", clean_json, re.DOTALL)
-        if match:
-            clean_json = match.group(0)
-        parsed = json.loads(clean_json)
+        parsed = extract_json(raw_res)
         
         # Defensive schema coercion
         coerced = {

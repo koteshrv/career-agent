@@ -67,6 +67,11 @@ def generate_application_materials_for_job(job_id: int, req: schemas.GenerationR
 
 @router.post("/api/generate/on-demand")
 def generate_on_demand(req: schemas.OnDemandRequest, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
+    """
+    Stream NDJSON for one generation pass. The terminal `success` line always
+    carries all three materials (cover_letter, cold_email, tailored_resume) —
+    they come out of a single LLM call, so there is nothing to select between.
+    """
     settings = crud.get_settings(db)
     ai_mode = req.generation_mode or (settings.ai_mode if settings else "gemini")
     if ai_mode == "cerebras":
