@@ -28,6 +28,7 @@ import { Account } from './pages/account/Account';
 import { AccountBilling } from './pages/account/Billing';
 import { LocalSignIn } from './pages/auth/LocalSignIn';
 import { IS_SELFHOSTED } from './lib/mode';
+import { Activity } from './pages/selfhosted/Activity';
 
 // Selfhosted has no Turnstile security check; render children straight through.
 const Guard = IS_SELFHOSTED
@@ -85,7 +86,7 @@ function App() {
 
                         <Route path="/profile" element={<Profile />} />
                         <Route path="/settings" element={<Settings />} />
-                        <Route path="/settings/activity" element={<Logs />} />
+                        <Route path="/settings/activity" element={IS_SELFHOSTED ? <Activity /> : <Logs />} />
                         <Route path="/logs" element={<Navigate to="/settings/activity" replace />} />
 
                         <Route path="/signin" element={IS_SELFHOSTED ? <LocalSignIn /> : <SignIn />} />

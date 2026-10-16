@@ -15,6 +15,8 @@ import { getStoredProfile, getStoredApplications, hydrateFromExtension } from '.
 import { pingExtension, getExtensionId, setExtensionIdOverride } from '../lib/extensionBridge';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
+import { IS_SELFHOSTED } from '../lib/mode';
+import { AiSettings } from '../components/selfhosted/AiSettings';
 
 export function Settings() {
   const { theme, setTheme } = useTheme();
@@ -87,7 +89,9 @@ export function Settings() {
     <Page>
       <PageHeader title="Settings" />
 
-      <Section
+      {IS_SELFHOSTED && <AiSettings />}
+
+      {!IS_SELFHOSTED && <Section
         id="extension"
         title="Browser extension"
         description="The official Chrome Extension connects this dashboard directly to job boards. It uses AI to evaluate batches of jobs, score your fit, draft tailored resumes and cover letters, autofill applications, and securely sync your pipeline data back here on-device."
@@ -138,7 +142,7 @@ export function Settings() {
             )}
           </div>
         </div>
-      </Section>
+      </Section>}
 
       <Section id="appearance" title="Appearance">
         <div className="flex flex-col gap-4">
@@ -225,7 +229,7 @@ export function Settings() {
             </label>
           </Button>
           <Button asChild>
-            <Link to="/settings/activity">View AI activity log</Link>
+            <Link to="/settings/activity">{IS_SELFHOSTED ? 'Run history & live logs' : 'View AI activity log'}</Link>
           </Button>
           <Button variant="danger" onClick={() => setConfirmClear(true)}>
             <Trash2 />

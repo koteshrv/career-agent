@@ -11,6 +11,8 @@ import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from '../lib/profileS
 import { pingExtension, sendExtensionMessage, fileToBase64, resumeKindOf, type ResumeMeta, type ResumeKind } from '../lib/extensionBridge';
 import type { CandidateProfile, WorkExperience, Education } from '../types/profile';
 import { cn } from '../lib/utils';
+import { IS_SELFHOSTED } from '../lib/mode';
+import { KnowledgeBase, ServerResumes } from '../components/selfhosted/KnowledgeBase';
 
 type Filters = { roles: string; keywords: string; excludes: string; location: string };
 const EMPTY_FILTERS: Filters = { roles: '', keywords: '', excludes: '', location: '' };
@@ -380,7 +382,9 @@ export function Profile() {
         </div>
       </Section>
 
-      <Section id="resume" title="Resumes" description="The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. Everything stays in the extension.">
+      {IS_SELFHOSTED && <><ServerResumes /><KnowledgeBase /></>}
+
+      {!IS_SELFHOSTED && <Section id="resume" title="Resumes" description="The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. Everything stays in the extension.">
         <div className="rounded-md border border-border bg-card">
           {resumes === null ? (
             <p className="p-4 text-sm text-muted-foreground">{resumeNote || 'Connect the extension to store resumes.'}</p>
@@ -416,7 +420,7 @@ export function Profile() {
             </label>
           </div>
         </div>
-      </Section>
+      </Section>}
 
       
 
