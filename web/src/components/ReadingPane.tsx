@@ -22,6 +22,8 @@ import { usePins, togglePin } from '../lib/foryou';
 import { useDrafts, draftKey } from '../lib/drafts';
 import { primaryLocation } from './JobRow';
 import { UpgradeGate } from './billing/UpgradeGate';
+import { IS_SELFHOSTED } from '../lib/mode';
+import { LocalJobActions } from './selfhosted/LocalJobActions';
 
 interface ReadingPaneProps {
   job: Job;
@@ -39,7 +41,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
 
   // The feed omits long fields; fetch the full posting when they are missing.
   const needsFullFetch = Boolean(job && !job.description && !job.cleaned_description && !job.raw_description);
-  const { data: detailData, isLoading: isFetchingDetail } = useSWR<JobDetailResponse>(needsFullFetch && job?.id ? `/v1/jobs/${job.id}` : null, fetcher);
+  const { data: detailData, isLoading: isFetchingDetail, mutate: refetchDetail } = useSWR<JobDetailResponse>(needsFullFetch && job?.id ? `/v1/jobs/${job.id}` : null, fetcher);
 
   const current: Job = detailData?.job || job;
   const pins = usePins();
@@ -207,15 +209,16 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
             </Button>
             )}
           </div>
+          {IS_SELFHOSTED && <LocalJobActions job={current} hasDescription={Boolean(description)} onFetched={() => void refetchDetail()} />}
           <section aria-labelledby="draft-title" className="mt-5 rounded-md border border-border bg-muted/50 p-3.5">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-foreground" />
                 <h3 id="draft-title" className="text-sm font-medium text-foreground">Draft with AI</h3>
-                {extension && <span className="hidden sm:inline text-xs text-muted-foreground">Uses your profile and this posting</span>}
+                {(extension || IS_SELFHOSTED) && <span className="hidden sm:inline text-xs text-muted-foreground">Uses your profile and this posting</span>}
               </div>
             </div>
-            {!extension && (
+            {!extension && !IS_SELFHOSTED && (
               <div className="mt-3 relative overflow-hidden rounded-md border border-border bg-card">
                  {/* Blurred dummy evaluation */}
                  <div aria-hidden="true" className="p-3.5 opacity-30 blur-[4px] select-none pointer-events-none grayscale-[0.8] bg-tint-green/30">

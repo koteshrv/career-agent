@@ -15,7 +15,7 @@ const DELETED_KEY = 'careeragent_deleted_application_ids';
 export const SYNC_EVENT = 'careeragent_sync';
 
 const ts = (iso?: string) => (iso ? Date.parse(iso) || 0 : 0);
-const notifySync = () => window.dispatchEvent(new Event(SYNC_EVENT));
+export const notifySync = () => window.dispatchEvent(new Event(SYNC_EVENT));
 const push = (req: Parameters<typeof sendExtensionMessage>[0]) => sendExtensionMessage(req).catch(() => {});
 
 export function getStoredProfile(): CandidateProfile {
@@ -43,15 +43,58 @@ export function saveStoredProfile(profile: CandidateProfile): void {
   }
 }
 
+/**
+ * Where the pipeline lives. The default is this browser plus the extension;
+ * selfhosted builds swap in the local backend through setApplicationStore()
+ * (see lib/selfhosted/applicationStore.ts), so the pages below never change.
+ * read() must be synchronous: a server-backed store keeps its own cache and
+ * fires SYNC_EVENT when a load or a write lands.
+ */
+export interface ApplicationStore {
+  read(): TrackedApplication[];
+  write(apps: TrackedApplication[]): void;
+}
+
+const localStore: ApplicationStore = {
+  read: () => {
+    try {
+      const raw = localStorage.getItem(TRACKER_KEY);
+      if (!raw) return [];
+      return JSON.parse(raw);
+    } catch (err) {
+      console.error('Failed to read applications from localStorage:', err);
+      return [];
+    }
+  },
+  write: (apps) => {
+    try {
+      const prev = new Map(localStore.read().map((a) => [a.id, a]));
+      writeApplications(apps);
+
+      // Push only what changed; deletes are remembered so a later hydrate cannot resurrect them.
+      const nextIds = new Set(apps.map((a) => a.id));
+      for (const app of apps) {
+        const before = prev.get(app.id);
+        if (!before || JSON.stringify(before) !== JSON.stringify(app)) {
+          push({ action: 'upsert_application', payload: app });
+        }
+      }
+      const removed = [...prev.keys()].filter((id) => !nextIds.has(id));
+      if (removed.length) {
+        rememberDeleted(removed);
+        for (const id of removed) push({ action: 'delete_application', payload: { id } });
+      }
+    } catch (err) {
+      console.error('Failed to save applications to localStorage:', err);
+    }
+  },
+};
+
+let store: ApplicationStore = localStore;
+export const setApplicationStore = (s: ApplicationStore) => { store = s; };
+
 export function getStoredApplications(): TrackedApplication[] {
-  try {
-    const raw = localStorage.getItem(TRACKER_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to read applications from localStorage:', err);
-    return [];
-  }
+  return store.read();
 }
 
 function writeApplications(apps: TrackedApplication[]): void {
@@ -73,26 +116,7 @@ function rememberDeleted(ids: Iterable<string>): void {
 }
 
 export function saveStoredApplications(apps: TrackedApplication[]): void {
-  try {
-    const prev = new Map(getStoredApplications().map((a) => [a.id, a]));
-    writeApplications(apps);
-
-    // Push only what changed; deletes are remembered so a later hydrate cannot resurrect them.
-    const nextIds = new Set(apps.map((a) => a.id));
-    for (const app of apps) {
-      const before = prev.get(app.id);
-      if (!before || JSON.stringify(before) !== JSON.stringify(app)) {
-        push({ action: 'upsert_application', payload: app });
-      }
-    }
-    const removed = [...prev.keys()].filter((id) => !nextIds.has(id));
-    if (removed.length) {
-      rememberDeleted(removed);
-      for (const id of removed) push({ action: 'delete_application', payload: { id } });
-    }
-  } catch (err) {
-    console.error('Failed to save applications to localStorage:', err);
-  }
+  store.write(apps);
 }
 
 /**
@@ -120,7 +144,7 @@ export async function hydrateFromExtension(): Promise<boolean> {
 
   // Applications: union by id, newer updatedAt wins, local tombstones honoured.
   const deleted = getDeletedIds();
-  const local = getStoredApplications();
+  const local = localStore.read();
   const merged = new Map(local.map((a) => [a.id, a]));
   for (const r of remote.applications ?? []) {
     if (deleted.has(r.id)) {
@@ -148,6 +172,8 @@ export async function hydrateFromExtension(): Promise<boolean> {
 
 export function addTrackedApplication(
   app: Omit<TrackedApplication, 'id' | 'appliedDate' | 'updatedAt' | 'followUpDate'> & {
+    /** Use a known id (self-hosted: the local DB's job id) instead of a generated one. */
+    id?: string;
     appliedDate?: string;
     followUpDate?: string;
   }
@@ -161,7 +187,7 @@ export function addTrackedApplication(
 
   const newApp: TrackedApplication = {
     ...app,
-    id: `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id: app.id || `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     appliedDate,
     followUpDate: app.followUpDate || followUp,
     followedUp: false,
