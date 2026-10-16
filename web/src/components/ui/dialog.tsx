@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { IconButton } from './icon-button';
@@ -61,7 +62,9 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
 
   if (!open) return null;
 
-  return (
+  // Through a portal: `fixed` is relative to the nearest filtered/transformed ancestor, and some of
+  // these dialogs open from inside a backdrop-blurred overlay, which would trap them in that box.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={dismissible ? onClose : undefined} aria-hidden="true" />
       <div
@@ -96,6 +99,7 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
         <div className="px-5 pb-4 overflow-y-auto empty:hidden">{children}</div>
         {footer && <div className="px-5 py-3.5 border-t border-border flex flex-wrap items-center justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
