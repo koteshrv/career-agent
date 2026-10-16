@@ -73,6 +73,87 @@ def push_jobs(db: Session, user_id: any = None) -> dict:
     return {"success": True, "skipped": False, "jobs_sent": len(unpushed), **result}
 
 
+def check_network_fingerprints(fingerprints: list, token: str = None) -> dict:
+    """Bulk-check canonical job fingerprints against the central registry
+    (POST /v1/jobs/check, batches of 1000). Returns {fingerprint: job_record}
+    for already-indexed jobs, or {} on any failure — offline is never an error."""
+    indexed = {}
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    for i in range(0, len(fingerprints), PUSH_BATCH_LIMIT):
+        chunk = fingerprints[i:i + PUSH_BATCH_LIMIT]
+        try:
+            resp = requests.post(
+                f"{CROWDSOURCE_API_URL}/v1/jobs/check",
+                json={"job_fingerprints": chunk},
+                headers=headers,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+            if resp.status_code == 200:
+                indexed.update(resp.json().get("indexed", {}) or {})
+            else:
+                logger.warning(f"[Crowdsource] Fingerprint check rejected ({resp.status_code}): {resp.text[:200]}")
+                break
+        except Exception as e:
+            logger.warning(f"[Crowdsource] Fingerprint check failed (offline?): {e}")
+            break
+    return indexed
+
+
+def prefill_jobs_from_network(db: Session, db_jobs: list, settings=None) -> int:
+    """Delta-sync pull (roadmap Phase 3): before full JDs are fetched, look up
+    each job's canonical fingerprint in the shared registry and pre-fill
+    structured_metadata (and the fingerprint itself) for already-indexed jobs.
+    Honors both the community-participation toggle and the delta-sync flag.
+    Returns the number of jobs pre-filled."""
+    if settings is not None and (
+        getattr(settings, "crowdsourcing_enabled", True) is False
+        or getattr(settings, "crowdsource_delta_sync", True) is False
+    ):
+        return 0
+
+    from backend.services.jd_fetcher import compute_job_fingerprint
+
+    fp_map = {}
+    for job in db_jobs:
+        if job.structured_metadata or not job.url:
+            continue
+        fp = job.job_fingerprint or compute_job_fingerprint(job.url)
+        fp_map.setdefault(fp, []).append(job)
+    if not fp_map:
+        return 0
+
+    token = getattr(settings, "career_agent_cloud_token", None) if settings else None
+    indexed = check_network_fingerprints(list(fp_map), token=token)
+    if not indexed:
+        return 0
+
+    # jobs.job_fingerprint is UNIQUE — don't assign one that's already taken,
+    # or shared by several rows in this batch (cross-listed URLs).
+    taken = {
+        row[0] for row in
+        db.query(models.Job.job_fingerprint).filter(models.Job.job_fingerprint.in_(list(indexed))).all()
+    }
+
+    filled = 0
+    for fp, record in indexed.items():
+        meta = record.get("structured_metadata") if isinstance(record, dict) else None
+        if not meta:
+            continue
+        if not isinstance(meta, str):
+            import json as _json
+            meta = _json.dumps(meta)
+        jobs_for_fp = fp_map.get(fp, [])
+        for job in jobs_for_fp:
+            job.structured_metadata = meta
+            filled += 1
+        if fp not in taken and len(jobs_for_fp) == 1 and not jobs_for_fp[0].job_fingerprint:
+            jobs_for_fp[0].job_fingerprint = fp
+    if filled:
+        db.commit()
+        logger.info(f"[Crowdsource] Delta sync pre-filled {filled} job(s) from the network registry.")
+    return filled
+
+
 def push_raw_jobs(company: str, raw_jobs: list) -> None:
     """Fire-and-forget: push the full raw ATS job list (before keyword filtering)
     to the crowdsource pool in batches of 1000. Called in a background thread

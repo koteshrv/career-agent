@@ -93,3 +93,103 @@ def test_report_job():
         mock_post.return_value = MagicMock(status_code=200, json=lambda: {"success": True})
         res = crowdsourcing.report_job("job_123", "expired")
     assert res.get("success") is True
+
+
+# --- Delta-sync pull (CROWDSOURCE_NETWORK_ROADMAP Phase 3) ---
+
+from backend.services.jd_fetcher import compute_job_fingerprint
+
+
+def test_check_network_fingerprints_returns_empty_offline():
+    with patch("backend.services.crowdsourcing.requests.post", side_effect=OSError("no network")):
+        assert crowdsourcing.check_network_fingerprints(["a" * 64]) == {}
+
+
+def test_check_network_fingerprints_parses_indexed_map():
+    fp = "a" * 64
+    with patch("backend.services.crowdsourcing.requests.post") as mock_post:
+        mock_post.return_value = MagicMock(status_code=200, json=lambda: {
+            "indexed": {fp: {"structured_metadata": "{\"yoe\": 3}"}},
+            "missing_fingerprints": [],
+        })
+        result = crowdsourcing.check_network_fingerprints([fp], token="tok")
+    assert result[fp]["structured_metadata"] == "{\"yoe\": 3}"
+    _, kwargs = mock_post.call_args
+    assert kwargs["json"] == {"job_fingerprints": [fp]}
+    assert kwargs["headers"]["Authorization"] == "Bearer tok"
+
+
+def test_prefill_populates_structured_metadata_and_fingerprint(db_session):
+    settings = crud.get_settings(db_session)
+    job = _make_job(db_session, "https://acme.com/jobs/42?utm_source=x")
+    fp = compute_job_fingerprint(job.url)
+
+    with patch("backend.services.crowdsourcing.check_network_fingerprints") as mock_check:
+        mock_check.return_value = {fp: {"structured_metadata": {"min_yoe": 3}}}
+        filled = crowdsourcing.prefill_jobs_from_network(db_session, [job], settings)
+
+    assert filled == 1
+    db_session.refresh(job)
+    assert '"min_yoe": 3' in job.structured_metadata
+    assert job.job_fingerprint == fp
+
+
+def test_prefill_skips_jobs_that_already_have_metadata(db_session):
+    settings = crud.get_settings(db_session)
+    job = _make_job(db_session, "https://acme.com/jobs/43")
+    job.structured_metadata = "{}"
+    db_session.commit()
+
+    with patch("backend.services.crowdsourcing.check_network_fingerprints") as mock_check:
+        filled = crowdsourcing.prefill_jobs_from_network(db_session, [job], settings)
+
+    assert filled == 0
+    mock_check.assert_not_called()
+
+
+def test_prefill_disabled_by_delta_sync_flag(db_session):
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsource_delta_sync=False))
+    settings = crud.get_settings(db_session)
+    job = _make_job(db_session, "https://acme.com/jobs/44")
+
+    with patch("backend.services.crowdsourcing.check_network_fingerprints") as mock_check:
+        assert crowdsourcing.prefill_jobs_from_network(db_session, [job], settings) == 0
+    mock_check.assert_not_called()
+
+
+def test_prefill_disabled_by_community_participation_toggle(db_session):
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=False))
+    settings = crud.get_settings(db_session)
+    job = _make_job(db_session, "https://acme.com/jobs/45")
+
+    with patch("backend.services.crowdsourcing.check_network_fingerprints") as mock_check:
+        assert crowdsourcing.prefill_jobs_from_network(db_session, [job], settings) == 0
+    mock_check.assert_not_called()
+
+
+def test_prefill_offline_is_a_clean_noop(db_session):
+    settings = crud.get_settings(db_session)
+    job = _make_job(db_session, "https://acme.com/jobs/46")
+
+    with patch("backend.services.crowdsourcing.requests.post", side_effect=OSError("no network")):
+        assert crowdsourcing.prefill_jobs_from_network(db_session, [job], settings) == 0
+    db_session.refresh(job)
+    assert job.structured_metadata is None
+
+
+def test_prefill_never_duplicates_unique_fingerprint(db_session):
+    """Two cross-listed URLs canonicalizing to the same fingerprint must not
+    both get the UNIQUE job_fingerprint column assigned."""
+    settings = crud.get_settings(db_session)
+    j1 = _make_job(db_session, "https://acme.com/jobs/47?utm_source=a")
+    j2 = _make_job(db_session, "https://acme.com/jobs/47?utm_source=b")
+    fp = compute_job_fingerprint(j1.url)
+    assert fp == compute_job_fingerprint(j2.url)
+
+    with patch("backend.services.crowdsourcing.check_network_fingerprints") as mock_check:
+        mock_check.return_value = {fp: {"structured_metadata": "{\"min_yoe\": 1}"}}
+        filled = crowdsourcing.prefill_jobs_from_network(db_session, [j1, j2], settings)
+
+    assert filled == 2
+    assert j1.structured_metadata and j2.structured_metadata
+    assert [j1.job_fingerprint, j2.job_fingerprint] == [None, None]
