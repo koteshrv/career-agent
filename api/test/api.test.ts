@@ -491,20 +491,26 @@ describe('GET /v1/jobs - Search & Facets', () => {
       crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/us1'), 'C', 'Dev 3', 'https://boards.greenhouse.io/us1', 'US'
     ).run();
 
+    // Neither of these counts: the facet describes what search can find.
+    await DB.prepare(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, country_code, status, is_flagged)
+       VALUES (?, ?, 'D', 'Dev 4', 'https://boards.greenhouse.io/us2', 'US', 'expired', false),
+              (?, ?, 'E', 'Dev 5', 'https://boards.greenhouse.io/us3', 'US', 'active', true)`
+    ).bind(
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/us2'),
+      crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/us3')
+    ).run();
+
     const res = await app.inject({
       method: 'GET',
       url: '/v1/countries',
     });
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('public, max-age=1800');
-    const { countries } = res.json();
-    expect(countries.length).toBe(2);
-    expect(countries[0].code).toBe('IN');
-    expect(countries[0].name).toBe('India');
-    expect(countries[0].count).toBeUndefined();
-    expect(countries[1].code).toBe('US');
-    expect(countries[1].name).toBe('United States');
-    expect(countries[1].count).toBeUndefined();
+    expect(res.json().countries).toEqual([
+      { code: 'IN', name: 'India', count: 2 },
+      { code: 'US', name: 'United States', count: 1 },
+    ]);
   });
 
   it('strictly clamps limit to maximum 20 jobs', async () => {
