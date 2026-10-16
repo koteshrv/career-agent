@@ -1,4 +1,5 @@
 import { decodeEntities } from './_html-entities.mjs';
+import { htmlToText } from './_html-to-text.mjs';
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 
@@ -6,6 +7,14 @@ import { decodeEntities } from './_html-entities.mjs';
 // (https://weworkremotely.com/remote-jobs.rss). The feed is public, no-auth,
 // and XML, so it is parsed in-process with the same tiny tag extractor approach
 // as providers/personio.mjs rather than adding an XML dependency.
+//
+// TERMS: WWR's feed page (weworkremotely.com/remote-job-rss-feed) allows anyone
+// to use the feed on condition that links credit We Work Remotely; its API terms
+// also require applicants to be sent through weworkremotely.com. So `url` is the
+// job's own weworkremotely.com page (never rewritten), and the employer's real
+// name is parsed from the "Company: Role" title. The feed carries the full
+// description HTML inline (including an "Original job posting link").
+// Do not use WWR's name/logo to brand a product built on this feed.
 //
 // Wire in via a `job_boards:` entry with `provider: weworkremotely`.
 
@@ -121,13 +130,16 @@ export function parseWwrFeed(xml, defaultCompany = 'We Work Remotely') {
     const { company, title } = splitTitle(rawTitle, fallback);
     const location = tagText(item, 'region') || tagText(item, 'category');
 
-    jobs.push({
+    const job = {
       title,
       company,
       location,
       url,
       postedAt: toEpochMs(tagText(item, 'pubDate')),
-    });
+    };
+    const description = htmlToText(tagText(item, 'description'));
+    if (description) job.description = description;
+    jobs.push(job);
   }
 
   return jobs;

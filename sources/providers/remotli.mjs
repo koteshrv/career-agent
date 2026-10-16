@@ -8,6 +8,13 @@
 //   → { jobs: [ { jobs: {...}, companies: {...} }, ... ],
 //       pagination: { page, limit, total, totalPages } }
 //
+// DO NOT WIRE (checked 2026-10-17): remotli.ch/robots.txt carries
+// `User-Agent: *` / `Disallow: /api/`, and this module's only data source is
+// /api/jobs. Fetching it is a robots violation, so no entry is shipped. The
+// module is otherwise healthy (704 live rows, 701 with inline description, real
+// employers, ATS applyUrl as `url`). Re-enable only if Remotli lifts the
+// disallow or grants permission.
+//
 // `remote=all` is required for full coverage — without it the API serves its
 // remote-first default view, which is ~43% of the board. See ALL_WORK_MODES.
 //

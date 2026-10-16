@@ -10,6 +10,15 @@
 // narrow the result afterwards. It has NO detect() and is reached only via an
 // explicit `provider: builtin` entry in portals.yml.
 //
+// ── Terms / robots (checked 2026-10-17) ──────────────────────────────────
+// builtin.com/robots.txt DISALLOWS `/jobs*?search=`, so keyword `queries:` are a
+// robots violation on the live site: wire entries with `categories:` (plus
+// `scope: remote`) ONLY. The category paths used in batch-remote-entries.json
+// (dev-engineering, data-analytics, product) are not disallowed. Rows keep
+// `url` = the job's own builtin.com/job/... page (the link back to the listing)
+// and `company` = the real employer; `description` is only the ~400-char
+// ItemList snippet. Board is US-centric: low India relevance.
+//
 // ── Hosts ────────────────────────────────────────────────────────────────
 // Built In runs one platform on several market hosts. Every one of them serves
 // byte-identical markup (verified 2026-09-01: 25 ItemList entries + 25 job

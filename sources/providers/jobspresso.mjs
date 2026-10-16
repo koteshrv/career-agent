@@ -1,4 +1,5 @@
 import { decodeEntities } from './_html-entities.mjs';
+import { htmlToText } from './_html-to-text.mjs';
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 
@@ -6,6 +7,12 @@ import { decodeEntities } from './_html-entities.mjs';
 // (https://jobspresso.co/?feed=job_feed). The feed is public, no-auth,
 // and XML, so it is parsed in-process with the same tiny tag extractor
 // approach as providers/personio.mjs rather than adding an XML dependency.
+//
+// TERMS: no published feed/attribution terms were found (the site has a
+// terms-and-conditions page that says nothing about the feed). Convention kept:
+// `url` is the job's own jobspresso.co page (the link back to the listing), and
+// the employer comes from the feed's job_listing:company tag. The feed holds
+// only the 10 newest jobs, with the full description in <content:encoded>.
 //
 // Wire in via a `job_boards:` entry with `provider: jobspresso`.
 
@@ -114,13 +121,16 @@ export function parseJobspressoFeed(xml) {
     const company = tagText(item, "job_listing:company") || "";
     const location = tagText(item, "job_listing:location");
 
-    jobs.push({
+    const job = {
       title,
       company,
       location,
       url,
       postedAt: toEpochMs(tagText(item, "pubDate")),
-    });
+    };
+    const description = htmlToText(tagText(item, "content:encoded") || tagText(item, "description"));
+    if (description) job.description = description;
+    jobs.push(job);
   }
 
   return jobs;
