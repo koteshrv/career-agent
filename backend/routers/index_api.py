@@ -62,6 +62,7 @@ def _payload(job: models.Job, description: bool = False, excerpt: bool = False) 
         "created_at": _iso(job.created_at) or _iso(job.last_verified_at),
         "posted_at": _iso(job.created_at),
         "last_verified_at": _iso(job.last_verified_at),
+        "updated_at": _iso(job.updated_at),
         # Local-only: the AI evaluation stored on the row itself.
         "match_score": job.match_score,
         "match_reason": job.match_reason,

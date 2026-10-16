@@ -69,6 +69,8 @@ export async function clearPageCache() {
 
 /** Same contract as `fetcher`, for /v1/jobs list URLs. */
 export async function cachedFetcher(url: string): Promise<unknown> {
+  // Self-hosted reads a local DB the user is editing; an hour-stale page would lie.
+  if (import.meta.env.VITE_APP_MODE === 'selfhosted') return fetcher(url);
   const hit = await read(url);
   const age = hit ? Date.now() - hit.savedAt : Infinity;
   if (hit && age < FRESH_MS) {

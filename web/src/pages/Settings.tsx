@@ -11,11 +11,14 @@ import { SegmentedControl } from '../components/ui/segmented';
 import { PALETTES, getPalette, setPalette, type PaletteId } from '../lib/palette';
 import { Page, PageHeader, Section } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
-import { getStoredProfile, getStoredApplications, hydrateFromExtension } from '../lib/profileStorage';
+import { getStoredProfile, hydrateFromExtension } from '../lib/profileStorage';
+import { useStoredApplications } from '../lib/useStoredApplications';
 import { pingExtension, getExtensionId, setExtensionIdOverride } from '../lib/extensionBridge';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
 import { IS_SELFHOSTED } from '../lib/mode';
+import useSWR from 'swr';
+import { fetcher, type CompaniesResponse } from '../lib/api';
 import { AiSettings } from '../components/selfhosted/AiSettings';
 
 export function Settings() {
@@ -64,7 +67,9 @@ export function Settings() {
   };
   const [telemetry, setTelemetry] = useState(() => localStorage.getItem('careeragent_telemetry') !== 'false');
   const profile = getStoredProfile();
-  const applications = getStoredApplications();
+  const applications = useStoredApplications()[0];
+  // Self-hosted: say how much is actually in .data/jobs.db, not in this browser.
+  const { data: index } = useSWR<CompaniesResponse>(IS_SELFHOSTED ? '/v1/companies?limit=1' : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
 
   const check = async () => {
     setChecking(true);
@@ -196,6 +201,20 @@ export function Settings() {
               {applications.length} {applications.length === 1 ? 'job' : 'jobs'}
             </dd>
           </div>
+          {IS_SELFHOSTED && (
+            <>
+              <div>
+                <dt className="text-muted-foreground">Jobs scraped</dt>
+                <dd className="font-medium text-foreground">
+                  {index ? `${index.totals.active_jobs.toLocaleString()} jobs` : '–'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Employers</dt>
+                <dd className="font-medium text-foreground">{index ? index.totals.companies.toLocaleString() : '–'}</dd>
+              </div>
+            </>
+          )}
         </dl>
         <label className="mt-4 flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
           <input

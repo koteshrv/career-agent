@@ -49,5 +49,29 @@ export function useEvaluations(): Record<string, JobEvaluation> {
   return all;
 }
 
+/**
+ * Self-hosted: the verdict lives on the job row in the local DB (match_score 0-100,
+ * written by /api/jobs/bulk-evaluate), so there is no copy in this browser to read.
+ */
+export function serverEvaluation(job: {
+  id: string;
+  match_score?: number | null;
+  match_reason?: string | null;
+  created_at?: string;
+  updated_at?: string | null;
+}): JobEvaluation | undefined {
+  const score = job.match_score;
+  if (score === null || score === undefined) return undefined;
+  return {
+    id: job.id,
+    score: Math.round((score / 20) * 10) / 10,
+    verdict: score >= 80 ? 'PASS' : score >= 60 ? 'MARGINAL' : 'FAIL',
+    reason: job.match_reason || '',
+    matches: [],
+    gaps: [],
+    evaluatedAt: job.updated_at || job.created_at || new Date().toISOString(),
+  };
+}
+
 export const VERDICT_LABEL: Record<JobEvaluation['verdict'], string> = { PASS: 'Apply', MARGINAL: 'Maybe', FAIL: 'Skip' };
 export const VERDICT_PILL: Record<JobEvaluation['verdict'], string> = { PASS: 'bg-tint-green', MARGINAL: 'bg-tint-yellow', FAIL: 'bg-muted text-muted-foreground' };

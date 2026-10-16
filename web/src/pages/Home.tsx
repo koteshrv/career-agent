@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import useSWRInfinite from 'swr/infinite';
 import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square  } from 'lucide-react';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
-import { useEvaluations } from '../lib/evaluations';
+import { serverEvaluation, useEvaluations } from '../lib/evaluations';
+import { IS_SELFHOSTED } from '../lib/mode';
 import { usePins } from '../lib/foryou';
 import { jobsParams, readSearchDefaults, excludeTerms } from '../lib/jobQuery';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning, BATCH } from '../lib/evaluationRun';
@@ -33,6 +34,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const defaults = useMemo(() => readSearchDefaults(), []);
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
   const evaluations = useEvaluations();
+  // Self-hosted scores ride along on the job row; hosted ones live in this browser.
+  const evaluationOf = useCallback((job: Job) => (IS_SELFHOSTED ? serverEvaluation(job) : evaluations[job.id]), [evaluations]);
   const extension = useExtensionStatus();
   const run = useEvaluationRun();
   const { creditsLeft } = useEntitlement('ai_evaluate');
@@ -118,8 +121,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     // Hand-picked postings join the search results; evaluated postings float to the top by score.
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
-    return merged.sort((a, b) => (evaluations[b.id]?.score ?? -1) - (evaluations[a.id]?.score ?? -1));
-  }, [rawJobs, excludes, matches, evaluations, pinnedJobs]);
+    return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1));
+  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs]);
 
   const total = data?.[0]?.total;
   const last = data?.[data.length - 1];
@@ -151,7 +154,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const selectedJob = useMemo(() => (selectedJobId ? jobs.find((j) => j.id === selectedJobId) || null : jobs[0] ?? null), [jobs, selectedJobId]);
   const detailOpen = Boolean(selectedJobId);
 
-  const scoredHere = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
+  const scoredHere = useMemo(() => jobs.filter((j) => evaluationOf(j)).length, [jobs, evaluationOf]);
   // With a total (current API) the ceiling is exact; without one the runner pages until it finds enough.
   const available = Math.max(0, (total ?? (isReachingEnd ? jobs.length : 10_000)) - scoredHere);
   const running = isRunning();
@@ -358,7 +361,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {jobs.length > 0 && (
                   <ul>
                     {jobs.map((job) => (
-                      <JobRow key={job.id} evaluation={evaluations[job.id]} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
+                      <JobRow key={job.id} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
                     ))}
                     {!isReachingEnd && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>
@@ -376,7 +379,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {/* Reading pane */}
             {selectedJob && (
               <section aria-label="Job details" className={cn('min-h-0 min-w-0 flex-1', detailOpen ? 'block' : 'hidden lg:block')}>
-                <ReadingPane forYou={matches} evaluation={evaluations[selectedJob.id]} job={selectedJob} onBack={() => setJob(null)} />
+                <ReadingPane forYou={matches} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
               </section>
             )}
           </div>

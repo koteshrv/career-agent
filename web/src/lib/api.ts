@@ -1,7 +1,21 @@
-const defaultApiUrl = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
-export const API_BASE_URL = typeof window !== 'undefined' 
+/**
+ * Where the job index lives. SaaS: the hosted API. Self-hosted: this machine's
+ * FastAPI backend, which answers the same contract under /api/v1 (see
+ * backend/routers/index_api.py) and authenticates with the local bearer token.
+ */
+const SELFHOSTED = import.meta.env.VITE_APP_MODE === 'selfhosted';
+const defaultApiUrl = SELFHOSTED
+  ? '/api'
+  : import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
+export const API_BASE_URL = typeof window !== 'undefined' && !SELFHOSTED
   ? (localStorage.getItem('careeragent_api_url') || defaultApiUrl)
   : defaultApiUrl;
+
+/** The session token to send: the local login token self-hosted, the SaaS session otherwise. */
+function sessionToken(): string | null {
+  if (SELFHOSTED) return typeof localStorage !== 'undefined' ? localStorage.getItem('authToken') : null;
+  return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('careeragent_session_jwt') : null;
+}
 
 export interface StructuredMetadata {
   yoe_min?: number | null;
@@ -37,9 +51,13 @@ export interface Job {
   excerpt?: string | null;
   structured_metadata?: StructuredMetadata;
   verification_count?: number;
+  /** Self-hosted only: the AI evaluation the local backend stored on the row. */
+  match_score?: number | null;
+  match_reason?: string | null;
   created_at: string;
   posted_at?: string | null;
   last_verified_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface CountryFacet {
@@ -95,7 +113,7 @@ export class ApiError extends Error {
 }
 
 export const fetcher = async (url: string) => {
-  const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('careeragent_session_jwt') : null;
+  const token = sessionToken();
   const headers: HeadersInit = {};
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
@@ -112,7 +130,7 @@ export const fetcher = async (url: string) => {
 export type ReportReason = 'dead_link' | 'already_closed' | 'spam_or_scam' | 'incorrect_metadata';
 
 export async function reportJob(jobId: string, reason: ReportReason = 'dead_link', details?: string) {
-  const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('careeragent_session_jwt') : null;
+  const token = sessionToken();
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
   };
