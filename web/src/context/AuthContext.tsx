@@ -13,6 +13,14 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+/**
+ * Every AI response carries the credits left after it. The AI helpers (src/lib/saas/ai.ts)
+ * run outside React too, so they announce that number as an event and the provider folds it
+ * into the live session; <CreditMeter> and the gates then update without refetching.
+ */
+const CREDITS_EVENT = 'careeragent_credits_left';
+export const setCreditsLeft = (creditsLeft: number) => window.dispatchEvent(new CustomEvent(CREDITS_EVENT, { detail: creditsLeft }));
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,6 +31,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => { await saas().signOut().catch(() => {}); setSession(null); }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  useEffect(() => {
+    const onCredits = (e: Event) => {
+      const left = (e as CustomEvent<number>).detail;
+      setSession((s) => (s ? { ...s, usage: { ...s.usage, creditsUsed: Math.max(0, s.usage.creditsIncluded - left) } } : s));
+    };
+    window.addEventListener(CREDITS_EVENT, onCredits);
+    return () => window.removeEventListener(CREDITS_EVENT, onCredits);
+  }, []);
 
   const value = useMemo(() => ({ session, loading, refresh, setSession, signOut }), [session, loading, refresh, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

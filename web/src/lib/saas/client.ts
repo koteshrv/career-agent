@@ -24,10 +24,17 @@ export interface SaasClient {
   listInvoices(): Promise<Invoice[]>;
   deleteAccount(): Promise<void>;
   // AI (contract 6.1). 403 = needs Pro, 402 = out of credits, 502 = model failed (credits refunded).
-  evaluate(input: { jobs: AiJob[]; profile: CandidateProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
+  evaluate(input: { jobs: AiJob[]; profile: AiProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
 }
+
+/**
+ * The profile the AI routes see. No resume text (it duplicates the structured fields and would blow
+ * the server's 20,000-character profile cap) and no voluntary EEO answers, which have no business in
+ * a scoring or drafting prompt. src/lib/saas/ai.ts does the trimming.
+ */
+export type AiProfile = Omit<CandidateProfile, 'resumeText' | 'resumeFileName' | 'gender' | 'veteranStatus' | 'disabilityStatus' | 'updatedAt'>;
 
 /** A job to score: full text, or just an id from the jobs index (the server fills it in). */
 export interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string }
@@ -35,7 +42,7 @@ export type AiDraftKind = 'cover_letter' | 'cold_email' | 'answer';
 export interface AiDraftInput {
   kind: AiDraftKind;
   job: { title: string; company: string; description?: string };
-  profile: CandidateProfile;
+  profile: AiProfile;
   /** Required when kind is 'answer'. */
   question?: string;
 }
