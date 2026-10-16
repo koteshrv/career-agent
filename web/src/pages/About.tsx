@@ -35,6 +35,10 @@ export function About() {
 
       <section id="privacy" aria-labelledby="privacy-title" className="mt-10 scroll-mt-6">
         <h2 id="privacy-title" className="text-lg font-medium text-foreground">How your data is handled</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          The short version is below; the <Link to="/privacy" className={a}>privacy policy</Link> has the full detail, including what an
+          account stores and how to delete it. The <Link to="/terms" className={a}>terms of service</Link> cover the paid plan.
+        </p>
         <ul className="mt-3 space-y-3 text-sm text-muted-foreground">
           <li>
             <span className="text-foreground">It stays on your device.</span> Your profile, pipeline, resumes, drafts and evaluations live in this browser and in the

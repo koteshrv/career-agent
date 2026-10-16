@@ -10,6 +10,7 @@ import { Profile } from './pages/Profile';
 import { Portals } from './pages/Portals';
 import { Logs } from './pages/Logs';
 import { About } from './pages/About';
+import { Privacy, Terms, Contact } from './pages/Legal';
 import { SecurityCheck } from './pages/SecurityCheck';
 import { SecurityGuard } from './components/SecurityGuard';
 import { ThemeProvider } from './components/ThemeProvider';
@@ -64,6 +65,9 @@ function App() {
                         <Route path="/home" element={<Navigate to="/jobs" replace />} />
                         <Route path="/portals" element={<Portals />} />
                         <Route path="/about" element={<About />} />
+                        <Route path="/privacy" element={<Privacy />} />
+                        <Route path="/terms" element={<Terms />} />
+                        <Route path="/contact" element={<Contact />} />
                         <Route path="/drafts" element={<Drafts />} />
                         <Route path="/quick-generate" element={<Navigate to="/drafts" replace />} />
 

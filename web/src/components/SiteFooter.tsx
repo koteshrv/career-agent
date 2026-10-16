@@ -15,7 +15,9 @@ export function SiteFooter() {
       <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-5 sm:px-8">
         <span className="text-foreground">CareerAgent</span>
         <Link to="/about" className={item}>About</Link>
-        <Link to="/about#privacy" className={item}>Privacy</Link>
+        <Link to="/privacy" className={item}>Privacy</Link>
+        <Link to="/terms" className={item}>Terms</Link>
+        <Link to="/contact" className={item}>Contact</Link>
         <Link to="/portals" className={item}>Companies we index</Link>
         <a href="https://github.com/koteshrv/career-agent-web" target="_blank" rel="noreferrer" className={item}>GitHub</a>
         {DISCORD_URL && <a href={DISCORD_URL} target="_blank" rel="noreferrer" className={item}>Discord</a>}
