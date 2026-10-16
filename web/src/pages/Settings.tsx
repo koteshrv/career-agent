@@ -184,7 +184,7 @@ export function Settings() {
         </div>
       </Section>
 
-      <Section id="data" title="Your data" description="Everything lives in this browser and in the extension. Nothing identifying is sent to our servers.">
+      <Section id="data" title="Your data" description={IS_SELFHOSTED ? 'Everything lives on this machine — the local backend\'s SQLite database and this browser. Nothing is sent anywhere else.' : 'Everything lives in this browser and in the extension. Nothing identifying is sent to our servers.'}>
         <dl className="grid grid-cols-2 gap-4 rounded-md border border-border bg-card p-4 text-sm">
           <div>
             <dt className="text-muted-foreground">Profile</dt>
@@ -213,7 +213,7 @@ export function Settings() {
           />
           <span>
             <span className="block text-base font-medium text-foreground">Contribute anonymous crowdsourced data</span>
-            <span className="block text-sm text-muted-foreground mt-1">Allow the extension to silently share clean job descriptions when you browse job boards, basic hiring timelines for Ghost Scores, and AI autofill success rates to power the community index. Absolutely zero personal info, resumes, or AI keys are ever shared.</span>
+            <span className="block text-sm text-muted-foreground mt-1">{IS_SELFHOSTED ? 'Allow this instance to share the clean job descriptions and hiring timelines it scrapes, to power the community index. Absolutely zero personal info, resumes, or AI keys are ever shared.' : 'Allow the extension to silently share clean job descriptions when you browse job boards, basic hiring timelines for Ghost Scores, and AI autofill success rates to power the community index. Absolutely zero personal info, resumes, or AI keys are ever shared.'}</span>
           </span>
         </label>
         <div className="mt-4 flex flex-wrap items-center gap-2">

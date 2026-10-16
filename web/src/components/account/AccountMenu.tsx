@@ -5,6 +5,7 @@ import { Popover } from '../ui/popover';
 import { Button } from '../ui/button';
 import { PlanBadge } from '../billing/PlanBadge';
 import { UserAvatar } from './UserAvatar';
+import { IS_SELFHOSTED } from '../../lib/mode';
 
 const item = 'flex h-9 w-full items-center rounded-xs px-3 text-sm text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none';
 
@@ -22,9 +23,9 @@ export function AccountMenu() {
     const onAuthPage = pathname === '/signin' || pathname.startsWith('/auth/');
     return (
       <>
-        <Link to="/pricing" className="inline-flex h-8 items-center rounded-xs px-2 sm:px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+        {!IS_SELFHOSTED && <Link to="/pricing" className="inline-flex h-8 items-center rounded-xs px-2 sm:px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
           Pricing
-        </Link>
+        </Link>}
         {!onAuthPage && (
           <Button asChild variant="primary" size="sm">
             <Link to={`/signin?next=${encodeURIComponent(pathname + search)}`}>Sign in</Link>
@@ -64,8 +65,8 @@ export function AccountMenu() {
         <div className="my-1 h-px bg-border" aria-hidden="true" />
         <nav aria-label="Account">
           <Link to="/account" onClick={close} className={item}>Account</Link>
-          <Link to="/account/billing" onClick={close} className={item}>Billing</Link>
-          {!isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>Upgrade to Pro</Link>}
+          {!IS_SELFHOSTED && <Link to="/account/billing" onClick={close} className={item}>Billing</Link>}
+          {!IS_SELFHOSTED && !isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>Upgrade to Pro</Link>}
           <div className="my-1 h-px bg-border" aria-hidden="true" />
           <button
             type="button"
