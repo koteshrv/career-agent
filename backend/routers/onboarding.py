@@ -5,8 +5,11 @@ from backend.database import models
 from backend.core.auth import get_current_user
 import PyPDF2
 import json
+import logging
 import os
 import re
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/onboarding", tags=["onboarding"])
 
@@ -39,17 +42,21 @@ async def upload_resume(
     
     extracted_roles = []
     extracted_excludes = []
-    
+    warning = None
+
     try:
         model_name = settings.gemini_model if settings else None
         api_key = settings.gemini_api_key if settings else None
-        
+
         parsed = onboard_resume(text[:4000], api_key, model_name)
         extracted_roles = parsed.get("target_roles", parsed.get("roles", []))
         extracted_excludes = parsed.get("excludes", [])
     except Exception as e:
-        print(f"AI parsing failed: {e}")
-    
+        # The resume itself is still saved, but the profile fields were NOT
+        # extracted — say so instead of handing back a silent default.
+        logger.error(f"Resume profile extraction failed: {e}")
+        warning = f"Resume saved, but the AI could not extract your profile: {e}"
+
     if not extracted_roles:
         extracted_roles = ["Software Engineer"]
 
@@ -62,7 +69,8 @@ async def upload_resume(
     return {
         "status": "success",
         "target_roles": extracted_roles,
-        "excludes": extracted_excludes
+        "excludes": extracted_excludes,
+        "warning": warning,
     }
 
 
