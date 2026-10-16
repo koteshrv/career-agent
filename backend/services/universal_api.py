@@ -127,7 +127,10 @@ def process_universal_api(
             if check_keywords_and_location(title, location, pos_kws, locs, negative_keywords=neg_kws):
                 if not has_been_notified(db, job_url):
                     jobs_list.append({
-                        "company": company,
+                        # Aggregator boards (ITviec, RemoteOK, The Muse...) return the
+                        # real employer per row; only single-company ATS entries rely on
+                        # the entry's own name.
+                        "company": job.get("company") or company,
                         "title": title,
                         "url": job_url,
                         "location": location,
