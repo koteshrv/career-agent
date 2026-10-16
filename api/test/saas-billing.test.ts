@@ -1,9 +1,10 @@
 import { createHmac } from 'node:crypto';
 import Fastify from 'fastify';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
-import { billingRoutes, cancelAllForUser, getSubscription } from '../src/saas/billing';
+import { billingRoutes, cancelAllForUser, getSubscription, reconcileSubscriptions } from '../src/saas/billing';
 import { http } from '../src/saas/razorpay';
 
 // Billing is tested on its own: the session layer is replaced by a header.
@@ -36,6 +37,7 @@ let subCounter = 0;
 
 beforeAll(async () => {
   await app.ready();
+  config.cronToken = 'cron-secret';
 });
 
 beforeEach(async () => {
@@ -203,6 +205,69 @@ describe('billing', () => {
     const res = await post('/v1/billing/subscription/cancel');
     expect(res.statusCode).toBe(502);
     expect(res.json().code).toBe('upstream');
+  });
+
+  describe('reconcile', () => {
+    const remote = (status: string, extra: Record<string, unknown> = {}) => {
+      http.fetch = vi.fn(async (url: any, init: any) => {
+        const path = String(url).replace('https://api.razorpay.com/v1', '');
+        calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : undefined });
+        if (init.method === 'GET') return Response.json({ id: path.split('/')[2], status, current_start: now(), current_end: now() + 30 * 86400, ...extra });
+        return Response.json({ id: `sub_${++subCounter}`, status: 'created', current_start: null, current_end: null });
+      }) as any;
+    };
+
+    it('grants Pro to a payer whose activation webhook never arrived, once', async () => {
+      const orderId = await checkout();                       // row stuck in 'created'
+      expect((await getSubscription(userId)).plan).toBe('free');
+      remote('active');
+
+      expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 1, failed: 0 });
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', status: 'active' });
+      const after = (await pool.query('SELECT updated_at FROM subscriptions')).rows[0].updated_at;
+
+      // Idempotent: the same remote state is not written again.
+      expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 0, failed: 0 });
+      expect((await pool.query('SELECT updated_at FROM subscriptions')).rows[0].updated_at).toEqual(after);
+      expect(calls.at(-1)).toMatchObject({ method: 'GET', path: `/subscriptions/${orderId}` });
+    });
+
+    it('takes Pro away when the provider says the subscription ended', async () => {
+      const orderId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(orderId));
+      expect((await getSubscription(userId)).plan).toBe('pro');
+      remote('cancelled', { current_end: Math.floor(Date.now() / 1000) - 86400 });
+
+      expect(await reconcileSubscriptions()).toMatchObject({ updated: 1, failed: 0 });
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled', cancelAtPeriodEnd: true });
+      // A canceled row is settled: later runs do not re-check it.
+      expect(await reconcileSubscriptions()).toMatchObject({ checked: 0 });
+    });
+
+    it('leaves a row alone when Razorpay is down or answers something unknown', async () => {
+      const orderId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(orderId));
+      http.fetch = vi.fn(async () => new Response('down', { status: 500 })) as any;
+      expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 0, failed: 1 });
+      expect((await getSubscription(userId)).status).toBe('active');
+
+      remote('martian');
+      expect(await reconcileSubscriptions()).toEqual({ checked: 1, updated: 0, failed: 1 });
+      expect((await getSubscription(userId)).status).toBe('active');
+    });
+
+    it('is reachable for cron with the token only', async () => {
+      await checkout();
+      remote('active');
+      const call = (headers: Record<string, string>) =>
+        app.inject({ method: 'POST', url: '/v1/billing/reconcile', headers });
+
+      expect((await call({})).statusCode).toBe(404);
+      expect((await call({ 'x-cron-token': 'wrong' })).statusCode).toBe(404);
+      const ok = await call({ 'x-cron-token': 'cron-secret' });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.json()).toEqual({ checked: 1, updated: 1, failed: 0 });
+    });
   });
 
   it('cancelAllForUser ends access now', async () => {

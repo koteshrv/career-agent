@@ -97,14 +97,40 @@ describe('email code sign-in', () => {
     expect(res.headers['retry-after']).toBe('60');
   });
 
-  it('limits sends per IP block', async () => {
-    const headers = { 'x-trusted-client-ip': '198.51.100.7' };
-    for (let i = 0; i < 20; i++) {
-      expect((await post('/v1/auth/email/start', { email: freshEmail() }, headers)).statusCode).toBe(200);
+  it('limits sends per IP block to twenty an hour', async () => {
+    // A mail budget large enough that the daily per-block share (below) is not
+    // what trips here: this is the hourly burst limit.
+    const daily = config.emailDailyLimit;
+    config.emailDailyLimit = 1000;
+    try {
+      const headers = { 'x-trusted-client-ip': '198.51.100.7' };
+      for (let i = 0; i < 20; i++) {
+        expect((await post('/v1/auth/email/start', { email: freshEmail() }, headers)).statusCode).toBe(200);
+      }
+      // Same /24, different host.
+      const res = await post('/v1/auth/email/start', { email: freshEmail() }, { 'x-trusted-client-ip': '198.51.100.99' });
+      expect(res.statusCode).toBe(429);
+    } finally {
+      config.emailDailyLimit = daily;
     }
-    // Same /24, different host.
-    const res = await post('/v1/auth/email/start', { email: freshEmail() }, { 'x-trusted-client-ip': '198.51.100.99' });
-    expect(res.statusCode).toBe(429);
+  });
+
+  it('leaves the global daily budget for other subnets', async () => {
+    // The global EMAIL_DAILY_LIMIT breaker is the mail quota; no single block
+    // may spend it all (that would deny email sign-in to everyone).
+    const share = Math.max(3, Math.ceil(config.emailDailyLimit / 20));
+    expect(share).toBeLessThan(config.emailDailyLimit);
+    for (let i = 0; i < share; i++) {
+      const res = await post('/v1/auth/email/start', { email: freshEmail() }, { 'x-trusted-client-ip': '203.0.113.7' });
+      expect(res.statusCode).toBe(200);
+    }
+    // Same /24, a different host: this block's share of the day is spent.
+    const blocked = await post('/v1/auth/email/start', { email: freshEmail() }, { 'x-trusted-client-ip': '203.0.113.200' });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json().code).toBe('rate_limited');
+    // Another block still gets through, so the breaker has not tripped.
+    const other = await post('/v1/auth/email/start', { email: freshEmail() }, { 'x-trusted-client-ip': '203.0.114.9' });
+    expect(other.statusCode).toBe(200);
   });
 
   it('burns the code after five wrong attempts', async () => {
@@ -204,6 +230,14 @@ describe('CSRF and CORS', () => {
       payload: 'email=a@b.in',
     });
     expect(res.statusCode).toBe(415);
+  });
+
+  it('lets the cron reconcile through without an Origin', async () => {
+    // The CSRF hook has to skip this path, or the daily reconcile gets 403 in
+    // production. 404 = the hook let it reach the route's token check.
+    const res = await app.inject({ method: 'POST', url: '/v1/billing/reconcile' });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().code).toBe('not_found');
   });
 
   it('answers a credentialed preflight for an allowed origin', async () => {

@@ -1,6 +1,8 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
 import { checkRateLimit } from '../redis';
+import { secretEquals } from '../app';
+import { config } from '../config';
 import { env, razorpay, UpstreamError, verifyPaymentSignature, verifyWebhookSignature, type RazorpaySubscription } from './razorpay';
 import { getSessionPayload, requireUser, type Subscription } from './session';
 
@@ -293,7 +295,7 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
       request.log.warn({ paymentId: payment?.id, eventId }, 'Razorpay payment failed');
     } else if (status && typeof sub?.id === 'string') {
       // ponytail: applies events in arrival order; Razorpay can deliver out of
-      // order (rare). The daily reconcile job in the contract fixes drift.
+      // order (rare). reconcileSubscriptions() below fixes the drift.
       const updated = await client.query(
         `UPDATE subscriptions SET status = $2,
            current_period_start = COALESCE($3, current_period_start),
@@ -326,6 +328,72 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
   }
 }
 
+/**
+ * Razorpay's own subscription states, mapped to ours. 'created' means checkout
+ * was never paid; anything we do not know is left alone.
+ */
+const STATUS_BY_REMOTE: Record<string, SubscriptionRow['status']> = {
+  created: 'created', authenticated: 'active', active: 'active',
+  pending: 'past_due', halted: 'past_due', paused: 'past_due',
+  cancelled: 'canceled', completed: 'canceled', expired: 'canceled',
+};
+
+/**
+ * Re-checks every subscription that is not canceled against Razorpay and
+ * re-applies what the provider says, so a missed or out-of-order webhook
+ * cannot strand a paying user on past_due or free (or keep an unpaid one on
+ * Pro). Idempotent: a row already in the remote state is not written.
+ * Called by cron through POST /v1/billing/reconcile.
+ */
+export async function reconcileSubscriptions(
+  log?: FastifyBaseLogger,
+  max = 500
+): Promise<{ checked: number; updated: number; failed: number }> {
+  const { rows } = await pool.query<SubscriptionRow>(
+    `SELECT * FROM subscriptions WHERE provider = 'razorpay' AND status <> 'canceled'
+     ORDER BY updated_at ASC LIMIT $1`,
+    [max]
+  );
+  let updated = 0;
+  let failed = 0;
+  for (const row of rows) {
+    let remote: RazorpaySubscription;
+    try {
+      remote = await razorpay<RazorpaySubscription>('GET', `/subscriptions/${row.provider_subscription_id}`);
+    } catch (err) {
+      failed++;
+      log?.warn({ err, subscriptionId: row.provider_subscription_id }, 'Reconcile could not reach Razorpay');
+      continue;
+    }
+    const status = STATUS_BY_REMOTE[remote.status];
+    if (!status) {
+      failed++;
+      log?.warn({ status: remote.status, subscriptionId: remote.id }, 'Reconcile saw an unknown Razorpay status');
+      continue;
+    }
+    const start = toDate(remote.current_start);
+    const end = toDate(remote.current_end);
+    const { rowCount } = await pool.query(
+      `UPDATE subscriptions SET status = $2,
+         current_period_start = COALESCE($3, current_period_start),
+         current_period_end = COALESCE($4, current_period_end),
+         cancel_at_period_end = CASE WHEN $2 = 'canceled' THEN TRUE ELSE cancel_at_period_end END,
+         updated_at = now()
+       WHERE id = $1
+         AND (status <> $2
+              OR current_period_start IS DISTINCT FROM COALESCE($3, current_period_start)
+              OR current_period_end IS DISTINCT FROM COALESCE($4, current_period_end))`,
+      [row.id, status, start, end]
+    );
+    if (rowCount) {
+      updated++;
+      log?.info({ subscriptionId: remote.id, from: row.status, to: status }, 'Reconcile corrected a subscription');
+    }
+  }
+  if (rows.length) log?.info({ checked: rows.length, updated, failed }, 'Subscription reconcile finished');
+  return { checked: rows.length, updated, failed };
+}
+
 export async function billingRoutes(app: FastifyInstance) {
   app.post('/v1/billing/checkout', checkout);
   app.post('/v1/billing/confirm', confirm);
@@ -338,5 +406,15 @@ export async function billingRoutes(app: FastifyInstance) {
     webhooks.removeAllContentTypeParsers();
     webhooks.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
     webhooks.post('/v1/billing/webhooks/razorpay', razorpayWebhook);
+
+    // Cron, not a browser: no Origin/CSRF check (src/saas/index.ts skips this
+    // path) and any content-type, authenticated by CRON_TOKEN. Unknown or
+    // missing token answers 404, so the route is not discoverable.
+    webhooks.post('/v1/billing/reconcile', async (request, reply) => {
+      if (!secretEquals(request.headers['x-cron-token'], config.cronToken)) {
+        return fail(reply, 404, 'not_found', 'Not found.');
+      }
+      return reconcileSubscriptions(request.log);
+    });
   });
 }

@@ -33,7 +33,9 @@ export async function saasPlugin(app: FastifyInstance) {
   // provider webhooks are server-to-server and verify their own signature.
   app.addHook('onRequest', async (request) => {
     if (request.method !== 'POST' && request.method !== 'DELETE') return;
-    if (request.url.startsWith('/v1/billing/webhooks/')) return;
+    // Server-to-server, each with its own secret: the provider webhooks verify
+    // a signature, the reconcile route a cron token.
+    if (request.url.startsWith('/v1/billing/webhooks/') || request.url === '/v1/billing/reconcile') return;
     const origin = request.headers.origin;
     if (!origin || !config.allowedOrigins.includes(origin)) {
       throw new SaasError(403, 'csrf', 'This request was blocked for your security. Please reload the page and try again.');

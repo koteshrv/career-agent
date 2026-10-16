@@ -189,7 +189,16 @@ export async function authRoutes(app: FastifyInstance) {
     const email = parseEmail(request.body);
     const prefix = ipPrefix(request);
     const tooMany = 'Too many sign-in emails. Please wait a little and try again.';
-    if (prefix) await limit(request, prefix, 20, 3600, 'email-start-ip', tooMany);
+    if (prefix) {
+      await limit(request, prefix, 20, 3600, 'email-start-ip', tooMany);
+      // The global budget below is the mail provider's quota, not a defence:
+      // without this, a handful of subnets can spend the whole day's sends and
+      // lock everyone else out of email sign-in. No subnet gets more than a
+      // twentieth of it. ponytail: Turnstile here would be stronger (cheap
+      // IPv6 ranges beat any per-prefix share), but it needs a token from the
+      // web client first.
+      await limit(request, prefix, Math.max(3, Math.ceil(config.emailDailyLimit / 20)), 86400, 'email-start-ip-1d', tooMany);
+    }
     const key = sha256(email);
     await limit(request, key, 1, 60, 'email-start-1m', 'We just sent a code. Please wait a minute before asking for another.');
     await limit(request, key, 5, 3600, 'email-start-1h', tooMany);

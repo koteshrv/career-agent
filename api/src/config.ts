@@ -29,6 +29,16 @@ export const config = {
   trustedIpHeader: (process.env.TRUSTED_IP_HEADER || '').toLowerCase(),
   allowedOrigins: (process.env.ALLOWED_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim()),
   rateLimitMax: int('RATE_LIMIT_MAX', 100),
+  // Signs the Turnstile-backed reader JWT. The dev default is public, so in
+  // production a missing value stops the boot rather than minting forgeable
+  // tokens: anyone knowing it can read the whole index without a challenge.
+  jwtSecret: required('JWT_SECRET', 'career-agent-dev-secret-super-long-string-123'),
+  // Shared secret for trusted server-to-server callers (the seeder), sent as
+  // x-api-key instead of a reader JWT. Empty disables the API-key path.
+  nodeApiKey: process.env.NODE_API_KEY || '',
+  // Shared secret for the cron-only routes (POST /v1/billing/reconcile).
+  // Empty leaves them answering 404.
+  cronToken: process.env.CRON_TOKEN || '',
   rateLimitWindowSecs: int('RATE_LIMIT_WINDOW_SECS', 60),
   dbPoolMax: int('DB_POOL_MAX', 20),
   dbPoolTimeoutMs: int('DB_POOL_TIMEOUT_MS', 10_000),

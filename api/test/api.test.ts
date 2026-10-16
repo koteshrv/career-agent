@@ -580,6 +580,32 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(response.json().error).toContain('Unauthorized');
   });
 
+  it('accepts a trusted node API key instead of a JWT (the seeder path)', async () => {
+    const { config } = await import('../src/config');
+    const check = (headers: Record<string, string>) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/jobs/check',
+        headers: { authorization: '', ...headers },
+        payload: { job_fingerprints: ['a'.repeat(64)] },   // the seeder's body, with no auth header
+      });
+
+    // Unconfigured (NODE_API_KEY empty): no key can stand in for the JWT.
+    expect((await check({})).statusCode).toBe(401);
+    expect((await check({ 'x-api-key': 'seeder-key' })).statusCode).toBe(401);
+
+    config.nodeApiKey = 'seeder-key';
+    try {
+      const ok = await check({ 'x-api-key': 'seeder-key' });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.json()).toMatchObject({ success: true, missing_fingerprints: ['a'.repeat(64)] });
+      expect((await check({ 'x-api-key': 'wrong-key' })).statusCode).toBe(401);
+      expect((await check({})).statusCode).toBe(401);
+    } finally {
+      config.nodeApiKey = '';
+    }
+  });
+
   it('does not treat Indiana as India', async () => {
     await seedJob({ title: 'US coded', location: 'Indianapolis, Indiana', country_code: 'US' });
     await seedJob({ title: 'US uncoded', location: 'Indianapolis, Indiana' });

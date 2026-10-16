@@ -78,6 +78,9 @@ Errors are always `{ "error": "..." }`, with a `requestId` on server-side failur
 | `ALLOWED_ORIGIN` | for browsers | Comma-separated origins allowed by CORS. |
 | `DISCORD_WEBHOOK_URL` | no | Admin alerts to a Discord channel. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. |
+| `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
+| `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
+| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, see below). Unset leaves them at 404. |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
 | `DB_POOL_MAX` | no | Postgres connections (default 20). |
 
@@ -90,6 +93,13 @@ There is no database step. On every boot the API brings the schema up to date be
 
 ### 3. Expose the API
 `api` publishes no host port on purpose (see the comment in `docker-compose.yml`) — put a reverse proxy of your choice in front of it (nginx, Caddy, a tunneling service), added as its own service on `db-network` and pointed at `api:3000`. Set `TRUSTED_IP_HEADER` to the header that proxy sets with the real client IP. Without it, rate limiting is off and every client behind the proxy counts as the same reporter.
+
+### Billing reconcile (cron)
+Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay and re-applies its status, writing nothing when the two already agree:
+```bash
+curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconcile
+# -> {"checked":12,"updated":1,"failed":0}
+```
 
 ### Admin alerts and moderation
 Set `DISCORD_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or all three. When a job reaches three distinct reporters it is hidden from search and one message is sent to each configured channel with the job, its id, and each report's reason. Use a private channel: the messages contain reporter-written text, and the webhook URL lets anyone who has it post. Restoring or expiring the job is a one-line SQL statement — see [DATABASE_QUERIES.md](DATABASE_QUERIES.md).

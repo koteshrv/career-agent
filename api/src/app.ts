@@ -151,11 +151,19 @@ app.register(cors, {
   maxAge: 600,
 });
 
-app.register(fastifyJwt, {
-  secret: process.env.JWT_SECRET || 'career-agent-dev-secret-super-long-string-123',
-});
+app.register(fastifyJwt, { secret: config.jwtSecret });
+
+/** Constant-time compare of a header against a configured secret. Empty secret: never matches. */
+export function secretEquals(given: unknown, expected: string): boolean {
+  if (!expected || typeof given !== 'string') return false;
+  const digest = (s: string) => crypto.createHash('sha256').update(s).digest();
+  return crypto.timingSafeEqual(digest(given), digest(expected));
+}
 
 app.decorate('authenticate', async (request: FastifyRequest, reply: any) => {
+  // Trusted nodes (the seeder, cron jobs) have no browser to solve a Turnstile
+  // challenge with, so they send the shared NODE_API_KEY instead of a JWT.
+  if (secretEquals(request.headers['x-api-key'], config.nodeApiKey)) return;
   try {
     await request.jwtVerify();
   } catch (err) {
