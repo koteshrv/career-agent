@@ -50,16 +50,20 @@ function statusPill(status: string) {
   return 'bg-destructive/10 text-destructive';
 }
 
-/** Per-company breakdown, dropping the companies that succeeded with nothing new. */
+/** Per-company breakdown, dropping the targets that succeeded with nothing new. */
 function breakdown(detailed: string | null | undefined): CompanyResult[] {
   if (!detailed) return [];
   try {
     const parsed = JSON.parse(detailed);
-    return Array.isArray(parsed) ? parsed.filter((d: CompanyResult) => (d.jobs_found ?? 0) > 0 || d.status !== 'SUCCESS') : [];
+    return Array.isArray(parsed) ? parsed.filter((d: CompanyResult) => (d.jobs_found ?? 0) > 0 || !ok(d.status)) : [];
   } catch {
     return [];
   }
 }
+
+/** The engine reports "SUCCESS (lever)" — the ATS it used rides along in the status string. */
+const ok = (status?: string) => !!status?.startsWith('SUCCESS');
+const provider = (status?: string) => status?.match(/\(([^)]+)\)/)?.[1] ?? null;
 
 function lineTone(line: string) {
   if (line.includes('- ERROR -') || line.includes('Exception')) return 'text-destructive';
@@ -116,7 +120,8 @@ export function Activity() {
         if (data.startsWith('{')) {
           try {
             const frame = JSON.parse(data);
-            if (frame.type === 'TASK_SYNC') return setTasks(frame.tasks || []);
+            // TASK_SYNC replays completed tasks too; only the live ones belong here.
+            if (frame.type === 'TASK_SYNC') return setTasks((frame.tasks || []).filter((t: Task) => t.status === 'RUNNING'));
             if (frame.type === 'TASK_UPDATE') {
               const task: Task = frame.task;
               return setTasks((prev) => {
@@ -126,7 +131,9 @@ export function Activity() {
             }
           } catch { /* not a frame: fall through and show it as a log line */ }
         }
-        setLines((prev) => [...prev, ...data.split('\n')].slice(-MAX_LINES));
+        // The backend replays its whole buffer as one message on connect, task frames included.
+        const fresh = data.split('\n').filter((l) => !l.startsWith('{"type": "TASK_'));
+        setLines((prev) => [...prev, ...fresh].slice(-MAX_LINES));
       };
       socket.onclose = () => {
         setConnected(false);
@@ -286,11 +293,13 @@ export function Activity() {
                             <li key={i} className="rounded-sm border border-border bg-card p-3">
                               <div className="flex items-start justify-between gap-2">
                                 <span className="min-w-0 truncate text-sm font-medium text-foreground">{d.company}</span>
-                                <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', statusPill(d.status === 'SKIPPED' ? 'RUNNING' : d.status || 'FAILED'))}>
-                                  {d.status === 'SUCCESS' ? `${d.jobs_found} jobs` : d.status === 'SKIPPED' ? 'Skipped' : 'Failed'}
+                                <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', statusPill(d.status === 'SKIPPED' ? 'RUNNING' : ok(d.status) ? 'SUCCESS' : 'FAILED'))}>
+                                  {ok(d.status) ? `${d.jobs_found} jobs` : d.status === 'SKIPPED' ? 'Skipped' : 'Failed'}
                                 </span>
                               </div>
-                              {d.message && <p className="mt-1.5 text-xs text-muted-foreground">{d.message}</p>}
+                              {(provider(d.status) || d.message) && (
+                                <p className="mt-1.5 text-xs text-muted-foreground">{[provider(d.status), d.message].filter(Boolean).join(' · ')}</p>
+                              )}
                             </li>
                           ))}
                         </ul>

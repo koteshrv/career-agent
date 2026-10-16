@@ -173,6 +173,7 @@ export function Drafts() {
     setProgress([]);
     let failed: string | null = null;
     let tex = '';
+    let done = false;
     try {
       // One pass returns all three materials; each is saved under its own draft key.
       await ndjson(
@@ -188,6 +189,7 @@ export function Drafts() {
               cold_email: msg.data.cold_email || '',
             };
             tex = byKind.resume;
+            done = true;
             const now = new Date().toISOString();
             for (const k of KINDS) {
               const text = byKind[k.value];
@@ -200,7 +202,10 @@ export function Drafts() {
           }
         },
       );
+      // The backend can drop the stream mid-flight (a crash inside the generator
+      // arrives as a clean EOF), so silence is a failure, not a success.
       if (failed) setError(failed);
+      else if (!done) setError('The backend closed the stream before finishing. Check the server log under Settings → Run history & live logs.');
       else if (isResume && tex) {
         setProgress((p) => [...p, 'Typesetting the PDF with pdflatex...']);
         const b64 = await compileOnServer(tex);
@@ -601,7 +606,7 @@ export function Drafts() {
             </>
           ) : (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
-              {kind === 'resume' ? 'A one-page LaTeX resume reordered and reworded for this posting, typeset by the extension and built only from facts in your profile.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
+              {kind === 'resume' ? (IS_SELFHOSTED ? 'A one-page LaTeX resume reordered and reworded for this posting, typeset by pdflatex on your machine and built only from your resumes and knowledge base.' : 'A one-page LaTeX resume reordered and reworded for this posting, typeset by the extension and built only from facts in your profile.') : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
             </p>
           )}
         </div>
