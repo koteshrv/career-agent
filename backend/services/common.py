@@ -7,7 +7,7 @@ is no Python HTTP/HTML-parsing path left here."""
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from sqlalchemy.orm import Session
 
@@ -159,10 +159,26 @@ def record_job(
         url=url,
         location=location,
         description=description,
-        fingerprint=fingerprint
+        fingerprint=fingerprint,
+        country_code=_country_code_for(location, db),
     )
     db.add(job)
     return job
+
+
+def _country_code_for(location: str, db) -> Optional[str]:
+    """ISO country for a scraped location string, or None when unresolvable.
+
+    Stored at insert time so country filters have something to group by; the
+    gazetteer is only consulted here, never on the read path.
+    """
+    if not location:
+        return None
+    try:
+        from backend.services import geo_service
+        return geo_service.resolve_location_string(location, db.get_bind()).country_code
+    except Exception:  # an unseeded or missing gazetteer must not block a scrape
+        return None
 
 
 def check_keywords_and_location(
