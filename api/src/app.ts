@@ -200,7 +200,12 @@ const EXCERPT_CHARS = 2000;
 const PER_COMPANY_ROUND = 3;
 const MIN_INTELLIGENCE_REPORTERS = 3; // distinct reporters before a company's numbers are published
 const COMPANIES_PAGE_SIZE = 50;
-const COMPANIES_CACHE_MS = 30 * 60_000;
+// The company aggregate costs the database ~500 ms on 250,000 jobs, so it is
+// worth caching — but the totals built from it are the headline numbers on the
+// web app's landing page ("Search 38,755 jobs / 53 companies"), and half an
+// hour of staleness on top of the same again in the browser made a growing
+// index look frozen. Five minutes, matching the job routes' max-age.
+const COMPANIES_CACHE_MS = 5 * 60_000;
 // Requests per client per rolling day after which the admins are told. Far
 // above what a person reads in a day; a bulk copier passes it quickly.
 // Nothing is blocked: many real users can share one address, so these stay
@@ -899,7 +904,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
  * Every company with at least one active job, largest first, with totals for
  * the whole index. `q` narrows by name. The list comes from one aggregate
  * query whose result is kept for COMPANIES_CACHE_MS, so this route costs the
- * database one query per half hour however often it is called.
+ * database one query per five minutes however often it is called.
  */
 type CompanyIndex = { companies: { name: string; job_count: number }[]; activeJobs: number };
 // ponytail: in-process cache, fine for one API process. Move it to Redis if the API ever runs as several replicas.
@@ -939,7 +944,7 @@ app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (
   const index = await loadCompanyIndex();
   const matching = q ? index.companies.filter((c) => c.name.toLowerCase().includes(q)) : index.companies;
 
-  reply.header('Cache-Control', 'public, max-age=1800');
+  reply.header('Cache-Control', 'public, max-age=300');
   return reply.send({
     success: true,
     totals: { companies: index.companies.length, active_jobs: index.activeJobs },
@@ -982,7 +987,7 @@ app.get('/v1/countries', { preValidation: [(app as any).authenticate] }, async (
     })
     .sort((a: any, b: any) => a.name.localeCompare(b.name));
 
-  reply.header('Cache-Control', 'public, max-age=1800'); // 30-minute CDN/browser edge cache
+  reply.header('Cache-Control', 'public, max-age=300'); // as the job routes; a new country shows up within 5 minutes
   return reply.send({
     success: true,
     countries,

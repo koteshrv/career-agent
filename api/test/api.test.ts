@@ -506,7 +506,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
       url: '/v1/countries',
     });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=1800');
+    expect(res.headers['cache-control']).toBe('public, max-age=300');
     expect(res.json().countries).toEqual([
       { code: 'IN', name: 'India', count: 2 },
       { code: 'US', name: 'United States', count: 1 },
@@ -971,7 +971,7 @@ describe('GET /v1/companies - What the index covers', () => {
   it('lists every company with active jobs, largest first, with totals for the whole index', async () => {
     const res = await companies();
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=1800');
+    expect(res.headers['cache-control']).toBe('public, max-age=300');
     expect(res.json()).toEqual({
       success: true,
       totals: { companies: 3, active_jobs: 6 },
