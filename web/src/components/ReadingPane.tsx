@@ -17,11 +17,16 @@ import { Link } from 'react-router-dom';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { formatFullDate, formatRelativeTime, cn } from '../lib/utils';
 import { useReportedJobs } from '../lib/useReportedJobs';
-import { VERDICT_LABEL, type JobEvaluation } from '../lib/evaluations';
+import { VERDICT_LABEL, saveEvaluations, type JobEvaluation } from '../lib/evaluations';
+import { getStoredProfile } from '../lib/profileStorage';
+import { aiError, evaluateJobs } from '../lib/saas/ai';
+import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
+import { sendExtensionMessage } from '../lib/extensionBridge';
 import { usePins, togglePin } from '../lib/foryou';
 import { useDrafts, draftKey } from '../lib/drafts';
 import { primaryLocation } from './JobRow';
 import { UpgradeGate } from './billing/UpgradeGate';
+import { UpgradeDialog } from './billing/UpgradeDialog';
 
 interface ReadingPaneProps {
   job: Job;
@@ -31,6 +36,9 @@ interface ReadingPaneProps {
 
 export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean }) {
   const [showReportModal, setShowReportModal] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const aiGate = useAiGate('ai_evaluate');
   const extension = useExtensionStatus();
   const [copied, setCopied] = useState(false);
   const toast = useToast();
@@ -102,6 +110,29 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
   };
 
 
+
+  /** Score this one posting (1 AI credit). Server by default; the extension only when BYOK is on. */
+  const evaluateOne = async () => {
+    setEvaluating(true);
+    const job = { id: current.id, title: current.title, company: current.company, location: location || undefined, description: description.slice(0, 4000) };
+    try {
+      if (BYOK_ENABLED && extension) {
+        const res = await sendExtensionMessage<{ results: Omit<JobEvaluation, 'evaluatedAt'>[] }>({ action: 'evaluate_jobs', payload: { jobs: [{ ...job, location: job.location, description: job.description }] } }, 120_000);
+        const now = new Date().toISOString();
+        saveEvaluations(res.results.map((r) => ({ ...r, evaluatedAt: now })));
+      } else {
+        const { results } = await evaluateJobs([job], getStoredProfile());
+        if (results.length === 0) toast('The AI could not score this posting. No credit was used.', 'error');
+        else saveEvaluations(results);
+      }
+    } catch (e) {
+      const { message, upgrade } = aiError(e);
+      if (upgrade) setUpgradeOpen(true);
+      else toast(message, 'error');
+    } finally {
+      setEvaluating(false);
+    }
+  };
 
   // Google for Jobs structured data
   const jobSchema = useMemo(() => {
@@ -212,10 +243,10 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-foreground" />
                 <h3 id="draft-title" className="text-sm font-medium text-foreground">Draft with AI</h3>
-                {extension && <span className="hidden sm:inline text-xs text-muted-foreground">Uses your profile and this posting</span>}
+                <span className="hidden sm:inline text-xs text-muted-foreground">Uses your profile and this posting</span>
               </div>
             </div>
-            {!extension && (
+            {!evaluation && (
               <div className="mt-3 relative overflow-hidden rounded-md border border-border bg-card">
                  {/* Blurred dummy evaluation */}
                  <div aria-hidden="true" className="p-3.5 opacity-30 blur-[4px] select-none pointer-events-none grayscale-[0.8] bg-tint-green/30">
@@ -240,13 +271,13 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                  {/* Overlay CTA */}
                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/20 backdrop-blur-[1px] text-center p-4">
                    <UpgradeGate feature="ai_evaluate" className="shadow-lg mb-2">
-                     <Button onClick={() => navigate('/settings')} variant="primary" className="shadow-lg mb-2">
-                       <Sparkles className="size-4" />
-                       Evaluate with AI
+                     <Button onClick={evaluateOne} disabled={evaluating || !description} variant="primary" className="shadow-lg mb-2">
+                       <Sparkles className={cn('size-4', evaluating && 'animate-pulse')} />
+                       {evaluating ? 'Scoring this posting' : 'Evaluate with AI'}
                      </Button>
                    </UpgradeGate>
                    <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
-                     Extension required
+                     {BYOK_ENABLED && !extension ? 'Extension required' : !description ? 'No description to read' : aiGate === 'ok' ? '1 AI credit' : 'Scores this posting against your profile'}
                    </span>
                    <p className="text-[11px] text-muted-foreground max-w-[200px] leading-tight">
                      For batch evaluation, go to <Link to="/matches" className="text-primary hover:underline font-medium">For you</Link>.
@@ -370,6 +401,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
         </div>
       </article>
 
+      <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
       <ReportModal jobId={current.id} jobTitle={current.title} isOpen={showReportModal} onClose={() => setShowReportModal(false)} onReportSuccess={() => markReported(current.id)} />
     </>
   );

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import useSWRInfinite from 'swr/infinite';
 import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square  } from 'lucide-react';
-import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
 import { jobsParams, readSearchDefaults, excludeTerms } from '../lib/jobQuery';
@@ -33,7 +32,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const defaults = useMemo(() => readSearchDefaults(), []);
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
   const evaluations = useEvaluations();
-  const extension = useExtensionStatus();
   const run = useEvaluationRun();
   const { creditsLeft } = useEntitlement('ai_evaluate');
   const pins = usePins();
@@ -214,11 +212,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             ref={evalBtnRef}
             size="sm"
             variant="primary"
-            disabled={!extension || available === 0}
+            disabled={available === 0}
             aria-haspopup="dialog"
             aria-expanded={evalOpen}
             onClick={() => setEvalOpen((o) => !o)}
-            title={extension ? undefined : BYOK_ENABLED ? 'Connect the extension to evaluate with your AI key' : 'Connect the extension to evaluate with AI'}
           >
             <Sparkles />
             {available === 0 ? 'All evaluated' : 'Evaluate with AI'}
@@ -304,7 +301,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
           <EmptyState
             icon={<UserRound />}
             title="Batch evaluate matches with AI"
-            body="Set up your search defaults to automatically find matching jobs. Connect the extension to batch evaluate and score all of them at once with AI."
+            body="Set up your search defaults and For you keeps finding matching roles. Then score all of them against your profile in one batch with AI."
             action={
               <>
                 <Button asChild variant="primary">

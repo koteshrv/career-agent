@@ -2,14 +2,18 @@ import { useSyncExternalStore } from 'react';
 import { fetcher, ApiError } from './api';
 import { cachedFetcher } from './pageCache';
 import type { Job, JobDetailResponse, JobsResponse } from './api';
-import { sendExtensionMessage } from './extensionBridge';
+import { pingExtension, sendExtensionMessage } from './extensionBridge';
 import { getEvaluations, saveEvaluations, type JobEvaluation } from './evaluations';
+import { getStoredProfile } from './profileStorage';
+import { evaluateJobs } from './saas/ai';
+import { BYOK_ENABLED } from './saas/flags';
 import { addLog } from './logger';
 
 /**
- * Batch triage that outlives the page: it walks the whole result set (not just the rows on screen), then sends
- * postings to the extension twenty at a time. Progress lives here, so leaving For you and coming back shows the
- * same run; results are saved per batch, so a stop or a crash keeps everything scored so far.
+ * Batch triage that outlives the page: it walks the whole result set (not just the rows on screen), then scores
+ * postings twenty at a time — on the server (POST /v1/ai/evaluate, one credit each) unless BYOK is on and the
+ * extension answers, in which case it keeps using the user's own key. Progress lives here, so leaving For you and
+ * coming back shows the same run; results are saved per batch, so a stop or a crash keeps everything scored so far.
  */
 export const BATCH = 20;
 const PAGE = 50;
@@ -84,6 +88,7 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (t: T) => Promise
   return out;
 }
 
+type EvalMeta = { model?: string; provider?: string; durationMs?: number; systemPrompt?: string };
 type Candidate = { id: string; title: string; company: string; location?: string; description: string };
 
 const textOf = (j: Job & { excerpt?: string | null }) => j.excerpt || j.description || j.cleaned_description || j.raw_description || '';
@@ -95,6 +100,8 @@ const textOf = (j: Job & { excerpt?: string | null }) => j.excerpt || j.descript
 export async function startRun(params: URLSearchParams, target: number, extra: Job[], excludes: string[]) {
   if (isRunning() || target < 1) return;
   set({ ...IDLE, phase: 'collecting', target });
+  // Server AI is the default; an installed extension only takes over when BYOK is switched back on.
+  const byExtension = BYOK_ENABLED && (await pingExtension());
   const done = new Set(Object.keys(getEvaluations()));
   const queue: Candidate[] = [];
   const take = (j: Job & { excerpt?: string | null }) => {
@@ -136,29 +143,37 @@ export async function startRun(params: URLSearchParams, target: number, extra: J
       const usable = batch.filter((c) => c.description).map((c) => ({ ...c, description: c.description.slice(0, 4000) }));
       const skipped = batch.length - usable.length;
       if (usable.length) {
-        const res = await sendExtensionMessage<{ results: Omit<JobEvaluation, 'evaluatedAt'>[]; meta?: { model?: string; provider?: string; durationMs?: number; systemPrompt?: string } }>(
-          { action: 'evaluate_jobs', payload: { jobs: usable } },
-          180_000
-        );
         const now = new Date().toISOString();
-        saveEvaluations(res.results.map((r) => ({ ...r, evaluatedAt: now, model: res.meta?.model })));
+        let results: Array<Omit<JobEvaluation, 'evaluatedAt'> & { evaluatedAt?: string }>;
+        let meta: EvalMeta | undefined;
+        if (byExtension) {
+          const res = await sendExtensionMessage<{ results: Omit<JobEvaluation, 'evaluatedAt'>[]; meta?: EvalMeta }>(
+            { action: 'evaluate_jobs', payload: { jobs: usable } },
+            180_000
+          );
+          results = res.results;
+          meta = res.meta;
+        } else {
+          results = (await evaluateJobs(usable, getStoredProfile())).results;
+        }
+        saveEvaluations(results.map((r) => ({ ...r, evaluatedAt: r.evaluatedAt || now, model: meta?.model })));
         addLog({
-          endpoint: 'Extension background worker → your AI provider',
+          endpoint: byExtension ? 'Extension background worker → your AI provider' : 'POST /v1/ai/evaluate',
           action: `Evaluate ${usable.length} postings`,
           timestamp: now,
           status: 200,
-          meta: res.meta,
+          meta,
           requestBody: { postings: usable.map((j) => `${j.title} · ${j.company}`) },
-          responseBody: { results: res.results },
+          responseBody: { results },
         });
-        set({ scored: state.scored + res.results.length, skipped: state.skipped + skipped });
+        set({ scored: state.scored + results.length, skipped: state.skipped + skipped });
       } else {
         set({ skipped: state.skipped + skipped });
       }
     }
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e);
-    addLog({ endpoint: 'Extension background worker', action: 'Evaluate postings', timestamp: new Date().toISOString(), status: 500, requestBody: {}, responseBody: { error: message } });
+    addLog({ endpoint: byExtension ? 'Extension background worker' : 'POST /v1/ai/evaluate', action: 'Evaluate postings', timestamp: new Date().toISOString(), status: 500, requestBody: {}, responseBody: { error: message } });
     set({ failure: message });
   } finally {
     set({ phase: 'done', stopping: false });
