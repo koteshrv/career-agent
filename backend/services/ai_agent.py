@@ -268,7 +268,7 @@ def record_token_usage(user_id: int, model_name: str, prompt_tokens: int, candid
 # alternative would silently break the DEFAULT generation path (_generate()
 # hardcodes cli_name="agy" for every mode). "--sandbox" is Antigravity CLI's
 # own containment; verify its actual guarantees before trusting it alone.
-_CLAUDE_BUILTIN_TOOLS = "Write,Edit,MultiEdit,NotebookEdit,Bash,Task,Read,WebFetch,WebSearch,Glob,Grep"
+_CLAUDE_BUILTIN_TOOLS = "Write,Edit,NotebookEdit,Bash,Task,Read,WebFetch,WebSearch,Glob,Grep"
 
 def _build_bwrap_agy_cmd(prompt: str) -> list:
     """
@@ -333,7 +333,10 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
     cli_name = cli_name.replace('cli_', '')
 
     cmd_map = {
-        "claude": ["claude", "-p"],
+        # `=` form: --disallowedTools is variadic, so a space-separated value
+        # would swallow the prompt that gets appended below and parse its words
+        # as further deny rules.
+        "claude": ["claude", "-p", "--allowedTools=", f"--disallowedTools={_CLAUDE_BUILTIN_TOOLS}"],
         "codex": ["codex", "exec", "--sandbox", "read-only"],
         "gemini": ["gemini", "-p"],
         "opencode": ["opencode", "run"],
