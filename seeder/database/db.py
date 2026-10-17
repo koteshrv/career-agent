@@ -22,6 +22,33 @@ Base = declarative_base()
 # stored, so discovery stops retrying it until it is requeued).
 MAX_FETCH_ATTEMPTS = 5
 
+# The only workplace values the central store accepts. The AI's remote_policy came
+# back as 14 different words (onsite/on-site/office/no/field/flexible/unknown/...),
+# ~16% of them outside this set, and the push path silently turned every one of
+# them into "onsite" — asserting onsite for jobs nobody knows about.
+VALID_WORKPLACE = ("remote", "hybrid", "onsite")
+# keys are lower-cased with '-' and '_' collapsed to a single space (see below)
+_WORKPLACE_ALIASES = {
+    "remote": "remote", "fully remote": "remote", "remote first": "remote", "wfh": "remote",
+    "work from home": "remote", "telecommute": "remote", "telecommuting": "remote", "anywhere": "remote",
+    "hybrid": "hybrid", "hybrid remote": "hybrid", "remote hybrid": "hybrid", "partially remote": "hybrid",
+    "onsite": "onsite", "on site": "onsite", "in person": "onsite", "in office": "onsite",
+    "office": "onsite", "office based": "onsite", "office first": "onsite", "field": "onsite",
+    "no": "onsite", "no remote": "onsite", "not remote": "onsite",
+}
+
+
+def normalize_workplace(value) -> Optional[str]:
+    """
+    One of VALID_WORKPLACE, or None when the value says nothing usable
+    ("unknown", "not specified", "flexible", "", None). None means "leave the
+    stored value alone" — never "onsite".
+    """
+    if not value:
+        return None
+    key = " ".join(str(value).lower().replace("-", " ").replace("_", " ").split())
+    return _WORKPLACE_ALIASES.get(key)
+
 class SeededJob(Base):
     __tablename__ = "seeded_jobs"
 
@@ -160,14 +187,17 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
             location = job_data.get("location")
             country_code = job_data.get("country_code")
             country = job_data.get("country")
-            workplace = job_data.get("workplace", "onsite")
+            # Both write paths (API and Postgres) read this column, so the AI's
+            # free-text remote_policy is normalised here, once. An unusable value
+            # leaves the stored workplace alone instead of claiming "onsite".
+            workplace = normalize_workplace(job_data.get("workplace"))
 
             if (not country_code or not country) and location:
                 cc, cname, inferred_wp = infer_country(location)
                 if cc:
                     country_code = cc
                     country = cname
-                if inferred_wp == 'remote' and workplace == 'onsite':
+                if inferred_wp == 'remote' and workplace in (None, 'onsite'):
                     workplace = 'remote'
 
             fetch_error = job_data.get("fetch_error")
@@ -215,7 +245,7 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     location=location,
                     country_code=country_code,
                     country=country,
-                    workplace=workplace,
+                    workplace=workplace or "onsite",  # the column's documented default
                     raw_description=job_data.get("raw_description"),
                     cleaned_description=job_data.get("cleaned_description"),
                     structured_metadata=meta_json,

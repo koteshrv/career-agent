@@ -648,7 +648,10 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
             "country_code": row.get("country_code") or inferred_cc,
             "country": inferred_country,
             "ats_provider": row.get("ats_provider"),
-            "workplace_type": inferred_wp or metadata.get("remote_policy") or row.get("workplace") or "onsite",
+            # row["workplace"] is normalised by database.db.upsert_job (which already
+            # folds in the location's own 'remote' hint); the AI's free-text
+            # remote_policy is not used here.
+            "workplace_type": row.get("workplace") or inferred_wp or "onsite",
             "raw_description": safe_jd,
             "cleaned_description": safe_cleaned or None,
             "structured_metadata": metadata,
@@ -1096,7 +1099,7 @@ async def batch_enrich_worker(
                     "title": title,
                     "url": url,
                     "location": location,
-                    "workplace": metadata.get("remote_policy", "onsite"),
+                    "workplace": metadata.get("remote_policy"),  # normalised by upsert_job
                     "raw_description": jd_text,
                     "cleaned_description": cleaned_jd,
                     "structured_metadata": metadata,

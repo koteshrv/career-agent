@@ -13,9 +13,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import runner
 from extractor import ai_extractor as ax
+from database import pg
 from database.db import (
     MAX_FETCH_ATTEMPTS, SeededJob, count_jobs_for_enrichment, get_existing_fingerprints,
-    get_jobs_for_enrichment, get_jobs_to_refetch, init_db, mark_pushed, upsert_job,
+    get_jobs_for_enrichment, get_jobs_to_refetch, init_db, mark_pushed, normalize_workplace,
+    upsert_job,
 )
 
 GOOD = "Responsibilities: build services. Requirements: 3+ years Python. " * 10
@@ -217,6 +219,28 @@ def test_changed_description_clears_push_and_enrichment():
     upsert_job(sf, {"fingerprint": "a", "raw_description": GOOD + " new", "status": "fetched"})
     r = _row(sf, "a")
     assert r.pushed_at is None and r.structured_metadata is None and r.cleaned_description is None and r.status == "fetched"
+
+
+def test_workplace_is_normalised_once_for_both_write_paths():
+    """The AI returned 14 different words for remote_policy (~16% outside
+    {remote, hybrid, onsite}) and the push path turned every one into 'onsite'."""
+    assert normalize_workplace("On-Site") == normalize_workplace("in office") == "onsite"
+    assert normalize_workplace("Work From Home") == "remote" and normalize_workplace("hybrid") == "hybrid"
+    assert normalize_workplace("unknown") is None and normalize_workplace("flexible") is None
+    assert normalize_workplace("not specified") is None and normalize_workplace(None) is None
+
+    sf = _db()
+    _add(sf, "a")
+    upsert_job(sf, {"fingerprint": "a", "workplace": "Remote"})
+    assert _row(sf, "a").workplace == "remote"
+    upsert_job(sf, {"fingerprint": "a", "workplace": "unknown"})  # junk never overwrites
+    assert _row(sf, "a").workplace == "remote"
+    upsert_job(sf, {"fingerprint": "a", "workplace": "on-site"})
+    assert _row(sf, "a").workplace == "onsite"
+    # both write paths take the vetted column, not the AI's free text
+    row = {"fingerprint": "a", "company": "Acme", "title": "T", "url": "https://acme.example/a",
+           "workplace": "hybrid", "structured_metadata": {"remote_policy": "field"}, "raw_description": GOOD}
+    assert pg.to_params(row)["workplace_type"] == "hybrid"
 
 
 def test_row_fails_after_max_attempts():

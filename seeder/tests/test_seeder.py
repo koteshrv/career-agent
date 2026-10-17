@@ -191,7 +191,9 @@ def test_postgres_params_are_bounded_and_clean():
     p = pg.to_params(row)
     assert p["company"] == "Acme" and len(p["title"]) == 512 and "\x00" not in p["raw_description"]
     assert len(p["raw_description"]) == pg.MAX_TEXT and p["content_hash"]
-    assert p["ats_provider"] == "lever" and p["workplace_type"] == "remote" and p["country_code"] == "IN"
+    # workplace_type comes from the column upsert_job normalised, not from the
+    # AI's raw remote_policy (which is where the junk values came from).
+    assert p["ats_provider"] == "lever" and p["workplace_type"] == "hybrid" and p["country_code"] == "IN"
     assert "\\u0000" not in p["structured_metadata"]
     assert pg.to_params({**row, "country_code": "India", "structured_metadata": {}})["country_code"] is None
 
