@@ -653,8 +653,7 @@
     "careers_url": "https://career.infosys.com",
     "infosys": {
       "countryCode": "IN"
-    },
-    "retriever": "playwright"
+    }
   },
   {
     "company": "Cognizant",
@@ -698,8 +697,7 @@
     "accenture": {
       "siteLang": "in-en"
     },
-    "max_pages": 400,
-    "retriever": "playwright"
+    "max_pages": 400
   },
   {
     "company": "LTIMindtree",
@@ -745,8 +743,7 @@
     "company": "Google",
     "domain": "tech",
     "provider": "google",
-    "careers_url": "https://www.google.com/about/careers/applications",
-    "retriever": "playwright"
+    "careers_url": "https://www.google.com/about/careers/applications"
   },
   {
     "company": "Apple",

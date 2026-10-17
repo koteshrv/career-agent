@@ -9,13 +9,14 @@
 // server-side (the name is resolved to the facet id with one extra request);
 // without it the whole board (~5,000 roles, ~100 requests) is returned.
 //
-// The list payload carries the full description HTML, so `description` is
-// filled for free. `contact_email` and the other recruiter-side fields in the
-// payload are deliberately not read.
+// The list payload carries the whole JD (intro `description` + `category`
+// duty/requirement lists, see detail/epam.mjs), so `description` is filled for
+// free. `contact_email` and the other recruiter-side fields in the payload are
+// deliberately not read.
 
 import { fetchJsonWithRetry, sleep } from './_http.mjs';
 import { safeEncodeURIComponent } from './_safe-url.mjs';
-import { htmlToText } from './_html-to-text.mjs';
+import { epamToText } from '../detail/epam.mjs';
 
 const SITE = 'https://careers.epam.com';
 const API_URL = `${SITE}/api/jobs/v2/search/careers-i18n`;
@@ -88,7 +89,7 @@ export function parseEpamResponse(json, company) {
       location: formatLocation(item),
       postedAt: toEpochMs(item.created_at),
     };
-    const description = htmlToText(item.description);
+    const description = epamToText(item);
     if (description) job.description = description;
     jobs.push(job);
   }
