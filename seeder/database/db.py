@@ -153,6 +153,9 @@ def init_db(db_path: str = ".data/seeder.db"):
         "ALTER TABLE seeded_jobs ADD COLUMN fetch_attempts INTEGER DEFAULT 0",
         "ALTER TABLE seeded_jobs ADD COLUMN enrich_attempts INTEGER DEFAULT 0",
         "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_company ON seeded_jobs (company)",
+        # Every run filters on status ~8x (count_jobs_for_enrichment, get_db_stats,
+        # the enrichment and push queries), which was ~8 scans of a 1 GB table.
+        "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_status ON seeded_jobs (status, id)",
     ):
         try:
             from sqlalchemy import text
