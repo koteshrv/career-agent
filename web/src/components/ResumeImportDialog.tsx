@@ -143,7 +143,7 @@ export function ResumeImportDialog() {
         result
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
           : IS_SELFHOSTED
-          ? 'The PDF or .tex file is stored by your local backend, which asks your configured AI for target roles, keywords and exclusions. Nothing goes to CareerAgent servers.'
+          ? 'The resume file is stored by your local backend, which asks your configured AI for target roles, keywords and exclusions. Nothing goes to CareerAgent servers.'
           : BYOK_ENABLED
           ? 'The extension sends the PDF to the AI provider you configured and returns your profile and search defaults. Nothing goes to CareerAgent servers.'
           : 'AI reads the PDF and returns your profile and search defaults. Uses one AI credit.'
@@ -173,7 +173,7 @@ export function ResumeImportDialog() {
             {fileName && !error ? <FileText className="size-7 text-muted-foreground" /> : <Upload className="size-7 text-muted-foreground" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName && !error ? fileName : 'Choose a PDF resume'}</span>
             <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : BYOK_ENABLED ? 'Up to 5 MB. Gemini, OpenAI or Claude keys can read PDFs.' : 'Up to 5 MB.'}</span>
-            <input type="file" accept={IS_SELFHOSTED ? '.pdf,.tex' : '.pdf'} onChange={handleFile} disabled={busy} className="sr-only" />
+            <input type="file" accept={IS_SELFHOSTED ? '.pdf,.tex,.txt,.md' : '.pdf'} onChange={handleFile} disabled={busy} className="sr-only" />
           </label>
           {error && (
             <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">

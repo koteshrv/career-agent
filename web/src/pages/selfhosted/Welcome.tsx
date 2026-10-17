@@ -213,13 +213,13 @@ export function Welcome() {
       </ol>
 
       {step === 'resume' && (
-        <Section id="resume" title="Your resume" description="A PDF or .tex file. The backend keeps it for tailored resumes and cover letters, and your AI proposes what to search for. Edit the proposals below." panel>
+        <Section id="resume" title="Your resume" description="A PDF, .tex, .txt or .md file. The backend keeps it for tailored resumes and cover letters, and your AI proposes what to search for. Edit the proposals below." panel>
           <div className="space-y-5">
             <label className={cn('flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed p-8 text-center transition-colors', busy ? 'border-primary/50 bg-primary-soft/60' : 'border-border-strong bg-card hover:bg-muted')}>
               <Upload className="size-7 text-muted-foreground" />
               <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName || (hasResume ? 'Resume on file. Upload another to replace the proposals' : 'Choose a resume')}</span>
-              <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : '.pdf or .tex'}</span>
-              <input type="file" accept=".pdf,.tex" onChange={upload} disabled={busy} className="sr-only" />
+              <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : '.pdf, .tex, .txt or .md'}</span>
+              <input type="file" accept=".pdf,.tex,.txt,.md" onChange={upload} disabled={busy} className="sr-only" />
             </label>
             <ChipList label="Target roles" values={roles} onChange={setRoles} placeholder="Backend Engineer" />
             <ChipList label="Locations" values={locations} onChange={setLocations} placeholder="Remote, Bengaluru" />
