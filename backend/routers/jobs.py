@@ -130,22 +130,35 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user = De
     if not db_job.url:
         raise HTTPException(status_code=400, detail="Job has no URL")
 
+    # Every candidate text is judged by jd_quality.assess (as the seeder does):
+    # a cookie banner, login wall, WAF interstitial or "job closed" page used to
+    # be saved as the description whenever it reached 60 characters.
+    from backend.services.jd_quality import assess
+    title, company = db_job.title or "", db_job.company or ""
     results = await process_jobs({db_job.url: None})
     res_data = results.get(db_job.url, {})
-    description = res_data.get("text", "").strip()
+    description = (res_data.get("text") or "").strip()
+    quality = assess(description, title, company)
 
-    if not description or len(description) < 60:
-        logger.info(f"Fast fetch got < 60 chars for {db_job.url}. Falling back to headless Playwright session...")
+    if not quality["ok"] and not quality["closed"]:
+        logger.info(f"Fast fetch gave no usable JD ({quality['reason']}) for {db_job.url}. Falling back to headless Playwright session...")
+        # Owner decision pending: browser_fetcher applies playwright_stealth.
         from backend.services.browser_fetcher import fetch_jds_with_playwright
         pw_results = await fetch_jds_with_playwright([db_job.url])
         pw_text = pw_results.get(db_job.url, "").strip()
-        if pw_text:
-            description = pw_text
+        pw_quality = assess(pw_text, title, company)
+        if pw_quality["ok"] or pw_quality["closed"]:
+            description, quality = pw_text, pw_quality
 
-    if not description or len(description) < 60:
+    if quality["closed"]:
+        raise HTTPException(
+            status_code=410,
+            detail=f"This {db_job.company} posting appears to be closed or no longer available."
+        )
+    if not quality["ok"]:
         raise HTTPException(
             status_code=422,
-            detail=f"Could not extract full description from {db_job.company} (page appears to be login-protected or blocked). Please paste the JD manually into the text box."
+            detail=f"Could not extract a usable description from {db_job.company} ({quality['reason']}: the page may be login-protected, blocked, or still loading). Please paste the JD manually into the text box."
         )
 
     fingerprint = res_data.get("fingerprint")
