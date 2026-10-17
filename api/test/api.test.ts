@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app, {
   computeJobFingerprint,
+  escapeHtml,
   escapeLike,
   sanitizeText,
   hashClientIp,
@@ -79,6 +80,10 @@ describe('Canonical Registry & Security Utilities', () => {
 
   it('replaces lone surrogates, which Postgres JSONB rejects', () => {
     expect(sanitizeText('Go\ud800')).toBe('Go\ufffd');
+  });
+
+  it('escapes HTML so scraped job text cannot inject markup', () => {
+    expect(escapeHtml(`<img src=x onerror="a('b')">&`)).toBe('&#60;img src=x onerror=&#34;a(&#39;b&#39;)&#34;&#62;&#38;');
   });
 
   it('escapes ILIKE wildcards to prevent ReDoS table exhaustion', () => {

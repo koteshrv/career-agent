@@ -58,6 +58,10 @@ export function sanitizeText(v: unknown): string {
   return typeof v === 'string' ? v.replace(/\0/g, '').toWellFormed().trim() : '';
 }
 
+export function escapeHtml(str: string): string {
+  return str.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 export function escapeLike(str: string): string {
   return str.replace(/[%_\\]/g, '\\$&');
 }
@@ -1539,21 +1543,26 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
     }
   };
 
+  // Every interpolated value is scraped text: escape it, and keep the JSON-LD
+  // from closing its own <script> tag.
+  const t = escapeHtml(title);
+  const c = escapeHtml(company);
+  const ld = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
   const html = `<!DOCTYPE html>
 <html>
 <head>
-  <title>${title} at ${company}</title>
-  <meta property="og:title" content="${title} at ${company}">
-  <meta property="og:description" content="${title} job opening at ${company}">
+  <title>${t} at ${c}</title>
+  <meta property="og:title" content="${t} at ${c}">
+  <meta property="og:description" content="${t} job opening at ${c}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${jobUrl}">
   <script type="application/ld+json">
-    ${JSON.stringify(jsonLd)}
+    ${ld}
   </script>
 </head>
 <body>
-  <h1>${title} at ${company}</h1>
-  <div>${desc}</div>
+  <h1>${t} at ${c}</h1>
+  <div style="white-space:pre-wrap">${escapeHtml(desc)}</div>
 </body>
 </html>`;
 
