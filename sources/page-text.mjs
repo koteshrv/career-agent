@@ -55,6 +55,26 @@ function pickJsonLd() {
   return null;
 }
 
+// Request filter for the browser tiers (fetch-playwright.mjs, browser-service.mjs).
+// Judged by Playwright resourceType, NOT by file extension: a stylesheet or an
+// SPA chunk served from an extensionless URL (/_next/static/chunks/..., ?v=hash)
+// and every XHR slipped through the old extension regex, so one render fired
+// 10-40 same-host requests while the domain limiter had paced exactly one.
+// script / xhr / fetch must still pass - an SPA renders the JD from them.
+const ABORT_TYPES = new Set(['stylesheet', 'image', 'font', 'media', 'other']);
+const TRACKERS = [
+  'google-analytics', 'googletagmanager', 'doubleclick', 'hotjar',
+  'dynatrace', 'newrelic', 'adobedtm', 'demdex', 'bat.bing.com',
+];
+
+/** @param {string} resourceType @param {string} url @returns {boolean} */
+export function shouldAbortRequest(resourceType, url) {
+  if (resourceType === 'document') return false;
+  if (ABORT_TYPES.has(resourceType)) return true;
+  const u = (url || '').toLowerCase();
+  return TRACKERS.some(t => u.includes(t));
+}
+
 /** Markup (possibly entity-escaped, e.g. `&lt;p&gt;`) -> plain text, uncapped. Exported for tests. */
 export function markupToText(html) {
   let s = typeof html === 'string' ? html : '';

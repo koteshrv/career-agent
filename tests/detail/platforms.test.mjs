@@ -6,6 +6,7 @@ import cars24 from '../../sources/detail/cars24.mjs';
 import amazon from '../../sources/detail/amazon.mjs';
 import oracle from '../../sources/detail/oraclecloud.mjs';
 import greenhouse, { ghTarget } from '../../sources/detail/greenhouse.mjs';
+import sr from '../../sources/detail/smartrecruiters.mjs';
 
 const fx = n => readFileSync(new URL(`../fixtures/detail/${n}`, import.meta.url), 'utf8');
 const fxJson = n => JSON.parse(fx(n));
@@ -36,6 +37,36 @@ test('lever: 404 means closed, other errors propagate', async () => {
   const u = 'https://jobs.lever.co/spotify/5992c673-e493-48b1-bb63-9b82a4c31876';
   assert.deepEqual(await lever.fetch({ url: u }, ctx(httpErr(404))), { text: '', closed: true });
   await assert.rejects(lever.fetch({ url: u }, ctx(httpErr(403))), /403/);
+});
+
+test('smartrecruiters: slug+id from the url, fixed section order, unknown sections kept', async () => {
+  const u = 'https://jobs.smartrecruiters.com/Nagarro1/743999907675953-senior-engineer-devops';
+  assert.ok(sr.matches({ url: u }));
+  assert.ok(sr.matches({ url: u + '?oga=true' }));
+  assert.ok(!sr.matches({ url: 'https://jobs.smartrecruiters.com/Nagarro1' }));
+  assert.ok(!sr.matches({ url: 'https://jobs.smartrecruiters.com/Nagarro1/senior-engineer-devops' }));
+  assert.ok(!sr.matches({ url: 'https://careers.acme.com/1234-dev' }));
+  const c = ctx(fxJson('smartrecruiters-posting.json'));
+  const r = await sr.fetch({ url: u }, c);
+  assert.equal(c.calls[0], 'https://api.smartrecruiters.com/v1/companies/Nagarro1/postings/743999907675953');
+  // job description first, company blurb last, the empty section dropped
+  assert.match(r.text, /^Senior Engineer, DevOps\n+Job Description\nOwn the delivery pipeline\.\n+- Terraform\n- Kubernetes/);
+  assert.match(r.text, /Qualifications\n- 5\+ years in DevOps/);  // entity-escaped markup decoded
+  assert.match(r.text, /Company Description\nWe are Nagarro\./);   // marketing blurb last of the known
+  assert.match(r.text, /Benefits\nHybrid, Mumbai\.$/);            // section outside ORDER kept, not dropped
+  assert.doesNotMatch(r.text, /Additional Information|Videos To Watch|<p>|&lt;/);
+});
+
+test('smartrecruiters: 404 or active:false is closed, no sections gives null, other errors propagate', async () => {
+  const u = 'https://jobs.smartrecruiters.com/Nagarro1/743999907675953-senior-engineer-devops';
+  assert.deepEqual(await sr.fetch({ url: u }, ctx(httpErr(404))), { text: '', closed: true });
+  // The posting page still answers 200 for an unpublished posting, so `active` is
+  // the only closure signal there is.
+  const gone = fxJson('smartrecruiters-posting.json');
+  gone.active = false;
+  assert.deepEqual(await sr.fetch({ url: u }, ctx(gone)), { text: '', closed: true });
+  assert.equal(await sr.fetch({ url: u }, ctx({ id: '1', name: 'Dev' })), null);
+  await assert.rejects(sr.fetch({ url: u }, ctx(httpErr(403))), /403/);
 });
 
 test('cars24: id from query, header + decoded JD; status 0 is closed', async () => {
@@ -74,6 +105,10 @@ test('amazon: 404 or redirect-away is closed; a page without the body block give
 test('oraclecloud: any tenant host, ById finder URL, sections combined', async () => {
   const u = 'https://fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2/job/11286';
   assert.ok(oracle.matches({ url: u }));
+  // Requisition ids are not always numeric: a digits-only id skipped the detail
+  // tier for whole tenants (Hexaware "BPL_004", EXL "EXL-LAM-1486325").
+  assert.ok(oracle.matches({ url: u.replace('11286', 'BPL_004') }));
+  assert.ok(oracle.matches({ url: u.replace('11286', 'EXL-LAM-1486325') }));
   assert.ok(!oracle.matches({ url: 'https://fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2' }));
   const c = ctx(fxJson('oracle-details.json'));
   const r = await oracle.fetch({ url: u }, c);
