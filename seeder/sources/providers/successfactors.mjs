@@ -50,6 +50,7 @@ import { fetchJsonWithRetry, fetchTextWithRetry, sleep } from './_http.mjs';
 // language switcher on {origin}/search/ (the `locale=xx_XX` links), query every
 // one, and dedup by job id. CSB carries a real posting date, so postedAt is set.
 //
+// `sfVariant: table` selects the classic /search/ table (no tile endpoint; see parseTable).
 // Strategy selection: `sfVariant: csb` on the portal entry forces CSB directly;
 // otherwise the RMK tile path runs first and, only if it yields zero postings
 // (the empty-shell signature), we fall back to CSB automatically.
@@ -512,6 +513,44 @@ async function fetchRmk(entry, cfg, ctx, keyword, deadline = Infinity) {
   return jobs.slice(0, MAX_JOBS);
 }
 
+// ── Classic search-table variant (sfVariant: "table") ───────────────────────
+// Older j2w career sites (careers.tatamotors.com) have no /tile-search-results/
+// (it 302s to an error page); /search/?startrow=N renders a <table> of
+// <tr class="data-row"> rows, 25 per page, ~6 pages for a few hundred jobs.
+/** @param {string} htmlText @param {string} jobBase */
+export function parseTable(htmlText, jobBase) {
+  const out = [];
+  const rowRe = /<tr class="data-row">[\s\S]*?<\/tr>/g;
+  let r;
+  while ((r = rowRe.exec(htmlText)) !== null) {
+    const a = r[0].match(/<a href="([^"]+)" class="jobTitle-link">([\s\S]*?)<\/a>/);
+    if (!a) continue;
+    const loc = r[0].match(/class="colLocation[\s\S]*?<span class="jobLocation">([\s\S]*?)<\/span>/);
+    const path = decodeEntities(a[1]);
+    const id = (path.match(/\/(\d+)\/?$/) || [])[1] || path;
+    out.push({ id, title: clean(a[2]), url: jobBase + path, location: loc ? clean(loc[1]) : '' });
+  }
+  return out;
+}
+
+async function fetchTable(entry, cfg, ctx, deadline = Infinity) {
+  const jobs = [];
+  const seen = new Set();
+  for (let startrow = 0, page = 0; page < MAX_PAGES && now(ctx) < deadline; page++) {
+    if (page > 0) await sleep(250, ctx);
+    const htmlText = await fetchTextWithRetry(ctx, `${cfg.searchPage}?q=&locale=en_US&startrow=${startrow}`, { headers: { accept: 'text/html' } });
+    const rows = parseTable(htmlText, cfg.jobBase);
+    const fresh = rows.filter((j) => !seen.has(j.id));
+    if (fresh.length === 0) break;
+    for (const j of fresh) {
+      seen.add(j.id);
+      jobs.push({ title: j.title, url: j.url, company: entry.name, location: j.location });
+    }
+    startrow += rows.length;
+  }
+  return jobs;
+}
+
 /** @type {Provider} */
 export default {
   id: 'successfactors',
@@ -535,7 +574,9 @@ export default {
     for (const keyword of keywords) {
       if (allJobs.length >= MAX_JOBS) break;
       let jobs = [];
-      if (isCsb) {
+      if (String(entry.sfVariant || '').toLowerCase() === 'table') {
+        jobs = await fetchTable(entry, cfg, ctx, deadline);
+      } else if (isCsb) {
         jobs = await fetchCsb(entry, cfg, ctx, keyword, { deadline });
       } else {
         jobs = await fetchRmk(entry, cfg, ctx, keyword, deadline);

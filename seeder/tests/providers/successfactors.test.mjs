@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import successfactors, {
   parseTiles,
+  parseTable,
   parseCsbJobs,
   cleanCsbLocation,
   csbFallbackLocation,
@@ -275,4 +276,14 @@ test('RMK empty shell falls back to CSB', async () => {
   const ctx = csbCtx(12, { fetchText: async (url) => (url.includes('/tile-search-results/') ? '<!DOCTYPE html>' : 'locale=en_US') });
   const jobs = await successfactors.fetch({ ...CSB_ENTRY, sfVariant: undefined }, ctx);
   assert.equal(jobs.length, 12);
+});
+
+test('parseTable reads classic j2w search rows', () => {
+  const html = `<table><tr class="data-row"><td class="colTitle"><span class="jobTitle"><a href="/job/Pune-Plant-Safety-Manager-MH/871526801/" class="jobTitle-link">Plant Safety Manager</a></span></td>
+  <td class="colLocation hidden-phone"><span class="jobLocation">
+     Pune, MH, IN
+  </span></td></tr></table>`;
+  assert.deepEqual(parseTable(html, 'https://x.example'), [
+    { id: '871526801', title: 'Plant Safety Manager', url: 'https://x.example/job/Pune-Plant-Safety-Manager-MH/871526801/', location: 'Pune, MH, IN' },
+  ]);
 });

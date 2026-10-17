@@ -4994,5 +4994,150 @@
     "provider": "avature",
     "careers_url": "https://recruitment.macquarie.com/en_US/careers/SearchJobs",
     "domain": "banking-finance"
+  },
+  {
+    "company": "Tata Capital",
+    "provider": "oraclecloud",
+    "careers_url": "https://eofh.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "domain": "banking-finance",
+    "max_pages": 100
+  },
+  {
+    "company": "IDFC First Bank",
+    "provider": "phenom",
+    "careers_url": "https://careers.idfcfirst.bank.in",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global"
+    },
+    "domain": "banking-finance"
+  },
+  {
+    "company": "IndusInd Bank",
+    "provider": "ripplehire",
+    "careers_url": "https://indusind.ripplehire.com",
+    "ripplehire": {
+      "token": "BW4lNlQ1W9vfTt5srgUB"
+    },
+    "domain": "banking-finance"
+  },
+  {
+    "company": "AU Small Finance Bank",
+    "provider": "darwinbox",
+    "careers_url": "https://autalenthub.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Tata AIA Life Insurance",
+    "provider": "ripplehire",
+    "careers_url": "https://tataaia.ripplehire.com",
+    "ripplehire": {
+      "token": "sHL2jO0rtOvpftwOGDCp"
+    },
+    "domain": "banking-finance"
+  },
+  {
+    "company": "SBI Life Insurance",
+    "provider": "darwinbox",
+    "careers_url": "https://sbilife.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Reliance Industries",
+    "provider": "ripplehire",
+    "careers_url": "https://ril.ripplehire.com",
+    "ripplehire": {
+      "token": "HhpDNUZmeCJ5A8m6tEXe"
+    },
+    "domain": "conglomerate",
+    "notes": "Small RippleHire board; main careers.ril.com/rilcareers is a bespoke ASP site."
+  },
+  {
+    "company": "Tata Motors",
+    "provider": "successfactors",
+    "sfVariant": "table",
+    "careers_url": "https://careers.tatamotors.com",
+    "domain": "automotive"
+  },
+  {
+    "company": "Tata Steel",
+    "provider": "ripplehire",
+    "careers_url": "https://tatasteel.ripplehire.com",
+    "ripplehire": {
+      "token": "DFwOOO2VFAGlqLQoae5h"
+    },
+    "domain": "manufacturing"
+  },
+  {
+    "company": "Mahindra & Mahindra",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.mahindracareers.com",
+    "domain": "automotive"
+  },
+  {
+    "company": "Adani Group",
+    "provider": "oraclecloud",
+    "careers_url": "https://eibd.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "conglomerate",
+    "notes": "Site CX_1 only (~1,000 jobs); sibling sites CX_1001/2001/2003/2005/2009/2011/2015/2021/2023 hold ~310 more; one entry per company so not added."
+  },
+  {
+    "company": "Godrej",
+    "provider": "phenom",
+    "careers_url": "https://careers.godrejindustries.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global"
+    },
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Hindustan Unilever",
+    "provider": "workday",
+    "careers_url": "https://unilever.wd3.myworkdayjobs.com/Unilever_Experienced_Professionals",
+    "domain": "ecommerce-retail",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "notes": "Unilever global board filtered to India."
+  },
+  {
+    "company": "Asian Paints",
+    "provider": "successfactors",
+    "careers_url": "https://careers.asianpaints.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Vodafone Idea",
+    "provider": "successfactors",
+    "careers_url": "https://careers.vodafoneidea.com",
+    "domain": "telecom"
+  },
+  {
+    "company": "JSW Group",
+    "provider": "turbohire",
+    "careers_url": "https://jswgroup.turbohire.co/careerpage/9b510aa7-a9f2-46a7-aeb7-8853d81bcf10",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "Larsen & Toubro",
+    "provider": "peoplestrong",
+    "careers_url": "https://larsentoubrocareers.peoplestrong.com/home",
+    "domain": "engineering"
+  },
+  {
+    "company": "Ninjacart",
+    "provider": "darwinbox",
+    "careers_url": "https://ninjacart.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
   }
 ]
