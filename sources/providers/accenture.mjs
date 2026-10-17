@@ -5,6 +5,7 @@
 // Auto-detects from accenture careers url e.g. https://www.accenture.com/in-en/careers/jobsearch
 
 import { fetchJsonWithRetry, sleep } from './_http.mjs';
+import { htmlToTextFull } from '../detail/_text.mjs';
 
 const PAGE_SIZE = 100;
 const DEFAULT_MAX_PAGES = 100;
@@ -141,7 +142,10 @@ export default {
               url,
               company: 'Accenture',
               location: [cities, item.country].filter(Boolean).join(', '),
-              postedAt
+              postedAt,
+              // The row's full JD (the page's JSON-LD description is the same HTML),
+              // uncapped: detail/accenture.mjs only has to fetch the backlog.
+              ...(item.jobDescription ? { description: htmlToTextFull(item.jobDescription) } : {}),
             });
           }
           if (rows.length < PAGE_SIZE) {

@@ -26,7 +26,8 @@ test('loads non-underscore modules, skips malformed/duplicate/underscore', async
 
 test('real folder loads, ids are unique and every module declares hosts', async () => {
   const d = await loadDetailers();
-  for (const id of ['lever', 'cars24', 'amazon', 'oraclecloud', 'greenhouse', 'peoplestrong']) assert.ok(d.has(id), id);
+  for (const id of ['lever', 'cars24', 'amazon', 'oraclecloud', 'greenhouse', 'peoplestrong',
+    'accenture', 'ripplehire', 'bytedance', 'epam', 'google', 'infosys', 'tcs']) assert.ok(d.has(id), id);
   for (const x of d.values()) assert.ok(x.hosts.length > 0, `${x.id} hosts`);
 });
 
