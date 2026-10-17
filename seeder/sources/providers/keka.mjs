@@ -103,10 +103,12 @@ export default {
     if (!orgId) {
       const html = await fetchTextWithRetry(ctx, `${origin}/careers/`, { headers: { accept: 'text/html' }, redirect: 'error' });
       orgId = parseOrgId(html);
-      if (!orgId) throw new Error(`keka: no organisation id found on ${origin}/careers/ — the page layout may have changed`);
     }
 
-    const json = await fetchJsonWithRetry(ctx, `${origin}/careers/api/embedjobs/default/active/${orgId}`, {
+    // Newer careers pages (seen 2026-10: inito, wingify, scrut) carry no org id;
+    // their SPA reads the same job array from the tenant-scoped feed instead.
+    const feed = orgId ? `${origin}/careers/api/embedjobs/default/active/${orgId}` : `${origin}/careers/api/jobs/default/active`;
+    const json = await fetchJsonWithRetry(ctx, feed, {
       headers: { accept: 'application/json' },
       redirect: 'error',
       timeoutMs: 30_000, // every job with its full description in one response
