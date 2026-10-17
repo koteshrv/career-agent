@@ -1,4 +1,4 @@
-// CLI: node sources/fetch-detail.mjs '<job json>'  -> {"text","closed","via"} | {"none":true} | {"error":"..."}
+// CLI: node sources/fetch-detail.mjs '<job json>'  -> {"text","closed","via"[,"final"]} | {"none":true} | {"error":"..."}
 //      node sources/fetch-detail.mjs --list         -> [{"id","hosts":[...]}]
 // Always exits 0; the Python caller treats {"error"} like {"none"}.
 import { loadDetailers, findDetailer } from './detail/_registry.mjs';
@@ -17,8 +17,10 @@ export async function run(job, detailers, ctx, timeoutMs = TIMEOUT_MS) {
   const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs); });
   try {
     const r = await Promise.race([d.fetch(job, ctx), timeout]);
-    if (!r || (!r.text && !r.closed)) return { none: true };
-    return { text: (r.text || '').slice(0, MAX_CHARS), closed: !!r.closed, via: d.id };
+    if (!r || (!r.text && !r.closed && !r.final)) return { none: true };
+    // final: this is everything the platform publishes for the posting, so the
+    // page tiers would render the same (no) JD - see fetch_jd_two_tier.
+    return { text: (r.text || '').slice(0, MAX_CHARS), closed: !!r.closed, via: d.id, ...(r.final && { final: true }) };
   } finally { clearTimeout(timer); }
 }
 

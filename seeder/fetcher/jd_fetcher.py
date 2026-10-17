@@ -337,7 +337,7 @@ async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = 
     except Exception as e:
         logger.warning(f"[Fetcher] detail fetcher failed for {url}: {e}")
         return None
-    if not isinstance(data, dict) or data.get("none") or not (data.get("text") or data.get("closed")):
+    if not isinstance(data, dict) or data.get("none") or not (data.get("text") or data.get("closed") or data.get("final")):
         return None
     return data
 
@@ -712,6 +712,11 @@ async def fetch_jd_two_tier(
             return None, "expired"
         if passing:
             return passing[0], "active"
+        if detail.get("final"):
+            # The detailer read the platform's own record for the posting (what its
+            # page renders): no JD there means none on the page, and rendering it only
+            # cost a 40 s timeout (Kotak's title-only Oracle requisitions: 2k of them).
+            return None, outcome if outcome.startswith("bad:") else "bad:source_empty"
 
     domain = urlparse(url).netloc.lower() if url else ""
     skip_http = allow_playwright and (force_playwright or is_http_failed(company, domain))
