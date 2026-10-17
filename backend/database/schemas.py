@@ -90,6 +90,7 @@ class Job(JobBase):
     last_follow_up_at: Optional[datetime] = None
     follow_up_count: Optional[int] = None
     follow_up_snoozed_until: Optional[datetime] = None
+    alerted_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -141,6 +142,8 @@ class SettingsBase(BaseModel):
     profile_narrative: Optional[str] = None
     debug_logging_enabled: Optional[bool] = False
     min_match_score: Optional[int] = 50
+    alert_min_score: Optional[int] = 75
+    max_eval_per_run: Optional[int] = 200
     total_prompt_tokens: Optional[int] = 0
     total_candidate_tokens: Optional[int] = 0
     custom_guidelines: Optional[str] = None

@@ -1,3 +1,4 @@
+import json
 import shutil
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
@@ -25,12 +26,21 @@ def remove_resume(name: str, current_user = Depends(auth.get_current_user)):
         raise HTTPException(status_code=404, detail="Resume not found")
     return {"deleted": name, "resumes": agent.list_resumes()}
 
+def _str_list(value) -> list:
+    """Clean, de-duplicated list of non-empty strings from model output."""
+    if not isinstance(value, list):
+        return []
+    return list(dict.fromkeys(v.strip() for v in value if isinstance(v, str) and v.strip()))
+
 @router.post("/upload")
 async def upload_resume(file: UploadFile = File(...), name: str = Form(None), db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
+    """The one resume upload path (/api/onboarding/upload-resume is an alias): saves
+    the file, runs the intake through the current ai_mode, writes the profile into
+    the Settings fields the scraper filter reads, and completes onboarding."""
     orig = agent.safe_resume_name(file.filename or "")
     ext = Path(orig).suffix.lower()
     if ext not in agent.ALLOWED_RESUME_EXT:
-        raise HTTPException(status_code=400, detail="Only .pdf and .tex files are supported.")
+        raise HTTPException(status_code=400, detail="Only .pdf, .tex, .txt and .md files are supported.")
 
     if name and name.strip():
         target = agent.safe_resume_name(name.strip())
@@ -45,27 +55,39 @@ async def upload_resume(file: UploadFile = File(...), name: str = Form(None), db
 
     settings = crud.get_settings(db)
     resume_text = agent.extract_resume_text(target)
+    profile = {"target_roles": [], "keywords": [], "excludes": [], "locations": []}
+    update = schemas.SettingsBase(onboarding_completed=True, resume_text=resume_text or None)
     warning = None
-    if resume_text and settings:
+    if not resume_text:
+        warning = "Resume uploaded, but no text could be extracted from it (scanned PDF?)."
+    else:
         try:
-            import json
-            model_to_use = settings.ai_mode if (settings.ai_mode and settings.ai_mode.startswith("cli_")) else settings.gemini_model
-            onboard_data = agent.onboard_resume(
-                resume_text,
-                api_key=settings.gemini_api_key,
-                model_name=model_to_use,
-            )
-            if onboard_data:
-                crud.update_settings(db, schemas.SettingsBase(
-                    extracted_keywords=json.dumps(onboard_data.get("keywords", [])),
-                    target_roles=json.dumps(onboard_data.get("target_roles", [])),
-                    base_salary_expectations=onboard_data.get("base_salary_expectations"),
-                    profile_narrative=onboard_data.get("profile_narrative")
-                ))
+            onboard_data = agent.onboard_resume(resume_text, settings=settings)
+            profile = {k: _str_list(onboard_data.get(k)) for k in profile}
+            # Only overwrite what the AI actually found; an empty list keeps the user's value.
+            if profile["target_roles"]:
+                update.target_roles = json.dumps(profile["target_roles"])
+            if profile["excludes"]:
+                update.excludes = json.dumps(profile["excludes"])
+            if profile["keywords"]:
+                update.extracted_keywords = json.dumps(profile["keywords"])
+                update.search_keywords = json.dumps(profile["keywords"])
+            if profile["locations"]:
+                try:
+                    prefs = json.loads(settings.location_prefs or "{}")
+                except ValueError:
+                    prefs = {}
+                prefs = prefs if isinstance(prefs, dict) else {}
+                prefs["include"] = ", ".join(profile["locations"])
+                update.location_prefs = json.dumps(prefs)
+            for field in ("base_salary_expectations", "profile_narrative"):
+                if onboard_data.get(field):
+                    setattr(update, field, str(onboard_data[field]))
         except Exception as e:
             # Upload succeeded, profile extraction did not — report it rather
             # than leaving the user to wonder why nothing changed.
             logger.error(f"Failed to extract keywords: {e}")
             warning = f"Resume uploaded, but the AI could not extract keywords/target roles: {e}"
+    crud.update_settings(db, update)
 
-    return {"message": "Resume uploaded successfully", "resumes": agent.list_resumes(), "warning": warning}
+    return {"message": "Resume uploaded successfully", "resumes": agent.list_resumes(), "warning": warning, "profile": profile}

@@ -137,5 +137,7 @@ Output a JSON object with this exact schema:
   "excludes": ["Exclude 1", "Exclude 2"],
   "base_salary_expectations": "$X - $Y",
   "profile_narrative": "A comprehensive 2-3 paragraph synthesis...",
-  "keywords": ["Skill 1", "Skill 2"]
+  "keywords": ["Skill 1", "Skill 2"],
+  "locations": ["City, Country"]
 }
+"locations" lists the cities/countries the candidate is targeting (usually their current location, plus any stated relocation preference). Use [] when the resume gives no location.

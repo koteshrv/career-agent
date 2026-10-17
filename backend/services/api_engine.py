@@ -13,8 +13,9 @@ from backend.services.tasks import task_manager
 from typing import List
 from sqlalchemy.orm import Session
 
-from backend.database import models
+from backend.database import crud, models
 from backend.services import ai_agent as agent
+from backend.services import notifications
 from backend.services.common import (
     load_locations, load_scan_depth, DEFAULT_KEYWORDS,
     check_keywords_and_location,
@@ -45,14 +46,15 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
         return
     task_id = task_manager.start_task("AI Evaluation", f"Evaluating {len(job_list)} jobs...")
 
-    settings = db.query(models.Settings).first()
-    ai_mode = getattr(settings, "ai_mode", "gemini") or "gemini"
+    # Decrypted copy: the raw row holds Fernet ciphertext for the API keys.
+    settings = crud.get_settings(db)
+    ai_mode = settings.ai_mode or "gemini"
     if ai_mode == "cerebras":
-        api_key = settings.cerebras_api_key if settings else None
-        model_name = getattr(settings, "cerebras_model", "llama3.1-8b") if settings else "llama3.1-8b"
+        api_key = settings.cerebras_api_key
+        model_name = settings.cerebras_model or "llama3.1-8b"
     else:
-        api_key = settings.gemini_api_key if settings else None
-        model_name = settings.gemini_model if settings else None
+        api_key = settings.gemini_api_key
+        model_name = settings.gemini_model
 
     resume_text = agent.extract_resume_text()
     if not resume_text:
@@ -78,6 +80,12 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
 
     # Track seen SimHash fingerprints across batches for Level 3 intra-batch deduplication
     seen_fingerprints = {}
+    # Fingerprints already in the DB, loaded once (not re-queried per job). Jobs
+    # fingerprinted during this run are covered by seen_fingerprints instead.
+    db_fingerprints = db.query(
+        models.Job.id, models.Job.fingerprint, models.Job.url, models.Job.company, models.Job.title
+    ).filter(models.Job.fingerprint != None).all()
+    evaluated_ids = []
 
     for i in range(0, len(job_list), batch_size):
         if task_manager.is_cancelled(task_id):
@@ -192,12 +200,8 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
 
                 if not is_dupe:
                     # 2. Database duplicate check
-                    existing_jobs = db.query(models.Job).filter(
-                        models.Job.fingerprint != None,
-                        models.Job.id != db_job.id
-                    ).all()
-                    for ej in existing_jobs:
-                        if hamming_distance(fp, ej.fingerprint) <= 5:
+                    for ej in db_fingerprints:
+                        if ej.id != db_job.id and hamming_distance(fp, ej.fingerprint) <= 5:
                             logger.info(f"Cross-listing detected! {db_job.url} is a duplicate of {ej.url}")
                             db_job.status = "IGNORED"
                             db_job.match_reason = f"Cross-listing duplicate of {ej.company} - {ej.title}"
@@ -229,8 +233,8 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
             for res in executor.map(eval_chunk, chunks):
                 eval_results.extend(res)
 
-        settings = db.query(models.Settings).first()
-        min_match_score = getattr(settings, "min_match_score", 50) if settings else 50
+        settings_row = db.query(models.Settings).first()  # re-read: user may change it mid-run
+        min_match_score = getattr(settings_row, "min_match_score", 50) if settings_row else 50
 
         # Process results
         for res in eval_results:
@@ -240,6 +244,7 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
 
             db_job = next((j for j in db_jobs if j.id == job_id), None)
             if db_job:
+                evaluated_ids.append(job_id)
                 db_job.match_score = score
                 db_job.match_reason = reason
                 db_job.score_match = str(res.get("score_match")) if res.get("score_match") else None
@@ -275,6 +280,34 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
     else:
         task_manager.update_task(task_id, description=f"Evaluated {len(job_list)} jobs.", progress=100)
         task_manager.complete_task(task_id, success=True)
+
+    notifications.notify_matches(db, evaluated_ids)
+
+
+def evaluate_new_jobs(db: Session, new_jobs: list) -> None:
+    """Auto-evaluate a sync's new jobs: newest first, capped at Settings.max_eval_per_run.
+    Skips (with a log line) when there's no resume or the current ai_mode isn't usable.
+    Never raises: the sync itself already succeeded."""
+    if not new_jobs:
+        return
+    try:
+        settings = crud.get_settings(db)
+        problem = agent.ai_config_problem(settings)
+        if problem:
+            logger.info(f"Skipping auto-evaluation of {len(new_jobs)} new jobs: {problem}.")
+            return
+        if not agent.list_resumes():
+            logger.info(f"Skipping auto-evaluation of {len(new_jobs)} new jobs: no resume uploaded.")
+            return
+        cap = settings.max_eval_per_run if settings.max_eval_per_run is not None else 200
+        # new_jobs is in insertion order, so reversed = newest first; dict dedupes URLs.
+        urls = list(dict.fromkeys(j["url"] for j in reversed(new_jobs)))[:max(cap, 0)]
+        if len(urls) < len(new_jobs):
+            logger.info(f"Auto-evaluating the newest {len(urls)} of {len(new_jobs)} new jobs (max_eval_per_run={cap}).")
+        bulk_evaluate_jobs(db, [{"url": u} for u in urls])
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Auto-evaluation failed: {e}")
 
 
 def run_api_sync(db: Session, user_id: any = None, target_name: str = None, ignore_active_filter: bool = False):

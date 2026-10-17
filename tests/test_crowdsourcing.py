@@ -22,7 +22,7 @@ def test_push_skips_when_disabled(db_session):
 
 
 def test_push_sends_unpushed_jobs(db_session):
-    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True))
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True, career_agent_cloud_token="tok"))
     _make_job(db_session, "https://acme.com/jobs/1")
     _make_job(db_session, "https://acme.com/jobs/2")
 
@@ -40,7 +40,7 @@ def test_push_sends_unpushed_jobs(db_session):
 
 
 def test_push_marks_jobs_pushed(db_session):
-    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True))
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True, career_agent_cloud_token="tok"))
     job = _make_job(db_session, "https://acme.com/jobs/1")
 
     with patch("backend.services.crowdsourcing.requests.post") as mock_post:
@@ -52,7 +52,7 @@ def test_push_marks_jobs_pushed(db_session):
 
 
 def test_push_does_not_resend_already_pushed_jobs(db_session):
-    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True))
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True, career_agent_cloud_token="tok"))
     _make_job(db_session, "https://acme.com/jobs/1")
 
     with patch("backend.services.crowdsourcing.requests.post") as mock_post:
@@ -65,7 +65,7 @@ def test_push_does_not_resend_already_pushed_jobs(db_session):
 
 
 def test_push_network_error_does_not_raise(db_session):
-    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True))
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True, career_agent_cloud_token="tok"))
     _make_job(db_session, "https://acme.com/jobs/1")
 
     with patch("backend.services.crowdsourcing.requests.post", side_effect=ConnectionError("no route")):
@@ -79,7 +79,8 @@ def test_push_raw_jobs():
         {"title": "Role 1", "location": "Remote", "url": "https://example.com/1"},
         {"title": "Role 2", "location": "NY", "url": "https://example.com/2"},
     ]
-    with patch("backend.services.crowdsourcing.requests.post") as mock_post:
+    with patch("backend.services.crowdsourcing._cloud_token", return_value="tok"), \
+         patch("backend.services.crowdsourcing.requests.post") as mock_post:
         mock_post.return_value = MagicMock(status_code=200, json=lambda: {"jobs_accepted": 2})
         crowdsourcing.push_raw_jobs("Acme", raw)
 
@@ -89,7 +90,8 @@ def test_push_raw_jobs():
 
 
 def test_report_job():
-    with patch("backend.services.crowdsourcing.requests.post") as mock_post:
+    with patch("backend.services.crowdsourcing._cloud_token", return_value="tok"), \
+         patch("backend.services.crowdsourcing.requests.post") as mock_post:
         mock_post.return_value = MagicMock(status_code=200, json=lambda: {"success": True})
         res = crowdsourcing.report_job("job_123", "expired")
     assert res.get("success") is True
@@ -102,7 +104,7 @@ from backend.services.jd_fetcher import compute_job_fingerprint
 
 def test_check_network_fingerprints_returns_empty_offline():
     with patch("backend.services.crowdsourcing.requests.post", side_effect=OSError("no network")):
-        assert crowdsourcing.check_network_fingerprints(["a" * 64]) == {}
+        assert crowdsourcing.check_network_fingerprints(["a" * 64], token="tok") == {}
 
 
 def test_check_network_fingerprints_parses_indexed_map():
@@ -193,3 +195,36 @@ def test_prefill_never_duplicates_unique_fingerprint(db_session):
     assert filled == 2
     assert j1.structured_metadata and j2.structured_metadata
     assert [j1.job_fingerprint, j2.job_fingerprint] == [None, None]
+
+
+# --- Hosted-API auth: x-node-token on every call, silent skip without a token ---
+
+def test_every_hosted_call_sends_node_token(db_session):
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True, career_agent_cloud_token="tok"))
+    _make_job(db_session, "https://acme.com/jobs/1")
+    ok = MagicMock(status_code=200, json=lambda: {"jobs_accepted": 1, "indexed": {}})
+    with patch("backend.services.crowdsourcing._cloud_token", return_value="tok"), \
+         patch("backend.services.crowdsourcing.requests.post", return_value=ok) as mock_post:
+        crowdsourcing.push_jobs(db_session)
+        crowdsourcing.push_raw_jobs("Acme", [{"title": "Role", "url": "https://example.com/1"}])
+        crowdsourcing.check_network_fingerprints(["a" * 64], token="tok")
+        crowdsourcing.report_job("job_1", "expired")
+    assert mock_post.call_count == 4
+    for call in mock_post.call_args_list:
+        assert call.kwargs["headers"]["x-node-token"] == "tok"
+
+
+def test_no_token_skips_push_and_prefill_silently(db_session):
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True))
+    job = _make_job(db_session, "https://acme.com/jobs/1")
+    with patch("backend.services.crowdsourcing._cloud_token", return_value=None), \
+         patch("backend.services.crowdsourcing.requests.post") as mock_post, \
+         patch("backend.services.crowdsourcing.logger") as mock_log:
+        result = crowdsourcing.push_jobs(db_session)
+        crowdsourcing.push_raw_jobs("Acme", [{"title": "Role", "url": "https://example.com/1"}])
+        filled = crowdsourcing.prefill_jobs_from_network(db_session, [job], crud.get_settings(db_session))
+    mock_post.assert_not_called()
+    mock_log.warning.assert_not_called()
+    assert result["skipped"] is True and filled == 0
+    db_session.refresh(job)
+    assert job.crowdsource_pushed_at is None  # still pushed once a token is set

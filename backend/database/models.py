@@ -59,6 +59,9 @@ class Job(Base):
     # Set once this job has been successfully pushed to the crowdsourcing API
     crowdsource_pushed_at = Column(DateTime(timezone=True), nullable=True)
 
+    # Set once this job has been included in a Telegram match alert (never re-alerted)
+    alerted_at = Column(DateTime(timezone=True), nullable=True)
+
 class Settings(Base):
     __tablename__ = "settings"
 
@@ -84,6 +87,8 @@ class Settings(Base):
     profile_narrative = Column(Text, nullable=True)
     debug_logging_enabled = Column(Boolean, default=False)
     min_match_score = Column(Integer, default=50)
+    alert_min_score = Column(Integer, default=75)   # Telegram match alerts at/above this score
+    max_eval_per_run = Column(Integer, default=200)  # cap on auto-evaluated jobs per sync
     total_prompt_tokens = Column(Integer, default=0)
     total_candidate_tokens = Column(Integer, default=0)
     custom_guidelines = Column(String, nullable=True)

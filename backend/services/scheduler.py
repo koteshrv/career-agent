@@ -10,7 +10,7 @@ from backend.database import schemas
 from backend.services import notifications
 from backend.services import crowdsourcing
 from backend.database import models
-from backend.services.api_engine import run_api_sync
+from backend.services.api_engine import run_api_sync, evaluate_new_jobs
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,7 @@ def _scheduled_sync(user_id: any = None):
         crud.update_scraper_log(db, log.id, jobs_found=len(new_jobs), status="SUCCESS", detailed_logs=json.dumps(company_logs), raw_logs=raw_logs_str)
         notifications.notify_broken_targets(db)
         notifications.ping_healthcheck(db, True)
+        evaluate_new_jobs(db, new_jobs)
     except Exception as e:
         raw_logs_str = "\n".join(capture_handler.logs)
         crud.update_scraper_log(db, log.id, status="FAILED", error_message=str(e), raw_logs=raw_logs_str)

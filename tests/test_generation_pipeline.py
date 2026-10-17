@@ -77,7 +77,7 @@ def resumes_dir(tmp_path, monkeypatch):
 def test_resume_helpers_are_single_user(resumes_dir):
     assert ai_agent.list_resumes() == []
     (resumes_dir / "cv.tex").write_text(r"\documentclass{article}\begin{document}hi\end{document}")
-    (resumes_dir / "notes.txt").write_text("ignored")
+    (resumes_dir / "notes.docx").write_text("ignored")
 
     assert ai_agent.list_resumes() == ["cv.tex"]
     assert ai_agent._resumes_dir() == resumes_dir

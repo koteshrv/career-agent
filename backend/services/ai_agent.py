@@ -92,7 +92,8 @@ UPLOAD_DIR = Path(".data/uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 RESUMES_DIR = UPLOAD_DIR / "resumes"
 RESUMES_DIR.mkdir(parents=True, exist_ok=True)
-ALLOWED_RESUME_EXT = (".pdf", ".tex")
+ALLOWED_RESUME_EXT = (".pdf", ".tex", ".txt", ".md")
+PLAIN_TEXT_RESUME_EXT = (".tex", ".txt", ".md")
 
 # Flatten the pre-single-user per-user resume subdirectories (resumes/<user_id>/x.pdf).
 for _sub in [d for d in RESUMES_DIR.iterdir() if d.is_dir()]:
@@ -128,7 +129,7 @@ def _resumes_dir() -> Path:
 def list_resumes() -> list:
     """
     List all uploaded resumes.
-    Only returns files with allowed extensions (.pdf, .tex).
+    Only returns files with allowed extensions (ALLOWED_RESUME_EXT).
     """
     return sorted(p.name for p in _resumes_dir().glob("*") if p.suffix.lower() in ALLOWED_RESUME_EXT)
 
@@ -162,14 +163,14 @@ def delete_resume(name: str) -> bool:
 def extract_resume_text(name: str = None) -> str:
     """
     Extract readable text from a resume file.
-    Reads .tex files directly as plain text, or parses .pdf files using PyPDF2.
+    Reads .tex/.txt/.md files directly as plain text, or parses .pdf files using PyPDF2.
     """
     path = _resume_path(name)
     if not path or not path.exists():
         return ""
     try:
-        # .tex resumes are read as plain text (cleaner source than a parsed PDF).
-        if path.suffix.lower() == ".tex":
+        # Text resumes are read as-is (cleaner source than a parsed PDF).
+        if path.suffix.lower() in PLAIN_TEXT_RESUME_EXT:
             return path.read_text(encoding="utf-8", errors="ignore")
         text = ""
         with open(path, "rb") as f:
@@ -679,11 +680,23 @@ async def generate_application_materials(job_title: str, company: str, location:
     }) + "\n"
 
 
-def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None) -> dict:
+def ai_config_problem(settings) -> str:
+    """Why the current ai_mode can't run unattended, or None when it can.
+    Expects decrypted settings (crud.get_settings). Cloud modes need their key;
+    local CLIs and Ollama need none."""
+    mode = getattr(settings, "ai_mode", None) or "gemini"
+    if mode.startswith("cli_") or mode in ("ollama", "local_cli"):
+        return None
+    key_field = "cerebras_api_key" if mode == "cerebras" else "gemini_api_key"
+    return None if getattr(settings, key_field, None) else f"no {key_field} set for ai_mode '{mode}'"
+
+
+def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None, settings: any = None) -> dict:
     """
     Extracts a full onboarding profile from a resume.
     Uses AI to parse out target roles, compensation, narrative, and keywords.
-    Returns a dictionary of the parsed structured JSON.
+    Returns a dictionary of the parsed structured JSON. With `settings`, routes
+    through the configured ai_mode (_route_generation); otherwise _generate.
 
     Raises ValueError if the model errored or its answer could not be parsed —
     callers must surface that, since silently returning {} looks to the user
@@ -703,7 +716,10 @@ def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None
 
     prompt = f"{interview_prompt}\n\nResume:\n---\n{resume_text}\n---"
 
-    result = _generate(prompt, api_key, model_name, user_id)
+    if settings is not None:
+        result = _route_generation(prompt, settings.ai_mode or "gemini", settings, user_id=user_id)
+    else:
+        result = _generate(prompt, api_key, model_name, user_id)
     if result.startswith("Error"):
         logger.error(f"Onboarding extraction error: {result}")
         raise ValueError(result)
