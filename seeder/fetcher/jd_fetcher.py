@@ -13,6 +13,8 @@ import os
 import re
 import subprocess
 import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 from urllib.parse import urlparse
@@ -69,6 +71,42 @@ _BOT_MARKERS = (
     "are you a robot",
     "captcha-delivery.com",
 )
+
+
+# ---------------------------------------------------------------------------
+# Throttling: 429 / 503 is "come back later", not a failure to escalate.
+# Same semantics as the Node layer (sources/providers/_http.mjs): Retry-After is
+# honoured but CLAMPED, so a hostile or misconfigured `Retry-After: 86400`
+# cannot stall a sweep.
+# ---------------------------------------------------------------------------
+THROTTLED_STATUSES = (429, 503)
+MAX_RETRY_AFTER = 60.0
+DEFAULT_RETRY_AFTER = 5.0
+
+
+def parse_retry_after(value: Optional[str], default: float = DEFAULT_RETRY_AFTER) -> float:
+    """Retry-After (delta-seconds or HTTP-date) -> seconds, clamped to [0, MAX_RETRY_AFTER]."""
+    secs = default
+    if value:
+        try:
+            secs = float(str(value).strip())
+        except ValueError:
+            try:
+                secs = (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds()
+            except Exception:
+                secs = default
+    return max(0.0, min(secs, MAX_RETRY_AFTER))
+
+
+def throttled_status(seconds: float) -> str:
+    return f"throttled:{seconds:g}"
+
+
+def throttled_seconds(status: str) -> Optional[float]:
+    """Back-off seconds carried by a 'throttled:<secs>' status, else None."""
+    if not isinstance(status, str) or not status.startswith("throttled:"):
+        return None
+    return parse_retry_after(status.split(":", 1)[1])
 
 
 def _is_bot_wall(text: str) -> bool:
@@ -270,7 +308,8 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
     """
     (text, status): 'active' = got page text (not yet judged), 'expired' = 404/410,
     'blocked' = bot wall / 401 / 403, 'redirected' = bounced off the posting (see
-    redirected_away), 'uncertain' = network or other failure.
+    redirected_away), 'throttled:<secs>' = 429/503 with a clamped Retry-After,
+    'uncertain' = network or other failure.
     """
     headers = {
         "User-Agent": BROWSER_USER_AGENT,
@@ -290,6 +329,12 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
     body = resp.text or ""
     if _is_bot_wall(_norm(_TAG_RE.sub(" ", _MEDIA_RE.sub(" ", body[:20000])))):
         return None, "blocked"
+    if resp.status_code in THROTTLED_STATUSES:
+        # Retried after the domain schedule has been pushed back, never escalated
+        # to a browser render: that would hit the same host 10-40 times more.
+        secs = parse_retry_after(resp.headers.get("Retry-After"))
+        logger.warning(f"HTTP {resp.status_code} (throttled {secs:g}s) for {url}")
+        return None, throttled_status(secs)
     if resp.status_code != 200:
         logger.warning(f"HTTP {resp.status_code} for {url}")
         return None, "uncertain"
@@ -377,6 +422,8 @@ def _browser_result(data: dict, url: str = "") -> Tuple[Optional[str], str]:
         return None, "expired"
     if code in (401, 403) or _is_bot_wall(f"{data.get('title') or ''}\n{text}"):
         return None, "blocked"
+    if code in THROTTLED_STATUSES:  # no response headers from the browser tier
+        return None, throttled_status(parse_retry_after(None))
     if url and redirected_away(url, data.get("finalUrl") or ""):
         return None, "redirected"
     return (text, "active") if text else (None, "uncertain")
@@ -552,7 +599,9 @@ async def fetch_jd_two_tier(
 ) -> Tuple[Optional[str], str]:
     """
     Detail fetcher -> HTTP -> Playwright. Returns (text, "active") only for text that
-    passes jd_quality.assess; otherwise (None, "expired" | "blocked" | "bad:<reason>" | "uncertain").
+    passes jd_quality.assess; otherwise
+    (None, "expired" | "blocked" | "bad:<reason>" | "throttled:<secs>" | "uncertain").
+    A redirect off the posting (redirected_away) counts as "expired".
     Playwright runs only when HTTP gave no passing text; the longest passing text wins.
     """
     passing: List[str] = []
@@ -566,7 +615,12 @@ async def fetch_jd_two_tier(
         if status == "blocked":
             outcome = "blocked"
         if status == "redirected":
-            outcome = "bad:redirected"
+            # A posting that bounces to the board's own listing is gone. It used
+            # to be recorded as a retryable failure, so every dead posting burned
+            # all MAX_FETCH_ATTEMPTS (~11k wasted fetches: EPAM, Accenture, Wells
+            # Fargo). redirected_away() already ignores scheme/host/locale-only
+            # redirects, so what reaches here really has lost the posting id.
+            return True
         if not text:
             return False
         q = _assess(text, title, company or "")
@@ -591,8 +645,8 @@ async def fetch_jd_two_tier(
         text, status = await fetch_jd_http(url)
         if judge(text, status):
             return None, "expired"
-        if status == "redirected":  # a browser follows the same server redirect
-            return None, outcome
+        if status.startswith("throttled:"):  # the host asked for quiet; don't render it
+            return None, status
         if passing:
             return passing[0], "active"
 
@@ -602,6 +656,8 @@ async def fetch_jd_two_tier(
             text, status = await fetch_jd_playwright(url)
         if judge(text, status):
             return None, "expired"
+        if status.startswith("throttled:") and not passing:
+            return None, status
         if passing and not skip_http:
             mark_http_failed(company, domain)
             logger.info(f"[Fetcher] HTTP gave no usable JD but Playwright did; routing '{company or domain}' to Playwright.")

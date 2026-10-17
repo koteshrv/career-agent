@@ -210,8 +210,12 @@ def test_redirect_away_is_bad_not_active():
     assert not jf.redirected_away("https://acme.example/careers/job?gh_jid=12345", "https://boards.greenhouse.io/acme/jobs/12345")
     assert jf._browser_result({"text": JD, "finalUrl": "https://careers.epam.com/en/jobs"},
                               "https://careers.epam.com/en/vacancy/dev-blt9q_en") == (None, "redirected")
+    # A redirect off the posting is a closure, not a retryable failure: it used to
+    # come back "bad:redirected" and burn every fetch attempt on a dead posting.
     res, calls = run(http=(None, "redirected"), pw=(JD, "active"))
-    assert res == (None, "bad:redirected") and "pw" not in calls
+    assert res == (None, "expired") and "pw" not in calls
+    res, calls = run(detail={"text": "", "closed": False}, http=(None, "redirected"))
+    assert res == (None, "expired")
 
 
 def test_bot_wall_detection():
@@ -221,6 +225,55 @@ def test_bot_wall_detection():
     assert jf._browser_result({"text": "Access Denied. Reference #18.abc", "statusCode": 403}) == (None, "blocked")
     assert jf._browser_result({"text": "", "statusCode": 404}) == (None, "expired")
     assert jf._browser_result({"text": JD, "statusCode": 200}) == (JD.strip(), "active")
+
+
+def test_retry_after_is_parsed_and_clamped():
+    from email.utils import format_datetime
+    from datetime import datetime, timedelta, timezone
+    assert jf.parse_retry_after("3") == 3.0
+    assert jf.parse_retry_after(" 7 ") == 7.0
+    assert jf.parse_retry_after("86400") == jf.MAX_RETRY_AFTER  # hostile value clamped
+    assert jf.parse_retry_after("-5") == 0.0
+    assert jf.parse_retry_after(None) == jf.DEFAULT_RETRY_AFTER
+    assert jf.parse_retry_after("soon") == jf.DEFAULT_RETRY_AFTER
+    soon = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=20))
+    assert 15 <= jf.parse_retry_after(soon) <= 21
+    assert jf.parse_retry_after(format_datetime(datetime(2000, 1, 1, tzinfo=timezone.utc))) == 0.0
+    assert jf.throttled_seconds("throttled:9") == 9.0
+    assert jf.throttled_seconds("throttled:bad") == jf.DEFAULT_RETRY_AFTER
+    assert jf.throttled_seconds("uncertain") is None
+    assert jf.throttled_seconds(None) is None
+
+
+def test_429_is_throttled_not_uncertain_and_never_escalates():
+    class FakeResp:
+        def __init__(self, code, headers=None):
+            self.status_code, self.headers, self.text, self.history = code, headers or {}, "Too Many Requests", []
+            self.url = "https://jobs.acme.example/1"
+
+    class FakeClient:
+        def __init__(self, resp): self.resp = resp
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url): return self.resp
+
+    def http(code, headers=None):
+        import httpx
+        real = httpx.AsyncClient
+        httpx.AsyncClient = lambda **kw: FakeClient(FakeResp(code, headers))
+        try:
+            return asyncio.run(jf.fetch_jd_http("https://jobs.acme.example/1"))
+        finally:
+            httpx.AsyncClient = real
+
+    assert http(429, {"Retry-After": "12"}) == (None, "throttled:12")
+    assert http(503) == (None, f"throttled:{jf.DEFAULT_RETRY_AFTER:g}")
+    assert http(500) == (None, "uncertain")  # a plain 5xx keeps the old classification
+    assert jf._browser_result({"text": "", "statusCode": 429}) == (None, f"throttled:{jf.DEFAULT_RETRY_AFTER:g}")
+
+    # A throttling host must not then be hit with a full browser render.
+    res, calls = run(http=(None, "throttled:12"), pw=(JD, "active"))
+    assert res == (None, "throttled:12") and "pw" not in calls
 
 
 if __name__ == "__main__":

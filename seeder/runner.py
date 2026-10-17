@@ -53,7 +53,12 @@ from extractor.ai_extractor import (
     extract_batch_metadata_async,
     extract_job_metadata_async,
 )
-from fetcher.jd_fetcher import compute_job_fingerprint, fetch_jd_two_tier
+from fetcher.jd_fetcher import (
+    compute_job_fingerprint,
+    fetch_jd_two_tier,
+    is_http_failed,
+    throttled_seconds,
+)
 
 try:
     from fetcher.jd_quality import assess
@@ -412,16 +417,36 @@ def render_fetch_failure_table(metrics: MetricsCollector, max_rows: int = 30):
     print("=" * 96 + "\n")
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+# One browser render = a navigation plus its surviving same-host subresources.
+# Charged as this many paced slots so the domain limiter prices it honestly.
+BROWSER_FETCH_SLOTS = _env_int("SEEDER_BROWSER_FETCH_SLOTS", 5)
+
+
 class DomainRateLimiter:
     """
     Ensures polite pacing across concurrent workers.
-    Enforces a light cooldown interval (default: 1.0s) per domain,
-    and limits concurrency per domain to max 5 workers to prevent worker starvation.
+    Enforces a light cooldown interval (default: 1.0s) per domain, and bounds
+    per-domain concurrency (SEEDER_DOMAIN_CONCURRENCY, default 2).
+
+    Two, not five: one fetch_jd_two_tier() call is not one request. It can emit
+    a detail API call, a page GET and a full Playwright navigation whose
+    surviving same-host subresources add several more, so five concurrent
+    workers on one host meant tens of in-flight requests against it.
     """
-    def __init__(self, min_delay_seconds: float = 1.0, jitter_ratio: float = 0.2, max_domain_concurrency: int = 5):
+    def __init__(self, min_delay_seconds: float = 1.0, jitter_ratio: float = 0.2,
+                 max_domain_concurrency: Optional[int] = None):
         self.default_delay = min_delay_seconds
         self.jitter_ratio = jitter_ratio
-        self.max_domain_concurrency = max_domain_concurrency
+        self.max_domain_concurrency = max(1, max_domain_concurrency
+                                          if max_domain_concurrency is not None
+                                          else _env_int("SEEDER_DOMAIN_CONCURRENCY", 2))
         self.scheduled_times: Dict[str, float] = {}
         self.domain_semaphores: Dict[str, asyncio.Semaphore] = {}
         self._lock = asyncio.Lock()
@@ -439,7 +464,26 @@ class DomainRateLimiter:
             self.domain_semaphores[domain] = asyncio.Semaphore(self.max_domain_concurrency)
         return self.domain_semaphores[domain]
 
-    async def wait(self, url: str):
+    def penalize(self, url: str, seconds: float):
+        """
+        A host answered 429/503: push its next allowed request out by `seconds`
+        (already clamped by jd_fetcher.parse_retry_after). Sync on purpose -
+        there is no await between the read and the write, so the event loop
+        cannot interleave another worker and no lock is needed.
+        """
+        if not url or seconds <= 0:
+            return
+        domain = self.get_domain(url)
+        target = time.monotonic() + seconds
+        if target > self.scheduled_times.get(domain, 0.0):
+            self.scheduled_times[domain] = target
+
+    async def wait(self, url: str, slots: int = 1):
+        """
+        Paces one request against `url`'s domain. `slots` > 1 charges the domain
+        for several: a browser render is a navigation plus every surviving
+        same-host subresource, which must not be billed as a single GET.
+        """
         if not url:
             return
         domain = self.get_domain(url)
@@ -450,7 +494,9 @@ class DomainRateLimiter:
         async with self._lock:
             scheduled = self.scheduled_times.get(domain, 0.0)
             target_time = max(now, scheduled + delay) + jitter
-            self.scheduled_times[domain] = target_time
+            # This request goes at the normal pace; the extra slots push the
+            # domain's *next* allowed request out instead of delaying this one.
+            self.scheduled_times[domain] = target_time + max(0, int(slots) - 1) * delay
             sleep_duration = max(0.0, target_time - now)
 
         if sleep_duration > 0:
@@ -776,234 +822,261 @@ async def job_worker(
 
     while True:
         job = await queue.get()
-        if job is None:
-            if live_dashboard:
-                live_dashboard.update_worker(worker_id, "Idle")
-            queue.task_done()
-            break
-
-        async with counter_lock:
-            progress_counter["done"] += 1
-            current_num = progress_counter["done"]
-
-        title = job.get("title", "Unknown")
-        company = job.get("company", "Unknown")
-        url = job.get("url", "")
-        location = job.get("location", "Unknown")
-        ats_provider = job.get("provider", "generic")
-
-        if verbose or not live_dashboard:
-            pct = round((current_num / total_count) * 100, 1)
-            logger.info(f"[W{worker_id}] [{current_num}/{total_count} ({pct}%)] Processing: {company} - {title}")
-        t_job_start = time.perf_counter()
-        start_clock = datetime.now().strftime("%H:%M:%S")
-
-        jd_text = job.get("raw_description") or job.get("description") or ""
-        fetch_duration = 0.0
-        skip_jd_fetch = job.get("skip_jd_fetch", False)
-
-        if live_dashboard:
-            status_verb = "Enriching" if mode == "enrich_only" else "Fetching"
-            live_dashboard.update_worker(worker_id, f"🟡 [{status_verb}] {company} - {title[:32]}")
-            live_dashboard.render()
-
-        force_pw = job.get("force_playwright", False)
-        # -------------------------------------------------------------
-        # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
-        # -------------------------------------------------------------
-        # Providers cap a free list-payload description at 4,000 chars
-        # (DESCRIPTION_CAP in sources/providers/_html-to-text.mjs); one that
-        # long is truncated, so fetch the full posting instead. So is one that
-        # fails the quality check (empty, nav menu, loading shell, ...).
-        provider_q = assess(jd_text, title, company)
-        provider_ok = provider_q["ok"]
-        jd_truncated = len(jd_text) >= 4000
-        outcome = "ok"
-        # A card description only skips the fetch when it is actually usable;
-        # platforms whose list API ships no body (e.g. SmartRecruiters) fall
-        # through to the normal fetch path instead of being recorded as bad.
-        if skip_jd_fetch and mode != "enrich_only" and provider_ok and not jd_truncated:
-            logger.debug(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
-            if live_dashboard and mode == "fetch_only":
-                live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
-            if metrics:
-                await metrics.record_fetch(company, success=True, duration=0.0)
-        elif mode != "enrich_only" and (force_pw or jd_truncated or not provider_ok):
-            domain = rate_limiter.get_domain(url)
-            sem = rate_limiter.get_domain_semaphore(domain)
-            liveness = "uncertain"
-            text = None
-
-            # Only a network failure ("uncertain") is worth a quick second try;
-            # blocked / bad:<reason> / expired answers would just repeat.
-            for attempt in (1, 2):
-                async with sem:
-                    await rate_limiter.wait(url)
-                    t_fetch_start = time.perf_counter()
-                    text, liveness = await fetch_jd_two_tier(
-                        url,
-                        allow_playwright=True,
-                        force_playwright=force_pw,
-                        company=company,
-                        title=title,
-                        ats_provider=ats_provider,
-                    )
-                    fetch_duration = time.perf_counter() - t_fetch_start
-                if liveness != "uncertain" or attempt == 2:
-                    break
+        # Bound before the try so the handler below can always log and record.
+        company, title, fetch_duration = "Unknown", "Unknown", 0.0
+        try:
+            if job is None:
                 if live_dashboard:
-                    live_dashboard.update_worker(worker_id, f"🟠 [{company}] Quick retry...")
-                    live_dashboard.render()
-                await asyncio.sleep(1.0)
+                    live_dashboard.update_worker(worker_id, "Idle")
+                break
 
-            # A failed fetch is not proof the posting is gone: otherwise keep the
-            # provider's own (possibly truncated) description if it passes the quality check.
-            if liveness == "active" and text:
-                jd_text = text
-            elif liveness == "expired" or not provider_ok:
-                outcome = liveness
+            async with counter_lock:
+                progress_counter["done"] += 1
+                current_num = progress_counter["done"]
 
-        if outcome != "ok":
-            save_fetch_result(session_factory, job, None, outcome)
+            title = job.get("title", "Unknown")
+            company = job.get("company", "Unknown")
+            url = job.get("url", "")
+            location = job.get("location", "Unknown")
+            ats_provider = job.get("provider", "generic")
+
             if verbose or not live_dashboard:
-                logger.warning(f"[W{worker_id}] Skipped ({outcome}) in {fetch_duration:.2f}s: {title}")
-            if live_dashboard:
-                live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} ({outcome})")
-                live_dashboard.increment_failed()
-                live_dashboard.render()
-            if metrics:
-                await metrics.record_fetch(company, success=False, duration=fetch_duration, reason=outcome)
-            queue.task_done()
-            continue
-        if fetch_duration:
-            logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {company} - {title}")
-            if live_dashboard and mode == "fetch_only":
-                live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} ({fetch_duration:.2f}s)")
-            if metrics:
-                await metrics.record_fetch(company, success=True, duration=fetch_duration)
+                pct = round((current_num / total_count) * 100, 1)
+                logger.info(f"[W{worker_id}] [{current_num}/{total_count} ({pct}%)] Processing: {company} - {title}")
+            t_job_start = time.perf_counter()
+            start_clock = datetime.now().strftime("%H:%M:%S")
 
-        # If in fetch_only mode, save to SQLite with status='fetched' and stop
-        if mode == "fetch_only":
-            save_fetch_result(session_factory, job, jd_text, "active")
-            fetch_total_dur = time.perf_counter() - t_job_start
-            end_clock = datetime.now().strftime("%H:%M:%S")
-            logger.debug(
-                f"[W{worker_id}] [{current_num}/{total_count}] ✅ Saved raw JD to SQLite ({len(jd_text):,} chars) "
-                f"in {fetch_total_dur:.2f}s (Started: {start_clock} | Ended: {end_clock}): {company} - {title}"
-            )
+            jd_text = job.get("raw_description") or job.get("description") or ""
+            fetch_duration = 0.0
+            skip_jd_fetch = job.get("skip_jd_fetch", False)
+
             if live_dashboard:
+                status_verb = "Enriching" if mode == "enrich_only" else "Fetching"
+                live_dashboard.update_worker(worker_id, f"🟡 [{status_verb}] {company} - {title[:32]}")
+                live_dashboard.render()
+
+            force_pw = job.get("force_playwright", False)
+            # -------------------------------------------------------------
+            # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
+            # -------------------------------------------------------------
+            # Providers cap a free list-payload description at 4,000 chars
+            # (DESCRIPTION_CAP in sources/providers/_html-to-text.mjs); one that
+            # long is truncated, so fetch the full posting instead. So is one that
+            # fails the quality check (empty, nav menu, loading shell, ...).
+            provider_q = assess(jd_text, title, company)
+            provider_ok = provider_q["ok"]
+            jd_truncated = len(jd_text) >= 4000
+            outcome = "ok"
+            # A card description only skips the fetch when it is actually usable;
+            # platforms whose list API ships no body (e.g. SmartRecruiters) fall
+            # through to the normal fetch path instead of being recorded as bad.
+            if skip_jd_fetch and mode != "enrich_only" and provider_ok and not jd_truncated:
+                logger.debug(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+                if live_dashboard and mode == "fetch_only":
+                    live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
+                if metrics:
+                    await metrics.record_fetch(company, success=True, duration=0.0)
+            elif mode != "enrich_only" and (force_pw or jd_truncated or not provider_ok):
+                domain = rate_limiter.get_domain(url)
+                sem = rate_limiter.get_domain_semaphore(domain)
+                # Playwright is certain here (forced, or HTTP is known useless for
+                # this company/domain), so pace the host for a whole render.
+                slots = BROWSER_FETCH_SLOTS if (force_pw or is_http_failed(company, domain)) else 1
+                liveness = "uncertain"
+                text = None
+
+                # Only a network failure ("uncertain") or a throttle is worth a
+                # second try; blocked / bad:<reason> / expired would just repeat.
+                for attempt in (1, 2):
+                    async with sem:
+                        await rate_limiter.wait(url, slots=slots)
+                        t_fetch_start = time.perf_counter()
+                        text, liveness = await fetch_jd_two_tier(
+                            url,
+                            allow_playwright=True,
+                            force_playwright=force_pw,
+                            company=company,
+                            title=title,
+                            ats_provider=ats_provider,
+                        )
+                        fetch_duration = time.perf_counter() - t_fetch_start
+                    # 429/503: back the whole domain off by Retry-After, then let
+                    # rate_limiter.wait() above serve the delay on the retry. The old
+                    # flat 1.0s re-ran the full two-tier (Playwright included) into a
+                    # host that had just asked for quiet.
+                    retry_after = throttled_seconds(liveness)
+                    if retry_after is not None:
+                        rate_limiter.penalize(url, retry_after)
+                        liveness = "throttled"
+                    if (liveness not in ("uncertain", "throttled")) or attempt == 2:
+                        break
+                    if live_dashboard:
+                        live_dashboard.update_worker(worker_id, f"🟠 [{company}] Quick retry...")
+                        live_dashboard.render()
+                    if retry_after is None:
+                        await asyncio.sleep(1.0)
+
+                # A failed fetch is not proof the posting is gone: otherwise keep the
+                # provider's own (possibly truncated) description if it passes the quality check.
+                if liveness == "active" and text:
+                    jd_text = text
+                elif liveness == "expired" or not provider_ok:
+                    outcome = liveness
+
+            if outcome != "ok":
+                save_fetch_result(session_factory, job, None, outcome)
+                if verbose or not live_dashboard:
+                    logger.warning(f"[W{worker_id}] Skipped ({outcome}) in {fetch_duration:.2f}s: {title}")
+                if live_dashboard:
+                    live_dashboard.update_worker(worker_id, f"⚪ {company} - {title[:32]} ({outcome})")
+                    live_dashboard.increment_failed()
+                    live_dashboard.render()
+                if metrics:
+                    await metrics.record_fetch(company, success=False, duration=fetch_duration, reason=outcome)
+                continue
+            if fetch_duration:
+                logger.info(f"[W{worker_id}] [Fetch] Finished in {fetch_duration:.2f}s ({len(jd_text):,} chars) for: {company} - {title}")
+                if live_dashboard and mode == "fetch_only":
+                    live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} ({fetch_duration:.2f}s)")
+                if metrics:
+                    await metrics.record_fetch(company, success=True, duration=fetch_duration)
+
+            # If in fetch_only mode, save to SQLite with status='fetched' and stop
+            if mode == "fetch_only":
+                save_fetch_result(session_factory, job, jd_text, "active")
+                fetch_total_dur = time.perf_counter() - t_job_start
+                end_clock = datetime.now().strftime("%H:%M:%S")
+                logger.debug(
+                    f"[W{worker_id}] [{current_num}/{total_count}] ✅ Saved raw JD to SQLite ({len(jd_text):,} chars) "
+                    f"in {fetch_total_dur:.2f}s (Started: {start_clock} | Ended: {end_clock}): {company} - {title}"
+                )
+                if live_dashboard:
+                    live_dashboard.increment_done()
+                    live_dashboard.render()
+                continue
+
+            # -------------------------------------------------------------
+            # STAGE 2: Parallel AI Extraction via Gemma SlotPool
+            # -------------------------------------------------------------
+            if not slot_pool:
+                logger.error(f"[W{worker_id}] SlotPool is required for AI enrichment. Skipping.")
+                continue
+
+            if live_dashboard:
+                live_dashboard.update_worker(worker_id, f"⏳ {company} - {title[:28]} (waiting for AI slot...)")
+                live_dashboard.render()
+
+            def _on_slot_leased(s):
+                if live_dashboard:
+                    slot_tag = s.name.split("[")[-1].replace("]", "") if "[" in s.name else s.name
+                    live_dashboard.update_worker(worker_id, f"🤖 [{slot_tag}] {company} - {title[:26]} (extracting...)")
+                    live_dashboard.render()
+
+            t_ai_start = time.perf_counter()
+            try:
+                extraction = await extract_job_metadata_async(
+                    raw_description=jd_text,
+                    title=title,
+                    company=company,
+                    slot_pool=slot_pool,
+                    http_client=http_client,
+                    on_slot_acquired=_on_slot_leased,
+                )
+            except QuotaExhausted as e:
+                logger.warning(f"[W{worker_id}] {e}; saving {company} - {title} as 'fetched' for the enricher.")
+                extraction = {}
+            ai_duration = time.perf_counter() - t_ai_start
+            total_job_duration = time.perf_counter() - t_job_start
+            end_clock = datetime.now().strftime("%H:%M:%S")
+
+            slot_used = extraction.pop("_slot_used", "N/A")
+            token_usage = extraction.pop("_tokens", {})
+            ai_elapsed = extraction.pop("_elapsed_sec", ai_duration)
+            tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
+
+            if metrics:
+                await metrics.record_enrichment(company, token_usage, ai_duration, success=has_metadata(extraction))
+
+            if not has_metadata(extraction):
+                # No usable AI answer: keep the fetched text as 'fetched' so the enricher retries it.
+                save_fetch_result(session_factory, job, jd_text, "active")
+                if live_dashboard:
+                    live_dashboard.increment_failed()
+                    live_dashboard.render()
+                continue
+
+            if live_dashboard:
+                slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used
+                live_dashboard.update_worker(worker_id, f"🟢 [{slot_tag}] {company} - {title[:28]} ({ai_duration:.1f}s, {tot_tok:,}t)")
                 live_dashboard.increment_done()
                 live_dashboard.render()
-            queue.task_done()
-            continue
 
-        # -------------------------------------------------------------
-        # STAGE 2: Parallel AI Extraction via Gemma SlotPool
-        # -------------------------------------------------------------
-        if not slot_pool:
-            logger.error(f"[W{worker_id}] SlotPool is required for AI enrichment. Skipping.")
-            queue.task_done()
-            continue
+            metadata = extraction.get("structured_metadata") or {
+                k: v for k, v in extraction.items() if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec")
+            }
+            cleaned_jd = extraction.get("cleaned_description") or jd_text
 
-        if live_dashboard:
-            live_dashboard.update_worker(worker_id, f"⏳ {company} - {title[:28]} (waiting for AI slot...)")
-            live_dashboard.render()
+            if verbose or not live_dashboard:
+                pct = round((current_num / total_count) * 100, 1)
+                preview = cleaned_jd[:280].replace("\n", " ").strip()
+                print("\n" + "=" * 80)
+                print(f"📌 [W{worker_id}] [{current_num}/{total_count} ({pct}%)] {company} — {title}")
+                print(f"🔗 URL: {url}")
+                print(f"📍 Location: {location} | ATS: {ats_provider}")
+                print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
+                print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
+                print(f"⏱️  Timeline:")
+                print(f"   • Started at       : {start_clock}")
+                print(f"   • Finished at      : {end_clock}")
+                print(f"   • Fetch Duration   : {fetch_duration:.2f}s")
+                print(f"   • AI Slot Duration : {ai_elapsed:.2f}s")
+                print(f"   • Total Turnaround : {total_job_duration:.2f}s")
+                print(f"📊 Metrics & Resources:")
+                print(f"   • AI Slot Channel  : {slot_used}")
+                print(f"   • Tokens (in/out)  : in={token_usage.get('in', 0):,} | out={token_usage.get('out', 0):,} | total={tot_tok:,}")
+                print(f"📝 Cleaned Markdown Preview:\n{preview}...")
+                print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
+                print("=" * 80 + "\n")
 
-        def _on_slot_leased(s):
+            is_expired = bool(extraction.get("is_expired", False) or metadata.get("is_expired", False))
+            status = "expired" if is_expired else "enriched"
+
+            # Save locally in SQLite as 'enriched' or 'expired'
+            db_record = {
+                "fingerprint": job["fingerprint"],
+                "ats_provider": ats_provider,
+                "company": company,
+                "title": title,
+                "url": url,
+                "location": location,
+                "workplace": metadata.get("remote_policy", "onsite"),
+                "raw_description": jd_text,
+                "cleaned_description": cleaned_jd,
+                "structured_metadata": metadata,
+                "status": status,
+            }
+            upsert_job(session_factory, db_record)
+
+            if not is_expired:  # counted only; push_pending_jobs reads SQLite
+                enriched_sink.append(job["fingerprint"])
+        except Exception as e:
+            # One unhandled error used to kill this worker task silently and leak
+            # an un-task_done item; losing every worker then hung queue.join()
+            # forever. Record the job as a failed fetch and keep going.
+            logger.error(f"[W{worker_id}] Unhandled error on {company} - {title}: {e}", exc_info=True)
+            if job:
+                try:
+                    save_fetch_result(session_factory, job, None, "error")
+                except Exception as save_err:
+                    logger.error(f"[W{worker_id}] Could not record the failed fetch: {save_err}")
             if live_dashboard:
-                slot_tag = s.name.split("[")[-1].replace("]", "") if "[" in s.name else s.name
-                live_dashboard.update_worker(worker_id, f"🤖 [{slot_tag}] {company} - {title[:26]} (extracting...)")
-                live_dashboard.render()
-
-        t_ai_start = time.perf_counter()
-        try:
-            extraction = await extract_job_metadata_async(
-                raw_description=jd_text,
-                title=title,
-                company=company,
-                slot_pool=slot_pool,
-                http_client=http_client,
-                on_slot_acquired=_on_slot_leased,
-            )
-        except QuotaExhausted as e:
-            logger.warning(f"[W{worker_id}] {e}; saving {company} - {title} as 'fetched' for the enricher.")
-            extraction = {}
-        ai_duration = time.perf_counter() - t_ai_start
-        total_job_duration = time.perf_counter() - t_job_start
-        end_clock = datetime.now().strftime("%H:%M:%S")
-
-        slot_used = extraction.pop("_slot_used", "N/A")
-        token_usage = extraction.pop("_tokens", {})
-        ai_elapsed = extraction.pop("_elapsed_sec", ai_duration)
-        tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
-
-        if metrics:
-            await metrics.record_enrichment(company, token_usage, ai_duration, success=has_metadata(extraction))
-
-        if not has_metadata(extraction):
-            # No usable AI answer: keep the fetched text as 'fetched' so the enricher retries it.
-            save_fetch_result(session_factory, job, jd_text, "active")
-            if live_dashboard:
+                live_dashboard.update_worker(worker_id, f"⚠️ Error: {str(e)[:30]}")
                 live_dashboard.increment_failed()
                 live_dashboard.render()
+            if metrics:
+                await metrics.record_fetch(company, success=False, duration=fetch_duration, reason="error")
+        finally:
             queue.task_done()
-            continue
-
-        if live_dashboard:
-            slot_tag = slot_used.split("[")[-1].replace("]", "") if "[" in slot_used else slot_used
-            live_dashboard.update_worker(worker_id, f"🟢 [{slot_tag}] {company} - {title[:28]} ({ai_duration:.1f}s, {tot_tok:,}t)")
-            live_dashboard.increment_done()
-            live_dashboard.render()
-
-        metadata = extraction.get("structured_metadata") or {
-            k: v for k, v in extraction.items() if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec")
-        }
-        cleaned_jd = extraction.get("cleaned_description") or jd_text
-
-        if verbose or not live_dashboard:
-            pct = round((current_num / total_count) * 100, 1)
-            preview = cleaned_jd[:280].replace("\n", " ").strip()
-            print("\n" + "=" * 80)
-            print(f"📌 [W{worker_id}] [{current_num}/{total_count} ({pct}%)] {company} — {title}")
-            print(f"🔗 URL: {url}")
-            print(f"📍 Location: {location} | ATS: {ats_provider}")
-            print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
-            print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
-            print(f"⏱️  Timeline:")
-            print(f"   • Started at       : {start_clock}")
-            print(f"   • Finished at      : {end_clock}")
-            print(f"   • Fetch Duration   : {fetch_duration:.2f}s")
-            print(f"   • AI Slot Duration : {ai_elapsed:.2f}s")
-            print(f"   • Total Turnaround : {total_job_duration:.2f}s")
-            print(f"📊 Metrics & Resources:")
-            print(f"   • AI Slot Channel  : {slot_used}")
-            print(f"   • Tokens (in/out)  : in={token_usage.get('in', 0):,} | out={token_usage.get('out', 0):,} | total={tot_tok:,}")
-            print(f"📝 Cleaned Markdown Preview:\n{preview}...")
-            print(f"\n🤖 Extracted Structured Metadata:\n{json.dumps(metadata, indent=2)}")
-            print("=" * 80 + "\n")
-
-        is_expired = bool(extraction.get("is_expired", False) or metadata.get("is_expired", False))
-        status = "expired" if is_expired else "enriched"
-
-        # Save locally in SQLite as 'enriched' or 'expired'
-        db_record = {
-            "fingerprint": job["fingerprint"],
-            "ats_provider": ats_provider,
-            "company": company,
-            "title": title,
-            "url": url,
-            "location": location,
-            "workplace": metadata.get("remote_policy", "onsite"),
-            "raw_description": jd_text,
-            "cleaned_description": cleaned_jd,
-            "structured_metadata": metadata,
-            "status": status,
-        }
-        upsert_job(session_factory, db_record)
-
-        if not is_expired:  # counted only; push_pending_jobs reads SQLite
-            enriched_sink.append(job["fingerprint"])
-        queue.task_done()
 
 
 async def batch_enrich_worker(

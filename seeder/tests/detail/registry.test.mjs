@@ -4,10 +4,10 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadDetailers, findDetailer, hostMatches } from '../../sources/detail/_registry.mjs';
-import { run } from '../../sources/fetch-detail.mjs';
+import { run, runWithBrowserFallback } from '../../sources/fetch-detail.mjs';
 import { htmlToTextFull } from '../../sources/detail/_text.mjs';
 
-const mod = (id, extra = '') => `export default { id: '${id}', hosts: ['${id}.test'], matches: j => j.url.includes('${id}.test'), async fetch(j) { ${extra || 'return { text: "hello " + j.url };'} } };`;
+const mod = (id, extra = '') => `export default { id: '${id}', hosts: ['${id}.test'], matches: j => j.url.includes('${id}.test'), async fetch(j, ctx = {}) { ${extra || 'return { text: "hello " + j.url };'} } };`;
 
 function tmpRegistry(files) {
   const dir = mkdtempSync(path.join(tmpdir(), 'detail-'));
@@ -62,4 +62,23 @@ test('htmlToTextFull: uncapped, keeps list/paragraph breaks, decodes escaped mar
   assert.equal(htmlToTextFull('<p>a</p><ul><li>b</li><li>c &amp; d</li></ul>'), 'a\n\n- b\n- c & d');
   assert.equal(htmlToTextFull('&lt;p&gt;x &amp;amp; y&lt;/p&gt;'), 'x & y');
   assert.equal(htmlToTextFull('<p>' + 'w '.repeat(5000) + '</p>').length, 9999);
+});
+
+test('runWithBrowserFallback: a WAF 403 is retried in a browser ctx, other errors are not', async () => {
+  const d = await tmpRegistry({
+    'f.mjs': mod('f', 'if (ctx.transport !== "browser") throw Object.assign(new Error("HTTP 403 Forbidden"), { status: 403 }); return { text: "jd via browser" };'),
+    'g.mjs': mod('g', 'throw Object.assign(new Error("HTTP 500"), { status: 500 });'),
+  });
+  let closed = 0;
+  const makeCtx = async url => {
+    assert.match(url, /^https:\/\/f\.test\//);  // the posting page itself is loaded first
+    return { ctx: { transport: 'browser' }, close: async () => { closed++; } };
+  };
+  assert.deepEqual(await runWithBrowserFallback({ url: 'https://f.test/1' }, d, makeCtx),
+                   { text: 'jd via browser', closed: false, via: 'f' });
+  assert.equal(closed, 1);  // the browser is always closed
+
+  let built = 0;
+  await assert.rejects(runWithBrowserFallback({ url: 'https://g.test/1' }, d, async () => { built++; return {}; }), /HTTP 500/);
+  assert.equal(built, 0);   // no browser launched for a non-403
 });
