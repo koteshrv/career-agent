@@ -691,12 +691,21 @@ def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Di
     (the seeder container, behind the VPN) it falls back to POST /v1/jobs, which
     only covers new jobs.
     """
-    pending = get_unpushed_jobs(session_factory)
     result = {"pushed": 0, "failed": 0, "expired": 0, "verified": 0}
 
+    def pending_batches():
+        """One batch of unpushed rows at a time, keyed on id: the queue grows every
+        run while the central store is unreachable and must not be held in RSS."""
+        after_id = 0
+        while True:
+            batch = get_unpushed_jobs(session_factory, limit=batch_size, after_id=after_id)
+            if not batch:
+                return
+            after_id = batch[-1]["id"]  # a failed batch stays queued; paging still advances
+            yield batch
+
     if not pg.is_configured():
-        for i in range(0, len(pending), batch_size):
-            batch = pending[i:i + batch_size]
+        for batch in pending_batches():
             if _push_via_api(batch, api_url):
                 mark_pushed(session_factory, [r["fingerprint"] for r in batch])
                 result["pushed"] += len(batch)
@@ -704,14 +713,12 @@ def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Di
                 result["failed"] += len(batch)
     else:
         try:
-            conn = pg.connect()
+            conn = pg.connect()  # before any row is read: a dead Postgres must fail cheaply
         except Exception as e:
             logger.error(f"Postgres connection failed: {e}. Everything stays queued for the next run.")
-            result["failed"] = len(pending)
             return result
         with conn:
-            for i in range(0, len(pending), batch_size):
-                batch = pending[i:i + batch_size]
+            for batch in pending_batches():
                 try:
                     pg.upsert_jobs(conn, batch)
                     mark_pushed(session_factory, [r["fingerprint"] for r in batch])

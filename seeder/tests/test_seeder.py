@@ -121,6 +121,31 @@ def test_raw_description_is_pushed_when_cleaning_left_nothing():
     assert runner._cap_utf8("\u20ac" * 40_000) == "\u20ac" * 21_000
 
 
+def test_push_reads_the_queue_one_page_at_a_time():
+    """The whole unpushed queue used to be materialised before the first push (and
+    before pg.connect()); it grows every run while the central store is down."""
+    os.environ.pop("DATABASE_URL", None)
+    sf = _db()
+    for fp in ("a", "b", "c", "d", "e"):
+        upsert_job(sf, _job(fp))
+    pages, sizes = [], []
+    original_get, original_push = runner.get_unpushed_jobs, runner.push_jobs_to_central_api
+    try:
+        def spy(session_factory, limit=None, after_id=0):
+            rows = original_get(session_factory, limit=limit, after_id=after_id)
+            pages.append((limit, after_id, len(rows)))
+            return rows
+        runner.get_unpushed_jobs = spy
+        runner.push_jobs_to_central_api = lambda jobs, api_url: sizes.append(len(jobs)) or True
+        assert runner.push_pending_jobs(sf, "https://api.example", batch_size=2)["pushed"] == 5
+    finally:
+        runner.get_unpushed_jobs, runner.push_jobs_to_central_api = original_get, original_push
+    assert sizes == [2, 2, 1] and all(limit == 2 for limit, _, _ in pages)
+    assert [n for _, _, n in pages] == [2, 2, 1, 0]  # never more than one batch in memory
+    assert [after for _, after, _ in pages] == sorted(after for _, after, _ in pages)  # keyed on id
+    assert get_unpushed_jobs(sf) == []
+
+
 def test_push_sends_the_raw_jd_not_the_ai_summary():
     """raw_description used to be filled from cleaned_description, so the central
     store received the AI's ~20%-length summary instead of the scraped JD."""

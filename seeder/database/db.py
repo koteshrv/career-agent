@@ -367,6 +367,7 @@ def _row_for_sync(r) -> Dict:
     except Exception:
         meta = {}
     return {
+        "id": r.id,  # the key callers page on (see get_unpushed_jobs)
         "fingerprint": r.fingerprint,
         "company": r.company,
         "title": r.title,
@@ -381,13 +382,19 @@ def _row_for_sync(r) -> Dict:
     }
 
 
-def get_unpushed_jobs(session_factory, limit: Optional[int] = None) -> List[Dict]:
-    """Enriched, still-open rows not yet written to the central store (API or Postgres)."""
+def get_unpushed_jobs(session_factory, limit: Optional[int] = None, after_id: int = 0) -> List[Dict]:
+    """
+    One page (ids > after_id, ordered by id) of enriched, still-open rows not yet
+    written to the central store (API or Postgres). Callers page with
+    after_id = last page's last "id": if the central store is unreachable the
+    queue grows every run, and the whole of it does not fit in a 512 MB container.
+    """
     with session_factory() as session:
         query = session.query(SeededJob).filter(
             SeededJob.status == "enriched",
             SeededJob.pushed_at.is_(None),
             SeededJob.closed_at.is_(None),
+            SeededJob.id > after_id,
         ).order_by(SeededJob.id.asc())
         if limit:
             query = query.limit(limit)
