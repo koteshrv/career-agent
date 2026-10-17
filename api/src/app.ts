@@ -10,6 +10,7 @@ import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
 import { chargeQuota, principalFor, quotaExhausted, secondsToUtcMidnight } from './quota';
+import { verifyNodeToken } from './saas/nodeTokens';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!config.trustedIpHeader) return undefined;
@@ -158,7 +159,7 @@ app.register(cors, {
   // Authorization carries the reader JWT every browser client sends; without
   // it here the preflight passes but the request itself never leaves the browser.
   allowedHeaders: ['Content-Type', 'Authorization', 'x-node-id'],
-  methods: ['POST', 'GET', 'DELETE', 'OPTIONS'],
+  methods: ['POST', 'GET', 'PUT', 'DELETE', 'OPTIONS'],
   // The SaaS routes (src/saas) authenticate with the ca_session cookie.
   credentials: true,
   maxAge: 600,
@@ -177,6 +178,8 @@ app.decorate('authenticate', async (request: FastifyRequest, reply: any) => {
   // Trusted nodes (the seeder, cron jobs) have no browser to solve a Turnstile
   // challenge with, so they send the shared NODE_API_KEY instead of a JWT.
   if (secretEquals(request.headers['x-api-key'], config.nodeApiKey)) return;
+  // Self-hosted installs: a per-user token from POST /v1/account/node-tokens.
+  if (request.headers['x-node-token'] && (await verifyNodeToken(request.headers['x-node-token']))) return;
   try {
     await request.jwtVerify();
   } catch (err) {
@@ -320,7 +323,7 @@ const INDIA_PLACES = [
   'noida', 'gurgaon', 'gurugram', 'kolkata', 'ahmedabad',
 ].join('|');
 const INDIA_PLACE_RE = new RegExp(`\\b(${INDIA_PLACES})\\b`, 'i');
-const INDIA_PLACE_SQL_RE = `\\y(${INDIA_PLACES})\\y`; // \y is Postgres's \b
+export const INDIA_PLACE_SQL_RE = `\\y(${INDIA_PLACES})\\y`; // \y is Postgres's \b
 
 const VALID_REMOTE_POLICIES = new Set(['remote', 'hybrid', 'onsite']);
 

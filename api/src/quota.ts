@@ -36,12 +36,19 @@ export function secondsToUtcMidnight(now = new Date()): number {
  */
 export async function principalFor(request: FastifyRequest): Promise<Principal | null> {
   if (secretEquals(request.headers['x-api-key'], config.nodeApiKey)) return null;
+  // A self-hosted install's node token counts against its owner's quota, so minting tokens can't unlock bulk copying.
+  const nodeToken = request.headers['x-node-token'];
   const token = readCookie(request, SESSION_COOKIE);
-  if (token) {
-    const row = await DB.prepare(
-      `SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.id = ? AND s.expires_at > NOW() AND u.deleted_at IS NULL`
-    ).bind(sha256(token)).first<{ user_id: string }>();
+  if (typeof nodeToken === 'string' || token) {
+    const row = typeof nodeToken === 'string'
+      ? await DB.prepare(
+          `SELECT t.user_id FROM node_tokens t JOIN users u ON u.id = t.user_id
+           WHERE t.token_hash = ? AND u.deleted_at IS NULL`
+        ).bind(sha256(nodeToken)).first<{ user_id: string }>()
+      : await DB.prepare(
+          `SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
+           WHERE s.id = ? AND s.expires_at > NOW() AND u.deleted_at IS NULL`
+        ).bind(sha256(token!)).first<{ user_id: string }>();
     if (row) {
       const { plan } = await getSubscription(row.user_id);
       return { key: `user:${row.user_id}`, limit: plan === 'pro' ? quotaLimits.paid : quotaLimits.free };

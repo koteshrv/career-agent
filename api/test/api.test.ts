@@ -1287,6 +1287,25 @@ describe('GET /v1/jobs - daily row quota', () => {
     expect((await search({ ...ip, cookie: 'ca_session=nope' })).statusCode).toBe(429);
   });
 
+  it("counts a node token against its owner's account, not as an exempt caller", async () => {
+    quotaLimits.free = 3;
+    const ip = { 'x-trusted-client-ip': '198.51.100.51' };
+    const cookie = await signIn('free');
+    const { rows } = await pool.query(
+      `SELECT s.user_id FROM sessions s WHERE s.id = $1`,
+      [createHash('sha256').update(cookie.split('=')[1]).digest('hex')]
+    );
+    const token = `cant_${crypto.randomUUID().replace(/-/g, '')}`;
+    await pool.query('INSERT INTO node_tokens (user_id, token_hash, label) VALUES ($1, $2, $3)', [
+      rows[0].user_id,
+      createHash('sha256').update(token).digest('hex'),
+      'test',
+    ]);
+    expect((await search({ ...ip, 'x-node-token': token })).statusCode).toBe(200); // 2 used
+    expect((await search({ ...ip, cookie })).statusCode).toBe(200); // 4 used: same account
+    expect((await search({ ...ip, 'x-node-token': token })).statusCode).toBe(429);
+  });
+
   it('logs once when a principal passes 80% of its quota', async () => {
     const log = { info: vi.fn(), warn: vi.fn() } as any;
     const p = { key: `test:${crypto.randomUUID()}`, limit: 10 };
