@@ -211,8 +211,9 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                 existing.updated_at = datetime.now(timezone.utc)
             elif existing:
                 new_raw = job_data.get("raw_description")
+                raw_changed = bool(new_raw) and new_raw != existing.raw_description
                 if new_raw:
-                    if new_raw != existing.raw_description:
+                    if raw_changed:
                         existing.raw_description = new_raw
                         existing.cleaned_description = None
                         existing.structured_metadata = None
@@ -223,7 +224,14 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     existing.cleaned_description = job_data["cleaned_description"]
                 if meta_json:
                     existing.structured_metadata = meta_json
-                if job_data.get("status"):
+                # A re-fetch that found the same text always arrives as
+                # status='fetched' (see runner.save_fetch_result). Applying it would
+                # demote an enriched row back to 'fetched' and re-queue it for AI it
+                # does not need, so the enrichment it already has wins.
+                demotes_enrichment = (
+                    job_data.get("status") == "fetched" and existing.status == "enriched" and not raw_changed
+                )
+                if job_data.get("status") and not demotes_enrichment:
                     existing.status = job_data["status"]
                     if existing.status == "expired" and existing.closed_at is None:
                         existing.closed_at = datetime.now(timezone.utc)  # syncs the closure to Postgres

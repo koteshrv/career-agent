@@ -221,6 +221,27 @@ def test_changed_description_clears_push_and_enrichment():
     assert r.pushed_at is None and r.structured_metadata is None and r.cleaned_description is None and r.status == "fetched"
 
 
+def test_unchanged_refetch_does_not_demote_an_enriched_row():
+    """save_fetch_result always passes status='fetched' on a good fetch, so a
+    re-fetch of unchanged text used to flip enriched -> fetched and re-spend AI
+    quota on a row that was already enriched and pushed."""
+    sf = _db()
+    upsert_job(sf, {"fingerprint": "a", "company": "Acme", "title": "T", "url": "https://acme.example/a",
+                    "raw_description": GOOD, "cleaned_description": "# T",
+                    "structured_metadata": {"seniority": "mid"}, "status": "enriched"})
+    mark_pushed(sf, ["a"])
+    runner.save_fetch_result(sf, {"fingerprint": "a", "company": "Acme", "title": "T", "url": "u"}, GOOD, "active")
+    r = _row(sf, "a")
+    assert r.status == "enriched" and r.pushed_at is not None
+    assert '"seniority": "mid"' in r.structured_metadata and r.cleaned_description == "# T"
+    assert count_jobs_for_enrichment(sf) == 0
+    # changed text still re-queues the row for the AI
+    runner.save_fetch_result(sf, {"fingerprint": "a", "company": "Acme", "title": "T", "url": "u"}, GOOD + " v2", "active")
+    r = _row(sf, "a")
+    assert r.status == "fetched" and r.structured_metadata is None and r.pushed_at is None
+    assert count_jobs_for_enrichment(sf) == 1
+
+
 def test_workplace_is_normalised_once_for_both_write_paths():
     """The AI returned 14 different words for remote_policy (~16% outside
     {remote, hybrid, onsite}) and the push path turned every one into 'onsite'."""
