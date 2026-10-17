@@ -15,7 +15,7 @@ import runner
 from extractor import ai_extractor as ax
 from database import pg
 from database.db import (
-    MAX_FETCH_ATTEMPTS, SeededJob, count_jobs_for_enrichment, get_existing_fingerprints,
+    MAX_ENRICH_ATTEMPTS, MAX_FETCH_ATTEMPTS, SeededJob, count_jobs_for_enrichment, get_existing_fingerprints,
     get_jobs_for_enrichment, get_jobs_to_refetch, init_db, mark_pushed, normalize_workplace,
     upsert_job,
 )
@@ -219,6 +219,33 @@ def test_changed_description_clears_push_and_enrichment():
     upsert_job(sf, {"fingerprint": "a", "raw_description": GOOD + " new", "status": "fetched"})
     r = _row(sf, "a")
     assert r.pushed_at is None and r.structured_metadata is None and r.cleaned_description is None and r.status == "fetched"
+
+
+def test_enrichment_attempts_are_capped():
+    """Nothing counted AI failures, so an unparseable row sat at the head of the
+    id-ordered queue and burned quota on every run, forever."""
+    sf = _db()
+    for fp in ("poison", "good"):
+        _add(sf, fp)
+
+    async def nothing(batch, **kw):
+        return [{"_slot_used": "K1"} for _ in batch]
+    for attempt in range(1, MAX_ENRICH_ATTEMPTS + 1):
+        rows = get_jobs_for_enrichment(sf)
+        assert [r["fingerprint"] for r in rows] == ["poison", "good"]
+        _run_batch_worker(sf, rows, nothing)
+        r = _row(sf, "poison")
+        assert r.enrich_attempts == attempt
+        assert r.status == ("failed" if attempt == MAX_ENRICH_ATTEMPTS else "fetched")
+    # capped rows leave the queue (and show up in scripts/export_bad_jds.py as 'failed')
+    assert get_jobs_for_enrichment(sf) == [] and count_jobs_for_enrichment(sf) == 0
+    assert _row(sf, "poison").raw_description == GOOD  # the text is kept for the audit
+
+    # a fresh fetch with new text gives the AI a new budget
+    runner.save_fetch_result(sf, {"fingerprint": "poison", "company": "Acme", "title": "T", "url": "u"}, GOOD + " v2", "active")
+    r = _row(sf, "poison")
+    assert r.enrich_attempts == 0 and r.status == "fetched"
+    assert [x["fingerprint"] for x in get_jobs_for_enrichment(sf)] == ["poison"]
 
 
 def test_has_metadata_rejects_a_partial_object():

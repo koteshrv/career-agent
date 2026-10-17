@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 import httpx
 
 from database.db import (
+    bump_enrich_attempts,
     count_jobs_for_enrichment,
     get_db_stats,
     get_existing_fingerprints,
@@ -1080,10 +1081,14 @@ async def batch_enrich_worker(
                 tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
 
             # Save all results to SQLite and enriched_sink. A job without a real AI
-            # answer is left untouched ('fetched'), so the next run retries it.
+            # answer keeps its text as 'fetched' so the next run retries it, but the
+            # attempt is counted: after MAX_ENRICH_ATTEMPTS the row goes 'failed'
+            # instead of heading the queue again on every run.
             ok = 0
+            no_metadata: List[str] = []
             for job, extraction in zip(batch, results):
                 if not has_metadata(extraction):
+                    no_metadata.append(job["fingerprint"])
                     continue
                 ok += 1
                 company = job.get("company", "Unknown")
@@ -1122,6 +1127,11 @@ async def batch_enrich_worker(
 
                 if not is_expired:  # counted only; push_pending_jobs reads SQLite
                     enriched_sink.append(job["fingerprint"])
+
+            gave_up = bump_enrich_attempts(session_factory, no_metadata)
+            if gave_up:
+                logger.warning(f"[W{worker_id}] {gave_up} rows hit MAX_ENRICH_ATTEMPTS and are now 'failed' "
+                               f"(see scripts/export_bad_jds.py).")
 
             if metrics:
                 if ok:

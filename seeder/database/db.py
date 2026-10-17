@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine, event
+from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine, event, or_
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 try:
@@ -21,6 +21,12 @@ Base = declarative_base()
 # A row whose fetch failed this many times becomes status 'failed' (counted as
 # stored, so discovery stops retrying it until it is requeued).
 MAX_FETCH_ATTEMPTS = 5
+
+# A row the AI failed to extract this many times becomes status 'failed' and
+# leaves the enrichment queue. The queue is ordered by id, so without this an
+# unparseable row is retried first on every run, forever, and one bad item in a
+# batch of 15 costs ~14 requests through the recursive halving.
+MAX_ENRICH_ATTEMPTS = 3
 
 # The only workplace values the central store accepts. The AI's remote_policy came
 # back as 14 different words (onsite/on-site/office/no/field/flexible/unknown/...),
@@ -81,6 +87,9 @@ class SeededJob(Base):
     fetch_error = Column(String(64), nullable=True)
     # Failed fetches since the last good one; MAX_FETCH_ATTEMPTS turns the row 'failed'.
     fetch_attempts = Column(Integer, default=0)
+    # AI extractions that came back without usable metadata; MAX_ENRICH_ATTEMPTS
+    # turns the row 'failed'. Reset when a new raw_description arrives.
+    enrich_attempts = Column(Integer, default=0)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -142,6 +151,7 @@ def init_db(db_path: str = ".data/seeder.db"):
         "ALTER TABLE seeded_jobs ADD COLUMN ats_provider VARCHAR(32)",
         "ALTER TABLE seeded_jobs ADD COLUMN fetch_error VARCHAR(64)",
         "ALTER TABLE seeded_jobs ADD COLUMN fetch_attempts INTEGER DEFAULT 0",
+        "ALTER TABLE seeded_jobs ADD COLUMN enrich_attempts INTEGER DEFAULT 0",
         "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_company ON seeded_jobs (company)",
     ):
         try:
@@ -218,6 +228,7 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                         existing.cleaned_description = None
                         existing.structured_metadata = None
                         existing.pushed_at = None
+                        existing.enrich_attempts = 0  # new text: the AI gets a fresh budget
                     existing.fetch_error = None
                     existing.fetch_attempts = 0
                 if job_data.get("cleaned_description"):
@@ -273,8 +284,33 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
 
 def _enrichment_filter():
     # Only 'fetched' rows that are still open: expired, closed, requeued
-    # ('discovered') and failed rows never go to the AI.
-    return (SeededJob.status == "fetched", SeededJob.closed_at.is_(None))
+    # ('discovered') and failed rows never go to the AI. A row the AI has already
+    # failed on MAX_ENRICH_ATTEMPTS times is out too (see bump_enrich_attempts).
+    return (
+        SeededJob.status == "fetched",
+        SeededJob.closed_at.is_(None),
+        or_(SeededJob.enrich_attempts.is_(None), SeededJob.enrich_attempts < MAX_ENRICH_ATTEMPTS),
+    )
+
+
+def bump_enrich_attempts(session_factory, fingerprints: List[str]) -> int:
+    """
+    Counts one AI attempt that came back without usable metadata. A row that has
+    burned MAX_ENRICH_ATTEMPTS becomes 'failed', which takes it out of the queue
+    and makes scripts/export_bad_jds.py list it.
+    """
+    if not fingerprints:
+        return 0
+    failed = 0
+    with session_factory() as session:
+        for i in range(0, len(fingerprints), 500):
+            for r in session.query(SeededJob).filter(SeededJob.fingerprint.in_(fingerprints[i:i + 500])).all():
+                r.enrich_attempts = (r.enrich_attempts or 0) + 1
+                if r.enrich_attempts >= MAX_ENRICH_ATTEMPTS and r.status == "fetched":
+                    r.status = "failed"
+                    failed += 1
+        session.commit()
+    return failed
 
 
 def count_jobs_for_enrichment(session_factory) -> int:
