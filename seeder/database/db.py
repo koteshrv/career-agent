@@ -22,6 +22,19 @@ Base = declarative_base()
 # stored, so discovery stops retrying it until it is requeued).
 MAX_FETCH_ATTEMPTS = 5
 
+# Failures that come back the same on every refetch (a 401/403 or bot wall, or a
+# page that answers 200 with the same non-JD every time) get one confirming retry
+# on a later run instead of five. final_seeder.db: 3,056 Kotak metadata_only,
+# 863 Tech Mahindra listing_page, 634 Persistent placeholder, 229 Cars24
+# apply_form rows, each re-fetched (HTTP + browser render) up to five times.
+MAX_PERMANENT_FETCH_ATTEMPTS = 2
+_PERMANENT_BAD = {"placeholder", "metadata_only", "apply_form", "listing_page", "boilerplate_only"}
+
+
+def is_permanent_fetch_error(fetch_error: Optional[str]) -> bool:
+    kind, _, reason = (fetch_error or "").partition(":")
+    return kind == "blocked" or (kind == "bad" and reason in _PERMANENT_BAD)
+
 # A row the AI failed to extract this many times becomes status 'failed' and
 # leaves the enrichment queue. The queue is ordered by id, so without this an
 # unparseable row is retried first on every run, forever, and one bad item in a
@@ -83,7 +96,8 @@ class SeededJob(Base):
     verified_synced_at = Column(DateTime, nullable=True)
     # Provider id from providers.json ("greenhouse", "darwinbox", ...).
     ats_provider = Column(String(32), nullable=True)
-    # Last fetch failure ("blocked", "uncertain", "bad:<reason>"); NULL after a good fetch.
+    # Last fetch failure ("blocked:<403|waf>", "uncertain:<timeout|...>", "bad:<reason>",
+    # "throttled"); NULL after a good fetch.
     fetch_error = Column(String(64), nullable=True)
     # Failed fetches since the last good one; MAX_FETCH_ATTEMPTS turns the row 'failed'.
     fetch_attempts = Column(Integer, default=0)
@@ -216,7 +230,8 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
             fetch_error = job_data.get("fetch_error")
             if fetch_error:
                 attempts = ((existing.fetch_attempts or 0) if existing else 0) + 1
-                fail_status = "failed" if attempts >= MAX_FETCH_ATTEMPTS else "discovered"
+                cap = MAX_PERMANENT_FETCH_ATTEMPTS if is_permanent_fetch_error(fetch_error) else MAX_FETCH_ATTEMPTS
+                fail_status = "failed" if attempts >= cap else "discovered"
             if existing and fetch_error:
                 existing.fetch_error = fetch_error[:64]
                 existing.fetch_attempts = attempts

@@ -44,6 +44,8 @@ def run(detail=None, http=(None, "uncertain"), pw=(None, "uncertain"), **kw):
 
     saved = {k: getattr(jf, k) for k in ("fetch_jd_detail", "fetch_jd_http", "fetch_jd_playwright",
                                          "_quality_assess", "_RULES_FILE", "_playwright_semaphore")}
+    if not kw.pop("keep_tally", False):
+        jf._pw_tally.clear()
     jf.fetch_jd_detail, jf.fetch_jd_http, jf.fetch_jd_playwright = fake_detail, fake_http, fake_pw
     jf._quality_assess = fake_assess
     jf._playwright_semaphore = None  # bind a fresh semaphore to this asyncio.run loop
@@ -222,7 +224,7 @@ def test_bot_wall_detection():
     assert jf._is_bot_wall("Just a moment... Checking your browser")
     assert jf._is_bot_wall("Request unsuccessful. Incapsula incident ID: 123")
     assert not jf._is_bot_wall("Security Engineer. Investigate access denied events. " * 100)
-    assert jf._browser_result({"text": "Access Denied. Reference #18.abc", "statusCode": 403}) == (None, "blocked")
+    assert jf._browser_result({"text": "Access Denied. Reference #18.abc", "statusCode": 403}) == (None, "blocked:403")
     assert jf._browser_result({"text": "", "statusCode": 404}) == (None, "expired")
     assert jf._browser_result({"text": JD, "statusCode": 200}) == (JD.strip(), "active")
 
@@ -268,12 +270,154 @@ def test_429_is_throttled_not_uncertain_and_never_escalates():
 
     assert http(429, {"Retry-After": "12"}) == (None, "throttled:12")
     assert http(503) == (None, f"throttled:{jf.DEFAULT_RETRY_AFTER:g}")
-    assert http(500) == (None, "uncertain")  # a plain 5xx keeps the old classification
+    assert http(500) == (None, "uncertain:http_500")  # a plain 5xx stays retryable, with its status
     assert jf._browser_result({"text": "", "statusCode": 429}) == (None, f"throttled:{jf.DEFAULT_RETRY_AFTER:g}")
 
     # A throttling host must not then be hit with a full browser render.
     res, calls = run(http=(None, "throttled:12"), pw=(JD, "active"))
     assert res == (None, "throttled:12") and "pw" not in calls
+
+
+# --- failure classification -------------------------------------------------
+
+def _http_with(resp=None, exc=None):
+    """fetch_jd_http against a fake httpx client that returns `resp` or raises `exc`."""
+    import httpx
+
+    class FakeClient:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url):
+            if exc:
+                raise exc
+            return resp
+
+    real = httpx.AsyncClient
+    httpx.AsyncClient = lambda **kw: FakeClient()
+    try:
+        return asyncio.run(jf.fetch_jd_http("https://jobs.acme.example/1"))
+    finally:
+        httpx.AsyncClient = real
+
+
+class _Resp:
+    def __init__(self, code, text="", headers=None):
+        self.status_code, self.text, self.headers, self.history = code, text, headers or {}, []
+        self.url = "https://jobs.acme.example/1"
+
+
+def test_failures_carry_their_reason():
+    import httpx
+    assert _http_with(exc=httpx.ReadTimeout("slow")) == (None, "uncertain:timeout")
+    assert _http_with(exc=httpx.ConnectError("refused")) == (None, "uncertain:network")
+    assert _http_with(_Resp(403, "Forbidden")) == (None, "blocked:403")
+    assert _http_with(_Resp(401)) == (None, "blocked:401")
+    assert _http_with(_Resp(200, "<title>Just a moment...</title>Checking your browser")) == (None, "blocked:waf")
+    assert _http_with(_Resp(502)) == (None, "uncertain:http_502")
+    assert jf._browser_result({"text": "", "error": "page.goto: Timeout 40000ms exceeded."}) == (None, "uncertain:timeout")
+    assert jf._browser_result({"text": "", "error": "net::ERR_CONNECTION_CLOSED"}) == (None, "uncertain:browser")
+    assert jf.failure_kind("blocked:403") == "blocked" and jf.failure_kind("uncertain") == "uncertain"
+    assert jf.failure_kind(None) == "uncertain"
+    # The orchestrator keeps the reason instead of flattening it to "uncertain".
+    assert run(http=(None, "uncertain:timeout"), pw=(None, "uncertain:browser"))[0] == (None, "uncertain:timeout")
+    assert run(http=(None, "blocked:403"), pw=(None, "uncertain:timeout"))[0] == (None, "blocked:403")
+    assert run(http=(None, "uncertain:timeout"), pw=("Loading", "active"))[0] == (None, "bad:loading_shell")
+
+
+# --- clean_jd_text (fixtures shaped like real final_seeder.db rows) ----------
+
+_BYTEDANCE = (
+    "推荐算法工程师-抖音 北京 正式 研发 - 算法 职位 ID：A00000A 职位描述 "
+    "1、负责抖音的业务推荐算法工作，共同搭建行业顶尖的推荐系统，为用户提供一流的产品体验； "
+    "2、将机器学习技术应用到抖音的场景业务，优化用户体验促进业务发展； "
+    "3、研究方向包含且不局限于：深度学习、图神经网络、多任务学习、模型压缩和加速、多模态技术等； "
+    "职位要求 1、本科及以上学历，计算机相关专业，具有3年以上推荐系统经验； "
+    "2、熟悉常用机器学习算法，具备扎实的编程能力； 3、有良好的沟通能力和团队合作精神。 投递"
+)
+_BYTEDANCE_RELATED = (
+    " 相关职位 搜索评测产品经理-TikTok 北京 产品 - 产品经理 社招 职位 ID：A111111 "
+    "风控策略产品经理（处置优化方向）-TikTok 北京 产品 - 产品经理 社招 职位 ID：A222222 "
+    "高级策略产品经理（大模型应用）-TikTok 北京 产品 - 产品经理 社招 职位 ID：A333333"
+)
+_ACCENTURE = (
+    "Job Description Project Role : Custom Software Engineer Project Role Description : Develop custom software "
+    "solutions to design, code, and enhance components across systems or applications. Must have skills : Spring Boot. "
+    "Summary: As a Custom Software Engineer, you will analyze, design, code, and test multiple components of "
+    "application code. Roles & Responsibilities: - Expected to perform independently. - Participate in team "
+    "discussions. - Contribute in providing solutions to work related problems. Professional & Technical Skills: "
+    "- Must To Have Skills: Proficiency in Spring Boot. - Strong understanding of microservices architecture. "
+    "Additional Information: - The candidate should have minimum 3 years of experience in Spring Boot. "
+    "- A 15 years full time education is required. About Accenture Important Notice"
+)
+_ACCENTURE_RELATED = (
+    " Similar jobs Custom Software Engineer Bengaluru | Full time | Experience: 3-5 years "
+    "Application Developer Hyderabad | Full time | Experience: 5-8 years Inbound Sales Representative Pune"
+)
+
+
+def test_clean_jd_text_cuts_other_postings_off_the_end():
+    assert jf.clean_jd_text(_BYTEDANCE + _BYTEDANCE_RELATED) == _BYTEDANCE
+    assert jf.clean_jd_text(_ACCENTURE + _ACCENTURE_RELATED) == _ACCENTURE
+    # Prose, not a heading: left alone.
+    prose = _ACCENTURE + " Candidates with experience in similar jobs at large firms are welcome."
+    assert jf.clean_jd_text(prose) == prose
+    # A marker in the first 40% is not a trailing block; nothing is cut.
+    early = "Similar jobs " + _ACCENTURE
+    assert jf.clean_jd_text(early) == early
+    # The head alone must still be a JD, or the text stays whole.
+    thin = "Apply now. " * 3 + "Similar jobs Engineer Pune"
+    assert jf.clean_jd_text(thin) == thin
+    assert jf.clean_jd_text("") == "" and jf.clean_jd_text(None) is None
+
+
+def test_clean_jd_text_decodes_escaped_inline_markup():
+    # Greenhouse boards-api `content`, as stored for 6k Databricks/Stripe/... rows.
+    gh = ("&lt;h2&gt;&lt;strong&gt;About the role&lt;/strong&gt;&lt;/h2&gt;&lt;p&gt;You will build data "
+          "pipelines &amp;amp; services.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;3+ years of Python&lt;/li&gt;"
+          "&lt;li&gt;Experience with Spark&lt;/li&gt;&lt;/ul&gt;")
+    out = jf.clean_jd_text(gh)
+    assert "&lt;" not in out and "<" not in out and "&amp;" not in out
+    assert "About the role\nYou will build data pipelines & services.\n3+ years of Python\nExperience with Spark" == out
+    # Plain text with stray entities (22.8k accepted rows: "Job Description &amp; Summary").
+    assert jf.clean_jd_text("Job Description &amp; Summary &#39;x&#39;") == "Job Description & Summary 'x'"
+    plain = "C++ & Go; salary > 10 LPA"
+    assert jf.clean_jd_text(plain) == plain
+
+
+def test_two_tier_stores_the_cleaned_text():
+    res, _ = run(http=(_ACCENTURE + _ACCENTURE_RELATED, "active"))
+    assert res == (_ACCENTURE, "active")
+
+
+# --- per-domain Playwright give-up -------------------------------------------
+
+def test_playwright_gives_up_on_a_domain_that_never_passes():
+    saved = jf.PLAYWRIGHT_GIVE_UP
+    jf.PLAYWRIGHT_GIVE_UP = 3
+    try:
+        jf._pw_tally.clear()
+        for _ in range(3):
+            res, calls = run(http=("Loading", "active"), pw=(None, "uncertain:timeout"), keep_tally=True)
+            assert "pw" in calls
+        res, calls = run(http=("Loading", "active"), pw=(JD, "active"), keep_tally=True)
+        assert calls == ["detail", "http"] and res == (None, "bad:loading_shell")
+        res, calls = run(pw=(JD, "active"), keep_tally=True)
+        assert res == (None, "uncertain:pw_given_up")
+        # Another domain is unaffected, and one pass keeps a domain rendering.
+        res, calls = run(pw=(JD, "active"), url="https://other.example/jobs/1", keep_tally=True)
+        assert res == (JD, "active")
+        jf._pw_tally.clear()
+        run(http=("Loading", "active"), pw=(JD, "active"), keep_tally=True)
+        for _ in range(4):
+            res, calls = run(http=("Loading", "active"), pw=(None, "uncertain:timeout"), keep_tally=True)
+            assert "pw" in calls
+        # A closure counts as a real answer.
+        jf._pw_tally.clear()
+        run(http=("Loading", "active"), pw=(None, "expired"), keep_tally=True)
+        assert not jf.playwright_given_up("careers.acme.example") and jf._pw_tally["careers.acme.example"] == [1, 1]
+    finally:
+        jf.PLAYWRIGHT_GIVE_UP = saved
+        jf._pw_tally.clear()
 
 
 if __name__ == "__main__":

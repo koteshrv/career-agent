@@ -98,6 +98,11 @@ def parse_retry_after(value: Optional[str], default: float = DEFAULT_RETRY_AFTER
     return max(0.0, min(secs, MAX_RETRY_AFTER))
 
 
+def failure_kind(status: Optional[str]) -> str:
+    """'blocked:403' -> 'blocked', 'uncertain:timeout' -> 'uncertain', 'bad:nav_only' -> 'bad'."""
+    return (status or "uncertain").split(":", 1)[0]
+
+
 def throttled_status(seconds: float) -> str:
     return f"throttled:{seconds:g}"
 
@@ -147,6 +152,42 @@ def html_fragment_to_text(fragment: str) -> str:
     for _ in range(2):  # 1st pass reveals escaped tags, 2nd strips them and decodes text entities
         s = html_lib.unescape(_TAG_RE.sub(" ", _BLOCK_END_RE.sub("\n", _MEDIA_RE.sub(" ", s))))
     return _norm(s)
+
+
+_ESCAPED_MARKUP_RE = re.compile(r"&lt;/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^&]{0,300})?/?&gt;")
+_ENTITY_RE = re.compile(r"&(?:[a-zA-Z]{2,8}|#\d{2,6}|#x[0-9a-fA-F]{2,5});")
+# Headings that start a list of OTHER postings under the JD (seen in final_seeder.db:
+# ByteDance "相关职位" 7.8k rows, Accenture "Similar jobs" 7.8k, TCS "Similar jobs
+# from search results" 3k, EY/NTT "Find similar jobs:"). Case-sensitive on purpose:
+# a heading is capitalised, prose ("experience in similar jobs") is not.
+_RELATED_JOBS_RE = re.compile(
+    r"(?:^|\s)(?:Similar [Jj]obs|Related [Jj]obs|Recommended [Jj]obs|Find similar jobs|"
+    r"Jobs [Yy]ou [Mm]ay (?:[Aa]lso )?[Ll]ike|People [Aa]lso [Vv]iewed|相关职位|推荐职位)"
+)
+
+
+def clean_jd_text(text: Optional[str], title: str = "", company: str = "") -> Optional[str]:
+    """
+    Normalises a candidate JD before it is judged or stored:
+    - entity-escaped markup (Greenhouse `content`, phenom) is decoded and stripped,
+      so a complete inline JD is not thrown away as `escaped_html` and refetched;
+    - leftover text entities (`&amp;`, 22.8k accepted rows) are decoded;
+    - a trailing "Similar jobs / 相关职位" block of other postings is cut, but only
+      when it starts past 40% of the text and what is left still passes the quality
+      gate on its own (otherwise the text is returned unchanged).
+    """
+    if not text:
+        return text
+    if _ESCAPED_MARKUP_RE.search(text) or _LEFTOVER_TAG_RE.search(text):
+        text = html_fragment_to_text(text)
+    elif _ENTITY_RE.search(text):
+        text = html_lib.unescape(text)
+    m = _RELATED_JOBS_RE.search(text, int(len(text) * 0.4))
+    if m:
+        head = text[: m.start()].rstrip()
+        if head and _assess(head, title, company)["ok"]:
+            text = head
+    return text
 
 
 def _jsonld_description(soup: BeautifulSoup) -> str:
@@ -307,9 +348,10 @@ async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = 
 async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str], str]:
     """
     (text, status): 'active' = got page text (not yet judged), 'expired' = 404/410,
-    'blocked' = bot wall / 401 / 403, 'redirected' = bounced off the posting (see
-    redirected_away), 'throttled:<secs>' = 429/503 with a clamped Retry-After,
-    'uncertain' = network or other failure.
+    'blocked:<401|403|waf>' = auth / forbidden / bot wall, 'redirected' = bounced off
+    the posting (see redirected_away), 'throttled:<secs>' = 429/503 with a clamped
+    Retry-After, 'uncertain:<timeout|network|http_NNN|empty>' = anything else.
+    Callers match the part before ':' (failure_kind).
     """
     headers = {
         "User-Agent": BROWSER_USER_AGENT,
@@ -319,16 +361,19 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
     try:
         async with httpx.AsyncClient(headers=headers, follow_redirects=True, timeout=timeout) as client:
             resp = await client.get(url)
+    except httpx.TimeoutException as e:
+        logger.warning(f"Fast HTTP fetch timed out for {url}: {e!r}")
+        return None, "uncertain:timeout"
     except Exception as e:
         logger.warning(f"Fast HTTP fetch failed for {url}: {e}")
-        return None, "uncertain"
+        return None, "uncertain:network"
     if resp.status_code in (404, 410):
         return None, "expired"
     if resp.status_code in (401, 403):
-        return None, "blocked"
+        return None, f"blocked:{resp.status_code}"
     body = resp.text or ""
     if _is_bot_wall(_norm(_TAG_RE.sub(" ", _MEDIA_RE.sub(" ", body[:20000])))):
-        return None, "blocked"
+        return None, "blocked:waf"
     if resp.status_code in THROTTLED_STATUSES:
         # Retried after the domain schedule has been pushed back, never escalated
         # to a browser render: that would hit the same host 10-40 times more.
@@ -337,11 +382,11 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
         return None, throttled_status(secs)
     if resp.status_code != 200:
         logger.warning(f"HTTP {resp.status_code} for {url}")
-        return None, "uncertain"
+        return None, f"uncertain:http_{resp.status_code}"
     if resp.history and redirected_away(url, str(resp.url)):
         return None, "redirected"
     text = extract_text_from_html(body)
-    return (text, "active") if text else (None, "uncertain")
+    return (text, "active") if text else (None, "uncertain:empty")
 
 
 # ---------------------------------------------------------------------------
@@ -414,19 +459,26 @@ async def ensure_browser_service() -> bool:
 
 def _browser_result(data: dict, url: str = "") -> Tuple[Optional[str], str]:
     """Browser JSON ({text, title, statusCode, finalUrl, error}) -> (text, status), same contract as fetch_jd_http."""
-    if data.get("error"):
-        logger.warning(f"Browser error for {data.get('url')}: {data['error']}")
+    err = str(data.get("error") or "")
+    if err:
+        logger.warning(f"Browser error for {data.get('url')}: {err}")
     code = data.get("statusCode") or 200
     text = (data.get("text") or "").strip()
     if code in (404, 410):
         return None, "expired"
-    if code in (401, 403) or _is_bot_wall(f"{data.get('title') or ''}\n{text}"):
-        return None, "blocked"
+    if code in (401, 403):
+        return None, f"blocked:{code}"
+    if _is_bot_wall(f"{data.get('title') or ''}\n{text}"):
+        return None, "blocked:waf"
     if code in THROTTLED_STATUSES:  # no response headers from the browser tier
         return None, throttled_status(parse_retry_after(None))
     if url and redirected_away(url, data.get("finalUrl") or ""):
         return None, "redirected"
-    return (text, "active") if text else (None, "uncertain")
+    if text:
+        return text, "active"
+    if "timeout" in err.lower():
+        return None, "uncertain:timeout"
+    return None, "uncertain:browser" if err else "uncertain:empty"
 
 
 async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional[str], str]:
@@ -448,8 +500,10 @@ async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional
         if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
             logger.info(f"Browser daemon unavailable; falling back to sync process for {url}...")
             return await asyncio.to_thread(fetch_jd_playwright_sync, url, int(timeout))
+        if isinstance(e, httpx.TimeoutException):
+            return None, "uncertain:timeout"
 
-    return None, "uncertain"
+    return None, "uncertain:browser"
 
 def fetch_jd_playwright_sync(url: str, timeout: int = 25) -> Tuple[Optional[str], str]:
     """Cold-start fallback: runs `node sources/fetch-playwright.mjs <url>`."""
@@ -475,7 +529,7 @@ def fetch_jd_playwright_sync(url: str, timeout: int = 25) -> Tuple[Optional[str]
         return _browser_result(json.loads(output), url)
     except subprocess.TimeoutExpired:
         logger.warning(f"Playwright timed out after {timeout}s on {url}")
-        return None, "uncertain"
+        return None, "uncertain:timeout"
     except Exception as e:
         logger.error(f"Playwright fallback error for {url}: {e}")
         return None, "uncertain"
@@ -587,6 +641,21 @@ def is_http_failed(company: Optional[str] = None, domain: Optional[str] = None) 
 
 
 # ---------------------------------------------------------------------------
+# Per-domain Playwright give-up (in-process, i.e. per run). A host whose renders
+# never produce a passing JD (timeouts, placeholders, apply forms) stops being
+# rendered after PLAYWRIGHT_GIVE_UP tries: the logs held 31k page.goto timeouts
+# at 40 s each, 17.7k of them on one host.
+# ---------------------------------------------------------------------------
+PLAYWRIGHT_GIVE_UP = int(os.getenv("PLAYWRIGHT_GIVE_UP", "10"))
+_pw_tally: Dict[str, List[int]] = {}  # domain -> [renders, renders that passed]
+
+
+def playwright_given_up(domain: str) -> bool:
+    tries, wins = _pw_tally.get(domain, (0, 0))
+    return PLAYWRIGHT_GIVE_UP > 0 and wins == 0 and tries >= PLAYWRIGHT_GIVE_UP
+
+
+# ---------------------------------------------------------------------------
 # Orchestrator
 # ---------------------------------------------------------------------------
 async def fetch_jd_two_tier(
@@ -599,10 +668,12 @@ async def fetch_jd_two_tier(
 ) -> Tuple[Optional[str], str]:
     """
     Detail fetcher -> HTTP -> Playwright. Returns (text, "active") only for text that
-    passes jd_quality.assess; otherwise
-    (None, "expired" | "blocked" | "bad:<reason>" | "throttled:<secs>" | "uncertain").
+    passes jd_quality.assess (after clean_jd_text); otherwise (None, "expired" |
+    "blocked:<why>" | "bad:<reason>" | "throttled:<secs>" | "uncertain:<why>").
     A redirect off the posting (redirected_away) counts as "expired".
-    Playwright runs only when HTTP gave no passing text; the longest passing text wins.
+    Playwright runs only when HTTP gave no passing text and the domain has not
+    exhausted PLAYWRIGHT_GIVE_UP renders without a single pass; the longest
+    passing text wins.
     """
     passing: List[str] = []
     outcome = "uncertain"  # last informative failure; a later network error does not hide it
@@ -612,8 +683,10 @@ async def fetch_jd_two_tier(
         nonlocal outcome
         if status == "expired":
             return True
-        if status == "blocked":
-            outcome = "blocked"
+        if status.startswith("blocked"):
+            outcome = status
+        elif status.startswith("uncertain:") and outcome == "uncertain":
+            outcome = status  # keep the reason while nothing more informative is known
         if status == "redirected":
             # A posting that bounces to the board's own listing is gone. It used
             # to be recorded as a retryable failure, so every dead posting burned
@@ -623,6 +696,7 @@ async def fetch_jd_two_tier(
             return True
         if not text:
             return False
+        text = clean_jd_text(text, title, company or "")
         q = _assess(text, title, company or "")
         if q["closed"]:
             return True
@@ -650,11 +724,20 @@ async def fetch_jd_two_tier(
         if passing:
             return passing[0], "active"
 
-    if allow_playwright:
+    if allow_playwright and playwright_given_up(domain):
+        logger.info(f"[Fetcher] Playwright skipped for {url}: {PLAYWRIGHT_GIVE_UP} renders on {domain} gave no usable JD")
+        if outcome == "uncertain":
+            outcome = "uncertain:pw_given_up"
+    elif allow_playwright:
         logger.info(f"[Fetcher] Playwright for {url} (HTTP: {'skipped' if skip_http else outcome})")
         async with get_playwright_semaphore():
             text, status = await fetch_jd_playwright(url)
-        if judge(text, status):
+        before = len(passing)
+        closed = judge(text, status)
+        tally = _pw_tally.setdefault(domain, [0, 0])
+        tally[0] += 1
+        tally[1] += int(closed or len(passing) > before)  # a closure is a real answer too
+        if closed:
             return None, "expired"
         if status.startswith("throttled:") and not passing:
             return None, status

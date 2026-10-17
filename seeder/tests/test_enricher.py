@@ -403,6 +403,17 @@ def test_refetch_selects_discovered_rows_and_applies_contract():
     assert _row(sf, "other").status == "discovered" and _row(sf, "other").fetch_attempts in (0, None)
 
 
+
+def test_permanent_failures_fail_after_one_confirming_retry():
+    sf = _db()
+    job = {"company": "Acme", "title": "T", "url": "u"}
+    for fp, err, failed_at in (("b", "blocked:403", 2), ("w", "blocked:waf", 2), ("p", "bad:placeholder", 2),
+                               ("t", "uncertain:timeout", MAX_FETCH_ATTEMPTS), ("n", "bad:nav_only", MAX_FETCH_ATTEMPTS)):
+        for i in range(1, failed_at + 1):
+            runner.save_fetch_result(sf, {**job, "fingerprint": fp}, None, err)
+            assert _row(sf, fp).status == ("failed" if i == failed_at else "discovered"), (fp, i)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

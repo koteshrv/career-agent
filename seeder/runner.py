@@ -54,11 +54,14 @@ from extractor.ai_extractor import (
     extract_job_metadata_async,
 )
 from fetcher.jd_fetcher import (
+    clean_jd_text,
     compute_job_fingerprint,
+    failure_kind,
     fetch_jd_two_tier,
     is_http_failed,
     throttled_seconds,
 )
+from fetcher.jd_quality import CAP as DESCRIPTION_CAP
 
 try:
     from fetcher.jd_quality import assess
@@ -427,6 +430,8 @@ def _env_int(name: str, default: int) -> int:
 # One browser render = a navigation plus its surviving same-host subresources.
 # Charged as this many paced slots so the domain limiter prices it honestly.
 BROWSER_FETCH_SLOTS = _env_int("SEEDER_BROWSER_FETCH_SLOTS", 5)
+# Ceiling for the escalating per-domain 429 back-off (seconds).
+MAX_THROTTLE_BACKOFF = _env_int("SEEDER_MAX_THROTTLE_BACKOFF", 300)
 
 
 class DomainRateLimiter:
@@ -450,6 +455,11 @@ class DomainRateLimiter:
         self.scheduled_times: Dict[str, float] = {}
         self.domain_semaphores: Dict[str, asyncio.Semaphore] = {}
         self._lock = asyncio.Lock()
+        # Consecutive 429/503s and consecutive hard failures (blocked / timeout)
+        # per domain; both reset on the domain's next good fetch (record_success).
+        self.throttle_hits: Dict[str, int] = {}
+        self.hard_fails: Dict[str, int] = {}
+        self.trip_after = _env_int("SEEDER_DOMAIN_TRIP", 8)
 
     def get_domain(self, url: str) -> str:
         if not url:
@@ -474,9 +484,28 @@ class DomainRateLimiter:
         if not url or seconds <= 0:
             return
         domain = self.get_domain(url)
+        # Exponential on repeats: a host that keeps answering 429 after its own
+        # Retry-After is told to wait 2x, 4x, ... longer (capped), not the same again.
+        hits = self.throttle_hits[domain] = self.throttle_hits.get(domain, 0) + 1
+        seconds = min(seconds * 2 ** (hits - 1), MAX_THROTTLE_BACKOFF)
         target = time.monotonic() + seconds
         if target > self.scheduled_times.get(domain, 0.0):
             self.scheduled_times[domain] = target
+
+    def record_result(self, url: str, liveness: str):
+        """Feeds the breaker: blocked / timeout count up, any real answer resets."""
+        domain = self.get_domain(url)
+        kind = failure_kind(liveness)
+        if kind == "blocked" or liveness == "uncertain:timeout":
+            self.hard_fails[domain] = self.hard_fails.get(domain, 0) + 1
+        elif kind in ("active", "expired", "bad"):
+            self.hard_fails.pop(domain, None)
+            if kind == "active":
+                self.throttle_hits.pop(domain, None)
+
+    def tripped(self, url: str) -> bool:
+        """True once a domain has failed hard trip_after times in a row this run."""
+        return self.trip_after > 0 and self.hard_fails.get(self.get_domain(url), 0) >= self.trip_after
 
     async def wait(self, url: str, slots: int = 1):
         """
@@ -846,7 +875,17 @@ async def job_worker(
             t_job_start = time.perf_counter()
             start_clock = datetime.now().strftime("%H:%M:%S")
 
-            jd_text = job.get("raw_description") or job.get("description") or ""
+            card_text = job.get("raw_description") or job.get("description") or ""
+            # Providers cap a free list-payload description at DESCRIPTION_CAP
+            # chars (sources/providers/_html-to-text.mjs); one that long was cut,
+            # so fetch the full posting instead. Judged on the text as received
+            # (whitespace collapsing can shave a few chars off a capped one), and
+            # only near the cap: Greenhouse/Ashby ship the whole JD inline, and
+            # the old ">= 4000" sent every long one to a needless refetch.
+            jd_truncated = DESCRIPTION_CAP - 10 <= len(card_text) <= DESCRIPTION_CAP
+            # Escaped markup (Greenhouse `content`) is decoded here instead of
+            # failing as escaped_html and costing a remote fetch.
+            jd_text = clean_jd_text(card_text, title, company) or ""
             fetch_duration = 0.0
             skip_jd_fetch = job.get("skip_jd_fetch", False)
 
@@ -859,13 +898,10 @@ async def job_worker(
             # -------------------------------------------------------------
             # STAGE 1: Fetch Full JD Text (Skipped in enrich_only mode or if skip_jd_fetch is set)
             # -------------------------------------------------------------
-            # Providers cap a free list-payload description at 4,000 chars
-            # (DESCRIPTION_CAP in sources/providers/_html-to-text.mjs); one that
-            # long is truncated, so fetch the full posting instead. So is one that
-            # fails the quality check (empty, nav menu, loading shell, ...).
+            # A card that fails the quality check (empty, nav menu, loading shell, ...)
+            # is fetched too.
             provider_q = assess(jd_text, title, company)
             provider_ok = provider_q["ok"]
-            jd_truncated = len(jd_text) >= 4000
             outcome = "ok"
             # A card description only skips the fetch when it is actually usable;
             # platforms whose list API ships no body (e.g. SmartRecruiters) fall
@@ -884,10 +920,17 @@ async def job_worker(
                 slots = BROWSER_FETCH_SLOTS if (force_pw or is_http_failed(company, domain)) else 1
                 liveness = "uncertain"
                 text = None
+                if rate_limiter.tripped(url):
+                    # The domain blocked or timed out trip_after times in a row
+                    # this run: leave its rows for the next run instead of feeding
+                    # it more requests (the row is not touched, see below).
+                    liveness = "skipped:domain_tripped"
 
-                # Only a network failure ("uncertain") or a throttle is worth a
-                # second try; blocked / bad:<reason> / expired would just repeat.
-                for attempt in (1, 2):
+                # Only a quick network failure or a throttle is worth a second
+                # try; blocked / bad:<reason> / expired would just repeat, and a
+                # timeout (up to ~80 s of detail + HTTP + render) retried at once
+                # only loads a host that is already struggling.
+                for attempt in (1, 2) if liveness == "uncertain" else ():
                     async with sem:
                         await rate_limiter.wait(url, slots=slots)
                         t_fetch_start = time.perf_counter()
@@ -904,11 +947,15 @@ async def job_worker(
                     # rate_limiter.wait() above serve the delay on the retry. The old
                     # flat 1.0s re-ran the full two-tier (Playwright included) into a
                     # host that had just asked for quiet.
+                    rate_limiter.record_result(url, liveness)
                     retry_after = throttled_seconds(liveness)
                     if retry_after is not None:
                         rate_limiter.penalize(url, retry_after)
                         liveness = "throttled"
-                    if (liveness not in ("uncertain", "throttled")) or attempt == 2:
+                    retryable = liveness == "throttled" or (
+                        failure_kind(liveness) == "uncertain"
+                        and liveness not in ("uncertain:timeout", "uncertain:pw_given_up"))
+                    if not retryable or attempt == 2:
                         break
                     if live_dashboard:
                         live_dashboard.update_worker(worker_id, f"🟠 [{company}] Quick retry...")
@@ -923,6 +970,11 @@ async def job_worker(
                 elif liveness == "expired" or not provider_ok:
                     outcome = liveness
 
+            if outcome.startswith("skipped:"):
+                logger.info(f"[W{worker_id}] Left for the next run ({outcome}): {company} - {title}")
+                if metrics:
+                    await metrics.record_fetch(company, success=False, duration=0.0, reason=outcome)
+                continue
             if outcome != "ok":
                 save_fetch_result(session_factory, job, None, outcome)
                 if verbose or not live_dashboard:

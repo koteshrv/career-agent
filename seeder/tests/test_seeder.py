@@ -371,6 +371,113 @@ def test_job_worker_survives_an_unhandled_error_and_never_hangs_the_queue():
     assert all(st == "discovered" and err == "error" for st, err in rows.values()), rows
 
 
+
+def test_repeated_429s_back_off_exponentially_and_reset_on_success():
+    rl = runner.DomainRateLimiter(min_delay_seconds=0.0, jitter_ratio=0.0)
+    url = "https://jobs.acme.com/1"
+    for expected in (2, 4, 8):
+        rl.penalize(url, 2)
+        assert abs(rl.scheduled_times["jobs.acme.com"] - time.monotonic() - expected) < 0.5
+    for _ in range(10):
+        rl.penalize(url, 60)
+    assert rl.scheduled_times["jobs.acme.com"] - time.monotonic() <= runner.MAX_THROTTLE_BACKOFF + 0.5
+    rl.record_result(url, "active")
+    assert "jobs.acme.com" not in rl.throttle_hits
+
+
+def test_domain_breaker_trips_on_consecutive_hard_failures_only():
+    rl = runner.DomainRateLimiter(min_delay_seconds=0.0)
+    rl.trip_after = 3
+    url = "https://careers.acme.com/job/1"
+    for liveness in ("blocked:403", "uncertain:timeout"):
+        rl.record_result(url, liveness)
+    rl.record_result(url, "throttled:5")       # a throttle is neither a hit nor a reset
+    rl.record_result(url, "uncertain:network")  # nor a quick network blip
+    assert not rl.tripped(url)
+    rl.record_result(url, "blocked:waf")
+    assert rl.tripped(url) and not rl.tripped("https://other.com/1")
+    rl.record_result(url, "bad:nav_only")       # the host answered: reset
+    assert not rl.tripped(url)
+
+
+def _run_worker(jobs, fake_fetch, limiter=None):
+    sf = _db()
+
+    async def go():
+        q = asyncio.Queue()
+        for j in jobs:
+            await q.put(j)
+        await q.put(None)
+        await runner.job_worker(
+            1, q, limiter or runner.DomainRateLimiter(min_delay_seconds=0.0, jitter_ratio=0.0), sf,
+            None, None, [], len(jobs), {"done": 0}, asyncio.Lock(), mode="fetch_only",
+        )
+
+    real = runner.fetch_jd_two_tier
+    runner.fetch_jd_two_tier = fake_fetch
+    try:
+        asyncio.run(go())
+    finally:
+        runner.fetch_jd_two_tier = real
+    with sf() as s:
+        return {r.fingerprint: (r.status, r.fetch_error, r.raw_description) for r in s.query(SeededJob).all()}
+
+
+def _wjob(n, **kw):
+    return {"fingerprint": f"{n:064x}", "company": "Acme", "title": "Data Engineer",
+            "url": f"https://jobs.acme.example/{n}", "provider": "greenhouse", **kw}
+
+
+GOOD_CARD = ("About the role: you will build data pipelines and services with the platform team. "
+             "Requirements: 3+ years of Python, experience with Spark, a bachelor's degree. ") * 3
+
+
+def test_worker_retries_quick_failures_but_not_timeouts():
+    calls = []
+
+    async def fake(url, **kw):
+        calls.append(url)
+        return None, ("uncertain:timeout" if url.endswith("/1") else "uncertain:network")
+
+    rows = _run_worker([_wjob(1), _wjob(2)], fake)
+    assert calls.count("https://jobs.acme.example/1") == 1
+    assert calls.count("https://jobs.acme.example/2") == 2
+    assert rows[f"{1:064x}"][:2] == ("discovered", "uncertain:timeout")
+
+
+def test_tripped_domain_is_left_untouched_for_the_next_run():
+    calls = []
+
+    async def fake(url, **kw):
+        calls.append(url)
+        return None, "blocked:403"
+
+    rl = runner.DomainRateLimiter(min_delay_seconds=0.0, jitter_ratio=0.0)
+    rl.trip_after = 2
+    rows = _run_worker([_wjob(n) for n in range(1, 6)], fake, rl)
+    assert len(calls) == 2
+    assert len(rows) == 2 and all(r[1] == "blocked:403" for r in rows.values())
+
+
+def test_inline_card_is_decoded_not_refetched_and_long_cards_are_not_truncated():
+    calls = []
+
+    async def fake(url, **kw):
+        calls.append(url)
+        return GOOD_CARD + " (fetched)", "active"
+
+    escaped = GOOD_CARD.replace("About the role:", "&lt;p&gt;About the role:&lt;/p&gt;&lt;p&gt;") + "&lt;/p&gt;"
+    long_card = GOOD_CARD * 8                              # ~5.3k chars: a complete inline JD
+    capped = (GOOD_CARD * 20)[:runner.DESCRIPTION_CAP - 3]  # cut at the provider cap
+    rows = _run_worker([_wjob(1, description=escaped), _wjob(2, description=long_card),
+                        _wjob(3, description=capped)], fake)
+    assert calls == ["https://jobs.acme.example/3"]
+    assert rows[f"{1:064x}"][0] == "fetched" and "&lt;" not in rows[f"{1:064x}"][2]
+    assert rows[f"{1:064x}"][2].startswith("About the role:")
+    assert rows[f"{2:064x}"][2] == long_card
+    assert rows[f"{3:064x}"][2].endswith("(fetched)")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
