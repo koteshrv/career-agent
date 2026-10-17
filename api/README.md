@@ -32,10 +32,11 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 
 | Route group | Credential |
 |---|---|
-| The index (`GET /v1/jobs`, `/v1/companies`, `/v1/countries`, every `POST` contribution route) | `Authorization: Bearer <reader JWT>`, issued by `POST /v1/auth/session` against a Cloudflare Turnstile token. Or `x-api-key: $NODE_API_KEY` for trusted server-to-server callers (the seeder). |
-| Accounts, billing and AI (`/v1/auth/email/*`, `/v1/auth/oauth/*`, `/v1/account`, `/v1/billing/*` except the two below, `/v1/ai/*`) | The `ca_session` cookie (`HttpOnly`, 30 days, sliding, capped at 90). State-changing calls also need an allowlisted `Origin` and a JSON body — see `ALLOWED_ORIGIN`. |
+| The index (`GET /v1/jobs`, `/v1/companies`, `/v1/countries`, every `POST` contribution route) | `Authorization: Bearer <reader JWT>`, issued by `POST /v1/auth/session` against a Cloudflare Turnstile token. Or `x-api-key: $NODE_API_KEY` for trusted server-to-server callers (the seeder), or `x-node-token: <token>` from `POST /v1/account/node-tokens` for self-hosted installs. |
+| Accounts, billing and AI (`/v1/auth/email/*`, `/v1/auth/oauth/*`, `/v1/account`, `/v1/account/node-tokens`, `/v1/billing/*` except the two below, `/v1/ai/*`, `/v1/profile`, `/v1/matches`) | The `ca_session` cookie (`HttpOnly`, 30 days, sliding, capped at 90). State-changing calls also need an allowlisted `Origin` and a JSON body — see `ALLOWED_ORIGIN`. |
 | `POST /v1/billing/webhooks/razorpay` | `x-razorpay-signature` over the raw body. |
-| `POST /v1/billing/reconcile` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
+| `POST /v1/billing/reconcile`, `POST /v1/cron/match`, `POST /v1/cron/digest` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
+| `POST /v1/digest/unsubscribe?token=` | The signed token in the digest's `List-Unsubscribe` header (RFC 8058 one-click). No session. |
 
 ## Quick Start
 
@@ -96,7 +97,13 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
 | `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |
-| `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit) |
+| `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit); also seeds the matching profile |
+| `GET`/`PUT /v1/profile` | The matching profile background matching and the digest use |
+| `GET /v1/matches` | Stored background scores at or above the profile's `min_score` (`limit`, `before`) |
+| `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (1 credit each) |
+| `POST /v1/cron/digest` | Cron: email each user their new matches from the last 24 hours |
+| `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
+| `POST`/`GET /v1/account/node-tokens`, `DELETE /v1/account/node-tokens/:id` | Tokens a self-hosted install sends as `x-node-token` |
 
 Index errors are `{ "error": "..." }`, with a `requestId` on server-side failures. The account, billing and AI routes add a stable machine-readable code: `{ "error": "<text for the user>", "code": "unauthenticated" | "upgrade_required" | "out_of_credits" | ... }`. Every response carries an `x-request-id` header matching the server log line.
 
@@ -119,7 +126,9 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. |
 | `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
-| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, see below). Unset leaves them at 404. |
+| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/match`, `/v1/cron/digest`, see below). Unset leaves them at 404. |
+| `MATCH_MAX_PER_USER` | no | Jobs scored per user per `POST /v1/cron/match` run (default 50). |
+| `DIGEST_FROM` | no | Sender of the daily match digest (default `EMAIL_FROM`). |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
 | `DB_POOL_MAX` | no | Postgres connections (default 20). |
 | `TURNSTILE_SECRET` | for browsers | Cloudflare Turnstile secret `POST /v1/auth/session` verifies tokens against. Unset, that route answers `500` and no browser can get a reader token. |
@@ -150,6 +159,15 @@ Razorpay webhooks are the source of truth for subscription state, but one can be
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconcile
 # -> {"checked":12,"updated":1,"failed":0}
+```
+
+### Background matching and the daily digest (cron)
+Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the active jobs from the last 3 days they have no score for yet (title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt and credit metering as `POST /v1/ai/evaluate` and stops at the user's remaining credits or `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored or billed again, and a run that overlaps another answers `409`. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches from the last 24 hours at or above `min_score`, and marks them emailed. Digests use at most half of `EMAIL_DAILY_LIMIT`, so sign-in codes always have the rest. Run the match hourly and the digest once a day:
+```bash
+curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/match
+# -> {"users":3,"scored":41,"skipped":1}
+curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/digest
+# -> {"users":2,"sent":2,"failed":0,"deferred":0}
 ```
 
 ### Admin alerts and moderation

@@ -3,6 +3,10 @@ import { config } from '../config';
 import { aiRoutes } from './ai';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
+import { digestRoutes } from './digest';
+import { matchingRoutes } from './matching';
+import { nodeTokenRoutes } from './nodeTokens';
+import { profileRoutes } from './profile';
 import { SaasError, applySessionRefresh } from './session';
 
 const DEFAULT_CODES: Record<number, string> = {
@@ -11,7 +15,8 @@ const DEFAULT_CODES: Record<number, string> = {
 };
 
 /**
- * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai), as one
+ * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai, /v1/profile,
+ * /v1/matches, /v1/cron, /v1/digest), as one
  * encapsulated plugin: its CSRF check, JSON parser and `{ error, code }`
  * error shape apply to these routes only.
  */
@@ -32,10 +37,14 @@ export async function saasPlugin(app: FastifyInstance) {
   // and a JSON body, which forces a preflight from any other origin. The
   // provider webhooks are server-to-server and verify their own signature.
   app.addHook('onRequest', async (request) => {
-    if (request.method !== 'POST' && request.method !== 'DELETE') return;
+    if (request.method !== 'POST' && request.method !== 'PUT' && request.method !== 'DELETE') return;
     // Server-to-server, each with its own secret: the provider webhooks verify
-    // a signature, the reconcile route a cron token.
-    if (request.url.startsWith('/v1/billing/webhooks/') || request.url === '/v1/billing/reconcile') return;
+    // a signature, the reconcile and /v1/cron routes a cron token, and the
+    // digest's one-click unsubscribe (posted by mail clients) a signed token.
+    if (
+      request.url.startsWith('/v1/billing/webhooks/') || request.url === '/v1/billing/reconcile' ||
+      request.url.startsWith('/v1/cron/') || request.url.startsWith('/v1/digest/unsubscribe?')
+    ) return;
     const origin = request.headers.origin;
     if (!origin || !config.allowedOrigins.includes(origin)) {
       throw new SaasError(403, 'csrf', 'This request was blocked for your security. Please reload the page and try again.');
@@ -69,4 +78,8 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(authRoutes);
   await app.register(billingRoutes);
   await app.register(aiRoutes);
+  await app.register(profileRoutes);
+  await app.register(matchingRoutes);
+  await app.register(digestRoutes);
+  await app.register(nodeTokenRoutes);
 }

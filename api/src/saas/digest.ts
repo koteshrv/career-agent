@@ -1,0 +1,172 @@
+import { createHmac } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { config } from '../config';
+import { pool } from '../db';
+import { isValidUuid, secretEquals } from '../app';
+import { checkRateLimit } from '../redis';
+import { sendEmail } from './email';
+import { cronAuthorized, minScoreSql, withRunLock } from './matching';
+
+/**
+ * The daily match digest: POST /v1/cron/digest emails each user with
+ * digest_enabled their unemailed scores >= min_score from the last 24 hours,
+ * once, and marks them emailed. POST /v1/digest/unsubscribe is the RFC 8058
+ * one-click target its List-Unsubscribe header points at.
+ *
+ * Env (read here, like src/saas/ai.ts): DIGEST_FROM (default EMAIL_FROM).
+ */
+const digestFrom = () => process.env.DIGEST_FROM || config.emailFrom;
+const LISTED = 15;
+const DIGEST_LOCK = 727276;
+
+// ---------------------------------------------------------------- unsubscribe token
+
+// No expiry on purpose: an unsubscribe link in a months-old email must still work.
+const sign = (userId: string) =>
+  createHmac('sha256', config.jwtSecret).update(`digest-unsubscribe:${userId}`).digest('base64url');
+
+export const unsubscribeToken = (userId: string) => `${userId}.${sign(userId)}`;
+
+/** The user id a token was issued for, or null. */
+export function verifyUnsubscribeToken(token: unknown): string | null {
+  if (typeof token !== 'string') return null;
+  const [userId, sig, extra] = token.split('.');
+  if (extra !== undefined || !isValidUuid(userId) || !secretEquals(sig, sign(userId))) return null;
+  return userId.toLowerCase();
+}
+
+export const unsubscribeUrl = (userId: string) =>
+  `${config.publicApiUrl}/v1/digest/unsubscribe?token=${encodeURIComponent(unsubscribeToken(userId))}`;
+
+// ---------------------------------------------------------------- digest
+
+export interface DigestRow {
+  user_id: string; email: string; job_id: string; company: string; title: string; score: number; reason: string | null; url: string;
+}
+
+const oneLine = (s: string | null) => {
+  const t = (s ?? '').replace(/\s+/g, ' ').trim();
+  return t.length > 200 ? `${t.slice(0, 199)}…` : t;
+};
+
+/** Best score first; `rows` is already in that order. */
+export function digestEmail(rows: DigestRow[], unsubscribe: string): { subject: string; text: string } {
+  const more = rows.length - LISTED;
+  const jobs = rows.slice(0, LISTED).map((r) =>
+    [`${r.score}/100  ${r.title} at ${r.company}`, ...(r.reason ? [`  ${oneLine(r.reason)}`] : []), `  ${r.url}`].join('\n'));
+  return {
+    subject: `${rows.length} new job ${rows.length === 1 ? 'match' : 'matches'} on CareerAgent`,
+    text: [
+      'New jobs that match your CareerAgent profile:',
+      '',
+      jobs.join('\n\n'),
+      ...(more > 0 ? ['', `+${more} more: ${config.webAppUrl}`] : []),
+      '',
+      '--',
+      `Stop these emails: ${unsubscribe}`,
+    ].join('\n'),
+  };
+}
+
+/**
+ * Digests share the mail provider's daily quota with sign-in codes (the
+ * email-send counter in src/saas/auth.ts) and may use at most half of it, so
+ * a digest run can never lock people out of email sign-in.
+ */
+async function withinEmailBudget(log: FastifyBaseLogger): Promise<boolean> {
+  try {
+    return await checkRateLimit('all', Math.floor(config.emailDailyLimit / 2), 86400, 'email-send');
+  } catch (err) {
+    log.warn({ err }, 'Rate limiter unavailable, allowing digest');
+    return true;
+  }
+}
+
+export async function runDigest(log: FastifyBaseLogger) {
+  const { rows } = await pool.query<DigestRow>(
+    `SELECT s.user_id, u.email, s.job_id, j.company, j.title, s.score, s.reason, COALESCE(j.apply_url, j.url) AS url
+     FROM user_job_scores s
+     JOIN user_profiles p ON p.user_id = s.user_id
+     JOIN users u ON u.id = s.user_id
+     JOIN jobs j ON j.id = s.job_id
+     WHERE s.emailed_at IS NULL AND s.scored_at > now() - INTERVAL '24 hours'
+       AND s.score >= ${minScoreSql('p')}
+       AND COALESCE((p.profile->>'digest_enabled')::boolean, true)
+       AND u.deleted_at IS NULL AND u.email_verified
+       AND j.status = 'active' AND j.is_flagged = false
+     ORDER BY s.user_id, s.score DESC, s.scored_at DESC`
+  );
+  const byUser = new Map<string, DigestRow[]>();
+  for (const r of rows) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
+
+  let sent = 0, failed = 0, deferred = 0;
+  for (const [userId, list] of byUser) {
+    if (!(await withinEmailBudget(log))) {
+      deferred = byUser.size - sent - failed;
+      log.warn({ deferred }, 'Digest stopped at its share of the daily email quota');
+      break;
+    }
+    const unsubscribe = unsubscribeUrl(userId);
+    try {
+      await sendEmail({
+        from: digestFrom(),
+        to: list[0].email,
+        ...digestEmail(list, unsubscribe),
+        headers: { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+      }, log);
+    } catch (err) {
+      failed++;
+      log.warn({ err, userId }, 'Digest email failed');
+      continue;
+    }
+    // After the send: a crash in between re-sends tomorrow's digest rather than losing it.
+    await pool.query('UPDATE user_job_scores SET emailed_at = now() WHERE user_id = $1 AND job_id = ANY($2::uuid[])', [
+      userId, list.map((r) => r.job_id),
+    ]);
+    sent++;
+    // ponytail: fixed pause for Resend's 2 requests/second; batch sends if digests outgrow it.
+    if (config.emailProvider === 'resend') await sleep(500);
+  }
+  if (byUser.size) log.info({ users: byUser.size, sent, failed, deferred }, 'Digest run finished');
+  return { users: byUser.size, sent, failed, deferred };
+}
+
+// ---------------------------------------------------------------- routes
+
+const page = (reply: FastifyReply, status: number, body: string) =>
+  reply.code(status).type('text/html; charset=utf-8').header('Cache-Control', 'no-store')
+    .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>CareerAgent</title>${body}`);
+
+export async function digestRoutes(app: FastifyInstance) {
+  // Server-to-server and mail clients: any content-type (RFC 8058 posts a
+  // form body), no CSRF check (src/saas/index.ts skips these paths).
+  app.register(async (raw) => {
+    raw.removeAllContentTypeParsers();
+    raw.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+
+    raw.post('/v1/cron/digest', async (request, reply) => {
+      if (!cronAuthorized(request, reply)) return reply;
+      const result = await withRunLock(DIGEST_LOCK, () => runDigest(request.log));
+      if (!result) return reply.code(409).send({ error: 'A digest run is already in progress.', code: 'conflict' });
+      return result;
+    });
+
+    // GET is what a click on the link in the email does: it only shows a
+    // button, since link scanners follow every GET (RFC 8058 section 3).
+    raw.get('/v1/digest/unsubscribe', async (request: FastifyRequest, reply) => {
+      if (!verifyUnsubscribeToken((request.query as any)?.token)) return page(reply, 404, '<p>This link is not valid.</p>');
+      return page(reply, 200, '<form method="post"><p>Stop the daily job-match emails?</p><button type="submit">Unsubscribe</button></form>');
+    });
+
+    raw.post('/v1/digest/unsubscribe', async (request, reply) => {
+      const userId = verifyUnsubscribeToken((request.query as any)?.token);
+      if (!userId) return page(reply, 404, '<p>This link is not valid.</p>');
+      await pool.query(
+        `UPDATE user_profiles SET profile = jsonb_set(profile, '{digest_enabled}', 'false'), updated_at = now() WHERE user_id = $1`,
+        [userId]
+      );
+      return page(reply, 200, '<p>Done. You will not get job-match emails any more. Turn them back on in your CareerAgent settings.</p>');
+    });
+  });
+}
