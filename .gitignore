@@ -48,3 +48,14 @@ backend/static/
 *.png
 !web/public/**/*.png
 !frontend/**/*.png
+
+# Keys, local vector stores and SQLite files never belong in git
+*.encryption_key
+.encryption_key
+*.pem
+*.key
+*.sqlite
+*.sqlite3
+.env.*
+!.env.example
+vector_store/

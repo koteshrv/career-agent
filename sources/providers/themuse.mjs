@@ -1,20 +1,34 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { htmlToText } from './_html-to-text.mjs';
 
 // The Muse provider — public, zero-auth JSON jobs feed.
 // Endpoint: https://www.themuse.com/api/public/jobs?page={n}
 // Response shape: { results: [...], page: n, page_count: N }
 // All pages are fetched sequentially and aggregated before normalizing.
 //
-// Wire in via a `job_boards:` entry with `provider: themuse`.
+// ATTRIBUTION (The Muse API terms): consumers of this data must attribute
+// The Muse as the source and keep each job's original landing-page URL
+// (`refs.landing_page`, mapped to `url` below) intact so applications route
+// through themuse.com. Do not redistribute the feed without that attribution.
+//
+// Wire in via a `job_boards:` entry with `provider: themuse`. The live board
+// is ~20k pages deep; cap a sync with `max_pages` on the entry (default 100).
 
 const FEED_BASE = 'https://www.themuse.com/api/public/jobs';
 const TRUSTED_HOST = 'www.themuse.com';
 
 // Safety cap on pagination. The feed can carry tens of thousands of pages;
 // this board only ever samples the first slice of it regardless of retry
-// behavior below.
+// behavior below. A portal entry can lower it via `max_pages`.
 const MAX_PAGES = 100;
+
+/** Resolve the page cap: a positive integer `max_pages` on the entry, capped at MAX_PAGES. */
+function resolveMaxPages(entry) {
+  const v = entry?.max_pages;
+  if (Number.isInteger(v) && v > 0) return Math.min(v, MAX_PAGES);
+  return MAX_PAGES;
+}
 
 // Retry policy for transient page failures (429 rate-limit, 5xx,
 // timeouts/aborts). Without retry, one stalled request out of up to 100
@@ -122,15 +136,19 @@ export function normalizeMuseJob(j) {
     Array.isArray(j.locations) && j.locations.length > 0 && typeof j.locations[0]?.name === 'string'
       ? j.locations[0].name.trim()
       : '';
-  return { title, url, company, location };
+  // The feed ships the full JD (`contents`, HTML) for free — same payload,
+  // no per-job request.
+  const description = htmlToText(j.contents);
+  return { title, url, company, location, ...(description ? { description } : {}) };
 }
 
 /** @type {Provider} */
 export default {
   id: 'themuse',
 
-  async fetch(_entry, ctx) {
+  async fetch(entry, ctx) {
     assertMuseUrl(FEED_BASE);
+    const maxPages = resolveMaxPages(entry);
 
     // Page 0 is fetched outside the tolerant loop below and its failure is
     // NOT caught: a completely dead board must throw, not return []. A
@@ -150,7 +168,7 @@ export default {
     }
     const allResults = [...first.results];
     const pageCount = Number.isInteger(first.page_count) && first.page_count > 1
-      ? Math.min(first.page_count, MAX_PAGES)
+      ? Math.min(first.page_count, maxPages)
       : 1;
 
     // Pages 1+ stay tolerant: a page that exhausts retries, OR comes back

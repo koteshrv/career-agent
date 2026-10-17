@@ -10,7 +10,19 @@
 const ALLOWED_SMARTRECRUITERS_HOSTS = new Set(['api.smartrecruiters.com']);
 const SR_CAREERS_HOSTS = new Set(['careers.smartrecruiters.com', 'jobs.smartrecruiters.com']);
 const SR_PAGE_SIZE = 100;
-const SR_MAX_PAGES = 50;  // safety cap (5000 postings @ 100/page)
+const SR_DEFAULT_MAX_PAGES = 50;  // 5,000 postings @ 100/page
+const SR_MAX_PAGES_CAP = 1000;    // absolute ceiling, so an entry's max_pages can't run away
+
+/**
+ * Resolve the page cap: a positive integer `max_pages` on the entry, capped.
+ * The flat 50 silently truncated the big boards - Domino's 24,843 postings
+ * arrived as 5,000 with no warning - so large boards pin their own ceiling.
+ */
+export function resolveMaxPages(entry) {
+  const v = entry?.max_pages;
+  if (Number.isInteger(v) && v > 0) return Math.min(v, SR_MAX_PAGES_CAP);
+  return SR_DEFAULT_MAX_PAGES;
+}
 
 function assertSmartRecruitersUrl(url) {
   let parsed;
@@ -69,8 +81,14 @@ export default {
     const slug = resolveSlug(entry);
     if (!slug) throw new Error(`smartrecruiters: cannot derive API URL for ${entry.name}`);
 
+    // verify-portals' liveness probe sets ctx.maxPages — cooperate the same way
+    // workday.mjs / adp-workforcenow.mjs do, so the probe costs one request.
+    const ctxCap = Number.isInteger(ctx?.maxPages) && ctx.maxPages > 0 ? ctx.maxPages : Infinity;
+    const pageLimit = Math.min(resolveMaxPages(entry), ctxCap);
+
     const all = [];
-    for (let page = 0; page < SR_MAX_PAGES; page++) {
+    let truncated = false;
+    for (let page = 0; page < pageLimit; page++) {
       const apiUrl = buildPostingsUrl(slug, page * SR_PAGE_SIZE);
       assertSmartRecruitersUrl(apiUrl);
       const json = await ctx.fetchJson(apiUrl, { redirect: 'error' });
@@ -78,6 +96,11 @@ export default {
       if (parsed.length === 0) break;
       all.push(...parsed);
       if (parsed.length < SR_PAGE_SIZE) break;  // last page (short)
+      truncated = page + 1 >= pageLimit;        // a full page with budget gone
+    }
+    // A probe's single-page cap is expected, not an incomplete board.
+    if (truncated && !Number.isFinite(ctxCap)) {
+      console.warn(`⚠️  smartrecruiters: ${entry.name} truncated at max_pages=${pageLimit} (${all.length} postings) — raise max_pages on this entry`);
     }
     return all;
   },
