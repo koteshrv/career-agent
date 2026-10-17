@@ -13,9 +13,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import runner
 from extractor import ai_extractor as ax
+from database import pg
 from database.db import (
-    MAX_FETCH_ATTEMPTS, SeededJob, count_jobs_for_enrichment, get_existing_fingerprints,
-    get_jobs_for_enrichment, get_jobs_to_refetch, init_db, mark_pushed, upsert_job,
+    MAX_ENRICH_ATTEMPTS, MAX_FETCH_ATTEMPTS, SeededJob, count_jobs_for_enrichment, get_existing_fingerprints,
+    get_jobs_for_enrichment, get_jobs_to_refetch, init_db, mark_pushed, normalize_workplace,
+    upsert_job,
 )
 
 GOOD = "Responsibilities: build services. Requirements: 3+ years Python. " * 10
@@ -143,6 +145,21 @@ def test_429_and_404_handling():
     assert not pool.slots[0].is_exhausted and pool.slots[0].remaining_cooldown > 20
 
 
+# ---------------------------------------------------------------- prompts
+
+def test_batch_prompt_asks_for_metadata_only():
+    """15 Markdown JDs in one answer made the model compress them to ~20% of the
+    raw text, and that summary then became the stored description."""
+    prompt = ax.build_batch_extraction_prompt([{"company": "Acme", "title": "Eng", "raw_description": GOOD}] * 3)
+    assert '"cleaned_description": "#' not in prompt and "## Responsibilities" not in prompt
+    assert "Do NOT output a 'cleaned_description'" in prompt
+    for rule in ('"yoe_min": null', '"currency": null', '"remote", "hybrid", "onsite"', '"intern", "junior", "mid"'):
+        assert rule in prompt, rule
+    # the single-job prompt still produces a description, but gets the same null rules
+    single = ax.build_extraction_prompt("Acme", "Eng", GOOD)
+    assert "cleaned_description" in single and "never guess a currency" in single
+
+
 # ---------------------------------------------------------------- batch worker
 
 def _run_batch_worker(sf, batch, fake_extract):
@@ -202,6 +219,97 @@ def test_changed_description_clears_push_and_enrichment():
     upsert_job(sf, {"fingerprint": "a", "raw_description": GOOD + " new", "status": "fetched"})
     r = _row(sf, "a")
     assert r.pushed_at is None and r.structured_metadata is None and r.cleaned_description is None and r.status == "fetched"
+
+
+def test_enrichment_attempts_are_capped():
+    """Nothing counted AI failures, so an unparseable row sat at the head of the
+    id-ordered queue and burned quota on every run, forever."""
+    sf = _db()
+    for fp in ("poison", "good"):
+        _add(sf, fp)
+
+    async def nothing(batch, **kw):
+        return [{"_slot_used": "K1"} for _ in batch]
+    for attempt in range(1, MAX_ENRICH_ATTEMPTS + 1):
+        rows = get_jobs_for_enrichment(sf)
+        assert [r["fingerprint"] for r in rows] == ["poison", "good"]
+        _run_batch_worker(sf, rows, nothing)
+        r = _row(sf, "poison")
+        assert r.enrich_attempts == attempt
+        assert r.status == ("failed" if attempt == MAX_ENRICH_ATTEMPTS else "fetched")
+    # capped rows leave the queue (and show up in scripts/export_bad_jds.py as 'failed')
+    assert get_jobs_for_enrichment(sf) == [] and count_jobs_for_enrichment(sf) == 0
+    assert _row(sf, "poison").raw_description == GOOD  # the text is kept for the audit
+
+    # a fresh fetch with new text gives the AI a new budget
+    runner.save_fetch_result(sf, {"fingerprint": "poison", "company": "Acme", "title": "T", "url": "u"}, GOOD + " v2", "active")
+    r = _row(sf, "poison")
+    assert r.enrich_attempts == 0 and r.status == "fetched"
+    assert [x["fingerprint"] for x in get_jobs_for_enrichment(sf)] == ["poison"]
+
+
+def test_has_metadata_rejects_a_partial_object():
+    """A truncated batch item ({cleaned_description, _slot_used, batch_id}) used to
+    count as enriched and was stored with structured_metadata = {}."""
+    assert not runner.has_metadata({"cleaned_description": "# Eng", "_slot_used": "K1", "batch_id": 0})
+    assert not runner.has_metadata({}) and not runner.has_metadata(None)
+    assert not runner.has_metadata({"batch_id": 0, "is_expired": False, "benefits": []})
+    assert not runner.has_metadata({"seniority": None, "tech_stack": [], "yoe_min": None})
+    assert runner.has_metadata({"batch_id": 0, "seniority": "mid"})
+    assert runner.has_metadata({"yoe_min": 0})  # 0 years is a real answer
+    assert runner.has_metadata({"structured_metadata": {"tech_stack": ["Python"]}})
+
+    sf = _db()
+    _add(sf, "a")
+    batch = get_jobs_for_enrichment(sf)
+
+    async def truncated(batch, **kw):
+        return [{"cleaned_description": "# Eng", "_slot_used": "K1", "batch_id": 0}]
+    _run_batch_worker(sf, batch, truncated)
+    assert _row(sf, "a").status == "fetched" and _row(sf, "a").structured_metadata is None
+
+
+def test_unchanged_refetch_does_not_demote_an_enriched_row():
+    """save_fetch_result always passes status='fetched' on a good fetch, so a
+    re-fetch of unchanged text used to flip enriched -> fetched and re-spend AI
+    quota on a row that was already enriched and pushed."""
+    sf = _db()
+    upsert_job(sf, {"fingerprint": "a", "company": "Acme", "title": "T", "url": "https://acme.example/a",
+                    "raw_description": GOOD, "cleaned_description": "# T",
+                    "structured_metadata": {"seniority": "mid"}, "status": "enriched"})
+    mark_pushed(sf, ["a"])
+    runner.save_fetch_result(sf, {"fingerprint": "a", "company": "Acme", "title": "T", "url": "u"}, GOOD, "active")
+    r = _row(sf, "a")
+    assert r.status == "enriched" and r.pushed_at is not None
+    assert '"seniority": "mid"' in r.structured_metadata and r.cleaned_description == "# T"
+    assert count_jobs_for_enrichment(sf) == 0
+    # changed text still re-queues the row for the AI
+    runner.save_fetch_result(sf, {"fingerprint": "a", "company": "Acme", "title": "T", "url": "u"}, GOOD + " v2", "active")
+    r = _row(sf, "a")
+    assert r.status == "fetched" and r.structured_metadata is None and r.pushed_at is None
+    assert count_jobs_for_enrichment(sf) == 1
+
+
+def test_workplace_is_normalised_once_for_both_write_paths():
+    """The AI returned 14 different words for remote_policy (~16% outside
+    {remote, hybrid, onsite}) and the push path turned every one into 'onsite'."""
+    assert normalize_workplace("On-Site") == normalize_workplace("in office") == "onsite"
+    assert normalize_workplace("Work From Home") == "remote" and normalize_workplace("hybrid") == "hybrid"
+    assert normalize_workplace("unknown") is None and normalize_workplace("flexible") is None
+    assert normalize_workplace("not specified") is None and normalize_workplace(None) is None
+
+    sf = _db()
+    _add(sf, "a")
+    upsert_job(sf, {"fingerprint": "a", "workplace": "Remote"})
+    assert _row(sf, "a").workplace == "remote"
+    upsert_job(sf, {"fingerprint": "a", "workplace": "unknown"})  # junk never overwrites
+    assert _row(sf, "a").workplace == "remote"
+    upsert_job(sf, {"fingerprint": "a", "workplace": "on-site"})
+    assert _row(sf, "a").workplace == "onsite"
+    # both write paths take the vetted column, not the AI's free text
+    row = {"fingerprint": "a", "company": "Acme", "title": "T", "url": "https://acme.example/a",
+           "workplace": "hybrid", "structured_metadata": {"remote_policy": "field"}, "raw_description": GOOD}
+    assert pg.to_params(row)["workplace_type"] == "hybrid"
 
 
 def test_row_fails_after_max_attempts():

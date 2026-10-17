@@ -355,6 +355,20 @@ async def call_gemma_api(
     return raw_text, usage, elapsed
 
 
+# Shared by both prompt builders. Without these rules the model fills every field:
+# of the 29,706 enriched rows in seeder.db, 99.6% had a yoe_min and 21% of those
+# JDs contain no "year"/"yr" token at all, while 68% of rows carried a currency
+# with no salary figure anywhere (Stripe Dublin -> USD).
+_FIELD_RULES = """FIELD RULES (null is the correct answer when the posting does not say it — a guess is worse than null):
+- yoe_min / yoe_max: integers taken ONLY from an explicit statement of years of experience ("3+ years", "5-8 yrs"). If the posting states no number of years, BOTH MUST be null. Never infer years from the job title or from seniority.
+- salary_min / salary_max / currency: ONLY from an explicit pay figure in the text. No figure in the text means all three are null; never guess a currency from the company, the country or the location.
+- seniority: exactly one of "intern", "junior", "mid", "senior", "staff", "principal", "executive", or null.
+- remote_policy: exactly one of "remote", "hybrid", "onsite", or null when the posting does not say. Never any other word (not "unknown", "no", "flexible", "office", "on-site", "not specified").
+- employment_type: one of "full_time", "part_time", "contract", "internship", "temporary", or null.
+- degree_required: one of "none", "associates", "bachelors", "masters", "phd", or null.
+- Every other field: null (or [] for a list) when the posting does not state it."""
+
+
 def build_extraction_prompt(company: str, title: str, raw_description: str) -> str:
     return f"""You are an automated JSON-only data extraction engine. Your sole task is to extract factual attributes from a job posting and format a clean Markdown job description.
 
@@ -365,7 +379,9 @@ CRITICAL CONSTRAINTS:
 - "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false). IMPORTANT: Do NOT set to true if the text merely states "technical difficulties", "access denied", "page not found", or indicates a scraper block.
 - Do NOT output markdown code blocks (like ```json). Start directly with '{{'.
 
-Example JSON output structure:
+{_FIELD_RULES}
+
+Example JSON output structure (its yoe_min, salary and currency are filled ONLY because this example's text says "3+ years" and "$120,000 - $140,000"; a posting that says neither gets null):
 {{
   "is_expired": false,
   "cleaned_description": "# Software Engineer\\n\\n## About the Role\\nAcme is building scalable payment platforms...\\n\\n## Key Responsibilities\\n- Build backend services\\n- Collaborate with partners\\n\\n## Qualifications & Skills\\n- 3+ years experience with Python\\n\\n## Compensation & Benefits\\n$120,000 - $140,000 annual salary",
@@ -423,36 +439,37 @@ def build_batch_extraction_prompt(batch: List[Dict]) -> str:
     jobs_block = "\n---\n".join(postings_text)
 
     return f"""You are an automated JSON-only data extraction engine.
-Process the following batch of {len(batch)} job postings. For each posting, extract factual structured metadata and format a clean Markdown job description.
+Process the following batch of {len(batch)} job postings. For each posting, extract factual structured metadata. Do NOT rewrite, summarise or reproduce the job description: the description is stored as scraped.
 
 CRITICAL CONSTRAINTS:
 - Output MUST be a single, valid JSON array containing exactly {len(batch)} objects, starting with '[' and ending with ']'.
 - Each object in the array MUST include 'batch_id' matching the integer batch_id in the input.
 - Do NOT output any analysis, notes, thinking steps, markdown explanations, or text before or after the JSON.
-- Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
+- Do NOT output a 'cleaned_description' or any other long free text; metadata fields only.
 - "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false). IMPORTANT: Do NOT set to true if the text merely states "technical difficulties", "access denied", "page not found", or indicates a scraper block.
 - Do NOT wrap in markdown code blocks (no ```json). Start directly with '[' and end with ']'.
 
-Required schema for each item in the array:
+{_FIELD_RULES}
+
+Required schema for each item in the array (null here means "the posting did not say"):
 {{
   "batch_id": 0,
   "is_expired": false,
-  "cleaned_description": "# Job Title\\n\\n## About the Role\\n...\\n\\n## Responsibilities\\n- ...\\n\\n## Requirements\\n- ...\\n\\n## Compensation & Benefits\\n...",
-  "yoe_min": 3,
+  "yoe_min": null,
   "yoe_max": null,
   "seniority": "mid",
   "tech_stack": ["Python", "Docker"],
   "required_skills": ["Backend Development", "API Design"],
-  "remote_policy": "remote",
+  "remote_policy": "onsite",
   "location_restrictions": ["US Only"],
   "location_city": "San Francisco",
   "location_state": "CA",
   "location_country": "US",
   "clearance_required": false,
   "visa_sponsorship": null,
-  "salary_min": 120000,
-  "salary_max": 140000,
-  "currency": "USD",
+  "salary_min": null,
+  "salary_max": null,
+  "currency": null,
   "employment_type": "full_time",
   "degree_required": "bachelors",
   "has_equity": true,

@@ -33,18 +33,20 @@ CLOSED_REASONS = {"closed_posting"}
 
 SQL_CLOSED = ("UPDATE seeded_jobs SET status = 'expired', closed_at = COALESCE(closed_at, :now), fetch_error = :reason, "
               "updated_at = :now WHERE fingerprint = :fp AND status = :status")
-SQL_REENRICH = ("UPDATE seeded_jobs SET status = 'fetched', structured_metadata = NULL, pushed_at = NULL, updated_at = :now "
+SQL_REENRICH = ("UPDATE seeded_jobs SET status = 'fetched', structured_metadata = NULL, pushed_at = NULL, "
+                "enrich_attempts = 0, updated_at = :now "
                 "WHERE fingerprint = :fp AND status = :status")
 SQL_DECODE = ("UPDATE seeded_jobs SET raw_description = :text, pushed_at = NULL, updated_at = :now "
               "WHERE fingerprint = :fp AND status = :status")
-SQL_REFETCH = ("UPDATE seeded_jobs SET status = 'discovered', fetch_attempts = 0, fetch_error = :reason, "
-               "structured_metadata = NULL, cleaned_description = NULL, pushed_at = NULL, updated_at = :now "
-               "WHERE fingerprint = :fp AND status = :status")
+SQL_REFETCH = ("UPDATE seeded_jobs SET status = 'discovered', fetch_attempts = 0, enrich_attempts = 0, "
+               "fetch_error = :reason, structured_metadata = NULL, cleaned_description = NULL, pushed_at = NULL, "
+               "updated_at = :now WHERE fingerprint = :fp AND status = :status")
 
 
 def ensure_columns(con):
     for ddl in ("ALTER TABLE seeded_jobs ADD COLUMN fetch_error VARCHAR(64)",
-                "ALTER TABLE seeded_jobs ADD COLUMN fetch_attempts INTEGER DEFAULT 0"):
+                "ALTER TABLE seeded_jobs ADD COLUMN fetch_attempts INTEGER DEFAULT 0",
+                "ALTER TABLE seeded_jobs ADD COLUMN enrich_attempts INTEGER DEFAULT 0"):
         try:
             con.execute(ddl)
         except sqlite3.OperationalError as e:

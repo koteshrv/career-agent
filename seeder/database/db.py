@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine, event
+from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine, event, or_
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 try:
@@ -21,6 +21,39 @@ Base = declarative_base()
 # A row whose fetch failed this many times becomes status 'failed' (counted as
 # stored, so discovery stops retrying it until it is requeued).
 MAX_FETCH_ATTEMPTS = 5
+
+# A row the AI failed to extract this many times becomes status 'failed' and
+# leaves the enrichment queue. The queue is ordered by id, so without this an
+# unparseable row is retried first on every run, forever, and one bad item in a
+# batch of 15 costs ~14 requests through the recursive halving.
+MAX_ENRICH_ATTEMPTS = 3
+
+# remote / hybrid / onsite are the only values the central store accepts. The AI's
+# remote_policy came back as 20 different words (on-site/office/no/field/flexible/
+# unknown/...), ~17% of them outside that set, and the push path silently turned
+# every one of them into "onsite" — asserting onsite for jobs nobody knows about.
+# Keys are lower-cased with '-' and '_' collapsed to a single space (see below).
+_WORKPLACE_ALIASES = {
+    "remote": "remote", "fully remote": "remote", "remote first": "remote", "wfh": "remote",
+    "work from home": "remote", "telecommute": "remote", "telecommuting": "remote", "anywhere": "remote",
+    "hybrid": "hybrid", "hybrid remote": "hybrid", "remote hybrid": "hybrid", "partially remote": "hybrid",
+    "onsite": "onsite", "on site": "onsite", "in person": "onsite", "in office": "onsite",
+    "office": "onsite", "office based": "onsite", "office first": "onsite", "field": "onsite",
+    "no": "onsite", "no remote": "onsite", "not remote": "onsite",
+}
+
+
+def normalize_workplace(value) -> Optional[str]:
+    """
+    "remote", "hybrid", "onsite", or None when the value says nothing usable
+    ("unknown", "not specified", "flexible", "", None). None means "leave the
+    stored value alone" — never "onsite".
+    """
+    if not value:
+        return None
+    key = " ".join(str(value).lower().replace("-", " ").replace("_", " ").split())
+    return _WORKPLACE_ALIASES.get(key)
+
 
 class SeededJob(Base):
     __tablename__ = "seeded_jobs"
@@ -54,6 +87,9 @@ class SeededJob(Base):
     fetch_error = Column(String(64), nullable=True)
     # Failed fetches since the last good one; MAX_FETCH_ATTEMPTS turns the row 'failed'.
     fetch_attempts = Column(Integer, default=0)
+    # AI extractions that came back without usable metadata; MAX_ENRICH_ATTEMPTS
+    # turns the row 'failed'. Reset when a new raw_description arrives.
+    enrich_attempts = Column(Integer, default=0)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -115,7 +151,11 @@ def init_db(db_path: str = ".data/seeder.db"):
         "ALTER TABLE seeded_jobs ADD COLUMN ats_provider VARCHAR(32)",
         "ALTER TABLE seeded_jobs ADD COLUMN fetch_error VARCHAR(64)",
         "ALTER TABLE seeded_jobs ADD COLUMN fetch_attempts INTEGER DEFAULT 0",
+        "ALTER TABLE seeded_jobs ADD COLUMN enrich_attempts INTEGER DEFAULT 0",
         "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_company ON seeded_jobs (company)",
+        # Every run filters on status ~8x (count_jobs_for_enrichment, get_db_stats,
+        # the enrichment and push queries), which was ~8 scans of a 1 GB table.
+        "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_status ON seeded_jobs (status, id)",
     ):
         try:
             from sqlalchemy import text
@@ -160,14 +200,17 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
             location = job_data.get("location")
             country_code = job_data.get("country_code")
             country = job_data.get("country")
-            workplace = job_data.get("workplace", "onsite")
+            # Both write paths (API and Postgres) read this column, so the AI's
+            # free-text remote_policy is normalised here, once. An unusable value
+            # leaves the stored workplace alone instead of claiming "onsite".
+            workplace = normalize_workplace(job_data.get("workplace"))
 
             if (not country_code or not country) and location:
                 cc, cname, inferred_wp = infer_country(location)
                 if cc:
                     country_code = cc
                     country = cname
-                if inferred_wp == 'remote' and workplace == 'onsite':
+                if inferred_wp == 'remote' and workplace in (None, 'onsite'):
                     workplace = 'remote'
 
             fetch_error = job_data.get("fetch_error")
@@ -181,19 +224,28 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                 existing.updated_at = datetime.now(timezone.utc)
             elif existing:
                 new_raw = job_data.get("raw_description")
+                raw_changed = bool(new_raw) and new_raw != existing.raw_description
                 if new_raw:
-                    if new_raw != existing.raw_description:
+                    if raw_changed:
                         existing.raw_description = new_raw
                         existing.cleaned_description = None
                         existing.structured_metadata = None
                         existing.pushed_at = None
+                        existing.enrich_attempts = 0  # new text: the AI gets a fresh budget
                     existing.fetch_error = None
                     existing.fetch_attempts = 0
                 if job_data.get("cleaned_description"):
                     existing.cleaned_description = job_data["cleaned_description"]
                 if meta_json:
                     existing.structured_metadata = meta_json
-                if job_data.get("status"):
+                # A re-fetch that found the same text always arrives as
+                # status='fetched' (see runner.save_fetch_result). Applying it would
+                # demote an enriched row back to 'fetched' and re-queue it for AI it
+                # does not need, so the enrichment it already has wins.
+                demotes_enrichment = (
+                    job_data.get("status") == "fetched" and existing.status == "enriched" and not raw_changed
+                )
+                if job_data.get("status") and not demotes_enrichment:
                     existing.status = job_data["status"]
                     if existing.status == "expired" and existing.closed_at is None:
                         existing.closed_at = datetime.now(timezone.utc)  # syncs the closure to Postgres
@@ -215,7 +267,7 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     location=location,
                     country_code=country_code,
                     country=country,
-                    workplace=workplace,
+                    workplace=workplace or "onsite",  # the column's documented default
                     raw_description=job_data.get("raw_description"),
                     cleaned_description=job_data.get("cleaned_description"),
                     structured_metadata=meta_json,
@@ -235,8 +287,33 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
 
 def _enrichment_filter():
     # Only 'fetched' rows that are still open: expired, closed, requeued
-    # ('discovered') and failed rows never go to the AI.
-    return (SeededJob.status == "fetched", SeededJob.closed_at.is_(None))
+    # ('discovered') and failed rows never go to the AI. A row the AI has already
+    # failed on MAX_ENRICH_ATTEMPTS times is out too (see bump_enrich_attempts).
+    return (
+        SeededJob.status == "fetched",
+        SeededJob.closed_at.is_(None),
+        or_(SeededJob.enrich_attempts.is_(None), SeededJob.enrich_attempts < MAX_ENRICH_ATTEMPTS),
+    )
+
+
+def bump_enrich_attempts(session_factory, fingerprints: List[str]) -> int:
+    """
+    Counts one AI attempt that came back without usable metadata. A row that has
+    burned MAX_ENRICH_ATTEMPTS becomes 'failed', which takes it out of the queue
+    and makes scripts/export_bad_jds.py list it.
+    """
+    if not fingerprints:
+        return 0
+    failed = 0
+    with session_factory() as session:
+        for i in range(0, len(fingerprints), 500):
+            for r in session.query(SeededJob).filter(SeededJob.fingerprint.in_(fingerprints[i:i + 500])).all():
+                r.enrich_attempts = (r.enrich_attempts or 0) + 1
+                if r.enrich_attempts >= MAX_ENRICH_ATTEMPTS and r.status == "fetched":
+                    r.status = "failed"
+                    failed += 1
+        session.commit()
+    return failed
 
 
 def count_jobs_for_enrichment(session_factory) -> int:
@@ -293,6 +370,7 @@ def _row_for_sync(r) -> Dict:
     except Exception:
         meta = {}
     return {
+        "id": r.id,  # the key callers page on (see get_unpushed_jobs)
         "fingerprint": r.fingerprint,
         "company": r.company,
         "title": r.title,
@@ -307,13 +385,19 @@ def _row_for_sync(r) -> Dict:
     }
 
 
-def get_unpushed_jobs(session_factory, limit: Optional[int] = None) -> List[Dict]:
-    """Enriched, still-open rows not yet written to the central store (API or Postgres)."""
+def get_unpushed_jobs(session_factory, limit: Optional[int] = None, after_id: int = 0) -> List[Dict]:
+    """
+    One page (ids > after_id, ordered by id) of enriched, still-open rows not yet
+    written to the central store (API or Postgres). Callers page with
+    after_id = last page's last "id": if the central store is unreachable the
+    queue grows every run, and the whole of it does not fit in a 512 MB container.
+    """
     with session_factory() as session:
         query = session.query(SeededJob).filter(
             SeededJob.status == "enriched",
             SeededJob.pushed_at.is_(None),
             SeededJob.closed_at.is_(None),
+            SeededJob.id > after_id,
         ).order_by(SeededJob.id.asc())
         if limit:
             query = query.limit(limit)

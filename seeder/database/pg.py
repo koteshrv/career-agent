@@ -89,7 +89,10 @@ def detect_ats_provider(url: str) -> str:
 def to_params(row: Dict) -> Dict:
     """Maps one seeder row (database.db._row_for_sync) to the jobs-table insert parameters."""
     meta = row.get("structured_metadata") or {}
-    workplace = str(meta.get("remote_policy") or row.get("workplace") or "onsite").lower()
+    # database.db.normalize_workplace has already vetted row["workplace"]; the AI's
+    # raw remote_policy ("unknown", "no", "field", "not specified", ...) never
+    # reaches this column, so nothing is coerced to "onsite" behind our backs.
+    workplace = str(row.get("workplace") or "onsite").lower()
     if workplace not in VALID_WORKPLACE:
         workplace = "onsite"
     raw = _clean(row.get("raw_description"), MAX_TEXT)

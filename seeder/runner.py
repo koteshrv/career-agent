@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 import httpx
 
 from database.db import (
+    bump_enrich_attempts,
     count_jobs_for_enrichment,
     get_db_stats,
     get_existing_fingerprints,
@@ -71,9 +72,21 @@ def build_slot_pool(api_keys: Optional[List[str]] = None) -> SlotPool:
     return SlotPool(api_keys=api_keys)
 
 
+# Fields that make an extraction worth storing. Any non-bookkeeping key used to
+# count, so a truncated answer like {"cleaned_description": "...", "batch_id": 0}
+# was written as status='enriched' with structured_metadata = {} — 237 such rows
+# exist in seeder.db, 234 of them already pushed and unreachable, because the
+# enrichment queue only looks at status='fetched'.
+METADATA_FIELDS = ("seniority", "yoe_min", "tech_stack", "required_skills", "remote_policy")
+
+
 def has_metadata(extraction: Dict) -> bool:
-    """True when the AI returned real fields, not just our own bookkeeping keys."""
-    return any(not k.startswith("_") and k != "batch_id" for k in (extraction or {}))
+    """True when the AI returned at least one field we actually use."""
+    extraction = extraction or {}
+    meta = extraction.get("structured_metadata") or extraction
+    if not isinstance(meta, dict):
+        return False
+    return any(meta.get(k) not in (None, "", [], {}) for k in METADATA_FIELDS)
 
 
 def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness: str) -> str:
@@ -631,10 +644,11 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
         location = row.get("location")
         metadata = row.get("structured_metadata") or {}
         cleaned = row.get("cleaned_description") or ""
-        # An enriched row can carry an empty cleaned_description (the AI step
-        # stored metadata only); the raw JD is then the description, and without
-        # this fallback the staging row lands with no description at all.
-        safe_jd = _cap_utf8(cleaned or row.get("raw_description") or "")
+        # raw_description stays the scraped JD: cleaned_description is the AI's own
+        # (shorter, reformatted) field and must never stand in for it. Only a row
+        # with no raw text at all falls back to cleaned, so the staging row still
+        # lands with a description.
+        safe_jd = _cap_utf8(row.get("raw_description") or cleaned)
         safe_cleaned = _cap_utf8(cleaned)
         inferred_cc, inferred_country, inferred_wp = infer_country(location)
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -647,7 +661,10 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
             "country_code": row.get("country_code") or inferred_cc,
             "country": inferred_country,
             "ats_provider": row.get("ats_provider"),
-            "workplace_type": inferred_wp or metadata.get("remote_policy") or row.get("workplace") or "onsite",
+            # row["workplace"] is normalised by database.db.upsert_job (which already
+            # folds in the location's own 'remote' hint); the AI's free-text
+            # remote_policy is not used here.
+            "workplace_type": row.get("workplace") or inferred_wp or "onsite",
             "raw_description": safe_jd,
             "cleaned_description": safe_cleaned or None,
             "structured_metadata": metadata,
@@ -674,12 +691,21 @@ def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Di
     (the seeder container, behind the VPN) it falls back to POST /v1/jobs, which
     only covers new jobs.
     """
-    pending = get_unpushed_jobs(session_factory)
     result = {"pushed": 0, "failed": 0, "expired": 0, "verified": 0}
 
+    def pending_batches():
+        """One batch of unpushed rows at a time, keyed on id: the queue grows every
+        run while the central store is unreachable and must not be held in RSS."""
+        after_id = 0
+        while True:
+            batch = get_unpushed_jobs(session_factory, limit=batch_size, after_id=after_id)
+            if not batch:
+                return
+            after_id = batch[-1]["id"]  # a failed batch stays queued; paging still advances
+            yield batch
+
     if not pg.is_configured():
-        for i in range(0, len(pending), batch_size):
-            batch = pending[i:i + batch_size]
+        for batch in pending_batches():
             if _push_via_api(batch, api_url):
                 mark_pushed(session_factory, [r["fingerprint"] for r in batch])
                 result["pushed"] += len(batch)
@@ -687,14 +713,12 @@ def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Di
                 result["failed"] += len(batch)
     else:
         try:
-            conn = pg.connect()
+            conn = pg.connect()  # before any row is read: a dead Postgres must fail cheaply
         except Exception as e:
             logger.error(f"Postgres connection failed: {e}. Everything stays queued for the next run.")
-            result["failed"] = len(pending)
             return result
         with conn:
-            for i in range(0, len(pending), batch_size):
-                batch = pending[i:i + batch_size]
+            for batch in pending_batches():
                 try:
                     pg.upsert_jobs(conn, batch)
                     mark_pushed(session_factory, [r["fingerprint"] for r in batch])
@@ -1064,10 +1088,14 @@ async def batch_enrich_worker(
                 tot_tok = token_usage.get("total", token_usage.get("in", 0) + token_usage.get("out", 0))
 
             # Save all results to SQLite and enriched_sink. A job without a real AI
-            # answer is left untouched ('fetched'), so the next run retries it.
+            # answer keeps its text as 'fetched' so the next run retries it, but the
+            # attempt is counted: after MAX_ENRICH_ATTEMPTS the row goes 'failed'
+            # instead of heading the queue again on every run.
             ok = 0
+            no_metadata: List[str] = []
             for job, extraction in zip(batch, results):
                 if not has_metadata(extraction):
+                    no_metadata.append(job["fingerprint"])
                     continue
                 ok += 1
                 company = job.get("company", "Unknown")
@@ -1080,7 +1108,11 @@ async def batch_enrich_worker(
                     k: v for k, v in extraction.items()
                     if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec", "batch_id")
                 }
-                cleaned_jd = extraction.get("cleaned_description") or jd_text
+                # The batch prompt no longer asks for a description (15 Markdown JDs
+                # in one answer made the model compress them to ~20% of the raw text).
+                # No cleaned_description from the model means the column stays as it
+                # was; raw_description remains the full JD.
+                cleaned_jd = extraction.get("cleaned_description")
 
                 is_expired = bool(extraction.get("is_expired", False) or metadata.get("is_expired", False))
                 status = "expired" if is_expired else "enriched"
@@ -1091,7 +1123,7 @@ async def batch_enrich_worker(
                     "title": title,
                     "url": url,
                     "location": location,
-                    "workplace": metadata.get("remote_policy", "onsite"),
+                    "workplace": metadata.get("remote_policy"),  # normalised by upsert_job
                     "raw_description": jd_text,
                     "cleaned_description": cleaned_jd,
                     "structured_metadata": metadata,
@@ -1102,6 +1134,11 @@ async def batch_enrich_worker(
 
                 if not is_expired:  # counted only; push_pending_jobs reads SQLite
                     enriched_sink.append(job["fingerprint"])
+
+            gave_up = bump_enrich_attempts(session_factory, no_metadata)
+            if gave_up:
+                logger.warning(f"[W{worker_id}] {gave_up} rows hit MAX_ENRICH_ATTEMPTS and are now 'failed' "
+                               f"(see scripts/export_bad_jds.py).")
 
             if metrics:
                 if ok:
