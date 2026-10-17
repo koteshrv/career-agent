@@ -5230,5 +5230,161 @@
       "tenant": "yulu"
     },
     "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Kotak Life",
+    "provider": "darwinbox",
+    "careers_url": "https://kotaklifeinsurance.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Kotak Securities",
+    "provider": "darwinbox",
+    "careers_url": "https://kotaksecurities.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "IIFL Group",
+    "provider": "darwinbox",
+    "careers_url": "https://iifl.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Piramal Finance",
+    "provider": "darwinbox",
+    "careers_url": "https://piramalgroup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "TVS Motor Company",
+    "provider": "darwinbox",
+    "careers_url": "https://tvsmsampark.darwinbox.in/ms/candidatev2/5ffc190a05f27/careers/allJobs",
+    "domain": "manufacturing-auto",
+    "transport": "browser"
+  },
+  {
+    "company": "Hero FinCorp",
+    "provider": "darwinbox",
+    "careers_url": "https://heroeshrms.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Ashok Leyland",
+    "provider": "darwinbox",
+    "careers_url": "https://ashokleyland.darwinbox.in/ms/candidatev2/a61cb038c35a54/careers/allJobs",
+    "domain": "manufacturing-auto",
+    "transport": "browser"
+  },
+  {
+    "company": "Dixon Technologies",
+    "provider": "darwinbox",
+    "careers_url": "https://dixon.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser"
+  },
+  {
+    "company": "Niva Bupa Health Insurance",
+    "provider": "darwinbox",
+    "careers_url": "https://disha.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Sundaram Finance",
+    "provider": "darwinbox",
+    "careers_url": "https://sfempower.darwinbox.com/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Reliance General Insurance",
+    "provider": "darwinbox",
+    "careers_url": "https://hr360-igicl.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "ManipalCigna Health Insurance",
+    "provider": "darwinbox",
+    "careers_url": "https://mymanipalcigna.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Axis Mutual Fund",
+    "provider": "ripplehire",
+    "careers_url": "https://axismf.ripplehire.com",
+    "ripplehire": {
+      "token": "gGtjuEsWfCb0FxsKXRNG"
+    },
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Polycab",
+    "provider": "darwinbox",
+    "careers_url": "https://polycab.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser"
+  },
+  {
+    "company": "Supreme Industries",
+    "provider": "darwinbox",
+    "careers_url": "https://mysupreme.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser"
+  },
+  {
+    "company": "Thermax",
+    "provider": "darwinbox",
+    "careers_url": "https://thermaxglobal.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser"
+  },
+  {
+    "company": "HDFC Securities",
+    "provider": "darwinbox",
+    "careers_url": "https://hdfcsecurities.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Sundaram Mutual Fund",
+    "provider": "darwinbox",
+    "careers_url": "https://shrempower.darwinbox.com/ms/candidatev2/a6987ff8545cef574531988/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Invesco Asset Management India",
+    "provider": "darwinbox",
+    "careers_url": "https://iiamihrms.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Moneyview",
+    "provider": "darwinbox",
+    "careers_url": "https://moneyview.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "mPokket",
+    "provider": "darwinbox",
+    "careers_url": "https://mpokket.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "MG Motor India",
+    "provider": "darwinbox",
+    "careers_url": "https://mgmhr.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing-auto",
+    "transport": "browser"
   }
 ]
