@@ -16,8 +16,7 @@ venv/
 
 # Node — web/ IS in this context (the webbuild stage builds it), but its
 # local install and dist are rebuilt in the image, so never ship them.
-node_modules/
-web/node_modules/
+**/node_modules/
 web/dist/
 
 # Secrets & local runtime state
@@ -27,6 +26,8 @@ web/dist/
 backend/.encryption_key
 **/.encryption_key
 backend/config.json
+backend/core/config.json
+.data/
 *.db
 *.db-journal
 *.log

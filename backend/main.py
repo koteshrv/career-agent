@@ -43,7 +43,7 @@ from backend.services import scheduler
 from backend.core import auth
 from backend.services import notifications
 from backend.database.database import engine, get_db, SessionLocal
-from backend.services.api_engine import run_api_sync
+from backend.services.api_engine import run_api_sync, evaluate_new_jobs
 
 logger = logging.getLogger(__name__)
 
@@ -219,6 +219,8 @@ def bg_scrape_task():
             # Send Telegram Success Notification
             from backend.services.notifications import send_telegram_message
             send_telegram_message(db, f"✅ Scrape completed successfully. Found {len(new_jobs)} new jobs.")
+
+            evaluate_new_jobs(db, new_jobs)
 
         except Exception as e:
             raw_logs_str = "\n".join(capture_handler.logs)

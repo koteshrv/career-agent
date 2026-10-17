@@ -24,12 +24,32 @@ PUSH_BATCH_LIMIT = 1000
 REQUEST_TIMEOUT_SECONDS = 30
 
 
-def _push_batch(jobs: list, label: str = "") -> dict:
+def _cloud_token(db: Session = None) -> str:
+    """Settings.career_agent_cloud_token (decrypted), or None. Opens its own
+    session when called from a background thread without one."""
+    try:
+        if db is not None:
+            return crud.get_settings(db).career_agent_cloud_token or None
+        from backend.database.database import SessionLocal
+        with SessionLocal() as own_db:
+            return crud.get_settings(own_db).career_agent_cloud_token or None
+    except Exception as e:
+        logger.debug(f"[Crowdsource] Could not load cloud token: {e}")
+        return None
+
+
+def _headers(token: str) -> dict:
+    """Auth headers for every hosted-API call."""
+    return {"x-node-token": token, "Authorization": f"Bearer {token}"}
+
+
+def _push_batch(jobs: list, label: str = "", token: str = None) -> dict:
     """Push a single batch (≤1000 jobs) to the API. Returns the response dict or error."""
     try:
         resp = requests.post(
             f"{CROWDSOURCE_API_URL}/v1/jobs",
             json={"jobs": jobs},
+            headers=_headers(token),
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         if resp.status_code == 200:
@@ -43,6 +63,11 @@ def _push_batch(jobs: list, label: str = "") -> dict:
 
 def push_jobs(db: Session, user_id: any = None) -> dict:
     """Push all locally unpushed DB jobs to the crowdsource pool (batches of 1000)."""
+    token = _cloud_token(db)
+    if not token:
+        # Silent skip (no task, no warning): this runs every 10 minutes.
+        logger.debug("[Crowdsource] No career_agent_cloud_token set; skipping push.")
+        return {"success": False, "skipped": True, "reason": "No CareerAgent cloud token configured"}
     task_id = task_manager.start_task("Crowdsource Push", "Uploading local jobs...")
 
     settings = crud.get_settings(db)
@@ -61,7 +86,7 @@ def push_jobs(db: Session, user_id: any = None) -> dict:
         for j in unpushed
     ]
 
-    result = _push_batch(jobs_payload, "")
+    result = _push_batch(jobs_payload, "", token)
 
     # Mark as pushed regardless of outcome — prevents infinite retry on unsupported domains
     crud.mark_jobs_crowdsource_pushed(db, [j.id for j in unpushed])
@@ -78,14 +103,16 @@ def check_network_fingerprints(fingerprints: list, token: str = None) -> dict:
     (POST /v1/jobs/check, batches of 1000). Returns {fingerprint: job_record}
     for already-indexed jobs, or {} on any failure — offline is never an error."""
     indexed = {}
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if not token:
+        logger.debug("[Crowdsource] No career_agent_cloud_token set; skipping fingerprint check.")
+        return indexed
     for i in range(0, len(fingerprints), PUSH_BATCH_LIMIT):
         chunk = fingerprints[i:i + PUSH_BATCH_LIMIT]
         try:
             resp = requests.post(
                 f"{CROWDSOURCE_API_URL}/v1/jobs/check",
                 json={"job_fingerprints": chunk},
-                headers=headers,
+                headers=_headers(token),
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
             if resp.status_code == 200:
@@ -167,12 +194,16 @@ def push_raw_jobs(company: str, raw_jobs: list) -> None:
     ]
     if not jobs_payload:
         return
+    token = _cloud_token()
+    if not token:
+        logger.debug(f"[Crowdsource] No career_agent_cloud_token set; skipping raw push for {company}.")
+        return
 
     total_accepted = 0
     total_skipped = 0
     for i in range(0, len(jobs_payload), PUSH_BATCH_LIMIT):
         chunk = jobs_payload[i:i + PUSH_BATCH_LIMIT]
-        result = _push_batch(chunk, f" [{company} batch {i//PUSH_BATCH_LIMIT + 1}]")
+        result = _push_batch(chunk, f" [{company} batch {i//PUSH_BATCH_LIMIT + 1}]", token)
         total_accepted += result.get("jobs_accepted", 0)
         total_skipped += result.get("invalid_skipped", 0)
 
@@ -186,10 +217,14 @@ def push_raw_jobs_async(company: str, raw_jobs: list) -> None:
 
 def report_job(job_id: str, reason: str) -> dict:
     """Report a job to the crowdsource pool."""
+    token = _cloud_token()
+    if not token:
+        return {"success": False, "reason": "No CareerAgent cloud token configured"}
     try:
         resp = requests.post(
             f"{CROWDSOURCE_API_URL}/v1/jobs/report",
             json={"job_id": job_id, "reason": reason},
+            headers=_headers(token),
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         if resp.status_code == 200:

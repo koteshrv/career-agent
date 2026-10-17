@@ -8,10 +8,12 @@ A notification failure must never break the scrape run it's reporting on, so eve
 public function here catches its own exceptions and returns/logs rather than raising.
 """
 import logging
+from datetime import datetime, timezone
+
 import requests
 from sqlalchemy.orm import Session
 
-from backend.database import crud
+from backend.database import crud, models
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +83,73 @@ def send_telegram_message(db: Session, text_or_user_id: any = None, text: str = 
     except Exception as e:
         logger.warning(f"[Telegram] Send failed: {e}")
         return False
+
+
+def send_test_message(db: Session) -> str:
+    """Send "CareerAgent test message" with the saved token/chat id, ignoring the
+    alerts toggle. Returns None on success, else a reason safe to show the user
+    (never the token-bearing URL)."""
+    settings = crud.get_settings(db)
+    if not settings.telegram_bot_token or not settings.telegram_chat_id:
+        return "Save a Telegram bot token and chat id first."
+    try:
+        resp = requests.post(
+            TELEGRAM_API_URL.format(token=settings.telegram_bot_token),
+            json={"chat_id": settings.telegram_chat_id, "text": "CareerAgent test message"},
+            timeout=10,
+        )
+    except requests.RequestException as e:
+        return f"Could not reach Telegram ({type(e).__name__})."
+    if resp.status_code == 200:
+        return None
+    try:
+        detail = resp.json().get("description")
+    except Exception:
+        detail = None
+    return f"Telegram rejected the message: {detail or f'HTTP {resp.status_code}'}"
+
+
+MATCH_ALERT_MAX_LINES = 15
+
+
+def notify_matches(db: Session, job_ids: list) -> int:
+    """Send ONE Telegram message listing the jobs from an evaluation run that scored
+    >= Settings.alert_min_score and were never alerted before, then stamp their
+    alerted_at. Returns how many jobs were alerted (0 if none, or not delivered)."""
+    if not job_ids:
+        return 0
+    try:
+        settings = crud.get_settings(db)
+        threshold = settings.alert_min_score if settings.alert_min_score is not None else 75
+        jobs = (
+            db.query(models.Job)
+            .filter(
+                models.Job.id.in_(job_ids),
+                models.Job.match_score >= threshold,
+                models.Job.alerted_at.is_(None),
+            )
+            .order_by(models.Job.match_score.desc())
+            .all()
+        )
+        if not jobs:
+            return 0
+        lines = [
+            f"• *{escape_md(j.company)}* — {escape_md(j.title)} ({j.match_score})\n  {escape_md(j.url)}"
+            for j in jobs[:MATCH_ALERT_MAX_LINES]
+        ]
+        if len(jobs) > MATCH_ALERT_MAX_LINES:
+            lines.append(f"+{len(jobs) - MATCH_ALERT_MAX_LINES} more")
+        text = f"🎯 *CareerAgent — {len(jobs)} new match(es) ≥ {threshold}*\n\n" + "\n".join(lines)
+        if not send_telegram_message(db, text):
+            return 0
+        now = datetime.now(timezone.utc)
+        for j in jobs:
+            j.alerted_at = now
+        db.commit()
+        return len(jobs)
+    except Exception as e:
+        logger.error(f"[Telegram] Match alert failed: {e}")
+        return 0
 
 
 def notify_sync_run_failed(db: Session, *args, **kwargs) -> None:

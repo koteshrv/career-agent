@@ -27,12 +27,14 @@ RUN apt-get update && apt-get install -y nodejs npm texlive-latex-base texlive-f
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Create necessary directories
-RUN mkdir -p /app/backend
+# Create necessary directories. The app writes runtime state (log, uploads/resumes,
+# vector store) under ./.data, so point it at the /app/data volume to persist it.
+RUN mkdir -p /app/backend /app/data && ln -s /app/data /app/.data
 
 # Copy backend source
 COPY backend/ ./backend/
-COPY providers.json keywords.json ./
+COPY providers.json ./
+COPY prompts/ ./prompts/
 COPY sources/ ./sources/
 
 # Built web UI, served by FastAPI (see backend/main.py SPA mount)

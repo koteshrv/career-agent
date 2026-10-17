@@ -50,6 +50,10 @@ def ensure_db_schema():
                     conn.execute(text("ALTER TABLE settings ADD COLUMN cerebras_model TEXT DEFAULT 'llama3.1-8b'"))
                 if "crowdsource_delta_sync" not in cols:
                     conn.execute(text("ALTER TABLE settings ADD COLUMN crowdsource_delta_sync BOOLEAN DEFAULT 1"))
+                if "alert_min_score" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN alert_min_score INTEGER DEFAULT 75"))
+                if "max_eval_per_run" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN max_eval_per_run INTEGER DEFAULT 200"))
             
             job_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(jobs)")).fetchall()]
             if job_cols:
@@ -73,6 +77,8 @@ def ensure_db_schema():
                     conn.execute(text("ALTER TABLE jobs ADD COLUMN legitimacy_tier TEXT"))
                 if "last_verified_at" not in job_cols:
                     conn.execute(text("ALTER TABLE jobs ADD COLUMN last_verified_at DATETIME"))
+                if "alerted_at" not in job_cols:
+                    conn.execute(text("ALTER TABLE jobs ADD COLUMN alerted_at DATETIME"))
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning(f"Schema migration check skipped: {e}")
