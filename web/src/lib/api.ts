@@ -89,10 +89,19 @@ export const DAILY_LIMIT_MESSAGE = 'Daily browsing limit reached; resets at midn
 export class ApiError extends Error {
   status: number;
   retryAfterSecs: number | null;
-  /** A 429 from the daily browsing quota, not the per-minute limit: retrying today will not help. */
+  /** A 429 from the daily quota (code daily_quota), not the per-minute limit: retrying today will not help. */
   daily: boolean;
-  constructor(status: number, retryAfterSecs: number | null, daily = false) {
-    super(daily ? DAILY_LIMIT_MESSAGE : status === 429 ? 'Too many requests to the job index. Wait a minute and try again.' : 'An error occurred while fetching the data.');
+  /** `serverMessage` is the API's own `error` text; a 429 shows it when there is one. */
+  constructor(status: number, retryAfterSecs: number | null, daily = false, serverMessage = '') {
+    super(
+      status === 429 && serverMessage
+        ? serverMessage
+        : daily
+        ? DAILY_LIMIT_MESSAGE
+        : status === 429
+        ? 'Too many requests to the job index. Wait a minute and try again.'
+        : 'An error occurred while fetching the data.'
+    );
     this.status = status;
     this.retryAfterSecs = retryAfterSecs;
     this.daily = daily;
@@ -106,13 +115,15 @@ export const fetcher = async (url: string) => {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(API_BASE_URL + url, { headers });
+  // The session cookie identifies a signed-in user to the daily quota.
+  const res = await fetch(API_BASE_URL + url, { headers, credentials: 'include' });
   if (!res.ok) {
     const ra = Number(res.headers.get('retry-after'));
     const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
-    // The per-minute limiter says Retry-After: 60; the daily quota waits for midnight UTC or says so.
-    const reason = res.status === 429 ? String((await res.json().catch(() => ({})))?.error ?? '') : '';
-    throw new ApiError(res.status, retryAfter, res.status === 429 && (/daily|quota/i.test(reason) || (retryAfter ?? 0) > 300));
+    const body: { error?: unknown; code?: unknown } = await res.json().catch(() => ({}));
+    // The per-minute limiter says Retry-After: 60; the daily quota says code daily_quota and waits for midnight UTC.
+    const daily = res.status === 429 && (body?.code === 'daily_quota' || (retryAfter ?? 0) > 120);
+    throw new ApiError(res.status, retryAfter, daily, typeof body?.error === 'string' ? body.error : '');
   }
   return res.json();
 };

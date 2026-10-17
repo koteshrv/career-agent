@@ -356,7 +356,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   <EmptyState
                     icon={<Clock />}
                     title="Daily browsing limit reached"
-                    body="It resets at midnight UTC. Postings already on screen stay open until then."
+                    body={error.message}
                   />
                 )}
 
