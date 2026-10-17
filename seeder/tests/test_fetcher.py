@@ -75,6 +75,15 @@ def test_detail_junk_falls_through_to_http():
     assert res == (JD, "active") and calls == ["detail", "http"]
 
 
+def test_detail_final_without_jd_skips_page_tiers():
+    # The platform's own record has no JD (Kotak's title-only Oracle requisitions):
+    # the page renders the same nothing, so neither HTTP nor Playwright runs.
+    res, calls = run(detail={"text": "", "final": True, "via": "oraclecloud"}, http=(JD, "active"), pw=(JD, "active"))
+    assert res == (None, "bad:source_empty") and calls == ["detail"]
+    res, calls = run(detail={"text": "Loading...", "final": True}, http=(JD, "active"))
+    assert res == (None, "bad:loading_shell") and calls == ["detail"]
+
+
 def test_http_pass_skips_playwright():
     res, calls = run(http=(SHORT_JD, "active"), pw=(JD, "active"), company="Acme")
     assert res == (SHORT_JD, "active") and calls == ["detail", "http"]
