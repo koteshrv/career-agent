@@ -1,0 +1,187 @@
+[
+  {
+    "company": "Gartner",
+    "provider": "workday",
+    "careers_url": "https://gartner.wd5.myworkdayjobs.com/EXT",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "IQVIA",
+    "provider": "workday",
+    "careers_url": "https://iqvia.wd1.myworkdayjobs.com/IQVIA",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Thomson Reuters",
+    "provider": "workday",
+    "careers_url": "https://thomsonreuters.wd5.myworkdayjobs.com/External_Career_Site",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Clarivate",
+    "provider": "workday",
+    "careers_url": "https://clarivate.wd3.myworkdayjobs.com/Clarivate_Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Wolters Kluwer",
+    "provider": "workday",
+    "careers_url": "https://wk.wd3.myworkdayjobs.com/External",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "RELX",
+    "provider": "workday",
+    "careers_url": "https://relx.wd3.myworkdayjobs.com/relx",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Equifax",
+    "provider": "workday",
+    "careers_url": "https://equifax.wd5.myworkdayjobs.com/External",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "TransUnion",
+    "provider": "workday",
+    "careers_url": "https://transunion.wd5.myworkdayjobs.com/TransUnion",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "FICO",
+    "provider": "workday",
+    "careers_url": "https://fico.wd1.myworkdayjobs.com/External",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Synchrony",
+    "provider": "workday",
+    "careers_url": "https://synchronyfinancial.wd5.myworkdayjobs.com/careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Warner Bros. Discovery",
+    "provider": "workday",
+    "careers_url": "https://warnerbros.wd5.myworkdayjobs.com/global",
+    "domain": "tech"
+  },
+  {
+    "company": "Disney",
+    "provider": "workday",
+    "careers_url": "https://disney.wd5.myworkdayjobs.com/disneycareer",
+    "domain": "tech"
+  },
+  {
+    "company": "Western Union",
+    "provider": "workday",
+    "careers_url": "https://westernunion.wd5.myworkdayjobs.com/WesternUnionJobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Experian",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/Experian",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "NielsenIQ",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/NielsenIQ",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Verisk",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-ewmy-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Pearson",
+    "provider": "oraclecloud",
+    "careers_url": "https://hccz.fa.em3.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Nokia",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+    "domain": "big-tech"
+  },
+  {
+    "company": "ACI Worldwide",
+    "provider": "oraclecloud",
+    "careers_url": "https://ebwg.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Ericsson",
+    "provider": "eightfold",
+    "api": "https://ericsson.eightfold.ai/careers?domain=ericsson.com",
+    "careers_url": "https://jobs.ericsson.com/careers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "BT Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.bt.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Dun & Bradstreet",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/dnb",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Worldline",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.worldline.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Colt Technology Services",
+    "provider": "successfactors",
+    "careers_url": "https://joblistings.colt.net",
+    "domain": "big-tech"
+  },
+  {
+    "company": "T-Systems India (Deutsche Telekom)",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/T-SystemsICTIndiaPvtLtd1",
+    "domain": "it-services"
+  },
+  {
+    "company": "Vodafone Group",
+    "provider": "eightfold",
+    "api": "https://vodafone.eightfold.ai/careers?domain=vodafone.com",
+    "careers_url": "https://jobs.vodafone.com/careers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Orange",
+    "provider": "phenom",
+    "careers_url": "https://orange.jobs",
+    "retriever": "playwright",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Protiviti",
+    "provider": "workday",
+    "careers_url": "https://roberthalf.wd1.myworkdayjobs.com/ProtivitiIndia",
+    "domain": "it-services"
+  },
+  {
+    "company": "McGraw Hill",
+    "provider": "jibeapply",
+    "careers_url": "https://careers.mheducation.com",
+    "api": "https://careers.mheducation.com/api/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "ZS Associates",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.zs.com",
+    "api": "https://jobs.zs.com/api/jobs",
+    "domain": "it-services"
+  }
+]
