@@ -28,12 +28,11 @@ MAX_FETCH_ATTEMPTS = 5
 # batch of 15 costs ~14 requests through the recursive halving.
 MAX_ENRICH_ATTEMPTS = 3
 
-# The only workplace values the central store accepts. The AI's remote_policy came
-# back as 14 different words (onsite/on-site/office/no/field/flexible/unknown/...),
-# ~16% of them outside this set, and the push path silently turned every one of
-# them into "onsite" — asserting onsite for jobs nobody knows about.
-VALID_WORKPLACE = ("remote", "hybrid", "onsite")
-# keys are lower-cased with '-' and '_' collapsed to a single space (see below)
+# remote / hybrid / onsite are the only values the central store accepts. The AI's
+# remote_policy came back as 20 different words (on-site/office/no/field/flexible/
+# unknown/...), ~17% of them outside that set, and the push path silently turned
+# every one of them into "onsite" — asserting onsite for jobs nobody knows about.
+# Keys are lower-cased with '-' and '_' collapsed to a single space (see below).
 _WORKPLACE_ALIASES = {
     "remote": "remote", "fully remote": "remote", "remote first": "remote", "wfh": "remote",
     "work from home": "remote", "telecommute": "remote", "telecommuting": "remote", "anywhere": "remote",
@@ -46,7 +45,7 @@ _WORKPLACE_ALIASES = {
 
 def normalize_workplace(value) -> Optional[str]:
     """
-    One of VALID_WORKPLACE, or None when the value says nothing usable
+    "remote", "hybrid", "onsite", or None when the value says nothing usable
     ("unknown", "not specified", "flexible", "", None). None means "leave the
     stored value alone" — never "onsite".
     """
@@ -54,6 +53,7 @@ def normalize_workplace(value) -> Optional[str]:
         return None
     key = " ".join(str(value).lower().replace("-", " ").replace("_", " ").split())
     return _WORKPLACE_ALIASES.get(key)
+
 
 class SeededJob(Base):
     __tablename__ = "seeded_jobs"

@@ -356,8 +356,9 @@ async def call_gemma_api(
 
 
 # Shared by both prompt builders. Without these rules the model fills every field:
-# yoe_min came back set on 98.9% of rows, 22% of them from JDs that never mention
-# years at all, and 68% of rows carried a currency with no salary figure anywhere.
+# of the 29,706 enriched rows in seeder.db, 99.6% had a yoe_min and 21% of those
+# JDs contain no "year"/"yr" token at all, while 68% of rows carried a currency
+# with no salary figure anywhere (Stripe Dublin -> USD).
 _FIELD_RULES = """FIELD RULES (null is the correct answer when the posting does not say it — a guess is worse than null):
 - yoe_min / yoe_max: integers taken ONLY from an explicit statement of years of experience ("3+ years", "5-8 yrs"). If the posting states no number of years, BOTH MUST be null. Never infer years from the job title or from seniority.
 - salary_min / salary_max / currency: ONLY from an explicit pay figure in the text. No figure in the text means all three are null; never guess a currency from the company, the country or the location.
