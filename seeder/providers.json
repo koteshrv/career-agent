@@ -5139,5 +5139,96 @@
     "careers_url": "https://ninjacart.darwinbox.in/ms/candidatev2/main/careers/allJobs",
     "domain": "ecommerce-retail",
     "transport": "browser"
+  },
+  {
+    "company": "MediBuddy",
+    "provider": "medibuddy",
+    "careers_url": "https://hire.medibuddy.in/careers/",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Newton School",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.newtonschool.co",
+    "zwayam_path": "newtonschool",
+    "company_id": "MTU3Mjk=",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Emeritus",
+    "provider": "darwinbox",
+    "careers_url": "https://emeritus.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Orange Health",
+    "provider": "darwinbox",
+    "careers_url": "https://orangehealth.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Coding Ninjas",
+    "provider": "darwinbox",
+    "careers_url": "https://codingninjas.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Treebo",
+    "provider": "darwinbox",
+    "careers_url": "https://treebo.darwinbox.in/ms/candidate/careers",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Great Learning",
+    "provider": "darwinbox",
+    "careers_url": "https://greatlearning.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Wellness Forever",
+    "provider": "darwinbox",
+    "careers_url": "https://wellnessforever.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Wakefit",
+    "provider": "darwinbox",
+    "careers_url": "https://wakefit.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser"
+  },
+  {
+    "company": "Teachmint",
+    "provider": "keka",
+    "careers_url": "https://teachmint.keka.com/careers/",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Zypp Electric",
+    "provider": "keka",
+    "careers_url": "https://zypp.keka.com/careers/",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Noise",
+    "provider": "freshteam",
+    "careers_url": "https://gonoise.freshteam.com/jobs",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Yulu",
+    "provider": "mynexthire",
+    "careers_url": "https://yulu.mynexthire.com",
+    "mynexthire": {
+      "tenant": "yulu"
+    },
+    "domain": "ecommerce-retail"
   }
 ]
