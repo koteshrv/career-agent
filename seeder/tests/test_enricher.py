@@ -143,6 +143,21 @@ def test_429_and_404_handling():
     assert not pool.slots[0].is_exhausted and pool.slots[0].remaining_cooldown > 20
 
 
+# ---------------------------------------------------------------- prompts
+
+def test_batch_prompt_asks_for_metadata_only():
+    """15 Markdown JDs in one answer made the model compress them to ~20% of the
+    raw text, and that summary then became the stored description."""
+    prompt = ax.build_batch_extraction_prompt([{"company": "Acme", "title": "Eng", "raw_description": GOOD}] * 3)
+    assert '"cleaned_description": "#' not in prompt and "## Responsibilities" not in prompt
+    assert "Do NOT output a 'cleaned_description'" in prompt
+    for rule in ('"yoe_min": null', '"currency": null', '"remote", "hybrid", "onsite"', '"intern", "junior", "mid"'):
+        assert rule in prompt, rule
+    # the single-job prompt still produces a description, but gets the same null rules
+    single = ax.build_extraction_prompt("Acme", "Eng", GOOD)
+    assert "cleaned_description" in single and "never guess a currency" in single
+
+
 # ---------------------------------------------------------------- batch worker
 
 def _run_batch_worker(sf, batch, fake_extract):

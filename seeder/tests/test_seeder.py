@@ -121,6 +121,23 @@ def test_raw_description_is_pushed_when_cleaning_left_nothing():
     assert runner._cap_utf8("\u20ac" * 40_000) == "\u20ac" * 21_000
 
 
+def test_push_sends_the_raw_jd_not_the_ai_summary():
+    """raw_description used to be filled from cleaned_description, so the central
+    store received the AI's ~20%-length summary instead of the scraped JD."""
+    os.environ.pop("DATABASE_URL", None)
+    sf = _db()
+    upsert_job(sf, {**_job("a"), "raw_description": "FULL JD " * 500, "cleaned_description": "# short summary"})
+    sent = []
+    original = runner.push_jobs_to_central_api
+    try:
+        runner.push_jobs_to_central_api = lambda jobs, api_url: sent.extend(jobs) or True
+        runner.push_pending_jobs(sf, "https://api.example")
+    finally:
+        runner.push_jobs_to_central_api = original
+    assert sent[0]["raw_description"] == "FULL JD " * 500 == sent[0]["description_raw"]
+    assert sent[0]["cleaned_description"] == "# short summary"
+
+
 def test_sync_only_reports_what_it_did_on_stdout():
     """The console log handler is CRITICAL-only, so --sync-only used to print
     nothing and look like a no-op."""

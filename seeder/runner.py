@@ -631,10 +631,11 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
         location = row.get("location")
         metadata = row.get("structured_metadata") or {}
         cleaned = row.get("cleaned_description") or ""
-        # An enriched row can carry an empty cleaned_description (the AI step
-        # stored metadata only); the raw JD is then the description, and without
-        # this fallback the staging row lands with no description at all.
-        safe_jd = _cap_utf8(cleaned or row.get("raw_description") or "")
+        # raw_description stays the scraped JD: cleaned_description is the AI's own
+        # (shorter, reformatted) field and must never stand in for it. Only a row
+        # with no raw text at all falls back to cleaned, so the staging row still
+        # lands with a description.
+        safe_jd = _cap_utf8(row.get("raw_description") or cleaned)
         safe_cleaned = _cap_utf8(cleaned)
         inferred_cc, inferred_country, inferred_wp = infer_country(location)
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -1080,7 +1081,11 @@ async def batch_enrich_worker(
                     k: v for k, v in extraction.items()
                     if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec", "batch_id")
                 }
-                cleaned_jd = extraction.get("cleaned_description") or jd_text
+                # The batch prompt no longer asks for a description (15 Markdown JDs
+                # in one answer made the model compress them to ~20% of the raw text).
+                # No cleaned_description from the model means the column stays as it
+                # was; raw_description remains the full JD.
+                cleaned_jd = extraction.get("cleaned_description")
 
                 is_expired = bool(extraction.get("is_expired", False) or metadata.get("is_expired", False))
                 status = "expired" if is_expired else "enriched"
