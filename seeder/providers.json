@@ -10099,5 +10099,341 @@
     "provider": "greenhouse",
     "api": "https://boards-api.greenhouse.io/v1/boards/truefoundry/jobs?content=true",
     "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Quess Corp",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-eumz-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Indium Software",
+    "provider": "turbohire",
+    "careers_url": "https://indium.turbohire.co/careerpage/ce7e0316-d5a1-4eab-9e22-db120206fd17",
+    "domain": "it-services"
+  },
+  {
+    "company": "Sigmoid",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/sigmoid/jobs?content=true",
+    "domain": "it-services"
+  },
+  {
+    "company": "Affine",
+    "provider": "sensehq",
+    "careers_url": "https://affine.sensehq.com/careers",
+    "domain": "it-services"
+  },
+  {
+    "company": "CloudThat",
+    "provider": "keka",
+    "careers_url": "https://cloudthat.keka.com/careers/",
+    "domain": "it-services"
+  },
+  {
+    "company": "Synechron",
+    "provider": "workday",
+    "careers_url": "https://synechron.wd1.myworkdayjobs.com/SynechronCareers",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "domain": "it-services"
+  },
+  {
+    "company": "Harbinger Group",
+    "provider": "darwinbox",
+    "careers_url": "https://harbingergroup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "it-services",
+    "transport": "browser"
+  },
+  {
+    "company": "YASH Technologies",
+    "provider": "successfactors",
+    "careers_url": "https://careers.yash.com",
+    "domain": "it-services",
+    "sfLocation": "India"
+  },
+  {
+    "company": "Iris Software",
+    "provider": "successfactors",
+    "careers_url": "https://careers.irissoftware.com",
+    "domain": "it-services",
+    "sfLocation": "India"
+  },
+  {
+    "company": "Photon",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-ertb-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2/jobs",
+    "locationId": "300000000433119",
+    "domain": "it-services"
+  },
+  {
+    "company": "Kanerika",
+    "provider": "zohorecruit",
+    "careers_url": "https://kanerika.zohorecruit.com/jobs/Careers",
+    "domain": "it-services"
+  },
+  {
+    "company": "Tessolve",
+    "provider": "darwinbox",
+    "careers_url": "https://tessolve.darwinbox.com/ms/candidatev2/main/careers/allJobs",
+    "domain": "semiconductor",
+    "transport": "browser"
+  },
+  {
+    "company": "Kale Logistics Solutions",
+    "provider": "darwinbox",
+    "careers_url": "https://kale.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "enterprise-saas",
+    "transport": "browser"
+  },
+  {
+    "company": "Prodapt",
+    "provider": "jibeapply",
+    "careers_url": "https://careers.prodapt.com/jobs",
+    "api": "https://careers.prodapt.com/api/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "R Systems",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.rsystems.com",
+    "zwayam_path": "rsystems",
+    "company_id": "MTU4MDc=",
+    "domain": "it-services"
+  },
+  {
+    "company": "IBS Software",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-etbm-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Bristlecone",
+    "provider": "oraclecloud",
+    "careers_url": "https://iaagiz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/bristlecone-careers/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Ascendion",
+    "provider": "eightfold",
+    "api": "https://ascendion.eightfold.ai/careers?domain=ascendion.com",
+    "careers_url": "https://jobs.ascendion.com/careers",
+    "domain": "it-services",
+    "eightfold": {
+      "location": "India"
+    }
+  },
+  {
+    "company": "Saama Technologies",
+    "provider": "jobvite",
+    "careers_url": "https://jobs.jobvite.com/saama",
+    "domain": "it-services"
+  },
+  {
+    "company": "Majesco",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-emad-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_6001/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Chargebee",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.chargebee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Verloop.io",
+    "provider": "pyjamahr",
+    "domain": "enterprise-saas",
+    "careers_url": "https://jobs.pyjamahr.com/verloop",
+    "pyjamahr": {
+      "company_uuid": "651BB93D16"
+    }
+  },
+  {
+    "company": "Contentstack",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/contentstack/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Netradyne",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/netradyne/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "HackerEarth",
+    "provider": "jazzhr",
+    "careers_url": "https://hackerearth.applytojob.com/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "CorroHealth",
+    "provider": "workday",
+    "careers_url": "https://corrohealth.wd1.myworkdayjobs.com/CorroHealthIndia",
+    "domain": "it-services"
+  },
+  {
+    "company": "Smart Data Solutions",
+    "provider": "adp-workforcenow",
+    "careers_url": "https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=58758dfc-14f0-4c27-ab28-426c1122d8c0&ccId=19000101_000001&lang=en_US",
+    "domain": "it-services"
+  },
+  {
+    "company": "Evalueserve",
+    "provider": "darwinbox",
+    "careers_url": "https://lighthouse.darwinbox.com/ms/candidatev2/main/careers/allJobs",
+    "domain": "it-services",
+    "transport": "browser"
+  },
+  {
+    "company": "Acuity Knowledge Partners",
+    "provider": "darwinbox",
+    "careers_url": "https://acuitykp.darwinbox.com/ms/candidatev2/main/careers/allJobs",
+    "domain": "it-services",
+    "transport": "browser"
+  },
+  {
+    "company": "Foundever",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.foundever.com",
+    "domain": "it-services",
+    "sfLocation": "India"
+  },
+  {
+    "company": "Conduent",
+    "provider": "phenom",
+    "careers_url": "https://careers.conduent.com",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    },
+    "domain": "it-services"
+  },
+  {
+    "company": "TTEC",
+    "provider": "radancy",
+    "careers_url": "https://www.ttecjobs.com/en/search-jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "GeBBS Healthcare Solutions",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.gebbs.com",
+    "zwayam_path": "gebbs",
+    "company_id": "MTU3Mzc=",
+    "domain": "it-services"
+  },
+  {
+    "company": "Cactus Communications",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.cactusglobal.com/jobs",
+    "api": "https://jobs.cactusglobal.com/api/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Altisource",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/Altisource",
+    "domain": "it-services"
+  },
+  {
+    "company": "Marsh McLennan",
+    "provider": "phenom",
+    "careers_url": "https://careers.marsh.com",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    },
+    "domain": "consulting"
+  },
+  {
+    "company": "Aon",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.aon.com/jobs",
+    "api": "https://jobs.aon.com/api/jobs?country=India",
+    "domain": "consulting"
+  },
+  {
+    "company": "Ipsos India",
+    "provider": "oraclecloud",
+    "careers_url": "https://ecqf.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/IpsosCareers/jobs",
+    "locationId": "300000000345142",
+    "domain": "consulting"
+  },
+  {
+    "company": "1Lattice",
+    "provider": "trakstar",
+    "careers_url": "https://1lattice.hire.trakstar.com/",
+    "domain": "consulting"
+  },
+  {
+    "company": "Frost & Sullivan",
+    "provider": "bamboohr",
+    "careers_url": "https://frostsullivan.bamboohr.com/careers",
+    "domain": "consulting"
+  },
+  {
+    "company": "UnitedLex",
+    "provider": "oraclecloud",
+    "careers_url": "https://ekkk.fa.us6.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Exponentia.ai",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.exponentia.ai",
+    "zwayam_path": "exponentia",
+    "company_id": "MTU3MjM=",
+    "domain": "it-services"
+  },
+  {
+    "company": "AutoRABIT",
+    "provider": "jazzhr",
+    "careers_url": "https://autorabit.applytojob.com/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Synoptek",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.synoptek.com",
+    "zwayam_path": "synoptek",
+    "company_id": "MTYyNzY=",
+    "domain": "it-services"
+  },
+  {
+    "company": "Expleo",
+    "provider": "icims",
+    "careers_url": "https://expleo-jobs-in-en.icims.com/jobs/search?ss=1",
+    "domain": "it-services"
+  },
+  {
+    "company": "Indegene",
+    "provider": "successfactors",
+    "careers_url": "https://careers.indegene.com",
+    "domain": "it-services",
+    "sfLocation": "India"
   }
 ]
