@@ -4,7 +4,10 @@ import { fetchJsonWithRetry } from '../providers/_http.mjs';
 import { htmlToTextFull, joinParts } from './_text.mjs';
 
 export const hosts = ['oraclecloud.com'];
-const RE = /^https:\/\/([^/]+\.oraclecloud\.com)\/hcmUI\/CandidateExperience\/(?:[^/]+\/)?sites\/([^/]+)\/(?:job|requisitions\/preview)\/(\d+)/i;
+// The requisition id is NOT always numeric: tenants publish their own codes
+// (Hexaware "BPL_004", EXL "EXL-LAM-1486325"). A digits-only id made matches()
+// false for those, which skipped the whole detail tier for the entire tenant.
+const RE = /^https:\/\/([^/]+\.oraclecloud\.com)\/hcmUI\/CandidateExperience\/(?:[^/]+\/)?sites\/([^/]+)\/(?:job|requisitions\/preview)\/([\w.-]+)/i;
 const parse = url => RE.exec(url || '');
 
 const section = (heading, html) => {

@@ -22,6 +22,8 @@ from database.db import (
     SeededJob, get_db_stats, get_unpushed_jobs, init_db, record_company_run, get_company_runs,
     record_company_sightings, upsert_job,
 )
+import time
+from fetcher import jd_fetcher
 from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint
 
 HERE = os.path.dirname(__file__)
@@ -289,6 +291,84 @@ def test_postgres_round_trip():
             import psycopg
             with psycopg.connect(cleanup, autocommit=True) as conn:
                 conn.execute("DELETE FROM jobs WHERE job_fingerprint = ANY(%s)", (fps,))
+
+
+
+def test_domain_limiter_defaults_to_two_and_reads_the_env():
+    assert runner.DomainRateLimiter().max_domain_concurrency == 2
+    os.environ["SEEDER_DOMAIN_CONCURRENCY"] = "4"
+    try:
+        assert runner.DomainRateLimiter().max_domain_concurrency == 4
+        os.environ["SEEDER_DOMAIN_CONCURRENCY"] = "nonsense"
+        assert runner.DomainRateLimiter().max_domain_concurrency == 2
+    finally:
+        os.environ.pop("SEEDER_DOMAIN_CONCURRENCY", None)
+    assert runner.DomainRateLimiter(max_domain_concurrency=1).max_domain_concurrency == 1
+
+
+def test_a_browser_render_is_charged_more_than_one_slot():
+    async def reserved(slots):
+        rl = runner.DomainRateLimiter(min_delay_seconds=0.05, jitter_ratio=0.0)
+        await rl.wait("https://jobs.acme.com/1", slots=slots)
+        return rl.scheduled_times["jobs.acme.com"] - time.monotonic()
+    one = asyncio.run(reserved(1))
+    five = asyncio.run(reserved(5))
+    assert one < 0.06, one
+    assert five - one >= 0.19, (one, five)  # 4 extra slots * 0.05s
+
+
+def test_a_throttled_domain_is_pushed_back_not_retried_flat():
+    async def waited():
+        rl = runner.DomainRateLimiter(min_delay_seconds=0.01, jitter_ratio=0.0)
+        url = "https://jobs.acme.com/1"
+        rl.penalize(url, 0.4)
+        t0 = time.monotonic()
+        await rl.wait(url)
+        return time.monotonic() - t0
+    assert asyncio.run(waited()) >= 0.35
+
+    rl = runner.DomainRateLimiter(min_delay_seconds=0.01, jitter_ratio=0.0)
+    rl.penalize("https://h/1", 30)
+    rl.penalize("https://h/1", 2)  # a smaller penalty never shortens a longer one
+    assert rl.scheduled_times["h"] - time.monotonic() > 25
+    rl.penalize("", 10)
+    rl.penalize("https://other/1", 0)
+    assert "other" not in rl.scheduled_times and "default" not in rl.scheduled_times
+
+
+def test_job_worker_survives_an_unhandled_error_and_never_hangs_the_queue():
+    """A raising fetch used to kill the worker silently and leak an un-task_done
+    item, so queue.join() blocked forever once every worker had died."""
+    sf = _db()
+    fps = [f"{i:064x}" for i in (1, 2)]
+
+    async def boom(*a, **kw):
+        raise RuntimeError("database is locked")
+
+    async def run():
+        q = asyncio.Queue()
+        for fp in fps:
+            await q.put({"fingerprint": fp, "company": "Acme", "title": "Dev",
+                         "url": "https://jobs.acme.example/1", "provider": "greenhouse"})
+        await q.put(None)
+        worker = asyncio.create_task(runner.job_worker(
+            1, q, runner.DomainRateLimiter(min_delay_seconds=0.0, jitter_ratio=0.0), sf,
+            None, None, [], len(fps), {"done": 0}, asyncio.Lock(), mode="fetch_only",
+        ))
+        await asyncio.wait_for(q.join(), timeout=5)   # the bug: this never returned
+        await asyncio.wait_for(worker, timeout=5)
+
+    real = runner.fetch_jd_two_tier
+    runner.fetch_jd_two_tier = boom
+    try:
+        asyncio.run(run())
+    finally:
+        runner.fetch_jd_two_tier = real
+
+    with sf() as sess:
+        rows = {r.fingerprint: (r.status, r.fetch_error) for r in sess.query(SeededJob).all()}
+    assert len(rows) == 2, rows
+    assert all(st == "discovered" and err == "error" for st, err in rows.values()), rows
 
 
 if __name__ == "__main__":

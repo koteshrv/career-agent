@@ -5,7 +5,8 @@ Is this stored/fetched text actually a job description?
 
 Plain regex heuristics, tuned on final_seeder.db (195k rows) and the manual JD review.
 Precision over recall: a page is only rejected when a junk marker matches AND the text
-carries no real JD content (few duty/requirement signals), except for markers that are
+carries no real JD content (fewer than 2 duty/requirement signals, 3 under ~1,500
+chars where two are cheap to trip by accident), except for markers that are
 unambiguous on their own (placeholders, closed notices, escaped HTML, the 4,000-char cap).
 
 Reasons: empty, closed_posting (closed=True), placeholder, metadata_only, error_page, loading_shell,
@@ -146,7 +147,12 @@ def assess(text, title="", company=""):
     # CJK packs ~3x the content per character.
     n = len(p) + 2 * len(_CJK.findall(p))
     sig = signals(p, stop=3)
-    thin = sig < 2  # no real JD body around whatever junk matched
+    # No real JD body around whatever junk matched. Under ~1,500 chars the floor
+    # is 3: two signals are cheap to trip by accident (a "Full-time" line plus a
+    # company blurb), which let marketing/nav-only pages through — 98 of them in
+    # the 28k short rows that pass, e.g. SmartRecruiters pages whose only body is
+    # "We're <company>. We are a digital product engineering company...".
+    thin = sig < (3 if n < 1500 else 2)
 
     # A closed notice counts when it leads the page or the page carries little JD text around it.
     m = _CLOSED.search(p) if sig < 3 else _CLOSED.search(p[:450])

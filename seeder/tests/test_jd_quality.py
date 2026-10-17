@@ -167,6 +167,30 @@ def test_each_reason():
         assert not q["ok"] and q["reason"] == reason and not q["closed"], (reason, q)
 
 
+def test_short_marketing_only_page_is_not_a_jd():
+    """
+    Under ~1,500 chars two signals are cheap to trip by accident - a "Full-time"
+    line plus a company blurb - which let marketing/nav-only pages through.
+    """
+    junk = (
+        "Associate Staff Consultant, Operations | SmartRecruiters Google Chrome Microsoft Edge "
+        "Apple Safari Associate Staff Consultant, Operations Full-time Service Region: UCC "
+        "Company Description We are Acme. We are a digital product engineering company that is "
+        "scaling in a big way. We build products, services and experiences that inspire, excite "
+        "and delight, at scale, across all devices and digital mediums. Our people exist everywhere "
+        "in the world and our work culture is dynamic and non-hierarchical. We are looking for great "
+        "new colleagues. That is where you come in. Job Location Google Maps requires functional "
+        "cookies to be enabled. Privacy Notice Imprint Refer a friend share this job."
+    )
+    assert assess(junk) == {"ok": False, "reason": "banner_only", "closed": False, "chars": len(junk)}
+    # The same page with actual duties on it still passes.
+    real = junk + (" Responsibilities: you will design and maintain the billing systems, and work "
+                   "closely with product stakeholders. Requirements: 5+ years of experience in operations.")
+    assert assess(real)["ok"]
+    # Above the short-text band the floor stays at two signals.
+    assert assess(junk.replace("That is where you come in.", "That is where you come in. " + "filler word " * 150))["ok"]
+
+
 def test_placeholders():
     for text in PLACEHOLDERS:
         assert assess(text)["reason"] == "placeholder", text
