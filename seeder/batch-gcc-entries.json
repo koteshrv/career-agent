@@ -1,0 +1,299 @@
+[
+  {
+    "company": "Expedia Group",
+    "provider": "workday",
+    "careers_url": "https://expedia.wd108.myworkdayjobs.com/search",
+    "domain": "travel",
+    "notes": "Bengaluru and Gurugram. No country facet on this tenant; scoped to India via the two India location ids.",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "c553432013ba103bbc5b28efceb250b1",
+          "c553432013ba103bbc5cc6e3faef5396"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Procter & Gamble",
+    "provider": "phenom",
+    "careers_url": "https://www.pgcareers.com",
+    "domain": "ecommerce-retail",
+    "notes": "Phenom (PGBPGNGLOBAL). Hyderabad (Nanakramguda) GBS hub plus plants. Scoped to India via selectedFields.",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_in",
+      "country": "in",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Bristol Myers Squibb",
+    "provider": "workday",
+    "careers_url": "https://bristolmyerssquibb.wd5.myworkdayjobs.com/BMS",
+    "notes": "Linked from careers.bms.com (Eightfold front over Workday). Hyderabad is the India hub. Scoped to India via locationHierarchy2 India.",
+    "workday": {
+      "appliedFacets": {
+        "locationHierarchy2": [
+          "7b0045a3289810548a41236822339065"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Stryker",
+    "provider": "workday",
+    "careers_url": "https://stryker.wd1.myworkdayjobs.com/StrykerCareers",
+    "notes": "Gurugram and Bengaluru R&D/GCC. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Comcast",
+    "provider": "workday",
+    "careers_url": "https://comcast.wd115.myworkdayjobs.com/Comcast_Careers",
+    "domain": "telecom",
+    "notes": "Comcast India Engineering Centre, Chennai. No country facet; scoped via the two India location ids.",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "38d640cf23a801a77c75bc4e7e27460c",
+          "57d82fd571ea106272c80aa399990000"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Johnson & Johnson",
+    "provider": "workday",
+    "careers_url": "https://jj.wd5.myworkdayjobs.com/JJ",
+    "notes": "Linked from careers.jnj.com. No country facet on this tenant; scoped via the 15 India city location ids present at add time (new India cities will not be picked up until added).",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "248d949319841001cb07b39577950000",
+          "396b78684e421001cb04df00caaf0000",
+          "385f2db984b61001ccc07c5e77f10000",
+          "3f2a08fac1611001cb181c39ac4c0000",
+          "9ab785410a571001ccc0c42979e70000",
+          "1e521e0fea0a1001ccb80bb5cbef0000",
+          "40baa0b21fa41001ccb9d496368a0000",
+          "b7ec5694ba561001ccb7b4bc503d0000",
+          "22c0964533ff1001cb0f399634750000",
+          "a453930323781001cb123acf67210000",
+          "4b4e8ca78d381001cb0fcc4d038b0000",
+          "396b78684e421001ccad7f0a135d0000",
+          "4a6c44a463ba1001cb13010f78530000",
+          "ab23c390dc351001cb0f8834ee5a0000",
+          "396b78684e421001ccb98bb8ded40000"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Volvo Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.volvogroup.com",
+    "domain": "automotive",
+    "notes": "SuccessFactors RMK board linked from volvogroup.com/careers. Bengaluru/Hosakote. Scoped to India via sfLocation.",
+    "sfLocation": "India"
+  },
+  {
+    "company": "ExxonMobil",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.exxonmobil.com",
+    "notes": "SuccessFactors RMK. Bengaluru technology and business centre. Scoped via sfLocation India; the location search is fuzzy and lets a few non-India rows through (8 of 191 at add time).",
+    "sfLocation": "India"
+  },
+  {
+    "company": "Eaton",
+    "provider": "eightfold",
+    "api": "https://eaton.eightfold.ai/careers?domain=eaton.com",
+    "careers_url": "https://jobs.eaton.com",
+    "domain": "manufacturing",
+    "notes": "jobs.eaton.com redirects to the Eightfold tenant. Pune (EIIC) is the big India hub. Locations read \"..., IND, <PIN>\". Scoped via eightfold.location India.",
+    "eightfold": {
+      "location": "India"
+    }
+  },
+  {
+    "company": "Chevron",
+    "provider": "radancy",
+    "careers_url": "https://careers.chevron.com/search-jobs",
+    "domain": "manufacturing",
+    "notes": "Radancy TalentBrew front (careers.chevron.com). Global board, unscoped: Radancy has no location scope in this provider. India is the Bengaluru ENGINE centre (37 of 145 at add time). chevron.eightfold.ai only hosts resume upload (404 on /careers)."
+  },
+  {
+    "company": "Ford",
+    "provider": "radancy",
+    "careers_url": "https://www.careers.ford.com/en/search-jobs",
+    "domain": "automotive",
+    "notes": "Radancy TalentBrew (careers.ford.com). Global board, unscoped: the provider cannot scope Radancy by location. Ford Business Solutions / FTDC Chennai rows read \"Chennai, Tamil Nadu\"; only 9 of 884 were India at add time, so most Ford India hiring may not be on this board."
+  },
+  {
+    "company": "Sanofi",
+    "provider": "radancy",
+    "careers_url": "https://jobs.sanofi.com/en/search-jobs",
+    "notes": "Radancy TalentBrew (jobs.sanofi.com). Global board, unscoped: the provider cannot scope Radancy by location. Hyderabad hub is most of the India rows (81 of 972 at add time). Location strings carry a literal \"Location: \" prefix."
+  },
+  {
+    "company": "Amgen",
+    "provider": "radancy",
+    "careers_url": "https://careers.amgen.com/en/search-jobs",
+    "notes": "Radancy TalentBrew (careers.amgen.com). Global board, unscoped: the provider cannot scope Radancy by location. Amgen India Innovation Centre, Hyderabad, was 621 of 1,513 rows at add time."
+  },
+  {
+    "company": "Abbott",
+    "provider": "phenom",
+    "careers_url": "https://www.jobs.abbott",
+    "notes": "Phenom (ABLAUS). India is mostly field sales and pharma (Abbott India) plus Mumbai/Hyderabad corporate roles. Scoped via selectedFields country India.",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "eBay",
+    "provider": "phenom",
+    "careers_url": "https://jobs.ebayinc.com",
+    "domain": "ecommerce-retail",
+    "notes": "Phenom (EBAEBAUS). Bengaluru is the India hub. Scoped via selectedFields country India.",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "AMD",
+    "provider": "jibeapply",
+    "careers_url": "https://careers.amd.com/careers-home/jobs",
+    "api": "https://careers.amd.com/api/jobs?country=India",
+    "max_pages": 40,
+    "domain": "semiconductor",
+    "notes": "Jibe front over iCIMS (careers.amd.com). Bengaluru and Hyderabad. Scoped via ?country=India."
+  },
+  {
+    "company": "Booking Holdings (Booking.com)",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.booking.com/booking/jobs",
+    "api": "https://jobs.booking.com/api/jobs?country=India",
+    "domain": "ecommerce-retail",
+    "notes": "Jibe front over iCIMS (jobs.booking.com). India rows are the Booking Holdings Bengaluru centre. Scoped via ?country=India. Agoda is a separate board."
+  },
+  {
+    "company": "Agoda",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/agoda/jobs?content=true",
+    "domain": "ecommerce-retail",
+    "notes": "careersatagoda.com is a WordPress front proxying Greenhouse; board token confirmed by resolving a careersatagoda.com job id (8063904) on boards-api. Global board, mostly Bangkok; India is Gurugram (12 of 324 at add time)."
+  },
+  {
+    "company": "PepsiCo",
+    "provider": "jibeapply",
+    "careers_url": "https://www.pepsicojobs.com/main",
+    "api": "https://www.pepsicojobs.com/api/jobs?country=India",
+    "max_pages": 40,
+    "domain": "ecommerce-retail",
+    "notes": "Jibe front over iCIMS (pepsicojobs.com). PGCS Hyderabad is the bulk; also Gurugram. Scoped via ?country=India."
+  },
+  {
+    "company": "Diageo",
+    "provider": "workday",
+    "careers_url": "https://diageo.wd3.myworkdayjobs.com/Diageo_Careers",
+    "domain": "ecommerce-retail",
+    "notes": "Linked from diageo.com/careers. Bengaluru is Diageo India and the global business services hub. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Colgate-Palmolive",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.colgate.com",
+    "domain": "ecommerce-retail",
+    "notes": "SuccessFactors (CSB). Mumbai GBS/IT hub plus plants (Baddi). Locations read \"City, ST, IND\". Scoped via sfLocation India.",
+    "sfLocation": "India"
+  },
+  {
+    "company": "DBS Bank",
+    "provider": "workday",
+    "careers_url": "https://dbs.wd3.myworkdayjobs.com/DBS_Careers",
+    "domain": "banking-finance",
+    "notes": "Linked from dbs.com/careers. India is DBS Tech India (Hyderabad DTI SEZs) plus DBS Bank India branch roles in many smaller towns. Scoped via Workday country facet. The old dbs.taleo.net section is also linked but Workday is the live board.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Sabre",
+    "provider": "workday",
+    "careers_url": "https://sabre.wd1.myworkdayjobs.com/SabreJobs",
+    "domain": "enterprise-saas",
+    "notes": "Linked from sabre.com/careers. Bengaluru GCC. Scoped via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Amadeus",
+    "provider": "workday",
+    "careers_url": "https://amadeus.wd502.myworkdayjobs.com/jobs",
+    "domain": "enterprise-saas",
+    "notes": "jobs.amadeus.com links here. Bengaluru (Amadeus Labs, AI Delivery Hub). Scoped via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Marriott International",
+    "provider": "oraclecloud",
+    "careers_url": "https://ejwl.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "locationId": "300000000295773",
+    "domain": "ecommerce-retail",
+    "notes": "Oracle HCM site CX, linked from careers.marriott.com. India-only via locationId; mostly hotel roles, plus the Marriott Tech Accelerator in Hyderabad."
+  },
+  {
+    "company": "Lloyds Technology Centre India",
+    "provider": "workday",
+    "careers_url": "https://lbg.wd3.myworkdayjobs.com/lloyds_technology_centre",
+    "domain": "banking-finance",
+    "notes": "India-only Workday site on the LBG tenant (Hyderabad Knowledge City / Knowledge Park). Found from a posting apply link; the main LBG site lbg_Careers is UK only. No facet needed."
+  }
+]
