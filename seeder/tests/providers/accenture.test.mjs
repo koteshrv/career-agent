@@ -65,3 +65,12 @@ test('probe: ctx.maxPages 1 makes one request and rejections propagate unwrapped
 test('empty board returns []', async () => {
   assert.deepEqual(await accenture.fetch(entry, mockCtx(() => ({ data: [] }))), []);
 });
+
+test('a row carries its full JD inline (uncapped plain text); rows without one get none', async () => {
+  const long = '<b>Project Role : </b>Engineer<br>' + '<p>Duties and requirements.</p>'.repeat(200);
+  const ctx = mockCtx(() => ({ data: [{ ...row(1), jobDescription: long }, row(2)] }));
+  const [a, b] = await accenture.fetch({ ...entry, max_pages: 1 }, ctx);
+  assert.match(a.description, /^Project Role : Engineer\nDuties and requirements\./);
+  assert.ok(a.description.length > 4000);
+  assert.equal('description' in b, false);
+});
