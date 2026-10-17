@@ -5386,5 +5386,860 @@
     "careers_url": "https://mgmhr.darwinbox.in/ms/candidatev2/main/careers/allJobs",
     "domain": "manufacturing-auto",
     "transport": "browser"
+  },
+  {
+    "company": "Hudson Manpower",
+    "provider": "recruitee",
+    "careers_url": "https://hudsonmanpower.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Bernhard Schulte Shipmanagement",
+    "provider": "teamtailor",
+    "careers_url": "https://bsm.teamtailor.com"
+  },
+  {
+    "company": "Infopro Learning",
+    "provider": "recruitee",
+    "careers_url": "https://infoprolearning.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "CLANX",
+    "provider": "recruitee",
+    "careers_url": "https://clanx.recruitee.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Etraveli Group",
+    "provider": "teamtailor",
+    "careers_url": "https://etraveligroup.teamtailor.com"
+  },
+  {
+    "company": "ITP Media Group",
+    "provider": "teamtailor",
+    "careers_url": "https://itpmediagroup.teamtailor.com"
+  },
+  {
+    "company": "TechBiz Global",
+    "provider": "recruitee",
+    "careers_url": "https://techbizglobal.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Global University Systems",
+    "provider": "teamtailor",
+    "careers_url": "https://gusglobaluniversitysystems.teamtailor.com"
+  },
+  {
+    "company": "Deerns",
+    "provider": "recruitee",
+    "careers_url": "https://jobsdeerns.recruitee.com",
+    "domain": "engineering"
+  },
+  {
+    "company": "KC Overseas Education",
+    "provider": "recruitee",
+    "careers_url": "https://kcoverseaseducation.recruitee.com"
+  },
+  {
+    "company": "TeamViewer",
+    "provider": "teamtailor",
+    "careers_url": "https://teamviewer.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Kuoni Tumlare",
+    "provider": "recruitee",
+    "careers_url": "https://kuonitumlare.recruitee.com"
+  },
+  {
+    "company": "BearingPoint India",
+    "provider": "teamtailor",
+    "careers_url": "https://bearingpointindia.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Moove",
+    "provider": "teamtailor",
+    "careers_url": "https://mooveafrica.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "FULL Creative",
+    "provider": "recruitee",
+    "careers_url": "https://fullcreative.recruitee.com"
+  },
+  {
+    "company": "Metyis",
+    "provider": "recruitee",
+    "careers_url": "https://metyisag.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Marcus Evans",
+    "provider": "recruitee",
+    "careers_url": "https://marcusevanscareers.recruitee.com"
+  },
+  {
+    "company": "Kinly",
+    "provider": "recruitee",
+    "careers_url": "https://kinly.recruitee.com"
+  },
+  {
+    "company": "Paralucent",
+    "provider": "recruitee",
+    "careers_url": "https://paralucent.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Gain",
+    "provider": "recruitee",
+    "careers_url": "https://gain.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Sioux High Tech Software",
+    "provider": "recruitee",
+    "careers_url": "https://sioux.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "BeingUser",
+    "provider": "recruitee",
+    "careers_url": "https://beinguser.recruitee.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Toku",
+    "provider": "recruitee",
+    "careers_url": "https://tokultd.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Leapfrog Technology",
+    "provider": "recruitee",
+    "careers_url": "https://lftechnology.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Qureos",
+    "provider": "teamtailor",
+    "careers_url": "https://qureosinc.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "ISS International",
+    "provider": "teamtailor",
+    "careers_url": "https://issinternational.teamtailor.com"
+  },
+  {
+    "company": "DeepHealth",
+    "provider": "recruitee",
+    "careers_url": "https://deephealth.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "AIRTIFICIAL",
+    "provider": "teamtailor",
+    "careers_url": "https://airtificial.teamtailor.com"
+  },
+  {
+    "company": "newboxes",
+    "provider": "personio",
+    "careers_url": "https://newboxes.jobs.personio.de",
+    "domain": "it-services"
+  },
+  {
+    "company": "Cuculus",
+    "provider": "personio",
+    "careers_url": "https://cuculus-gmbh.jobs.personio.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Xogene Services",
+    "provider": "recruitee",
+    "careers_url": "https://xogene.recruitee.com"
+  },
+  {
+    "company": "o2h Group",
+    "provider": "recruitee",
+    "careers_url": "https://o2h.recruitee.com"
+  },
+  {
+    "company": "Fortaegis Technologies",
+    "provider": "teamtailor",
+    "careers_url": "https://fortaegis.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Gravitee",
+    "provider": "teamtailor",
+    "careers_url": "https://graviteetopcoltd.teamtailor.com",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "ClearRoute",
+    "provider": "teamtailor",
+    "careers_url": "https://clearroute.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Skybound Wealth Management",
+    "provider": "teamtailor",
+    "careers_url": "https://skyboundwealthmanagement.teamtailor.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Centiro",
+    "provider": "teamtailor",
+    "careers_url": "https://centiro.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "73 Strings",
+    "provider": "teamtailor",
+    "careers_url": "https://73strings.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "One Works",
+    "provider": "recruitee",
+    "careers_url": "https://oneworks.recruitee.com"
+  },
+  {
+    "company": "Keyrus UK",
+    "provider": "teamtailor",
+    "careers_url": "https://keyrusuk.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "DrDoctor",
+    "provider": "teamtailor",
+    "careers_url": "https://drdoctor.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Box8 (Poncho Hospitality)",
+    "provider": "recruitee",
+    "careers_url": "https://box8.recruitee.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "SixSense",
+    "provider": "teamtailor",
+    "careers_url": "https://sixsense.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Columbus India",
+    "provider": "teamtailor",
+    "careers_url": "https://columbusglobalindia.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Stillfront",
+    "provider": "teamtailor",
+    "careers_url": "https://stillfrontgroup.teamtailor.com"
+  },
+  {
+    "company": "cbs APAC",
+    "provider": "recruitee",
+    "careers_url": "https://cbsapac.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Mr. Marine",
+    "provider": "recruitee",
+    "careers_url": "https://mrmarinegroup.recruitee.com"
+  },
+  {
+    "company": "CarCutter",
+    "provider": "teamtailor",
+    "careers_url": "https://carcutter.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "TradeTracker",
+    "provider": "personio",
+    "careers_url": "https://tradetracker.jobs.personio.com"
+  },
+  {
+    "company": "ELSA",
+    "provider": "teamtailor",
+    "careers_url": "https://elsa.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Our Common Home",
+    "provider": "teamtailor",
+    "careers_url": "https://ourcommonhome.teamtailor.com"
+  },
+  {
+    "company": "Smart Freight Centre India",
+    "provider": "personio",
+    "careers_url": "https://sfc.jobs.personio.de"
+  },
+  {
+    "company": "Corporater",
+    "provider": "teamtailor",
+    "careers_url": "https://corporater.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Fulfil.IO",
+    "provider": "recruitee",
+    "careers_url": "https://fulfilio.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Moonfrog Labs",
+    "provider": "teamtailor",
+    "careers_url": "https://moonfroglabsbystillfront.teamtailor.com"
+  },
+  {
+    "company": "FutureWorks Studios",
+    "provider": "recruitee",
+    "careers_url": "https://futureworks.recruitee.com"
+  },
+  {
+    "company": "NAFFCO",
+    "provider": "teamtailor",
+    "careers_url": "https://naffco.teamtailor.com"
+  },
+  {
+    "company": "Fortray Global Services",
+    "provider": "teamtailor",
+    "careers_url": "https://fortrayglobalservices.teamtailor.com"
+  },
+  {
+    "company": "dss+",
+    "provider": "recruitee",
+    "careers_url": "https://consultdss.recruitee.com",
+    "domain": "consulting"
+  },
+  {
+    "company": "AI Digital",
+    "provider": "recruitee",
+    "careers_url": "https://aidigital.recruitee.com"
+  },
+  {
+    "company": "TLC Worldwide",
+    "provider": "teamtailor",
+    "careers_url": "https://tlcworldwide.teamtailor.com"
+  },
+  {
+    "company": "CM.com",
+    "provider": "recruitee",
+    "careers_url": "https://cmcom.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Castolin Eutectic",
+    "provider": "recruitee",
+    "careers_url": "https://castolin.recruitee.com",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "SkyCell",
+    "provider": "recruitee",
+    "careers_url": "https://skycellag.recruitee.com"
+  },
+  {
+    "company": "Dlubal Software",
+    "provider": "personio",
+    "careers_url": "https://dlubal.jobs.personio.de",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Dynamix Services Philippines",
+    "provider": "personio",
+    "careers_url": "https://dynamix.jobs.personio.com"
+  },
+  {
+    "company": "Major League Hacking",
+    "provider": "recruitee",
+    "careers_url": "https://majorleaguehacking.recruitee.com"
+  },
+  {
+    "company": "Brainsquare",
+    "provider": "recruitee",
+    "careers_url": "https://brainsquare.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Indigo Research",
+    "provider": "teamtailor",
+    "careers_url": "https://indigoresearch.teamtailor.com"
+  },
+  {
+    "company": "Stats Perform",
+    "provider": "teamtailor",
+    "careers_url": "https://statsperform.teamtailor.com"
+  },
+  {
+    "company": "NX Filtration",
+    "provider": "recruitee",
+    "careers_url": "https://nxfiltration.recruitee.com"
+  },
+  {
+    "company": "bfgroup",
+    "provider": "personio",
+    "careers_url": "https://bfgroup.jobs.personio.de"
+  },
+  {
+    "company": "TM Forum",
+    "provider": "teamtailor",
+    "careers_url": "https://tmforum-1690453371.teamtailor.com"
+  },
+  {
+    "company": "Creditspring",
+    "provider": "teamtailor",
+    "careers_url": "https://creditspring.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Fabric Group",
+    "provider": "teamtailor",
+    "careers_url": "https://fabricgroup-1734393624.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "AVOW",
+    "provider": "personio",
+    "careers_url": "https://avow.jobs.personio.com"
+  },
+  {
+    "company": "Tinubu",
+    "provider": "teamtailor",
+    "careers_url": "https://tinubu.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "RORA",
+    "provider": "teamtailor",
+    "careers_url": "https://rora.teamtailor.com"
+  },
+  {
+    "company": "Celebrus Technologies",
+    "provider": "teamtailor",
+    "careers_url": "https://celebrus.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Brut India",
+    "provider": "teamtailor",
+    "careers_url": "https://brutindia.teamtailor.com"
+  },
+  {
+    "company": "Hanseatic Connect",
+    "provider": "teamtailor",
+    "careers_url": "https://hanseaticconnect.teamtailor.com"
+  },
+  {
+    "company": "SD Worx",
+    "provider": "teamtailor",
+    "careers_url": "https://sdworxgroup.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Huawei Research Center Germany",
+    "provider": "teamtailor",
+    "careers_url": "https://huaweiresearchcentergermanyaustria.teamtailor.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Huawei R&D UK",
+    "provider": "teamtailor",
+    "careers_url": "https://huaweiuk.teamtailor.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Huawei Sweden",
+    "provider": "teamtailor",
+    "careers_url": "https://huaweisweden.teamtailor.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Huawei Europe",
+    "provider": "teamtailor",
+    "careers_url": "https://huaweidusseldorf-1719303222.teamtailor.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Pasqal",
+    "provider": "teamtailor",
+    "careers_url": "https://pasqal.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Unifonic",
+    "provider": "recruitee",
+    "careers_url": "https://unifonic.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Lansweeper",
+    "provider": "recruitee",
+    "careers_url": "https://lansweeper.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Channable",
+    "provider": "recruitee",
+    "careers_url": "https://channable.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Famly",
+    "provider": "recruitee",
+    "careers_url": "https://famly.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Signifly",
+    "provider": "recruitee",
+    "careers_url": "https://signifly.recruitee.com",
+    "domain": "tech"
+  },
+  {
+    "company": "Spacelift",
+    "provider": "teamtailor",
+    "careers_url": "https://spacelift.teamtailor.com",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Ultralytics",
+    "provider": "personio",
+    "careers_url": "https://ultralytics.jobs.personio.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Audi Motorsport",
+    "provider": "personio",
+    "careers_url": "https://audif1.jobs.personio.de",
+    "domain": "automotive"
+  },
+  {
+    "company": "MBition",
+    "provider": "personio",
+    "careers_url": "https://mbition.jobs.personio.de",
+    "domain": "automotive"
+  },
+  {
+    "company": "bunny.net",
+    "provider": "teamtailor",
+    "careers_url": "https://bunnynet.teamtailor.com",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Telavox",
+    "provider": "teamtailor",
+    "careers_url": "https://telavox.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Bannerflow",
+    "provider": "teamtailor",
+    "careers_url": "https://bannerflow.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Ohpen",
+    "provider": "personio",
+    "careers_url": "https://ohpen.jobs.personio.de",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Northwave Cyber Security",
+    "provider": "recruitee",
+    "careers_url": "https://northwave.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "adesso Netherlands",
+    "provider": "recruitee",
+    "careers_url": "https://werkenbijadesso.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "GBST",
+    "provider": "teamtailor",
+    "careers_url": "https://gbst.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Acturis",
+    "provider": "recruitee",
+    "careers_url": "https://acturis.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Aptitude Software",
+    "provider": "recruitee",
+    "careers_url": "https://aptitudesoftware1.recruitee.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Natilik",
+    "provider": "recruitee",
+    "careers_url": "https://natilik.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Dawn Technology",
+    "provider": "recruitee",
+    "careers_url": "https://dawntechnology.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Centric",
+    "provider": "recruitee",
+    "careers_url": "https://centric.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Baker Tilly Netherlands",
+    "provider": "recruitee",
+    "careers_url": "https://bakertilly.recruitee.com",
+    "domain": "consulting"
+  },
+  {
+    "company": "Pragmatic Coders",
+    "provider": "recruitee",
+    "careers_url": "https://pragmaticcoders.recruitee.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Logicalis Spain",
+    "provider": "teamtailor",
+    "careers_url": "https://logicalisespana.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Columbus Denmark",
+    "provider": "teamtailor",
+    "careers_url": "https://columbusdk.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Transavia",
+    "provider": "recruitee",
+    "careers_url": "https://transavia.recruitee.com"
+  },
+  {
+    "company": "Inditex (Zara)",
+    "provider": "recruitee",
+    "careers_url": "https://zara.recruitee.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Jooble",
+    "provider": "teamtailor",
+    "careers_url": "https://jooble.teamtailor.com",
+    "domain": "aggregator"
+  },
+  {
+    "company": "Signicat",
+    "provider": "teamtailor",
+    "careers_url": "https://signicat.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "EcoOnline",
+    "provider": "teamtailor",
+    "careers_url": "https://ecoonline.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Nexer Group",
+    "provider": "teamtailor",
+    "careers_url": "https://nexergroup.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Viaplay Group",
+    "provider": "teamtailor",
+    "careers_url": "https://nent.teamtailor.com"
+  },
+  {
+    "company": "Peak Performance",
+    "provider": "teamtailor",
+    "careers_url": "https://peakperformance.teamtailor.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "iLOQ",
+    "provider": "teamtailor",
+    "careers_url": "https://iloq.teamtailor.com"
+  },
+  {
+    "company": "Mous",
+    "provider": "teamtailor",
+    "careers_url": "https://mous-1743693443.teamtailor.com",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Qevlar AI",
+    "provider": "teamtailor",
+    "careers_url": "https://qevlar-1721317262.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "HarfangLab",
+    "provider": "teamtailor",
+    "careers_url": "https://harfanglab-1666711819.teamtailor.com",
+    "domain": "startup"
+  },
+  {
+    "company": "Hypatos",
+    "provider": "personio",
+    "careers_url": "https://hypatos-gmbh.jobs.personio.de",
+    "domain": "startup"
+  },
+  {
+    "company": "Skello",
+    "provider": "teamtailor",
+    "careers_url": "https://skello.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Combine",
+    "provider": "teamtailor",
+    "careers_url": "https://combine.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Redpill Linpro",
+    "provider": "teamtailor",
+    "careers_url": "https://redpilllinpro.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "AssessFirst",
+    "provider": "teamtailor",
+    "careers_url": "https://assessfirst.teamtailor.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "SDG Group",
+    "provider": "teamtailor",
+    "careers_url": "https://sdggroupcareers.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Ants",
+    "provider": "teamtailor",
+    "careers_url": "https://ants.teamtailor.com",
+    "domain": "it-services"
+  },
+  {
+    "company": "Bally's Intralot",
+    "provider": "recruitee",
+    "careers_url": "https://ballysintralotsa.recruitee.com"
+  },
+  {
+    "company": "DFDS UK & Ireland",
+    "provider": "teamtailor",
+    "careers_url": "https://dfdsukireland.teamtailor.com"
+  },
+  {
+    "company": "Sikla Group",
+    "provider": "softgarden",
+    "careers_url": "https://sikla.softgarden.io/de/widgets/jobs",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "Physik Instrumente",
+    "provider": "softgarden",
+    "careers_url": "https://physikinstrumente.softgarden.io/de/widgets/jobs",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "EQS Group",
+    "provider": "personio",
+    "careers_url": "https://eqs-group.jobs.personio.de",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "LiveEO",
+    "provider": "personio",
+    "careers_url": "https://liveeo-gmbh.jobs.personio.de",
+    "domain": "startup"
+  },
+  {
+    "company": "Capmo",
+    "provider": "personio",
+    "careers_url": "https://capmo.jobs.personio.de",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Prewave",
+    "provider": "personio",
+    "careers_url": "https://prewave.jobs.personio.de",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "HolidayCheck",
+    "provider": "personio",
+    "careers_url": "https://holidaycheck.jobs.personio.de",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Finoa",
+    "provider": "personio",
+    "careers_url": "https://finoa.jobs.personio.com",
+    "domain": "crypto-web3"
+  },
+  {
+    "company": "1NCE",
+    "provider": "personio",
+    "careers_url": "https://1nce.jobs.personio.com",
+    "domain": "telecom"
+  },
+  {
+    "company": "Visual Components",
+    "provider": "personio",
+    "careers_url": "https://visual-components.jobs.personio.com",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "MeiraGTx",
+    "provider": "personio",
+    "careers_url": "https://meiragtx.jobs.personio.de"
+  },
+  {
+    "company": "Horse Powertrain",
+    "provider": "teamtailor",
+    "careers_url": "https://horse.teamtailor.com",
+    "domain": "automotive"
+  },
+  {
+    "company": "Climate Analytics",
+    "provider": "personio",
+    "careers_url": "https://climate.jobs.personio.com"
+  },
+  {
+    "company": "Coinmerce",
+    "provider": "personio",
+    "careers_url": "https://coinmerce.jobs.personio.com",
+    "domain": "crypto-web3"
+  },
+  {
+    "company": "Enfuce",
+    "provider": "teamtailor",
+    "careers_url": "https://enfuceoy.teamtailor.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Equals Money",
+    "provider": "recruitee",
+    "careers_url": "https://equalsmoney.recruitee.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Hubject",
+    "provider": "personio",
+    "careers_url": "https://hubject-gmbh.jobs.personio.de"
   }
 ]
