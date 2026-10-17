@@ -1,4 +1,5 @@
 import { fetchTextWithRetry, sleep } from "./_http.mjs";
+import { googleJobToText } from "../detail/google.mjs";
 
 /**
  * Google jobs provider (using batchexecute RPC)
@@ -70,12 +71,15 @@ export default {
                     locs = job[9].map(l => l[0]).filter(Boolean).join('; ');
                 }
 
+                const description = googleJobToText(job);
                 jobs.push({
                     title: title,
                     url: `https://www.google.com/about/careers/applications/jobs/results/${id}`,
                     id: id,
                     location: locs || 'Unknown',
-                    department: job[7] || 'Google'
+                    department: job[7] || 'Google',
+                    // Same row shape as the detail RPC: the full JD comes free with the list.
+                    ...(description ? { description } : {})
                 });
             }
 

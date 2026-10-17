@@ -18,6 +18,8 @@
 // recent slice. result_limit is fixed at 100 (the API's hard per-page max;
 // larger values return an empty `jobs`), and we page via `offset`.
 
+import { htmlToTextFull, joinParts } from '../detail/_text.mjs';
+
 const PAGE_SIZE = 100; // amazon.jobs caps result_limit at 100
 const MAX_PAGES = 100; // the API itself refuses offsets past 10,000 results
 const ORIGIN = 'https://www.amazon.jobs';
@@ -55,6 +57,17 @@ function toEpochMs(job) {
   if (!raw || typeof raw !== 'string') return undefined;
   const parsed = Date.parse(raw.replace(/\s+/g, ' ').trim());
   return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+// Every search row carries the posting's full JD (the job page shows exactly
+// these three sections), so no per-job fetch is needed.
+export function amazonRowToText(j) {
+  const section = (heading, html) => {
+    const t = htmlToTextFull(html);
+    return t && `${heading}\n${t}`;
+  };
+  return joinParts([section('Description', j.description), section('Basic Qualifications', j.basic_qualifications),
+    section('Preferred Qualifications', j.preferred_qualifications)]);
 }
 
 /** @type {Provider} */
@@ -97,6 +110,7 @@ export default {
           company: j.company_name || entry.name,
           location: (j.normalized_location || j.location || '').trim(),
           postedAt: toEpochMs(j),
+          ...(j.description ? { description: amazonRowToText(j) } : {}),
         });
       }
       if (fresh === 0) break; // API ignored offset / looped
