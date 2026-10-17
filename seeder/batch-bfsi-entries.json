@@ -1,0 +1,180 @@
+[
+  {
+    "company": "Muthoot FinCorp",
+    "provider": "peoplestrong",
+    "careers_url": "https://mpgcareers.peoplestrong.com/",
+    "domain": "banking-finance",
+    "notes": "Muthoot Pappachan Group PeopleStrong tenant (mpgcareers) linked from muthootfincorp.com; ~14.8k mostly branch-level postings, may include group sister companies."
+  },
+  {
+    "company": "Clix Capital",
+    "provider": "darwinbox",
+    "careers_url": "https://clixhrconnect.darwinbox.in/ms/candidate/careers",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Axis Max Life Insurance",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "career.axismaxlife.com",
+    "zwayam_path": "axismaxlife",
+    "company_id": "MTU4NjU=",
+    "domain": "banking-finance",
+    "notes": "Zwayam careersite career.axismaxlife.com (company id 15865, captured from the page's own search POST)."
+  },
+  {
+    "company": "Bajaj General Insurance",
+    "provider": "zwayam",
+    "api_url": "https://apic2.zwayam.com/jobs/search",
+    "zwayam_domain": "jobs.bajajgeneral.com",
+    "zwayam_path": "bajajgeneral",
+    "company_id": "MTUwNjE=",
+    "domain": "banking-finance",
+    "notes": "Zwayam careersite jobs.bajajgeneral.com; this tenant answers on apic2.zwayam.com (public.zwayam.com returns an error body). Company id 15061 from the page."
+  },
+  {
+    "company": "Tata AIG General Insurance",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tataaig.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Generali Central Life Insurance",
+    "provider": "successfactors",
+    "careers_url": "https://careers.gclife.com",
+    "domain": "banking-finance",
+    "notes": "Life arm (ex Future Generali India Life); SF RMK board careers.gclife.com linked from generalicentrallife.com."
+  },
+  {
+    "company": "Universal Sompo General Insurance",
+    "provider": "oraclecloud",
+    "careers_url": "https://usgi-iacoiz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "InsuranceDekho",
+    "provider": "darwinbox",
+    "careers_url": "https://insurancedekho.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Nippon Life India Asset Management",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-eqgo-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Kotak Mahindra AMC",
+    "provider": "skima",
+    "careers_url": "https://kotakamc.skima.ai/",
+    "domain": "banking-finance",
+    "notes": "Official kotakmf.com careers is Radware-blocked; Skima tenant found via search, live run returns Kotak AMC roles."
+  },
+  {
+    "company": "CRISIL",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "career.crisil.com",
+    "zwayam_path": "crisil",
+    "company_id": "MTU0Mzg=",
+    "domain": "banking-finance",
+    "notes": "Zwayam careersite career.crisil.com (company id 15438 from its bundle config)."
+  },
+  {
+    "company": "NPCI",
+    "provider": "zohorecruit",
+    "careers_url": "https://careers.npci.org.in/jobs/Careers",
+    "domain": "banking-finance",
+    "notes": "npci.org.in careers runs on Zoho Recruit at careers.npci.org.in (custom domain)."
+  },
+  {
+    "company": "KFin Technologies",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-kfintech.peoplestrong.com/",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Easebuzz",
+    "provider": "trakstar",
+    "careers_url": "https://easebuzz.hire.trakstar.com/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Freecharge",
+    "provider": "ripplehire",
+    "careers_url": "https://freecharge.ripplehire.com/candidate/?token=IoV5vvUSMKLwmaa1Suou&source=CAREERSITE",
+    "ripplehire": {
+      "token": "IoV5vvUSMKLwmaa1Suou"
+    },
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Stable Money",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/stable-money1",
+    "domain": "fintech-payments",
+    "notes": "No careers link on stablemoney.in; Lever board found via search, live run returns its Bengaluru roles."
+  },
+  {
+    "company": "Bureau",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/bureau",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "SBI Card",
+    "provider": "oraclecloud",
+    "careers_url": "https://edox.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_33/jobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Shubham Housing Development Finance",
+    "provider": "darwinbox",
+    "careers_url": "https://shubhamfinance.darwinbox.in/ms/candidate/careers",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Axis Securities",
+    "provider": "ripplehire",
+    "careers_url": "https://axissecurities.ripplehire.com/candidate/?token=aA6ANFk4CHLUkuOVBmxq&source=CAREERSITE",
+    "ripplehire": {
+      "token": "aA6ANFk4CHLUkuOVBmxq"
+    },
+    "domain": "banking-finance"
+  },
+  {
+    "company": "SMC Global Securities",
+    "provider": "darwinbox",
+    "careers_url": "https://mysmcdbx.darwinbox.in/ms/candidate/careers",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "StockEdge",
+    "provider": "zohorecruit",
+    "careers_url": "https://stockedge.zohorecruit.in/jobs/Elearnmarkets-Careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Riskcovry",
+    "provider": "zohorecruit",
+    "careers_url": "https://riskcovry.zohorecruit.in/jobs/Careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "FamPay",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/fampay",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Credit Saison India",
+    "provider": "workday",
+    "careers_url": "https://saison.wd102.myworkdayjobs.com/Credit_Saison_India",
+    "domain": "banking-finance",
+    "notes": "Workday site Credit_Saison_India (tenant saison wd102), linked from creditsaison.in/careers."
+  }
+]
