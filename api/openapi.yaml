@@ -181,8 +181,10 @@ paths:
     get:
       summary: Search & Filter Active Jobs
       description: >
-        Search and facet active jobs, newest first. At most 20 results per page and 500 results deep
-        (`offset + limit <= 500`). With no filters, returns a curated feed with one job per company.
+        Search and facet active jobs. With no filters, a curated feed with one job per company: at most 20 per page
+        and 500 deep (`offset + limit <= 500`). Filtered: at most 50 per page, 2,000 deep with only broad filters
+        (country, workplace_type, ats_provider, posted_within_days) and 10,000 deep with a narrowing one (q, company,
+        location). Every posting served counts against a daily quota per signed-in account or client IP.
       parameters:
         - in: query
           name: q
@@ -192,7 +194,23 @@ paths:
           description: >
             Full-text search over job title, company, the full posting text, and AI skills/tech stack. Matches whole
             words with English stemming (`engineers` finds `engineer`; `java` does not find `javascript`).
-            All words of a term must match; comma-separated terms (e.g. `java, python`) are alternatives (up to 5 terms).
+            All words of a term must match, and so must every comma-separated term (e.g. `java, python`; up to 5
+            terms) unless `match=any`. Without an explicit `sort`, results are ordered by relevance.
+        - in: query
+          name: match
+          schema:
+            type: string
+            enum: [all, any]
+            default: all
+          description: "`any` makes the comma-separated terms of `q` alternatives instead of all required."
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [diverse, recent]
+          description: >
+            `recent`: newest first. `diverse`: newest first, at most three postings per company per round.
+            Default: relevance when `q` is given, otherwise `diverse`.
         - in: query
           name: company
           schema:
@@ -217,7 +235,9 @@ paths:
           name: location
           schema:
             type: string
-          description: Partial match on the job's location text. Ignored when `country` is given.
+          description: >
+            City, matched as whole words in the job's location text, case-insensitively (`Indiana` does not match
+            `Indianapolis`). Only the part before the first comma is used. `India` or `IN` alone means the country.
         - in: query
           name: posted_within_days
           schema:
@@ -235,16 +255,16 @@ paths:
           schema:
             type: integer
             minimum: 1
-            maximum: 20
+            maximum: 50
             default: 20
-          description: Results per page (hard maximum of 20).
+          description: Results per page (maximum 20 unfiltered, 50 filtered; larger values are clamped).
         - in: query
           name: offset
           schema:
             type: integer
             minimum: 0
             default: 0
-          description: Pagination offset. Search depth is capped at 500 results (offset + limit <= 500); beyond that returns HTTP 400.
+          description: Pagination offset. Beyond the search depth (see above) returns HTTP 400.
       responses:
         '200':
           description: Paginated job postings matching search criteria. Returns lightweight job cards without heavy description payloads.
@@ -270,7 +290,11 @@ paths:
                     type: boolean
                     example: true
         '400':
-          description: Search depth limit exceeded (maximum 500 results), or `country` is not a two-letter code.
+          description: Search depth limit exceeded, or `country` is not a two-letter code.
+        '429':
+          description: >
+            Rate limited, or the daily posting quota is used up (`code: daily_quota`; resets at midnight UTC).
+            `Retry-After` gives the seconds to wait.
 
   /v1/jobs/{id}:
     get:

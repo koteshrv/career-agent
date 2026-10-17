@@ -1,5 +1,6 @@
 import { once } from 'node:events';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app, {
   computeJobFingerprint,
   escapeLike,
@@ -10,6 +11,7 @@ import app, {
 } from '../src/app';
 import { DB, pool } from '../src/db';
 import { checkRateLimit, redis } from '../src/redis';
+import { chargeQuota, quotaLimits, secondsToUtcMidnight } from '../src/quota';
 
 let testJwt: string;
 
@@ -417,7 +419,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(resIndia.json().jobs[0].company).toBe('Onsite Co');
   });
 
-  it('supports comma-separated multi-keyword OR search in q across title, company, description, and AI metadata', async () => {
+  it('ANDs comma-separated keywords in q (match=any ORs them) across title, company, description, and AI metadata', async () => {
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, structured_metadata)
        VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
@@ -426,19 +428,15 @@ describe('GET /v1/jobs - Search & Facets', () => {
       crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j2'), 'Company B', 'Data Scientist', 'https://boards.greenhouse.io/j2', JSON.stringify({ tech_stack: ['Python', 'Pandas'] }),
       crypto.randomUUID(), computeJobFingerprint('https://boards.greenhouse.io/j3'), 'Company C', 'Frontend Dev', 'https://boards.greenhouse.io/j3', JSON.stringify({ tech_stack: ['React', 'CSS'] })
     ).run();
+    await seedJob({ title: 'Java Data Engineer', structured_metadata: JSON.stringify({ tech_stack: ['Python'] }) });
 
-    // Query for java, python (with comma and space)
-    const res = await app.inject({
-      method: 'GET',
-      url: '/v1/jobs?q=java,%20python',
-    });
-    expect(res.statusCode).toBe(200);
-    const jobs = res.json().jobs;
-    expect(jobs.length).toBe(2);
-    const titles = jobs.map((j: any) => j.title);
-    expect(titles).toContain('Java Architect');
-    expect(titles).toContain('Data Scientist');
-    expect(titles).not.toContain('Frontend Dev');
+    // Two keyword chips, as the web sends them ("java, python"): both must match.
+    expect(await searchTitles('/v1/jobs?q=java,%20python')).toEqual(['Java Data Engineer']);
+    expect(await searchTitles('/v1/jobs?q=java,%20python,%20react')).toEqual([]);
+
+    // match=any: the terms are alternatives (the web's For you roles).
+    const titles = await searchTitles('/v1/jobs?q=java,%20python&match=any');
+    expect(titles.sort()).toEqual(['Data Scientist', 'Java Architect', 'Java Data Engineer']);
   });
 
   it('retrieves full job details via GET /v1/jobs/:id by UUID and fingerprint', async () => {
@@ -544,9 +542,10 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(await searchTitles('/v1/jobs?q=kubernetes')).toEqual(['Platform Engineer']);
     expect(await searchTitles('/v1/jobs?q=tableau')).toEqual(['Data Analyst']);
     expect(await searchTitles('/v1/jobs?q=engineers')).toEqual(['Platform Engineer']);
-    // Every word of one term must match; a comma starts an alternative term.
+    // Every word of one term must match, and so must every comma-separated term unless match=any.
     expect(await searchTitles('/v1/jobs?q=platform%20architect')).toEqual([]);
-    expect((await searchTitles('/v1/jobs?q=platform,architect')).sort()).toEqual(['Java Architect', 'Platform Engineer']);
+    expect(await searchTitles('/v1/jobs?q=platform,architect')).toEqual([]);
+    expect((await searchTitles('/v1/jobs?q=platform,architect&match=any')).sort()).toEqual(['Java Architect', 'Platform Engineer']);
   });
 
   it('finds a word that appears in the raw posting but not in its AI summary', async () => {
@@ -1125,5 +1124,192 @@ describe('CORS', () => {
     // Case-insensitive on the wire, but the browser only sends Authorization
     // on the real request when the preflight lists it.
     expect(String(res.headers['access-control-allow-headers']).toLowerCase().split(/,\s*/)).toContain('authorization');
+  });
+});
+
+describe('GET /v1/jobs - relevance, location and depth', () => {
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+
+  it('orders a keyword search by relevance unless a sort is given', async () => {
+    await seedJob({ title: 'Java Architect', posted_at: daysAgo(30) });
+    await seedJob({ title: 'Backend Engineer', cleaned_description: 'We use Java here.', posted_at: daysAgo(10) });
+    await seedJob({ title: 'Platform Engineer', cleaned_description: 'Java. Java services. Java tooling.', posted_at: daysAgo(1) });
+    await seedJob({ title: 'Designer', posted_at: daysAgo(0) });
+
+    // A title hit first, then the posting that says it most.
+    expect(await searchTitles('/v1/jobs?q=java')).toEqual(['Java Architect', 'Platform Engineer', 'Backend Engineer']);
+    // An explicit sort still wins.
+    expect(await searchTitles('/v1/jobs?q=java&sort=recent')).toEqual(['Platform Engineer', 'Backend Engineer', 'Java Architect']);
+    // Relevance also ranks under AND, with several placeholders in play.
+    expect(await searchTitles('/v1/jobs?q=java,engineer&company=Seed')).toEqual(['Platform Engineer', 'Backend Engineer']);
+    // No keywords: no relevance, the usual newest-first feed.
+    expect(await searchTitles('/v1/jobs?company=Seed')).toEqual(['Designer', 'Platform Engineer', 'Backend Engineer', 'Java Architect']);
+  });
+
+  it('filters location by whole words, case-insensitively', async () => {
+    await seedJob({ title: 'Berlin', location: 'Berlin, Germany' });
+    await seedJob({ title: 'Indy', location: 'Indianapolis' });
+    await seedJob({ title: 'Fort Wayne', location: 'Fort Wayne, Indiana', country_code: 'US' });
+    await seedJob({ title: 'Pune', location: 'Pune, Maharashtra, India', country_code: 'IN' });
+
+    expect(await searchTitles('/v1/jobs?location=Indiana')).toEqual(['Fort Wayne']);
+    expect(await searchTitles('/v1/jobs?location=berlin')).toEqual(['Berlin']);
+    expect(await searchTitles('/v1/jobs?location=wayne')).toEqual(['Fort Wayne']);
+    expect(await searchTitles('/v1/jobs?location=Ber')).toEqual([]);
+    // "IN" is India, never a substring of Indiana, Indianapolis or Berlin.
+    expect(await searchTitles('/v1/jobs?location=IN')).toEqual(['Pune']);
+    // City plus country: the city is the part before the comma, and it applies alongside a country.
+    expect(await searchTitles('/v1/jobs?location=Pune,%20India')).toEqual(['Pune']);
+    expect(await searchTitles('/v1/jobs?location=Berlin&country=IN')).toEqual([]);
+    // Regex characters are literal.
+    expect(await searchTitles('/v1/jobs?location=.*')).toEqual([]);
+  });
+
+  it('clamps a filtered page to 50 rows', async () => {
+    const res = await app.inject({ method: 'GET', url: '/v1/jobs?q=engineer&limit=5000' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().limit).toBe(50);
+  });
+
+  it('caps depth at 2,000 for broad filters and 10,000 for narrowing ones', async () => {
+    const status = async (url: string) => (await app.inject({ method: 'GET', url })).statusCode;
+    for (const broad of ['country=US', 'workplace_type=remote', 'posted_within_days=365', 'ats_provider=greenhouse', 'location=,', 'company=a']) {
+      expect(await status(`/v1/jobs?${broad}&offset=1980&limit=20`)).toBe(200);
+      expect(await status(`/v1/jobs?${broad}&offset=1990&limit=20`)).toBe(400);
+    }
+    for (const narrow of ['q=engineer', 'company=Stripe', 'location=Pune']) {
+      expect(await status(`/v1/jobs?${narrow}&offset=9950&limit=50`)).toBe(200);
+      expect(await status(`/v1/jobs?${narrow}&offset=9960&limit=50`)).toBe(400);
+    }
+    // The first page reports the depth that applies.
+    await seedJob({ title: 'Engineer', country_code: 'US' });
+    expect((await app.inject({ method: 'GET', url: '/v1/jobs?country=US' })).json().max_depth).toBe(2000);
+    expect((await app.inject({ method: 'GET', url: '/v1/jobs?q=engineer' })).json().max_depth).toBe(10000);
+  });
+});
+
+describe('GET /v1/jobs - daily row quota', () => {
+  const defaults = { ...quotaLimits };
+  afterEach(() => Object.assign(quotaLimits, defaults));
+
+  const search = (headers: Record<string, string>, url = '/v1/jobs?company=Seed&limit=2') =>
+    app.inject({ method: 'GET', url, headers });
+
+  async function signIn(plan: 'free' | 'pro'): Promise<string> {
+    const { rows } = await pool.query('INSERT INTO users (email) VALUES ($1) RETURNING id', [`q${crypto.randomUUID()}@example.com`]);
+    const token = crypto.randomUUID();
+    await pool.query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')", [
+      createHash('sha256').update(token).digest('hex'),
+      rows[0].id,
+    ]);
+    if (plan === 'pro') {
+      await pool.query(
+        `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
+         VALUES ($1, 'razorpay', $2, 'pro', 'active', 'month', 'INR', 299, NOW() + INTERVAL '20 days')`,
+        [rows[0].id, `sub_${rows[0].id}`]
+      );
+    }
+    return `ca_session=${token}`;
+  }
+
+  beforeEach(async () => {
+    for (let i = 0; i < 5; i++) await seedJob({ title: `Role ${i}` });
+  });
+
+  it('defaults to 1,500 / 5,000 / 20,000 rows a day', () => {
+    expect(defaults).toEqual({ anon: 1500, free: 5000, paid: 20000 });
+  });
+
+  it('counts rows served per IP and answers 429 with Retry-After to UTC midnight', async () => {
+    quotaLimits.anon = 3;
+    const ip = { 'x-trusted-client-ip': '198.51.100.21' };
+    expect((await search(ip)).statusCode).toBe(200); // 2 used
+    expect((await search(ip)).statusCode).toBe(200); // 4 used: started under the quota
+    const over = await search(ip);
+    expect(over.statusCode).toBe(429);
+    expect(over.json()).toMatchObject({ code: 'daily_quota' });
+    expect(over.json().error).toContain('Daily search limit');
+    const retryAfter = Number(over.headers['retry-after']);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(86_400);
+    expect(Math.abs(retryAfter - secondsToUtcMidnight())).toBeLessThanOrEqual(2);
+    const ttl = await redis.ttl('ratelimit:quota-rows:ip:198.51.100.21');
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(86_400);
+
+    // The unfiltered feed counts against the same day.
+    expect((await search(ip, '/v1/jobs')).statusCode).toBe(429);
+    // Another client is unaffected.
+    expect((await search({ 'x-trusted-client-ip': '198.51.100.22' })).statusCode).toBe(200);
+  });
+
+  it('exempts the NODE_API_KEY caller and clients with no trusted public address', async () => {
+    quotaLimits.anon = 1;
+    const ip = { 'x-trusted-client-ip': '198.51.100.31' };
+    await search(ip);
+    expect((await search(ip)).statusCode).toBe(429);
+
+    const { config } = await import('../src/config');
+    config.nodeApiKey = 'seeder-key';
+    try {
+      const seeder = await search({ ...ip, authorization: '', 'x-api-key': 'seeder-key' });
+      expect(seeder.statusCode).toBe(200);
+    } finally {
+      config.nodeApiKey = '';
+    }
+    for (let i = 0; i < 3; i++) expect((await search({})).statusCode).toBe(200);
+    expect((await search({ 'x-trusted-client-ip': '10.0.0.5' })).statusCode).toBe(200);
+  });
+
+  it('counts a signed-in user by account, at the plan quota', async () => {
+    quotaLimits.anon = 1;
+    quotaLimits.free = 3;
+    quotaLimits.paid = 100;
+    const ip = { 'x-trusted-client-ip': '198.51.100.41' };
+    await search(ip);
+    expect((await search(ip)).statusCode).toBe(429);
+
+    // Same address, signed in: the account's own budget.
+    const free = await signIn('free');
+    expect((await search({ ...ip, cookie: free })).statusCode).toBe(200);
+    expect((await search({ ...ip, cookie: free })).statusCode).toBe(200);
+    expect((await search({ ...ip, cookie: free })).statusCode).toBe(429);
+
+    const pro = await signIn('pro');
+    for (let i = 0; i < 5; i++) expect((await search({ ...ip, cookie: pro })).statusCode).toBe(200);
+
+    // An unknown or expired session falls back to the address.
+    expect((await search({ ...ip, cookie: 'ca_session=nope' })).statusCode).toBe(429);
+  });
+
+  it('logs once when a principal passes 80% of its quota', async () => {
+    const log = { info: vi.fn(), warn: vi.fn() } as any;
+    const p = { key: `test:${crypto.randomUUID()}`, limit: 10 };
+    await chargeQuota(p, 7, log);
+    expect(log.info).not.toHaveBeenCalled();
+    await chargeQuota(p, 2, log);
+    expect(log.info).toHaveBeenCalledTimes(1);
+    expect(log.info.mock.calls[0][0]).toMatchObject({ principal: p.key, used: 9, limit: 10 });
+    await chargeQuota(p, 1, log);
+    expect(log.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('computes the seconds to the next UTC midnight', () => {
+    expect(secondsToUtcMidnight(new Date('2026-10-17T23:59:30Z'))).toBe(30);
+    expect(secondsToUtcMidnight(new Date('2026-10-17T00:00:00Z'))).toBe(86_400);
+  });
+
+  it('fails open when Redis is down', async () => {
+    quotaLimits.anon = 1;
+    const ip = { 'x-trusted-client-ip': '198.51.100.51' };
+    await search(ip);
+    expect((await search(ip)).statusCode).toBe(429);
+    redis.disconnect();
+    await once(redis, 'end');
+    try {
+      expect((await search(ip)).statusCode).toBe(200);
+    } finally {
+      await redis.connect();
+    }
   });
 });

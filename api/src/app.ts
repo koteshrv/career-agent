@@ -9,6 +9,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
+import { chargeQuota, principalFor, quotaExhausted, secondsToUtcMidnight } from './quota';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!config.trustedIpHeader) return undefined;
@@ -59,6 +60,12 @@ export function sanitizeText(v: unknown): string {
 
 export function escapeLike(str: string): string {
   return str.replace(/[%_\\]/g, '\\$&');
+}
+
+/** A Postgres regex matching `text` as whole words, case-insensitively with ~*: "IN" does not match "Indiana". */
+export function locationPattern(text: string): string {
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `(^|\\W)${escaped}(\\W|$)`;
 }
 
 export function isValidUuid(str: unknown): str is string {
@@ -194,6 +201,9 @@ const MAX_SEARCH_DEPTH = 500; // offset + limit, unfiltered feed
 // rebuilding the whole index this way means enumerating filter combinations, which is slow and shows up in
 // the read alerts below.
 const FILTERED_SEARCH_DEPTH = 10_000;
+// Filters that only slice the index broadly (country, workplace type, ATS, posting age) page no deeper than this:
+// country=IN alone is most of the index. A narrowing filter (q, company, location) gets FILTERED_SEARCH_DEPTH.
+const BROAD_SEARCH_DEPTH = 2_000;
 const FILTERED_PAGE_SIZE = 50;
 const EXCERPT_CHARS = 2000;
 // Diverse ordering: at most this many postings per company in each "round" before the next company's turn.
@@ -661,8 +671,9 @@ app.post('/v1/jobs/check', { preValidation: [(app as any).authenticate] }, async
 
 /**
  * GET /v1/jobs
- * Search and feeds across active jobs. At most 20 per page, and
- * offset + limit at most MAX_SEARCH_DEPTH.
+ * Search and feeds across active jobs. At most 20 per page unfiltered (50 filtered); offset + limit at most
+ * MAX_SEARCH_DEPTH unfiltered, BROAD_SEARCH_DEPTH with only broad filters, FILTERED_SEARCH_DEPTH with a narrowing
+ * one. Every row served counts against the caller's daily quota (src/quota.ts).
  */
 app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   trackRead(request, 'list');
@@ -686,7 +697,11 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     .filter((term) => term.length >= 2)
     .slice(0, 10);
   const includeExcerpt = String(query.include ?? '').split(',').includes('excerpt');
-  const sort = String(query.sort ?? '') === 'recent' ? 'recent' : 'diverse';
+  // Comma-separated terms (the web's keyword chips) must all match; match=any makes them alternatives instead.
+  const matchAny = String(query.match ?? '') === 'any';
+  // An explicit sort wins; a keyword search with none is ordered by relevance.
+  const sortParam = String(query.sort ?? '');
+  const sort = sortParam === 'recent' || sortParam === 'diverse' ? sortParam : qTerms.length > 0 ? 'relevance' : 'diverse';
 
   if (country && !/^[A-Z]{2}$/.test(country)) {
     return reply.status(400).send({ error: 'Invalid country (expected a two-letter ISO 3166-1 code, e.g. IN)' });
@@ -696,13 +711,17 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const hasWorkplaceType = VALID_WORKPLACE_TYPES.has(workplaceType);
   const hasPostedWithin = Number.isInteger(postedWithinDays) && postedWithinDays >= 1;
 
-  // `exclude`, `include` and `sort` only shape results; they do not make a query "filtered".
-  const hasFilter = Boolean(
-    qTerms.length > 0 || company || hasWorkplaceType || country || rawLocation || atsProvider || hasPostedWithin
-  );
+  // City: the first part of `location` ("Pune, India" -> "Pune"). A bare "India"/"IN" is a country (isIndia).
+  const city = rawLocation.split(',')[0].trim();
+  const hasCity = city.length > 0 && !/^(india|in)$/i.test(city);
+
+  // `exclude`, `include`, `match` and `sort` only shape results; they do not make a query "filtered".
+  // A one- or two-letter company substring matches most employers, so it only counts as a broad filter.
+  const narrowed = qTerms.length > 0 || company.length >= 3 || hasCity;
+  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || country || rawLocation || atsProvider || hasPostedWithin);
 
   const pageMax = hasFilter ? FILTERED_PAGE_SIZE : 20;
-  const depthMax = hasFilter ? FILTERED_SEARCH_DEPTH : MAX_SEARCH_DEPTH;
+  const depthMax = narrowed ? FILTERED_SEARCH_DEPTH : hasFilter ? BROAD_SEARCH_DEPTH : MAX_SEARCH_DEPTH;
   const limitParam = parseInt(String(query.limit ?? '20'), 10);
   const limit = Math.min(Math.max(Number.isFinite(limitParam) ? limitParam : 20, 1), pageMax);
   const offset = Math.max(parseInt(String(query.offset ?? '0'), 10) || 0, 0);
@@ -710,6 +729,14 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   if (offset + limit > depthMax) {
     return reply.status(400).send({
       error: `Search depth limit reached (maximum ${depthMax} results). Please refine your filter criteria.`,
+    });
+  }
+
+  const principal = await principalFor(request);
+  if (await quotaExhausted(principal, request.log)) {
+    return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
+      error: `Daily search limit reached (${principal!.limit.toLocaleString('en-US')} postings a day). It resets at midnight UTC.`,
+      code: 'daily_quota',
     });
   }
 
@@ -734,6 +761,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     const candidates = await DB.prepare(diverseQuery).bind(limit + 1, offset).all();
     const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
     const toReturn = candidates.results.slice(0, limit);
+    await chargeQuota(principal, toReturn.length, request.log);
 
     // Set only once the query has succeeded, so an error response is never cacheable.
     reply.header('Cache-Control', 'public, max-age=300');
@@ -755,11 +783,12 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   }
 
   // Full-text search over title, company, the AI summary, the raw posting and
-  // structured metadata (jobs.search_tsv, GIN-indexed). The words of one term must all match;
-  // comma-separated terms are alternatives. Whole words with English
+  // structured metadata (jobs.search_tsv, GIN-indexed). The words of one term must all match,
+  // and so must every comma-separated term (OR with match=any). Whole words with English
   // stemming: "engineers" finds "engineer", "java" does not find "javascript".
+  const tsQuery = `(${qTerms.map(() => `plainto_tsquery('english', ?)`).join(matchAny ? ' || ' : ' && ')})`;
   if (qTerms.length > 0) {
-    where += ` AND search_tsv @@ (${qTerms.map(() => `plainto_tsquery('english', ?)`).join(' || ')})`;
+    where += ` AND search_tsv @@ ${tsQuery}`;
     params.push(...qTerms);
   }
 
@@ -785,9 +814,12 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   } else if (country) {
     where += ` AND (country_code = ? OR (workplace_type = 'remote' AND country_code IS NULL))`;
     params.push(country);
-  } else if (rawLocation) {
-    where += ` AND (location ILIKE ? OR (workplace_type = 'remote' AND location IS NULL))`;
-    params.push(`%${escapeLike(rawLocation)}%`);
+  }
+
+  // The city matches as whole words, so "IN" or "Indiana" never match inside "Indianapolis" or "Berlin".
+  if (hasCity) {
+    where += ` AND (location ~* ? OR (workplace_type = 'remote' AND location IS NULL))`;
+    params.push(locationPattern(city));
   }
 
   if (atsProvider) {
@@ -804,14 +836,22 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const excerptCols = includeExcerpt
     ? `, LEFT(COALESCE(cleaned_description, raw_description), ${EXCERPT_CHARS}) AS excerpt, structured_metadata`
     : '';
+  // Relevance: a title hit first, then ts_rank_cd over the whole posting (normalization 1|32: damped by document
+  // length, scaled to 0..1, so it never outweighs a title hit). search_tsv has no weights to rank titles by itself.
+  const relevanceCol =
+    sort === 'relevance'
+      ? `, (to_tsvector('english', title) @@ ${tsQuery})::int + ts_rank_cd(search_tsv, ${tsQuery}, 33) AS relevance`
+      : '';
   // "diverse" interleaves employers (PER_COMPANY_ROUND per company per round, newest first) so one large
   // employer's backlog cannot fill the first pages; within one company it is the same as "recent".
+  const order =
+    sort === 'relevance' ? 'relevance DESC, ' : sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : '';
   const sql = `
     WITH matched AS (
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
-             created_at${excerptCols},
+             created_at${excerptCols}${relevanceCol},
              ROW_NUMBER() OVER (
                PARTITION BY LOWER(TRIM(company))
                ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
@@ -821,7 +861,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     )
     SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at${includeExcerpt ? ', excerpt, structured_metadata' : ''}
     FROM matched
-    ORDER BY ${sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : ''}posted_at DESC NULLS LAST, created_at DESC, id
+    ORDER BY ${order}posted_at DESC NULLS LAST, created_at DESC, id
     LIMIT ? OFFSET ?
   `;
 
@@ -831,12 +871,14 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   };
 
   const [candidates, counted] = await Promise.all([
-    run(sql, [...params, limit + 1, offset]),
+    // The relevance column sits before WHERE in the text, so its placeholders come first.
+    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset]),
     // The total is only computed for the first page; later pages reuse the client's copy.
     offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${where}`, params) : Promise.resolve(null),
   ]);
-  const hasMore = candidates.results.length > limit && offset + limit < FILTERED_SEARCH_DEPTH;
+  const hasMore = candidates.results.length > limit && offset + limit < depthMax;
   const toReturn = candidates.results.slice(0, limit);
+  await chargeQuota(principal, toReturn.length, request.log);
   const total = counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : undefined;
 
   // Searches repeat a lot (same defaults, same pages). Five minutes at the edge and in the browser absorbs that; the
@@ -848,7 +890,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     limit,
     offset,
     has_more: hasMore,
-    ...(total !== undefined ? { total, max_depth: FILTERED_SEARCH_DEPTH } : {}),
+    ...(total !== undefined ? { total, max_depth: depthMax } : {}),
   });
 });
 

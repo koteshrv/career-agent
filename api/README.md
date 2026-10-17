@@ -121,6 +121,7 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
 | `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, see below). Unset leaves them at 404. |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
+| `QUOTA_ROWS_ANON`, `QUOTA_ROWS_FREE`, `QUOTA_ROWS_PAID` | no | Postings `GET /v1/jobs` serves per UTC day to an anonymous client IP, a signed-in Free account and a Pro account (defaults 1,500 / 5,000 / 20,000); over it answers `429` with `Retry-After`. `NODE_API_KEY` callers are not counted. |
 | `DB_POOL_MAX` | no | Postgres connections (default 20). |
 | `TURNSTILE_SECRET` | for browsers | Cloudflare Turnstile secret `POST /v1/auth/session` verifies tokens against. Unset, that route answers `500` and no browser can get a reader token. |
 
