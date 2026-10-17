@@ -12,10 +12,12 @@ plus {"tier": "enumerated", "jobs_found": N}, excluding slugs already curated.
 
 Usage:
     python scripts/probe_boards.py [--in DIR] [--limit N] [--platforms x,y]
-                                   [--rps N] [--emit]
+                                   [--rps N] [--workers N] [--emit]
 """
 import argparse
 import asyncio
+import html
+import itertools
 import json
 import random
 import re
@@ -32,15 +34,31 @@ DEFAULT_DIR = Path(".data/discovery")
 PROBED_NAME = "probed.jsonl"
 EMIT_FILE = Path("providers-enumerated.json")
 PROVIDERS_JSON = Path("providers.json")
-PLATFORMS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable")
+# personio is split by TLD (.de and .com are separate tenant namespaces);
+# `--platforms personio` expands to both.
+PLATFORMS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable",
+             "recruitee", "teamtailor", "personio_de", "personio_com", "softgarden")
+PLATFORM_ALIASES = {"personio": ("personio_de", "personio_com")}
+# Per-tenant-subdomain platforms: the slug becomes a DNS label, so it must be one.
+SUBDOMAIN_PLATFORMS = {"recruitee", "teamtailor", "personio_de", "personio_com",
+                       "softgarden"}
+# Platforms answering with XML/HTML rather than JSON.
+TEXT_PLATFORMS = {"teamtailor", "personio_de", "personio_com", "softgarden"}
 
-PER_HOST_CONCURRENCY = 3
+PER_HOST_CONCURRENCY = 3  # default; --workers overrides
 JITTER_RANGE = (0.1, 0.3)  # seconds before each request
 MAX_RETRIES = 3            # on 429/5xx, exponential backoff
 DEFAULT_TIMEOUT = 15.0
 ASHBY_TIMEOUT = 35.0       # Ashby's posting-api has a ~10s+ latency floor
 
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+# Location strings that mean "a job in India" (used for the `india` count).
+INDIA_RE = re.compile(
+    r"\bIndia\b|\b(?:Bengaluru|Bangalore|Mumbai|Pune|Hyderabad|Chennai|Gurgaon|"
+    r"Gurugram|Noida|Kolkata|Ahmedabad|Kochi|Jaipur|Coimbatore|Chandigarh|"
+    r"Thiruvananthapuram|Trivandrum|Indore|Mohali|New Delhi|Delhi NCR)\b", re.I)
 
 
 # ---------------------------------------------------------------- endpoints --
@@ -52,6 +70,11 @@ def probe_url(platform, slug):
         "ashby": f"https://api.ashbyhq.com/posting-api/job-board/{slug}",
         "smartrecruiters": f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=1",
         "workable": f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=false",
+        "recruitee": f"https://{slug}.recruitee.com/api/offers/",
+        "teamtailor": f"https://{slug}.teamtailor.com/jobs.rss",
+        "personio_de": f"https://{slug}.jobs.personio.de/xml",
+        "personio_com": f"https://{slug}.jobs.personio.com/xml",
+        "softgarden": f"https://{slug}.softgarden.io/de/widgets/jobs",
     }[platform]
 
 
@@ -66,6 +89,20 @@ def parse_response(platform, data, slug):
                   — returns 200 with totalFound 0 for unknown companies too,
                     so empty and dead are indistinguishable here.
       workable:   {"name": ..., "jobs": [...]}            (404 = dead board)
+      recruitee:  {"offers": [{"company_name", "title", "location",
+                  "country_code", ...}]}                  (404 = dead board)
+      teamtailor: RSS <channel><title>Company</title><item>..</item>
+                  (404 = dead; a text body, not JSON)
+      personio:   <workzag-jobs><position><subcompany>..<office>..<name>..
+                  (404 = dead; XML text; .de and .com are separate namespaces)
+      softgarden: server-rendered widget HTML, one <div class="matchElement"
+                  id="job_id_N"> per posting, <title>Karriere Board | Company
+                  (404 = dead)
+
+    The four newer platforms also return optional extras the curation step
+    uses: "title" (first posting), "loc" (sample of distinct locations) and
+    "india" (postings whose location is in India). They are additive —
+    consumers of the base contract ignore them.
     """
     if platform == "greenhouse":
         jobs = data.get("jobs")
@@ -100,6 +137,106 @@ def parse_response(platform, data, slug):
             raise ValueError("no jobs[] in workable response")
         return {"ok": True, "jobs": len(jobs),
                 "name": data.get("name") or slug, "error": None}
+    if platform in TEXT_PLATFORMS:
+        return parse_text_response(platform, data)
+    if platform == "recruitee":
+        return parse_recruitee(data, slug)
+    raise ValueError(f"unknown platform: {platform}")
+
+
+# ----------------------------------------------- recruitee / xml / html ------
+
+def _extras(rows):
+    """rows: [(title, location_text)] -> {"title","loc","india"}."""
+    locs = []
+    for _, loc in rows:
+        if loc and loc not in locs:
+            locs.append(loc)
+    return {"title": rows[0][0] if rows else "",
+            "loc": "; ".join(locs)[:300],
+            "india": sum(1 for _, loc in rows if INDIA_RE.search(loc or ""))}
+
+
+def _clean(s):
+    s = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", s or "", flags=re.S)
+    return html.unescape(re.sub(r"<[^>]*>", " ", html.unescape(s))).strip()
+
+
+def _tag(block, tag):
+    m = re.search(rf"<{tag}\b[^>]*>(.*?)</{tag}>", block, re.S | re.I)
+    return _clean(m.group(1)) if m else ""
+
+
+def parse_recruitee(data, slug):
+    offers = data.get("offers") if isinstance(data, dict) else None
+    if not isinstance(offers, list):
+        raise ValueError("no offers[] in recruitee response")
+    offers = [o for o in offers if isinstance(o, dict)]
+    rows = []
+    for o in offers:
+        loc = o.get("location") or ", ".join(
+            x for x in (o.get("city"), o.get("country")) if x)
+        if o.get("country_code") == "IN" and not INDIA_RE.search(loc or ""):
+            loc = f"{loc}, India".strip(", ")
+        rows.append((o.get("title") or "", loc))
+    name = next((o["company_name"] for o in offers if o.get("company_name")), slug)
+    return {"ok": True, "jobs": len(offers), "name": name, "error": None,
+            **_extras(rows)}
+
+
+def parse_text_response(platform, text):
+    """XML/HTML bodies (teamtailor, personio, softgarden) -> result dict.
+
+    A body that lacks the platform's own document marker is an error, not an
+    empty board, so a generic 200 page can never pass for a tenant.
+    """
+    if not isinstance(text, str):
+        raise ValueError(f"{platform} response is not text")
+    if platform == "teamtailor":
+        if "<rss" not in text[:2000]:
+            raise ValueError("not a teamtailor RSS feed")
+        name = _tag(text.split("<item", 1)[0], "title") or "Teamtailor"
+        rows = []
+        for item in re.findall(r"<item\b.*?</item>", text, re.S | re.I):
+            place = ", ".join(x for x in (_tag(item, "tt:city"), _tag(item, "tt:country")) if x)
+            rows.append((_tag(item, "title"), place))
+        return {"ok": True, "jobs": len(rows), "name": name, "error": None,
+                **_extras(rows)}
+    if platform in ("personio_de", "personio_com"):
+        if "<workzag-jobs" not in text[:2000]:
+            raise ValueError("not a personio workzag-jobs feed")
+        # Mask CDATA behind placeholders so a literal "</position>" inside a
+        # description can't split a block; restore only for the short fields.
+        cdata = []
+        masked = re.sub(r"<!\[CDATA\[.*?\]\]>",
+                        lambda m: f"\x00{cdata.append(m.group(0)) or len(cdata) - 1}\x00",
+                        text, flags=re.S)
+        unmask = lambda x: re.sub(r"\x00(\d+)\x00", lambda m: cdata[int(m.group(1))], x)
+        rows, name = [], ""
+        for block in re.findall(r"<position\b.*?</position>", masked, re.S):
+            block = re.sub(r"<jobDescriptions.*?</jobDescriptions>", "", block, flags=re.S)
+            name = name or _tag(unmask(block), "subcompany")
+            offices = {_clean(unmask(o)) for o in re.findall(r"<office\b[^>]*>(.*?)</office>", block, re.S)}
+            rows.append((_tag(unmask(block), "name"),
+                         ", ".join(sorted(o for o in offices if o))))
+        return {"ok": True, "jobs": len(rows), "name": name or "", "error": None,
+                **_extras(rows)}
+    if platform == "softgarden":
+        if "softgarden" not in text.lower():  # empty boards render no matchHeadline
+            raise ValueError("not a softgarden jobs widget")
+        title = _tag(text, "title")
+        name = title.rsplit("|", 1)[-1].strip() if title else ""
+        rows = []
+        for block in text.split('<div class="matchElement" id="job_id_')[1:]:
+            link = re.search(r"<a href=\"[^\"]*/job/[^\"]+\"[^>]*>(.*?)</a>", block, re.S)
+            cities = []
+            for c in re.findall(r'class="location-view-item"[^>]*>(.*?)</span>', block, re.S):
+                c = _clean(c)
+                if c and c not in cities:
+                    cities.append(c)
+            rows.append((_clean(link.group(1)) if link else "", ", ".join(cities)))
+        return {"ok": True, "jobs": len(rows), "name": name, "error": None,
+                **_extras(rows)}
     raise ValueError(f"unknown platform: {platform}")
 
 
@@ -123,11 +260,23 @@ def load_candidates(in_dir, platforms):
             plat, slug = rec.get("platform"), rec.get("slug")
             if plat != platform or not slug or not SLUG_RE.match(slug):
                 continue
+            if plat in SUBDOMAIN_PLATFORMS:
+                slug = slug.lower()
+                if not DNS_LABEL_RE.match(slug):
+                    continue
             key = (plat, slug.lower())
             if key not in seen:
                 seen.add(key)
                 out.append((plat, slug))
     return out
+
+
+def is_transient(rec):
+    """A failed probe worth retrying on resume (network error / 5xx), as
+    opposed to a definitive answer (ok, 404/410, redirect, parse mismatch)."""
+    err = rec.get("error")
+    return bool(err) and not rec.get("ok") and not (
+        err in ("404", "410") or err.startswith(("parse:", "http 30", "http 4")))
 
 
 def load_probed(probed_path):
@@ -151,8 +300,9 @@ def load_probed(probed_path):
 # ------------------------------------------------------------------ probing --
 
 class Prober:
-    def __init__(self, probed_path, rps):
+    def __init__(self, probed_path, rps, workers=PER_HOST_CONCURRENCY):
         self.probed_path = probed_path
+        self.workers = workers
         self.min_interval = 1.0 / rps if rps > 0 else 0.0
         self.next_slot = 0.0
         self.rate_lock = asyncio.Lock()
@@ -164,8 +314,11 @@ class Prober:
         self.total = 0
 
     def sem_for(self, host):
+        # Multi-tenant platforms put each tenant on its own subdomain, so the
+        # concurrency limit must key on the platform domain, not the full host.
+        host = ".".join(host.split(".")[-2:])
         if host not in self.host_sems:
-            self.host_sems[host] = asyncio.Semaphore(PER_HOST_CONCURRENCY)
+            self.host_sems[host] = asyncio.Semaphore(self.workers)
         return self.host_sems[host]
 
     async def pace(self):
@@ -179,10 +332,11 @@ class Prober:
         if wait > 0:
             await asyncio.sleep(wait)
 
-    async def get_json(self, client, url):
+    async def get_json(self, client, url, text=False):
         """GET with jitter, rps pacing, and backoff on 429/5xx.
 
-        Returns (status, json|None). Raises httpx errors after retries.
+        Returns (status, json|None) — or (status, str|None) with text=True
+        (XML/HTML platforms). Raises httpx errors after retries.
         """
         host = urlsplit(url).hostname
         timeout = ASHBY_TIMEOUT if host == "api.ashbyhq.com" else DEFAULT_TIMEOUT
@@ -199,6 +353,8 @@ class Prober:
                 continue
             if resp.status_code != 200:
                 return resp.status_code, None
+            if text:
+                return 200, resp.text
             try:
                 return 200, resp.json()
             except (json.JSONDecodeError, ValueError):
@@ -218,10 +374,12 @@ class Prober:
         write = True
         try:
             async with self.sem_for(host):
-                status, data = await self.get_json(client, url)
+                status, data = await self.get_json(
+                    client, url, text=platform in TEXT_PLATFORMS)
                 if status == 200 and data is not None:
                     try:
                         record.update(parse_response(platform, data, slug))
+                        record["name"] = record["name"] or slug
                     except ValueError as e:
                         record["error"] = f"parse: {e}"
                     if (record["ok"] and record["jobs"] >= 1
@@ -275,8 +433,8 @@ class Prober:
               file=sys.stderr)
 
 
-async def run_probe(candidates, probed_path, rps):
-    prober = Prober(probed_path, rps)
+async def run_probe(candidates, probed_path, rps, workers=PER_HOST_CONCURRENCY):
+    prober = Prober(probed_path, rps, workers)
     prober.total = len(candidates)
     limits = httpx.Limits(max_connections=20)
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT},
@@ -301,6 +459,11 @@ EXISTING_SLUG_PATTERNS = {
     "smartrecruiters": [r"(?:careers|jobs)\.smartrecruiters\.com/([^/?#]+)",
                         r"api\.smartrecruiters\.com/v1/companies/([^/?#]+)"],
     "workable": [r"apply\.workable\.com/(?:api/v1/widget/accounts/)?([^/?#]+)"],
+    "recruitee": [r"([a-z0-9-]+)\.recruitee\.com"],
+    "teamtailor": [r"([a-z0-9-]+)\.teamtailor\.com"],
+    "personio_de": [r"([a-z0-9-]+)\.jobs\.personio\.de"],
+    "personio_com": [r"([a-z0-9-]+)\.jobs\.personio\.com"],
+    "softgarden": [r"([a-z0-9-]+)\.softgarden\.io"],
 }
 
 
@@ -312,7 +475,7 @@ def existing_slugs(providers):
         for platform, patterns in EXISTING_SLUG_PATTERNS.items():
             for pat in patterns:
                 for s in strings:
-                    for m in re.finditer(pat, s):
+                    for m in re.finditer(pat, s, re.I):
                         out.add((platform, m.group(1).lower()))
     return out
 
@@ -335,6 +498,16 @@ def build_entry(platform, slug, name, jobs_found):
         base["url"] = f"https://careers.smartrecruiters.com/{slug}"
     elif platform == "workable":
         base["url"] = f"https://apply.workable.com/{slug}/"
+    elif platform in SUBDOMAIN_PLATFORMS:
+        # Curated entries for these use careers_url (what the modules read).
+        base["provider"] = platform.split("_")[0]  # personio_de -> personio
+        base["careers_url"] = {
+            "recruitee": f"https://{slug}.recruitee.com",
+            "teamtailor": f"https://{slug}.teamtailor.com",
+            "personio_de": f"https://{slug}.jobs.personio.de",
+            "personio_com": f"https://{slug}.jobs.personio.com",
+            "softgarden": f"https://{slug}.softgarden.io/de/widgets/jobs",
+        }[platform]
     else:
         raise ValueError(f"unknown platform: {platform}")
     base["tier"] = "enumerated"
@@ -351,8 +524,19 @@ def emit(probed, providers):
             continue
         if (platform, slug_lower) in curated:
             continue
-        entries.append(build_entry(platform, rec["slug"],
-                                   rec.get("name") or rec["slug"], rec["jobs"]))
+        entry = build_entry(platform, rec["slug"],
+                            rec.get("name") or rec["slug"], rec["jobs"])
+        if "india" in rec:  # extras from the newer platforms, for curation
+            entry["india_jobs"] = rec["india"]
+            entry["sample"] = {"title": rec.get("title", ""), "loc": rec.get("loc", "")}
+        entries.append(entry)
+    # Personio serves many tenants on both .de and .com with the same feed; emit
+    # one board per company or the duplicates would close each other's jobs.
+    de = {e.get("careers_url", "").split("//")[1].split(".")[0] for e in entries
+          if e.get("careers_url", "").endswith(".jobs.personio.de")}
+    entries = [e for e in entries if not (
+        e.get("careers_url", "").endswith(".jobs.personio.com")
+        and e.get("careers_url", "").split("//")[1].split(".")[0] in de)]
     entries.sort(key=lambda e: e["jobs_found"], reverse=True)
     return entries
 
@@ -368,13 +552,17 @@ def main(argv=None):
                     help="comma-separated platform filter")
     ap.add_argument("--rps", type=float, default=3.0,
                     help="global requests-per-second cap (default %(default)s)")
+    ap.add_argument("--workers", type=int, default=PER_HOST_CONCURRENCY,
+                    help="max concurrent requests per host (default %(default)s)")
     ap.add_argument("--emit", action="store_true",
                     help="write providers-enumerated.json from probed.jsonl")
     args = ap.parse_args(argv)
 
     in_dir = Path(args.in_dir)
     probed_path = in_dir / PROBED_NAME
-    platforms = [p.strip() for p in args.platforms.split(",") if p.strip()]
+    platforms = []
+    for p in (x.strip() for x in args.platforms.split(",") if x.strip()):
+        platforms.extend(PLATFORM_ALIASES.get(p, (p,)))
     bad = [p for p in platforms if p not in PLATFORMS]
     if bad:
         ap.error(f"unknown platform(s): {', '.join(bad)}")
@@ -391,7 +579,14 @@ def main(argv=None):
 
     candidates = load_candidates(in_dir, platforms)
     already = load_probed(probed_path)
-    todo = [(p, s) for p, s in candidates if (p, s.lower()) not in already]
+    todo = [(p, s) for p, s in candidates
+            if (p, s.lower()) not in already or is_transient(already[(p, s.lower())])]
+    # Round-robin across platforms (each in rank order) so stopping partway
+    # leaves the best-ranked slice of every platform probed, not one platform.
+    by_plat = {}
+    for c in todo:
+        by_plat.setdefault(c[0], []).append(c)
+    todo = [c for row in itertools.zip_longest(*by_plat.values()) for c in row if c]
     if args.limit > 0:
         todo = todo[:args.limit]
     print(f"[probe] {len(candidates)} candidates, {len(already)} already probed, "
@@ -399,7 +594,7 @@ def main(argv=None):
     if not todo:
         return 0
     probed_path.parent.mkdir(parents=True, exist_ok=True)
-    stats = asyncio.run(run_probe(todo, probed_path, args.rps))
+    stats = asyncio.run(run_probe(todo, probed_path, args.rps, args.workers))
     print(f"[probe] finished: {stats}", file=sys.stderr)
     return 0
 
