@@ -20,6 +20,7 @@ import { IS_SELFHOSTED } from '../lib/mode';
 import useSWR from 'swr';
 import { fetcher, type CompaniesResponse } from '../lib/api';
 import { AiSettings } from '../components/selfhosted/AiSettings';
+import { AlertSettings } from '../components/selfhosted/AlertSettings';
 
 export function Settings() {
   const { theme, setTheme } = useTheme();
@@ -95,6 +96,7 @@ export function Settings() {
       <PageHeader title="Settings" />
 
       {IS_SELFHOSTED && <AiSettings />}
+      {IS_SELFHOSTED && <AlertSettings />}
 
       {!IS_SELFHOSTED && <Section
         id="extension"

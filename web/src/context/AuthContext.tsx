@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { saas } from '../lib/saas/client';
+import { pullServerProfile } from '../lib/serverProfile';
+import { IS_SELFHOSTED } from '../lib/mode';
 import type { Feature, Session } from '../lib/saas/types';
 
 interface AuthState {
@@ -23,6 +25,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => { await saas().signOut().catch(() => {}); setSession(null); }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // A signed-in user's profile lives on the server too; fold it into this browser once per sign-in.
+  // Self-hosted keeps its search defaults in the local backend's Settings instead.
+  const userId = session?.user.id;
+  useEffect(() => { if (userId && !IS_SELFHOSTED) void pullServerProfile(); }, [userId]);
 
   const value = useMemo(() => ({ session, loading, refresh, setSession, signOut }), [session, loading, refresh, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

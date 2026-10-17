@@ -54,7 +54,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * The job index allows about 100 requests a minute per client. A long run can cross that, so a 429 (or a network
- * blip) waits and retries instead of dropping postings; anything else fails fast.
+ * blip) waits and retries instead of dropping postings; anything else fails fast. The daily quota is final: the run
+ * stops with the server's message rather than sleeping until midnight UTC.
  */
 async function fetchPatiently<T>(url: string, cache = false): Promise<T> {
   const waits = [2_000, 8_000, 20_000, 45_000];
@@ -62,7 +63,7 @@ async function fetchPatiently<T>(url: string, cache = false): Promise<T> {
     try {
       return (await (cache ? cachedFetcher(url) : fetcher(url))) as T;
     } catch (e) {
-      const retryable = !(e instanceof ApiError) || e.status === 429 || e.status >= 500;
+      const retryable = !(e instanceof ApiError) || (e.status === 429 && !e.daily) || e.status >= 500;
       if (!retryable || attempt >= waits.length || state.stopping) throw e;
       await sleep(e instanceof ApiError && e.retryAfterSecs ? e.retryAfterSecs * 1000 : waits[attempt]);
     }

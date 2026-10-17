@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import useSWRInfinite from 'swr/infinite';
-import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square  } from 'lucide-react';
+import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock } from 'lucide-react';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
-import { serverEvaluation, useEvaluations } from '../lib/evaluations';
+import { fromServerMatch, serverEvaluation, useEvaluations } from '../lib/evaluations';
 import { IS_SELFHOSTED } from '../lib/mode';
 import { usePins } from '../lib/foryou';
 import { jobsParams, readSearchDefaults, excludeTerms } from '../lib/jobQuery';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning, BATCH } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
-import { fetcher } from '../lib/api';
+import { fetcher, ApiError } from '../lib/api';
 import { cachedFetcher } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
 import { JobsToolbar } from '../components/JobsToolbar';
@@ -19,8 +19,10 @@ import { Popover } from '../components/ui/popover';
 import { EmptyState } from '../components/ui/empty-state';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
-import { useEntitlement } from '../context/AuthContext';
+import { useAuth, useEntitlement } from '../context/AuthContext';
 import { BYOK_ENABLED } from '../lib/saas/flags';
+import { saas, type ServerMatch } from '../lib/saas/client';
+import { AppliedButton } from '../components/AppliedButton';
 
 const PAGE_SIZE = 50;
 
@@ -34,13 +36,30 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const defaults = useMemo(() => readSearchDefaults(), []);
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
   const evaluations = useEvaluations();
-  // Self-hosted scores ride along on the job row; hosted ones live in this browser.
-  const evaluationOf = useCallback((job: Job) => (IS_SELFHOSTED ? serverEvaluation(job) : evaluations[job.id]), [evaluations]);
   const extension = useExtensionStatus();
   const run = useEvaluationRun();
   const { creditsLeft } = useEntitlement('ai_evaluate');
   const pins = usePins();
   const [isRetrying, setIsRetrying] = useState(false);
+  const { session } = useAuth();
+
+  // Signed in, For you lists what the server already scored against the account's profile (GET /v1/matches).
+  // An empty list (free plan, nothing scored yet) or an error falls back to the in-browser search and evaluation below.
+  const { data: serverData, error: serverError, setSize: setServerSize, isValidating: serverValidating } = useSWRInfinite<{ matches: ServerMatch[] }>(
+    (_i, prev: { matches: ServerMatch[] } | null) => {
+      if (!matches || !session || IS_SELFHOSTED) return null;
+      if (prev && prev.matches.length < PAGE_SIZE) return null;
+      return ['v1/matches', prev?.matches[prev.matches.length - 1]?.scored_at ?? ''];
+    },
+    ([, before]: [string, string]) => saas().listMatches({ limit: PAGE_SIZE, before: before || undefined }),
+    { revalidateFirstPage: false, revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+  const serverMatches = useMemo(() => serverData?.flatMap((p) => p.matches ?? []) ?? [], [serverData]);
+  const fromServer = serverMatches.length > 0;
+  const serverPending = matches && !IS_SELFHOSTED && Boolean(session) && !serverData && !serverError;
+  const matchEvaluations = useMemo(() => Object.fromEntries(serverMatches.map((m) => [m.job.id, fromServerMatch(m)])), [serverMatches]);
+  // Self-hosted scores ride along on the job row; hosted ones come from the server's matches or this browser.
+  const evaluationOf = useCallback((job: Job) => (IS_SELFHOSTED ? serverEvaluation(job) : matchEvaluations[job.id] ?? evaluations[job.id]), [matchEvaluations, evaluations]);
 
   // Pinned postings that the search did not bring in are fetched by id.
   const [pinnedJobs, setPinnedJobs] = useState<Job[]>([]);
@@ -88,7 +107,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // Each page starts where the last one ended, so this works whether the API serves 20 or 50 per page.
   const getKey = (_pageIndex: number, prev: JobsResponse | null) => {
-    if (nothingToMatch) return null;
+    if (nothingToMatch || serverPending || fromServer) return null;
     if (prev && !prev.has_more) return null;
     const p = new URLSearchParams(baseKey);
     p.set('limit', String(PAGE_SIZE));
@@ -116,20 +135,23 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const excludes = useMemo(() => (matches ? excludeTerms(defaults) : []), [matches, defaults]);
 
   const jobs = useMemo(() => {
+    if (fromServer) return serverMatches.map((m) => m.job);
     const list = excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
     if (!matches) return list;
     // Hand-picked postings join the search results; evaluated postings float to the top by score.
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
     return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1));
-  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs]);
+  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches]);
 
-  const total = data?.[0]?.total;
+  const total = fromServer ? undefined : data?.[0]?.total;
   const last = data?.[data.length - 1];
-  const isLoadingInitialData = !nothingToMatch && !data && !error;
-  const isLoadingMore = isLoadingInitialData || (size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
+  const serverLast = serverData?.[serverData.length - 1];
+  const isLoadingInitialData = serverPending || (!fromServer && !nothingToMatch && !data && !error);
+  const isLoadingMore = isLoadingInitialData || (fromServer ? serverValidating : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
-  const isReachingEnd = isEmpty || last?.has_more === false;
+  const isReachingEnd = isEmpty || (fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
+  const dailyLimit = error instanceof ApiError && error.daily;
   // The unfiltered feed stops at the API's shallow depth; say so instead of implying that is everything.
   const shallowEnd = isReachingEnd && !matches && !hasActiveFilters && rawJobs.length >= 20;
 
@@ -142,13 +164,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (!root || !target || isReachingEnd || error) return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting) && !isLoadingMore && !isValidating) setSize((s) => s + 1);
+        if (entries.some((e) => e.isIntersecting) && !isLoadingMore && !isValidating) (fromServer ? setServerSize : setSize)((s) => s + 1);
       },
       { root, rootMargin: '0px 0px 1600px 0px' }
     );
     io.observe(target);
     return () => io.disconnect();
-  }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length]);
+  }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length, fromServer, setServerSize, jobs.length]);
 
   // Desktop keeps a posting open at all times; phones open one only on tap.
   const selectedJob = useMemo(() => (selectedJobId ? jobs.find((j) => j.id === selectedJobId) || null : jobs[0] ?? null), [jobs, selectedJobId]);
@@ -176,6 +198,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const summary = isLoadingInitialData
     ? 'Loading'
+    : dailyLimit
+    ? 'Daily limit reached'
     : error
     ? 'Feed unavailable'
     : total !== undefined
@@ -195,7 +219,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       active ? 'border-foreground bg-muted text-foreground' : 'border-border-strong text-muted-foreground hover:text-foreground'
     );
 
-  const evaluateControl = matches && jobs.length > 0 && (
+  // Server matches are already scored; the in-browser batch run is for the fallback search.
+  const evaluateControl = matches && !fromServer && jobs.length > 0 && (
     <div className="relative flex items-center gap-1.5">
       {running ? (
         <>
@@ -294,7 +319,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             note={
               matches ? (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {defaults.roles ? 'Matching your target roles' : 'Matching your keywords'} and postings you pin from Jobs (
+                  {fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'} and postings you pin from Jobs`} (
                   <Link to="/profile#search-defaults" className="text-primary-text underline-offset-2 hover:underline">edit</Link>).
                   {runStatus && <span className={cn('ml-2', run.failure ? 'text-destructive' : 'text-foreground')}>{runStatus}</span>}
                 </p>
@@ -303,7 +328,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
           />
         </div>
 
-        {nothingToMatch && pinnedJobs.length === 0 ? (
+        {nothingToMatch && pinnedJobs.length === 0 && !fromServer && !serverPending ? (
           <EmptyState
             icon={<UserRound />}
             title="Batch evaluate matches with AI"
@@ -332,7 +357,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   </ul>
                 )}
 
-                {error && (
+                {dailyLimit && (
+                  <EmptyState
+                    icon={<Clock />}
+                    title="Daily browsing limit reached"
+                    body={error.message}
+                  />
+                )}
+
+                {error && !dailyLimit && (
                   <EmptyState
                     icon={<AlertCircle />}
                     title="The job feed is not reachable"
@@ -361,7 +394,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {jobs.length > 0 && (
                   <ul>
                     {jobs.map((job) => (
-                      <JobRow key={job.id} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
+                      <JobRow key={job.id} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} action={matches ? <AppliedButton job={job} size="sm" /> : undefined} />
                     ))}
                     {!isReachingEnd && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>

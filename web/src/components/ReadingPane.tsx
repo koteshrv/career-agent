@@ -24,6 +24,7 @@ import { primaryLocation } from './JobRow';
 import { UpgradeGate } from './billing/UpgradeGate';
 import { IS_SELFHOSTED } from '../lib/mode';
 import { LocalJobActions } from './selfhosted/LocalJobActions';
+import { AppliedButton } from './AppliedButton';
 
 interface ReadingPaneProps {
   job: Job;
@@ -191,6 +192,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                 <ExternalLink />
               </a>
             </Button>
+
+            <AppliedButton job={current} />
 
             {(!forYou || pinned) && (
             <Button

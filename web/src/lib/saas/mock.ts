@@ -1,4 +1,4 @@
-import { ApiError, type CheckoutOrder, type Invoice, type SaasClient } from './client';
+import { ApiError, type CheckoutOrder, type Invoice, type NodeToken, type SaasClient, type ServerProfile } from './client';
 import { planById, priceFor } from './plans';
 import type { BillingInterval, Currency, Feature, Session } from './types';
 
@@ -16,6 +16,8 @@ interface MockState {
   signedIn: boolean;
   invoices: Invoice[];
   pending: { orderId: string; interval: BillingInterval; currency: Currency; amount: number } | null;
+  profile?: ServerProfile | null;
+  tokens?: NodeToken[];
 }
 
 const load = (): MockState => {
@@ -213,4 +215,26 @@ export const mockClient: SaasClient = {
         creditsLeft,
       };
     }),
+
+  getProfile: () => withState((s) => ({ profile: s.profile ?? null })),
+  putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
+  // ponytail: the mock has no server-side matcher, so For you always falls back to in-browser evaluation.
+  listMatches: () => withState(() => ({ matches: [] })),
+  createNodeToken: ({ label }) =>
+    withState((s) => {
+      const token = { id: id('tok'), label: label || null, created_at: new Date().toISOString(), last_used_at: null };
+      s.tokens = [token, ...(s.tokens ?? [])];
+      return { id: token.id, token: `cat_mock_${Math.random().toString(36).slice(2, 18)}` };
+    }),
+  listNodeTokens: () => withState((s) => ({ tokens: s.tokens ?? [] })),
+  revokeNodeToken: (tokenId) => withState((s) => { s.tokens = (s.tokens ?? []).filter((t) => t.id !== tokenId); }),
 };
+
+/** Runs `fn` on the signed-in mock state and saves it; 401 when signed out. */
+function withState<T>(fn: (s: MockState) => T): Promise<T> {
+  const s = load();
+  if (!s.signedIn) return Promise.reject(new ApiError(401, 'Sign in first.'));
+  const out = fn(s);
+  save(s);
+  return delay(out, 200);
+}

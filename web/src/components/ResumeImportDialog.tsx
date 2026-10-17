@@ -10,6 +10,12 @@ import { addLog, type ApiLog } from '../lib/logger';
 import type { CandidateProfile } from '../types/profile';
 import { cn } from '../lib/utils';
 import { BYOK_ENABLED } from '../lib/saas/flags';
+import { useAuth } from '../context/AuthContext';
+import { pushServerProfile } from '../lib/serverProfile';
+import { IS_SELFHOSTED } from '../lib/mode';
+import { uploadResumeToBackend } from '../lib/selfhosted/resume';
+import { saveSearchDefaultsToBackend } from '../lib/selfhosted/searchDefaults';
+
 
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
@@ -38,6 +44,8 @@ export function ResumeImportDialog() {
   const [applyFilters, setApplyFilters] = useState(true);
   const [overwrite, setOverwrite] = useState(false);
   const toast = useToast();
+  const { session } = useAuth();
+  const signedIn = !IS_SELFHOSTED && Boolean(session);
 
   useEffect(() => {
     const onOpen = () => {
@@ -58,6 +66,15 @@ export function ResumeImportDialog() {
     setBusy(true);
     setError(null);
     try {
+      if (IS_SELFHOSTED) {
+        const res = await uploadResumeToBackend(file);
+        const p = res.profile ?? {};
+        const join = (l?: string[]) => (l ?? []).join(', ');
+        setResult({ profile: { resumeFileName: file.name }, filters: { roles: join(p.target_roles), keywords: join(p.keywords), excludes: join(p.excludes), location: join(p.locations) } });
+        if (res.warning) toast(res.warning, 'error');
+        addLog({ endpoint: 'POST /api/resumes/upload', action: 'Resume import', timestamp: new Date().toISOString(), status: 200, requestBody: { fileName: file.name, fileSizeKb: Math.round(file.size / 1024) }, responseBody: res });
+        return;
+      }
       const fileData = await fileToBase64(file);
       const res = await sendExtensionMessage<ResumeImport>({ action: 'parse_resume', payload: { fileName: file.name, fileData } }, 120_000);
       setResult({ profile: { ...res.profile, resumeFileName: file.name }, filters: res.filters });
@@ -90,10 +107,14 @@ export function ResumeImportDialog() {
     if (!result) return;
     if (applyProfile) saveStoredProfile(mergeProfile(getStoredProfile(), result.profile, overwrite));
     if (applyFilters) localStorage.setItem('careeragent_global_filters', JSON.stringify(result.filters));
+    // Self-hosted: the scraper reads the backend's Settings, not this browser.
+    if (applyFilters && IS_SELFHOSTED) saveSearchDefaultsToBackend(result.filters).catch((e) => toast(`Search defaults not saved to the backend: ${e instanceof Error ? e.message : String(e)}`, 'error'));
     localStorage.setItem('careeragent_onboarded', 'true');
     window.dispatchEvent(new Event(SYNC_EVENT));
     toast('Profile updated from your resume', 'success');
     setOpen(false);
+    // The account's copy drives server matching and the digest; a failure leaves the local save intact.
+    if (signedIn) pushServerProfile().catch((e) => toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error'));
   };
 
   const p = result?.profile;
@@ -121,6 +142,8 @@ export function ResumeImportDialog() {
       description={
         result
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
+          : IS_SELFHOSTED
+          ? 'The PDF or .tex file is stored by your local backend, which asks your configured AI for target roles, keywords and exclusions. Nothing goes to CareerAgent servers.'
           : BYOK_ENABLED
           ? 'The extension sends the PDF to the AI provider you configured and returns your profile and search defaults. Nothing goes to CareerAgent servers.'
           : 'AI reads the PDF and returns your profile and search defaults. Uses one AI credit.'
@@ -150,7 +173,7 @@ export function ResumeImportDialog() {
             {fileName && !error ? <FileText className="size-7 text-muted-foreground" /> : <Upload className="size-7 text-muted-foreground" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName && !error ? fileName : 'Choose a PDF resume'}</span>
             <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : BYOK_ENABLED ? 'Up to 5 MB. Gemini, OpenAI or Claude keys can read PDFs.' : 'Up to 5 MB.'}</span>
-            <input type="file" accept=".pdf" onChange={handleFile} disabled={busy} className="sr-only" />
+            <input type="file" accept={IS_SELFHOSTED ? '.pdf,.tex' : '.pdf'} onChange={handleFile} disabled={busy} className="sr-only" />
           </label>
           {error && (
             <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">

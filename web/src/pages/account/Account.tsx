@@ -13,6 +13,8 @@ import { PlanBadge } from '../../components/billing/PlanBadge';
 import { CreditMeter } from '../../components/billing/CreditMeter';
 import { UserAvatar } from '../../components/account/UserAvatar';
 import { formatDate } from '../../components/account/format';
+import { NodeTokens } from '../../components/account/NodeTokens';
+import { IS_SELFHOSTED } from '../../lib/mode';
 
 const METHOD_LABEL = { email: 'Email code', google: 'Google', github: 'GitHub' } as const;
 const CONFIRM_WORD = 'DELETE';
@@ -115,6 +117,8 @@ export function Account() {
           </Button>
         </div>
       </Section>
+
+      {!IS_SELFHOSTED && <NodeTokens />}
 
       <Section id="danger" title="Delete account" description="Permanently delete your CareerAgent account.">
         <div className="rounded-md border border-destructive/40 p-5">

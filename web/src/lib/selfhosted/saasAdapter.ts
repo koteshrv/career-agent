@@ -37,6 +37,7 @@ function localSession(): Session {
 }
 
 const noBilling = (): never => { throw new ApiError(404, 'Billing is not available on a self-hosted instance.'); };
+const hostedOnly = (): never => { throw new ApiError(404, 'This needs a hosted CareerAgent account.'); };
 
 export const selfhostedSaasAdapter: SaasClient = {
   // Signed in = we hold a bearer token; LocalSignIn handles acquiring one.
@@ -52,6 +53,14 @@ export const selfhostedSaasAdapter: SaasClient = {
   resumeSubscription: noBilling,
   listInvoices: noBilling,
   deleteAccount: noBilling,
+
+  // Hosted-account features. A local instance keeps its profile in Settings and scores into its own DB.
+  getProfile: async () => ({ profile: null }),
+  putProfile: hostedOnly,
+  listMatches: async () => ({ matches: [] }),
+  createNodeToken: hostedOnly,
+  listNodeTokens: hostedOnly,
+  revokeNodeToken: hostedOnly,
 
   // Kicks off the backend's background evaluation; results land in the jobs DB,
   // not in this response. ponytail: callers expecting inline scores wait for P2's

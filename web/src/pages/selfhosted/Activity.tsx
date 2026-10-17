@@ -6,8 +6,9 @@
  * TASK_UPDATE JSON frames. Only reachable in selfhosted builds.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Activity as ActivityIcon, ChevronDown, ChevronRight, Clock, Hand, Play, RefreshCw, Trash2, X } from 'lucide-react';
-import { del, get, post, ws } from '../../lib/selfhosted/client';
+import { del, get, post, runSync, ws } from '../../lib/selfhosted/client';
 import { Button } from '../../components/ui/button';
 import { Dialog } from '../../components/ui/dialog';
 import { EmptyState } from '../../components/ui/empty-state';
@@ -150,7 +151,7 @@ export function Activity() {
   const runNow = async () => {
     setStarting(true);
     try {
-      await post('/api/run-sync');
+      await runSync();
       toast('Sync started in the background', 'success');
       setTimeout(() => void load(true), 800);
     } catch (e) {
@@ -236,7 +237,11 @@ export function Activity() {
         {logs === null ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : logs.length === 0 ? (
-          <EmptyState icon={<ActivityIcon />} title="No runs yet" body="Run a sync now, or wait for the cron schedule set in Settings." />
+          <EmptyState
+            icon={<ActivityIcon />}
+            title="No runs yet"
+            body={<>Run a sync now, or wait for the next scheduled scan (<Link to="/settings#alerts" className="underline underline-offset-2">Settings, Alerts and schedule</Link>).</>}
+          />
         ) : (
           <ul className="divide-y divide-border rounded-md border border-border bg-card">
             {logs.map((log) => {

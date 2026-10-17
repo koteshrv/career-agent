@@ -9,7 +9,9 @@ export function readSearchDefaults(): SearchDefaults {
   }
 }
 
-const terms = (s: string) => s.split(',').map((t) => t.trim()).filter(Boolean);
+export const writeSearchDefaults = (d: SearchDefaults) => localStorage.setItem('careeragent_global_filters', JSON.stringify(d));
+
+export const terms = (s: string) => s.split(',').map((t) => t.trim()).filter(Boolean);
 
 export interface PageFilters {
   q: string;
@@ -27,7 +29,12 @@ export interface PageFilters {
 export function jobsParams(mode: 'all' | 'matches', f: PageFilters, d: SearchDefaults): URLSearchParams {
   const p = new URLSearchParams();
   let q = f.q.trim();
-  if (mode === 'matches' && !q) q = (terms(d.roles).length ? terms(d.roles) : terms(d.keywords)).slice(0, 5).join(', ');
+  // The API ANDs comma-separated terms; the profile's roles and keywords are alternatives, so ask for any.
+  // A search typed in the toolbar keeps the default (all terms).
+  if (mode === 'matches' && !q) {
+    q = (terms(d.roles).length ? terms(d.roles) : terms(d.keywords)).slice(0, 5).join(', ');
+    if (q) p.set('match', 'any');
+  }
   if (q) p.set('q', q);
   if (mode === 'matches') {
     const ex = terms(d.excludes).slice(0, 10).join(',');

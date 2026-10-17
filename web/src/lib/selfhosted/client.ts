@@ -64,6 +64,16 @@ export const post = <T>(path: string, body?: unknown) => request<T>('POST', path
 export const put = <T>(path: string, body?: unknown) => request<T>('PUT', path, body);
 export const del = <T>(path: string) => request<T>('DELETE', path);
 
+/**
+ * Only the fields that differ from what GET returned. PUT /api/settings is a partial update, and the
+ * secrets come back masked, so sending the whole object would write the mask over the real value.
+ */
+export const changedFields = <T extends Record<string, unknown>>(loaded: T, current: T): Partial<T> =>
+  Object.fromEntries(Object.entries(current).filter(([k, v]) => loaded[k] !== v)) as Partial<T>;
+
+/** Run the scrape now (the same call the Activity page's "Run sync now" makes). */
+export const runSync = () => post('/api/run-sync');
+
 /** POST a multipart form (file uploads). */
 export async function postForm<T>(path: string, form: FormData): Promise<T> {
   const res = await fetch(path, { method: 'POST', headers: authHeaders(), body: form });

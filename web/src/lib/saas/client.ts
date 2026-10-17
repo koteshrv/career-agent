@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, type Job } from '../api';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 import type { BillingInterval, Currency, Session } from './types';
@@ -27,7 +27,30 @@ export interface SaasClient {
   evaluate(input: { jobs: AiJob[]; profile: CandidateProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
+  // Server-side profile, matches and self-host node tokens (career-agent-api autopilot).
+  getProfile(): Promise<{ profile: ServerProfile | null }>;
+  putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
+  listMatches(input: { limit?: number; before?: string }): Promise<{ matches: ServerMatch[] }>;
+  createNodeToken(input: { label?: string }): Promise<{ id: string; token: string }>;
+  listNodeTokens(): Promise<{ tokens: NodeToken[] }>;
+  revokeNodeToken(id: string): Promise<void>;
 }
+
+/** What the server matches new postings against and digests by email. */
+export interface ServerProfile {
+  headline?: string;
+  skills: string[];
+  target_roles: string[];
+  locations: string[];
+  excludes: string[];
+  country?: string;
+  /** 0–100; postings below it are not matched. */
+  min_score: number;
+  digest_enabled: boolean;
+}
+/** A posting the server scored for this user. `score` is 0–100. */
+export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string }
+export interface NodeToken { id: string; label: string | null; created_at: string; last_used_at: string | null }
 
 /** A job to score: full text, or just an id from the jobs index (the server fills it in). */
 export interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string }
@@ -87,6 +110,12 @@ const http: SaasClient = {
   evaluate: (input) => call('/v1/ai/evaluate', { method: 'POST', body: JSON.stringify(input) }),
   draft: (input) => call('/v1/ai/draft', { method: 'POST', body: JSON.stringify(input) }),
   resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),
+  getProfile: () => call('/v1/profile'),
+  putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
+  listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
+  createNodeToken: (input) => call('/v1/account/node-tokens', { method: 'POST', body: JSON.stringify(input) }),
+  listNodeTokens: () => call('/v1/account/node-tokens'),
+  revokeNodeToken: (id) => call(`/v1/account/node-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
 let client: SaasClient = http;

@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Check, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { get, put } from '../../lib/selfhosted/client';
+import { changedFields, get, put } from '../../lib/selfhosted/client';
 import { Button } from '../ui/button';
 import { Field, Input, Select, Textarea } from '../ui/field';
 import { Section } from '../ui/page';
@@ -61,12 +61,13 @@ function Note({ tone, children }: { tone: NoteTone; children: React.ReactNode })
 export function AiSettings() {
   const toast = useToast();
   const [s, setS] = useState<LocalSettings | null>(null);
+  const [loaded, setLoaded] = useState<LocalSettings>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     get<LocalSettings>('/api/settings')
-      .then(setS)
+      .then((v) => { setS(v); setLoaded(v); })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
@@ -76,7 +77,9 @@ export function AiSettings() {
     if (!s) return;
     setSaving(true);
     try {
-      setS(await put<LocalSettings>('/api/settings', s));
+      const saved = await put<LocalSettings>('/api/settings', changedFields(loaded, s));
+      setS(saved);
+      setLoaded(saved);
       toast('AI settings saved', 'success');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not save settings', 'error');
