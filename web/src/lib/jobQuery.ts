@@ -9,7 +9,9 @@ export function readSearchDefaults(): SearchDefaults {
   }
 }
 
-const terms = (s: string) => s.split(',').map((t) => t.trim()).filter(Boolean);
+export const writeSearchDefaults = (d: SearchDefaults) => localStorage.setItem('careeragent_global_filters', JSON.stringify(d));
+
+export const terms = (s: string) => s.split(',').map((t) => t.trim()).filter(Boolean);
 
 export interface PageFilters {
   q: string;

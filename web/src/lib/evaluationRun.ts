@@ -66,7 +66,7 @@ async function fetchPatiently<T>(url: string, cache = false): Promise<T> {
     try {
       return (await (cache ? cachedFetcher(url) : fetcher(url))) as T;
     } catch (e) {
-      const retryable = !(e instanceof ApiError) || e.status === 429 || e.status >= 500;
+      const retryable = !(e instanceof ApiError) || (e.status === 429 && !e.daily) || e.status >= 500;
       if (!retryable || attempt >= waits.length || state.stopping) throw e;
       await sleep(e instanceof ApiError && e.retryAfterSecs ? e.retryAfterSecs * 1000 : waits[attempt]);
     }

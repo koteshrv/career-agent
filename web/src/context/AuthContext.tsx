@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { saas } from '../lib/saas/client';
+import { pullServerProfile } from '../lib/serverProfile';
 import type { Feature, Session } from '../lib/saas/types';
 
 interface AuthState {
@@ -31,6 +32,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => { await saas().signOut().catch(() => {}); setSession(null); }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // A signed-in user's profile lives on the server too; fold it into this browser once per sign-in.
+  const userId = session?.user.id;
+  useEffect(() => { if (userId) void pullServerProfile(); }, [userId]);
 
   useEffect(() => {
     const onCredits = (e: Event) => {

@@ -150,6 +150,8 @@ export function addTrackedApplication(
   app: Omit<TrackedApplication, 'id' | 'appliedDate' | 'updatedAt' | 'followUpDate'> & {
     appliedDate?: string;
     followUpDate?: string;
+    /** Use a known id (the posting's id) instead of a generated one. */
+    id?: string;
   }
 ): TrackedApplication {
   const current = getStoredApplications();
@@ -161,7 +163,7 @@ export function addTrackedApplication(
 
   const newApp: TrackedApplication = {
     ...app,
-    id: `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id: app.id || `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     appliedDate,
     followUpDate: app.followUpDate || followUp,
     followedUp: false,

@@ -49,5 +49,18 @@ export function useEvaluations(): Record<string, JobEvaluation> {
   return all;
 }
 
+/** A server match (score 0–100) in the 0–5 shape every screen here shows. */
+export function fromServerMatch(m: { job: { id: string }; score: number; reason: string; scored_at: string }): JobEvaluation {
+  return {
+    id: m.job.id,
+    score: Math.round(m.score / 2) / 10,
+    verdict: m.score >= 75 ? 'PASS' : m.score >= 55 ? 'MARGINAL' : 'FAIL',
+    reason: m.reason,
+    matches: [],
+    gaps: [],
+    evaluatedAt: m.scored_at,
+  };
+}
+
 export const VERDICT_LABEL: Record<JobEvaluation['verdict'], string> = { PASS: 'Apply', MARGINAL: 'Maybe', FAIL: 'Skip' };
 export const VERDICT_PILL: Record<JobEvaluation['verdict'], string> = { PASS: 'bg-tint-green', MARGINAL: 'bg-tint-yellow', FAIL: 'bg-muted text-muted-foreground' };

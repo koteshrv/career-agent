@@ -13,6 +13,8 @@ import { BYOK_ENABLED } from '../lib/saas/flags';
 import { aiError, importResumeText } from '../lib/saas/ai';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { UpgradeDialog } from './billing/UpgradeDialog';
+import { useAuth } from '../context/AuthContext';
+import { pushServerProfile } from '../lib/serverProfile';
 
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
@@ -74,6 +76,7 @@ export function ResumeImportDialog() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const extension = useExtensionStatus();
   const toast = useToast();
+  const signedIn = Boolean(useAuth().session);
 
   useEffect(() => {
     const onOpen = () => {
@@ -156,6 +159,8 @@ export function ResumeImportDialog() {
     window.dispatchEvent(new Event(SYNC_EVENT));
     toast('Profile updated from your resume', 'success');
     setOpen(false);
+    // The account's copy drives server matching and the digest; a failure leaves the local save intact.
+    if (signedIn) pushServerProfile().catch((e) => toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error'));
   };
 
   const p = result?.profile;

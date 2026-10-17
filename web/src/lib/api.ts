@@ -84,13 +84,18 @@ export interface JobsResponse {
   max_depth?: number;
 }
 
+export const DAILY_LIMIT_MESSAGE = 'Daily browsing limit reached; resets at midnight UTC.';
+
 export class ApiError extends Error {
   status: number;
   retryAfterSecs: number | null;
-  constructor(status: number, retryAfterSecs: number | null) {
-    super(status === 429 ? 'Too many requests to the job index. Wait a minute and try again.' : 'An error occurred while fetching the data.');
+  /** A 429 from the daily browsing quota, not the per-minute limit: retrying today will not help. */
+  daily: boolean;
+  constructor(status: number, retryAfterSecs: number | null, daily = false) {
+    super(daily ? DAILY_LIMIT_MESSAGE : status === 429 ? 'Too many requests to the job index. Wait a minute and try again.' : 'An error occurred while fetching the data.');
     this.status = status;
     this.retryAfterSecs = retryAfterSecs;
+    this.daily = daily;
   }
 }
 
@@ -104,7 +109,10 @@ export const fetcher = async (url: string) => {
   const res = await fetch(API_BASE_URL + url, { headers });
   if (!res.ok) {
     const ra = Number(res.headers.get('retry-after'));
-    throw new ApiError(res.status, Number.isFinite(ra) && ra > 0 ? ra : null);
+    const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
+    // The per-minute limiter says Retry-After: 60; the daily quota waits for midnight UTC or says so.
+    const reason = res.status === 429 ? String((await res.json().catch(() => ({})))?.error ?? '') : '';
+    throw new ApiError(res.status, retryAfter, res.status === 429 && (/daily|quota/i.test(reason) || (retryAfter ?? 0) > 300));
   }
   return res.json();
 };

@@ -11,6 +11,8 @@ import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from '../lib/profileS
 import { pingExtension, sendExtensionMessage, fileToBase64, resumeKindOf, type ResumeMeta, type ResumeKind } from '../lib/extensionBridge';
 import type { CandidateProfile, WorkExperience, Education } from '../types/profile';
 import { cn } from '../lib/utils';
+import { useAuth } from '../context/AuthContext';
+import { DIGEST_DEFAULTS, pullServerProfile, pushServerProfile } from '../lib/serverProfile';
 
 type Filters = { roles: string; keywords: string; excludes: string; location: string };
 const EMPTY_FILTERS: Filters = { roles: '', keywords: '', excludes: '', location: '' };
@@ -32,6 +34,18 @@ export function Profile() {
   const [newSkill, setNewSkill] = useState('');
   const [newAccomplishment, setNewAccomplishment] = useState('');
   const toast = useToast();
+  const signedIn = Boolean(useAuth().session);
+  const [digest, setDigest] = useState(DIGEST_DEFAULTS);
+  const changeDigest = (patch: Partial<typeof DIGEST_DEFAULTS>) => {
+    setDigest((d) => ({ ...d, ...patch }));
+    setDirty(true);
+  };
+
+  // Signed in: the account's copy wins where it has values (the SYNC_EVENT below reloads the form).
+  useEffect(() => {
+    if (!signedIn) return;
+    pullServerProfile().then((p) => p && setDigest({ min_score: p.min_score ?? DIGEST_DEFAULTS.min_score, digest_enabled: p.digest_enabled ?? DIGEST_DEFAULTS.digest_enabled }));
+  }, [signedIn]);
 
   useEffect(() => {
     const load = () => {
@@ -58,7 +72,15 @@ export function Profile() {
     setDirty(false);
     const ok = await pingExtension();
     setExtensionOk(ok);
-    toast(ok ? 'Saved and synced to the extension' : 'Saved in this browser', 'success');
+    if (signedIn) {
+      try {
+        await pushServerProfile(digest);
+      } catch (e) {
+        toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error');
+        return;
+      }
+    }
+    toast(signedIn ? 'Saved to your account' : ok ? 'Saved and synced to the extension' : 'Saved in this browser', 'success');
   };
 
   // Lists
@@ -123,7 +145,7 @@ export function Profile() {
     <Page bottomBar>
       <PageHeader
         title="Profile"
-        description="Everything AI writes and scores for you starts here, and the extension fills applications from it. Fill it by hand, or let AI read your resume. It stays in your browser."
+        description="Everything AI writes and scores for you starts here, and the extension fills applications from it. Fill it by hand, or let AI read your resume. It stays in your browser, and in your account when you are signed in."
         actions={
           <UpgradeGate feature="ai_resume_import">
             <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
@@ -168,6 +190,30 @@ export function Profile() {
           </div>
         </div>
       </Section>
+
+      {signedIn && (
+        <Section id="digest" title="Daily email digest" description="Your account scores new postings against these defaults and emails the best ones once a day.">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+              <input type="checkbox" checked={digest.digest_enabled} onChange={(e) => changeDigest({ digest_enabled: e.target.checked })} className="mt-0.5 size-4 accent-primary" />
+              <span>
+                <span className="block text-base font-medium text-foreground">Daily email digest</span>
+                <span className="block text-sm text-muted-foreground">New matches, once a day.</span>
+              </span>
+            </label>
+            <Field label="Minimum score" hint="0 to 100. Postings below it are left out of For you and the digest.">
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                value={digest.min_score}
+                onChange={(e) => changeDigest({ min_score: Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0)) })}
+              />
+            </Field>
+          </div>
+        </Section>
+      )}
 
       <Section id="contact" title="Contact">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
