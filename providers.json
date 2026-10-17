@@ -3677,5 +3677,1322 @@
     "careers_url": "https://careers-sas.icims.com/jobs/search?ss=1",
     "domain": "enterprise-saas",
     "notes": "Pune R&D centre. Locations only parse with the label fix in icims.mjs. Alternate host globalcareers-sas.icims.com returns 0."
+  },
+  {
+    "company": "HSBC",
+    "provider": "eightfold",
+    "api": "https://hsbc.eightfold.ai/careers?domain=hsbc.com",
+    "careers_url": "https://portal.careers.hsbc.com/careers",
+    "domain": "banking-finance",
+    "notes": "Eightfold tenant behind portal.careers.hsbc.com. Global board; India is Pune/Hyderabad/Bengaluru/Mumbai/Gurugram/Kolkata/Chennai."
+  },
+  {
+    "company": "Standard Chartered",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.standardchartered.com",
+    "domain": "banking-finance",
+    "notes": "SuccessFactors RMK board, plain HTTP path. Global board; Bangalore and Chennai (GBS) are the India hubs. Scoped to India via sfLocation.",
+    "sfLocation": "India"
+  },
+  {
+    "company": "American Express",
+    "provider": "oraclecloud",
+    "careers_url": "https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "fintech-payments",
+    "notes": "Oracle HCM tenant egug (linked from americanexpress.com careers). Gurugram and Bengaluru India hubs."
+  },
+  {
+    "company": "State Street",
+    "provider": "workday",
+    "careers_url": "https://statestreet.wd1.myworkdayjobs.com/Global",
+    "domain": "banking-finance",
+    "notes": "Hyderabad/Bengaluru/Mumbai/Pune/Gurugram. Workday Country facet India=301. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "S&P Global",
+    "provider": "workday",
+    "careers_url": "https://spgi.wd5.myworkdayjobs.com/SPGI_Careers",
+    "domain": "banking-finance",
+    "notes": "Hyderabad/Gurugram/Noida/Mumbai. Workday Country facet India=48; many rows are '2 Locations' so list-level location undercounts. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Moody's",
+    "provider": "radancy",
+    "careers_url": "https://careers.moodys.com/en/search-jobs",
+    "domain": "banking-finance",
+    "notes": "Radancy TalentBrew front at careers.moodys.com (needs the /en/ prefix). Bengaluru/Gurugram/Noida/Mumbai. The old career8.successfactors.com MoodysProd link is not the live board."
+  },
+  {
+    "company": "BNY",
+    "provider": "oraclecloud",
+    "careers_url": "https://eofe.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/BNY-Careers/jobs",
+    "domain": "banking-finance",
+    "notes": "Oracle HCM site BNY-Careers. Pune and Chennai are the large India hubs."
+  },
+  {
+    "company": "Northern Trust",
+    "provider": "workday",
+    "careers_url": "https://ntrs.wd1.myworkdayjobs.com/northerntrust",
+    "domain": "banking-finance",
+    "notes": "Bengaluru and Pune India hubs. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Fidelity International",
+    "provider": "workday",
+    "careers_url": "https://fil.wd3.myworkdayjobs.com/001",
+    "domain": "banking-finance",
+    "notes": "FIL (UK-origin asset manager), NOT Fidelity Investments/FMR (jobs.fidelity.com is 403-walled). Gurgaon/Bengaluru. Locations are office names ('Gurgaon Office'). Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Invesco",
+    "provider": "workday",
+    "careers_url": "https://invesco.wd1.myworkdayjobs.com/IVZ",
+    "domain": "banking-finance",
+    "notes": "Hyderabad is the main India hub."
+  },
+  {
+    "company": "Franklin Templeton",
+    "provider": "phenom",
+    "careers_url": "https://careers.franklintempleton.com",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us"
+    },
+    "domain": "banking-finance",
+    "notes": "Phenom. Hyderabad is the main India hub."
+  },
+  {
+    "company": "BlackRock",
+    "provider": "workday",
+    "careers_url": "https://blackrock.wd1.myworkdayjobs.com/BlackRock_Professional",
+    "domain": "banking-finance",
+    "notes": "Mumbai/Gurugram/Bengaluru. careers.blackrock.com is a Radancy front on this same Workday data; use only one."
+  },
+  {
+    "company": "MUFG",
+    "provider": "workday",
+    "careers_url": "https://mufgub.wd3.myworkdayjobs.com/MUFG-Careers",
+    "domain": "banking-finance",
+    "notes": "Bengaluru GCC (MUFG Global Service Private Ltd). Workday Country facet India=207. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "LSEG",
+    "provider": "workday",
+    "careers_url": "https://lseg.wd3.myworkdayjobs.com/Careers",
+    "domain": "banking-finance",
+    "notes": "Bengaluru (Divyasree Technopolis) is a major LSEG tech centre; locations read 'IND-BLR-...'. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "MSCI",
+    "provider": "jibeapply",
+    "careers_url": "https://msci.jibeapply.com/api/jobs",
+    "domain": "banking-finance",
+    "notes": "Jibe front over iCIMS. Mumbai/Pune/Gurgaon."
+  },
+  {
+    "company": "FactSet",
+    "provider": "workday",
+    "careers_url": "https://factset.wd108.myworkdayjobs.com/FactSetCareers",
+    "domain": "banking-finance",
+    "notes": "Hyderabad/Mumbai/Gurugram."
+  },
+  {
+    "company": "Morningstar",
+    "provider": "workday",
+    "careers_url": "https://morningstar.wd5.myworkdayjobs.com/Americas",
+    "domain": "banking-finance",
+    "notes": "Site is named Americas but carries global rows (Mumbai is over half). Small board. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "NielsenIQ",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/NielsenIQ",
+    "domain": "banking-finance",
+    "notes": "Nielsen's measurement business is now NielsenIQ. Pune/Chennai/Gurgaon/Bengaluru."
+  },
+  {
+    "company": "Nomura",
+    "provider": "successfactors",
+    "careers_url": "https://careers.nomura.com/Nomura",
+    "domain": "banking-finance",
+    "notes": "SuccessFactors RMK board; Powai/Mumbai is over half of all postings. Scoped to India via sfLocation.",
+    "sfLocation": "India"
+  },
+  {
+    "company": "FIS",
+    "provider": "workday",
+    "careers_url": "https://fis.wd5.myworkdayjobs.com/SearchJobs",
+    "domain": "fintech-payments",
+    "notes": "Locations are office codes ('IND PUNE FL7', 'IND BNGL ...'), not city names. Pune/Bengaluru/Chennai."
+  },
+  {
+    "company": "Fiserv",
+    "provider": "workday",
+    "careers_url": "https://fiserv.wd5.myworkdayjobs.com/EXT",
+    "domain": "fintech-payments",
+    "notes": "Pune/Bengaluru/Hyderabad/Noida."
+  },
+  {
+    "company": "Global Payments",
+    "provider": "workday",
+    "careers_url": "https://tsys.wd1.myworkdayjobs.com/TSYS",
+    "domain": "fintech-payments",
+    "notes": "Legacy TSYS tenant, the main Global Payments board (Pune, Hyderabad). Worldpay (worldpay.wd5 Worldpay_External_Careers_Site, 79 jobs, 3 India) is a separate board shown on jobs.globalpayments.com; not added."
+  },
+  {
+    "company": "Gartner",
+    "provider": "workday",
+    "careers_url": "https://gartner.wd5.myworkdayjobs.com/EXT",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "IQVIA",
+    "provider": "workday",
+    "careers_url": "https://iqvia.wd1.myworkdayjobs.com/IQVIA",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Thomson Reuters",
+    "provider": "workday",
+    "careers_url": "https://thomsonreuters.wd5.myworkdayjobs.com/External_Career_Site",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Clarivate",
+    "provider": "workday",
+    "careers_url": "https://clarivate.wd3.myworkdayjobs.com/Clarivate_Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Wolters Kluwer",
+    "provider": "workday",
+    "careers_url": "https://wk.wd3.myworkdayjobs.com/External",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "RELX",
+    "provider": "workday",
+    "careers_url": "https://relx.wd3.myworkdayjobs.com/relx",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Equifax",
+    "provider": "workday",
+    "careers_url": "https://equifax.wd5.myworkdayjobs.com/External",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "TransUnion",
+    "provider": "workday",
+    "careers_url": "https://transunion.wd5.myworkdayjobs.com/TransUnion",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "FICO",
+    "provider": "workday",
+    "careers_url": "https://fico.wd1.myworkdayjobs.com/External",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Synchrony",
+    "provider": "workday",
+    "careers_url": "https://synchronyfinancial.wd5.myworkdayjobs.com/careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Warner Bros. Discovery",
+    "provider": "workday",
+    "careers_url": "https://warnerbros.wd5.myworkdayjobs.com/global",
+    "domain": "tech"
+  },
+  {
+    "company": "Disney",
+    "provider": "workday",
+    "careers_url": "https://disney.wd5.myworkdayjobs.com/disneycareer",
+    "domain": "tech"
+  },
+  {
+    "company": "Western Union",
+    "provider": "workday",
+    "careers_url": "https://westernunion.wd5.myworkdayjobs.com/WesternUnionJobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Experian",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/Experian",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Verisk",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-ewmy-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Pearson",
+    "provider": "oraclecloud",
+    "careers_url": "https://hccz.fa.em3.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Nokia",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+    "domain": "big-tech"
+  },
+  {
+    "company": "ACI Worldwide",
+    "provider": "oraclecloud",
+    "careers_url": "https://ebwg.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Ericsson",
+    "provider": "eightfold",
+    "api": "https://ericsson.eightfold.ai/careers?domain=ericsson.com",
+    "careers_url": "https://jobs.ericsson.com/careers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "BT Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.bt.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Dun & Bradstreet",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/dnb",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Worldline",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.worldline.com",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Colt Technology Services",
+    "provider": "successfactors",
+    "careers_url": "https://joblistings.colt.net",
+    "domain": "big-tech"
+  },
+  {
+    "company": "T-Systems India (Deutsche Telekom)",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/T-SystemsICTIndiaPvtLtd1",
+    "domain": "it-services"
+  },
+  {
+    "company": "Vodafone Group",
+    "provider": "eightfold",
+    "api": "https://vodafone.eightfold.ai/careers?domain=vodafone.com",
+    "careers_url": "https://jobs.vodafone.com/careers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Orange",
+    "provider": "phenom",
+    "careers_url": "https://orange.jobs",
+    "retriever": "playwright",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Protiviti",
+    "provider": "workday",
+    "careers_url": "https://roberthalf.wd1.myworkdayjobs.com/ProtivitiIndia",
+    "domain": "it-services"
+  },
+  {
+    "company": "McGraw Hill",
+    "provider": "jibeapply",
+    "careers_url": "https://careers.mheducation.com",
+    "api": "https://careers.mheducation.com/api/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "ZS Associates",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.zs.com",
+    "api": "https://jobs.zs.com/api/jobs",
+    "domain": "it-services"
+  },
+  {
+    "company": "Target",
+    "provider": "workday",
+    "careers_url": "https://target.wd5.myworkdayjobs.com/targetcareers",
+    "domain": "ecommerce-retail",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Lowe's",
+    "provider": "phenom",
+    "careers_url": "https://talent.lowes.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_in",
+      "country": "in"
+    },
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Tesco",
+    "provider": "avature",
+    "careers_url": "https://careers.tesco.com/en_GB/careers/SearchJobs",
+    "max_pages": 120,
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "UnitedHealth Group (Optum)",
+    "provider": "radancy",
+    "careers_url": "https://careers.unitedhealthgroup.com/search-jobs",
+    "max_jobs": 6500
+  },
+  {
+    "company": "Honeywell",
+    "provider": "oraclecloud",
+    "careers_url": "https://ibqbjb.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/Honeywell/jobs",
+    "locationId": "300000000469485"
+  },
+  {
+    "company": "Cummins",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-espx-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "locationId": "300000000440677"
+  },
+  {
+    "company": "Caterpillar",
+    "provider": "workday",
+    "careers_url": "https://cat.wd5.myworkdayjobs.com/CaterpillarCareers",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Shell",
+    "provider": "workday",
+    "careers_url": "https://shell.wd3.myworkdayjobs.com/ShellCareers",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Maersk",
+    "provider": "workday",
+    "careers_url": "https://maersk.wd3.myworkdayjobs.com/Maersk_Careers",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Zscaler",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/zscaler/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Palo Alto Networks",
+    "provider": "workday",
+    "careers_url": "https://paloaltonetworks.wd5.myworkdayjobs.com/panwexternalcareers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Nike",
+    "provider": "workday",
+    "careers_url": "https://nike.wd1.myworkdayjobs.com/nke",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Rockwell Automation",
+    "provider": "workday",
+    "careers_url": "https://rockwellautomation.wd1.myworkdayjobs.com/External_Rockwell_Automation",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "BP",
+    "provider": "workday",
+    "careers_url": "https://bpinternational.wd3.myworkdayjobs.com/bpCareers",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Emerson",
+    "provider": "oraclecloud",
+    "careers_url": "https://hdjq.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "locationId": "300000000228786"
+  },
+  {
+    "company": "Schneider Electric",
+    "provider": "jibeapply",
+    "api": "https://careers.se.com/api/jobs?country=India",
+    "careers_url": "https://careers.se.com/jobs",
+    "max_pages": 100
+  },
+  {
+    "company": "ABB",
+    "provider": "phenom",
+    "careers_url": "https://careers.abb",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "GE Aerospace",
+    "provider": "workday",
+    "careers_url": "https://geaerospace.wd5.myworkdayjobs.com/GE_ExternalSite"
+  },
+  {
+    "company": "GE HealthCare",
+    "provider": "phenom",
+    "careers_url": "https://careers.gehealthcare.com",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "3M",
+    "provider": "workday",
+    "careers_url": "https://3m.wd1.myworkdayjobs.com/Search",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Cigna Group",
+    "provider": "workday",
+    "careers_url": "https://cigna.wd5.myworkdayjobs.com/cignacareers",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Novartis",
+    "provider": "workday",
+    "careers_url": "https://novartis.wd3.myworkdayjobs.com/Novartis_Careers",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "AstraZeneca",
+    "provider": "workday",
+    "careers_url": "https://astrazeneca.wd3.myworkdayjobs.com/Careers"
+  },
+  {
+    "company": "Roche",
+    "provider": "phenom",
+    "careers_url": "https://careers.roche.com",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Pfizer",
+    "provider": "workday",
+    "careers_url": "https://pfizer.wd1.myworkdayjobs.com/PfizerCareers",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Eli Lilly",
+    "provider": "phenom",
+    "careers_url": "https://careers.lilly.com",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "GSK",
+    "provider": "phenom",
+    "careers_url": "https://jobs.gsk.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_in",
+      "country": "in",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "BASF",
+    "provider": "successfactors",
+    "careers_url": "https://basf.jobs",
+    "sfLocation": "India",
+    "retriever": "playwright"
+  },
+  {
+    "company": "Workday",
+    "provider": "workday",
+    "careers_url": "https://workday.wd5.myworkdayjobs.com/Workday",
+    "domain": "enterprise-saas",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "CrowdStrike",
+    "provider": "workday",
+    "careers_url": "https://crowdstrike.wd5.myworkdayjobs.com/crowdstrikecareers",
+    "domain": "enterprise-saas",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Cloudflare",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/cloudflare/jobs?content=true",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Micron Technology",
+    "provider": "workday",
+    "careers_url": "https://micron.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "7797c68d45371000f1413adec9aa0000",
+          "bff7a31dbdd301629be4a1b46401e408",
+          "bff7a31dbdd301f4102c28b56401600a",
+          "bff7a31dbdd30184310850b464010808",
+          "2caad8548f761001335d2c9d04e60000",
+          "67142bd46d6d100141f9cff3fe940000",
+          "7797c68d45371000f16c9d425bcc0000"
+        ]
+      }
+    },
+    "notes": "India-only via 7 location facet ids (global board 3174 exceeds Workday 2000 cap)."
+  },
+  {
+    "company": "NXP Semiconductors",
+    "provider": "workday",
+    "careers_url": "https://nxp.wd3.myworkdayjobs.com/careers",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Analog Devices",
+    "provider": "workday",
+    "careers_url": "https://analogdevices.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Applied Materials",
+    "provider": "workday",
+    "careers_url": "https://amat.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Cadence Design Systems",
+    "provider": "workday",
+    "careers_url": "https://cadence.wd1.myworkdayjobs.com/External_Careers",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "KLA",
+    "provider": "workday",
+    "careers_url": "https://kla.wd1.myworkdayjobs.com/Search",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Marvell Technology",
+    "provider": "workday",
+    "careers_url": "https://marvell.wd1.myworkdayjobs.com/MarvellCareers",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "GlobalFoundries",
+    "provider": "workday",
+    "careers_url": "https://globalfoundries.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Autodesk",
+    "provider": "workday",
+    "careers_url": "https://autodesk.wd1.myworkdayjobs.com/Ext",
+    "domain": "enterprise-saas",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "PTC",
+    "provider": "workday",
+    "careers_url": "https://ptc.wd1.myworkdayjobs.com/PTC",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Broadcom",
+    "provider": "workday",
+    "careers_url": "https://broadcom.wd1.myworkdayjobs.com/External_Career",
+    "domain": "semiconductor",
+    "notes": "Global board; VMware roles merged here. India share partly hidden in 'N Locations' rows."
+  },
+  {
+    "company": "Hewlett Packard Enterprise",
+    "provider": "workday",
+    "careers_url": "https://hpe.wd5.myworkdayjobs.com/Jobsathpe",
+    "domain": "enterprise-saas",
+    "notes": "Global board; Juniper roles merged here."
+  },
+  {
+    "company": "Texas Instruments",
+    "provider": "oraclecloud",
+    "careers_url": "https://edbz.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "domain": "semiconductor",
+    "locationId": "300000000361484",
+    "notes": "Oracle HCM, India-only via locationId."
+  },
+  {
+    "company": "Lam Research",
+    "provider": "eightfold",
+    "api": "https://lamresearch.eightfold.ai/careers?domain=lamresearch.com",
+    "careers_url": "https://careers.lamresearch.com/careers",
+    "domain": "semiconductor",
+    "eightfold": {
+      "location": "India"
+    }
+  },
+  {
+    "company": "Infineon Technologies",
+    "provider": "eightfold",
+    "api": "https://infineon.eightfold.ai/careers?domain=infineon.com",
+    "careers_url": "https://jobs.infineon.com/careers",
+    "domain": "semiconductor",
+    "eightfold": {
+      "location": "India"
+    }
+  },
+  {
+    "company": "Renesas Electronics",
+    "provider": "smartrecruiters",
+    "careers_url": "https://jobs.smartrecruiters.com/RenesasElectronics",
+    "domain": "semiconductor"
+  },
+  {
+    "company": "Skyworks Solutions",
+    "provider": "successfactors",
+    "careers_url": "https://careers.skyworksinc.com",
+    "domain": "semiconductor",
+    "sfLocation": "India"
+  },
+  {
+    "company": "NetApp",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.netapp.com",
+    "domain": "enterprise-saas",
+    "sfLocation": "India"
+  },
+  {
+    "company": "Pure Storage",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/purestorage/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Dassault Systemes",
+    "provider": "dassault",
+    "careers_url": "https://www.3ds.com/careers/jobs",
+    "domain": "enterprise-saas",
+    "notes": "Global board; module has no location param (module caps ~600)."
+  },
+  {
+    "company": "Western Digital",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/WesternDigital",
+    "domain": "semiconductor"
+  },
+  {
+    "company": "Commvault",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/commvault/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Skyroot Aerospace",
+    "provider": "zohorecruit",
+    "careers_url": "https://skyroot.zohorecruit.in/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "Qure.ai",
+    "provider": "zohorecruit",
+    "careers_url": "https://career.qure.ai/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "InCore Semiconductors",
+    "provider": "zohorecruit",
+    "careers_url": "https://incoresemi.zohorecruit.com/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "Agnikul Cosmos",
+    "provider": "zohorecruit",
+    "careers_url": "https://agnikul.zohorecruit.in/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "Ultraviolette Automotive",
+    "provider": "zohorecruit",
+    "careers_url": "https://ultraviolette.zohorecruit.in/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "Crayon Data",
+    "provider": "zohorecruit",
+    "careers_url": "https://crayondata.zohorecruit.com/jobs/Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Rocketium",
+    "provider": "keka",
+    "careers_url": "https://rocketium.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Zluri",
+    "provider": "keka",
+    "careers_url": "https://zluri.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Pixxel",
+    "provider": "darwinbox",
+    "careers_url": "https://pixxel.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "startup",
+    "transport": "browser"
+  },
+  {
+    "company": "Digantara",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/digantara",
+    "domain": "startup"
+  },
+  {
+    "company": "Zinnov",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/zinnov/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Aditya Birla Group",
+    "provider": "peoplestrong",
+    "careers_url": "https://abgcareers.peoplestrong.com/home",
+    "domain": "conglomerate"
+  },
+  {
+    "company": "RBL Bank",
+    "provider": "peoplestrong",
+    "careers_url": "https://rblcareers.peoplestrong.com/",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Sutherland",
+    "provider": "smartrecruiters",
+    "careers_url": "https://jobs.smartrecruiters.com/Sutherland",
+    "domain": "it-services"
+  },
+  {
+    "company": "Pine Labs",
+    "provider": "darwinbox",
+    "careers_url": "https://pinelabs.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Digit Insurance",
+    "provider": "darwinbox",
+    "careers_url": "https://godigit.darwinbox.in/ms/candidatev2/a651fdd75445d1/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Lentra",
+    "provider": "darwinbox",
+    "careers_url": "https://lentra.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Niyo",
+    "provider": "darwinbox",
+    "careers_url": "https://niyo.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Scripbox",
+    "provider": "darwinbox",
+    "careers_url": "https://scripbox.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Kissht",
+    "provider": "darwinbox",
+    "careers_url": "https://ring.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser",
+    "notes": "Kissht's parent entity (Ring / OnEMI) tenant."
+  },
+  {
+    "company": "Acko",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/acko",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Plum Insurance",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/plumhq",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Yubi",
+    "provider": "zohorecruit",
+    "careers_url": "https://go-yubi.zohorecruit.in/jobs/Careers",
+    "domain": "fintech-payments",
+    "notes": "Yubi / CredAvenue. Includes some MENA roles."
+  },
+  {
+    "company": "Onsurity",
+    "provider": "zohorecruit",
+    "careers_url": "https://onsurity.zohorecruit.in/jobs/Careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Zupee",
+    "provider": "zohorecruit",
+    "careers_url": "https://zupee.zohorecruit.in/jobs/Careers",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Zolve",
+    "provider": "freshteam",
+    "careers_url": "https://zolve.freshteam.com/jobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Smallcase",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=smallcase&company_uuid=2615584222",
+    "pyjamahr": {
+      "company_uuid": "2615584222"
+    },
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Jar",
+    "provider": "jazzhr",
+    "careers_url": "https://changejar.applytojob.com/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "FlexiLoans",
+    "provider": "klimb",
+    "careers_url": "https://joblist.klimb.io/flexiloans",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Motilal Oswal",
+    "provider": "turbohire",
+    "careers_url": "https://motilaloswal.turbohire.co/dashboardv2?orgId=0f6e3a76-85ff-4b66-8bfa-4cd4fede4ffa&type=0",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Angel One",
+    "provider": "mynexthire",
+    "careers_url": "https://angelone.mynexthire.com",
+    "mynexthire": {
+      "tenant": "angelone"
+    },
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Turtlemint",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/turtlemint",
+    "domain": "fintech-payments",
+    "notes": "Only 1 public posting at verification time."
+  },
+  {
+    "company": "Dream11",
+    "provider": "trakstar",
+    "careers_url": "https://dream11.hire.trakstar.com/",
+    "domain": "ecommerce-retail",
+    "notes": "Dream Sports lever board (jobs.lever.co/dreamsports) 404s; this legacy Trakstar board is live but small (4 roles) and may be stale."
+  },
+  {
+    "company": "Keysight Technologies",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.keysight.com/jobs",
+    "api": "https://jobs.keysight.com/api/jobs",
+    "domain": "big-tech",
+    "max_pages": 80
+  },
+  {
+    "company": "McAfee",
+    "provider": "jibeapply",
+    "careers_url": "https://careers.mcafee.com/jobs",
+    "api": "https://careers.mcafee.com/api/jobs",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Boston Consulting Group",
+    "provider": "phenom",
+    "careers_url": "https://careers.bcg.com",
+    "domain": "consulting",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Thermo Fisher Scientific",
+    "provider": "phenom",
+    "careers_url": "https://jobs.thermofisher.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Danaher",
+    "provider": "phenom",
+    "careers_url": "https://jobs.danaher.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Philips",
+    "provider": "phenom",
+    "careers_url": "https://www.careers.philips.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Bosch Group",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/BoschGroup",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Valeo",
+    "provider": "workday",
+    "careers_url": "https://valeo.wd3.myworkdayjobs.com/valeo_jobs",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Toyota Connected India",
+    "provider": "darwinbox",
+    "careers_url": "https://toyotaconnected.darwinbox.in/ms/candidate/careers",
+    "domain": "big-tech",
+    "transport": "browser"
+  },
+  {
+    "company": "Airbus",
+    "provider": "workday",
+    "careers_url": "https://ag.wd3.myworkdayjobs.com/Airbus",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Boeing",
+    "provider": "workday",
+    "careers_url": "https://boeing.wd1.myworkdayjobs.com/EXTERNAL_CAREERS",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Medtronic",
+    "provider": "workday",
+    "careers_url": "https://medtronic.wd1.myworkdayjobs.com/MedtronicCareers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "RTX (Collins Aerospace)",
+    "provider": "phenom",
+    "careers_url": "https://careers.rtx.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "ZF Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.zf.com",
+    "api": "https://jobs.zf.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Quest Global",
+    "provider": "phenom",
+    "careers_url": "https://careers.quest-global.com",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    },
+    "retriever": "playwright",
+    "domain": "it-services"
+  },
+  {
+    "company": "Firstsource",
+    "provider": "successfactors",
+    "careers_url": "https://careers.firstsource.com",
+    "retriever": "playwright",
+    "domain": "it-services"
+  },
+  {
+    "company": "3i Infotech",
+    "provider": "peoplestrong",
+    "careers_url": "https://3icareers.peoplestrong.com/home",
+    "domain": "it-services"
+  },
+  {
+    "company": "Sprinklr",
+    "provider": "workday",
+    "careers_url": "https://sprinklr.wd1.myworkdayjobs.com/careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Zetwerk",
+    "provider": "sensehq",
+    "careers_url": "https://zetwerk.sensehq.com/careers",
+    "domain": "tech"
+  },
+  {
+    "company": "Hevo Data",
+    "provider": "lever",
+    "api": "https://api.lever.co/v0/postings/hevodata",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Sprinto",
+    "provider": "lever",
+    "api": "https://api.lever.co/v0/postings/Sprinto",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Locus",
+    "provider": "darwinbox",
+    "careers_url": "https://locus.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Vymo",
+    "provider": "darwinbox",
+    "careers_url": "https://vymopeopleconnect.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Dell",
+    "provider": "oraclecloud",
+    "careers_url": "https://enterpriseplatform.dell.com/hcmUI/CandidateExperience/en/sites/careers/jobs",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Macquarie",
+    "provider": "avature",
+    "careers_url": "https://recruitment.macquarie.com/en_US/careers/SearchJobs",
+    "domain": "banking-finance"
   }
 ]
