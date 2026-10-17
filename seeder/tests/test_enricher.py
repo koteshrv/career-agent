@@ -221,6 +221,27 @@ def test_changed_description_clears_push_and_enrichment():
     assert r.pushed_at is None and r.structured_metadata is None and r.cleaned_description is None and r.status == "fetched"
 
 
+def test_has_metadata_rejects_a_partial_object():
+    """A truncated batch item ({cleaned_description, _slot_used, batch_id}) used to
+    count as enriched and was stored with structured_metadata = {}."""
+    assert not runner.has_metadata({"cleaned_description": "# Eng", "_slot_used": "K1", "batch_id": 0})
+    assert not runner.has_metadata({}) and not runner.has_metadata(None)
+    assert not runner.has_metadata({"batch_id": 0, "is_expired": False, "benefits": []})
+    assert not runner.has_metadata({"seniority": None, "tech_stack": [], "yoe_min": None})
+    assert runner.has_metadata({"batch_id": 0, "seniority": "mid"})
+    assert runner.has_metadata({"yoe_min": 0})  # 0 years is a real answer
+    assert runner.has_metadata({"structured_metadata": {"tech_stack": ["Python"]}})
+
+    sf = _db()
+    _add(sf, "a")
+    batch = get_jobs_for_enrichment(sf)
+
+    async def truncated(batch, **kw):
+        return [{"cleaned_description": "# Eng", "_slot_used": "K1", "batch_id": 0}]
+    _run_batch_worker(sf, batch, truncated)
+    assert _row(sf, "a").status == "fetched" and _row(sf, "a").structured_metadata is None
+
+
 def test_unchanged_refetch_does_not_demote_an_enriched_row():
     """save_fetch_result always passes status='fetched' on a good fetch, so a
     re-fetch of unchanged text used to flip enriched -> fetched and re-spend AI

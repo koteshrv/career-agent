@@ -71,9 +71,21 @@ def build_slot_pool(api_keys: Optional[List[str]] = None) -> SlotPool:
     return SlotPool(api_keys=api_keys)
 
 
+# Fields that make an extraction worth storing. Any non-bookkeeping key used to
+# count, so a truncated answer like {"cleaned_description": "...", "batch_id": 0}
+# was written as status='enriched' with structured_metadata = {} — 237 such rows
+# exist in seeder.db, 234 of them already pushed and unreachable, because the
+# enrichment queue only looks at status='fetched'.
+METADATA_FIELDS = ("seniority", "yoe_min", "tech_stack", "required_skills", "remote_policy")
+
+
 def has_metadata(extraction: Dict) -> bool:
-    """True when the AI returned real fields, not just our own bookkeeping keys."""
-    return any(not k.startswith("_") and k != "batch_id" for k in (extraction or {}))
+    """True when the AI returned at least one field we actually use."""
+    extraction = extraction or {}
+    meta = extraction.get("structured_metadata") or extraction
+    if not isinstance(meta, dict):
+        return False
+    return any(meta.get(k) not in (None, "", [], {}) for k in METADATA_FIELDS)
 
 
 def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness: str) -> str:
