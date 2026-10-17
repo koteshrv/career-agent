@@ -58,13 +58,16 @@ test('fetch: page then feed, both with redirect:error; keka.orgId skips the page
   assert.equal(direct.calls.length, 1);
 });
 
-test('fails loud before or without a feed request when the tenant or org id is unusable', async () => {
+test('fails loud on an unusable tenant or org id; a page without an org id uses the tenant feed', async () => {
   const bad = mockCtx();
   await assert.rejects(keka.fetch({ name: 'Acme', careers_url: 'https://evil.example/careers/' }, bad), /cannot derive/);
   assert.equal(bad.calls.length, 0);
   await assert.rejects(keka.fetch({ ...entry, keka: { orgId: '../x' } }, bad), /not a GUID/);
   assert.equal(bad.calls.length, 0);
-  await assert.rejects(keka.fetch(entry, mockCtx({ html: '<html></html>' })), /no organisation id/);
+  const noOrg = mockCtx({ html: '<html></html>', jobs: [row(1)] });
+  assert.equal((await keka.fetch(entry, noOrg)).length, 1);
+  assert.equal(noOrg.calls[1].url, 'https://acme.keka.com/careers/api/jobs/default/active');
+  assert.equal(noOrg.calls[1].opts.redirect, 'error');
   const boom = Object.assign(new Error('HTTP 404'), { status: 404 });
   await assert.rejects(keka.fetch(entry, mockCtx({ jobs: boom })), (e) => e === boom);
 });
