@@ -81,7 +81,9 @@ function parseLocation(block) {
   const m =
     block.match(/list-item-location[^>]*>([\s\S]*?)<\/span>/i) ||
     block.match(/class="[^"]*\blocation\b[^"]*"[^>]*>([\s\S]*?)<\/(?:span|div|li)>/i) ||
-    block.match(/glyphicon-map-marker[\s\S]{0,80}?>([^<]{2,60})</i);
+    block.match(/glyphicon-map-marker[\s\S]{0,80}?>([^<]{2,60})</i) ||
+    // Macquarie-style: an icon whose alt names the field, then the value in <p>.
+    block.match(/alt="[^"]*Location[^"]*"[\s\S]{0,200}?<p>\s*([^<]{2,60}?)\s*<\/p>/i);
   return m ? clean(m[1]) : '';
 }
 
@@ -100,15 +102,18 @@ export function parseArticles(htmlText, origin) {
     // anchor for tenants (e.g. Rohde & Schwarz) whose title link carries no
     // class. Share/mailto buttons url-encode the path (%2FJobDetail%2F) so they
     // never match the literal `/JobDetail/` and can't be mistaken for the title.
+    // Two link shapes exist: the common `/JobDetail/<slug>/<id>` and the query
+    // form `JobDetail?jobId=<id>` (Macquarie). `[?/]` keeps the url-encoded
+    // share buttons (%2FJobDetail%2F) from matching either.
     const urlM =
-      block.match(/<a[^>]*class="link"[^>]*href="([^"]*\/JobDetail\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/) ||
-      block.match(/<a[^>]*href="([^"]*\/JobDetail\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+      block.match(/<a[^>]*class="link"[^>]*href="([^"]*\/JobDetail[?/][^"]+)"[^>]*>([\s\S]*?)<\/a>/) ||
+      block.match(/<a[^>]*href="([^"]*\/JobDetail[?/][^"]+)"[^>]*>([\s\S]*?)<\/a>/);
     if (!urlM) continue;
     const title = clean(urlM[2]);
     if (!title) continue;
     let url = decodeEntities(urlM[1]);
     if (!/^https?:\/\//i.test(url)) url = origin + (url.startsWith('/') ? url : '/' + url);
-    const idM = url.match(/\/JobDetail\/[^/]*\/(\d+)/);
+    const idM = url.match(/\/JobDetail\/[^/]*\/(\d+)/) || url.match(/\/JobDetail\?.*\bjobId=(\d+)/);
     out.push({
       id: idM ? idM[1] : url,
       title,
