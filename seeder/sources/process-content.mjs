@@ -1,7 +1,6 @@
 // Pure processing of already-fetched job posting text: cross-listing dedup
-// fingerprinting (career-ops's fingerprint-core.mjs SimHash design) and
-// dead-posting classification (its liveness-core.mjs rule cascade). Lives
-// alongside fetch-description.mjs so nothing that touches scraped ATS content
+// fingerprinting (SimHash design) and dead-posting classification (rule cascade).
+// Lives alongside fetch-description.mjs so nothing that touches scraped ATS content
 // — fetch or process — sits in Python; the DB side (comparing two already-
 // computed fingerprints, deciding what to do with a status) stays there.
 import { createHash } from 'node:crypto';
