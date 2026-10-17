@@ -13,7 +13,7 @@ import os
 import re
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
@@ -190,23 +190,113 @@ def clean_jd_text(text: Optional[str], title: str = "", company: str = "") -> Op
     return text
 
 
-def _jsonld_description(soup: BeautifulSoup) -> str:
-    for tag in soup.find_all("script", type="application/ld+json"):
+def jsonld_postings(soup: BeautifulSoup) -> List[dict]:
+    """Every schema.org JobPosting in the page's JSON-LD: all script tags, top-level lists and @graph arrays."""
+    out = []
+    for tag in soup.find_all("script", type=lambda t: t and t.strip().lower() == "application/ld+json"):
         try:
-            data = json.loads(tag.string or tag.get_text() or "")
+            data = json.loads(tag.string or tag.get_text() or "", strict=False)  # strict=False: raw newlines in strings
         except Exception:
             continue
         items = data if isinstance(data, list) else [data]
-        items += [g for i in items if isinstance(i, dict) for g in (i.get("@graph") or [])]
+        items += [g for i in items if isinstance(i, dict) and isinstance(i.get("@graph"), list) for g in i["@graph"]]
         for item in items:
             if not isinstance(item, dict):
                 continue
             types = item.get("@type")
-            if "JobPosting" in (types if isinstance(types, list) else [types]):
-                desc = item.get("description")
-                if isinstance(desc, str) and len(desc.strip()) > 50:
-                    return html_fragment_to_text(desc)
+            if any(str(t).endswith("JobPosting") for t in (types if isinstance(types, list) else [types])):
+                out.append(item)
+    return out
+
+
+def _ld_text(posting: Optional[dict]) -> str:
+    desc = (posting or {}).get("description")
+    return html_fragment_to_text(desc) if isinstance(desc, str) else ""
+
+
+def _jsonld_description(soup: BeautifulSoup) -> str:
+    for item in jsonld_postings(soup):
+        desc = item.get("description")
+        if isinstance(desc, str) and len(desc.strip()) > 50:
+            return html_fragment_to_text(desc)
     return ""
+
+
+def parse_ld_date(value) -> Optional[datetime]:
+    """schema.org date / datetime ('2026-08-29', '2026-09-23T09:59:26.060Z') -> aware UTC datetime, else None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def ld_expired(valid_through, now: Optional[datetime] = None) -> bool:
+    """validThrough more than a day in the past (a bare date means the end of that day, any timezone)."""
+    dt = parse_ld_date(valid_through)
+    return bool(dt) and dt < (now or datetime.now(timezone.utc)) - timedelta(days=1)
+
+
+def parse_html_jd(html: str, title: str = "", company: str = "") -> dict:
+    """
+    One job page -> {"text", "tier", "posting", "date_posted", "valid_through", "closed"}.
+    JSON-LD first: a JobPosting description that passes the quality gate (after
+    clean_jd_text) is the JD, tier "jsonld". Otherwise the page text extraction
+    (extract_text_from_html), tier "http". closed = validThrough is in the past.
+    """
+    soup = BeautifulSoup(html or "", "html.parser")
+    postings = jsonld_postings(soup)
+    posting = next((p for p in postings if isinstance(p.get("description"), str) and p["description"].strip()),
+                   postings[0] if postings else None)
+    res = {"text": "", "tier": "http", "posting": posting, "closed": False,
+           "date_posted": None, "valid_through": None}
+    if posting:
+        for key, field in (("date_posted", "datePosted"), ("valid_through", "validThrough")):
+            v = posting.get(field)
+            res[key] = v.strip()[:32] if isinstance(v, str) and v.strip() else None
+        res["closed"] = ld_expired(res["valid_through"])
+        ld = clean_jd_text(_ld_text(posting), title, company)
+        if ld and _assess(ld, title, company)["ok"]:
+            res.update(text=ld, tier="jsonld")
+            return res
+    res["text"] = _extract_from_soup(soup)
+    return res
+
+
+# Executable scripts, styles, inline SVG and comments: most of a job page's bytes and
+# nothing the HTML parsers read. JSON data scripts (ld+json, Next.js __NEXT_DATA__) stay.
+_SLIM_RE = re.compile(
+    r"<script\b(?![^>]*\bapplication/(?:ld\+)?json)[^>]*>.*?</script\s*>"
+    r"|<style\b[^>]*>.*?</style\s*>|<svg\b[^>]*>.*?</svg\s*>|<!--.*?-->", re.S | re.I)
+
+
+def slim_html(html: str) -> str:
+    """The page as stored in job_raw: 3-20x smaller once compressed (measured on live
+    SmartRecruiters / Greenhouse / SuccessFactors / Phenom pages)."""
+    # ponytail: drops inline JS state (Phenom's phApp.ddo); keep scripts if a parser ever reads them.
+    return _SLIM_RE.sub("", html or "")
+
+
+def text_from_raw(content_type: Optional[str], payload: Optional[str], title: str = "", company: str = "") -> str:
+    """
+    Re-derives the JD text from a stored raw payload (job_raw) the way the fetch
+    path did: HTML -> parse_html_jd, JSON-LD -> its description, a detail /
+    browser answer -> its "text", anything else is the text itself. Then clean_jd_text.
+    """
+    ct = (content_type or "").lower()
+    s = payload or ""
+    try:
+        if "html" in ct:
+            s = parse_html_jd(s, title, company)["text"]
+        elif "ld+json" in ct:
+            s = _ld_text(json.loads(s, strict=False))
+        elif "json" in ct:
+            s = (json.loads(s, strict=False) or {}).get("text") or ""
+    except (ValueError, AttributeError):
+        s = ""
+    return clean_jd_text(s, title, company) or ""
 
 
 def _container_text(soup: BeautifulSoup) -> str:
@@ -240,7 +330,10 @@ def extract_text_from_html(html: str) -> str:
     """
     if not html:
         return ""
-    soup = BeautifulSoup(html, "html.parser")
+    return _extract_from_soup(BeautifulSoup(html, "html.parser"))
+
+
+def _extract_from_soup(soup: BeautifulSoup) -> str:
     ld = _jsonld_description(soup)
     if len(ld) >= 500:
         return ld
@@ -323,8 +416,11 @@ def _detail_matches(rules: List[dict], host: str, ats_provider: Optional[str]) -
 
 
 async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = "",
-                          ats_provider: Optional[str] = None) -> Optional[dict]:
-    """{"text", "closed", "via"} from a platform detail fetcher, or None when none applies or it fails."""
+                          ats_provider: Optional[str] = None, info: Optional[dict] = None) -> Optional[dict]:
+    """
+    {"text", "closed", "via"[, "final"]} from a platform detail fetcher, or None when none
+    applies or it fails. `info`, when given, receives the raw answer (see fetch_jd_two_tier).
+    """
     if not _DETAIL_CLI.exists():
         return None
     rules = await _get_detail_rules()
@@ -339,15 +435,19 @@ async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = 
         return None
     if not isinstance(data, dict) or data.get("none") or not (data.get("text") or data.get("closed") or data.get("final")):
         return None
+    if info is not None:
+        info.update(tier="detail", content_type="application/json", payload=out)
     return data
 
 
 # ---------------------------------------------------------------------------
 # Tier 2: plain HTTP
 # ---------------------------------------------------------------------------
-async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str], str]:
+async def fetch_jd_http(url: str, timeout: float = 15.0, info: Optional[dict] = None) -> Tuple[Optional[str], str]:
     """
-    (text, status): 'active' = got page text (not yet judged), 'expired' = 404/410,
+    (text, status): 'active' = got page text (not yet judged; a JSON-LD JobPosting
+    description that passes the gate wins, see parse_html_jd), 'expired' = 404/410
+    or a JSON-LD validThrough in the past,
     'blocked:<401|403|waf>' = auth / forbidden / bot wall, 'redirected' = bounced off
     the posting (see redirected_away), 'throttled:<secs>' = 429/503 with a clamped
     Retry-After, 'uncertain:<timeout|network|http_NNN|empty>' = anything else.
@@ -385,7 +485,17 @@ async def fetch_jd_http(url: str, timeout: float = 15.0) -> Tuple[Optional[str],
         return None, f"uncertain:http_{resp.status_code}"
     if resp.history and redirected_away(url, str(resp.url)):
         return None, "redirected"
-    text = extract_text_from_html(body)
+    page = parse_html_jd(body)
+    if info is not None:
+        info.update(tier=page["tier"], date_posted=page["date_posted"], valid_through=page["valid_through"])
+        if page["tier"] == "jsonld":  # the JSON-LD source is all a re-parse needs, at ~1/20 the size
+            info.update(content_type="application/ld+json", payload=json.dumps(page["posting"], ensure_ascii=False))
+        else:
+            info.update(content_type="text/html", payload=slim_html(body))
+    if page["closed"]:
+        logger.info(f"JSON-LD validThrough {page['valid_through']} has passed: {url}")
+        return None, "expired"
+    text = page["text"]
     return (text, "active") if text else (None, "uncertain:empty")
 
 
@@ -481,7 +591,7 @@ def _browser_result(data: dict, url: str = "") -> Tuple[Optional[str], str]:
     return None, "uncertain:browser" if err else "uncertain:empty"
 
 
-async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional[str], str]:
+async def fetch_jd_playwright(url: str, timeout: float = 40.0, info: Optional[dict] = None) -> Tuple[Optional[str], str]:
     """Renders the page in the persistent browser service; same (text, status) contract as fetch_jd_http."""
     try:
         if not await is_browser_service_healthy():
@@ -493,6 +603,8 @@ async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional
                 json={"url": url, "timeout": int(timeout * 1000)},
             )
         if resp.status_code == 200:
+            if info is not None:
+                info.update(tier="browser", content_type="application/json", payload=resp.text)
             return _browser_result(resp.json(), url)
     except Exception as e:
         logger.warning(f"Browser service request failed for {url}: {e}")
@@ -665,22 +777,30 @@ async def fetch_jd_two_tier(
     company: Optional[str] = None,
     title: str = "",
     ats_provider: Optional[str] = None,
+    info: Optional[dict] = None,
 ) -> Tuple[Optional[str], str]:
     """
-    Detail fetcher -> HTTP -> Playwright. Returns (text, "active") only for text that
-    passes jd_quality.assess (after clean_jd_text); otherwise (None, "expired" |
-    "blocked:<why>" | "bad:<reason>" | "throttled:<secs>" | "uncertain:<why>").
+    Detail fetcher -> HTTP (JSON-LD first) -> Playwright. Returns (text, "active") only
+    for text that passes jd_quality.assess (after clean_jd_text); otherwise (None,
+    "expired" | "blocked:<why>" | "bad:<reason>" | "throttled:<secs>" | "uncertain:<why>").
     A redirect off the posting (redirected_away) counts as "expired".
     Playwright runs only when HTTP gave no passing text and the domain has not
     exhausted PLAYWRIGHT_GIVE_UP renders without a single pass; the longest
     passing text wins.
-    """
-    passing: List[str] = []
-    outcome = "uncertain"  # last informative failure; a later network error does not hide it
 
-    def judge(text: Optional[str], status: str) -> bool:
+    `info`, when given, is filled with the raw payload behind the result: tier
+    (detail / jsonld / http / browser), content_type, payload (str), and the
+    JSON-LD date_posted / valid_through when the HTTP tier saw them. For a
+    failure it holds the last tier that returned a payload.
+    """
+    passing: List[Tuple[str, dict]] = []
+    outcome = "uncertain"  # last informative failure; a later network error does not hide it
+    seen: List[dict] = []  # each tier's info, in call order
+
+    def judge(text: Optional[str], status: str, t_info: dict) -> bool:
         """Records one tier's result; True means the posting is closed."""
         nonlocal outcome
+        seen.append(t_info)
         if status == "expired":
             return True
         if status.startswith("blocked"):
@@ -701,33 +821,42 @@ async def fetch_jd_two_tier(
         if q["closed"]:
             return True
         if q["ok"]:
-            passing.append(text)
+            passing.append((text, t_info))
         else:
             outcome = f"bad:{q['reason'] or 'unknown'}"
         return False
 
-    detail = await fetch_jd_detail(url, company, title, ats_provider)
+    def done(text: Optional[str], status: str, src: Optional[dict] = None) -> Tuple[Optional[str], str]:
+        if info is not None:
+            dates = {k: d[k] for d in seen for k in ("date_posted", "valid_through") if d.get(k)}
+            src = src if src is not None else next((d for d in reversed(seen) if d.get("payload")), {})
+            info.update(src, **dates)
+        return text, status
+
+    d_info: dict = {}
+    detail = await fetch_jd_detail(url, company, title, ats_provider, info=d_info)
     if detail:
-        if detail.get("closed") or judge(detail.get("text"), "active"):
-            return None, "expired"
+        if detail.get("closed") or judge(detail.get("text"), "active", d_info):
+            return done(None, "expired")
         if passing:
-            return passing[0], "active"
+            return done(passing[0][0], "active", passing[0][1])
         if detail.get("final"):
             # The detailer read the platform's own record for the posting (what its
             # page renders): no JD there means none on the page, and rendering it only
             # cost a 40 s timeout (Kotak's title-only Oracle requisitions: 2k of them).
-            return None, outcome if outcome.startswith("bad:") else "bad:source_empty"
+            return done(None, outcome if outcome.startswith("bad:") else "bad:source_empty")
 
     domain = urlparse(url).netloc.lower() if url else ""
     skip_http = allow_playwright and (force_playwright or is_http_failed(company, domain))
     if not skip_http:
-        text, status = await fetch_jd_http(url)
-        if judge(text, status):
-            return None, "expired"
+        h_info: dict = {}
+        text, status = await fetch_jd_http(url, info=h_info)
+        if judge(text, status, h_info):
+            return done(None, "expired")
         if status.startswith("throttled:"):  # the host asked for quiet; don't render it
-            return None, status
+            return done(None, status)
         if passing:
-            return passing[0], "active"
+            return done(passing[0][0], "active", passing[0][1])
 
     if allow_playwright and playwright_given_up(domain):
         logger.info(f"[Fetcher] Playwright skipped for {url}: {PLAYWRIGHT_GIVE_UP} renders on {domain} gave no usable JD")
@@ -735,21 +864,23 @@ async def fetch_jd_two_tier(
             outcome = "uncertain:pw_given_up"
     elif allow_playwright:
         logger.info(f"[Fetcher] Playwright for {url} (HTTP: {'skipped' if skip_http else outcome})")
+        p_info: dict = {"tier": "browser"}
         async with get_playwright_semaphore():
-            text, status = await fetch_jd_playwright(url)
+            text, status = await fetch_jd_playwright(url, info=p_info)
         before = len(passing)
-        closed = judge(text, status)
+        closed = judge(text, status, p_info)
         tally = _pw_tally.setdefault(domain, [0, 0])
         tally[0] += 1
         tally[1] += int(closed or len(passing) > before)  # a closure is a real answer too
         if closed:
-            return None, "expired"
+            return done(None, "expired")
         if status.startswith("throttled:") and not passing:
-            return None, status
+            return done(None, status)
         if passing and not skip_http:
             mark_http_failed(company, domain)
             logger.info(f"[Fetcher] HTTP gave no usable JD but Playwright did; routing '{company or domain}' to Playwright.")
 
     if passing:
-        return max(passing, key=len), "active"
-    return None, outcome
+        text, src = max(passing, key=lambda t: len(t[0]))
+        return done(text, "active", src)
+    return done(None, outcome)

@@ -30,15 +30,15 @@ def run(detail=None, http=(None, "uncertain"), pw=(None, "uncertain"), **kw):
     """Runs fetch_jd_two_tier with stubbed tiers and a throwaway rules file; returns (result, calls)."""
     calls = []
 
-    async def fake_detail(url, company=None, title="", ats_provider=None):
+    async def fake_detail(url, company=None, title="", ats_provider=None, **kw):
         calls.append("detail")
         return detail
 
-    async def fake_http(url, timeout=15.0):
+    async def fake_http(url, timeout=15.0, **kw):
         calls.append("http")
         return http
 
-    async def fake_pw(url, timeout=40.0):
+    async def fake_pw(url, timeout=40.0, **kw):
         calls.append("pw")
         return pw
 

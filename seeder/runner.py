@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import random
+import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -33,14 +34,19 @@ from database.db import (
     get_db_stats,
     get_existing_fingerprints,
     get_jobs_for_enrichment,
+    get_company_jd_samples,
+    get_job_text,
     get_jobs_to_refetch,
     get_company_runs,
     get_unpushed_jobs,
     get_unsynced_closures,
     get_unsynced_sightings,
     init_db,
+    jd_hash,
     mark_pushed,
     mark_verified_synced,
+    normalize_title,
+    prune_raw,
     record_company_run,
     record_company_sightings,
     upsert_job,
@@ -97,12 +103,15 @@ def has_metadata(extraction: Dict) -> bool:
     return any(meta.get(k) not in (None, "", [], {}) for k in METADATA_FIELDS)
 
 
-def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness: str) -> str:
+def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness: str,
+                      extra: Optional[Dict] = None) -> str:
     """
     Stores one fetch outcome per the fetch contract and returns "ok" or the
     failure reason: active -> 'fetched'; expired -> 'expired'; anything else
     (blocked, bad:<reason>, uncertain) -> 'discovered' + fetch_error, which
-    upsert_job turns into 'failed' after too many attempts.
+    upsert_job turns into 'failed' after too many attempts. `extra` (raw payload,
+    JSON-LD dates, inferred_from) is passed through to upsert_job, minus the raw
+    payload of a closed posting.
     """
     rec = {
         "fingerprint": job["fingerprint"],
@@ -112,10 +121,12 @@ def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness:
         "location": job.get("location", "Unknown"),
         "ats_provider": job.get("provider") or job.get("ats_provider"),
     }
+    rec.update(extra or {})
     if liveness == "active" and text:
         rec.update(raw_description=text, status="fetched")
         liveness = "ok"
     elif liveness == "expired":
+        rec.pop("raw", None)
         rec.update(raw_description="", status="expired")
     else:
         liveness = liveness or "uncertain"
@@ -184,6 +195,122 @@ def interleave_by_domain(jobs: List[Dict]) -> List[Dict]:
             if not grouped[domain]:
                 del grouped[domain]
     return interleaved
+
+
+# ---------------------------------------------------------------------------
+# Fetch-queue priority: newest first, India and tech titles first, with an aging
+# term so a row that keeps losing to fresher ones still rises. (No per-user
+# profile signal exists in the seeder, so none is used.)
+# ---------------------------------------------------------------------------
+_TECH_TITLE_RE = re.compile(
+    r"\b(?:software|developer|programmer|engineer(?:ing)?|sde|sre|devops|data|machine learning|ml|ai|llm"
+    r"|cloud|back[- ]?end|front[- ]?end|full[- ]?stack|python|java|golang|android|ios|mobile|web|qa|test(?:ing)?"
+    r"|security|cyber|network|infrastructure|platform|architect|analytics|scientist|product manager)\b", re.I)
+PRIORITY_AGING_DAYS = float(os.environ.get("SEEDER_PRIORITY_AGING_DAYS", "7"))
+
+
+def _as_dt(value) -> Optional[datetime]:
+    """postedAt epoch ms, an ISO string or a datetime -> aware UTC datetime."""
+    if isinstance(value, (int, float)) and value > 0:
+        return datetime.fromtimestamp(value / 1000, timezone.utc)
+    if isinstance(value, str) and value.strip():
+        try:
+            value = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return None
+
+
+def fetch_priority(job: Dict, now: Optional[datetime] = None) -> float:
+    """
+    Higher is fetched sooner. recency 0-2 (posted <= 3 d: 2, <= 14 d: 1, unknown: 1),
+    India +2, tech title +1, aging + days since the row was last touched /
+    PRIORITY_AGING_DAYS (capped at 3; new discoveries have none).
+    """
+    now = now or datetime.now(timezone.utc)
+    posted = _as_dt(job.get("postedAt") or job.get("date_posted") or job.get("created_at"))
+    age = (now - posted).total_seconds() / 86400 if posted else None
+    score = 1.0 if age is None else 2.0 if age <= 3 else 1.0 if age <= 14 else 0.0
+    if infer_country(job.get("location"))[0] == "IN":
+        score += 2
+    if _TECH_TITLE_RE.search(job.get("title") or ""):
+        score += 1
+    touched = _as_dt(job.get("updated_at"))
+    if touched and PRIORITY_AGING_DAYS > 0:
+        score += min(max(0.0, (now - touched).total_seconds() / 86400) / PRIORITY_AGING_DAYS, 3.0)
+    return score
+
+
+def order_fetch_queue(jobs: List[Dict], now: Optional[datetime] = None) -> List[Dict]:
+    """
+    Priority bands (int(fetch_priority)), highest first; inside a band the higher
+    score goes first and domains are round-robined (interleave_by_domain), so a
+    band full of one host still cannot park every worker on its semaphore.
+    """
+    from itertools import groupby
+    now = now or datetime.now(timezone.utc)
+    ranked = sorted(((fetch_priority(j, now), j) for j in jobs), key=lambda t: -t[0])
+    out: List[Dict] = []
+    for _, band in groupby(ranked, key=lambda t: int(t[0])):
+        out.extend(interleave_by_domain([j for _, j in band]))
+    return out
+
+
+class SlotSampler:
+    """
+    Evergreen-slot sampling, OFF unless SEEDER_SLOT_SAMPLE=1. When the first
+    SEEDER_SLOT_SAMPLE_K (3) fetched JDs for one company + normalize_title(title)
+    are byte-identical, later reqs in that slot copy the JD instead of being
+    fetched, with seeded_jobs.inferred_from = the source row's id.
+
+    Revert (all inferred rows go back to the refetch queue):
+        UPDATE seeded_jobs SET status = 'discovered', raw_description = NULL, cleaned_description = NULL,
+               structured_metadata = NULL, pushed_at = NULL, fetch_attempts = 0, inferred_from = NULL
+        WHERE inferred_from IS NOT NULL;
+    then `python runner.py --refetch`.
+    """
+
+    def __init__(self, session_factory, k: int = 3):
+        self.sf, self.k = session_factory, max(1, k)
+        self.groups: Dict[str, Dict[str, List]] = {}  # company -> title key -> [(jd_hash, fingerprint)]
+        self._lock = asyncio.Lock()
+
+    async def _company(self, company: str) -> Dict[str, List]:
+        if company not in self.groups:
+            async with self._lock:  # ponytail: one global load lock; per-company locks if loads stall workers
+                if company not in self.groups:
+                    self.groups[company] = await asyncio.to_thread(get_company_jd_samples, self.sf, company, self.k)
+        return self.groups[company]
+
+    async def infer(self, job: Dict):
+        """(source_id, text) when this job's slot is evergreen, else None."""
+        key = normalize_title(job.get("title"))
+        if not key:
+            return None
+        group = (await self._company(job.get("company", ""))).get(key, [])
+        if len(group) < self.k or len({h for h, _ in group}) != 1:
+            return None
+        src = await asyncio.to_thread(get_job_text, self.sf, group[0][1])
+        if not src or not src[1] or jd_hash(src[1]) != group[0][0]:
+            return None
+        return src
+
+    def record(self, job: Dict, text: str) -> None:
+        """A JD this run really fetched: one of the slot's first k samples."""
+        groups = self.groups.get(job.get("company", ""))
+        key = normalize_title(job.get("title"))
+        if groups is not None and key:
+            group = groups.setdefault(key, [])
+            if len(group) < self.k:
+                group.append((jd_hash(text), job["fingerprint"]))
+
+
+def make_slot_sampler(session_factory) -> Optional[SlotSampler]:
+    if os.environ.get("SEEDER_SLOT_SAMPLE", "0") != "1":
+        return None
+    return SlotSampler(session_factory, _env_int("SEEDER_SLOT_SAMPLE_K", 3))
 
 
 @dataclass
@@ -838,6 +965,7 @@ async def job_worker(
     live_dashboard: Optional[LiveDashboard] = None,
     metrics: Optional[MetricsCollector] = None,
     verbose: bool = False,
+    slot_sampler: Optional["SlotSampler"] = None,
 ):
     """
     Concurrent worker processing jobs from the queue with rate-limited fetch
@@ -888,6 +1016,9 @@ async def job_worker(
             jd_text = clean_jd_text(card_text, title, company) or ""
             fetch_duration = 0.0
             skip_jd_fetch = job.get("skip_jd_fetch", False)
+            # Stored with the row: raw payload for job_raw, JSON-LD dates, inferred_from.
+            extra: Dict[str, Any] = {}
+            card_raw = {"tier": "inline", "content_type": "text/plain", "payload": card_text}
 
             if live_dashboard:
                 status_verb = "Enriching" if mode == "enrich_only" else "Fetching"
@@ -908,6 +1039,7 @@ async def job_worker(
             # through to the normal fetch path instead of being recorded as bad.
             if skip_jd_fetch and mode != "enrich_only" and provider_ok and not jd_truncated:
                 logger.debug(f"[W{worker_id}] [Fetch] Skipped remote fetch for {company} (using card description: {len(jd_text)} chars): {title}")
+                extra["raw"] = card_raw
                 if live_dashboard and mode == "fetch_only":
                     live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} (card desc)")
                 if metrics:
@@ -920,7 +1052,14 @@ async def job_worker(
                 slots = BROWSER_FETCH_SLOTS if (force_pw or is_http_failed(company, domain)) else 1
                 liveness = "uncertain"
                 text = None
-                if rate_limiter.tripped(url):
+                info: Dict[str, Any] = {}
+                inferred = await slot_sampler.infer(job) if slot_sampler else None
+                if inferred:
+                    # Evergreen slot: copy the JD the slot's first fetches all agreed on.
+                    extra["inferred_from"], text = inferred
+                    liveness = "active"
+                    logger.info(f"[W{worker_id}] Inferred JD from row {inferred[0]} (evergreen slot): {company} - {title}")
+                elif rate_limiter.tripped(url):
                     # The domain blocked or timed out trip_after times in a row
                     # this run: leave its rows for the next run instead of feeding
                     # it more requests (the row is not touched, see below).
@@ -934,6 +1073,7 @@ async def job_worker(
                     async with sem:
                         await rate_limiter.wait(url, slots=slots)
                         t_fetch_start = time.perf_counter()
+                        info = {}
                         text, liveness = await fetch_jd_two_tier(
                             url,
                             allow_playwright=True,
@@ -941,6 +1081,7 @@ async def job_worker(
                             company=company,
                             title=title,
                             ats_provider=ats_provider,
+                            info=info,
                         )
                         fetch_duration = time.perf_counter() - t_fetch_start
                     # 429/503: back the whole domain off by Retry-After, then let
@@ -963,12 +1104,19 @@ async def job_worker(
                     if retry_after is None:
                         await asyncio.sleep(1.0)
 
+                extra.update({k: info[k] for k in ("date_posted", "valid_through") if info.get(k)})
+                if info.get("payload"):
+                    extra["raw"] = {**info, "latency_ms": int(fetch_duration * 1000)}
                 # A failed fetch is not proof the posting is gone: otherwise keep the
                 # provider's own (possibly truncated) description if it passes the quality check.
                 if liveness == "active" and text:
                     jd_text = text
+                    if slot_sampler and not inferred:
+                        slot_sampler.record(job, text)
                 elif liveness == "expired" or not provider_ok:
                     outcome = liveness
+                else:
+                    extra["raw"] = card_raw  # the stored text is the card's
 
             if outcome.startswith("skipped:"):
                 logger.info(f"[W{worker_id}] Left for the next run ({outcome}): {company} - {title}")
@@ -976,7 +1124,7 @@ async def job_worker(
                     await metrics.record_fetch(company, success=False, duration=0.0, reason=outcome)
                 continue
             if outcome != "ok":
-                save_fetch_result(session_factory, job, None, outcome)
+                save_fetch_result(session_factory, job, None, outcome, extra)
                 if verbose or not live_dashboard:
                     logger.warning(f"[W{worker_id}] Skipped ({outcome}) in {fetch_duration:.2f}s: {title}")
                 if live_dashboard:
@@ -995,7 +1143,7 @@ async def job_worker(
 
             # If in fetch_only mode, save to SQLite with status='fetched' and stop
             if mode == "fetch_only":
-                save_fetch_result(session_factory, job, jd_text, "active")
+                save_fetch_result(session_factory, job, jd_text, "active", extra)
                 fetch_total_dur = time.perf_counter() - t_job_start
                 end_clock = datetime.now().strftime("%H:%M:%S")
                 logger.debug(
@@ -1051,7 +1199,7 @@ async def job_worker(
 
             if not has_metadata(extraction):
                 # No usable AI answer: keep the fetched text as 'fetched' so the enricher retries it.
-                save_fetch_result(session_factory, job, jd_text, "active")
+                save_fetch_result(session_factory, job, jd_text, "active", extra)
                 if live_dashboard:
                     live_dashboard.increment_failed()
                     live_dashboard.render()
@@ -1106,6 +1254,7 @@ async def job_worker(
                 "cleaned_description": cleaned_jd,
                 "structured_metadata": metadata,
                 "status": status,
+                **extra,
             }
             upsert_job(session_factory, db_record)
 
@@ -1342,6 +1491,7 @@ async def run_enumerated_batches(
     rate_limiter = DomainRateLimiter(min_delay_seconds=min_domain_delay)
     slot_pool = None if fetch_only else build_slot_pool(api_keys)
     worker_mode = "fetch_only" if fetch_only else "all"
+    slot_sampler = make_slot_sampler(session_factory)
 
     totals = {"companies": 0, "new": 0, "seen": 0, "discovery_failures": 0, "closed": 0, "reopened": 0}
     num_batches = (len(enum_targets) + batch_size - 1) // batch_size
@@ -1403,11 +1553,11 @@ async def run_enumerated_batches(
             delta_jobs = [j for j in batch_jobs if j["fingerprint"] not in existing]
             seen_count = len(batch_jobs) - len(delta_jobs)
             batch_jobs = None  # release discovery payloads before fetching
+            delta_jobs = order_fetch_queue(delta_jobs)
             if max_jobs:
                 delta_jobs = delta_jobs[: max(0, max_jobs - processed)]
 
             if delta_jobs and not discovery_only:
-                delta_jobs = interleave_by_domain(delta_jobs)
                 queue: asyncio.Queue = asyncio.Queue()
                 for j in delta_jobs:
                     queue.put_nowait(j)
@@ -1430,6 +1580,7 @@ async def run_enumerated_batches(
                         mode=worker_mode,
                         live_dashboard=dash,
                         metrics=metrics,
+                        slot_sampler=slot_sampler,
                     ))
                     for w in range(1, concurrency + 1)
                 ]
@@ -1487,6 +1638,8 @@ async def run_seeder_async(
 ):
     session_factory = init_db(db_path)
     metrics = MetricsCollector()
+    if not sync_only and prune_raw(session_factory):
+        logger.info("Pruned job_raw payloads older than SEEDER_RAW_RETENTION_DAYS.")
 
     if sync_only:
         result = push_pending_jobs(session_factory, api_url)
@@ -1648,7 +1801,7 @@ async def run_seeder_async(
         # from SQLite: no board discovery, no AI.
         fetch_only = True
         companies = company_filter.split(",") if company_filter else None
-        delta_jobs = get_jobs_to_refetch(session_factory, companies, max_jobs)
+        delta_jobs = get_jobs_to_refetch(session_factory, companies, max_jobs, key=fetch_priority)
         logger.info(f"=== Refetch: {len(delta_jobs)} 'discovered' rows (Concurrency: {effective_concurrency}) ===")
         print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
         if not delta_jobs:
@@ -1849,7 +2002,7 @@ async def run_seeder_async(
             delta_jobs = [j for j in delta_jobs if j["fingerprint"] not in indexed_remote_fps]
 
         if max_jobs and delta_jobs:
-            delta_jobs = delta_jobs[:max_jobs]
+            delta_jobs = order_fetch_queue(delta_jobs)[:max_jobs]
 
         logger.info(f"Jobs requiring processing/ingestion: {len(delta_jobs)}")
         if not delta_jobs:
@@ -1862,12 +2015,13 @@ async def run_seeder_async(
     if not fetch_only:
         slot_pool = build_slot_pool(api_keys)
 
-    delta_jobs = interleave_by_domain(delta_jobs)
+    delta_jobs = order_fetch_queue(delta_jobs)
     queue = asyncio.Queue()
     for j in delta_jobs:
         queue.put_nowait(j)
 
     rate_limiter = DomainRateLimiter(min_delay_seconds=min_domain_delay)
+    slot_sampler = make_slot_sampler(session_factory)
     enriched_sink: List[Dict] = []
     progress_counter = {"done": 0}
     counter_lock = asyncio.Lock()
@@ -1895,6 +2049,7 @@ async def run_seeder_async(
                     live_dashboard=phase_db,
                     metrics=metrics,
                     verbose=verbose,
+                    slot_sampler=slot_sampler,
                 )
             )
             workers.append(w)

@@ -389,7 +389,7 @@ def test_refetch_selects_discovered_rows_and_applies_contract():
 
     seen = []
 
-    async def fake_fetch(url, allow_playwright=True, force_playwright=False, company=None, title="", ats_provider=None):
+    async def fake_fetch(url, allow_playwright=True, force_playwright=False, company=None, title="", ats_provider=None, **kw):
         seen.append(url)
         if url.endswith("/ok"):
             return GOOD, "active"

@@ -2,13 +2,16 @@
 database/db.py — Lightweight SQLite persistence for career-agent-seeder
 """
 
+import hashlib
 import json
 import os
-from datetime import datetime, timezone
+import re
+import zlib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, create_engine, event, or_
+from sqlalchemy import Column, Integer, LargeBinary, String, Text, DateTime, create_engine, event, or_
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 try:
@@ -104,6 +107,12 @@ class SeededJob(Base):
     # AI extractions that came back without usable metadata; MAX_ENRICH_ATTEMPTS
     # turns the row 'failed'. Reset when a new raw_description arrives.
     enrich_attempts = Column(Integer, default=0)
+    # schema.org JobPosting datePosted / validThrough as the page gave them (JSON-LD tier).
+    date_posted = Column(String(32), nullable=True)
+    valid_through = Column(String(32), nullable=True)
+    # Evergreen-slot sampling (SEEDER_SLOT_SAMPLE=1): id of the row whose JD was copied
+    # here instead of fetching. Revert: see runner.SlotSampler.
+    inferred_from = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -116,6 +125,61 @@ class CompanyRun(Base):
     jobs_found = Column(Integer, default=0)   # from the last successful run
     seconds = Column(Integer, default=0)      # wall-clock of the last run
     ok = Column(Integer, default=1)           # 0 when the last run failed or returned nothing
+
+class JobRaw(Base):
+    """
+    The raw payload behind a row's JD (detail JSON, slimmed HTML, JSON-LD source,
+    browser answer or inline card text), zlib-compressed, so a parser fix can be
+    re-applied with scripts/reclean.py instead of a refetch. One row per job: the
+    latest fetch replaces it. Bounded by SEEDER_RAW_MAX_KB and SEEDER_RAW_RETENTION_DAYS.
+    """
+    __tablename__ = "job_raw"
+    job_id = Column(Integer, primary_key=True)              # seeded_jobs.id
+    tier = Column(String(16), nullable=False)               # inline / detail / jsonld / http / browser
+    fetched_at = Column(DateTime, nullable=False, index=True)
+    content_type = Column(String(64), nullable=True)
+    raw_blob = Column(LargeBinary, nullable=True)           # zlib(payload utf-8)
+    latency_ms = Column(Integer, nullable=True)             # the whole fetch_jd_two_tier call
+
+
+# Compressed payloads above this many KiB are not stored (0 turns raw storage off).
+RAW_MAX_KB = int(os.environ.get("SEEDER_RAW_MAX_KB", "64"))
+# job_raw rows older than this many days are pruned by prune_raw (0 keeps them).
+RAW_RETENTION_DAYS = int(os.environ.get("SEEDER_RAW_RETENTION_DAYS", "30"))
+
+
+def pack_raw(payload: Optional[str]) -> Optional[bytes]:
+    """zlib(payload), or None when there is nothing to store or it is over RAW_MAX_KB."""
+    if not payload or RAW_MAX_KB <= 0:
+        return None
+    blob = zlib.compress(payload.encode("utf-8", errors="replace"), 6)
+    return blob if len(blob) <= RAW_MAX_KB * 1024 else None
+
+
+def unpack_raw(blob: Optional[bytes]) -> str:
+    return zlib.decompress(blob).decode("utf-8", errors="replace") if blob else ""
+
+
+def _put_raw(session, job_id: int, raw: Dict) -> None:
+    blob = pack_raw(raw.get("payload"))
+    if blob is None:
+        return
+    session.merge(JobRaw(job_id=job_id, tier=(raw.get("tier") or "unknown")[:16],
+                         fetched_at=datetime.now(timezone.utc), content_type=raw.get("content_type"),
+                         raw_blob=blob, latency_ms=raw.get("latency_ms")))
+
+
+def prune_raw(session_factory, days: Optional[int] = None) -> int:
+    """Deletes job_raw rows fetched more than `days` (default RAW_RETENTION_DAYS) ago."""
+    days = RAW_RETENTION_DAYS if days is None else days
+    if days <= 0:
+        return 0
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    with session_factory() as session:
+        n = session.query(JobRaw).filter(JobRaw.fetched_at < cutoff).delete(synchronize_session=False)
+        session.commit()
+        return n
+
 
 def get_engine(db_path: str = ".data/seeder.db"):
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -166,6 +230,9 @@ def init_db(db_path: str = ".data/seeder.db"):
         "ALTER TABLE seeded_jobs ADD COLUMN fetch_error VARCHAR(64)",
         "ALTER TABLE seeded_jobs ADD COLUMN fetch_attempts INTEGER DEFAULT 0",
         "ALTER TABLE seeded_jobs ADD COLUMN enrich_attempts INTEGER DEFAULT 0",
+        "ALTER TABLE seeded_jobs ADD COLUMN date_posted VARCHAR(32)",
+        "ALTER TABLE seeded_jobs ADD COLUMN valid_through VARCHAR(32)",
+        "ALTER TABLE seeded_jobs ADD COLUMN inferred_from INTEGER",
         "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_company ON seeded_jobs (company)",
         # Every run filters on status ~8x (count_jobs_for_enrichment, get_db_stats,
         # the enrichment and push queries), which was ~8 scans of a 1 GB table.
@@ -203,7 +270,9 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
     it only bumps fetch_attempts/fetch_error/status ('discovered', or 'failed'
     after MAX_FETCH_ATTEMPTS) and never touches the stored description. A new
     raw_description clears the old enrichment and pushed_at, so the row is
-    re-enriched and re-pushed.
+    re-enriched and re-pushed. `raw` ({tier, content_type, payload, latency_ms})
+    replaces the row's job_raw payload; date_posted / valid_through / inferred_from
+    are stored when given.
     """
     with session_factory() as session:
         try:
@@ -232,6 +301,7 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                 attempts = ((existing.fetch_attempts or 0) if existing else 0) + 1
                 cap = MAX_PERMANENT_FETCH_ATTEMPTS if is_permanent_fetch_error(fetch_error) else MAX_FETCH_ATTEMPTS
                 fail_status = "failed" if attempts >= cap else "discovered"
+            extra = {k: job_data[k] for k in ("date_posted", "valid_through") if job_data.get(k)}
             if existing and fetch_error:
                 existing.fetch_error = fetch_error[:64]
                 existing.fetch_attempts = attempts
@@ -241,6 +311,8 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                 new_raw = job_data.get("raw_description")
                 raw_changed = bool(new_raw) and new_raw != existing.raw_description
                 if new_raw:
+                    if raw_changed or job_data.get("inferred_from"):
+                        existing.inferred_from = job_data.get("inferred_from")  # new fetched text clears a copy
                     if raw_changed:
                         existing.raw_description = new_raw
                         existing.cleaned_description = None
@@ -292,8 +364,15 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     fetch_attempts=attempts if fetch_error else 0,
                     last_seen_at=datetime.now(timezone.utc),
                     closed_at=datetime.now(timezone.utc) if job_data.get("status") == "expired" else None,
+                    inferred_from=job_data.get("inferred_from"),
                 )
                 session.add(new_job)
+            row = existing or new_job
+            for k, v in extra.items():
+                setattr(row, k, v[:32])
+            if job_data.get("raw"):
+                session.flush()  # assigns new_job.id
+                _put_raw(session, row.id, job_data["raw"])
             session.commit()
             return True
         except Exception as e:
@@ -362,21 +441,30 @@ def get_jobs_for_enrichment(session_factory, limit: int = 500, after_id: int = 0
         ]
 
 
-def get_jobs_to_refetch(session_factory, companies: Optional[List[str]] = None, limit: Optional[int] = None) -> List[Dict]:
-    """Open 'discovered' rows (a failed or requeued fetch), optionally for some companies (case-insensitive)."""
+def get_jobs_to_refetch(session_factory, companies: Optional[List[str]] = None, limit: Optional[int] = None,
+                        key=None) -> List[Dict]:
+    """
+    Open 'discovered' rows (a failed or requeued fetch), optionally for some companies
+    (case-insensitive). With `key` (a priority function over the returned dicts,
+    higher first) every candidate is ranked before `limit` applies.
+    """
     from sqlalchemy import func
     with session_factory() as session:
         q = session.query(SeededJob).filter(SeededJob.status == "discovered", SeededJob.closed_at.is_(None))
         if companies:
             q = q.filter(func.lower(SeededJob.company).in_([c.strip().lower() for c in companies]))
         q = q.order_by(SeededJob.id.asc())
-        if limit:
+        if limit and key is None:
             q = q.limit(limit)
-        return [
+        rows = [
             {"fingerprint": r.fingerprint, "company": r.company, "title": r.title, "url": r.url,
-             "location": r.location, "provider": r.ats_provider}
+             "location": r.location, "provider": r.ats_provider, "date_posted": r.date_posted,
+             "created_at": r.created_at, "updated_at": r.updated_at}
             for r in q.all()
         ]
+    if key is not None:
+        rows.sort(key=key, reverse=True)
+    return rows[:limit] if limit else rows
 
 
 def _row_for_sync(r) -> Dict:
@@ -533,6 +621,46 @@ def get_company_runs(session_factory) -> Dict[str, Dict]:
             r.company: {"jobs_found": r.jobs_found or 0, "seconds": r.seconds or 0, "ok": bool(r.ok), "last_run_at": r.last_run_at}
             for r in session.query(CompanyRun).all()
         }
+
+
+_DIGITS = re.compile(r"\d")
+
+
+def normalize_title(title: Optional[str]) -> str:
+    """Lowercase words, minus digit-bearing tokens (req ids, years) and punctuation:
+    'Sr. Engineer - Payments (R-12345)' -> 'sr engineer payments'.
+    Same rule as feat/sighting-history's evergreen slots."""
+    words = " ".join(t for t in (title or "").lower().split() if not _DIGITS.search(t))
+    return " ".join(re.sub(r"\W+", " ", words).split())
+
+
+def jd_hash(text: Optional[str]) -> str:
+    return hashlib.sha1((text or "").encode("utf-8")).hexdigest()
+
+
+def get_company_jd_samples(session_factory, company: str, k: int) -> Dict[str, List]:
+    """
+    normalize_title -> [(jd_hash, fingerprint), ...] of the first `k` fetched (not
+    inferred) open rows per title at `company`, by id. Feeds runner.SlotSampler.
+    """
+    out: Dict[str, List] = {}
+    with session_factory() as session:
+        q = session.query(SeededJob.fingerprint, SeededJob.title, SeededJob.raw_description).filter(
+            SeededJob.company == company, SeededJob.status.in_(("fetched", "enriched")),
+            SeededJob.closed_at.is_(None), SeededJob.inferred_from.is_(None),
+            SeededJob.raw_description.isnot(None)).order_by(SeededJob.id.asc())
+        for fp, title, raw in q.yield_per(500):
+            group = out.setdefault(normalize_title(title), [])
+            if len(group) < k:
+                group.append((jd_hash(raw), fp))
+    return out
+
+
+def get_job_text(session_factory, fingerprint: str):
+    """(id, raw_description) of one row, or None."""
+    with session_factory() as session:
+        r = session.query(SeededJob.id, SeededJob.raw_description).filter(SeededJob.fingerprint == fingerprint).first()
+        return (r[0], r[1]) if r else None
 
 
 def get_db_stats(session_factory) -> Dict[str, int]:

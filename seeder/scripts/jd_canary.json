@@ -1,0 +1,16 @@
+[
+  {"provider": "greenhouse", "company": "InMobi", "title": "InMobi role",
+   "url": "https://job-boards.greenhouse.io/inmobi/jobs/8165292",
+   "fixture": "tests/fixtures/canary/greenhouse.html", "content_type": "text/html"},
+  {"provider": "smartrecruiters", "company": "ServiceNow", "title": "Client Director",
+   "url": "https://jobs.smartrecruiters.com/ServiceNow/744000151340779-client-director",
+   "fixture": "tests/fixtures/canary/smartrecruiters.html", "content_type": "text/html"},
+  {"provider": "successfactors", "company": "HCLTech", "title": "SME-DynaTrace, Windows PowerShell",
+   "url": "https://careers.hcltech.com/job/SME-DynaTrace%2C-Windows-PowerShell/167544-en_US",
+   "fixture": "tests/fixtures/detail/successfactors-unify.html", "content_type": "text/html"},
+  {"provider": "radancy", "company": "Barclays", "title": "Banking Graduate Programme 2027",
+   "url": "https://search.jobs.barclays/job/london/banking-graduate-programme-2027-london/13015/99885319536",
+   "fixture": "tests/fixtures/detail/radancy-job.html", "content_type": "text/html"},
+  {"provider": "peoplesoft", "company": "PeopleSoft fixture", "title": "",
+   "fixture": "tests/fixtures/peoplesoft-detail-page.html", "content_type": "text/html"}
+]
