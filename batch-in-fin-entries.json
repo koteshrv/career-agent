@@ -1,0 +1,21 @@
+[
+  {"company": "Pine Labs", "provider": "darwinbox", "careers_url": "https://pinelabs.darwinbox.in/ms/candidatev2/main/careers/allJobs", "domain": "fintech-payments", "transport": "browser"},
+  {"company": "Digit Insurance", "provider": "darwinbox", "careers_url": "https://godigit.darwinbox.in/ms/candidatev2/a651fdd75445d1/careers/allJobs", "domain": "fintech-payments", "transport": "browser"},
+  {"company": "Lentra", "provider": "darwinbox", "careers_url": "https://lentra.darwinbox.in/ms/candidatev2/main/careers/allJobs", "domain": "fintech-payments", "transport": "browser"},
+  {"company": "Niyo", "provider": "darwinbox", "careers_url": "https://niyo.darwinbox.in/ms/candidatev2/main/careers/allJobs", "domain": "fintech-payments", "transport": "browser"},
+  {"company": "Scripbox", "provider": "darwinbox", "careers_url": "https://scripbox.darwinbox.in/ms/candidatev2/main/careers/allJobs", "domain": "fintech-payments", "transport": "browser"},
+  {"company": "Kissht", "provider": "darwinbox", "careers_url": "https://ring.darwinbox.in/ms/candidatev2/main/careers/allJobs", "domain": "fintech-payments", "transport": "browser", "notes": "Kissht's parent entity (Ring / OnEMI) tenant."},
+  {"company": "Acko", "provider": "kula", "careers_url": "https://careers.kula.ai/acko", "domain": "fintech-payments"},
+  {"company": "Plum Insurance", "provider": "kula", "careers_url": "https://careers.kula.ai/plumhq", "domain": "fintech-payments"},
+  {"company": "Yubi", "provider": "zohorecruit", "careers_url": "https://go-yubi.zohorecruit.in/jobs/Careers", "domain": "fintech-payments", "notes": "Yubi / CredAvenue. Includes some MENA roles."},
+  {"company": "Onsurity", "provider": "zohorecruit", "careers_url": "https://onsurity.zohorecruit.in/jobs/Careers", "domain": "fintech-payments"},
+  {"company": "Zupee", "provider": "zohorecruit", "careers_url": "https://zupee.zohorecruit.in/jobs/Careers", "domain": "ecommerce-retail"},
+  {"company": "Zolve", "provider": "freshteam", "careers_url": "https://zolve.freshteam.com/jobs", "domain": "fintech-payments"},
+  {"company": "Smallcase", "provider": "pyjamahr", "careers_url": "https://app.pyjamahr.com/careers?company=smallcase&company_uuid=2615584222", "pyjamahr": {"company_uuid": "2615584222"}, "domain": "fintech-payments"},
+  {"company": "Jar", "provider": "jazzhr", "careers_url": "https://changejar.applytojob.com/", "domain": "fintech-payments"},
+  {"company": "FlexiLoans", "provider": "klimb", "careers_url": "https://joblist.klimb.io/flexiloans", "domain": "fintech-payments"},
+  {"company": "Motilal Oswal", "provider": "turbohire", "careers_url": "https://motilaloswal.turbohire.co/dashboardv2?orgId=0f6e3a76-85ff-4b66-8bfa-4cd4fede4ffa&type=0", "domain": "banking-finance"},
+  {"company": "Angel One", "provider": "mynexthire", "careers_url": "https://angelone.mynexthire.com", "mynexthire": {"tenant": "angelone"}, "domain": "fintech-payments"},
+  {"company": "Turtlemint", "provider": "smartrecruiters", "careers_url": "https://careers.smartrecruiters.com/turtlemint", "domain": "fintech-payments", "notes": "Only 1 public posting at verification time."},
+  {"company": "Dream11", "provider": "trakstar", "careers_url": "https://dream11.hire.trakstar.com/", "domain": "ecommerce-retail", "notes": "Dream Sports lever board (jobs.lever.co/dreamsports) 404s; this legacy Trakstar board is live but small (4 roles) and may be stale."}
+]
