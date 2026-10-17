@@ -1,0 +1,12 @@
+[
+  {"company": "Quest Global", "provider": "phenom", "careers_url": "https://careers.quest-global.com", "phenom": {"urlPrefix": "global/en", "lang": "en_global", "country": "global"}, "retriever": "playwright", "domain": "it-services"},
+  {"company": "Firstsource", "provider": "successfactors", "careers_url": "https://careers.firstsource.com", "retriever": "playwright", "domain": "it-services"},
+  {"company": "3i Infotech", "provider": "peoplestrong", "careers_url": "https://3icareers.peoplestrong.com/home", "domain": "it-services"},
+  {"company": "Sprinklr", "provider": "workday", "careers_url": "https://sprinklr.wd1.myworkdayjobs.com/careers", "domain": "enterprise-saas"},
+  {"company": "Zetwerk", "provider": "sensehq", "careers_url": "https://zetwerk.sensehq.com/careers", "domain": "tech"},
+  {"company": "Hevo Data", "provider": "lever", "api": "https://api.lever.co/v0/postings/hevodata", "domain": "enterprise-saas"},
+  {"company": "Sprinto", "provider": "lever", "api": "https://api.lever.co/v0/postings/Sprinto", "domain": "enterprise-saas"},
+  {"company": "Zluri", "provider": "keka", "careers_url": "https://zluri.keka.com/careers/", "domain": "enterprise-saas"},
+  {"company": "Locus", "provider": "darwinbox", "careers_url": "https://locus.darwinbox.in/ms/candidatev2/main/careers/allJobs", "transport": "browser", "domain": "enterprise-saas"},
+  {"company": "Vymo", "provider": "darwinbox", "careers_url": "https://vymopeopleconnect.darwinbox.in/ms/candidatev2/main/careers/allJobs", "transport": "browser", "domain": "enterprise-saas"}
+]
