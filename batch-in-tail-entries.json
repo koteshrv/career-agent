@@ -1,0 +1,135 @@
+[
+  {
+    "company": "Keysight Technologies",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.keysight.com/jobs",
+    "api": "https://jobs.keysight.com/api/jobs",
+    "domain": "big-tech",
+    "max_pages": 80
+  },
+  {
+    "company": "McAfee",
+    "provider": "jibeapply",
+    "careers_url": "https://careers.mcafee.com/jobs",
+    "api": "https://careers.mcafee.com/api/jobs",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Boston Consulting Group",
+    "provider": "phenom",
+    "careers_url": "https://careers.bcg.com",
+    "domain": "consulting",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Thermo Fisher Scientific",
+    "provider": "phenom",
+    "careers_url": "https://jobs.thermofisher.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Danaher",
+    "provider": "phenom",
+    "careers_url": "https://jobs.danaher.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Philips",
+    "provider": "phenom",
+    "careers_url": "https://www.careers.philips.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Bosch Group",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/BoschGroup",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Valeo",
+    "provider": "workday",
+    "careers_url": "https://valeo.wd3.myworkdayjobs.com/valeo_jobs",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Toyota Connected India",
+    "provider": "darwinbox",
+    "careers_url": "https://toyotaconnected.darwinbox.in/ms/candidate/careers",
+    "domain": "big-tech",
+    "transport": "browser"
+  },
+  {
+    "company": "Airbus",
+    "provider": "workday",
+    "careers_url": "https://ag.wd3.myworkdayjobs.com/Airbus",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Boeing",
+    "provider": "workday",
+    "careers_url": "https://boeing.wd1.myworkdayjobs.com/EXTERNAL_CAREERS",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Medtronic",
+    "provider": "workday",
+    "careers_url": "https://medtronic.wd1.myworkdayjobs.com/MedtronicCareers",
+    "domain": "big-tech"
+  },
+  {
+    "company": "RTX (Collins Aerospace)",
+    "provider": "phenom",
+    "careers_url": "https://careers.rtx.com",
+    "domain": "big-tech",
+    "phenom": {
+      "urlPrefix": "global/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "ZF Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.zf.com",
+    "api": "https://jobs.zf.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "BT Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.bt.com",
+    "api": "https://jobs.bt.com",
+    "domain": "big-tech"
+  },
+  {
+    "company": "Dassault Systemes",
+    "provider": "dassault",
+    "careers_url": "https://www.3ds.com/careers/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Nokia",
+    "provider": "oraclecloud",
+    "url": "https://fa-evmr-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "big-tech"
+  }
+]
