@@ -1,0 +1,219 @@
+[
+  {
+    "company": "Micron Technology",
+    "provider": "workday",
+    "careers_url": "https://micron.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "7797c68d45371000f1413adec9aa0000",
+          "bff7a31dbdd301629be4a1b46401e408",
+          "bff7a31dbdd301f4102c28b56401600a",
+          "bff7a31dbdd30184310850b464010808",
+          "2caad8548f761001335d2c9d04e60000",
+          "67142bd46d6d100141f9cff3fe940000",
+          "7797c68d45371000f16c9d425bcc0000"
+        ]
+      }
+    },
+    "notes": "India-only via 7 location facet ids (global board 3174 exceeds Workday 2000 cap)."
+  },
+  {
+    "company": "NXP Semiconductors",
+    "provider": "workday",
+    "careers_url": "https://nxp.wd3.myworkdayjobs.com/careers",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Analog Devices",
+    "provider": "workday",
+    "careers_url": "https://analogdevices.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Applied Materials",
+    "provider": "workday",
+    "careers_url": "https://amat.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Cadence Design Systems",
+    "provider": "workday",
+    "careers_url": "https://cadence.wd1.myworkdayjobs.com/External_Careers",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "KLA",
+    "provider": "workday",
+    "careers_url": "https://kla.wd1.myworkdayjobs.com/Search",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Marvell Technology",
+    "provider": "workday",
+    "careers_url": "https://marvell.wd1.myworkdayjobs.com/MarvellCareers",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "GlobalFoundries",
+    "provider": "workday",
+    "careers_url": "https://globalfoundries.wd1.myworkdayjobs.com/External",
+    "domain": "semiconductor",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Autodesk",
+    "provider": "workday",
+    "careers_url": "https://autodesk.wd1.myworkdayjobs.com/Ext",
+    "domain": "enterprise-saas",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "PTC",
+    "provider": "workday",
+    "careers_url": "https://ptc.wd1.myworkdayjobs.com/PTC",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Broadcom",
+    "provider": "workday",
+    "careers_url": "https://broadcom.wd1.myworkdayjobs.com/External_Career",
+    "domain": "semiconductor",
+    "notes": "Global board; VMware roles merged here. India share partly hidden in 'N Locations' rows."
+  },
+  {
+    "company": "Hewlett Packard Enterprise",
+    "provider": "workday",
+    "careers_url": "https://hpe.wd5.myworkdayjobs.com/Jobsathpe",
+    "domain": "enterprise-saas",
+    "notes": "Global board; Juniper roles merged here."
+  },
+  {
+    "company": "Texas Instruments",
+    "provider": "oraclecloud",
+    "careers_url": "https://edbz.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "domain": "semiconductor",
+    "locationId": "300000000361484",
+    "notes": "Oracle HCM, India-only via locationId."
+  },
+  {
+    "company": "Lam Research",
+    "provider": "eightfold",
+    "api": "https://lamresearch.eightfold.ai/careers?domain=lamresearch.com",
+    "careers_url": "https://careers.lamresearch.com/careers",
+    "domain": "semiconductor",
+    "eightfold": {
+      "location": "India"
+    }
+  },
+  {
+    "company": "Infineon Technologies",
+    "provider": "eightfold",
+    "api": "https://infineon.eightfold.ai/careers?domain=infineon.com",
+    "careers_url": "https://jobs.infineon.com/careers",
+    "domain": "semiconductor",
+    "eightfold": {
+      "location": "India"
+    }
+  },
+  {
+    "company": "Renesas Electronics",
+    "provider": "smartrecruiters",
+    "careers_url": "https://jobs.smartrecruiters.com/RenesasElectronics",
+    "domain": "semiconductor"
+  },
+  {
+    "company": "Skyworks Solutions",
+    "provider": "successfactors",
+    "careers_url": "https://careers.skyworksinc.com",
+    "domain": "semiconductor",
+    "sfLocation": "India"
+  },
+  {
+    "company": "NetApp",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.netapp.com",
+    "domain": "enterprise-saas",
+    "sfLocation": "India"
+  },
+  {
+    "company": "Pure Storage",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/purestorage/jobs?content=true",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Dassault Systemes",
+    "provider": "dassault",
+    "careers_url": "https://www.3ds.com/careers/jobs",
+    "domain": "enterprise-saas",
+    "notes": "Global board; module has no location param (module caps ~600)."
+  },
+  {
+    "company": "Western Digital",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/WesternDigital",
+    "domain": "semiconductor"
+  },
+  {
+    "company": "Commvault",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/commvault/jobs?content=true",
+    "domain": "enterprise-saas"
+  }
+]
