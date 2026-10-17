@@ -8594,5 +8594,1510 @@
     "provider": "darwinbox",
     "careers_url": "https://nectar.darwinbox.in/ms/candidatev2/main/careers/allJobs",
     "transport": "browser"
+  },
+  {
+    "company": "Muthoot FinCorp",
+    "provider": "peoplestrong",
+    "careers_url": "https://mpgcareers.peoplestrong.com/",
+    "domain": "banking-finance",
+    "notes": "Muthoot Pappachan Group PeopleStrong tenant (mpgcareers) linked from muthootfincorp.com; ~14.8k mostly branch-level postings, may include group sister companies."
+  },
+  {
+    "company": "Clix Capital",
+    "provider": "darwinbox",
+    "careers_url": "https://clixhrconnect.darwinbox.in/ms/candidate/careers",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Axis Max Life Insurance",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "career.axismaxlife.com",
+    "zwayam_path": "axismaxlife",
+    "company_id": "MTU4NjU=",
+    "domain": "banking-finance",
+    "notes": "Zwayam careersite career.axismaxlife.com (company id 15865, captured from the page's own search POST)."
+  },
+  {
+    "company": "Bajaj General Insurance",
+    "provider": "zwayam",
+    "api_url": "https://apic2.zwayam.com/jobs/search",
+    "zwayam_domain": "jobs.bajajgeneral.com",
+    "zwayam_path": "bajajgeneral",
+    "company_id": "MTUwNjE=",
+    "domain": "banking-finance",
+    "notes": "Zwayam careersite jobs.bajajgeneral.com; this tenant answers on apic2.zwayam.com (public.zwayam.com returns an error body). Company id 15061 from the page."
+  },
+  {
+    "company": "Tata AIG General Insurance",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tataaig.com",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Generali Central Life Insurance",
+    "provider": "successfactors",
+    "careers_url": "https://careers.gclife.com",
+    "domain": "banking-finance",
+    "notes": "Life arm (ex Future Generali India Life); SF RMK board careers.gclife.com linked from generalicentrallife.com."
+  },
+  {
+    "company": "Universal Sompo General Insurance",
+    "provider": "oraclecloud",
+    "careers_url": "https://usgi-iacoiz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "InsuranceDekho",
+    "provider": "darwinbox",
+    "careers_url": "https://insurancedekho.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fintech-payments",
+    "transport": "browser"
+  },
+  {
+    "company": "Nippon Life India Asset Management",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-eqgo-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Kotak Mahindra AMC",
+    "provider": "skima",
+    "careers_url": "https://kotakamc.skima.ai/",
+    "domain": "banking-finance",
+    "notes": "Official kotakmf.com careers is Radware-blocked; Skima tenant found via search, live run returns Kotak AMC roles."
+  },
+  {
+    "company": "CRISIL",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "career.crisil.com",
+    "zwayam_path": "crisil",
+    "company_id": "MTU0Mzg=",
+    "domain": "banking-finance",
+    "notes": "Zwayam careersite career.crisil.com (company id 15438 from its bundle config)."
+  },
+  {
+    "company": "NPCI",
+    "provider": "zohorecruit",
+    "careers_url": "https://careers.npci.org.in/jobs/Careers",
+    "domain": "banking-finance",
+    "notes": "npci.org.in careers runs on Zoho Recruit at careers.npci.org.in (custom domain)."
+  },
+  {
+    "company": "KFin Technologies",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-kfintech.peoplestrong.com/",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Easebuzz",
+    "provider": "trakstar",
+    "careers_url": "https://easebuzz.hire.trakstar.com/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Freecharge",
+    "provider": "ripplehire",
+    "careers_url": "https://freecharge.ripplehire.com/candidate/?token=IoV5vvUSMKLwmaa1Suou&source=CAREERSITE",
+    "ripplehire": {
+      "token": "IoV5vvUSMKLwmaa1Suou"
+    },
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Stable Money",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/stable-money1",
+    "domain": "fintech-payments",
+    "notes": "No careers link on stablemoney.in; Lever board found via search, live run returns its Bengaluru roles."
+  },
+  {
+    "company": "Bureau",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/bureau",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "SBI Card",
+    "provider": "oraclecloud",
+    "careers_url": "https://edox.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_33/jobs",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Shubham Housing Development Finance",
+    "provider": "darwinbox",
+    "careers_url": "https://shubhamfinance.darwinbox.in/ms/candidate/careers",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "Axis Securities",
+    "provider": "ripplehire",
+    "careers_url": "https://axissecurities.ripplehire.com/candidate/?token=aA6ANFk4CHLUkuOVBmxq&source=CAREERSITE",
+    "ripplehire": {
+      "token": "aA6ANFk4CHLUkuOVBmxq"
+    },
+    "domain": "banking-finance"
+  },
+  {
+    "company": "SMC Global Securities",
+    "provider": "darwinbox",
+    "careers_url": "https://mysmcdbx.darwinbox.in/ms/candidate/careers",
+    "domain": "banking-finance",
+    "transport": "browser"
+  },
+  {
+    "company": "StockEdge",
+    "provider": "zohorecruit",
+    "careers_url": "https://stockedge.zohorecruit.in/jobs/Elearnmarkets-Careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Riskcovry",
+    "provider": "zohorecruit",
+    "careers_url": "https://riskcovry.zohorecruit.in/jobs/Careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "FamPay",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/fampay",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Credit Saison India",
+    "provider": "workday",
+    "careers_url": "https://saison.wd102.myworkdayjobs.com/Credit_Saison_India",
+    "domain": "banking-finance",
+    "notes": "Workday site Credit_Saison_India (tenant saison wd102), linked from creditsaison.in/careers."
+  },
+  {
+    "company": "Marico",
+    "provider": "sensehq",
+    "careers_url": "https://marico.sensehq.com",
+    "domain": "fmcg"
+  },
+  {
+    "company": "Parle Agro",
+    "provider": "darwinbox",
+    "careers_url": "https://paplconnectplus.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fmcg",
+    "transport": "browser"
+  },
+  {
+    "company": "Varun Beverages",
+    "provider": "oraclecloud",
+    "url": "https://rjcorphcm-iacbiz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "fmcg",
+    "notes": "RJ Corp HCM tenant (rjcorphcm); linked from varunbeverages.com/careers."
+  },
+  {
+    "company": "Jubilant FoodWorks",
+    "provider": "oraclecloud",
+    "url": "https://fa-exph-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/jubilant/jobs",
+    "domain": "fmcg",
+    "notes": "Domino's/Popeyes India operator; tenant site 'jubilant' linked from jubilantfoodworks.com/careers/work-with-us."
+  },
+  {
+    "company": "AWL Agri Business",
+    "provider": "darwinbox",
+    "careers_url": "https://awl.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "fmcg",
+    "transport": "browser",
+    "notes": "Formerly Adani Wilmar; linked from awl.in/our-people."
+  },
+  {
+    "company": "Hershey India",
+    "provider": "successfactors",
+    "careers_url": "https://careers.thehersheycompany.com",
+    "sfLocation": "India",
+    "domain": "fmcg",
+    "notes": "Global Hershey RMK board scoped to India via sfLocation."
+  },
+  {
+    "company": "Dr. Reddy's Laboratories",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/DrReddysLaboratoriesLimited",
+    "domain": "pharma",
+    "notes": "Global SmartRecruiters board linked from careers.drreddys.com; about half the postings are in India."
+  },
+  {
+    "company": "Lupin",
+    "provider": "successfactors",
+    "careers_url": "https://careers.lupin.com",
+    "domain": "pharma",
+    "notes": "RMK site careers.lupin.com; global board, India share is the larger part (locations are often plant names like Airoli/Santacruz)."
+  },
+  {
+    "company": "Piramal Pharma",
+    "provider": "workday",
+    "careers_url": "https://piramalpharma.wd102.myworkdayjobs.com/PIRAMAL_EXTERNAL_CAREERS",
+    "domain": "pharma",
+    "notes": "Global board; Indian sites often appear as state abbreviations (Ennore, TN), so the India regex undercounts."
+  },
+  {
+    "company": "Aster DM Healthcare",
+    "provider": "oraclecloud",
+    "url": "https://hcdtgccprod-iayeqy.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "domain": "healthcare",
+    "locationId": "300000000258248",
+    "notes": "Tenant covers India + GCC; scoped to India with locationId (facet count 197 = verified India count)."
+  },
+  {
+    "company": "Nova IVF Fertility",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "jobs.novaivffertility.com",
+    "company_id": "MTYxNTk=",
+    "domain": "healthcare",
+    "retriever": "playwright",
+    "notes": "Zwayam site jobs.novaivffertility.com, company id 16159."
+  },
+  {
+    "company": "P. D. Hinduja Hospital",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.hindujahospital.com",
+    "company_id": "MTU5NTM=",
+    "domain": "healthcare",
+    "retriever": "playwright",
+    "notes": "Zwayam site careers.hindujahospital.com, company id 15953. Mumbai (Mahim/Khar) only."
+  },
+  {
+    "company": "Tata CLiQ",
+    "provider": "darwinbox",
+    "careers_url": "https://cliqonnect.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "ecommerce-retail",
+    "transport": "browser",
+    "notes": "Linked from tatacliq.com/careers (legacy candidate URL, v2 path verified)."
+  },
+  {
+    "company": "Landmark Group India",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-landmarkgroupindia.peoplestrong.com/home",
+    "domain": "ecommerce-retail",
+    "notes": "Lifestyle/Max/Home Centre India; linked from landmarkgroup.com/careers."
+  },
+  {
+    "company": "JioStar",
+    "provider": "workday",
+    "careers_url": "https://jiostar.wd102.myworkdayjobs.com/JioStar",
+    "domain": "media",
+    "notes": "Linked from jiostar.com careers."
+  },
+  {
+    "company": "Air India",
+    "provider": "successfactors",
+    "careers_url": "https://careers.airindia.com",
+    "domain": "travel-hospitality",
+    "notes": "RMK site careers.airindia.com; small board at test time (10)."
+  },
+  {
+    "company": "Hilton (India)",
+    "provider": "oraclecloud",
+    "url": "https://efet.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "locationId": "300000000228786",
+    "domain": "travel-hospitality",
+    "notes": "Global Hilton Oracle board scoped to India via locationId."
+  },
+  {
+    "company": "DP World (India)",
+    "provider": "oraclecloud",
+    "url": "https://ehpv.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "locationId": "300000000273955",
+    "domain": "logistics",
+    "notes": "Global DP World Oracle board scoped to India via locationId."
+  },
+  {
+    "company": "Phoenix Mills",
+    "provider": "oraclecloud",
+    "url": "https://egeg.fa.em3.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "real-estate",
+    "notes": "Linked from careers.thephoenixmills.com."
+  },
+  {
+    "company": "Expedia Group",
+    "provider": "workday",
+    "careers_url": "https://expedia.wd108.myworkdayjobs.com/search",
+    "domain": "travel",
+    "notes": "Bengaluru and Gurugram. No country facet on this tenant; scoped to India via the two India location ids.",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "c553432013ba103bbc5b28efceb250b1",
+          "c553432013ba103bbc5cc6e3faef5396"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Procter & Gamble",
+    "provider": "phenom",
+    "careers_url": "https://www.pgcareers.com",
+    "domain": "ecommerce-retail",
+    "notes": "Phenom (PGBPGNGLOBAL). Hyderabad (Nanakramguda) GBS hub plus plants. Scoped to India via selectedFields.",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_in",
+      "country": "in",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Bristol Myers Squibb",
+    "provider": "workday",
+    "careers_url": "https://bristolmyerssquibb.wd5.myworkdayjobs.com/BMS",
+    "notes": "Linked from careers.bms.com (Eightfold front over Workday). Hyderabad is the India hub. Scoped to India via locationHierarchy2 India.",
+    "workday": {
+      "appliedFacets": {
+        "locationHierarchy2": [
+          "7b0045a3289810548a41236822339065"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Stryker",
+    "provider": "workday",
+    "careers_url": "https://stryker.wd1.myworkdayjobs.com/StrykerCareers",
+    "notes": "Gurugram and Bengaluru R&D/GCC. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Comcast",
+    "provider": "workday",
+    "careers_url": "https://comcast.wd115.myworkdayjobs.com/Comcast_Careers",
+    "domain": "telecom",
+    "notes": "Comcast India Engineering Centre, Chennai. No country facet; scoped via the two India location ids.",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "38d640cf23a801a77c75bc4e7e27460c",
+          "57d82fd571ea106272c80aa399990000"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Johnson & Johnson",
+    "provider": "workday",
+    "careers_url": "https://jj.wd5.myworkdayjobs.com/JJ",
+    "notes": "Linked from careers.jnj.com. No country facet on this tenant; scoped via the 15 India city location ids present at add time (new India cities will not be picked up until added).",
+    "workday": {
+      "appliedFacets": {
+        "locations": [
+          "248d949319841001cb07b39577950000",
+          "396b78684e421001cb04df00caaf0000",
+          "385f2db984b61001ccc07c5e77f10000",
+          "3f2a08fac1611001cb181c39ac4c0000",
+          "9ab785410a571001ccc0c42979e70000",
+          "1e521e0fea0a1001ccb80bb5cbef0000",
+          "40baa0b21fa41001ccb9d496368a0000",
+          "b7ec5694ba561001ccb7b4bc503d0000",
+          "22c0964533ff1001cb0f399634750000",
+          "a453930323781001cb123acf67210000",
+          "4b4e8ca78d381001cb0fcc4d038b0000",
+          "396b78684e421001ccad7f0a135d0000",
+          "4a6c44a463ba1001cb13010f78530000",
+          "ab23c390dc351001cb0f8834ee5a0000",
+          "396b78684e421001ccb98bb8ded40000"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Volvo Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.volvogroup.com",
+    "domain": "automotive",
+    "notes": "SuccessFactors RMK board linked from volvogroup.com/careers. Bengaluru/Hosakote. Scoped to India via sfLocation.",
+    "sfLocation": "India"
+  },
+  {
+    "company": "ExxonMobil",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.exxonmobil.com",
+    "notes": "SuccessFactors RMK. Bengaluru technology and business centre. Scoped via sfLocation India; the location search is fuzzy and lets a few non-India rows through (8 of 191 at add time).",
+    "sfLocation": "India"
+  },
+  {
+    "company": "Eaton",
+    "provider": "eightfold",
+    "api": "https://eaton.eightfold.ai/careers?domain=eaton.com",
+    "careers_url": "https://jobs.eaton.com",
+    "domain": "manufacturing",
+    "notes": "jobs.eaton.com redirects to the Eightfold tenant. Pune (EIIC) is the big India hub. Locations read \"..., IND, <PIN>\". Scoped via eightfold.location India.",
+    "eightfold": {
+      "location": "India"
+    }
+  },
+  {
+    "company": "Chevron",
+    "provider": "radancy",
+    "careers_url": "https://careers.chevron.com/search-jobs",
+    "domain": "manufacturing",
+    "notes": "Radancy TalentBrew front (careers.chevron.com). Global board, unscoped: Radancy has no location scope in this provider. India is the Bengaluru ENGINE centre (37 of 145 at add time). chevron.eightfold.ai only hosts resume upload (404 on /careers)."
+  },
+  {
+    "company": "Amgen",
+    "provider": "radancy",
+    "careers_url": "https://careers.amgen.com/en/search-jobs",
+    "notes": "Radancy TalentBrew (careers.amgen.com). Global board, unscoped: the provider cannot scope Radancy by location. Amgen India Innovation Centre, Hyderabad, was 621 of 1,513 rows at add time."
+  },
+  {
+    "company": "Abbott",
+    "provider": "phenom",
+    "careers_url": "https://www.jobs.abbott",
+    "notes": "Phenom (ABLAUS). India is mostly field sales and pharma (Abbott India) plus Mumbai/Hyderabad corporate roles. Scoped via selectedFields country India.",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "eBay",
+    "provider": "phenom",
+    "careers_url": "https://jobs.ebayinc.com",
+    "domain": "ecommerce-retail",
+    "notes": "Phenom (EBAEBAUS). Bengaluru is the India hub. Scoped via selectedFields country India.",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us",
+      "selectedFields": {
+        "country": [
+          "India"
+        ]
+      }
+    }
+  },
+  {
+    "company": "AMD",
+    "provider": "jibeapply",
+    "careers_url": "https://careers.amd.com/careers-home/jobs",
+    "api": "https://careers.amd.com/api/jobs?country=India",
+    "max_pages": 40,
+    "domain": "semiconductor",
+    "notes": "Jibe front over iCIMS (careers.amd.com). Bengaluru and Hyderabad. Scoped via ?country=India."
+  },
+  {
+    "company": "Booking Holdings (Booking.com)",
+    "provider": "jibeapply",
+    "careers_url": "https://jobs.booking.com/booking/jobs",
+    "api": "https://jobs.booking.com/api/jobs?country=India",
+    "domain": "ecommerce-retail",
+    "notes": "Jibe front over iCIMS (jobs.booking.com). India rows are the Booking Holdings Bengaluru centre. Scoped via ?country=India. Agoda is a separate board."
+  },
+  {
+    "company": "PepsiCo",
+    "provider": "jibeapply",
+    "careers_url": "https://www.pepsicojobs.com/main",
+    "api": "https://www.pepsicojobs.com/api/jobs?country=India",
+    "max_pages": 40,
+    "domain": "ecommerce-retail",
+    "notes": "Jibe front over iCIMS (pepsicojobs.com). PGCS Hyderabad is the bulk; also Gurugram. Scoped via ?country=India."
+  },
+  {
+    "company": "Diageo",
+    "provider": "workday",
+    "careers_url": "https://diageo.wd3.myworkdayjobs.com/Diageo_Careers",
+    "domain": "ecommerce-retail",
+    "notes": "Linked from diageo.com/careers. Bengaluru is Diageo India and the global business services hub. Scoped to India via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "Location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Colgate-Palmolive",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.colgate.com",
+    "domain": "ecommerce-retail",
+    "notes": "SuccessFactors (CSB). Mumbai GBS/IT hub plus plants (Baddi). Locations read \"City, ST, IND\". Scoped via sfLocation India.",
+    "sfLocation": "India"
+  },
+  {
+    "company": "DBS Bank",
+    "provider": "workday",
+    "careers_url": "https://dbs.wd3.myworkdayjobs.com/DBS_Careers",
+    "domain": "banking-finance",
+    "notes": "Linked from dbs.com/careers. India is DBS Tech India (Hyderabad DTI SEZs) plus DBS Bank India branch roles in many smaller towns. Scoped via Workday country facet. The old dbs.taleo.net section is also linked but Workday is the live board.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Sabre",
+    "provider": "workday",
+    "careers_url": "https://sabre.wd1.myworkdayjobs.com/SabreJobs",
+    "domain": "enterprise-saas",
+    "notes": "Linked from sabre.com/careers. Bengaluru GCC. Scoped via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Amadeus",
+    "provider": "workday",
+    "careers_url": "https://amadeus.wd502.myworkdayjobs.com/jobs",
+    "domain": "enterprise-saas",
+    "notes": "jobs.amadeus.com links here. Bengaluru (Amadeus Labs, AI Delivery Hub). Scoped via Workday country facet.",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    }
+  },
+  {
+    "company": "Marriott International",
+    "provider": "oraclecloud",
+    "careers_url": "https://ejwl.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "locationId": "300000000295773",
+    "domain": "ecommerce-retail",
+    "notes": "Oracle HCM site CX, linked from careers.marriott.com. India-only via locationId; mostly hotel roles, plus the Marriott Tech Accelerator in Hyderabad."
+  },
+  {
+    "company": "Lloyds Technology Centre India",
+    "provider": "workday",
+    "careers_url": "https://lbg.wd3.myworkdayjobs.com/lloyds_technology_centre",
+    "domain": "banking-finance",
+    "notes": "India-only Workday site on the LBG tenant (Hyderabad Knowledge City / Knowledge Park). Found from a posting apply link; the main LBG site lbg_Careers is UK only. No facet needed."
+  },
+  {
+    "company": "ISRO",
+    "provider": "isro",
+    "careers_url": "https://www.isro.gov.in/ViewAllOpportunities.html",
+    "domain": "government"
+  },
+  {
+    "company": "State Bank of India",
+    "provider": "sbi",
+    "careers_url": "https://sbi.bank.in/web/careers/current-openings",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Hindustan Aeronautics Limited",
+    "provider": "hal",
+    "careers_url": "https://hal-india.co.in/career",
+    "domain": "government"
+  },
+  {
+    "company": "C-DAC",
+    "provider": "cdac",
+    "careers_url": "https://www.cdac.in/index.aspx?id=current_jobs",
+    "domain": "government"
+  },
+  {
+    "company": "Tata Power",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tatapower.com",
+    "domain": "engineering"
+  },
+  {
+    "company": "Titan Company",
+    "provider": "phenom",
+    "careers_url": "https://careers.titan.in",
+    "domain": "manufacturing",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "Tata Consumer Products",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tataconsumer.com",
+    "domain": "manufacturing",
+    "notes": "Most India postings carry a bare IN location."
+  },
+  {
+    "company": "Tata Projects",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tataprojects.com",
+    "domain": "engineering"
+  },
+  {
+    "company": "Tata Chemicals",
+    "provider": "darwinbox",
+    "careers_url": "https://tclmywow.darwinbox.com/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser",
+    "notes": "Darwinbox tenant on the .com host."
+  },
+  {
+    "company": "Tata AutoComp Systems",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tataautocomp.com",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Tata International",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tatainternational.com",
+    "domain": "conglomerate"
+  },
+  {
+    "company": "Tata Realty and Infrastructure",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-epba-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "domain": "engineering",
+    "notes": "Shared board with Tata Housing (tatahousing.com/career links here)."
+  },
+  {
+    "company": "Tata Electronics",
+    "provider": "successfactors",
+    "careers_url": "https://careers.tataelectronics.com",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "Hero MotoCorp",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.heromotocorp.com",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Royal Enfield",
+    "provider": "phenom",
+    "careers_url": "https://careers.royalenfield.com",
+    "domain": "manufacturing-auto",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us"
+    }
+  },
+  {
+    "company": "Sonalika Tractors",
+    "provider": "darwinbox",
+    "careers_url": "https://sonalika.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing-auto",
+    "transport": "browser"
+  },
+  {
+    "company": "Skoda Auto Volkswagen India",
+    "provider": "darwinbox",
+    "careers_url": "https://skoda-vw.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing-auto",
+    "transport": "browser"
+  },
+  {
+    "company": "Toyota Kirloskar Motor",
+    "provider": "successfactors",
+    "careers_url": "https://careers.toyotabharat.com",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "JSW Steel",
+    "provider": "darwinbox",
+    "careers_url": "https://myjsw.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser"
+  },
+  {
+    "company": "Novelis",
+    "provider": "icims",
+    "careers_url": "https://careers-novelis.icims.com/jobs/search?ss=1",
+    "domain": "manufacturing",
+    "notes": "Hindalco subsidiary; North America-heavy board."
+  },
+  {
+    "company": "Sterling and Wilson",
+    "provider": "darwinbox",
+    "careers_url": "https://sterlingone.darwinbox.in/ms/candidatev2/a68d5686b2e581/careers/allJobs",
+    "domain": "engineering",
+    "transport": "browser",
+    "notes": "Group Darwinbox tenant; companyId from the careers link."
+  },
+  {
+    "company": "Berger Paints",
+    "provider": "oraclecloud",
+    "careers_url": "https://iabiiz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "Havells India",
+    "provider": "oraclecloud",
+    "careers_url": "https://iabgcp.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "manufacturing",
+    "notes": "Some requisition titles are internal codes."
+  },
+  {
+    "company": "Waaree Energies",
+    "provider": "successfactors",
+    "careers_url": "https://career.waaree.com",
+    "domain": "engineering"
+  },
+  {
+    "company": "Schaeffler India",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.schaeffler.com",
+    "domain": "manufacturing-auto",
+    "sfLocation": "India",
+    "notes": "Global Schaeffler RMK board scoped to India via sfLocation."
+  },
+  {
+    "company": "Alstom India",
+    "provider": "successfactors",
+    "careers_url": "https://jobsearch.alstom.com",
+    "domain": "engineering",
+    "sfLocation": "India",
+    "notes": "Global Alstom RMK board scoped to India via sfLocation; Bangalore is the main India site."
+  },
+  {
+    "company": "GE Vernova",
+    "provider": "workday",
+    "careers_url": "https://gevernova.wd5.myworkdayjobs.com/Vernova_ExternalSite",
+    "domain": "engineering",
+    "notes": "Global Workday board (no country facet on this tenant); ~2,200 postings, Bengaluru/Noida/Chennai/Hyderabad/Vadodara are the India sites."
+  },
+  {
+    "company": "Hitachi India",
+    "provider": "workday",
+    "careers_url": "https://hitachi.wd1.myworkdayjobs.com/hitachi",
+    "domain": "engineering",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "notes": "Hitachi group Workday board (includes Hitachi Energy, linked from hitachienergy.com/in) scoped to India via locationCountry."
+  },
+  {
+    "company": "Vikram Solar",
+    "provider": "oraclecloud",
+    "careers_url": "https://iabqiz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "engineering"
+  },
+  {
+    "company": "Prestige Group",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.prestigeconstructions.com",
+    "domain": "engineering"
+  },
+  {
+    "company": "Lodha Group",
+    "provider": "peoplestrong",
+    "careers_url": "https://lodhacareers.peoplestrong.com/job/joblist",
+    "domain": "engineering"
+  },
+  {
+    "company": "UPL",
+    "provider": "successfactors",
+    "careers_url": "https://careers.upl-ltd.com",
+    "domain": "manufacturing",
+    "notes": "Global UPL board; Pune is the India hub."
+  },
+  {
+    "company": "Galaxy Surfactants",
+    "provider": "darwinbox",
+    "careers_url": "https://mygalaxy.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser"
+  },
+  {
+    "company": "Piramal Realty",
+    "provider": "turbohire",
+    "careers_url": "https://piramalrealty.turbohire.co/careerpage/294bfbe6-45d1-4d7b-ad48-1787173e7434",
+    "domain": "engineering"
+  },
+  {
+    "company": "Wipro Infrastructure Engineering",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.wiproenterprises.com/Wiproinfra",
+    "domain": "engineering",
+    "notes": "Brand path on the shared Wipro Enterprises RMK host."
+  },
+  {
+    "company": "Wipro Consumer Care",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.wiproenterprises.com/wiprowcc",
+    "domain": "manufacturing",
+    "notes": "Brand path on the shared Wipro Enterprises RMK host."
+  },
+  {
+    "company": "Sandvik India",
+    "provider": "workday",
+    "careers_url": "https://sandvik.wd3.myworkdayjobs.com/sandvik-jobs",
+    "domain": "engineering",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "notes": "Global Sandvik Workday board scoped to India via the tenant Country facet."
+  },
+  {
+    "company": "Danfoss India",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.danfoss.com",
+    "domain": "engineering",
+    "sfLocation": "India",
+    "notes": "Global Danfoss SF board scoped to India via sfLocation."
+  },
+  {
+    "company": "Carrier India",
+    "provider": "workday",
+    "careers_url": "https://carrier.wd5.myworkdayjobs.com/jobs",
+    "domain": "engineering",
+    "workday": {
+      "appliedFacets": {
+        "location_Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "notes": "jobs.carrier.com is a Radancy front; postings live on this Workday site. Scoped to India via location_Country."
+  },
+  {
+    "company": "CNH India",
+    "provider": "successfactors",
+    "careers_url": "https://join.cnh.com",
+    "domain": "engineering",
+    "sfLocation": "India",
+    "notes": "careers.cnh.com hands off to join.cnh.com (SF CSB); scoped to India via sfLocation."
+  },
+  {
+    "company": "Mahle India",
+    "provider": "successfactors",
+    "careers_url": "https://careers.mahle.com",
+    "domain": "manufacturing-auto",
+    "sfLocation": "India",
+    "notes": "Global MAHLE RMK board scoped to India via sfLocation."
+  },
+  {
+    "company": "Forvia HELLA",
+    "provider": "csod",
+    "careers_url": "https://hella.csod.com/ux/ats/careersite/3/home?c=hella",
+    "domain": "manufacturing-auto",
+    "notes": "HELLA (a Forvia company) Cornerstone careersite 3; global board."
+  },
+  {
+    "company": "Visteon",
+    "provider": "darwinbox",
+    "careers_url": "https://visteon-panorama.darwinbox.com/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing-auto",
+    "transport": "browser",
+    "notes": "Global Darwinbox board (.com host); roughly half the postings are India."
+  },
+  {
+    "company": "Uno Minda",
+    "provider": "darwinbox",
+    "careers_url": "https://inspire-unominda.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing-auto",
+    "transport": "browser"
+  },
+  {
+    "company": "Varroc Engineering",
+    "provider": "sensehq",
+    "careers_url": "https://varroc.sensehq.com/careers",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Sansera Engineering",
+    "provider": "successfactors",
+    "careers_url": "https://careers.sansera.in",
+    "domain": "manufacturing-auto",
+    "notes": "SF CSB on the origin; the /sansera/ brand path the site links returns nothing."
+  },
+  {
+    "company": "JCB India",
+    "provider": "successfactors",
+    "careers_url": "https://career-in.jcb.com",
+    "domain": "engineering"
+  },
+  {
+    "company": "CEAT",
+    "provider": "turbohire",
+    "careers_url": "https://ceat.turbohire.co/careerpage/4ae530fb-afba-4926-bdf9-9040b0e8774c",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Apollo Tyres",
+    "provider": "csod",
+    "careers_url": "https://apollotyres.csod.com/ux/ats/careersite/1/home?c=apollotyres",
+    "domain": "manufacturing-auto",
+    "notes": "Global board; India postings carry a bare IN location."
+  },
+  {
+    "company": "Vedanta",
+    "provider": "darwinbox",
+    "careers_url": "https://vhr.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "manufacturing",
+    "transport": "browser"
+  },
+  {
+    "company": "SKF India",
+    "provider": "successfactors",
+    "careers_url": "https://career.skf.com",
+    "domain": "engineering",
+    "sfLocation": "India",
+    "notes": "Global SKF RMK board scoped to India via sfLocation."
+  },
+  {
+    "company": "Wabtec",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/Wabtec",
+    "domain": "engineering",
+    "notes": "Global SmartRecruiters board; Bengaluru is the main India site."
+  },
+  {
+    "company": "Timken India",
+    "provider": "successfactors",
+    "careers_url": "https://careers.timken.com",
+    "domain": "engineering",
+    "sfLocation": "India",
+    "notes": "Global Timken RMK board scoped to India via sfLocation."
+  },
+  {
+    "company": "Jakson Group",
+    "provider": "phenom",
+    "careers_url": "https://careers.jakson.com",
+    "domain": "engineering",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_global",
+      "country": "global"
+    }
+  },
+  {
+    "company": "ISGEC Heavy Engineering",
+    "provider": "darwinbox",
+    "careers_url": "https://isgecgrouphrms.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "domain": "engineering",
+    "transport": "browser"
+  },
+  {
+    "company": "Schindler India",
+    "provider": "successfactors",
+    "careers_url": "https://job.schindler.com/Schindler",
+    "domain": "engineering",
+    "sfLocation": "India",
+    "notes": "Global Schindler RMK board scoped to India via sfLocation."
+  },
+  {
+    "company": "Tenneco India",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.tenneco.com",
+    "domain": "manufacturing-auto",
+    "sfLocation": "India",
+    "notes": "Global Tenneco RMK board scoped to India via sfLocation."
+  },
+  {
+    "company": "KONE India",
+    "provider": "workday",
+    "careers_url": "https://kone.wd3.myworkdayjobs.com/Careers",
+    "domain": "engineering",
+    "workday": {
+      "appliedFacets": {
+        "Country": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "notes": "Global KONE Workday board scoped to India via the tenant Country facet."
+  },
+  {
+    "company": "Otis India",
+    "provider": "workday",
+    "careers_url": "https://otis.wd504.myworkdayjobs.com/REC_Ext_Gateway",
+    "domain": "engineering",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "notes": "Global Otis Workday board scoped to India via locationCountry."
+  },
+  {
+    "company": "Nayara Energy",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-escq-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs",
+    "domain": "engineering"
+  },
+  {
+    "company": "Black Box",
+    "provider": "oraclecloud",
+    "careers_url": "https://eoje.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs",
+    "locationId": "300000000385390",
+    "domain": "it-services",
+    "notes": "Black Box Ltd, listed NSE/BSE; global Oracle HCM site CX_1001 linked from blackbox.com careers; scoped to India via locationId 300000000385390 (India country facet)"
+  },
+  {
+    "company": "Nykaa",
+    "provider": "skima",
+    "careers_url": "https://careers.nykaa.com",
+    "domain": "ecommerce-retail",
+    "notes": "FSN E-Commerce Ventures, listed NSE/BSE; Skima AI careers site on Nykaa CNAME careers.nykaa.com; India-only, unscoped"
+  },
+  {
+    "company": "IKS Health",
+    "provider": "oraclecloud",
+    "careers_url": "https://eiyi.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/jobs",
+    "domain": "tech",
+    "notes": "Inventurus Knowledge Solutions, listed NSE/BSE; Oracle HCM site CX linked from ikshealth.com/careers; India-only tenant (Mumbai, Chennai etc.), unscoped"
+  },
+  {
+    "company": "Sagility",
+    "provider": "workday",
+    "careers_url": "https://sagility.wd1.myworkdayjobs.com/Sagility_Careers_IND",
+    "domain": "it-services",
+    "notes": "Sagility India, listed NSE/BSE; India-specific Workday site Sagility_Careers_IND linked from career.sagilityhealth.com/in/en/current-openings (no facet needed)"
+  },
+  {
+    "company": "STL",
+    "provider": "ripplehire",
+    "careers_url": "https://stltech.ripplehire.com",
+    "ripplehire": {
+      "token": "v0cOTxD3fgZqIF393gqj"
+    },
+    "domain": "telecom",
+    "notes": "Sterlite Technologies, listed NSE/BSE; RippleHire tenant stltech + token linked from stl.tech/life (careers); mostly India plant/office locations (Aurangabad/Shendra, Silvassa, Rakholi, Gurugram), unscoped"
+  },
+  {
+    "company": "Tata Communications",
+    "provider": "spire2grow",
+    "careers_url": "https://jobs.tatacommunications.com/jobs",
+    "domain": "telecom",
+    "notes": "Listed NSE/BSE; Spire.AI (spire2grow) Flutter portal jobs.tatacommunications.com linked from tatacommunications.com; global board, ~88% India, unscoped (module has no location filter)"
+  },
+  {
+    "company": "Tata Tele Business Services",
+    "provider": "oraclecloud",
+    "careers_url": "https://fa-evmm-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/jobs",
+    "domain": "telecom",
+    "notes": "Tata Teleservices (Maharashtra) Ltd (TTML), listed NSE/BSE, trades as Tata Tele Business Services; Oracle HCM site CX_1001 linked from tatatelebusiness.com/careers; India-only, unscoped"
+  },
+  {
+    "company": "Tejas Networks",
+    "provider": "oraclecloud",
+    "careers_url": "https://iablcp.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/TejasNetworks/jobs",
+    "domain": "telecom",
+    "notes": "Listed NSE/BSE (Tata group); Oracle HCM site TejasNetworks linked from tejasnetworks.com/careers; India-only (Bengaluru), unscoped"
+  },
+  {
+    "company": "RateGain",
+    "provider": "darwinbox",
+    "careers_url": "https://rategain.darwinbox.com/ms/candidate/careers",
+    "domain": "enterprise-saas",
+    "transport": "browser",
+    "notes": "listed NSE/BSE (RATEGAIN); darwinbox tenant linked from rategain.com/careers; global board, India mostly Noida"
+  },
+  {
+    "company": "Accelya",
+    "provider": "workday",
+    "careers_url": "https://accelya.wd103.myworkdayjobs.com/Careers",
+    "domain": "enterprise-saas",
+    "workday": {
+      "appliedFacets": {
+        "locationCountry": [
+          "c4f78be1a8f14da0ab49ce1162348a5e"
+        ]
+      }
+    },
+    "notes": "listed NSE/BSE (ACCELYA, Indian arm of Accelya group); Workday tenant linked from accelya.com/careers; scoped locationCountry=India (Mumbai, Pune COE)"
+  },
+  {
+    "company": "Allied Digital",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-allieddigital.peoplestrong.com/home",
+    "domain": "it-services",
+    "notes": "listed NSE/BSE (ADSL); PeopleStrong portal linked from allieddigital.net/careers; India (Mumbai HQ)"
+  },
+  {
+    "company": "Digitide",
+    "provider": "oraclecloud",
+    "careers_url": "https://iaceiz.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs",
+    "domain": "it-services",
+    "notes": "listed NSE/BSE (DIGITIDE, demerged from Quess Corp 2025); Oracle HCM site linked from digitide.com/careers; India-only board, no locationId needed"
+  },
+  {
+    "company": "Excelsoft",
+    "provider": "zohorecruit",
+    "careers_url": "https://excelsoftcorp.zohorecruit.com/jobs/Careers",
+    "domain": "enterprise-saas",
+    "notes": "listed NSE/BSE (EXCELSOFT, IPO 2025); Zoho Recruit embed on excelsoftcorp.com/career; India (Mysore, Bangalore, Hyderabad, Noida)"
+  },
+  {
+    "company": "IRIS RegTech",
+    "provider": "keka",
+    "careers_url": "https://irsl.keka.com/careers/",
+    "domain": "fintech-payments",
+    "notes": "listed NSE/BSE (IRIS); Keka embed on irisregtech.com current-openings; India (Navi Mumbai, Surat)"
+  },
+  {
+    "company": "MosChip",
+    "provider": "keka",
+    "careers_url": "https://moschip.keka.com/careers/",
+    "domain": "semiconductor",
+    "notes": "Listed NSE/BSE (MOSCHIP); keka board embedded on moschip.com/careers/current-openings; Hyderabad/Bangalore/Pune + US"
+  },
+  {
+    "company": "Nucleus Software",
+    "provider": "zohorecruit",
+    "careers_url": "https://nucleussoftware.zohorecruit.in/jobs/Careers",
+    "domain": "fintech-payments",
+    "notes": "Listed NSE/BSE (NUCLEUS); Zoho Recruit board linked from nucleussoftware.com/careers; Noida/Chennai/Mumbai + intl"
+  },
+  {
+    "company": "Unicommerce",
+    "provider": "keka",
+    "careers_url": "https://unicommerce.keka.com/careers/",
+    "domain": "enterprise-saas",
+    "notes": "Listed NSE/BSE (UNIECOM); keka embed on unicommerce.com/life-at-unicommerce; Gurugram/Delhi NCR"
+  },
+  {
+    "company": "Awfis",
+    "provider": "keka",
+    "careers_url": "https://awfis.keka.com/careers/",
+    "keka": {
+      "orgId": "0d7c8703-f6ae-46fc-8058-8e4874ed3070"
+    },
+    "domain": "tech",
+    "notes": "Awfis Space Solutions, listed NSE/BSE; Keka tenant linked from awfis.com; India-only; explicit orgId (page carries the GUID only under /orglogo/, not /careerportal/)"
+  },
+  {
+    "company": "WeWork India",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/weworkindia",
+    "domain": "tech",
+    "notes": "Listed NSE/BSE 2025. Flex workspace operator; India-only board (Mumbai, Bengaluru, Chennai, Delhi...). Linked from wework.co.in/careers."
+  },
+  {
+    "company": "KFintech",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-kfintech.peoplestrong.com/home",
+    "domain": "fintech-payments",
+    "notes": "Listed NSE/BSE 2022. RTA/fund-admin tech; Hyderabad, Bangalore. PeopleStrong board linked from careers.kfintech.com."
+  },
+  {
+    "company": "Cyient DLM",
+    "provider": "zohorecruit",
+    "careers_url": "https://careers.cyientdlm.com/jobs/Careers",
+    "domain": "manufacturing",
+    "notes": "Listed NSE/BSE 2023 (Cyient subsidiary, separate board from parent Cyient zwayam). Electronics EMS; Mysore, Bangalore, Hyderabad. Zoho Recruit linked from cyientdlm.com."
+  },
+  {
+    "company": "eClerx",
+    "url": "https://fa-ewji-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/jobs?location=India&locationId=300000000467203&locationLevel=country&mode=location",
+    "provider": "oraclecloud",
+    "locationId": "300000000467203",
+    "domain": "it-services",
+    "notes": "Listed NSE/BSE. KPO/analytics; Pune, Mumbai, Chandigarh, Mohali, Coimbatore. Oracle HCM CX_1 linked from eclerx.com/careers/job-portal, scoped to India country locationId (304 of 546 global)."
+  },
+  {
+    "company": "HGS",
+    "provider": "successfactors",
+    "careers_url": "https://careers.joinhgs.com/India",
+    "sfLocation": "India",
+    "domain": "it-services",
+    "notes": "Listed NSE/BSE. BPM/CX + digital; India brand of SuccessFactors RMK (company=hindujagloP) linked from joinhgs.com/in/en. 0 India jobs open at test time."
+  },
+  {
+    "company": "Redington",
+    "provider": "darwinbox",
+    "careers_url": "https://hrpulserlgroup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser",
+    "domain": "tech",
+    "notes": "Redington Ltd, listed NSE/BSE; Darwinbox tenant hrpulserlgroup, job cards on redingtongroup.com/careers link its jobDetails; India rows, unscoped"
+  },
+  {
+    "company": "Zen Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://zentechnologies.zohorecruit.in/jobs/Careers",
+    "domain": "manufacturing",
+    "notes": "Listed NSE/BSE (defence simulation); Zoho Recruit portal, zentechnologies.com/careers redirects there; India-only (Hyderabad), unscoped"
+  },
+  {
+    "company": "Cardboard",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/cardboard",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Bolna AI",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/bolna",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Clueso",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/clueso",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "SALT",
+    "provider": "dover",
+    "careers_url": "https://app.dover.com/jobs/Salt",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "SalaryBox",
+    "provider": "zohorecruit",
+    "careers_url": "https://salarybox.zohorecruit.in/jobs/Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Codingal",
+    "provider": "dover",
+    "careers_url": "https://app.dover.com/jobs/codingal",
+    "domain": "startup"
+  },
+  {
+    "company": "Volopay",
+    "provider": "dover",
+    "careers_url": "https://app.dover.com/jobs/Volopay",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Loop Health",
+    "provider": "keka",
+    "careers_url": "https://loop.keka.com/careers/",
+    "domain": "startup"
+  },
+  {
+    "company": "Inito",
+    "provider": "keka",
+    "careers_url": "https://inito.keka.com/careers/",
+    "domain": "startup"
+  },
+  {
+    "company": "Snapmint",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.snapmint.com",
+    "zwayam_path": "snapmint",
+    "company_id": "MTYxMTc=",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "GoKwik",
+    "provider": "keka",
+    "careers_url": "https://gokwik.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Instamojo",
+    "provider": "recruiterflow",
+    "careers_url": "https://recruiterflow.com/instamojo/jobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Recur Club",
+    "provider": "keka",
+    "careers_url": "https://founderlink.keka.com/careers/",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Fyers",
+    "provider": "zohorecruit",
+    "careers_url": "https://recruit.fyers.in/jobs/Careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "SigNoz",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/SigNoz",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Spendflo",
+    "provider": "zohorecruit",
+    "careers_url": "https://spendflo.zohorecruit.com/jobs/Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "VWO",
+    "provider": "keka",
+    "careers_url": "https://wingify.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Testsigma",
+    "provider": "keka",
+    "careers_url": "https://testsigma.keka.com/careers/",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Plane",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/plane",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "100ms",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/100ms",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Wadhwani AI",
+    "provider": "zohorecruit",
+    "careers_url": "https://wadhwaniai.zohorecruit.in/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "Glance",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/glance/jobs?content=true",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Exponent Energy",
+    "provider": "keka",
+    "careers_url": "https://exponentenergy.keka.com/careers/",
+    "domain": "automotive"
+  },
+  {
+    "company": "Springworks",
+    "provider": "zohorecruit",
+    "careers_url": "https://billedright.zohorecruit.in/jobs/Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Scrut Automation",
+    "provider": "keka",
+    "careers_url": "https://scrut.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Pazcare",
+    "provider": "zohorecruit",
+    "careers_url": "https://pazcare.zohorecruit.in/jobs/Careers",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Dozee",
+    "provider": "lever",
+    "careers_url": "https://jobs.lever.co/dozee",
+    "domain": "startup"
+  },
+  {
+    "company": "Tricog",
+    "provider": "zohorecruit",
+    "careers_url": "https://tricog.zohorecruit.com/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "STAGE",
+    "provider": "zohorecruit",
+    "careers_url": "https://stage.zohorecruit.in/jobs/Careers",
+    "domain": "startup"
+  },
+  {
+    "company": "Toddle",
+    "provider": "keka",
+    "careers_url": "https://toddle.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Adda247",
+    "provider": "keka",
+    "careers_url": "https://adda247.keka.com/careers/",
+    "domain": "startup"
+  },
+  {
+    "company": "Skit.ai",
+    "provider": "keka",
+    "careers_url": "https://skit.keka.com/careers/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Composio",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/composio",
+    "domain": "dev-tools-infra"
+  },
+  {
+    "company": "Smallest.ai",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/smallest",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Kore.ai",
+    "provider": "rippling",
+    "careers_url": "https://ats.rippling.com/koreai-india-careers/jobs",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "SpotDraft",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/spotdraft",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Peak XV (portfolio)",
+    "provider": "consider",
+    "consider_board": "sequoia-capital-india",
+    "consider_size": 3000,
+    "url": "https://careers.peakxv.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Surge by Peak XV (portfolio)",
+    "provider": "consider",
+    "consider_board": "surge-ahead",
+    "consider_size": 1500,
+    "url": "https://careers.surge.peakxv.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Chiratae Ventures (portfolio)",
+    "provider": "consider",
+    "consider_board": "chiratae",
+    "consider_size": 1500,
+    "url": "https://careers.chiratae.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Omnivore (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.omnivore.vc/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "TrueFoundry",
+    "provider": "greenhouse",
+    "api": "https://boards-api.greenhouse.io/v1/boards/truefoundry/jobs?content=true",
+    "domain": "dev-tools-infra"
   }
 ]

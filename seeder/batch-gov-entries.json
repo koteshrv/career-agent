@@ -1,6 +1,0 @@
-[
-  {"company": "ISRO", "provider": "isro", "careers_url": "https://www.isro.gov.in/ViewAllOpportunities.html", "domain": "government"},
-  {"company": "State Bank of India", "provider": "sbi", "careers_url": "https://sbi.bank.in/web/careers/current-openings", "domain": "banking-finance"},
-  {"company": "Hindustan Aeronautics Limited", "provider": "hal", "careers_url": "https://hal-india.co.in/career", "domain": "government"},
-  {"company": "C-DAC", "provider": "cdac", "careers_url": "https://www.cdac.in/index.aspx?id=current_jobs", "domain": "government"}
-]
