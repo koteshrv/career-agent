@@ -1,0 +1,121 @@
+{
+ "code": 0,
+ "data": {
+  "job_post_detail": {
+   "id": "7543621875991480594",
+   "title": "商业战略分析专家-国际化",
+   "description": "1、行业趋势研究与机会挖掘：持续跟踪海内外商业化广告行业动态，开展针对性行业调研，输出趋势分析报告，为国际化广告产品的方向规划与创新提供依据；\n2、战略支持与收入增长：作为国际化广告产品及研发团队的战略伙伴，与业务团队紧密协作，通过发起、推进重点专项（如广告产品迭代、新市场变现模式探索等），系统性寻找并落地收入提升机会；\n3、决策支撑与策略输出：对接业务负责人，基于业务核心需求开展产品洞察、多维度数据分析及外部调研，形成结构化策略建议，协助业务负责人做出关键产品决策；\n4、问题解决与落地推动：主动洞察业务运行中的问题与核心痛点，组织关键协作方开展专题讨论，输出可落地的解决方案，并协调内外部资源推动方案执行，确保问题闭环。",
+   "requirement": "1、具备扎实的定量+定性问题解决能力，商业判断力敏锐，且学习能力强，能快速掌握新业务逻辑与行业知识；\n2、有推动战略决策的经验，可参与甚至主导公司级商业化策略的制定与落地；\n3、深入理解互联网业务模式（如流量变现逻辑）及广告产品体系（如品牌广告与效果广告的差异、广告投放全链路），能精准判断业务痛点与优化方向；\n4、沟通表达能力出色，跨职能协调与组织能力强，可有效影响不同部门（如产品、工程、财务）推动协作，确保目标一致；\n5、能在快节奏的工作环境中保持高质量输出，按时完成核心任务；\n6、具备成熟的团队管理思维，可协调团队分工、推动成员高效协作，保障项目落地质量。",
+   "job_category": {
+    "id": "6704216232129726734",
+    "name": "战略",
+    "en_name": "Strategy",
+    "i18n_name": "战略",
+    "depth": 2,
+    "parent": {
+     "id": "6704215913488451847",
+     "name": "职能 / 支持",
+     "en_name": "Corporate Function / Support",
+     "i18n_name": "职能 / 支持",
+     "depth": 1,
+     "children": []
+    },
+    "children": []
+   },
+   "city_info": {
+    "code": "CT_11",
+    "name": "北京",
+    "en_name": "Beijing",
+    "i18n_name": "北京"
+   },
+   "recruit_type": {
+    "id": "101",
+    "name": "正式",
+    "en_name": "Regular",
+    "i18n_name": "正式",
+    "depth": 2,
+    "parent": {
+     "id": "1",
+     "name": "社招",
+     "en_name": "Experienced",
+     "i18n_name": "社招",
+     "depth": 1,
+     "children": [],
+     "active_status": 1,
+     "selectability": 1
+    },
+    "children": [],
+    "active_status": 1,
+    "selectability": 1
+   },
+   "publish_time": 1756387608681,
+   "channel_online_status": 1,
+   "code": "A191745",
+   "job_id": "7543624052947372295",
+   "city_list": [
+    {
+     "code": "CT_11",
+     "name": "北京",
+     "en_name": "Beijing",
+     "location_type": 3,
+     "i18n_name": "北京",
+     "py_name": "beijing",
+     "mdm_code": "MDCY00000001",
+     "node_status": 1
+    }
+   ],
+   "job_post_info": {
+    "recruitment_type": {
+     "id": "101",
+     "name": "正式",
+     "en_name": "Regular",
+     "i18n_name": "正式",
+     "depth": 2,
+     "parent": {
+      "id": "1",
+      "name": "社招",
+      "en_name": "Experienced",
+      "i18n_name": "社招",
+      "depth": 1,
+      "children": [],
+      "active_status": 1,
+      "selectability": 1
+     },
+     "children": [],
+     "active_status": 1,
+     "selectability": 1
+    },
+    "HighlightList": [],
+    "JobChannelPublishList": [],
+    "job_post_object_value_map": {},
+    "address_list": [],
+    "city_list": [],
+    "correlation_job_list": [],
+    "tag_list": [],
+    "storefront_list": [],
+    "target_major_list": [],
+    "job_post_process_time_list": [],
+    "job_level_id_list": []
+   },
+   "city_info_list_for_delivery": [
+    {
+     "code": "CT_11",
+     "name": "北京",
+     "en_name": "Beijing",
+     "location_type": 3,
+     "i18n_name": "北京",
+     "py_name": "beijing",
+     "mdm_code": "MDCY00000001",
+     "node_status": 1
+    }
+   ],
+   "tag_list": [],
+   "storefront_mode": 1,
+   "storefront_list": [],
+   "process_type": 1
+  },
+  "recommend_job_post_List": []
+ },
+ "message": "ok",
+ "error": null
+}
