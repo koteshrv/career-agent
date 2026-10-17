@@ -42,11 +42,25 @@ test('hostMatches matches suffixes on label boundaries', () => {
   assert.ok(!hostMatches('not a url', ['lever.co']));
 });
 
+test('career-site platform detailers route by tenant host or ats_provider, not by URL shape alone', async () => {
+  const d = await loadDetailers();
+  const route = job => findDetailer(d, job)?.id;
+  assert.equal(route({ url: 'https://careers.hcltech.com/job/AI-Developer-II/135827-en_US' }), 'successfactors');
+  assert.equal(route({ url: 'https://careers.allianz.com/global/en/job/100029/Customer-Care' }), 'phenom');
+  assert.equal(route({ url: 'https://jobs.citi.com/job/belfast/dev/287/99108071456' }), 'radancy');
+  assert.equal(route({ url: 'https://apply.careers.microsoft.com/careers/job/1970393556641091' }), 'eightfold');
+  // An unlisted tenant is reached through the row's ats_provider (fetcher/jd_fetcher.py spawns on it too).
+  assert.equal(route({ url: 'https://careers.acme.example/job/Pune-Dev/123456/' }), undefined);
+  assert.equal(route({ url: 'https://careers.acme.example/job/Pune-Dev/123456/', ats_provider: 'successfactors' }), 'successfactors');
+  assert.equal(route({ url: 'https://fractal.wd1.myworkdayjobs.com/Careers/job/AWS-Engineer_SR-16220' }), undefined);
+});
+
 test('run: none / text / closed / cap / timeout', async () => {
   const d = await tmpRegistry({
     'a.mjs': mod('a'),
     'n.mjs': mod('n', 'return null;'),
     'c.mjs': mod('c', 'return { text: "", closed: true };'),
+    'f.mjs': mod('f', 'return { text: "", final: true };'),
     'big.mjs': mod('big', 'return { text: "x".repeat(70000) };'),
     'slow.mjs': mod('slow', 'await new Promise(r => setTimeout(r, 500)); return { text: "late" };'),
   });
@@ -54,6 +68,7 @@ test('run: none / text / closed / cap / timeout', async () => {
   assert.deepEqual(await run({ url: 'https://a.test/1' }, d, {}), { text: 'hello https://a.test/1', closed: false, via: 'a' });
   assert.deepEqual(await run({ url: 'https://n.test/1' }, d, {}), { none: true });
   assert.deepEqual(await run({ url: 'https://c.test/1' }, d, {}), { text: '', closed: true, via: 'c' });
+  assert.deepEqual(await run({ url: 'https://f.test/1' }, d, {}), { text: '', closed: false, via: 'f', final: true });
   assert.equal((await run({ url: 'https://big.test/1' }, d, {})).text.length, 60000);
   await assert.rejects(run({ url: 'https://slow.test/1' }, d, {}, 50), /timeout/);
 });

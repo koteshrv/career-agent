@@ -43,8 +43,10 @@ export default {
       const r = await fetchJsonWithRetry(ctx, url, { timeoutMs: 15000, headers: { accept: 'application/json' } });
       const it = r?.items?.[0];
       if (!it) return { text: '', closed: true }; // unknown / unposted requisition
-      const text = oracleToText(it);
-      return text ? { text } : null;
+      // The job page renders from this same resource, so a title-only requisition
+      // (Kotak publishes thousands) has no JD on the page either: `final` stops the
+      // fetcher rendering it in Playwright, which only ever timed out or found nothing.
+      return { text: oracleToText(it), final: true };
     } catch (err) {
       if (err.status === 404 || err.status === 410) return { text: '', closed: true };
       throw err;
