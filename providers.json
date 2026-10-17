@@ -6241,5 +6241,2361 @@
     "company": "Hubject",
     "provider": "personio",
     "careers_url": "https://hubject-gmbh.jobs.personio.de"
+  },
+  {
+    "company": "Equitas Small Finance Bank",
+    "provider": "peoplestrong",
+    "careers_url": "https://horizonecareer.peoplestrong.com/home"
+  },
+  {
+    "company": "Bahwan CyberTek",
+    "provider": "ripplehire",
+    "careers_url": "https://bahwancybertek.ripplehire.com/candidate/?token=ObqcM2XVSS1IAmNNWv1H&source=CAREERSITE",
+    "ripplehire": {
+      "token": "ObqcM2XVSS1IAmNNWv1H"
+    }
+  },
+  {
+    "company": "Kotak Life Insurance",
+    "provider": "darwinbox",
+    "careers_url": "https://kotaklifeinsurance.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Axis Finance",
+    "provider": "ripplehire",
+    "careers_url": "https://axisfinance.ripplehire.com/candidate/?token=tctq0LbrHVJodn5tJWCG&source=CAREERSITE",
+    "ripplehire": {
+      "token": "tctq0LbrHVJodn5tJWCG"
+    }
+  },
+  {
+    "company": "Multiplier",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/usemultiplier"
+  },
+  {
+    "company": "Elfonze Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://elfonze.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Zydus Hospitals",
+    "provider": "darwinbox",
+    "careers_url": "https://zydushospital.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "BMW TechWorks India",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-bmwtechworks.peoplestrong.com/home"
+  },
+  {
+    "company": "Jindal Stainless",
+    "provider": "darwinbox",
+    "careers_url": "https://jslhrms.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "IIFL Finance",
+    "provider": "darwinbox",
+    "careers_url": "https://iifl.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "NIIT Foundation",
+    "provider": "zohorecruit",
+    "careers_url": "https://niitfoundation.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Scimplify",
+    "provider": "keka",
+    "careers_url": "https://scimplify.keka.com/careers/"
+  },
+  {
+    "company": "USV Private Limited",
+    "provider": "peoplestrong",
+    "careers_url": "https://usvcareers.peoplestrong.com/home"
+  },
+  {
+    "company": "Paramount Assure",
+    "provider": "keka",
+    "careers_url": "https://paramountassure.keka.com/careers/"
+  },
+  {
+    "company": "IGSSL",
+    "provider": "zohorecruit",
+    "careers_url": "https://igssl.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Vision Mechatronics",
+    "provider": "zohorecruit",
+    "careers_url": "https://vmechatronics.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Withum",
+    "provider": "zohorecruit",
+    "careers_url": "https://withum.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Tecvesten",
+    "provider": "zohorecruit",
+    "careers_url": "https://tecvesten.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Shalby Hospitals",
+    "provider": "peoplestrong",
+    "careers_url": "https://shalbycareers.peoplestrong.com/home"
+  },
+  {
+    "company": "RentoMojo",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Rentomojo&company_uuid=25D3B9BFB0",
+    "pyjamahr": {
+      "company_uuid": "25D3B9BFB0"
+    }
+  },
+  {
+    "company": "SPML Infra",
+    "provider": "darwinbox",
+    "careers_url": "https://spml.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Aditya Birla Fashion and Retail",
+    "provider": "peoplestrong",
+    "careers_url": "https://abfrlcareers.peoplestrong.com/home"
+  },
+  {
+    "company": "IPE Global",
+    "provider": "darwinbox",
+    "careers_url": "https://ipe.darwinbox.in/ms/candidatev2/5e2a892532d02/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Toprankers",
+    "provider": "keka",
+    "careers_url": "https://toprankers.keka.com/careers/"
+  },
+  {
+    "company": "Crepdog Crew",
+    "provider": "keka",
+    "careers_url": "https://crepdogcrew.keka.com/careers/"
+  },
+  {
+    "company": "Sattva Consulting",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/sattva"
+  },
+  {
+    "company": "Masai School",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Masai&company_uuid=6D17219E10",
+    "pyjamahr": {
+      "company_uuid": "6D17219E10"
+    }
+  },
+  {
+    "company": "Roots India",
+    "provider": "zohorecruit",
+    "careers_url": "https://rootsindia.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "AuxoAI",
+    "provider": "zohorecruit",
+    "careers_url": "https://auxoai.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Truww",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Truww&company_uuid=1A838B66E8",
+    "pyjamahr": {
+      "company_uuid": "1A838B66E8"
+    }
+  },
+  {
+    "company": "Zydus Lifesciences",
+    "provider": "darwinbox",
+    "careers_url": "https://zydusgroup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Mobolutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://mobolutions.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Visit Health",
+    "provider": "keka",
+    "careers_url": "https://getvisitapp.keka.com/careers/"
+  },
+  {
+    "company": "Brigade Group",
+    "provider": "darwinbox",
+    "careers_url": "https://brigadegroup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "nCircle Tech",
+    "provider": "zohorecruit",
+    "careers_url": "https://ncircletech.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "CanKids KidsCan",
+    "provider": "zohorecruit",
+    "careers_url": "https://cankidsindia.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "AgroStar",
+    "provider": "darwinbox",
+    "careers_url": "https://agrostar.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Mindsprint",
+    "provider": "darwinbox",
+    "careers_url": "https://mindsprint.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Softobiz Technologies",
+    "provider": "keka",
+    "careers_url": "https://softobiz.keka.com/careers/"
+  },
+  {
+    "company": "Ugaoo",
+    "provider": "keka",
+    "careers_url": "https://ugaoo.keka.com/careers/"
+  },
+  {
+    "company": "Innofied Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://innofied.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Smartwork Consultants",
+    "provider": "zohorecruit",
+    "careers_url": "https://smartworkconsultants.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Gamlaa Bedding",
+    "provider": "keka",
+    "careers_url": "https://gamlaa.keka.com/careers/"
+  },
+  {
+    "company": "HomeLane",
+    "provider": "darwinbox",
+    "careers_url": "https://homelane.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Algoworks",
+    "provider": "keka",
+    "careers_url": "https://algoworks.keka.com/careers/"
+  },
+  {
+    "company": "SAVA Healthcare",
+    "provider": "keka",
+    "careers_url": "https://savaglobal.keka.com/careers/"
+  },
+  {
+    "company": "Aarti Industries",
+    "provider": "darwinbox",
+    "careers_url": "https://aartiindustries.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Ashoka University",
+    "provider": "darwinbox",
+    "careers_url": "https://hrmsashoka.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Rohan Builders",
+    "provider": "darwinbox",
+    "careers_url": "https://rohanbuilders.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Extension ERP",
+    "provider": "zohorecruit",
+    "careers_url": "https://extensionerp.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Navneet Education",
+    "provider": "sensehq",
+    "careers_url": "https://navneet.sensehq.com/careers"
+  },
+  {
+    "company": "SIDGS",
+    "provider": "zohorecruit",
+    "careers_url": "https://sidgs.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Trinity Touch",
+    "provider": "keka",
+    "careers_url": "https://trinitytouch.keka.com/careers/"
+  },
+  {
+    "company": "Duroflex",
+    "provider": "darwinbox",
+    "careers_url": "https://duroflex.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Suffescom Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://suffescom.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Koantek",
+    "provider": "zohorecruit",
+    "careers_url": "https://koantek.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "iTeach Schools",
+    "provider": "keka",
+    "careers_url": "https://iteachschools.keka.com/careers/"
+  },
+  {
+    "company": "Pointo",
+    "provider": "keka",
+    "careers_url": "https://pointo.keka.com/careers/"
+  },
+  {
+    "company": "Syren Cloud",
+    "provider": "keka",
+    "careers_url": "https://syrencloud.keka.com/careers/"
+  },
+  {
+    "company": "Otsi Global Services",
+    "provider": "zohorecruit",
+    "careers_url": "https://otsi-global.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Papigen",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Papigen&company_uuid=4458B79736",
+    "pyjamahr": {
+      "company_uuid": "4458B79736"
+    }
+  },
+  {
+    "company": "Farmers for Forests",
+    "provider": "zohorecruit",
+    "careers_url": "https://farmersforforests.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "CleanMax",
+    "provider": "keka",
+    "careers_url": "https://cleanmax.keka.com/careers/"
+  },
+  {
+    "company": "E2M Solutions",
+    "provider": "keka",
+    "careers_url": "https://e2msolutions.keka.com/careers/"
+  },
+  {
+    "company": "Deepak Group",
+    "provider": "darwinbox",
+    "careers_url": "https://deepak.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Goodera",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/goodera"
+  },
+  {
+    "company": "Altraize",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=ALTRAIZE&company_uuid=A51BACEDAD",
+    "pyjamahr": {
+      "company_uuid": "A51BACEDAD"
+    }
+  },
+  {
+    "company": "DS Group",
+    "provider": "peoplestrong",
+    "careers_url": "https://dscareers.peoplestrong.com/home"
+  },
+  {
+    "company": "Kidvento Education",
+    "provider": "keka",
+    "careers_url": "https://kidvento.keka.com/careers/"
+  },
+  {
+    "company": "OnsiteGo",
+    "provider": "keka",
+    "careers_url": "https://onsitego.keka.com/careers/"
+  },
+  {
+    "company": "Raptee.HV",
+    "provider": "keka",
+    "careers_url": "https://raptee.keka.com/careers/"
+  },
+  {
+    "company": "Vivriti Capital",
+    "provider": "darwinbox",
+    "careers_url": "https://vivriti.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Accounting Baba",
+    "provider": "zohorecruit",
+    "careers_url": "https://accountingbaba.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Xapads Media",
+    "provider": "zohorecruit",
+    "careers_url": "https://xapads.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Kapture CRM",
+    "provider": "keka",
+    "careers_url": "https://kapturecrm.keka.com/careers/"
+  },
+  {
+    "company": "Perceptyne",
+    "provider": "keka",
+    "careers_url": "https://perceptyne.keka.com/careers/"
+  },
+  {
+    "company": "Sakra World Hospital",
+    "provider": "darwinbox",
+    "careers_url": "https://sakraworldhospital.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "TBO",
+    "provider": "darwinbox",
+    "careers_url": "https://tbo.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Inc42 Media",
+    "provider": "keka",
+    "careers_url": "https://inc42.keka.com/careers/"
+  },
+  {
+    "company": "myHQ",
+    "provider": "keka",
+    "careers_url": "https://myhq.keka.com/careers/"
+  },
+  {
+    "company": "Polycab India",
+    "provider": "darwinbox",
+    "careers_url": "https://polycab.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Tata STRIVE",
+    "provider": "darwinbox",
+    "careers_url": "https://tatastrive.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "HealthMinds",
+    "provider": "zohorecruit",
+    "careers_url": "https://healthminds.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Ken Research",
+    "provider": "keka",
+    "careers_url": "https://kenresearch.keka.com/careers/"
+  },
+  {
+    "company": "Simandhar Education",
+    "provider": "keka",
+    "careers_url": "https://simandhareducation.keka.com/careers/"
+  },
+  {
+    "company": "Affle",
+    "provider": "darwinbox",
+    "careers_url": "https://affle.darwinbox.in/ms/candidatev2/5ee869edb4c92/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Sid's Farm",
+    "provider": "keka",
+    "careers_url": "https://sidsfarm.keka.com/careers/"
+  },
+  {
+    "company": "Avaada",
+    "provider": "darwinbox",
+    "careers_url": "https://myavaada.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "StatusNeo",
+    "provider": "zohorecruit",
+    "careers_url": "https://statusneo.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Ucamind",
+    "provider": "zohorecruit",
+    "careers_url": "https://ucamind.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Axis Trustee Services",
+    "provider": "ripplehire",
+    "careers_url": "https://axistrustee.ripplehire.com/candidate/?token=aJFBwByIm484EVLeF07b&source=CAREERSITE",
+    "ripplehire": {
+      "token": "aJFBwByIm484EVLeF07b"
+    }
+  },
+  {
+    "company": "360 Degree Cloud",
+    "provider": "keka",
+    "careers_url": "https://360degreecloud.keka.com/careers/"
+  },
+  {
+    "company": "Dentalkart",
+    "provider": "zohorecruit",
+    "careers_url": "https://dentalkart.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Zealant Consulting Group",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Zealant%20Consulting%20Group&company_uuid=8099690F7B",
+    "pyjamahr": {
+      "company_uuid": "8099690F7B"
+    }
+  },
+  {
+    "company": "ConveGenius",
+    "provider": "keka",
+    "careers_url": "https://convegenius.keka.com/careers/"
+  },
+  {
+    "company": "Kimirica Hunter International",
+    "provider": "keka",
+    "careers_url": "https://kimiricahunter.keka.com/careers/"
+  },
+  {
+    "company": "Bright Money",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/brightmoney"
+  },
+  {
+    "company": "Futurism Technologies",
+    "provider": "mynexthire",
+    "careers_url": "https://futurismtechnologies.mynexthire.com",
+    "mynexthire": {
+      "tenant": "futurismtechnologies"
+    }
+  },
+  {
+    "company": "Eazy ERP Technologies",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Eazy%20ERP%20Technologies%20Pvt%20Ltd&company_uuid=60E54746D2",
+    "pyjamahr": {
+      "company_uuid": "60E54746D2"
+    }
+  },
+  {
+    "company": "8 Views",
+    "provider": "keka",
+    "careers_url": "https://8views.keka.com/careers/"
+  },
+  {
+    "company": "In2IT Enterprise Business Solutions",
+    "provider": "keka",
+    "careers_url": "https://in2itebs.keka.com/careers/"
+  },
+  {
+    "company": "Coditude",
+    "provider": "keka",
+    "careers_url": "https://coditude.keka.com/careers/"
+  },
+  {
+    "company": "SNS Info",
+    "provider": "zohorecruit",
+    "careers_url": "https://snsin.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Soterius",
+    "provider": "keka",
+    "careers_url": "https://soterius.keka.com/careers/"
+  },
+  {
+    "company": "Greenko Group",
+    "provider": "darwinbox",
+    "careers_url": "https://greenkogroup.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "iQuanti",
+    "provider": "darwinbox",
+    "careers_url": "https://iquanti.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Index Infotech",
+    "provider": "zohorecruit",
+    "careers_url": "https://indexinfotech.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Avoma",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/avoma"
+  },
+  {
+    "company": "Elance Learning",
+    "provider": "keka",
+    "careers_url": "https://elancelearning.keka.com/careers/"
+  },
+  {
+    "company": "Oneture Technologies",
+    "provider": "keka",
+    "careers_url": "https://oneture.keka.com/careers/"
+  },
+  {
+    "company": "United Way Mumbai",
+    "provider": "keka",
+    "careers_url": "https://unitedwaymumbai.keka.com/careers/"
+  },
+  {
+    "company": "FCI Consultants",
+    "provider": "zohorecruit",
+    "careers_url": "https://fci-ccm.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Nestack",
+    "provider": "zohorecruit",
+    "careers_url": "https://nestack.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "StarClinch",
+    "provider": "zohorecruit",
+    "careers_url": "https://starclinch.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Aptus Data Labs",
+    "provider": "zohorecruit",
+    "careers_url": "https://aptusdatalabs.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Ecoste",
+    "provider": "zohorecruit",
+    "careers_url": "https://ecoste.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "BeyondKey",
+    "provider": "keka",
+    "careers_url": "https://beyondkey.keka.com/careers/"
+  },
+  {
+    "company": "Digit88",
+    "provider": "keka",
+    "careers_url": "https://digit88.keka.com/careers/"
+  },
+  {
+    "company": "ELGi Equipments",
+    "provider": "darwinbox",
+    "careers_url": "https://elgi.darwinbox.in/ms/candidatev2/a61e65404e890b/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Appex Innovation",
+    "provider": "zohorecruit",
+    "careers_url": "https://appexinnovation.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "SaaS Labs (JustCall)",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/saas-labs"
+  },
+  {
+    "company": "Acuiti Labs",
+    "provider": "keka",
+    "careers_url": "https://acuitilabs.keka.com/careers/"
+  },
+  {
+    "company": "DigiMantra",
+    "provider": "keka",
+    "careers_url": "https://digimantra.keka.com/careers/"
+  },
+  {
+    "company": "Indigrators",
+    "provider": "keka",
+    "careers_url": "https://indigrators.keka.com/careers/"
+  },
+  {
+    "company": "Infollion",
+    "provider": "keka",
+    "careers_url": "https://infollion.keka.com/careers/"
+  },
+  {
+    "company": "Panacea Biotec",
+    "provider": "darwinbox",
+    "careers_url": "https://panaceabiotec.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Art X",
+    "provider": "zohorecruit",
+    "careers_url": "https://art-x.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Axiamatic",
+    "provider": "zohorecruit",
+    "careers_url": "https://axiamatic.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "GladOwl Web Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://gladowl.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Peepul India",
+    "provider": "zohorecruit",
+    "careers_url": "https://peepulindia.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Intugine",
+    "provider": "freshteam",
+    "careers_url": "https://intugine.freshteam.com/jobs"
+  },
+  {
+    "company": "Skylark Drones",
+    "provider": "keka",
+    "careers_url": "https://skylarkdrones.keka.com/careers/"
+  },
+  {
+    "company": "Techsol Engineers",
+    "provider": "keka",
+    "careers_url": "https://techsolengineers.keka.com/careers/"
+  },
+  {
+    "company": "TAS India",
+    "provider": "zohorecruit",
+    "careers_url": "https://tasind.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Cygni Energy",
+    "provider": "keka",
+    "careers_url": "https://cygni.keka.com/careers/"
+  },
+  {
+    "company": "ERBrains",
+    "provider": "keka",
+    "careers_url": "https://erbrains.keka.com/careers/"
+  },
+  {
+    "company": "Identixweb",
+    "provider": "keka",
+    "careers_url": "https://identixweb.keka.com/careers/"
+  },
+  {
+    "company": "SalesCode.ai",
+    "provider": "keka",
+    "careers_url": "https://salescodeai.keka.com/careers/"
+  },
+  {
+    "company": "Agivant",
+    "provider": "zohorecruit",
+    "careers_url": "https://agivant.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "AGSuite Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://agsuitetech.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Blue5Green",
+    "provider": "zohorecruit",
+    "careers_url": "https://blue5green.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "KeyValue",
+    "provider": "zohorecruit",
+    "careers_url": "https://keyvalue.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "PropSolutions4U",
+    "provider": "zohorecruit",
+    "careers_url": "https://propsolutions4u.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Synoriq",
+    "provider": "zohorecruit",
+    "careers_url": "https://synoriq.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "21K School",
+    "provider": "keka",
+    "careers_url": "https://21kschool.keka.com/careers/"
+  },
+  {
+    "company": "EyeROV",
+    "provider": "keka",
+    "careers_url": "https://eyerov.keka.com/careers/"
+  },
+  {
+    "company": "RackBank",
+    "provider": "keka",
+    "careers_url": "https://rackbank.keka.com/careers/"
+  },
+  {
+    "company": "Gravita India",
+    "provider": "darwinbox",
+    "careers_url": "https://gravita.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Tekfriday",
+    "provider": "zohorecruit",
+    "careers_url": "https://tekfriday.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Autoprint Machinery",
+    "provider": "zohorecruit",
+    "careers_url": "https://autoprint.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "HC Global Financial Services",
+    "provider": "zohorecruit",
+    "careers_url": "https://hcglobalfs.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Miles Education",
+    "provider": "zohorecruit",
+    "careers_url": "https://mileseducation.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Sciometrix",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=SCIOMETRIX&company_uuid=0F438A8B97",
+    "pyjamahr": {
+      "company_uuid": "0F438A8B97"
+    }
+  },
+  {
+    "company": "Antier Solutions",
+    "provider": "keka",
+    "careers_url": "https://antiersolutions.keka.com/careers/"
+  },
+  {
+    "company": "Biz4Group",
+    "provider": "keka",
+    "careers_url": "https://biz4group.keka.com/careers/"
+  },
+  {
+    "company": "Communication Crafts",
+    "provider": "keka",
+    "careers_url": "https://communicationcrafts.keka.com/careers/"
+  },
+  {
+    "company": "ePayLater",
+    "provider": "keka",
+    "careers_url": "https://epaylater.keka.com/careers/"
+  },
+  {
+    "company": "Impact Analytics",
+    "provider": "keka",
+    "careers_url": "https://impactanalytics.keka.com/careers/"
+  },
+  {
+    "company": "Jeebly",
+    "provider": "keka",
+    "careers_url": "https://jeebly.keka.com/careers/"
+  },
+  {
+    "company": "KogniVera",
+    "provider": "keka",
+    "careers_url": "https://kognivera.keka.com/careers/"
+  },
+  {
+    "company": "Zuddl",
+    "provider": "keka",
+    "careers_url": "https://zuddl.keka.com/careers/"
+  },
+  {
+    "company": "Movin",
+    "provider": "darwinbox",
+    "careers_url": "https://movin.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Praj Industries",
+    "provider": "darwinbox",
+    "careers_url": "https://praj.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Seclore",
+    "provider": "darwinbox",
+    "careers_url": "https://seclore.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Corporate Professionals",
+    "provider": "zohorecruit",
+    "careers_url": "https://corporateprofessionals.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Innover Digital",
+    "provider": "zohorecruit",
+    "careers_url": "https://innoverdigital.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Quicko",
+    "provider": "zohorecruit",
+    "careers_url": "https://quicko.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Vigaet",
+    "provider": "zohorecruit",
+    "careers_url": "https://vigaet.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Increff",
+    "provider": "zohorecruit",
+    "careers_url": "https://increff.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Zamp",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/zamp-ai"
+  },
+  {
+    "company": "Supra ITS",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Supra%20ITS&company_uuid=4B2FEF8126",
+    "pyjamahr": {
+      "company_uuid": "4B2FEF8126"
+    }
+  },
+  {
+    "company": "10Decoders",
+    "provider": "keka",
+    "careers_url": "https://10decoders.keka.com/careers/"
+  },
+  {
+    "company": "Analytics Vidhya",
+    "provider": "keka",
+    "careers_url": "https://analyticsvidhya.keka.com/careers/"
+  },
+  {
+    "company": "Auriga IT",
+    "provider": "keka",
+    "careers_url": "https://aurigait.keka.com/careers/"
+  },
+  {
+    "company": "Flair Labs",
+    "provider": "keka",
+    "careers_url": "https://flairlabs.keka.com/careers/"
+  },
+  {
+    "company": "Pandorum Technologies",
+    "provider": "keka",
+    "careers_url": "https://pandorum.keka.com/careers/"
+  },
+  {
+    "company": "Pramana",
+    "provider": "keka",
+    "careers_url": "https://pramana.keka.com/careers/"
+  },
+  {
+    "company": "TartanHQ",
+    "provider": "keka",
+    "careers_url": "https://tartanhq.keka.com/careers/"
+  },
+  {
+    "company": "Tradelab Technologies",
+    "provider": "keka",
+    "careers_url": "https://tradelab.keka.com/careers/"
+  },
+  {
+    "company": "University Living",
+    "provider": "keka",
+    "careers_url": "https://universityliving.keka.com/careers/"
+  },
+  {
+    "company": "CollegeDekho",
+    "provider": "darwinbox",
+    "careers_url": "https://collegedekhohrms.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Ardex Endura",
+    "provider": "zohorecruit",
+    "careers_url": "https://ardexendura.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Bempu Health",
+    "provider": "zohorecruit",
+    "careers_url": "https://bempu.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Cessna Lifeline",
+    "provider": "zohorecruit",
+    "careers_url": "https://cessnalifeline.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "eSparkBiz",
+    "provider": "zohorecruit",
+    "careers_url": "https://esparkinfo.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Phantom FX",
+    "provider": "zohorecruit",
+    "careers_url": "https://phantom-fx.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Kratikal Tech",
+    "provider": "zohorecruit",
+    "careers_url": "https://kratikal.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Techvaria",
+    "provider": "zohorecruit",
+    "careers_url": "https://techvaria.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "GreedyGame",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=GreedyGame&company_uuid=62673CED1A",
+    "pyjamahr": {
+      "company_uuid": "62673CED1A"
+    }
+  },
+  {
+    "company": "1to1help",
+    "provider": "keka",
+    "careers_url": "https://1to1help.keka.com/careers/"
+  },
+  {
+    "company": "BabyOrgano",
+    "provider": "keka",
+    "careers_url": "https://babyorgano.keka.com/careers/"
+  },
+  {
+    "company": "Foxsense",
+    "provider": "keka",
+    "careers_url": "https://foxsense.keka.com/careers/"
+  },
+  {
+    "company": "Oswaal Books",
+    "provider": "keka",
+    "careers_url": "https://oswaalbooks.keka.com/careers/"
+  },
+  {
+    "company": "Shott",
+    "provider": "keka",
+    "careers_url": "https://shott.keka.com/careers/"
+  },
+  {
+    "company": "Taazaa",
+    "provider": "keka",
+    "careers_url": "https://taazaa.keka.com/careers/"
+  },
+  {
+    "company": "Vizen Life Sciences",
+    "provider": "keka",
+    "careers_url": "https://vizenlifesciences.keka.com/careers/"
+  },
+  {
+    "company": "Axis Clinicals",
+    "provider": "darwinbox",
+    "careers_url": "https://axisclinicals.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Rockman Industries",
+    "provider": "darwinbox",
+    "careers_url": "https://rockman.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Aparajitha Corporate Services",
+    "provider": "zohorecruit",
+    "careers_url": "https://aparajitha.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Recode Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://recodesolutions.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Swaniti Global",
+    "provider": "zohorecruit",
+    "careers_url": "https://swaniti.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Tata Play Fiber",
+    "provider": "zohorecruit",
+    "careers_url": "https://tataplayfiber.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Genzeon",
+    "provider": "zohorecruit",
+    "careers_url": "https://genzeon.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "InPhase Power",
+    "provider": "zohorecruit",
+    "careers_url": "https://inphase.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Jack Laurie Group",
+    "provider": "zohorecruit",
+    "careers_url": "https://jacklauriegroup.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "SgurrEnergy",
+    "provider": "zohorecruit",
+    "careers_url": "https://sgurrenergy.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "AdScholars",
+    "provider": "keka",
+    "careers_url": "https://adscholars.keka.com/careers/"
+  },
+  {
+    "company": "Nethority",
+    "provider": "keka",
+    "careers_url": "https://nethority.keka.com/careers/"
+  },
+  {
+    "company": "The Chopras (TC Global)",
+    "provider": "keka",
+    "careers_url": "https://tcglobal.keka.com/careers/"
+  },
+  {
+    "company": "Sharda Motor Industries",
+    "provider": "darwinbox",
+    "careers_url": "https://shardamotor.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Annova Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://annovasolutions.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "GSource Data",
+    "provider": "zohorecruit",
+    "careers_url": "https://gsourcedata.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "SSS Grameen",
+    "provider": "zohorecruit",
+    "careers_url": "https://sssgrameen.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "WebIndia",
+    "provider": "zohorecruit",
+    "careers_url": "https://webindiainc.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Truminds",
+    "provider": "turbohire",
+    "careers_url": "https://truminds.turbohire.co/careerpage/2b7541be-4b35-4cd3-8ba3-09173acb3de9"
+  },
+  {
+    "company": "BC Web Wise",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=BC%20Web%20Wise%20Pvt%20Ltd&company_uuid=83B2D4892E",
+    "pyjamahr": {
+      "company_uuid": "83B2D4892E"
+    }
+  },
+  {
+    "company": "Kodo",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Kodo&company_uuid=FC3BF22FD8",
+    "pyjamahr": {
+      "company_uuid": "FC3BF22FD8"
+    }
+  },
+  {
+    "company": "Ariqt",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Ariqt%20International&company_uuid=F26B1A400F",
+    "pyjamahr": {
+      "company_uuid": "F26B1A400F"
+    }
+  },
+  {
+    "company": "Dreamcast",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Dreamcast&company_uuid=B4AFBF74FD",
+    "pyjamahr": {
+      "company_uuid": "B4AFBF74FD"
+    }
+  },
+  {
+    "company": "Casepoint",
+    "provider": "keka",
+    "careers_url": "https://casepoint.keka.com/careers/"
+  },
+  {
+    "company": "Kilowott",
+    "provider": "keka",
+    "careers_url": "https://kilowott.keka.com/careers/"
+  },
+  {
+    "company": "MontyCloud",
+    "provider": "keka",
+    "careers_url": "https://montycloud.keka.com/careers/"
+  },
+  {
+    "company": "Mydbops",
+    "provider": "keka",
+    "careers_url": "https://mydbops.keka.com/careers/"
+  },
+  {
+    "company": "Parity Cube",
+    "provider": "keka",
+    "careers_url": "https://paritycube.keka.com/careers/"
+  },
+  {
+    "company": "Superplum",
+    "provider": "keka",
+    "careers_url": "https://superplum.keka.com/careers/"
+  },
+  {
+    "company": "Svadha",
+    "provider": "keka",
+    "careers_url": "https://svadha.keka.com/careers/"
+  },
+  {
+    "company": "Casagrand",
+    "provider": "darwinbox",
+    "careers_url": "https://casagrand.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "GoKhana",
+    "provider": "zohorecruit",
+    "careers_url": "https://gokhana.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Meril Life Sciences",
+    "provider": "zohorecruit",
+    "careers_url": "https://merillife.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Navinyaa",
+    "provider": "zohorecruit",
+    "careers_url": "https://navinyaa.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "IncubXperts",
+    "provider": "zohorecruit",
+    "careers_url": "https://incubxperts.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "SYMB Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://symbtechnologies.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "ShopDeck",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=ShopDeck&company_uuid=AA7DCF5D05",
+    "pyjamahr": {
+      "company_uuid": "AA7DCF5D05"
+    }
+  },
+  {
+    "company": "Winvesta",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Winvesta&company_uuid=668C8C1E18",
+    "pyjamahr": {
+      "company_uuid": "668C8C1E18"
+    }
+  },
+  {
+    "company": "Freespace",
+    "provider": "keka",
+    "careers_url": "https://afreespace.keka.com/careers/"
+  },
+  {
+    "company": "AppWrk",
+    "provider": "keka",
+    "careers_url": "https://appwrk.keka.com/careers/"
+  },
+  {
+    "company": "Chapter247",
+    "provider": "keka",
+    "careers_url": "https://chapter247.keka.com/careers/"
+  },
+  {
+    "company": "Silicon Signals",
+    "provider": "keka",
+    "careers_url": "https://siliconsignals.keka.com/careers/"
+  },
+  {
+    "company": "Wishlink",
+    "provider": "keka",
+    "careers_url": "https://wishlink.keka.com/careers/"
+  },
+  {
+    "company": "Exxat",
+    "provider": "darwinbox",
+    "careers_url": "https://exxat.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Mordor Intelligence",
+    "provider": "darwinbox",
+    "careers_url": "https://mordorintelligence.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "LEAD School",
+    "provider": "darwinbox",
+    "careers_url": "https://myleadschool.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Yotta Infrastructure",
+    "provider": "darwinbox",
+    "careers_url": "https://yotta.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Codelogicx",
+    "provider": "zohorecruit",
+    "careers_url": "https://codelogicx.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "MulticoreWare",
+    "provider": "zohorecruit",
+    "careers_url": "https://multicorewareinc.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Simbian",
+    "provider": "zohorecruit",
+    "careers_url": "https://simbian.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "VMSB Goa",
+    "provider": "zohorecruit",
+    "careers_url": "https://vmsbgoa.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Infusory Future Tech Labs",
+    "provider": "zohorecruit",
+    "careers_url": "https://infusory.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Datoms",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=DATOMS&company_uuid=704522BED8",
+    "pyjamahr": {
+      "company_uuid": "704522BED8"
+    }
+  },
+  {
+    "company": "Rekruton Technologies",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Rekruton%20Technologies&company_uuid=703F4B137C",
+    "pyjamahr": {
+      "company_uuid": "703F4B137C"
+    }
+  },
+  {
+    "company": "AH International",
+    "provider": "keka",
+    "careers_url": "https://ahinternational.keka.com/careers/"
+  },
+  {
+    "company": "Aura Cloud",
+    "provider": "keka",
+    "careers_url": "https://auracloud.keka.com/careers/"
+  },
+  {
+    "company": "BOT VFX",
+    "provider": "keka",
+    "careers_url": "https://botvfx.keka.com/careers/"
+  },
+  {
+    "company": "Difinity Digital",
+    "provider": "keka",
+    "careers_url": "https://difinitydigital.keka.com/careers/"
+  },
+  {
+    "company": "Grexa AI",
+    "provider": "keka",
+    "careers_url": "https://grexa.keka.com/careers/"
+  },
+  {
+    "company": "Magenta Mobility",
+    "provider": "keka",
+    "careers_url": "https://magentamobility.keka.com/careers/"
+  },
+  {
+    "company": "SurveySparrow",
+    "provider": "keka",
+    "careers_url": "https://surveysparrow.keka.com/careers/"
+  },
+  {
+    "company": "Vasy ERP",
+    "provider": "keka",
+    "careers_url": "https://vasyerp.keka.com/careers/"
+  },
+  {
+    "company": "AAJ Enterprises",
+    "provider": "zohorecruit",
+    "careers_url": "https://aajenterprises.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "CA Monk",
+    "provider": "zohorecruit",
+    "careers_url": "https://camonk.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Kwality Spices",
+    "provider": "zohorecruit",
+    "careers_url": "https://kwalityspices.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Leapsurge",
+    "provider": "zohorecruit",
+    "careers_url": "https://leapsurge.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Paladin Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://paladintech.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "WizCommerce",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/wizcommerce"
+  },
+  {
+    "company": "Monocept",
+    "provider": "turbohire",
+    "careers_url": "https://monocept.turbohire.co/dashboardv2?orgId=0e8227c1-c352-4202-8e40-c0aa16b6ca69&type=0"
+  },
+  {
+    "company": "Basilic Fly Studio",
+    "provider": "keka",
+    "careers_url": "https://basilicflystudio.keka.com/careers/"
+  },
+  {
+    "company": "Changeink",
+    "provider": "keka",
+    "careers_url": "https://changeinkk.keka.com/careers/"
+  },
+  {
+    "company": "Perstorp India",
+    "provider": "keka",
+    "careers_url": "https://perstorp.keka.com/careers/"
+  },
+  {
+    "company": "Phykon",
+    "provider": "keka",
+    "careers_url": "https://phykon.keka.com/careers/"
+  },
+  {
+    "company": "Y-Axis",
+    "provider": "darwinbox",
+    "careers_url": "https://y-axis.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "2Base Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://2basetechnologies.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "The Elixr Labs",
+    "provider": "zohorecruit",
+    "careers_url": "https://theelixrlabs.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "VKU Certification",
+    "provider": "zohorecruit",
+    "careers_url": "https://vkucertification.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Crossbow Labs",
+    "provider": "zohorecruit",
+    "careers_url": "https://crossbowlabs.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Eclat India",
+    "provider": "zohorecruit",
+    "careers_url": "https://eclatindia.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Go Gauge Logistics",
+    "provider": "zohorecruit",
+    "careers_url": "https://gogauge.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Indus Systems & Services",
+    "provider": "zohorecruit",
+    "careers_url": "https://indussystem.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "EazyGrad",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=EazyGrad&company_uuid=8E54303783",
+    "pyjamahr": {
+      "company_uuid": "8E54303783"
+    }
+  },
+  {
+    "company": "Amara Raja",
+    "provider": "peoplestrong",
+    "careers_url": "https://amararajacareers.peoplestrong.com/home"
+  },
+  {
+    "company": "BookMyTourNow",
+    "provider": "keka",
+    "careers_url": "https://bookmytournow.keka.com/careers/"
+  },
+  {
+    "company": "Hi-Tech Robotic Systemz",
+    "provider": "keka",
+    "careers_url": "https://hitechroboticsystemz.keka.com/careers/"
+  },
+  {
+    "company": "Neutrinos",
+    "provider": "keka",
+    "careers_url": "https://neutrinos.keka.com/careers/"
+  },
+  {
+    "company": "Sapro",
+    "provider": "keka",
+    "careers_url": "https://sapro.keka.com/careers/"
+  },
+  {
+    "company": "Tohands",
+    "provider": "keka",
+    "careers_url": "https://tohands.keka.com/careers/"
+  },
+  {
+    "company": "TVARIT",
+    "provider": "keka",
+    "careers_url": "https://tvarit.keka.com/careers/"
+  },
+  {
+    "company": "WeAddo",
+    "provider": "keka",
+    "careers_url": "https://weaddo.keka.com/careers/"
+  },
+  {
+    "company": "Emkay Global Financial Services",
+    "provider": "darwinbox",
+    "careers_url": "https://emkay.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Spark Minda",
+    "provider": "darwinbox",
+    "careers_url": "https://sparkminda-hris.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Address Advisors",
+    "provider": "zohorecruit",
+    "careers_url": "https://addressadvisors.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Cognethro",
+    "provider": "zohorecruit",
+    "careers_url": "https://cognethro.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "JungleWorks",
+    "provider": "zohorecruit",
+    "careers_url": "https://jungleworks.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "KG CRM Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://kgcrmsolutions.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "MyTravaly",
+    "provider": "zohorecruit",
+    "careers_url": "https://mytravaly.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Noponano",
+    "provider": "zohorecruit",
+    "careers_url": "https://noponano.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Prescience Decision Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://prescienceds.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Redseer Strategy Consultants",
+    "provider": "zohorecruit",
+    "careers_url": "https://redseer.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Skylok Aviation",
+    "provider": "zohorecruit",
+    "careers_url": "https://skylokaviation.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Vivusoft",
+    "provider": "zohorecruit",
+    "careers_url": "https://vivusoft.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "WeTransCloud",
+    "provider": "zohorecruit",
+    "careers_url": "https://wetranscloud.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Accio Robotics",
+    "provider": "zohorecruit",
+    "careers_url": "https://acciorobotics.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Blufig",
+    "provider": "zohorecruit",
+    "careers_url": "https://blufig.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "McLaren Strategic Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://mclarenss.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Bynry",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Bynry&company_uuid=1A8D01785C",
+    "pyjamahr": {
+      "company_uuid": "1A8D01785C"
+    }
+  },
+  {
+    "company": "Zartek Technologies",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Zartek%20Technologies&company_uuid=4121BE33C7",
+    "pyjamahr": {
+      "company_uuid": "4121BE33C7"
+    }
+  },
+  {
+    "company": "The Better India",
+    "provider": "freshteam",
+    "careers_url": "https://thebetterindia.freshteam.com/jobs"
+  },
+  {
+    "company": "VMEdulife",
+    "provider": "freshteam",
+    "careers_url": "https://vmedulife.freshteam.com/jobs"
+  },
+  {
+    "company": "Adaan Digital Solutions",
+    "provider": "keka",
+    "careers_url": "https://adaan.keka.com/careers/"
+  },
+  {
+    "company": "Avizva",
+    "provider": "keka",
+    "careers_url": "https://avizva.keka.com/careers/"
+  },
+  {
+    "company": "BimaKavach",
+    "provider": "keka",
+    "careers_url": "https://bimakavach.keka.com/careers/"
+  },
+  {
+    "company": "Shopflo",
+    "provider": "keka",
+    "careers_url": "https://shopflo.keka.com/careers/"
+  },
+  {
+    "company": "Tatvic Analytics",
+    "provider": "keka",
+    "careers_url": "https://tatvic.keka.com/careers/"
+  },
+  {
+    "company": "Blue Tokai Coffee Roasters",
+    "provider": "darwinbox",
+    "careers_url": "https://bluetokaicoffee.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "DMI Finance",
+    "provider": "darwinbox",
+    "careers_url": "https://dmiunify.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Opteamix",
+    "provider": "darwinbox",
+    "careers_url": "https://opteamix.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Acowale",
+    "provider": "zohorecruit",
+    "careers_url": "https://acowale.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Azilen Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://azilen.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Growisto",
+    "provider": "zohorecruit",
+    "careers_url": "https://growisto.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "GJEPC",
+    "provider": "zohorecruit",
+    "careers_url": "https://gjepc.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Agilisium",
+    "provider": "zohorecruit",
+    "careers_url": "https://agilisium.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "CloudNow Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://cloudnowtech.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Intuit Consultancy",
+    "provider": "zohorecruit",
+    "careers_url": "https://intuitconsultancy.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Jetbro",
+    "provider": "zohorecruit",
+    "careers_url": "https://jetbro.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Rigel Networks",
+    "provider": "zohorecruit",
+    "careers_url": "https://rigelnetworks.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Superfans (formerly Vajro)",
+    "provider": "turbohire",
+    "careers_url": "https://vajro.turbohire.co/dashboardv2?orgId=0f4a304c-9cce-4238-9469-c861fede6430&type=0"
+  },
+  {
+    "company": "Cyboard School",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Cyboard%20School&company_uuid=ADDD605765",
+    "pyjamahr": {
+      "company_uuid": "ADDD605765"
+    }
+  },
+  {
+    "company": "SolGuruz",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=SolGuruz%20LLP&company_uuid=EFDD485822",
+    "pyjamahr": {
+      "company_uuid": "EFDD485822"
+    }
+  },
+  {
+    "company": "Rane Group",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-rane.peoplestrong.com/home"
+  },
+  {
+    "company": "Sobha Limited",
+    "provider": "peoplestrong",
+    "careers_url": "https://sobhalimited-careers.peoplestrong.com/home"
+  },
+  {
+    "company": "7EDGE",
+    "provider": "keka",
+    "careers_url": "https://7edge.keka.com/careers/"
+  },
+  {
+    "company": "Awiros",
+    "provider": "keka",
+    "careers_url": "https://awiros.keka.com/careers/"
+  },
+  {
+    "company": "Dynamics Monk",
+    "provider": "keka",
+    "careers_url": "https://dynamicsmonk.keka.com/careers/"
+  },
+  {
+    "company": "Gurully",
+    "provider": "keka",
+    "careers_url": "https://gurully.keka.com/careers/"
+  },
+  {
+    "company": "Kevit",
+    "provider": "keka",
+    "careers_url": "https://kevit.keka.com/careers/"
+  },
+  {
+    "company": "NauticFleet",
+    "provider": "keka",
+    "careers_url": "https://nauticfleet.keka.com/careers/"
+  },
+  {
+    "company": "nference",
+    "provider": "keka",
+    "careers_url": "https://nference.keka.com/careers/"
+  },
+  {
+    "company": "Saras Analytics",
+    "provider": "keka",
+    "careers_url": "https://sarasanalytics.keka.com/careers/"
+  },
+  {
+    "company": "Tandemloop",
+    "provider": "keka",
+    "careers_url": "https://tandemloop.keka.com/careers/"
+  },
+  {
+    "company": "Trenser",
+    "provider": "keka",
+    "careers_url": "https://trenser.keka.com/careers/"
+  },
+  {
+    "company": "Uravu Labs",
+    "provider": "keka",
+    "careers_url": "https://uravulabs.keka.com/careers/"
+  },
+  {
+    "company": "UrbanPiper",
+    "provider": "keka",
+    "careers_url": "https://urbanpiper.keka.com/careers/"
+  },
+  {
+    "company": "WisdmLabs",
+    "provider": "keka",
+    "careers_url": "https://wisdmlabs.keka.com/careers/"
+  },
+  {
+    "company": "Zeliot",
+    "provider": "keka",
+    "careers_url": "https://zeliot.keka.com/careers/"
+  },
+  {
+    "company": "MyGate",
+    "provider": "darwinbox",
+    "careers_url": "https://mygate.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Sai Life Sciences",
+    "provider": "darwinbox",
+    "careers_url": "https://sailifesciences.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Airdit Software",
+    "provider": "zohorecruit",
+    "careers_url": "https://airditsoftware.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Divami",
+    "provider": "zohorecruit",
+    "careers_url": "https://divami.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "GIST Impact",
+    "provider": "zohorecruit",
+    "careers_url": "https://gistimpact.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Klodev",
+    "provider": "zohorecruit",
+    "careers_url": "https://klodev.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Mittsure",
+    "provider": "zohorecruit",
+    "careers_url": "https://mittsure.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Nebulaa IT Solutions",
+    "provider": "zohorecruit",
+    "careers_url": "https://nebulaaitsolutions.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Nipurna IT",
+    "provider": "zohorecruit",
+    "careers_url": "https://nipurnait.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "PropSquares",
+    "provider": "zohorecruit",
+    "careers_url": "https://propsquares.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Syook",
+    "provider": "zohorecruit",
+    "careers_url": "https://syook.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Talking Lands",
+    "provider": "zohorecruit",
+    "careers_url": "https://talkinglands.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "HEROIC",
+    "provider": "zohorecruit",
+    "careers_url": "https://heroic.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Sectona",
+    "provider": "zohorecruit",
+    "careers_url": "https://sectona.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Dodo Payments",
+    "provider": "pyjamahr",
+    "careers_url": "https://app.pyjamahr.com/careers?company=Dodo%20Payments&company_uuid=A7852EF4A2",
+    "pyjamahr": {
+      "company_uuid": "A7852EF4A2"
+    }
+  },
+  {
+    "company": "FareFix",
+    "provider": "freshteam",
+    "careers_url": "https://farefix.freshteam.com/jobs"
+  },
+  {
+    "company": "Go360 Cloud",
+    "provider": "freshteam",
+    "careers_url": "https://go360cloud.freshteam.com/jobs"
+  },
+  {
+    "company": "aQb Solutions",
+    "provider": "keka",
+    "careers_url": "https://aqbsolutions.keka.com/careers/"
+  },
+  {
+    "company": "Bell Techlogix",
+    "provider": "keka",
+    "careers_url": "https://belltechlogix.keka.com/careers/"
+  },
+  {
+    "company": "Avendus",
+    "provider": "darwinbox",
+    "careers_url": "https://avendus.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Fisdom",
+    "provider": "darwinbox",
+    "careers_url": "https://fisdom.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Credila Financial Services",
+    "provider": "darwinbox",
+    "careers_url": "https://mycredila.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Cappella Sports",
+    "provider": "zohorecruit",
+    "careers_url": "https://cappellasports.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Cygnet Global",
+    "provider": "zohorecruit",
+    "careers_url": "https://cygnetglobal.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Optimus Prime Research",
+    "provider": "zohorecruit",
+    "careers_url": "https://optimusprimeresearch.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Rays and Reach",
+    "provider": "zohorecruit",
+    "careers_url": "https://raysandreach.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Shubhashish Homes",
+    "provider": "zohorecruit",
+    "careers_url": "https://shubhashishhomes.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "The Luxury Pergola",
+    "provider": "zohorecruit",
+    "careers_url": "https://theluxurypergola.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "Britannia Industries",
+    "provider": "turbohire",
+    "careers_url": "https://britannia.turbohire.co/careerpage/c143932d-0df7-4856-9dc5-0a9f1ca26dc5"
+  },
+  {
+    "company": "Chandak Group",
+    "provider": "peoplestrong",
+    "careers_url": "https://chandakgroup-careers.peoplestrong.com/home"
+  },
+  {
+    "company": "Impledge Technologies",
+    "provider": "freshteam",
+    "careers_url": "https://impledge.freshteam.com/jobs"
+  },
+  {
+    "company": "Purple Uniforms",
+    "provider": "freshteam",
+    "careers_url": "https://purpleuniforms.freshteam.com/jobs"
+  },
+  {
+    "company": "Atyantik Technologies",
+    "provider": "keka",
+    "careers_url": "https://atyantik.keka.com/careers/"
+  },
+  {
+    "company": "OPK eServices",
+    "provider": "keka",
+    "careers_url": "https://opkeservices.keka.com/careers/"
+  },
+  {
+    "company": "Ottimate",
+    "provider": "keka",
+    "careers_url": "https://ottimate.keka.com/careers/"
+  },
+  {
+    "company": "Yanolja Cloud Solution",
+    "provider": "keka",
+    "careers_url": "https://yanoljacloudsolution.keka.com/careers/"
+  },
+  {
+    "company": "ApplyCourses",
+    "provider": "zohorecruit",
+    "careers_url": "https://applycourses.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Arka Fincap",
+    "provider": "zohorecruit",
+    "careers_url": "https://arkafincap.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Audax Labs",
+    "provider": "zohorecruit",
+    "careers_url": "https://audaxlabs.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "BCS SARL",
+    "provider": "zohorecruit",
+    "careers_url": "https://bcssarl.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Bytesview Analytics",
+    "provider": "zohorecruit",
+    "careers_url": "https://bytesview.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Cloudester Software",
+    "provider": "zohorecruit",
+    "careers_url": "https://cloudester.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Collective Newsroom",
+    "provider": "zohorecruit",
+    "careers_url": "https://collectivenewsroom.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Creole Studios",
+    "provider": "zohorecruit",
+    "careers_url": "https://creolestudios.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Elite Tech Corporation",
+    "provider": "zohorecruit",
+    "careers_url": "https://elitetechcorp.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "F22 Labs",
+    "provider": "zohorecruit",
+    "careers_url": "https://f22labs.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Forsys Inc",
+    "provider": "zohorecruit",
+    "careers_url": "https://forsysinc.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "GTACA",
+    "provider": "zohorecruit",
+    "careers_url": "https://gtaca.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Karma Management",
+    "provider": "zohorecruit",
+    "careers_url": "https://karmamgmt.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Layam Group",
+    "provider": "zohorecruit",
+    "careers_url": "https://layamgroup.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Newslaundry",
+    "provider": "zohorecruit",
+    "careers_url": "https://newslaundry.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Nextgen Innovation Labs",
+    "provider": "zohorecruit",
+    "careers_url": "https://nextgeninnovation.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Okulo Aerospace",
+    "provider": "zohorecruit",
+    "careers_url": "https://okuloaerospace.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Omangom",
+    "provider": "zohorecruit",
+    "careers_url": "https://omangom.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Prachyam",
+    "provider": "zohorecruit",
+    "careers_url": "https://prachyam.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Prodevans Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://prodevans.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Qseap",
+    "provider": "zohorecruit",
+    "careers_url": "https://qseap.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Saajha",
+    "provider": "zohorecruit",
+    "careers_url": "https://saajha.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Shravas",
+    "provider": "zohorecruit",
+    "careers_url": "https://shravas.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Simple Education Foundation",
+    "provider": "zohorecruit",
+    "careers_url": "https://simpleeducationfoundation.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Sparq Enertech",
+    "provider": "zohorecruit",
+    "careers_url": "https://sparqenertech.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "SuperCFO",
+    "provider": "zohorecruit",
+    "careers_url": "https://supercfo.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Trillium Beverages",
+    "provider": "zohorecruit",
+    "careers_url": "https://trilliumbeverages.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "Bruno",
+    "provider": "zohorecruit",
+    "careers_url": "https://usebruno.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "WENS Force",
+    "provider": "zohorecruit",
+    "careers_url": "https://wensforce.zohorecruit.in/jobs/Careers"
+  },
+  {
+    "company": "mavQ",
+    "provider": "zohorecruit",
+    "careers_url": "https://mavq.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "NIHT India",
+    "provider": "zohorecruit",
+    "careers_url": "https://niht-india.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "MiStay",
+    "provider": "zohorecruit",
+    "careers_url": "https://mistay.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "ReleasePoint",
+    "provider": "zohorecruit",
+    "careers_url": "https://releasepoint.zohorecruit.com/jobs/Careers"
+  },
+  {
+    "company": "inFeedo",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/infeedo-ai"
+  },
+  {
+    "company": "Donatekart",
+    "provider": "turbohire",
+    "careers_url": "https://donatekart.turbohire.co/careerpage/289d034d-98b9-4b19-b2a0-62925017faf1"
+  },
+  {
+    "company": "Matrimony.com",
+    "provider": "peoplestrong",
+    "careers_url": "https://matrimonycareers.peoplestrong.com/home"
+  },
+  {
+    "company": "Ducom Instruments",
+    "provider": "freshteam",
+    "careers_url": "https://ducom.freshteam.com/jobs"
+  },
+  {
+    "company": "Flynote",
+    "provider": "freshteam",
+    "careers_url": "https://flynote.freshteam.com/jobs"
+  },
+  {
+    "company": "MystiqueX",
+    "provider": "freshteam",
+    "careers_url": "https://mystiquex.freshteam.com/jobs"
+  },
+  {
+    "company": "Nawgati",
+    "provider": "freshteam",
+    "careers_url": "https://nawgati.freshteam.com/jobs"
+  },
+  {
+    "company": "OpeninApp",
+    "provider": "freshteam",
+    "careers_url": "https://openinapp.freshteam.com/jobs"
+  },
+  {
+    "company": "Protriden Technologies",
+    "provider": "freshteam",
+    "careers_url": "https://protridentechnologies.freshteam.com/jobs"
+  },
+  {
+    "company": "Sunokitaab",
+    "provider": "freshteam",
+    "careers_url": "https://sunokitaab.freshteam.com/jobs"
+  },
+  {
+    "company": "Dhan",
+    "provider": "keka",
+    "careers_url": "https://dhan.keka.com/careers/"
+  },
+  {
+    "company": "IDfy",
+    "provider": "turbohire",
+    "careers_url": "https://idfy.turbohire.co/careerpage/e73676a8-bc5a-4b43-b9c6-d3fc7a60b572"
+  },
+  {
+    "company": "Apollo Hospitals",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-myhr-apollo.peoplestrong.com/job/joblist"
+  },
+  {
+    "company": "Westlife Foodworld",
+    "provider": "darwinbox",
+    "careers_url": "https://westlifehrms.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Akasa Air",
+    "provider": "peoplestrong",
+    "careers_url": "https://careers-akasa.peoplestrong.com/job/joblist"
+  },
+  {
+    "company": "Shoppers Stop",
+    "provider": "darwinbox",
+    "careers_url": "https://ss-people.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Spyne",
+    "provider": "keka",
+    "careers_url": "https://spyneai.keka.com/careers/"
+  },
+  {
+    "company": "Eka Care",
+    "provider": "keka",
+    "careers_url": "https://ekacare.keka.com/careers/"
+  },
+  {
+    "company": "Turno",
+    "provider": "keka",
+    "careers_url": "https://turno.keka.com/careers/"
+  },
+  {
+    "company": "The Whole Truth Foods",
+    "provider": "keka",
+    "careers_url": "https://thewholetruthfoods.keka.com/careers/"
+  },
+  {
+    "company": "Growfin",
+    "provider": "kula",
+    "careers_url": "https://careers.kula.ai/growfin"
+  },
+  {
+    "company": "Honda Motorcycle & Scooter India",
+    "provider": "turbohire",
+    "careers_url": "https://hmsi.turbohire.co/careerpage/ac210007-77a2-4e11-91b9-79697a126680"
+  },
+  {
+    "company": "Petpooja",
+    "provider": "klimb",
+    "careers_url": "https://joblist.klimb.io/petpooja"
+  },
+  {
+    "company": "HFCL",
+    "provider": "darwinbox",
+    "careers_url": "https://hifi.darwinbox.in/ms/candidatev2/604761d854807/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Orient Electric",
+    "provider": "darwinbox",
+    "careers_url": "https://orientelectric.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Puravankara",
+    "provider": "darwinbox",
+    "careers_url": "https://purvapeoplefirst.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Axis Asset Management Company",
+    "provider": "ripplehire",
+    "careers_url": "https://axismf.ripplehire.com/candidate/?token=gGtjuEsWfCb0FxsKXRNG&source=CAREERSITE",
+    "ripplehire": {
+      "token": "gGtjuEsWfCb0FxsKXRNG"
+    }
+  },
+  {
+    "company": "IndiaFirst Life Insurance",
+    "provider": "darwinbox",
+    "careers_url": "https://elifefirst.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "India Shelter Finance",
+    "provider": "peoplestrong",
+    "careers_url": "https://isfcareer.peoplestrong.com/home"
+  },
+  {
+    "company": "Quick Heal Technologies",
+    "provider": "darwinbox",
+    "careers_url": "https://lifecycleqhtl.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
+  },
+  {
+    "company": "Mahindra Logistics",
+    "provider": "darwinbox",
+    "careers_url": "https://nectar.darwinbox.in/ms/candidatev2/main/careers/allJobs",
+    "transport": "browser"
   }
 ]
