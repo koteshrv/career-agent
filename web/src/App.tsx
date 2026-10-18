@@ -24,6 +24,7 @@ import { AuthProvider } from './context/AuthContext';
 import { RequireAuth } from './components/auth/RequireAuth';
 import { SignIn } from './pages/auth/SignIn';
 import { AuthCallback } from './pages/auth/AuthCallback';
+import { ExtensionConnect } from './pages/ExtensionConnect';
 import { Pricing } from './pages/billing/Pricing';
 import { Checkout } from './pages/billing/Checkout';
 import { Account } from './pages/account/Account';
@@ -90,6 +91,7 @@ function App() {
 
                         <Route path="/signin" element={<SignIn />} />
                         <Route path="/auth/callback" element={<AuthCallback />} />
+                        <Route path="/extension/connect" element={<ExtensionConnect />} />
                         <Route path="/pricing" element={<Pricing />} />
                         <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
                         <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />

@@ -28,6 +28,7 @@ interface MockState {
 
 /**
  * Mock AI caps. Set localStorage `careeragent-saas-mock-paused` to 1 to get 503 ai_paused on every AI call.
+ * Set `careeragent-saas-mock-no-ext-token` to 1 for an API without POST /v1/auth/extension-token (404).
  * ponytail: files live in memory only (localStorage cannot hold several PDFs); after a reload a download is a stub PDF.
  */
 const AI_LIMITS = { pro: { today: { evaluate: 200, draft: 30, resume_import: 5 }, month_tokens: 2_000_000 }, free: { today: { evaluate: 0, draft: 0, resume_import: 0 }, month_tokens: 0 } };
@@ -248,6 +249,10 @@ export const mockClient: SaasClient = {
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
   // ponytail: the mock has no server-side matcher, so For you always falls back to in-browser evaluation.
   listMatches: () => withState(() => ({ matches: [] })),
+  extensionToken: () =>
+    localStorage.getItem('careeragent-saas-mock-no-ext-token') === '1'
+      ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))
+      : withState(() => ({ token: `cae_mock_${Math.random().toString(36).slice(2, 18)}`, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() })),
   createNodeToken: ({ label }) =>
     withState((s) => {
       const token = { id: id('tok'), label: label || null, created_at: new Date().toISOString(), last_used_at: null };

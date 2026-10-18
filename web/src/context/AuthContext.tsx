@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { saas } from '../lib/saas/client';
 import { syncAfterSignIn } from '../lib/serverProfile';
+import { clearHostedToken, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
 import type { Feature, Session } from '../lib/saas/types';
 
 interface AuthState {
@@ -19,6 +20,18 @@ const AuthContext = createContext<AuthState | null>(null);
  * run outside React too, so they announce that number as an event and the provider folds it
  * into the live session; <CreditMeter> and the gates then update without refetching.
  */
+/** Once per page load: an extension on hosted whose token is missing or ends within a day gets a fresh one. */
+let renewalTried = false;
+async function renewExtensionToken(email: string) {
+  if (renewalTried) return;
+  renewalTried = true;
+  try {
+    if (needsRenewal(await getHostedState())) await sendHostedToken(await saas().extensionToken(), email);
+  } catch {
+    // No extension, or an API without /v1/auth/extension-token: the extension keeps what it has.
+  }
+}
+
 const CREDITS_EVENT = 'careeragent_credits_left';
 export const setCreditsLeft = (creditsLeft: number) => window.dispatchEvent(new CustomEvent(CREDITS_EVENT, { detail: creditsLeft }));
 
@@ -29,13 +42,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try { setSession(await saas().getSession()); } catch { setSession(null); } finally { setLoading(false); }
   }, []);
-  const signOut = useCallback(async () => { await saas().signOut().catch(() => {}); setSession(null); }, []);
+  const signOut = useCallback(async () => { void clearHostedToken(); await saas().signOut().catch(() => {}); setSession(null); }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
   // A signed-in user's profile lives on the server too; fold it into this browser once per sign-in.
+  // The extension's sign-in comes from this one too.
   const userId = session?.user.id;
-  useEffect(() => { if (userId) void syncAfterSignIn(); }, [userId]);
+  const email = session?.user.email;
+  useEffect(() => {
+    if (!userId) return;
+    void syncAfterSignIn();
+    if (email) void renewExtensionToken(email);
+  }, [userId, email]);
 
   useEffect(() => {
     const onCredits = (e: Event) => {

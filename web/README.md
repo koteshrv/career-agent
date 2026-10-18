@@ -69,6 +69,7 @@ The dev server proxies `/v1` and `/api` to the job index API. To pair an unpacke
 |---|---|---|
 | `VITE_API_BASE_URL` | empty | Job index base URL. Empty uses the proxy in development and the production API in builds. |
 | `VITE_EXTENSION_ID` | empty | Chrome Web Store id of the extension. Overridable at runtime in Settings. |
+| `VITE_EXTENSION_STORE_URL` | GitHub releases | Where "Get the extension" points (Settings, `/extension/connect`). |
 
 Copy `.env.example` to `.env` and fill in what you need; `.env` and `.env.local` are ignored by git.
 

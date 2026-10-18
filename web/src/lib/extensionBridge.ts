@@ -9,6 +9,8 @@ import type { TrackedApplication } from '../types/tracker';
  */
 export type BridgeRequest =
   | { action: 'ping' }
+  | { action: 'set_hosted_token'; payload: { token: string; expiresAt: string; email?: string } }
+  | { action: 'clear_hosted_token' }
   | { action: 'get_state' }
   | { action: 'save_profile'; payload: CandidateProfile }
   | { action: 'upsert_application'; payload: TrackedApplication }
@@ -113,6 +115,49 @@ export function sendExtensionMessage<T = unknown>(request: BridgeRequest, timeou
       reject(new Error('EXTENSION_NOT_INSTALLED'));
     }
   });
+}
+
+/** Where the extension stands with careeragent.fyi (ping's `hosted`): expiresAt is null when it holds no live token. */
+export interface HostedState {
+  mode: 'none' | 'hosted' | 'selfhost';
+  expiresAt: string | null;
+}
+
+/** Install link for the "not installed" state. */
+export const EXTENSION_INSTALL_URL: string = import.meta.env?.VITE_EXTENSION_STORE_URL || 'https://github.com/koteshrv/career-agent-extension/releases/latest';
+
+/** null when the extension does not answer. An extension older than set_hosted_token has no `hosted` and reads as 'none'. */
+export async function getHostedState(): Promise<HostedState | null> {
+  try {
+    const res = await sendExtensionMessage<{ status: string; hosted?: HostedState }>({ action: 'ping' }, 1500);
+    return res?.status === 'ok' ? res.hosted ?? { mode: 'none', expiresAt: null } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const RENEW_WITHIN_MS = 24 * 60 * 60 * 1000;
+
+/** Re-mint when the extension is set to hosted and has no live token, or one that ends within a day. */
+export function needsRenewal(h: HostedState | null, now = Date.now()): boolean {
+  if (h?.mode !== 'hosted') return false;
+  const left = h.expiresAt ? Date.parse(h.expiresAt) - now : NaN;
+  return !(left > RENEW_WITHIN_MS);
+}
+
+export function setHostedTokenRequest(t: { token: string; expiresAt: string }, email?: string): BridgeRequest {
+  return { action: 'set_hosted_token', payload: { token: t.token, expiresAt: t.expiresAt, ...(email ? { email } : {}) } };
+}
+
+/** true when the extension kept the token, false when it is set to a self-hosted server. */
+export async function sendHostedToken(t: { token: string; expiresAt: string }, email?: string): Promise<boolean> {
+  const res = await sendExtensionMessage<{ saved?: boolean }>(setHostedTokenRequest(t, email), 5000);
+  return res?.saved === true;
+}
+
+/** Sign-out: the extension forgets the hosted token. Nothing to do when it is not installed. */
+export function clearHostedToken(): Promise<void> {
+  return sendExtensionMessage({ action: 'clear_hosted_token' }, 3000).then(() => undefined, () => undefined);
 }
 
 export async function pingExtension(): Promise<boolean> {
