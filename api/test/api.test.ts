@@ -1130,6 +1130,28 @@ describe('service endpoints', () => {
   });
 });
 
+describe('GET /v1/jobs - feed cache', () => {
+  it('serves the unfiltered feed and the country-only first page from memory for 120 s, still charging the quota', async () => {
+    await seedJob({ title: 'First', company: 'A', country_code: 'IN' });
+    const titles = (url: string, headers: Record<string, string> = {}) =>
+      app.inject({ method: 'GET', url, headers }).then((r) => r.json().jobs.map((j: any) => j.title));
+    expect(await titles('/v1/jobs')).toEqual(['First']);
+    expect(await titles('/v1/jobs?country=IN')).toEqual(['First']);
+
+    await seedJob({ title: 'Second', company: 'B', country_code: 'IN' });
+    expect(await titles('/v1/jobs')).toEqual(['First']); // cached
+    expect(await titles('/v1/jobs?country=IN')).toEqual(['First']); // cached
+    expect((await titles('/v1/jobs?country=IN&workplace_type=onsite')).sort()).toEqual(['First', 'Second']); // not cached
+
+    const ip = { 'x-trusted-client-ip': '198.51.100.71' };
+    await titles('/v1/jobs', ip);
+    expect(Number(await redis.get('ratelimit:quota-rows:ip:198.51.100.71'))).toBe(1);
+
+    resetCompanyIndex();
+    expect((await titles('/v1/jobs')).sort()).toEqual(['First', 'Second']);
+  });
+});
+
 describe('GET /v1/seo/jobs/:id', () => {
   it('serves an excerpt and a link, not the whole posting', async () => {
     const description = `Start ${'word '.repeat(400)}SECRET_TAIL`;

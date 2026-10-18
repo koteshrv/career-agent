@@ -682,6 +682,25 @@ app.post('/v1/jobs/check', { preValidation: [(app as any).authenticate] }, async
   });
 });
 
+// The unfiltered feed and the country-only first page are what every visitor's first load asks for, and both run a
+// window over the whole active index (~0.7-0.9 s on 100,000 jobs). 120 s in process keeps a burst of first loads
+// from queueing on the pool; quota is still charged per request.
+// ponytail: in-process, like the company index; move to Redis if the API ever runs as several replicas.
+const FEED_CACHE_MS = 120_000;
+const FEED_CACHE_MAX = 200;
+const feedCache = new Map<string, { loadedAt: number; value: Promise<any> }>();
+
+function cachedFeed<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = feedCache.get(key);
+  if (hit && Date.now() - hit.loadedAt < FEED_CACHE_MS) return hit.value;
+  if (feedCache.size >= FEED_CACHE_MAX) feedCache.clear(); // bounded: limit x offset is the whole key space
+  const value = load();
+  feedCache.set(key, { loadedAt: Date.now(), value });
+  // A failed load is not served to the next caller.
+  value.catch(() => feedCache.get(key)?.value === value && feedCache.delete(key));
+  return value;
+}
+
 /** 429 for a principal that has used its whole daily quota (src/quota.ts). */
 function quotaReached(reply: FastifyReply, principal: Principal) {
   return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
@@ -774,7 +793,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
       ORDER BY posted_at DESC NULLS LAST, id
       LIMIT ? OFFSET ?
     `;
-    const candidates = await DB.prepare(diverseQuery).bind(limit + 1, offset).all();
+    const candidates = await cachedFeed(`feed:${limit}:${offset}`, () => DB.prepare(diverseQuery).bind(limit + 1, offset).all());
     const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
     const toReturn = candidates.results.slice(0, limit);
     await chargeQuota(principal, toReturn.length, request.log);
@@ -887,12 +906,17 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
   };
 
-  const [candidates, counted] = await Promise.all([
+  const search = () => Promise.all([
     // The relevance column sits before WHERE in the text, so its placeholders come first.
     run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset]),
     // The total is only computed for the first page; later pages reuse the client's copy.
     offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${where}`, params) : Promise.resolve(null),
   ]);
+  const countryOnly = offset === 0 && Boolean(country) && qTerms.length === 0 && !company && !hasWorkplaceType &&
+    !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
+  const [candidates, counted] = countryOnly
+    ? await cachedFeed(`country:${country}:${limit}:${sort}:${includeExcerpt}`, search)
+    : await search();
   const hasMore = candidates.results.length > limit && offset + limit < depthMax;
   const toReturn = candidates.results.slice(0, limit);
   await chargeQuota(principal, toReturn.length, request.log);
@@ -980,9 +1004,10 @@ type CompanyIndex = { companies: { name: string; job_count: number }[]; activeJo
 // ponytail: in-process cache, fine for one API process. Move it to Redis if the API ever runs as several replicas.
 let companyIndex: { loadedAt: number; value: Promise<CompanyIndex> } | null = null;
 
-/** Drops the cached company list. Used by the tests; the cache otherwise expires on its own. */
+/** Drops the cached company list and feed pages. Used by the tests; the caches otherwise expire on their own. */
 export function resetCompanyIndex(): void {
   companyIndex = null;
+  feedCache.clear();
 }
 
 function loadCompanyIndex(): Promise<CompanyIndex> {
