@@ -9,7 +9,7 @@ import { UserAvatar } from './UserAvatar';
 
 const item = 'flex h-9 w-full items-center rounded-xs px-3 text-sm text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none';
 
-/** Header account control: Pricing, then Sign in when signed out or the avatar menu when signed in. Shown at every width. */
+/** Header account control: Pricing and Sign in when signed out; Upgrade (not on Pro) and the avatar menu when signed in. Shown at every width. */
 export function AccountMenu() {
   const { session, loading, signOut } = useAuth();
   const [open, setOpen] = useState(false);
@@ -43,7 +43,11 @@ export function AccountMenu() {
 
   return (
     <>
-    <PricingLink />
+    {!isPro && (
+      <Button asChild variant="secondary" size="sm" className="mr-1">
+        <Link to="/pricing">{subscription.plan === 'basic' ? 'Upgrade to Pro' : 'Upgrade'}</Link>
+      </Button>
+    )}
     <div className="relative ml-1">
       <button
         ref={triggerRef}
