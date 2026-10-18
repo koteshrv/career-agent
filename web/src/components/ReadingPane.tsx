@@ -15,9 +15,9 @@ import { ReportModal } from './ReportModal';
 import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
-import { formatFullDate, formatRelativeTime, cn } from '../lib/utils';
+import { formatFullDate, formatRelativeTime, formatSalary, cn } from '../lib/utils';
 import { useReportedJobs } from '../lib/useReportedJobs';
-import { VERDICT_LABEL, saveEvaluations, type JobEvaluation } from '../lib/evaluations';
+import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile } from '../lib/profileStorage';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
 import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
@@ -54,7 +54,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
   const pins = usePins();
   const pinned = pins.includes(current.id);
   const drafts = useDrafts();
-  const hasResume = Boolean(drafts[draftKey('resume', current.id, current.company, current.title)]);
+  const resumeDraft = drafts[draftKey('resume', current.id, current.company, current.title)];
+  const hasResume = Boolean(resumeDraft);
   const hasLetter = Boolean(drafts[draftKey('cover_letter', current.id, current.company, current.title)]);
   const meta = current.structured_metadata;
   const destinationUrl = current.apply_url || current.url;
@@ -75,13 +76,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
   
 
 
-  const salary = useMemo(() => {
-    if (!meta || (!meta.salary_min && !meta.salary_max)) return null;
-    const cur = meta.currency || '$';
-    const fmt = (n: number) => `${cur}${n.toLocaleString()}`;
-    if (meta.salary_min && meta.salary_max) return `${fmt(meta.salary_min)} – ${fmt(meta.salary_max)}`;
-    return fmt((meta.salary_min || meta.salary_max) as number);
-  }, [meta]);
+  const salary = formatSalary(meta?.salary_min, meta?.salary_max, meta?.currency, current.country_code);
 
   const experience = useMemo(() => {
     if (!meta || meta.yoe_min === null || meta.yoe_min === undefined) return null;
@@ -161,7 +156,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
     if (meta?.salary_min || meta?.salary_max) {
       schema.baseSalary = {
         '@type': 'MonetaryAmount',
-        currency: meta.currency || 'USD',
+        currency: meta.currency || (current.country_code === 'IN' ? 'INR' : 'USD'),
         value: { '@type': 'QuantitativeValue', ...(meta.salary_min ? { minValue: meta.salary_min } : {}), ...(meta.salary_max ? { maxValue: meta.salary_max } : {}), unitText: 'YEAR' },
       };
     }
@@ -177,7 +172,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobSchema).replace(/</g, '\\u003c') }} />
       <article className="flex h-full min-h-0 flex-col bg-card lg:rounded-md lg:border lg:border-border">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -254,7 +249,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                  {/* Blurred dummy evaluation */}
                  <div aria-hidden="true" className="p-3.5 opacity-30 blur-[4px] select-none pointer-events-none grayscale-[0.8] bg-tint-green/30">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-lg font-medium tabular-nums text-foreground">4.5<span className="text-sm text-muted-foreground">/5</span></span>
+                      <span className="text-lg font-medium tabular-nums text-foreground">90<span className="text-sm text-muted-foreground">/100</span></span>
                       <span className="text-sm font-medium text-foreground">Apply</span>
                       <span className="text-xs text-muted-foreground">AI triage against your profile</span>
                     </div>
@@ -298,7 +293,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                   <FileText />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-foreground">Tailored resume{hasResume && <span className="ml-2 rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium">Ready</span>}</span>
+                  <span className="block text-sm font-medium text-foreground">Tailored resume{hasResume && (resumeDraft?.pdf ? <span className="ml-2 rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium">Ready</span> : <span className="ml-2 rounded-full bg-tint-yellow px-2 py-0.5 text-xs font-medium" title="The LaTeX is saved but no PDF was typeset. Open it to fix and recompile.">No PDF yet</span>)}</span>
                   <span className="block text-xs text-muted-foreground">{hasResume ? 'Open the PDF you made for this posting.' : 'Reorders and rewords your bullets for this role.'}</span>
                 </span>
               </button>
@@ -334,7 +329,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
           {evaluation && (
             <section aria-label="AI evaluation" className={cn('mt-5 rounded-md border border-border p-3.5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-medium tabular-nums text-foreground">{evaluation.score.toFixed(1)}<span className="text-sm text-muted-foreground">/5</span></span>
+                <span className="text-lg font-medium tabular-nums text-foreground">{score100(evaluation)}<span className="text-sm text-muted-foreground">/100</span></span>
                 <span className="text-sm font-medium text-foreground">{VERDICT_LABEL[evaluation.verdict]}</span>
                 <span className="text-xs text-muted-foreground">AI triage against your profile · {new Date(evaluation.evaluatedAt).toLocaleDateString()}</span>
               </div>

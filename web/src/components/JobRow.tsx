@@ -2,7 +2,7 @@ import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { formatRelativeTime, formatFullDate } from '../lib/utils';
 import { cn } from '../lib/utils';
-import { VERDICT_LABEL, VERDICT_PILL, type JobEvaluation } from '../lib/evaluations';
+import { VERDICT_LABEL, VERDICT_PILL, score100, type JobEvaluation } from '../lib/evaluations';
 
 export function primaryLocation(job: Job): string | null {
   if (!job.location || job.location.toLowerCase() === 'unknown') return null;
@@ -45,7 +45,7 @@ export function JobRow({ job, selected, onSelect, evaluation, action }: JobRowPr
           <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             {evaluation && (
               <span className={cn('inline-flex h-5 items-center gap-1 rounded-full px-2 font-medium text-foreground', VERDICT_PILL[evaluation.verdict])} title={evaluation.reason}>
-                <span className="tabular-nums">{evaluation.score.toFixed(1)}</span>
+                <span className="tabular-nums">{score100(evaluation)}</span>
                 {VERDICT_LABEL[evaluation.verdict]}
               </span>
             )}

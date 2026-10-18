@@ -289,7 +289,9 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
 
 function FollowUps({ apps, refresh, onNudge }: { apps: TrackedApplication[]; refresh: () => void; onNudge: (a: TrackedApplication) => void }) {
   const groups = useMemo(() => groupFollowUps(apps), [apps]);
-  const [bucket, setBucket] = useState<'overdue' | 'due' | 'upcoming'>(groups.overdue.length ? 'overdue' : 'due');
+  // Opens on the first queue with something in it (applications can load after the first render); a click wins.
+  const [picked, setBucket] = useState<'overdue' | 'due' | 'upcoming' | null>(null);
+  const bucket = picked ?? (groups.overdue.length ? 'overdue' : groups.due.length || !groups.upcoming.length ? 'due' : 'upcoming');
   const toast = useToast();
   const list = groups[bucket];
 

@@ -49,12 +49,17 @@ export function useEvaluations(): Record<string, JobEvaluation> {
   return all;
 }
 
-/** A server match (score 0–100) in the 0–5 shape every screen here shows. */
+/** Evaluations are stored on the extension's 0–5; every screen shows 0–100 with a verdict label. */
+export const score100 = (e: Pick<JobEvaluation, 'score'>) => Math.round(e.score * 20);
+/** One verdict rule for scores the model did not label itself (server matches, the local backend). */
+export const verdictFor = (score: number): JobEvaluation['verdict'] => (score >= 75 ? 'PASS' : score >= 55 ? 'MARGINAL' : 'FAIL');
+
+/** A server match (score 0–100) in the stored 0–5 shape. */
 export function fromServerMatch(m: { job: { id: string }; score: number; reason: string; scored_at: string }): JobEvaluation {
   return {
     id: m.job.id,
-    score: Math.round(m.score / 2) / 10,
-    verdict: m.score >= 75 ? 'PASS' : m.score >= 55 ? 'MARGINAL' : 'FAIL',
+    score: m.score / 20,
+    verdict: verdictFor(m.score),
     reason: m.reason,
     matches: [],
     gaps: [],

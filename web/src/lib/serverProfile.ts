@@ -1,5 +1,6 @@
 import { saas, type ServerProfile } from './saas/client';
-import { readSearchDefaults, terms, writeSearchDefaults } from './jobQuery';
+import { profilePlace, readSearchDefaults, terms, writeSearchDefaults } from './jobQuery';
+import type { CandidateProfile } from '../types/profile';
 import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from './profileStorage';
 
 /**
@@ -9,6 +10,38 @@ import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from './profileStorag
  */
 // The digest is opt-in: off until the user ticks it at sign-in or in their profile.
 export const DIGEST_DEFAULTS = { min_score: 70, digest_enabled: false };
+
+/**
+ * The job-search facts Indian forms ask for, as optional snake_case keys on the server profile. An API that does
+ * not know them yet strips them (Fastify removeAdditional), so sending them is safe either way.
+ */
+const EXTRA_FIELDS = {
+  current_ctc_fixed_lpa: 'currentCtcFixedLpa',
+  current_ctc_variable_lpa: 'currentCtcVariableLpa',
+  expected_ctc_lpa: 'expectedCtcLpa',
+  notice_period_days: 'noticePeriodDays',
+  serving_notice: 'servingNotice',
+  last_working_day: 'lastWorkingDay',
+  notice_buyout: 'noticeBuyout',
+  current_city: 'currentCity',
+  preferred_cities: 'preferredCities',
+  work_mode: 'workMode',
+  total_experience_years: 'totalExperienceYears',
+  relevant_experience_years: 'relevantExperienceYears',
+  is_fresher: 'isFresher',
+  graduation_year: 'graduationYear',
+  work_authorization: 'workAuthorization',
+} as const satisfies Record<string, keyof CandidateProfile>;
+type Extras = { -readonly [K in keyof typeof EXTRA_FIELDS]?: CandidateProfile[(typeof EXTRA_FIELDS)[K]] };
+
+function extrasOf(p: CandidateProfile): Extras {
+  const out: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(EXTRA_FIELDS)) {
+    const v = p[field];
+    if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)) out[key] = v;
+  }
+  return out as Extras;
+}
 
 /**
  * Server values win where they are set; an error leaves the local copy alone. A null profile (first
@@ -29,8 +62,15 @@ export async function pullServerProfile(): Promise<ServerProfile | null> {
   const list = (server: string[] | undefined, local: string) => (server?.length ? server.join(', ') : local);
   writeSearchDefaults({ ...d, roles: list(profile.target_roles, d.roles), excludes: list(profile.excludes, d.excludes), location: list(profile.locations, d.location) });
   const p = getStoredProfile();
-  if ((profile.headline && profile.headline !== p.headline) || (profile.skills?.length && profile.skills.join() !== p.skills.join())) {
-    saveStoredProfile({ ...p, headline: profile.headline || p.headline, skills: profile.skills?.length ? profile.skills : p.skills });
+  // Extra fields the server returns (an API that stores them) fill in what this browser has not set.
+  const fromServer: Partial<CandidateProfile> = {};
+  for (const [key, field] of Object.entries(EXTRA_FIELDS)) {
+    const v = (profile as unknown as Record<string, unknown>)[key];
+    const mine = p[field];
+    if (v !== undefined && v !== null && (mine === undefined || mine === null || mine === '')) (fromServer as Record<string, unknown>)[field] = v;
+  }
+  if ((profile.headline && profile.headline !== p.headline) || (profile.skills?.length && profile.skills.join() !== p.skills.join()) || Object.keys(fromServer).length) {
+    saveStoredProfile({ ...p, ...fromServer, headline: profile.headline || p.headline, skills: profile.skills?.length ? profile.skills : p.skills });
   }
   window.dispatchEvent(new Event(SYNC_EVENT));
   return profile;
@@ -43,14 +83,17 @@ export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Pro
     : null;
   const p = getStoredProfile();
   const d = readSearchDefaults();
-  const body: ServerProfile = {
+  const place = profilePlace(p, d);
+  const body: ServerProfile & Extras = {
     ...DIGEST_DEFAULTS,
     ...current,
     headline: p.headline || undefined,
     skills: p.skills,
     target_roles: terms(d.roles),
-    locations: terms(d.location),
+    locations: terms(d.location).length ? terms(d.location) : place.cities,
     excludes: terms(d.excludes),
+    ...(place.country ? { country: place.country } : {}),
+    ...extrasOf(p),
     ...extra,
   };
   return (await saas().putProfile(body)).profile;

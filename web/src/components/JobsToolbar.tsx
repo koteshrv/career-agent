@@ -138,6 +138,11 @@ export function JobsToolbar({ resultSummary, action, note, compact }: JobsToolba
             className="min-w-[140px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
+        {input.trim() && (
+          <span className="hidden sm:inline shrink-0 text-xs text-muted-foreground" aria-hidden="true">
+            Press <kbd className="rounded-xs border border-border-strong bg-muted px-1 font-sans">Enter</kbd> to search
+          </span>
+        )}
         {(keywords.length > 0 || input) && (
           <button
             type="button"
