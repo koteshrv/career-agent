@@ -4,6 +4,6 @@
     <loc>https://careeragent.fyi/sitemap-static.xml</loc>
   </sitemap>
   <sitemap>
-    <loc>https://api.careeragent.fyi/v1/seo/sitemap.xml</loc>
+    <loc>https://careeragent.fyi/sitemap-jobs.xml</loc>
   </sitemap>
 </sitemapindex>

@@ -15,14 +15,14 @@ Design rule: the API holds no user data and has no accounts. Everything about th
 ```text
 careeragent.fyi (React SPA)  ──externally_connectable──▶  extension service worker  ──fetch──▶  AI provider (user's key)
         │                                                        │
-        │ /v1 (Cloudflare Pages Functions proxy)                 ├── chrome.storage.local (profile, pipeline, resumes, settings)
+        │ /v1 (api.careeragent.fyi, CORS; Vite proxy in dev)     ├── chrome.storage.local (profile, pipeline, resumes, settings)
         ▼                                                        ├── offscreen document ── Web Worker ── pdfTeX (wasm)
    api.careeragent.fyi                                           └── content script on ATS pages (autofill, submit watch)
 ```
 
 - The dashboard reaches the extension with `chrome.runtime.sendMessage(extensionId, …)`. The manifest's `externally_connectable.matches` limits callers to `careeragent.fyi` and subdomains (dev builds add `http://localhost/*`). The worker re-checks the sender origin against the same list, rate-limits to 30 requests a minute, and deep-clamps every payload (`src/lib/sanitize.ts`).
 - The extension id is baked in at build time (`VITE_EXTENSION_ID`) and can be overridden in Settings for an unpacked dev build (`careeragent_extension_id` in `localStorage`).
-- Postings come from the API through a same-origin proxy: the Vite dev server in development, `functions/` on Cloudflare Pages in production.
+- Postings come from the API: through the Vite dev server's proxy in development, straight from `https://api.careeragent.fyi` (CORS) in production. The first job request runs Cloudflare Turnstile (`src/components/BotCheck.tsx`) and trades its token for a short-lived JWT at `POST /v1/auth/session`; every page stays public.
 
 ### Bridge actions (`src/lib/extensionBridge.ts` ↔ extension `src/lib/bridge.ts`)
 
@@ -80,7 +80,7 @@ Extension keys: `careeragent_profile`, `careeragent_applications`, `careeragent_
 ## Security notes
 
 - Posting text is untrusted. Prompts quote it as data, the override header forbids tool use, and the dashboard renders descriptions through react-markdown without raw HTML.
-- The dashboard's CSP (`public/_headers`) allows scripts from self only, fonts self-hosted, and `blob:` frames for the PDF preview.
+- The dashboard's CSP (`public/_headers`) allows scripts from self, Turnstile, Razorpay Checkout and the Cloudflare Insights beacon, fonts self-hosted, and `blob:` frames for the PDF preview.
 - The extension's CSP allows `'wasm-unsafe-eval'` for pdfTeX and `connect-src` to the API, the four AI providers and itself.
 - No secrets ship in either repository; keys are typed into the extension and stay in `chrome.storage.local`.
 

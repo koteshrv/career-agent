@@ -52,7 +52,7 @@ Access-Control-Allow-Headers: content-type
 Vary: Origin
 ```
 
-Allowlist: `https://careeragent.fyi`, `https://www.careeragent.fyi`, and `http://localhost:5173`-style dev origins only in non-production. Cloudflare Pages preview hosts (`*.pages.dev`) are a different site, so a Lax cookie will not flow there; previews use `VITE_SAAS_MOCK=1` or the same-origin `/v1` proxy in `functions/v1/[[path]].ts` (which forwards `Set-Cookie`, making the cookie first-party to the preview host).
+Allowlist: `https://careeragent.fyi`, `https://www.careeragent.fyi`, and `http://localhost:5173`-style dev origins only in non-production. Cloudflare Pages preview hosts (`*.pages.dev`) are a different site, so a Lax cookie will not flow there; previews use `VITE_SAAS_MOCK=1`. (The old same-origin `/v1` Pages proxy is gone: no build ever pointed at it.)
 
 ### 2.3 CSRF
 

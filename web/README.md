@@ -78,7 +78,7 @@ React 19 · TypeScript · Vite · Tailwind CSS v4 · react-router · SWR · self
 
 ## Deployment
 
-Production runs on Cloudflare Pages from `main`. `functions/` contains the Pages Functions that proxy `/v1` and `/api` to the job index API, and `public/_headers` sets the content security policy. The extension accepts messages only from `careeragent.fyi` and its subdomains, so AI features require the production domain.
+Production runs on Cloudflare Pages from `main`. Builds call `https://api.careeragent.fyi` directly; `functions/api/geo.ts` is the one Pages Function (the visitor's country for pricing), and `public/_headers` sets the content security policy, HSTS and asset caching. The extension accepts messages only from `careeragent.fyi` and its subdomains, so AI features require the production domain.
 
 ## Privacy
 

@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/button';
 import { CreditMeter } from '../../components/billing/CreditMeter';
 import { safeNext } from '../../components/auth/next';
 import { useAuth } from '../../context/AuthContext';
-import { ApiError, SAAS_MOCK, saas, type CheckoutOrder } from '../../lib/saas/client';
+import { ApiError, saas, type CheckoutOrder } from '../../lib/saas/client';
 import { billableCurrency, formatPrice, planById, priceFor } from '../../lib/saas/plans';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { getInitialCurrency } from '../../lib/geoPricing';
@@ -107,7 +107,8 @@ export function Checkout() {
       window.location.assign(order.checkoutUrl);
       return;
     }
-    if (SAAS_MOCK || order.keyId?.endsWith('_mock')) { setStep({ kind: 'mock', order }); return; }
+    // Inline env check, not SAAS_MOCK: the bundler drops the mock path from real builds.
+    if (import.meta.env.VITE_SAAS_MOCK === '1') { setStep({ kind: 'mock', order }); return; }
 
     setStep({ kind: 'working', message: 'Opening Razorpay…' });
     let Razorpay: RazorpayCtor;
@@ -249,7 +250,7 @@ export function Checkout() {
           )}
         </div>
 
-        {step.kind === 'mock' && (
+        {import.meta.env.VITE_SAAS_MOCK === '1' && step.kind === 'mock' && (
           <div className="mt-4 rounded-xs border border-warning/40 bg-warning-soft p-4 text-sm">
             <p className="font-medium text-foreground">Test mode</p>
             <p className="mt-1 text-muted-foreground">No real payment is taken. Simulate a successful {formatPrice(price)} payment to switch this account to Pro.</p>
