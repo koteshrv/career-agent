@@ -1,15 +1,18 @@
 import { Link, useParams, Navigate } from 'react-router-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { Page, PageHeader } from '../components/ui/page';
 import { ARTICLES, findArticle } from '../lib/content';
 import { SECTIONS, formatDate, type Section } from '../lib/articles';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 // The Legal pages' reading styles, plus the pieces markdown adds (ordered lists, links, code).
-const prose = 'text-[15px] leading-relaxed text-muted-foreground [&_h2]:mt-9 [&_h2]:text-lg [&_h2]:font-medium [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:font-medium [&_h3]:text-foreground [&_p]:mt-3 [&_p]:max-w-prose [&_ul]:mt-3 [&_ul]:space-y-2 [&_ul>li]:list-disc [&_ol]:mt-3 [&_ol]:space-y-2 [&_ol>li]:list-decimal [&_li]:ml-5 [&_li]:max-w-prose [&_strong]:font-medium [&_strong]:text-foreground [&_code]:rounded-xs [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em] [&_pre]:mt-3 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-4 [&_blockquote]:mt-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border-strong [&_blockquote]:pl-4';
+const prose = 'text-[15px] leading-relaxed text-muted-foreground [&_h2]:mt-9 [&_h2]:text-lg [&_h2]:font-medium [&_h2]:text-foreground [&_h3]:mt-6 [&_h3]:font-medium [&_h3]:text-foreground [&_p]:mt-3 [&_p]:max-w-prose [&_ul]:mt-3 [&_ul]:space-y-2 [&_ul>li]:list-disc [&_ol]:mt-3 [&_ol]:space-y-2 [&_ol>li]:list-decimal [&_li]:ml-5 [&_li]:max-w-prose [&_strong]:font-medium [&_strong]:text-foreground [&_code]:rounded-xs [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em] [&_pre]:mt-3 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-4 [&_blockquote]:mt-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border-strong [&_blockquote]:pl-4 [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border-b [&_th]:border-border-strong [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-bottom [&_th]:font-medium [&_th]:text-foreground [&_td]:border-b [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_td]:align-top';
 
 // Site links route in the app; anything else opens in a new tab. No raw HTML: react-markdown escapes it without rehype-raw.
+// Tables (remark-gfm) scroll sideways inside their own box, so a wide one never widens the page on a phone.
 const components: Components = {
+  table: ({ children }) => <div className="mt-4 overflow-x-auto"><table className="min-w-[36rem]">{children}</table></div>,
   a: ({ href = '', children }) =>
     href.startsWith('/') ? <Link to={href} className={a}>{children}</Link> : <a href={href} className={a} target="_blank" rel="noreferrer">{children}</a>,
 };
@@ -74,7 +77,7 @@ function Article({ section }: { section: Section }) {
           {section === 'blog' ? <time dateTime={art.date}>{formatDate(art.date)}</time> : <>Updated <time dateTime={art.updated}>{formatDate(art.updated)}</time></>}
         </p>
         <div className={`mt-6 ${prose}`}>
-          <ReactMarkdown components={components}>{art.body}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{art.body}</ReactMarkdown>
         </div>
       </article>
       {section === 'help' && art.slug !== 'contact' && (
