@@ -4,6 +4,7 @@ import { aiRoutes } from './ai';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
 import { digestRoutes } from './digest';
+import { feedRoutes } from './feed';
 import { matchingRoutes } from './matching';
 import { nodeTokenRoutes } from './nodeTokens';
 import { profileRoutes } from './profile';
@@ -18,7 +19,7 @@ const DEFAULT_CODES: Record<number, string> = {
 
 /**
  * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai, /v1/profile,
- * /v1/matches, /v1/cron, /v1/digest, /v1/resumes, /v1/documents, /v1/push), as one
+ * /v1/matches, /v1/cron, /v1/digest, /v1/resumes, /v1/documents, /v1/push, /v1/feed), as one
  * encapsulated plugin: its CSRF check, JSON parser and `{ error, code }`
  * error shape apply to these routes only.
  */
@@ -90,6 +91,7 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(matchingRoutes);
   await app.register(digestRoutes);
   await app.register(nodeTokenRoutes);
+  await app.register(feedRoutes);
   await app.register(storageRoutes);
   await app.register(pushRoutes);
 }

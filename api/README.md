@@ -106,6 +106,7 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/cron/digest` | Cron: email each user their unemailed matches |
 | `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
 | `POST`/`GET /v1/account/node-tokens`, `DELETE /v1/account/node-tokens/:id` | Tokens a self-hosted install sends as `x-node-token` |
+| `GET /v1/feed/jobs?cursor=&limit=&countries=&remote=&since=` | The self-hosted feed: `x-node-token` only. Active jobs changed since the cursor in `(updated_at, id)` order, plus `{id, status:'closed'}` tombstones once a cursor is given; `{jobs, next_cursor, has_more}`, at most 500 per page. Counted against the token owner's daily feed quota (`X-Quota-Limit`/`X-Quota-Remaining`, `429` + `Retry-After` when spent). See `src/saas/feed.ts` |
 
 Index errors are `{ "error": "..." }`, with a `requestId` on server-side failures. The account, billing and AI routes add a stable machine-readable code: `{ "error": "<text for the user>", "code": "unauthenticated" | "upgrade_required" | "out_of_credits" | ... }`. Every response carries an `x-request-id` header matching the server log line.
 
@@ -140,6 +141,7 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `DIGEST_SECRET` | no | Signs the digest's unsubscribe links (default `JWT_SECRET`). Setting or changing it voids the links in emails already sent. |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
 | `QUOTA_ROWS_ANON`, `QUOTA_ROWS_FREE`, `QUOTA_ROWS_PAID` | no | Postings `GET /v1/jobs` serves per UTC day to an anonymous client IP, a signed-in Free account and a Pro account (defaults 1,500 / 5,000 / 20,000); each `GET /v1/jobs/:id` counts as one. Over it answers `429` with `Retry-After`. `NODE_API_KEY` callers are not counted. Responses counted against an account are `Cache-Control: private`. |
+| `QUOTA_FEED_FREE`, `QUOTA_FEED_PAID` | no | Full jobs `GET /v1/feed/jobs` serves per UTC day to a Free and a Pro account (defaults 3,000 / 30,000), separate from the browse quota. Tombstones are not counted. Logged once at 80%. |
 | `QUOTA_SEO_ANON` | no | `GET /v1/seo/jobs/:id` pages per UTC day per client IP, a separate counter (default 3,000). The page carries a 600-character excerpt and a link, not the full posting. |
 | `DB_POOL_MAX` | no | Postgres connections (default 20). |
 | `TURNSTILE_SECRET` | for browsers | Cloudflare Turnstile secret `POST /v1/auth/session` verifies tokens against. Unset, that route answers `500` and no browser can get a reader token. |
