@@ -9,7 +9,7 @@ import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMont
 
 /**
  * /v1/ai/* (contract section 6). Every route: session, entitlement (403
- * upgrade_required), per-user rate limit, credit reservation (402
+ * upgrade_required; Free has the metered routes while FREE_MONTHLY_CREDITS > 0), per-user rate limit, credit reservation (402
  * out_of_credits), one model call, refund on failure or unused credits, and a
  * content-free row in ai_requests. Profile, job and resume text live only for
  * the request.
@@ -251,7 +251,7 @@ async function gate(request: FastifyRequest, reply: FastifyReply, feature: Featu
     return null;
   }
   const account = await accountFor(user.id);
-  if (feature && !entitlementsFor(account.plan).includes(feature)) {
+  if (feature && !entitlementsFor(account.plan, account.included).includes(feature)) {
     fail(reply, 403, 'upgrade_required', 'AI features need CareerAgent Pro.');
     return null;
   }
@@ -259,7 +259,9 @@ async function gate(request: FastifyRequest, reply: FastifyReply, feature: Featu
 }
 
 const outOfCredits = (reply: FastifyReply, account: Account) =>
-  fail(reply, 402, 'out_of_credits', 'You have used all your AI credits for this period.', { resetsAt: account.resetsAt });
+  fail(reply, 402, 'out_of_credits', account.plan === 'free'
+    ? "You have used this month's free AI credits. Upgrade to CareerAgent Pro for 500 credits a month, or wait for the reset on the 1st."
+    : 'You have used all your AI credits for this period.', { resetsAt: account.resetsAt });
 
 export type Metered<T> = { ok: true; parsed: T; creditsLeft: number } | { ok: false; code: 'out_of_credits' | 'upstream' };
 

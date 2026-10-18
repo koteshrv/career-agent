@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import Fastify from 'fastify';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pool } from '../src/db';
 import { aiRoutes, type ModelClient, type ModelResult } from '../src/saas/ai';
 import { creditPeriod, entitlementsFor, getUsage, refund, reserve } from '../src/saas/credits';
+import { getSessionPayload } from '../src/saas/session';
 
 // The fake model answers with whatever `nextReply` builds from the prompt.
 let nextReply: (prompt: string) => Promise<string>;
@@ -73,7 +74,8 @@ describe('/v1/ai gate', () => {
     expect(res.json()).toMatchObject({ code: 'unauthenticated' });
   });
 
-  it('403 upgrade_required on Free, without calling the model', async () => {
+  it('403 upgrade_required on Free with FREE_MONTHLY_CREDITS=0, without calling the model', async () => {
+    process.env.FREE_MONTHLY_CREDITS = '0';
     const u = await signIn('free');
     for (const [url, body] of [
       ['/v1/ai/draft', draftBody],
@@ -86,6 +88,8 @@ describe('/v1/ai gate', () => {
     }
     expect(modelCalls).toBe(0);
     expect(await getUsage(u.id)).toEqual({ creditsIncluded: 0, creditsUsed: 0, resetsAt: null });
+    expect((await getSessionPayload(u.id)).entitlements).toEqual([]);
+    delete process.env.FREE_MONTHLY_CREDITS;
   });
 
   it('400 invalid_input on a bad body', async () => {
@@ -211,6 +215,75 @@ describe('/v1/ai metering', () => {
     expect(codes.filter((c) => c === 402)).toHaveLength(15);
     expect((await getUsage(u.id)).creditsUsed).toBe(500);
     delete process.env.AI_RPM_USER;
+  });
+});
+
+describe('free monthly credits', () => {
+  afterEach(() => {
+    delete process.env.FREE_MONTHLY_CREDITS;
+  });
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+  const jobs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `j${i}`, title: 'T', company: 'C', description: 'D' }));
+  // Scores every job it could have been asked about; the parser keeps only the ones in the batch.
+  const scoreAll = async () =>
+    JSON.stringify({ results: jobs(10).map(({ id }) => ({ id, score: 70, verdict: 'PASS', reason: 'fit', matches: [], gaps: [] })) });
+
+  it('Free spends 10 credits a month on the metered routes, then 402 with an upgrade hint', async () => {
+    const u = await signIn('free');
+    expect(await getUsage(u.id)).toEqual({ creditsIncluded: 10, creditsUsed: 0, resetsAt: nextMonth });
+    expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('pro'));
+    for (let i = 0; i < 5; i++) expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(200);
+    nextReply = scoreAll;
+    const ev = await post('/v1/ai/evaluate', u.cookie, { jobs: jobs(8), profile });
+    expect(ev.statusCode).toBe(200);
+    expect(ev.json().results).toHaveLength(5); // only as many as credits remain
+    expect(ev.json().creditsLeft).toBe(0);
+    expect(await getUsage(u.id)).toMatchObject({ creditsIncluded: 10, creditsUsed: 10 });
+    const calls = modelCalls;
+    const res = await post('/v1/ai/resume-import', u.cookie, { resumeText: resume });
+    expect(res.statusCode).toBe(402);
+    expect(res.json()).toMatchObject({ code: 'out_of_credits', resetsAt: nextMonth });
+    expect(res.json().error).toMatch(/Upgrade/);
+    expect(modelCalls).toBe(calls);
+  });
+
+  it('resets on the 1st (UTC): last month\'s usage does not count', async () => {
+    const u = await signIn('free');
+    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    await pool.query('INSERT INTO ai_credit_usage (user_id, period_start, credits_used) VALUES ($1, $2, 10)', [u.id, lastMonth]);
+    const res = await post('/v1/ai/draft', u.cookie, draftBody);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().creditsLeft).toBe(9);
+    const { rows } = await pool.query('SELECT period_start FROM ai_credit_usage WHERE user_id = $1 AND credits_used = 1', [u.id]);
+    expect(rows[0].period_start).toEqual(monthStart);
+    expect(creditPeriod(null, new Date('2026-03-31T23:59:59Z')).end).toEqual(new Date('2026-04-01T00:00:00Z'));
+  });
+
+  it('FREE_MONTHLY_CREDITS sets the allowance', async () => {
+    process.env.FREE_MONTHLY_CREDITS = '1';
+    const u = await signIn('free');
+    expect((await post('/v1/ai/draft', u.cookie, draftBody)).json().creditsLeft).toBe(0);
+    expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(402);
+  });
+
+  it('the free daily caps still apply', async () => {
+    const u = await signIn('free');
+    for (let i = 0; i < 5; i++) expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(200);
+    const res = await post('/v1/ai/draft', u.cookie, draftBody);
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'day' });
+    expect((await getUsage(u.id)).creditsUsed).toBe(5);
+  });
+
+  it('Pro is unchanged: 500 credits on its subscription period', async () => {
+    const u = await signIn('pro');
+    const usage = await getUsage(u.id);
+    expect(usage.creditsIncluded).toBe(500);
+    expect(usage.resetsAt).not.toBe(nextMonth);
+    process.env.FREE_MONTHLY_CREDITS = '0';
+    expect((await post('/v1/ai/draft', u.cookie, draftBody)).json().creditsLeft).toBe(499);
   });
 });
 

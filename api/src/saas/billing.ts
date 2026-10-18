@@ -5,6 +5,7 @@ import { secretEquals } from '../app';
 import { config } from '../config';
 import { env, razorpay, UpstreamError, verifyPaymentSignature, verifyWebhookSignature, type RazorpaySubscription } from './razorpay';
 import { getSessionPayload, requireUser, type Subscription } from './session';
+import { freeMonthlyCredits } from './credits';
 
 // 'year' is no longer sold; rows from before stay valid until their period ends.
 export type BillingInterval = 'month' | 'quarter' | 'year';
@@ -509,8 +510,9 @@ export async function billingRoutes(app: FastifyInstance) {
   app.post('/v1/billing/subscription/cancel', cancel);
   app.post('/v1/billing/subscription/resume', resume);
   app.get('/v1/billing/invoices', invoices);
-  // Public: the pricing page reads it signed out. A web client that gets 404 (an older API) offers monthly only.
-  app.get('/v1/billing/plans', async () => ({ plans: planCatalogue() }));
+  // Public: the pricing page reads it signed out. A web client that gets 404 (an older API) offers monthly only;
+  // free_credits is Free's monthly allowance (absent on an older API: show none).
+  app.get('/v1/billing/plans', async () => ({ plans: planCatalogue(), free_credits: freeMonthlyCredits() }));
 
   // Raw bytes for signature verification, scoped to the webhook route only.
   app.register(async (webhooks) => {

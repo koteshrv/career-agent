@@ -25,7 +25,7 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 - **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
 - **Submissions** — community submissions go to a staging table (`job_submissions`), never straight into the searchable `jobs` table.
 - **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
-- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, a Razorpay subscription (monthly or every 3 months), and 500 AI credits a month for Pro on either. `DELETE /v1/account` erases the account; invoices stay for GST with no user attached.
+- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, a Razorpay subscription (monthly or every 3 months), and 500 AI credits a month for Pro on either. Free accounts get `FREE_MONTHLY_CREDITS` (default 10) a calendar month on the same routes, within the Free caps. `DELETE /v1/account` erases the account; invoices stay for GST with no user attached.
 - **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart. AI requests are logged as metadata only: never the prompt, profile, resume or model output.
 
 ### How a request authenticates
@@ -93,7 +93,7 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period |
 | `POST /v1/billing/subscription/resume` | Undo a pending cancellation |
 | `GET /v1/billing/invoices` | This account's invoices |
-| `GET /v1/billing/plans` | Public: the Pro plans on sale (`month`, `quarter`) and their INR prices |
+| `GET /v1/billing/plans` | Public: the Pro plans on sale (`month`, `quarter`) and their INR prices, plus `free_credits`, Free's monthly allowance |
 | `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified). Subscribe it to `subscription.*`, `payment.failed` and `refund.processed`: a full refund ends Pro at once and cancels the subscription. |
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
@@ -159,6 +159,7 @@ Accounts, billing and AI are off until they are configured; each group is indepe
 | `PRICE_INR_MONTHLY`, `PRICE_INR_QUARTERLY` | billing | Pro prices in rupees, GST included (defaults `299` and `799`). Each must equal its Razorpay plan's amount: Razorpay charges the plan, these are what checkout and the pricing page show. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | the AI layer | Server-side only; the browser never sees the key. Default model `gemini-2.5-flash-lite`, thinking off. |
 | `AI_RPM_USER` | the AI layer | AI calls per user per minute (default 10). Over it: `429 {code:'ai_limit', scope:'minute', resets_at}`. Replaces `AI_RATE_LIMIT_PER_MIN`. |
+| `FREE_MONTHLY_CREDITS` | the AI layer | Credits a Free account gets per calendar month (UTC), resetting on the 1st (default 10). Free spends them on `/v1/ai/evaluate`, `/draft` and `/resume-import` like Pro, still within `AI_DAILY_FREE`, `AI_MONTHLY_TOKENS_FREE` and the budget pause; out of them is `402 out_of_credits` with an upgrade hint. `0` turns it off: Free gets `403 upgrade_required`. Background matching stays Pro-only either way. |
 | `AI_DAILY_FREE`, `AI_DAILY_PAID` | the AI layer | Per-feature calls per user per UTC day, as JSON merged over the defaults: Free `{"score":10,"draft":5,"tailor":2,"resume_import":3,"autofill_map":30}`, Pro `{"score":200,"draft":50,"tailor":20,"resume_import":10,"autofill_map":300}`. Over it: `429 ... scope:'day'`. |
 | `AI_MONTHLY_TOKENS_FREE`, `AI_MONTHLY_TOKENS_PAID` | the AI layer | Tokens (in + out) per user per UTC month from the `ai_requests` log, background matching excluded (defaults 200,000 / 3,000,000). Over it: `429 ... scope:'month'`. |
 | `AI_DAILY_BUDGET_USD` | the AI layer | Global daily spend estimate (logged tokens x model prices, default 10). Past it, everything but Pro users' own requests (Free users, the match cron) answers `503 {code:'ai_paused'}`; past twice it, everything does. One admin alert per level per day. |

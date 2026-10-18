@@ -120,7 +120,7 @@ describe('billing', () => {
     expect(plans.json()).toEqual({ plans: [
       { interval: 'month', currency: 'INR', amount: 299 },
       { interval: 'quarter', currency: 'INR', amount: 799 },
-    ] });
+    ], free_credits: 10 });
     const saved = config.priceInrQuarterly;
     config.priceInrQuarterly = 849;
     delete process.env.RAZORPAY_PLAN_PRO_INR_MONTH;

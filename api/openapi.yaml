@@ -1116,6 +1116,7 @@ paths:
       description: >
         Public. The Pro plans checkout accepts, at the configured price (major units, GST included).
         Only plans with a Razorpay plan id are listed. Both include 500 AI credits a month.
+        `free_credits` is the Free plan's monthly allowance (FREE_MONTHLY_CREDITS); an older API omits it.
       security: []
       responses:
         '200':
@@ -1139,6 +1140,9 @@ paths:
                         amount:
                           type: integer
                           example: 799
+                  free_credits:
+                    type: integer
+                    example: 10
 
   /v1/billing/webhooks/razorpay:
     post:
@@ -1469,14 +1473,17 @@ components:
           schema:
             $ref: '#/components/schemas/SaasError'
     UpgradeRequired:
-      description: "This feature needs Pro (`code: upgrade_required`)."
+      description: >
+        This feature needs Pro (`code: upgrade_required`). Free gets it too while the server's
+        FREE_MONTHLY_CREDITS is above 0.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/SaasError'
     OutOfCredits:
       description: >
-        No credits left in this period (`code: out_of_credits`). The body carries `resetsAt`.
+        No credits left in this period (`code: out_of_credits`). The body carries `resetsAt`. For a Free
+        account the message suggests upgrading.
       content:
         application/json:
           schema:
@@ -1809,7 +1816,10 @@ components:
             ending, or canceled but not yet expired.
         usage:
           type: object
-          description: The current monthly credit period.
+          description: >
+            The current monthly credit period. Pro: 500, on the subscription's period. Free:
+            FREE_MONTHLY_CREDITS (default 10) per calendar month (UTC), `resetsAt` the 1st of next month;
+            0 and `resetsAt` null when the server sets it to 0.
           properties:
             creditsIncluded:
               type: integer
@@ -1823,7 +1833,9 @@ components:
               nullable: true
         entitlements:
           type: array
-          description: The AI features this plan may call. Free gets none.
+          description: >
+            The AI features this account may call. Free gets Pro's while it has a monthly allowance
+            (`usage.creditsIncluded` > 0), none otherwise. Background matching stays Pro-only.
           items:
             type: string
             enum: [ai_evaluate, ai_drafts, ai_resume_import]

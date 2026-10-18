@@ -61,8 +61,8 @@ describe('email code sign-in', () => {
     expect(res.json()).toMatchObject({
       user: { email, name: null, avatarUrl: null, emailVerified: true, signInMethod: 'email' },
       subscription: { plan: 'free', status: 'none', interval: null, currency: null, provider: null },
-      usage: { creditsIncluded: 0 },
-      entitlements: [],
+      usage: { creditsIncluded: 10, creditsUsed: 0 }, // FREE_MONTHLY_CREDITS default
+      entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import'],
     });
 
     // Only the token's hash is stored, and the code is single use.

@@ -2,14 +2,28 @@ import { pool } from '../db';
 import { getSubscription } from './billing';
 import type { Feature, PlanId, Usage } from './session';
 
-const PLAN_CREDITS: Record<PlanId, number> = { free: 0, pro: 500 };
+const PLAN_CREDITS: Record<PlanId, number> = { free: 0, pro: 500 }; // free: see freeMonthlyCredits()
 const PLAN_FEATURES: Record<PlanId, Feature[]> = {
   free: [],
   pro: ['ai_evaluate', 'ai_drafts', 'ai_resume_import'],
 };
 
-/** Contract section 7, the server's single definition. */
-export const entitlementsFor = (plan: PlanId): Feature[] => [...(PLAN_FEATURES[plan] ?? [])];
+/**
+ * FREE_MONTHLY_CREDITS (default 10): a Free account's credits per calendar month (UTC). 0 turns the free allowance
+ * off, and Free answers 403 upgrade_required again. Read at call time.
+ */
+export function freeMonthlyCredits(): number {
+  const n = Number(process.env.FREE_MONTHLY_CREDITS);
+  return process.env.FREE_MONTHLY_CREDITS && Number.isInteger(n) && n >= 0 ? n : 10;
+}
+
+/**
+ * Contract section 7, the server's single definition. `included`: the account's credits this period; a Free
+ * account with a free allowance gets the metered AI features. Background matching passes no `included`, so it
+ * stays Pro-only.
+ */
+export const entitlementsFor = (plan: PlanId, included = 0): Feature[] =>
+  [...(PLAN_FEATURES[plan === 'free' && included > 0 ? 'pro' : plan] ?? [])];
 
 function addMonths(d: Date, n: number): Date {
   const r = new Date(d);
@@ -42,9 +56,11 @@ export interface Account { plan: PlanId; included: number; periodStart: Date | n
 export async function accountFor(userId: string): Promise<Account> {
   const sub = await getSubscription(userId);
   const plan = sub.plan; // billing already applies the status rules of section 7
-  if (plan === 'free') return { plan, included: 0, periodStart: null, resetsAt: null };
-  const { start, end } = creditPeriod(sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
-  return { plan, included: PLAN_CREDITS[plan], periodStart: start, resetsAt: end.toISOString() };
+  const included = plan === 'free' ? freeMonthlyCredits() : PLAN_CREDITS[plan];
+  if (included <= 0) return { plan, included: 0, periodStart: null, resetsAt: null };
+  // Free: the calendar month (UTC), resetting on the 1st.
+  const { start, end } = creditPeriod(plan === 'pro' && sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
+  return { plan, included, periodStart: start, resetsAt: end.toISOString() };
 }
 
 async function usedIn(userId: string, periodStart: Date): Promise<number> {

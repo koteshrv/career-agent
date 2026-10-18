@@ -211,6 +211,6 @@ export async function getSessionPayload(userId: string): Promise<Session> {
     },
     subscription,
     usage,
-    entitlements: entitlementsFor(subscription.plan),
+    entitlements: entitlementsFor(subscription.plan, usage.creditsIncluded),
   };
 }
