@@ -97,7 +97,7 @@ class Settings(Base):
     max_pages = Column(Integer, default=3)
     
     # AI Provider routing
-    ai_mode = Column(String, default="gemini") # "gemini", "openai", "anthropic", "grok", "ollama"
+    ai_mode = Column(String, default="gemini") # "gemini", "cerebras", "ollama", "cli_<name>" (see ai_agent.ai_config_problem)
     openai_api_key = Column(String, nullable=True)
     anthropic_api_key = Column(String, nullable=True)
     grok_api_key = Column(String, nullable=True)
@@ -109,7 +109,9 @@ class Settings(Base):
     # Crowdsourcing
     career_agent_cloud_token = Column(String, nullable=True)
     career_agent_account_email = Column(String, nullable=True)
-    crowdsourcing_enabled = Column(Boolean, default=True)
+    # Opt-in (False for new installs). Existing rows keep their stored value;
+    # NULL counts as off — see crowdsourcing.sharing_enabled.
+    crowdsourcing_enabled = Column(Boolean, default=False)
     # Delta-sync pull: check discovered job fingerprints against the central
     # registry before fetching full JDs, pre-filling structured_metadata.
     crowdsource_delta_sync = Column(Boolean, default=True)

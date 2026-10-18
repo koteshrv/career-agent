@@ -130,38 +130,27 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user = De
     if not db_job.url:
         raise HTTPException(status_code=400, detail="Job has no URL")
 
-    # Every candidate text is judged by jd_quality.assess (as the seeder does):
-    # a cookie banner, login wall, WAF interstitial or "job closed" page used to
-    # be saved as the description whenever it reached 60 characters.
-    from backend.services.jd_quality import assess
-    title, company = db_job.title or "", db_job.company or ""
-    results = await process_jobs({db_job.url: None})
-    res_data = results.get(db_job.url, {})
-    description = (res_data.get("text") or "").strip()
-    quality = assess(description, title, company)
+    # Detail fetcher -> HTTP -> browser, each candidate cleaned (clean_jd_text) and
+    # judged by jd_quality.assess, as the seeder does: a cookie banner, login wall,
+    # WAF interstitial or "job closed" page is never saved as the description.
+    from backend.services import jd_fetcher
+    description, status = await jd_fetcher.fetch_jd_two_tier(
+        db_job.url, company=db_job.company or "", title=db_job.title or "", ats_provider=db_job.ats_provider)
 
-    if not quality["ok"] and not quality["closed"]:
-        logger.info(f"Fast fetch gave no usable JD ({quality['reason']}) for {db_job.url}. Falling back to headless Playwright session...")
-        # Owner decision pending: browser_fetcher applies playwright_stealth.
-        from backend.services.browser_fetcher import fetch_jds_with_playwright
-        pw_results = await fetch_jds_with_playwright([db_job.url])
-        pw_text = pw_results.get(db_job.url, "").strip()
-        pw_quality = assess(pw_text, title, company)
-        if pw_quality["ok"] or pw_quality["closed"]:
-            description, quality = pw_text, pw_quality
-
-    if quality["closed"]:
+    if status == "expired":
         raise HTTPException(
             status_code=410,
             detail=f"This {db_job.company} posting appears to be closed or no longer available."
         )
-    if not quality["ok"]:
+    if not description:
+        reason = status.removeprefix("bad:")
         raise HTTPException(
             status_code=422,
-            detail=f"Could not extract a usable description from {db_job.company} ({quality['reason']}: the page may be login-protected, blocked, or still loading). Please paste the JD manually into the text box."
+            detail=f"Could not extract a usable description from {db_job.company} ({reason}: the page may be login-protected, blocked, or still loading). Please paste the JD manually into the text box."
         )
 
-    fingerprint = res_data.get("fingerprint")
+    # Fingerprint the accepted text (process-jobs.mjs does not fetch known text).
+    fingerprint = (await process_jobs({db_job.url: description})).get(db_job.url, {}).get("fingerprint")
     if fingerprint and not db_job.fingerprint:
         db_job.fingerprint = fingerprint
 
@@ -183,7 +172,7 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user = De
     reason = db_job.match_reason
     if not passed:
         new_status = "IGNORED"
-        reason = f"Excluded by JD content filter (dealbreaker '{dealbreaker}' found in job description)."
+        reason = f"Excluded: {dealbreaker}"
         logger.info(f"fetch_jd for job {job_id} ({db_job.company}) hit dealbreaker '{dealbreaker}'. Marking as IGNORED.")
 
     db_job = crud.update_job_status(db, job_id, schemas.JobUpdate(
@@ -230,9 +219,6 @@ async def extract_job_from_url(req: ExtractUrlRequest, db: Session = Depends(get
         compact_text = pw_results.get(req.url, "")
 
     settings = crud.get_settings(db)
-    api_key = settings.gemini_api_key if settings else None
-    model_name = settings.gemini_model if settings else None
-    
     prompt = f"""You are a web scraper. I am providing you the visible text of a web page that contains a job posting.
 Extract the job title and the full job description.
 
@@ -245,7 +231,9 @@ Web Page Text:
 {compact_text}
 ---
 """
-    response = await asyncio.to_thread(agent._generate, prompt, api_key, model_name)
+    response = await asyncio.to_thread(agent._generate, prompt, settings)
+    if response.startswith("Error"):
+        raise HTTPException(status_code=400, detail=response.removeprefix("Error: "))
 
     # Local CLI providers wrap their JSON in prose, which naive fence-stripping
     # leaves behind; extract_json() finds the first balanced value instead.

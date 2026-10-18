@@ -27,6 +27,8 @@ console_handler = logging.StreamHandler()
 console_handler.setFormatter(formatter)
 root_logger.addHandler(console_handler)
 
+import os
+os.makedirs(".data", exist_ok=True)  # a fresh checkout has no .data/ yet
 file_handler = logging.handlers.RotatingFileHandler('.data/backend.log', maxBytes=10*1024*1024, backupCount=5)
 file_handler.setFormatter(formatter)
 root_logger.addHandler(file_handler)
@@ -288,12 +290,27 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 _STATIC_DIR = os.path.realpath(os.path.join(os.path.dirname(__file__), "static"))
-if os.path.isfile(os.path.join(_STATIC_DIR, "index.html")):
-    app.mount("/assets", StaticFiles(directory=os.path.join(_STATIC_DIR, "assets")), name="spa-assets")
+
+
+def mount_spa(app: FastAPI, static_dir: str) -> None:
+    """Serve the built SPA with an index.html fallback. Registered last, after
+    every API router; an unknown /api/* path is a JSON 404, never the SPA's HTML."""
+    if not os.path.isfile(os.path.join(static_dir, "index.html")):
+        return
+    assets = os.path.join(static_dir, "assets")
+    if os.path.isdir(assets):
+        app.mount("/assets", StaticFiles(directory=assets), name="spa-assets")
+
+    @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+    def api_not_found(path: str):
+        return JSONResponse(status_code=404, content={"detail": f"Not Found: /api/{path}"})
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        candidate = os.path.realpath(os.path.join(_STATIC_DIR, path))
-        if path and candidate.startswith(_STATIC_DIR + os.sep) and os.path.isfile(candidate):
+        candidate = os.path.realpath(os.path.join(static_dir, path))
+        if path and candidate.startswith(static_dir + os.sep) and os.path.isfile(candidate):
             return FileResponse(candidate)
-        return FileResponse(os.path.join(_STATIC_DIR, "index.html"))
+        return FileResponse(os.path.join(static_dir, "index.html"))
+
+
+mount_spa(app, _STATIC_DIR)

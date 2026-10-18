@@ -81,7 +81,8 @@ def test_auto_evaluate_skips_without_resume_or_ai(db_session, settings, resumes)
 
 def test_auto_evaluate_runs_for_local_modes_without_key(db_session):
     crud.update_settings(db_session, schemas.SettingsBase(ai_mode="cli_claude"))
-    with patch.object(ai_agent, "list_resumes", return_value=["cv.pdf"]), \
+    with patch("shutil.which", return_value="/usr/bin/claude"), \
+         patch.object(ai_agent, "list_resumes", return_value=["cv.pdf"]), \
          patch.object(api_engine, "bulk_evaluate_jobs") as bulk:
         api_engine.evaluate_new_jobs(db_session, _new_jobs(1))
     bulk.assert_called_once()
@@ -103,7 +104,7 @@ def test_bulk_evaluate_uses_decrypted_key_and_alerts_once(db_session):
          patch.object(ai_agent, "batch_evaluate_jobs", return_value=scores) as evaluate, \
          patch("backend.services.notifications.requests.post", return_value=MagicMock(status_code=200)) as post:
         api_engine.bulk_evaluate_jobs(db_session, [{"url": j.url} for j in jobs])
-    assert evaluate.call_args.args[2] == "plain-key"  # not the Fernet ciphertext from the raw row
+    assert evaluate.call_args.args[2].gemini_api_key == "plain-key"  # not the Fernet ciphertext from the raw row
     assert post.call_count == 1 and "Co1" in post.call_args.kwargs["json"]["text"]
     assert "Co2" not in post.call_args.kwargs["json"]["text"]
 
@@ -191,7 +192,9 @@ def test_onboarding_me_ready(client, db_session, resumes_dir):
 
 def test_onboarding_me_local_mode_needs_no_key(client, db_session, resumes_dir):
     crud.update_settings(db_session, schemas.SettingsBase(ai_mode="ollama"))
-    assert client.get("/api/onboarding/me").json()["has_ai_key"] is True
+    with patch("httpx.get") as probe:  # Ollama needs no key, only a reachable server
+        assert client.get("/api/onboarding/me").json()["has_ai_key"] is True
+    assert probe.call_args.args[0] == "http://localhost:11434/api/tags"
 
 
 # ── Canonical resume upload ──────────────────────────────────────────────────
@@ -203,7 +206,8 @@ INTAKE = {"target_roles": ["Backend Engineer"], "keywords": ["Python"], "exclude
 @pytest.mark.parametrize("path", ["/api/resumes/upload", "/api/onboarding/upload-resume"])
 def test_upload_saves_profile_into_filter_fields(client, db_session, resumes_dir, path):
     crud.update_settings(db_session, schemas.SettingsBase(ai_mode="cli_claude"))
-    with patch.object(ai_agent, "_route_generation", return_value=json.dumps(INTAKE)) as gen:
+    with patch("shutil.which", return_value="/usr/bin/claude"), \
+         patch.object(ai_agent, "_route_generation", return_value=json.dumps(INTAKE)) as gen:
         res = client.post(path, files={"file": ("cv.md", io.BytesIO(b"# Jane\nBackend engineer"), "text/markdown")})
     assert res.status_code == 200, res.text
     assert gen.call_args.args[1] == "cli_claude"  # routed via the current ai_mode

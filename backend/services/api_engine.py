@@ -17,11 +17,11 @@ from backend.database import crud, models
 from backend.services import ai_agent as agent
 from backend.services import notifications
 from backend.services.common import (
-    load_locations, load_scan_depth, DEFAULT_KEYWORDS,
+    load_locations, DEFAULT_KEYWORDS, default_sync_companies,
     check_keywords_and_location,
     load_keywords, load_targets, has_been_notified, record_job,
     get_active_companies, commit_jobs, process_jobs,
-    load_filter_rules, check_jd_content,
+    load_filter_rules, check_jd_content, node_excludes,
 )
 from backend.services.universal_api import process_universal_api
 
@@ -48,13 +48,11 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
 
     # Decrypted copy: the raw row holds Fernet ciphertext for the API keys.
     settings = crud.get_settings(db)
-    ai_mode = settings.ai_mode or "gemini"
-    if ai_mode == "cerebras":
-        api_key = settings.cerebras_api_key
-        model_name = settings.cerebras_model or "llama3.1-8b"
-    else:
-        api_key = settings.gemini_api_key
-        model_name = settings.gemini_model
+    problem = agent.ai_config_problem(settings)
+    if problem:
+        logger.warning(f"Skipping AI evaluation: {problem}.")
+        task_manager.complete_task(task_id, success=False, error=problem)
+        return
 
     resume_text = agent.extract_resume_text()
     if not resume_text:
@@ -76,7 +74,7 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
                 content_negatives = [e.strip() for e in ex if isinstance(e, str) and e.strip()]
         except Exception:
             pass
-    content_filter = {"negative": content_negatives} if content_negatives else None
+    content_filter = {"negative": node_excludes(content_negatives)} if content_negatives else None
 
     # Track seen SimHash fingerprints across batches for Level 3 intra-batch deduplication
     seen_fingerprints = {}
@@ -116,48 +114,29 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
 
         ai_payload = []
 
-        # For a job whose description is already populated (e.g. by the Chrome
-        # Extension, or a universal provider that returned it for free — see
-        # backend/universal/providers), pass the known text through so
-        # process-jobs.mjs fingerprints/classifies it without re-fetching;
-        # `None` means "fetch this URL".
-        items = {
-            db_job.url: db_job.description if db_job.description and len(db_job.description) > 200 else None
-            for db_job in db_jobs
-        }
-
+        # A job whose description is already populated (Chrome extension, or a
+        # provider that returned it inline) keeps it. Everything else goes through
+        # the same detail -> HTTP -> browser tiers as fetch-description, and only
+        # text that passes clean_jd_text + jd_quality.assess is kept: plain HTTP
+        # used to store SuccessFactors cookie banners and nav as the JD.
         # Always invoked from a synchronous context (scheduler job or background
         # task thread), so a fresh event loop via asyncio.run is safe and correct.
-        processed = asyncio.run(process_jobs(items, content_filter=content_filter))
+        to_fetch = [j for j in db_jobs if not (j.description and len(j.description) > 200)]
+        fetched = asyncio.run(_fetch_jds_two_tier(to_fetch)) if to_fetch else {}
+        items = {j.url: j.description for j in db_jobs if j not in to_fetch}
+        items.update({u: text for u, (text, _) in fetched.items() if text})
 
-        # Check for any client-side SPA jobs where fast fetch returned < 60 chars
-        spa_urls = [
-            db_job.url for db_job in db_jobs
-            if not db_job.description
-            and len(processed.get(db_job.url, {}).get("text", "")) < 60
-            and processed.get(db_job.url, {}).get("liveness") != "expired"
-        ]
-        if spa_urls:
-            logger.info(f"Launching single headless Playwright session to fetch {len(spa_urls)} SPA job descriptions...")
-            from backend.services.browser_fetcher import fetch_jds_with_playwright
-            pw_results = asyncio.run(fetch_jds_with_playwright(spa_urls))
-            for u, text in pw_results.items():
-                if text and len(text) >= 60:
-                    c_passed, c_term = check_jd_content(text, content_negatives)
-                    live = "content_rejected" if not c_passed else "alive"
-                    if u in processed:
-                        processed[u]["text"] = text
-                        processed[u]["liveness"] = live
-                        processed[u]["content_passed"] = c_passed
-                        processed[u]["dealbreaker"] = c_term
-                    else:
-                        processed[u] = {
-                            "text": text,
-                            "fingerprint": "",
-                            "liveness": live,
-                            "content_passed": c_passed,
-                            "dealbreaker": c_term,
-                        }
+        # process-jobs.mjs only fingerprints / classifies / content-filters known
+        # text here; it never fetches (no None values are passed).
+        processed = asyncio.run(process_jobs(items, content_filter=content_filter)) if items else {}
+        for u, (text, status) in fetched.items():
+            if not text:
+                processed[u] = {"text": "", "fingerprint": "", "content_passed": True,
+                                "liveness": "expired" if status == "expired" else "uncertain"}
+            elif processed.get(u, {}).get("liveness") == "expired":
+                # jd_quality already judged this text a live JD; a short JD without
+                # an "apply now" line is not a dead posting.
+                processed[u]["liveness"] = "active"
 
         for db_job in db_jobs:
             result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain", "content_passed": True})
@@ -177,7 +156,7 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
             c_passed, c_term = check_jd_content(jd_text, content_negatives)
             if not c_passed or result.get("liveness") == "content_rejected" or not result.get("content_passed", True):
                 term = c_term or result.get("dealbreaker", "")
-                reason_msg = f"Excluded by JD content filter (dealbreaker '{term}' found in job description)." if term else "Excluded by content filter (dealbreaker or non-target keyword in job description)."
+                reason_msg = f"Excluded: {term}" if term else "Excluded by content filter (dealbreaker or non-target keyword in job description)."
                 logger.info(f"Skipping LLM eval for {db_job.url} - {reason_msg}")
                 db_job.status = "IGNORED"
                 db_job.match_reason = reason_msg
@@ -225,7 +204,7 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
         eval_results = []
 
         def eval_chunk(chunk):
-            return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, provider=ai_mode)
+            return agent.batch_evaluate_jobs(chunk, resume_text, settings)
 
         chunks = [ai_payload[k:k + sub_batch_size] for k in range(0, len(ai_payload), sub_batch_size)]
 
@@ -267,12 +246,12 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
                 if yoe:
                     db_job.yoe = yoe
 
-                # Save the cleaned JD
-                cleaned_jd = res.get("cleaned_job_description")
-                if cleaned_jd:
-                    db_job.description = cleaned_jd
-                else:
-                    db_job.description = next((p["description"] for p in ai_payload if p["id"] == job_id), None)
+                # Save the cleaned JD, but never the "Role: X at Y" placeholder
+                # sent for a job whose page gave no usable JD.
+                if db_job.description:
+                    cleaned_jd = res.get("cleaned_job_description")
+                    if cleaned_jd:
+                        db_job.description = cleaned_jd
         db.commit()
 
     if task_manager.is_cancelled(task_id):
@@ -282,6 +261,23 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
         task_manager.complete_task(task_id, success=True)
 
     notifications.notify_matches(db, evaluated_ids)
+
+
+async def _fetch_jds_two_tier(jobs: list, concurrency: int = 8) -> dict:
+    """{url: (text | None, status)} via jd_fetcher.fetch_jd_two_tier, `concurrency` at a time."""
+    from backend.services import jd_fetcher
+    sem = asyncio.Semaphore(concurrency)
+
+    async def one(job):
+        async with sem:
+            try:
+                return job.url, await jd_fetcher.fetch_jd_two_tier(
+                    job.url, company=job.company, title=job.title or "", ats_provider=job.ats_provider)
+            except Exception as e:
+                logger.warning(f"JD fetch failed for {job.url}: {e}")
+                return job.url, (None, "uncertain")
+
+    return dict(await asyncio.gather(*(one(j) for j in jobs)))
 
 
 def evaluate_new_jobs(db: Session, new_jobs: list) -> None:
@@ -318,7 +314,6 @@ def run_api_sync(db: Session, user_id: any = None, target_name: str = None, igno
     filter_rules = load_filter_rules(db)
     keywords = filter_rules.get("positive", [])
     locations = load_locations(db)
-    scan_depth = load_scan_depth(db)
     logger.info(f"Keywords (Level 1 Positive): {keywords}")
     logger.info(f"Excludes (Level 1 Negative): {filter_rules.get('negative', [])}")
     logger.debug(f"Loaded {len(targets)} total targets from providers.json")
@@ -340,8 +335,9 @@ def run_api_sync(db: Session, user_id: any = None, target_name: str = None, igno
             targets = [t for t in targets if t.get("company") in active]
             logger.info(f"Syncing {len(targets)} selected companies: {active}")
         else:
-            targets = targets[:scan_depth]
-            logger.info(f"Syncing {len(targets)} companies (capped by scan_depth)")
+            chosen = set(default_sync_companies(db, targets))
+            targets = [t for t in targets if t.get("company") in chosen]
+            logger.info(f"No companies selected yet: syncing a curated default of {len(targets)}. Pick more under Portals.")
 
     # Filter out BLOCKED targets for cooldown
     from backend.core.health_manager import is_provider_blocked, update_health

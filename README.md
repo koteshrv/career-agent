@@ -31,7 +31,7 @@
 
 The average software engineer spends hours each week manually sifting through bloated job boards, copy-pasting job descriptions, and tweaking resumes. CareerAgent replaces that manual grind with a local, autonomous agent:
 
-- **Direct ATS Discovery**: Connects directly to public job board endpoints across 120+ companies and platforms (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, TCS, Infosys, Tech Mahindra, IBM, and more) with zero browser overhead.
+- **Direct ATS Discovery**: Connects directly to public job board endpoints for **1,645 curated companies** — India-heavy: GCCs, product companies, BFSI and IT services — across Greenhouse, Lever, Ashby, Workday, SmartRecruiters, SuccessFactors, Darwinbox and more, with zero browser overhead.
 - **Two-Tier Content Retriever**: Uses fast HTTP retrieval for static pages with automatic fallback to headless Playwright for client-side Single Page Applications (SPAs).
 - **Rubric-Guided Deep Evaluation**: Evaluates jobs against your unique resume and target roles across 5 dimensions (skills match, experience, compensation signals, remote policy, and red flags).
 - **Tailored LaTeX CVs**: Automatically aligns your skills to the role and compiles pristine, ATS-compliant PDFs locally via `pdflatex`.
@@ -45,13 +45,13 @@ The average software engineer spends hours each week manually sifting through bl
 
 | Feature | Description |
 |---|---|
-| 🔍 **Zero-Token ATS Discovery** | Direct API discovery across standard ATS platforms — Greenhouse, Lever, Ashby, Workday, SmartRecruiters, and 120+ enterprise portals. Client-side SPAs (like TCS iBegin) are rendered on-demand via headless Playwright. |
+| 🔍 **Zero-Token ATS Discovery** | Direct API discovery across standard ATS platforms — Greenhouse, Lever, Ashby, Workday, SmartRecruiters and more — for 1,645 curated (India-heavy) companies. Your first sync covers a small curated set; pick more under **Portals** (presets: India GCCs, Product & startups, IT services, BFSI). Client-side SPAs (like TCS iBegin) are rendered on-demand via headless Playwright. |
 | 🎯 **Agentic Deep Evaluation** | Rubric-guided LLM evaluation that analyzes job descriptions against your resume across 5 key dimensions: technical match, experience level, salary signals, culture, and red flags. Produces an objective 0–100 match score. |
-| 📄 **Native LaTeX CV Compilation** | Injects matching keywords into your base resume and natively compiles a pristine ATS-friendly PDF using local `pdflatex`. No cloud PDF converters or third-party tracking. |
+| 📄 **Native LaTeX CV Compilation** | Tailors your base resume and compiles an ATS-friendly PDF with local `pdflatex`. A `.tex` base keeps its own preamble; a `.pdf`, `.md` or `.txt` base is rewritten into a bundled one-page LaTeX template. No cloud PDF converters or third-party tracking. |
 | ✍️ **Tailored Application Answers** | Drafts customized answers to open-ended job portal questions (*"Why this role?", "Describe a relevant project"*). Keeps the final review and submission in your hands. |
 | 🌐 **Zero-Token Crowdsourced Pool** | Instead of burning your own AI tokens on thousands of raw, noisy job descriptions, the shared network (`api.careeragent.fyi`) pools pre-extracted keywords and clean metadata from other nodes so you can filter roles with **0 AI tokens**. Only public listings and anonymous scraper telemetry are exchanged — **strictly zero PII**. |
 | 🛡️ **Single-User Local Privacy** | Runs as a dedicated single-user local application. Your resume, notes, pipeline stages, and credentials are saved in your local SQLite database (`.data/jobs.db`). |
-| 🤖 **Bring Your Own AI** | Plug in your preferred AI: local coding CLI (`claude -p`, `gemini -p`, `agy -p`), high-speed Cerebras Cloud inference (~1,800 tokens/sec), Google Gemini, OpenAI, or offline local models via Ollama. |
+| 🤖 **Bring Your Own AI** | Pick one provider: Google Gemini or Cerebras Cloud (API key), a local Ollama server, or a local coding CLI on your PATH (`claude`, `gemini`, `codex`, `agy`, `copilot`, `opencode`, `qwen`, `grok`, `kimi`). Everything — scoring, resume intake, generation — runs on the one you chose; nothing silently falls back to another. |
 | 🧩 **Companion Chrome Extension** | 1-click save from job boards and platforms that block server-side access (LinkedIn, Naukri, Indeed) directly into your local pipeline. |
 
 ---
@@ -60,10 +60,10 @@ The average software engineer spends hours each week manually sifting through bl
 
 ### Requirements
 - **Docker** (Desktop or Engine) — or local Python 3.11+ / Node.js 18+ for manual development.
-- An AI provider of your choice:
-  - Local AI CLI (`claude`, `gemini`, or `agy`) installed on your system.
-  - Or an API key (Google Gemini free tier, Cerebras Cloud, or OpenAI).
-  - Or a local model via Ollama.
+- An AI provider of your choice (one of):
+  - An API key for Google Gemini (free tier works) or Cerebras Cloud.
+  - A local Ollama server (default `http://localhost:11434`) with a pulled model.
+  - A local AI CLI on your PATH (`claude`, `gemini`, `codex`, `agy`, ...).
 
 ---
 
@@ -79,10 +79,23 @@ docker compose up -d
 
 Visit **[http://localhost:8000](http://localhost:8000)** to open your dashboard — the backend
 serves the web UI and the API from one origin:
-- Set up your profile and paste or upload your resume (`.pdf` or `.tex`).
-- Configure your AI preference under **Settings → Resume & AI**.
+- Sign in (default login `admin` / `admin` — change it, see below).
+- Choose your AI provider first (**Settings → Resume & AI**); the resume intake runs on it.
+- Upload your resume: `.pdf`, `.tex`, `.txt` or `.md`.
 
 Your jobs, resume, and settings are stored locally in a SQLite database via Docker volumes.
+
+### Login & bootstrap config
+
+Login credentials (and the token secret, DB URL and log level) live in a small JSON file, not
+in the Settings UI:
+
+- **Docker:** `./backend-config.json` next to `docker-compose.yml`, mounted at `/app/data/config.json`.
+- **Manual setup:** `backend/core/config.json`.
+
+Start from `backend/core/config.example.json`, set `app_username` / `app_password` (and
+optionally `auth_secret`), then restart the backend. With no file — or no credentials in it —
+the login is `admin` / `admin`, so change it before exposing the app beyond localhost.
 
 ---
 
@@ -145,7 +158,7 @@ flowchart TD
 
     subgraph AILayer["AI Engine (User's Choice)"]
         LocalCLI["Local AI CLI<br/>(Claude Code / Gemini / agy)"]
-        CloudAI["Cloud & Local LLMs<br/>(Cerebras / Gemini / OpenAI / Ollama)"]
+        CloudAI["Cloud & Local LLMs<br/>(Cerebras / Gemini / Ollama)"]
     end
 
     subgraph NetworkLayer["Optional Crowdsourced Network"]
@@ -180,7 +193,7 @@ CareerAgent is built strictly as a **single-user, local application**. There are
 All your personal data — resume text, target role preferences, application history, notes, and scores — lives in your local SQLite database (`.data/jobs.db`). Nothing leaves your machine except the API call to your chosen AI model for scoring and tailoring.
 
 **What data is sent to the Crowdsource Network?**  
-Participation in the crowdsourced network is **completely optional and opt-in**. If enabled:
+Participation in the crowdsourced network is **completely optional and opt-in**: sharing is off on a new install and nothing is pushed until you turn on *Crowdsourced sharing* in Settings **and** add a CareerAgent cloud token. Installs created before this change keep whatever value they had stored; a missing/empty value now counts as off. If enabled:
 - ✅ **Shared**: Public job postings (title, company, URL, location, description, extracted keywords) and anonymous scraper/portal telemetry (health, latency, error status) — **strictly zero Personally Identifiable Information (PII)**.
 - ❌ **Never Shared (Zero PII)**: Your resume, personal identity, match scores, notes, target preferences, or application history. Nothing personal ever leaves your machine.
 

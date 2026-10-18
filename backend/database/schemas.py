@@ -1,6 +1,17 @@
-from pydantic import BaseModel
-from typing import Optional, List
-from datetime import datetime
+from pydantic import AfterValidator, BaseModel, computed_field
+from typing import Annotated, Optional, List
+from datetime import datetime, timezone
+
+
+def as_utc(value):
+    """SQLite hands back naive datetimes; the ones written by server_default
+    CURRENT_TIMESTAMP or datetime.now(timezone.utc) are UTC, so say so — the UI
+    otherwise reads them as local time."""
+    return value.replace(tzinfo=timezone.utc) if isinstance(value, datetime) and value.tzinfo is None else value
+
+
+# Serialises as ISO-8601 with "Z".
+UTCDateTime = Annotated[datetime, AfterValidator(as_utc)]
 
 class LoginRequest(BaseModel):
     username: str
@@ -68,6 +79,13 @@ class Job(JobBase):
     notes: Optional[str] = None
     cover_letter: Optional[str] = None
     tailored_resume: Optional[str] = None
+
+    @computed_field
+    @property
+    def resume_pdf_available(self) -> bool:
+        """True when tailored_resume is LaTeX that GET /api/jobs/{id}/resume/pdf can compile."""
+        t = self.tailored_resume or ""
+        return "\\documentclass" in t and "\\begin{document}" in t
     cold_email: Optional[str] = None
     match_score: Optional[int] = None
     match_reason: Optional[str] = None
@@ -162,7 +180,7 @@ class SettingsBase(BaseModel):
 
     career_agent_cloud_token: Optional[str] = None
     career_agent_account_email: Optional[str] = None
-    crowdsourcing_enabled: Optional[bool] = True
+    crowdsourcing_enabled: Optional[bool] = False
     crowdsource_delta_sync: Optional[bool] = True
 
 class Settings(SettingsBase):
@@ -180,7 +198,7 @@ class SyncLogBase(BaseModel):
 
 class SyncLog(SyncLogBase):
     id: int
-    timestamp: datetime
+    timestamp: UTCDateTime
     class Config:
         from_attributes = True
 

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -5,6 +7,9 @@ from sqlalchemy.orm import sessionmaker
 from backend.core.config import config
 
 SQLALCHEMY_DATABASE_URL = config["database_url"]
+if SQLALCHEMY_DATABASE_URL.startswith("sqlite:///"):
+    # SQLite creates the file but not its directory (.data/ on a fresh checkout).
+    Path(SQLALCHEMY_DATABASE_URL[len("sqlite:///"):]).parent.mkdir(parents=True, exist_ok=True)
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
@@ -54,6 +59,10 @@ def ensure_db_schema():
                     conn.execute(text("ALTER TABLE settings ADD COLUMN alert_min_score INTEGER DEFAULT 75"))
                 if "max_eval_per_run" not in cols:
                     conn.execute(text("ALTER TABLE settings ADD COLUMN max_eval_per_run INTEGER DEFAULT 200"))
+                if "ollama_url" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN ollama_url TEXT DEFAULT 'http://localhost:11434'"))
+                if "ollama_model" not in cols:
+                    conn.execute(text("ALTER TABLE settings ADD COLUMN ollama_model TEXT DEFAULT 'llama3'"))
             
             job_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(jobs)")).fetchall()]
             if job_cols:

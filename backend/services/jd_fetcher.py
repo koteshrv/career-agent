@@ -190,6 +190,41 @@ def html_fragment_to_text(fragment: str) -> str:
     return _norm(s)
 
 
+_ESCAPED_MARKUP_RE = re.compile(r"&lt;/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^&]{0,300})?/?&gt;")
+_ENTITY_RE = re.compile(r"&(?:[a-zA-Z]{2,8}|#\d{2,6}|#x[0-9a-fA-F]{2,5});")
+# Headings that start a list of OTHER postings under the JD (ByteDance "相关职位",
+# Accenture "Similar jobs", TCS "Similar jobs from search results", EY/NTT "Find
+# similar jobs:"). Case-sensitive on purpose: a heading is capitalised, prose
+# ("experience in similar jobs") is not. Same as the seeder's fetcher/jd_fetcher.py.
+_RELATED_JOBS_RE = re.compile(
+    r"(?:^|\s)(?:Similar [Jj]obs|Related [Jj]obs|Recommended [Jj]obs|Find similar jobs|"
+    r"Jobs [Yy]ou [Mm]ay (?:[Aa]lso )?[Ll]ike|People [Aa]lso [Vv]iewed|相关职位|推荐职位)"
+)
+
+
+def clean_jd_text(text: Optional[str], title: str = "", company: str = "") -> Optional[str]:
+    """
+    Normalises a candidate JD before it is judged or stored:
+    - entity-escaped markup (Greenhouse `content`, phenom) is decoded and stripped;
+    - leftover text entities (`&amp;`) are decoded;
+    - a trailing "Similar jobs / 相关职位" block of other postings is cut, but only
+      when it starts past 40% of the text and what is left still passes the quality
+      gate on its own (otherwise the text is returned unchanged).
+    """
+    if not text:
+        return text
+    if _ESCAPED_MARKUP_RE.search(text) or _LEFTOVER_TAG_RE.search(text):
+        text = html_fragment_to_text(text)
+    elif _ENTITY_RE.search(text):
+        text = html_lib.unescape(text)
+    m = _RELATED_JOBS_RE.search(text, int(len(text) * 0.4))
+    if m:
+        head = text[: m.start()].rstrip()
+        if head and _assess(head, title, company)["ok"]:
+            text = head
+    return text
+
+
 def _jsonld_description(soup: BeautifulSoup) -> str:
     for tag in soup.find_all("script", type="application/ld+json"):
         try:
@@ -298,6 +333,8 @@ async def _run_node(args: List[str], timeout: float) -> Optional[str]:
 async def _get_detail_rules():
     """`fetch-detail.mjs --list` -> [{"id", "hosts"}], asked once per process."""
     global _detail_rules
+    if _detail_rules is not None:  # no lock once known: the lock binds to one event loop
+        return _detail_rules
     async with _detail_rules_lock:
         if _detail_rules is None:
             try:
@@ -324,7 +361,7 @@ def _detail_matches(rules: List[dict], host: str, ats_provider: Optional[str]) -
 
 async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = "",
                           ats_provider: Optional[str] = None) -> Optional[dict]:
-    """{"text", "closed", "via"} from a platform detail fetcher, or None when none applies or it fails."""
+    """{"text", "closed", "via"[, "final"]} from a platform detail fetcher, or None when none applies or it fails."""
     if not _DETAIL_CLI.exists():
         return None
     rules = await _get_detail_rules()
@@ -337,7 +374,7 @@ async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = 
     except Exception as e:
         logger.warning(f"[Fetcher] detail fetcher failed for {url}: {e}")
         return None
-    if not isinstance(data, dict) or data.get("none") or not (data.get("text") or data.get("closed")):
+    if not isinstance(data, dict) or data.get("none") or not (data.get("text") or data.get("closed") or data.get("final")):
         return None
     return data
 
@@ -433,12 +470,16 @@ async def fetch_jd_playwright(url: str, timeout: float = 40.0) -> Tuple[Optional
 
 
 _playwright_semaphore: Optional[asyncio.Semaphore] = None
+_playwright_semaphore_loop = None
 
 def get_playwright_semaphore() -> asyncio.Semaphore:
-    """Bounds concurrent Playwright processes (PLAYWRIGHT_CONCURRENCY, default 8)."""
-    global _playwright_semaphore
-    if _playwright_semaphore is None:
+    """Bounds concurrent Playwright processes (PLAYWRIGHT_CONCURRENCY, default 8).
+    One per event loop: the sync path runs each batch in its own asyncio.run()."""
+    global _playwright_semaphore, _playwright_semaphore_loop
+    loop = asyncio.get_running_loop()
+    if _playwright_semaphore is None or _playwright_semaphore_loop is not loop:
         _playwright_semaphore = asyncio.Semaphore(int(os.getenv("PLAYWRIGHT_CONCURRENCY", "8")))
+        _playwright_semaphore_loop = loop
     return _playwright_semaphore
 
 
@@ -551,8 +592,11 @@ async def fetch_jd_two_tier(
 ) -> Tuple[Optional[str], str]:
     """
     Detail fetcher -> HTTP -> Playwright. Returns (text, "active") only for text that
-    passes jd_quality.assess; otherwise (None, "expired" | "blocked" | "bad:<reason>" | "uncertain").
-    Playwright runs only when HTTP gave no passing text; the longest passing text wins.
+    passes jd_quality.assess after clean_jd_text; otherwise (None, "expired" |
+    "blocked" | "bad:<reason>" | "uncertain"). A detail answer marked `final` (the
+    platform's own record, with no JD in it) stops there as "bad:source_empty":
+    the page tiers would render the same nothing. Playwright runs only when HTTP
+    gave no passing text; the longest passing text wins.
     """
     passing: List[str] = []
     outcome = "uncertain"  # last informative failure; a later network error does not hide it
@@ -568,6 +612,7 @@ async def fetch_jd_two_tier(
             outcome = "bad:redirected"
         if not text:
             return False
+        text = clean_jd_text(text, title, company or "")
         q = _assess(text, title, company or "")
         if q["closed"]:
             return True
@@ -583,6 +628,10 @@ async def fetch_jd_two_tier(
             return None, "expired"
         if passing:
             return passing[0], "active"
+        if detail.get("final"):
+            # The detailer read the platform's own record for the posting (what its
+            # page renders): no JD there means none on the page either.
+            return None, outcome if outcome.startswith("bad:") else "bad:source_empty"
 
     domain = urlparse(url).netloc.lower() if url else ""
     skip_http = allow_playwright and (force_playwright or is_http_failed(company, domain))

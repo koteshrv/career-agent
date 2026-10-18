@@ -266,7 +266,7 @@ def get_target_health(db: Session, run_limit: int = 20, user_id: any = None) -> 
             if entry.get("status") == "SKIPPED":
                 continue
             history.setdefault(company, []).append({
-                "timestamp": log.timestamp,
+                "timestamp": schemas.as_utc(log.timestamp),
                 "status": entry.get("status"),
                 "message": entry.get("message") or "",
                 "jobs_found": entry.get("jobs_found") or 0,

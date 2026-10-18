@@ -6,6 +6,7 @@ content) now live in backend/universal/providers/_generic-extract.mjs; there
 is no Python HTTP/HTML-parsing path left here."""
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 
@@ -141,6 +142,7 @@ def record_job(
     location = kwargs.get("location") or (pos_args.pop(0) if pos_args else "")
     description = kwargs.get("description") or (pos_args.pop(0) if pos_args else None)
     fingerprint = kwargs.get("fingerprint") or (pos_args.pop(0) if pos_args else None)
+    ats_provider = kwargs.get("ats_provider")
 
     existing = db.query(models.Job).filter(models.Job.url == url).first()
     if existing:
@@ -148,6 +150,8 @@ def record_job(
             existing.description = description
         if fingerprint and not existing.fingerprint:
             existing.fingerprint = fingerprint
+        if ats_provider and not existing.ats_provider:
+            existing.ats_provider = ats_provider
         if existing.status in ["REJECTED", "TRASH", "IGNORED"]:
             existing.status = "NEW"
             existing.match_score = None
@@ -160,6 +164,7 @@ def record_job(
         location=location,
         description=description,
         fingerprint=fingerprint,
+        ats_provider=ats_provider,
         country_code=_country_code_for(location, db),
     )
     db.add(job)
@@ -181,6 +186,40 @@ def _country_code_for(location: str, db) -> Optional[str]:
         return None
 
 
+_PREFIXES = ("word:", "stem:")  # same opt-in prefixes as sources/title-keywords.mjs
+
+
+def exclude_label(term: str) -> str:
+    """An exclude as the user typed it, minus any word:/stem: prefix (for match_reason)."""
+    t = (term or "").strip()
+    return t.split(":", 1)[1].strip() if t.lower().startswith(_PREFIXES) else t
+
+
+def exclude_matches(term: str, text: str) -> bool:
+    r"""Whole-word/phrase, case-insensitive match of one exclude: "intern" hits
+    "Engineering Intern" but not "International", "Internal" or "Internet".
+    Lookarounds rather than \b so "c++" / ".net" anchor correctly. `stem:x`
+    keeps the left boundary only (x and anything it starts)."""
+    t = (term or "").strip().lower()
+    stem = t.startswith("stem:")
+    t = exclude_label(t)
+    if not t or not text:
+        return False
+    body = r"\s+".join(re.escape(w) for w in t.split())
+    return re.search(rf"(?<!\w){body}" + ("" if stem else r"(?!\w)"), text, re.IGNORECASE) is not None
+
+
+def node_excludes(terms: List[str]) -> List[str]:
+    """User excludes as sources/title-keywords.mjs entries: `word:`-prefixed so the
+    Node title/content filters use the same whole-word rule as exclude_matches."""
+    out = []
+    for t in terms or []:
+        t = (t or "").strip()
+        if t:
+            out.append(t if t.lower().startswith(_PREFIXES) else f"word:{t}")
+    return out
+
+
 def check_keywords_and_location(
     title: str,
     location: str,
@@ -197,16 +236,8 @@ def check_keywords_and_location(
     for neg in negatives:
         if not neg:
             continue
-        neg_clean = neg.strip().lower()
-        if not neg_clean:
-            continue
-        # For short tokens (<= 3 chars, e.g. "sap", "ios", "php"), match on word boundaries
-        if len(neg_clean) <= 3 and neg_clean.isalnum():
-            if re.search(rf"\b{re.escape(neg_clean)}\b", title_lower):
-                return False
-        else:
-            if neg_clean in title_lower:
-                return False
+        if exclude_matches(neg, title_lower):
+            return False
 
     # 2. Positive role match (if user specified target roles/keywords)
     if keywords:
@@ -245,28 +276,79 @@ def check_jd_content(description: str, excludes: List[str]) -> tuple[bool, str |
     """Evaluates Level 2 zero-token content filter on a job description.
     Returns (True, None) if clean, or (False, matched_dealbreaker) if an excluded stack/keyword is found.
     """
-    import re
     if not description or not excludes:
         return True, None
-    desc_lower = description.lower()
     for ex in excludes:
-        if not ex:
-            continue
-        term = ex.strip().lower()
-        if not term:
-            continue
-        # Short terms (<= 3 chars, e.g. "php", "sap", "ios") match on word boundaries
-        if len(term) <= 3 and term.isalnum():
-            if re.search(rf"\b{re.escape(term)}\b", desc_lower):
-                return False, ex
-        else:
-            if term in desc_lower:
-                return False, ex
+        if ex and exclude_matches(ex, description):
+            return False, exclude_label(ex)
     return True, None
 
 
+# First-sync scope when the user has not picked companies yet: a small, diverse
+# set of India GCCs and product companies (IT-services captives deliberately
+# left out), instead of the first N rows of providers.json.
+DEFAULT_SYNC_COMPANIES = (
+    # Global product companies / GCCs with large India engineering centres
+    "Google", "Microsoft", "Amazon", "Atlassian", "Walmart Global Tech", "Nvidia", "Intuit",
+    "Adobe", "Salesforce", "Uber", "Cisco", "PayPal", "Goldman Sachs", "JP Morgan Chase",
+    "Morgan Stanley", "Qualcomm", "Databricks", "Snowflake", "Stripe", "Airbnb", "Zscaler",
+    "Cloudflare", "ServiceNow", "Mastercard", "Micron Technology",
+    # Indian product companies
+    "Flipkart", "Swiggy", "Razorpay", "PhonePe", "Meesho", "CRED", "Groww", "Freshworks",
+    "Postman", "BrowserStack", "Zepto", "Paytm", "MakeMyTrip", "Juspay", "Sarvam AI",
+)
+FIRST_SYNC_LIMIT = 60
+# Domain words too generic to say anything about a role ("Engineering Manager").
+_GENERIC_DOMAIN_WORDS = {"engineering", "tech", "services", "infra", "tools"}
+
+
+def default_sync_companies(db: Session, targets: List[Dict[str, Any]]) -> List[str]:
+    """Up to FIRST_SYNC_LIMIT companies for a sync with no explicit selection.
+
+    With saved location prefs / target roles: companies whose providers.json
+    entry mentions a preferred location (notes, sfLocation, URLs...) or whose
+    `domain` words appear in the target roles, curated defaults first, then
+    topped up with the curated defaults. Without prefs: the curated defaults.
+    """
+    # ponytail: substring heuristic over providers.json fields; add a real
+    # per-company location field to providers.json if this picks badly.
+    known = [t.get("company") for t in targets if t.get("company")]
+    curated = [c for c in DEFAULT_SYNC_COMPANIES if c in set(known)]
+    locs = [l for l in load_locations(db) if l]
+    roles = ""
+    settings = db.query(models.Settings).first() if db is not None else None
+    if settings and settings.target_roles:
+        try:
+            roles = " ".join(r for r in json.loads(settings.target_roles) if isinstance(r, str)).lower()
+        except ValueError:
+            pass
+    if not locs and not roles:
+        return curated[:FIRST_SYNC_LIMIT]
+
+    def fits(t: Dict[str, Any]) -> bool:
+        hay = json.dumps({k: v for k, v in t.items() if k != "company"}).lower()
+        words = set((t.get("domain") or "").replace("-", " ").split()) - _GENERIC_DOMAIN_WORDS
+        return any(l in hay for l in locs) or any(w in roles for w in words)
+
+    fit = {t["company"] for t in targets if t.get("company") and fits(t)}
+    ordered = [c for c in curated if c in fit] + [c for c in known if c in fit] + curated
+    return list(dict.fromkeys(ordered))[:FIRST_SYNC_LIMIT]
+
+
+def effective_active_companies(db: Session, targets: List[Dict[str, Any]] = None) -> List[str]:
+    """The companies a normal sync will actually walk: the user's explicit
+    selection, nothing for an explicit "none", else default_sync_companies."""
+    active = get_active_companies(db)
+    if active == ["__NONE__"]:
+        return []
+    if active:
+        return active
+    return default_sync_companies(db, targets if targets is not None else load_targets())
+
+
 def get_active_companies(db: Session, user_id: any = None) -> List[str]:
-    """Return the list of companies enabled in Settings, or [] for 'all'. Returns ['__NONE__'] if explicitly 0."""
+    """The raw stored selection: a list of companies, [] when the user never chose
+    (a sync then uses default_sync_companies), or ['__NONE__'] for "none"."""
     settings = db.query(models.Settings).first()
     if not settings or not settings.active_companies:
         return []
@@ -339,7 +421,8 @@ def commit_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = None) -> 
             url,
             job.get("location", ""),
             job.get("description"),
-            job.get("fingerprint")
+            job.get("fingerprint"),
+            ats_provider=job.get("ats_provider"),
         )
 
     try:
@@ -350,18 +433,3 @@ def commit_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = None) -> 
         db.rollback()
         logger.error(f"Failed to commit jobs: {e}")
         return False
-
-
-def load_scan_depth(db: Session = None, user_id: any = None) -> int:
-    default_depth = 500
-    if db is not None:
-        settings = db.query(models.Settings).first()
-        if settings and settings.location_prefs:
-            try:
-                prefs = json.loads(settings.location_prefs)
-                depth = prefs.get("scanDepth")
-                if depth and isinstance(depth, int) and depth > 0:
-                    return depth
-            except Exception:
-                pass
-    return default_depth
