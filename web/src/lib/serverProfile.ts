@@ -76,18 +76,18 @@ export async function pullServerProfile(): Promise<ServerProfile | null> {
   return profile;
 }
 
-/** Sends the local profile and search defaults up, keeping server-only fields (country, push) unless given. */
+/** Sends the local profile and search defaults up, keeping server-only fields (country, push, digest) unless given. */
 export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Promise<ServerProfile> {
-  // Always read first: PUT replaces the profile, and fields this browser does not hold (push_enabled) must survive it.
+  // Always read first: PUT replaces the profile, and fields this browser does not hold (push_enabled, the digest) must survive it.
   const current = (await saas().getProfile().catch(() => ({ profile: null }))).profile;
   const p = getStoredProfile();
   const d = readSearchDefaults();
   const place = profilePlace(p, d);
   const body: ServerProfile & Extras = {
     ...MATCH_DEFAULTS,
-    ...current,
-    // The email digest is retired (Resend's free tier is kept for sign-in codes); the API defaults it to on, so say off.
+    // Off unless the user turned it on (Settings › Notifications); the API's default is off too.
     digest_enabled: false,
+    ...current,
     headline: p.headline || undefined,
     skills: p.skills,
     target_roles: terms(d.roles),

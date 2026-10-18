@@ -63,11 +63,22 @@ export interface SaasClient {
   pushKey(): Promise<{ publicKey: string }>;
   pushSubscribe(sub: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<unknown>;
   pushUnsubscribe(endpoint: string): Promise<unknown>;
+  /** Public, cached 5 minutes. An older API answers 404; callers fall back to the built-in extension id. */
+  publicConfig(): Promise<PublicConfig>;
+  // Telegram match alerts (Pro). An older API answers 404; Settings then hides the row.
+  telegramStatus(): Promise<TelegramStatus>;
+  /** A t.me link with a one-time code (15 minutes). 403 upgrade_required below Pro, 503 when the bot is not set up. */
+  telegramLink(): Promise<{ url: string }>;
+  telegramUnlink(): Promise<void>;
 }
 
 /** `answer` is '' with `notes` saying why when the account has no profile or resume to answer from. */
 export interface DraftAnswer { answer: string; grounded: boolean; notes: string }
 export interface ExtensionToken { token: string; expiresAt: string }
+/** GET /v1/config. storeUrl is absent until the extension is on the Chrome Web Store. */
+export interface PublicConfig { extension: { storeUrl?: string; id: string; version?: string } }
+/** `available`: the API has an alerts bot. `username`: the linked Telegram account's, when it has one. */
+export interface TelegramStatus { available: boolean; linked: boolean; username: string | null; linked_at: string | null }
 export interface StoredResume { id: string; filename: string; size: number; is_primary: boolean; created_at: string }
 /** A generated file kept for the plan's retention (5 free / 30 Pro, 90 days). */
 export interface StoredDocument {
@@ -100,8 +111,10 @@ export interface ServerProfile {
   country?: string;
   /** 0–100; postings below it are not matched. */
   min_score: number;
-  /** The retired email digest; this app always sends false. */
+  /** The email digest (Pro only); off unless the user turns it on in Settings › Notifications. */
   digest_enabled: boolean;
+  /** Weekly (the API's default) goes out on Mondays. An older API drops it. */
+  digest_frequency?: 'daily' | 'weekly';
   /** Web push for new matches; an older API drops both fields. */
   push_enabled?: boolean;
   open_to?: OpenTo;
@@ -231,6 +244,10 @@ const http: SaasClient = {
   pushKey: () => call('/v1/push/key'),
   pushSubscribe: (sub) => call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify(sub) }),
   pushUnsubscribe: (endpoint) => call('/v1/push/subscribe', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
+  publicConfig: () => call('/v1/config'),
+  telegramStatus: () => call('/v1/telegram/link'),
+  telegramLink: () => call('/v1/telegram/link', { method: 'POST' }),
+  telegramUnlink: () => call('/v1/telegram/link', { method: 'DELETE' }),
 };
 
 let client: SaasClient = http;

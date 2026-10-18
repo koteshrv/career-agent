@@ -62,23 +62,24 @@ export interface ExtensionState {
   applications: TrackedApplication[];
 }
 
+/** Developers only, set by hand in devtools: localStorage careeragent_extension_id points at a build signed with another key. */
 const EXTENSION_ID_KEY = 'careeragent_extension_id';
 
-/** Web Store id from the build env; a localStorage override lets developers point at an unpacked build. */
 /** The released extension's id, pinned by the public key in its manifest; the same for unpacked and Web Store installs. */
 export const RELEASED_EXTENSION_ID = 'plkniphjimejobodnkckdjndalimcicp';
 
-export function getExtensionId(): string {
-  try {
-    return localStorage.getItem(EXTENSION_ID_KEY) || import.meta.env.VITE_EXTENSION_ID || RELEASED_EXTENSION_ID;
-  } catch {
-    return import.meta.env.VITE_EXTENSION_ID || RELEASED_EXTENSION_ID;
-  }
+/** The id GET /v1/config names (usePublicConfig sets it); until it answers, the built-in one. */
+let configuredId: string | null = null;
+export function setConfiguredExtensionId(id: string): void {
+  if (/^[a-p]{32}$/.test(id)) configuredId = id;
 }
 
-export function setExtensionIdOverride(id: string): void {
-  if (id.trim()) localStorage.setItem(EXTENSION_ID_KEY, id.trim());
-  else localStorage.removeItem(EXTENSION_ID_KEY);
+export function getExtensionId(): string {
+  let override: string | null = null;
+  try {
+    override = localStorage.getItem(EXTENSION_ID_KEY);
+  } catch { /* storage blocked */ }
+  return override || configuredId || import.meta.env?.VITE_EXTENSION_ID || RELEASED_EXTENSION_ID;
 }
 
 type ChromeRuntime = {
@@ -122,9 +123,11 @@ export interface HostedState {
   expiresAt: string | null;
 }
 
-/** Install link for the "not installed" state. */
-// Same setting as LINKS.extensionDownload (src/config/links.ts); kept here so the node tests load this file alone.
-export const EXTENSION_INSTALL_URL: string = import.meta.env?.VITE_EXTENSION_STORE_URL || 'https://github.com/koteshrv/career-agent-extension/releases/latest';
+/**
+ * The build's Chrome Web Store link, for when GET /v1/config has none (useExtensionInstallUrl prefers the API's).
+ * null until the extension is published: the install buttons then say it is coming soon.
+ */
+export const EXTENSION_INSTALL_URL: string | null = import.meta.env?.VITE_EXTENSION_STORE_URL || null;
 
 /** null when the extension does not answer. An extension older than set_hosted_token has no `hosted` and reads as 'none'. */
 export async function getHostedState(): Promise<HostedState | null> {

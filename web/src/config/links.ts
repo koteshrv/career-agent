@@ -1,14 +1,12 @@
 /**
  * Every external URL the site prints, once. Social and community links render only in SiteFooter
- * (and the creator line on About); pages import the contextual ones (issues, extension download).
+ * (and the creator line on About); pages import the contextual ones (issues). The extension's install link comes from GET /v1/config (useExtensionInstallUrl).
  */
 const GH = 'https://github.com/koteshrv';
 
 export const LINKS = {
   webRepo: `${GH}/career-agent-web`,
   extensionRepo: `${GH}/career-agent-extension`,
-  // VITE_EXTENSION_STORE_URL: the Chrome Web Store listing, once published.
-  extensionDownload: import.meta.env.VITE_EXTENSION_STORE_URL || `${GH}/career-agent-extension/releases/latest`,
   issues: `${GH}/career-agent-web/issues`,
   newIssue: `${GH}/career-agent-web/issues/new`,
   addEmployerIssue: `${GH}/career-agent-web/issues/new?title=Add%20employer%3A%20`,

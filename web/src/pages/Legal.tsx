@@ -154,6 +154,20 @@ export function Privacy() {
           through your browser's own push service (Google's, for Chrome). Turning notifications off, or your browser
           revoking them, deletes that subscription.
         </p>
+        <h3>Match alerts by email and Telegram — Pro, only if you turn them on</h3>
+        <p>
+          <strong>Email digest.</strong> Off by default. On Pro you can turn it on in Settings, weekly (Mondays) or
+          daily. It is one email to your account address listing the company, title, score and link of your new matches,
+          sent through Resend. Every digest carries a one-click unsubscribe link, which turns it off without signing in;
+          you can also turn it off in Settings. We store only the setting and which matches were emailed.
+        </p>
+        <p>
+          <strong>Telegram.</strong> Opt-in, on Pro. When you connect Telegram and tap Start, we store your Telegram chat
+          id, your Telegram username if you have one, and when you connected. After each match run we send that chat the
+          same alert as the push notification. The messages go through Telegram's servers and are subject to Telegram's
+          own privacy policy. Disconnect any time in Settings or by sending /stop to the bot; either deletes the chat id,
+          and so does blocking the bot or deleting your account.
+        </p>
         <h3>Billing — to take payment and meet tax law</h3>
         <p>
           If you subscribe: the subscription's status, plan, interval, currency, amount and period dates, and one row
@@ -250,8 +264,9 @@ export function Privacy() {
         <ul>
           <li><strong>Google (Gemini API)</strong> — runs the AI features. United States.</li>
           <li><strong>Cloudflare</strong> — hosts this site and carries traffic to the API, runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
-          <li><strong>Resend</strong> — delivers sign-in codes, and nothing else. It sees your email address and the message. Every email comes from notifications@careeragent.fyi, and replies go to <Email k="supportEmail" />. United States.</li>
+          <li><strong>Resend</strong> — delivers sign-in codes and, if you turn it on, the match digest. It sees your email address and the message. Every email comes from notifications@careeragent.fyi, and replies go to <Email k="supportEmail" />. United States.</li>
           <li><strong>Razorpay</strong> — takes payments and issues receipts, under its own privacy policy. India.</li>
+          <li><strong>Telegram</strong> — only if you connect Telegram alerts: it carries the alert messages to your chat, under its own privacy policy. It sees your chat id and the message. Global network.</li>
           <li><strong>Google and GitHub</strong> — only if you choose to sign in with them, to confirm who you are.</li>
         </ul>
         <p>

@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Trash2, RefreshCw, Moon, Sun, Monitor, Download, Upload } from 'lucide-react';
+import { ExternalLink, Trash2, RefreshCw, Moon, Sun, Monitor, Download, Upload, Lock } from 'lucide-react';
 import { clearPageCache } from '../lib/pageCache';
 
 import { buildBackup, downloadBackup, parseBackup, restoreBackup, describeBackup, type Backup } from '../lib/backup';
 import { Button } from '../components/ui/button';
-import { Field, Input } from '../components/ui/field';
 import { Dialog } from '../components/ui/dialog';
 import { SegmentedControl } from '../components/ui/segmented';
 import { PALETTES, getPalette, setPalette, type PaletteId } from '../lib/palette';
 import { Page, PageHeader, Section } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
 import { getStoredProfile, getStoredApplications, hydrateFromExtension } from '../lib/profileStorage';
-import { getHostedState, getExtensionId, setExtensionIdOverride, type HostedState } from '../lib/extensionBridge';
+import { getHostedState, type HostedState } from '../lib/extensionBridge';
+import { InstallExtension } from '../components/InstallExtension';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
-import { LINKS } from '../config/links';
-import { usePushKey } from '../lib/saas/hooks';
+import { usePublicConfig, usePushKey, useServerProfile, useTelegramStatus } from '../lib/saas/hooks';
+import { saas } from '../lib/saas/client';
+import { pushServerProfile } from '../lib/serverProfile';
 import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
 import { iosNotInstalled, promptInstall, useInstallPrompt } from '../lib/install';
 import { useAuth } from '../context/AuthContext';
@@ -29,8 +30,9 @@ export function Settings() {
   const [ext, setExt] = useState<HostedState | null | undefined>(undefined);
   const detected = ext === undefined ? null : ext !== null;
   const linked = ext?.mode === 'selfhost' || (ext?.mode === 'hosted' && !!ext.expiresAt);
-  const [extensionId, setExtensionId] = useState(getExtensionId);
   const [checking, setChecking] = useState(false);
+  // Pings again once GET /v1/config names the extension id.
+  const configuredId = usePublicConfig().data?.extension.id;
   const [confirmClear, setConfirmClear] = useState(false);
   const [pendingImport, setPendingImport] = useState<Backup | null>(null);
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
@@ -90,7 +92,7 @@ export function Settings() {
     return () => {
       cancelled = true;
     };
-  }, [extensionId]);
+  }, [configuredId]);
 
   return (
     <Page>
@@ -114,23 +116,11 @@ export function Settings() {
         }
       >
         <div className="space-y-4">
-          <Field label="Extension ID" hint="Released builds always use plkniphjimejobodnkckdjndalimcicp, whether installed from the Web Store or unpacked. Change this only for a build signed with a different key.">
-            <Input
-              value={extensionId}
-              spellCheck={false}
-              onChange={(e) => {
-                setExtensionIdOverride(e.target.value);
-                setExtensionId(e.target.value.trim());
-              }}
-              placeholder="32 lowercase letters"
-              className="font-mono"
-            />
-          </Field>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={async () => {
                 const ok = await check();
-                toast(ok ? 'Extension connected. Profile and pipeline synced.' : 'Extension not reachable. Is it installed, and is the id right?', ok ? 'success' : 'error');
+                toast(ok ? 'Extension connected. Profile and pipeline synced.' : 'Extension not reachable. Is it installed and turned on in this browser?', ok ? 'success' : 'error');
               }}
               disabled={checking}
             >
@@ -142,14 +132,7 @@ export function Settings() {
                 <Link to="/extension/connect">Connect extension</Link>
               </Button>
             )}
-            {!detected && (
-              <Button asChild variant="link">
-                <a href={LINKS.extensionDownload} target="_blank" rel="noreferrer">
-                  Get the extension
-                  <ExternalLink />
-                </a>
-              </Button>
-            )}
+            {!detected && <InstallExtension />}
           </div>
         </div>
       </Section>
@@ -201,7 +184,7 @@ export function Settings() {
         title="Your data"
         description={
           <>
-            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, push alert setting), match scores, billing records and, where you add them, resume PDFs, saved documents and push subscriptions; AI requests go to Google Gemini in the US.{' '}
+            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, alert settings), match scores, billing records and, where you add them, resume PDFs, saved documents, push subscriptions and your Telegram chat id; AI requests go to Google Gemini in the US.{' '}
             <Link to="/privacy" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Privacy policy</Link>
           </>
         }
@@ -323,8 +306,8 @@ function NotificationsSection() {
     currentSubscription().then((s) => setOn(Boolean(s) && Notification.permission === 'granted'), () => setOn(false));
   }, [supported, data]);
   const canPush = supported && Boolean(data?.publicKey);
-  // Self-hosted builds have no push and no help pages.
-  if (import.meta.env.VITE_APP_MODE === 'selfhosted' || (!canPush && !installPrompt && !ios)) return null;
+  // Self-hosted builds have no push, alerts or help pages.
+  if (import.meta.env.VITE_APP_MODE === 'selfhosted' || (!canPush && !installPrompt && !ios && !session)) return null;
   const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
   // The match cron only runs for Pro (src/saas/matching.ts in the API); a Free or Basic account never gets a push.
   const pro = session?.subscription?.plan === 'pro';
@@ -378,6 +361,8 @@ function NotificationsSection() {
             </span>
           </label>
         )}
+        {session && <EmailDigestRow pro={pro} />}
+        {session && <TelegramRow pro={pro} />}
         {installPrompt && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card p-3.5">
             <span className="text-sm text-muted-foreground">Open CareerAgent from your home screen, like an app.</span>
@@ -394,5 +379,124 @@ function NotificationsSection() {
         </p>
       </div>
     </Section>
+  );
+}
+
+const ProBadge = () => <span className="ml-1 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-xs font-medium text-primary-text">Pro</span>;
+const ProOnly = ({ what }: { what: string }) => (
+  <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+    <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+    <span>{what} are part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>.</span>
+  </span>
+);
+
+type DigestChoice = 'off' | 'weekly' | 'daily';
+
+/** The email digest (POST /v1/cron/digest in the API): Pro only, off by default. Free and Basic see it locked. */
+function EmailDigestRow({ pro }: { pro: boolean }) {
+  const toast = useToast();
+  const { data, mutate } = useServerProfile();
+  const [busy, setBusy] = useState(false);
+  const p = data?.profile;
+  const value: DigestChoice = !pro || !p?.digest_enabled ? 'off' : p.digest_frequency === 'daily' ? 'daily' : 'weekly';
+  const change = async (v: DigestChoice) => {
+    if (!pro || busy || v === value) return;
+    setBusy(true);
+    try {
+      const profile = await pushServerProfile(v === 'off' ? { digest_enabled: false } : { digest_enabled: true, digest_frequency: v });
+      await mutate({ profile }, { revalidate: false });
+      toast(v === 'off' ? 'Email digest off' : v === 'daily' ? 'You will get a daily email when there are new matches' : 'You will get a weekly email on Mondays when there are new matches', 'success');
+    } catch (e) {
+      toast(`Could not change the email digest: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-card p-3.5">
+      <span className="min-w-0 flex-1 basis-64">
+        <span id="digest-label" className="block text-base font-medium text-foreground">Email digest <ProBadge /></span>
+        <span className="block text-sm text-muted-foreground mt-1">New matches at or above your minimum score, in one email to your account address. Every email has a one-click unsubscribe.</span>
+        {!pro && <ProOnly what="Email digests" />}
+      </span>
+      <div className={cn(!pro && 'pointer-events-none opacity-50')} aria-disabled={!pro || busy}>
+        <SegmentedControl<DigestChoice>
+          ariaLabel="Email digest"
+          size="sm"
+          value={value}
+          onChange={change}
+          options={[{ value: 'off', label: 'Off' }, { value: 'weekly', label: 'Weekly' }, { value: 'daily', label: 'Daily' }]}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Telegram alerts (POST /v1/telegram/link in the API): Connect opens the bot with a one-time code, the user taps
+ * Start there, and this row polls until the API has the link. Hidden on an API without the routes or the bot.
+ */
+function TelegramRow({ pro }: { pro: boolean }) {
+  const toast = useToast();
+  const [waiting, setWaiting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { data, mutate } = useTelegramStatus(waiting);
+  const linked = Boolean(data?.linked);
+  if (!data?.available) return null;
+
+  const connect = async () => {
+    // Opened inside the click, before the await, so a popup blocker lets it through.
+    const tab = window.open('', '_blank');
+    setBusy(true);
+    try {
+      const { url } = await saas().telegramLink();
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+      setWaiting(true);
+      setTimeout(() => setWaiting(false), 15 * 60_000); // the code's lifetime
+      void mutate();
+    } catch (e) {
+      tab?.close();
+      toast(`Could not connect Telegram: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disconnect = async () => {
+    setBusy(true);
+    try {
+      await saas().telegramUnlink();
+      setWaiting(false);
+      await mutate({ ...data, linked: false, username: null, linked_at: null }, { revalidate: false });
+      toast('Telegram disconnected', 'success');
+    } catch (e) {
+      toast(`Could not disconnect Telegram: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-card p-3.5">
+      <span className="min-w-0 flex-1 basis-64">
+        <span className="block text-base font-medium text-foreground">Telegram alerts <ProBadge /></span>
+        <span className="block text-sm text-muted-foreground mt-1">
+          {linked
+            ? <>Connected{data.username ? <> as <span className="text-foreground">@{data.username}</span></> : ''}. A message after each match run with your new matches. Send /stop to the bot or disconnect here to end them.</>
+            : waiting
+              ? 'Tap Start in Telegram to finish. This updates on its own.'
+              : 'A Telegram message after each match run with your new matches. We store your Telegram chat id and username.'}
+        </span>
+        {!pro && <ProOnly what="Telegram alerts" />}
+      </span>
+      {linked ? (
+        <Button size="sm" variant="danger" onClick={disconnect} disabled={busy}>Disconnect</Button>
+      ) : (
+        <Button size="sm" variant={pro ? 'primary' : 'secondary'} onClick={connect} disabled={!pro || busy}>
+          {pro ? null : <Lock aria-hidden="true" />}
+          {waiting ? 'Open Telegram again' : 'Connect'}
+          {pro && <ExternalLink />}
+        </Button>
+      )}
+    </div>
   );
 }

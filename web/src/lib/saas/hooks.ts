@@ -1,6 +1,7 @@
 import useSWR from 'swr';
 import { useAuth } from '../../context/AuthContext';
 import { saas } from './client';
+import { EXTENSION_INSTALL_URL, setConfiguredExtensionId } from '../extensionBridge';
 import { CREDIT_WEIGHTS, PLAN_CREDITS } from './limits';
 import type { PlanId } from './types';
 
@@ -33,3 +34,19 @@ export const useResumes = () => useAccount('v1/resumes', () => saas().listResume
 export const useDocuments = () => useAccount('v1/documents', () => saas().listDocuments());
 export const useAiUsage = () => useAccount('v1/ai/usage', () => saas().aiUsage());
 export const usePushKey = () => useAccount('v1/push/key', () => saas().pushKey());
+export const useServerProfile = () => useAccount('v1/profile', () => saas().getProfile());
+/** `poll`: while waiting for the user to tap Start in Telegram; it stops once the chat is linked. */
+export const useTelegramStatus = (poll = false) =>
+  useSWR(useAuth().session ? 'v1/telegram/link' : null, () => saas().telegramStatus(), {
+    ...once, refreshInterval: poll ? (d) => (d?.linked ? 0 : 3000) : 0,
+  });
+
+/** GET /v1/config, once per page load. It also points the extension bridge at the configured id. */
+export const usePublicConfig = () =>
+  useSWR('v1/config', async () => {
+    const c = await saas().publicConfig();
+    if (c?.extension?.id) setConfiguredExtensionId(c.extension.id);
+    return c;
+  }, { ...once, dedupingInterval: 5 * 60_000 });
+/** The Chrome Web Store listing, or null while the extension is not published there. */
+export const useExtensionInstallUrl = (): string | null => usePublicConfig().data?.extension.storeUrl || EXTENSION_INSTALL_URL;
