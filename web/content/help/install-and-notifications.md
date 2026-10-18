@@ -1,6 +1,6 @@
 ---
 title: Install CareerAgent on your phone and get match alerts
-description: Add CareerAgent to your home screen on Android or iPhone, turn on notifications for new matches, and who gets them.
+description: Add CareerAgent to your home screen on Android or iPhone, share jobs to it from LinkedIn or Naukri, turn on notifications for new matches, and who gets them.
 date: 2026-10-18
 order: 11
 ---
@@ -20,6 +20,18 @@ CareerAgent is a web app you can add to your phone's home screen. It then opens 
 3. Open CareerAgent from the new home screen icon and **sign in again**. iOS keeps the home screen app separate from Safari, so you are not signed in there yet.
 
 On iPhone and iPad, notifications only work in the home screen app, on iOS or iPadOS 16.4 or later. In a Safari tab the switch doesn't appear at all.
+
+## Share a job from LinkedIn or Naukri
+
+Once CareerAgent is installed on an Android phone, it shows up in the share sheet of other apps.
+
+1. In the LinkedIn or Naukri app (or in Chrome), open a job and tap **Share**.
+2. Pick **CareerAgent** from the list of apps.
+3. If CareerAgent already has that posting, its job page opens. Otherwise the job is added to your [pipeline](/pipeline) under **Saved**, with the title and company taken from what the app shared, and you see **Saved to your pipeline**.
+
+This works when you're signed out too, because your pipeline is kept on your phone. On a job page, **Answers for this application** keeps your name, contact details, CTC, notice period and work authorization one tap away, so you can copy them into the employer's form. Fill them in on your [profile](/profile) first. When you come back from the employer's site, CareerAgent asks once whether you applied, and **Yes** moves the job to **Applied**.
+
+Sharing to CareerAgent only works in the installed app on Android, in Chrome or another browser that supports it. iPhone and iPad don't let web apps appear in the share sheet. There, copy the job's link and add it from your [pipeline](/pipeline) with **Add job**.
 
 ## Turn on match alerts
 

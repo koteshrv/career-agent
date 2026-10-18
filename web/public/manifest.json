@@ -13,5 +13,10 @@
   "scope": "/",
   "display": "standalone",
   "theme_color": "#0b0b0b",
-  "background_color": "#0b0b0b"
+  "background_color": "#0b0b0b",
+  "share_target": {
+    "action": "/share",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
 }

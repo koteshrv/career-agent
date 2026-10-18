@@ -27,6 +27,9 @@ import { UpgradeGate } from './billing/UpgradeGate';
 import { UpgradeDialog } from './billing/UpgradeDialog';
 import { AppliedButton } from './AppliedButton';
 import { QuotaNotice } from './QuotaNotice';
+import { ApplyAnswers } from './ApplyAnswers';
+import { AppliedPrompt } from './AppliedPrompt';
+import { noteApplyTap } from '../lib/applyFlow';
 
 interface ReadingPaneProps {
   job: Job;
@@ -204,9 +207,11 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
             </div>
           </header>
 
+          {/* One grid child with the answers below it, so the 2xl rows (header, actions, facts...) stay as they were. */}
+          <div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button asChild variant="primary" size="lg" className="max-w-full">
-              <a href={destinationUrl} target="_blank" rel="noopener noreferrer">
+              <a href={destinationUrl} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(current.id)}>
                 <span className="truncate">Apply on {current.company}'s site</span>
                 <ExternalLink />
               </a>
@@ -230,6 +235,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
               {pinned ? (forYou ? 'Remove from For you' : 'In For you') : 'Add to For you'}
             </Button>
             )}
+          </div>
+          <ApplyAnswers job={current} />
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
           <div className="2xl:col-start-2 2xl:row-start-1 2xl:row-span-5 2xl:sticky 2xl:top-0 2xl:self-start 2xl:[&>*:first-child]:mt-0">
@@ -402,6 +409,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
         </div>
       </article>
 
+      <AppliedPrompt key={current.id} job={current} />
       <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
       <ReportModal jobId={current.id} jobTitle={current.title} isOpen={showReportModal} onClose={() => setShowReportModal(false)} onReportSuccess={() => markReported(current.id)} />
     </>

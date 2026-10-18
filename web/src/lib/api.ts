@@ -208,3 +208,16 @@ export async function reportJob(jobId: string, reason: ReportReason = 'dead_link
   }
   return res.json();
 }
+
+/** The indexed posting with this fingerprint, or null. POST /v1/jobs/check costs no daily quota. */
+export async function findIndexedJob(fingerprint: string): Promise<{ id: string } | null> {
+  const res = await indexFetch(`${API_BASE_URL}/v1/jobs/check`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fingerprints: [fingerprint] }),
+  });
+  if (!res.ok) return null;
+  const data: { indexed?: Record<string, { id?: string }> } = await res.json().catch(() => ({}));
+  const id = data.indexed?.[fingerprint]?.id;
+  return id ? { id } : null;
+}
