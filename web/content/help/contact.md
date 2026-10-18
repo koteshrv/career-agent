@@ -33,7 +33,6 @@ For a copy of your data, a correction or a complaint, use the privacy details on
 
 If you have found a security problem, report it privately using the security contact on the [Contact](/contact) page, not in a public post.
 
-## Community and bug reports
+## Bug reports and ideas
 
-- Chat with other users and the team on [Discord](https://discord.gg/ckafJ5wTKK).
-- Report a bug or suggest a feature by email to [support@careeragent.fyi](mailto:support@careeragent.fyi?subject=Bug%20report%20or%20idea).
+Report a bug or suggest a feature by email to [support@careeragent.fyi](mailto:support@careeragent.fyi?subject=Bug%20report%20or%20idea).
