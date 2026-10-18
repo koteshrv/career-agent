@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { pool } from '../src/db';
 import { migrate } from '../src/migrate';
 
 // test/setup.ts has already built the schema through migrate()'s fresh-install path.
+const migration = (name: string) => readFileSync(path.join(__dirname, '..', 'migrations', name), 'utf-8');
 const HAS_VECTOR = (await pool.query(`SELECT 1 FROM pg_available_extensions WHERE name = 'vector'`)).rowCount === 1;
 
 describe('migration runner', () => {
@@ -55,5 +58,94 @@ describe('migration runner', () => {
     expect(await migrate()).toEqual([]);
     const { rows } = await pool.query(`SELECT to_regclass('job_embeddings') AS j, to_regclass('profile_embeddings') AS p`);
     expect(rows[0]).toEqual({ j: 'job_embeddings', p: 'profile_embeddings' });
+  });
+
+  it('0020 turns search_tsv into a trigger-kept column and keeps every stored value', async () => {
+    // Back to the 0019 shape: generated search_tsv (0011) plus 0019's BEFORE UPDATE trigger.
+    await pool.query('DROP TRIGGER jobs_before_write ON jobs; DROP FUNCTION jobs_before_write()');
+    await pool.query(migration('0011_search_full_posting_text.sql'));
+    await pool.query(migration('0019_feed_updated_at.sql'));
+    await pool.query("DELETE FROM schema_migrations WHERE name = '0020_jobs_search_tsv_trigger.sql'");
+    await pool.query(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, raw_description, cleaned_description, structured_metadata)
+       SELECT gen_random_uuid(), 'm' || g, 'Acme ' || g, 'Engineer ' || g, 'https://x.example/' || g,
+              'Python and Kubernetes posting ' || g, CASE WHEN g % 2 = 0 THEN 'Summary ' || g END,
+              jsonb_build_object('skills', jsonb_build_array('go', 'rust'), 'level', g)
+       FROM generate_series(1, 20) g`
+    );
+    const snapshot = async () =>
+      (await pool.query("SELECT job_fingerprint, search_tsv::text AS tsv FROM jobs WHERE job_fingerprint LIKE 'm%' ORDER BY 1")).rows;
+    const before = await snapshot();
+    const fileBefore = (await pool.query("SELECT relfilenode FROM pg_class WHERE relname = 'jobs'")).rows[0].relfilenode;
+    expect(before.every((r) => r.tsv.includes("'kubernet'"))).toBe(true);
+
+    expect(await migrate()).toEqual(['0020_jobs_search_tsv_trigger.sql']);
+
+    expect(await snapshot()).toEqual(before);
+    const col = await pool.query(
+      "SELECT attgenerated FROM pg_attribute WHERE attrelid = 'jobs'::regclass AND attname = 'search_tsv'"
+    );
+    expect(col.rows[0].attgenerated).toBe(''); // a plain column now
+    expect((await pool.query("SELECT relfilenode FROM pg_class WHERE relname = 'jobs'")).rows[0].relfilenode).toBe(fileBefore); // no rewrite
+    const triggers = await pool.query("SELECT tgname FROM pg_trigger WHERE tgrelid = 'jobs'::regclass AND NOT tgisinternal");
+    expect(triggers.rows.map((r) => r.tgname)).toEqual(['jobs_before_write']);
+
+    // The trigger's expression is the generated one, byte for byte: recomputing a row gives back its 0011 value.
+    await pool.query("UPDATE jobs SET title = title || ' x' WHERE job_fingerprint LIKE 'm%'");
+    await pool.query("UPDATE jobs SET title = left(title, -2) WHERE job_fingerprint LIKE 'm%'");
+    expect(await snapshot()).toEqual(before);
+    await pool.query("DELETE FROM jobs WHERE job_fingerprint LIKE 'm%'");
+  });
+});
+
+describe('jobs_before_write', () => {
+  const row = async (fp: string) =>
+    (await pool.query('SELECT search_tsv::text AS tsv, updated_at, last_verified_at FROM jobs WHERE job_fingerprint = $1', [fp]))
+      .rows[0];
+  const insert = (fp: string) =>
+    pool.query(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, raw_description, structured_metadata)
+       VALUES (gen_random_uuid(), $1::text, 'Acme', 'Backend Engineer', 'https://x.example/' || $1::text, 'We use Python.', '{"skills": ["terraform"]}')`,
+      [fp]
+    );
+  const age = (fp: string) => pool.query("UPDATE jobs SET updated_at = now() - INTERVAL '1 day' WHERE job_fingerprint = $1", [fp]);
+
+  it('fills search_tsv on insert, from every source field', async () => {
+    await insert('t1');
+    const { tsv } = await row('t1');
+    for (const word of ["'acm'", "'backend'", "'python'", "'terraform'"]) expect(tsv).toContain(word);
+  });
+
+  it('recomputes search_tsv when the title changes, and bumps updated_at', async () => {
+    await insert('t2');
+    await age('t2');
+    const old = await row('t2');
+    await pool.query("UPDATE jobs SET title = 'Data Scientist' WHERE job_fingerprint = 't2'");
+    const now = await row('t2');
+    expect(now.tsv).toContain("'scientist'");
+    expect(now.tsv).not.toContain("'backend'");
+    expect(now.updated_at.getTime()).toBeGreaterThan(old.updated_at.getTime());
+  });
+
+  it('leaves search_tsv and updated_at alone on a re-verification', async () => {
+    await insert('t3');
+    await age('t3');
+    const old = await row('t3');
+    await pool.query("UPDATE jobs SET last_verified_at = now() + INTERVAL '1 hour' WHERE job_fingerprint = 't3'");
+    const now = await row('t3');
+    expect(now.last_verified_at.getTime()).toBeGreaterThan(old.last_verified_at.getTime());
+    expect(now.tsv).toBe(old.tsv);
+    expect(now.updated_at).toEqual(old.updated_at);
+  });
+
+  it('bumps updated_at on a status change without recomputing search_tsv', async () => {
+    await insert('t4');
+    await age('t4');
+    await pool.query("UPDATE jobs SET search_tsv = to_tsvector('sentinel') WHERE job_fingerprint = 't4'"); // marks the stored value
+    const old = await row('t4');
+    await pool.query("UPDATE jobs SET status = 'expired' WHERE job_fingerprint = 't4'");
+    const now = await row('t4');
+    expect(now.updated_at.getTime()).toBeGreaterThan(old.updated_at.getTime());
+    expect(now.tsv).toBe(old.tsv);
   });
 });

@@ -53,14 +53,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     uploader_ip_hash VARCHAR(64),                     -- HMAC-SHA256 of the client IP, keyed by IP_SALT
     is_flagged BOOLEAN DEFAULT FALSE,                 -- Hidden from search after community reports, pending admin review
     -- What GET /v1/jobs?q= searches: title, company, the AI summary and the raw
-    -- posting. Each text is cut at 100,000 characters: a tsvector cannot exceed 1 MB.
-    search_tsv tsvector GENERATED ALWAYS AS (
-        to_tsvector('english',
-            coalesce(title, '') || ' ' || coalesce(company, '') || ' ' ||
-            left(coalesce(cleaned_description, ''), 100000) || ' ' ||
-            left(coalesce(raw_description, ''), 100000))
-        || jsonb_to_tsvector('english', coalesce(structured_metadata, '{}'::jsonb), '["string"]')
-    ) STORED
+    -- posting. Kept by the jobs_before_write trigger (0020) at the end of this file.
+    search_tsv tsvector
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_fingerprint ON jobs(job_fingerprint);
@@ -493,20 +487,43 @@ SELECT ensure_vector_schema();
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP;
 CREATE INDEX IF NOT EXISTS idx_jobs_updated_at_id ON jobs(updated_at, id);
 
-CREATE OR REPLACE FUNCTION jobs_touch_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+-- 0020: search_tsv (each text cut at 100,000 characters: a tsvector cannot exceed
+-- 1 MB) and updated_at are set by one trigger rather than a STORED generated
+-- column: on Postgres 16 any BEFORE UPDATE row trigger forces a generated column
+-- to be recomputed on every UPDATE, even one touching only last_verified_at.
+CREATE OR REPLACE FUNCTION jobs_before_write() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF (NEW.status, NEW.is_flagged, NEW.company, NEW.title, NEW.location, NEW.url, NEW.apply_url,
-      NEW.workplace_type, NEW.country_code, NEW.raw_description, NEW.cleaned_description,
-      NEW.structured_metadata, NEW.posted_at)
-     IS DISTINCT FROM
-     (OLD.status, OLD.is_flagged, OLD.company, OLD.title, OLD.location, OLD.url, OLD.apply_url,
-      OLD.workplace_type, OLD.country_code, OLD.raw_description, OLD.cleaned_description,
-      OLD.structured_metadata, OLD.posted_at)
-  THEN
+  IF TG_OP = 'UPDATE' THEN
+    -- 0019's rule: only what a self-hosted copy stores bumps updated_at. A re-verification
+    -- (last_verified_at, verification_count) stops here, without touching search_tsv.
+    IF (NEW.status, NEW.is_flagged, NEW.company, NEW.title, NEW.location, NEW.url, NEW.apply_url,
+        NEW.workplace_type, NEW.country_code, NEW.raw_description, NEW.cleaned_description,
+        NEW.structured_metadata, NEW.posted_at)
+       IS NOT DISTINCT FROM
+       (OLD.status, OLD.is_flagged, OLD.company, OLD.title, OLD.location, OLD.url, OLD.apply_url,
+        OLD.workplace_type, OLD.country_code, OLD.raw_description, OLD.cleaned_description,
+        OLD.structured_metadata, OLD.posted_at)
+    THEN
+      RETURN NEW;
+    END IF;
     NEW.updated_at := CURRENT_TIMESTAMP;
+    -- search_tsv is built from these alone (all of them are in the list above).
+    IF (NEW.title, NEW.company, NEW.cleaned_description, NEW.raw_description, NEW.structured_metadata)
+       IS NOT DISTINCT FROM
+       (OLD.title, OLD.company, OLD.cleaned_description, OLD.raw_description, OLD.structured_metadata)
+    THEN
+      RETURN NEW;
+    END IF;
   END IF;
+  -- Must stay identical to 0011's generated expression: rows written before 0020 hold its output.
+  NEW.search_tsv :=
+      to_tsvector('english',
+          coalesce(NEW.title, '') || ' ' || coalesce(NEW.company, '') || ' ' ||
+          left(coalesce(NEW.cleaned_description, ''), 100000) || ' ' ||
+          left(coalesce(NEW.raw_description, ''), 100000))
+      || jsonb_to_tsvector('english', coalesce(NEW.structured_metadata, '{}'::jsonb), '["string"]');
   RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS jobs_touch_updated_at ON jobs;
-CREATE TRIGGER jobs_touch_updated_at BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION jobs_touch_updated_at();
+DROP TRIGGER IF EXISTS jobs_before_write ON jobs;
+CREATE TRIGGER jobs_before_write BEFORE INSERT OR UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION jobs_before_write();
