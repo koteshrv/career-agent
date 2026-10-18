@@ -8,21 +8,34 @@ from sqlalchemy.orm import Session
 from backend.database.database import get_db, SessionLocal
 from backend.database import models
 from backend.core.auth import get_current_user
-from backend.services.common import get_active_companies, load_targets
+from pydantic import BaseModel
+from backend.services.common import effective_active_companies, load_targets
 from backend.services.tasks import task_manager
 import subprocess
 import threading
 
 router = APIRouter(prefix="/api/portals", tags=["portals"])
 
+# Presets for bulk selection, built from providers.json's `domain` field.
+PORTAL_PRESETS = (
+    ("india-gccs", "India GCCs", ("big-tech", "semiconductor")),
+    ("product-startups", "Product & startups",
+     ("enterprise-saas", "fintech-payments", "ecommerce-retail", "startup", "dev-tools-infra", "crypto-web3", "tech")),
+    ("it-services", "IT services", ("it-services", "consulting")),
+    ("bfsi", "BFSI", ("banking-finance", "fintech-payments")),
+)
+
+
 @router.get("")
 def list_portals(db: Session = Depends(get_db), user = Depends(get_current_user)):
+    """Every providers.json target with `active` = whether a normal sync walks it
+    (the explicit selection, or the curated first-sync default when none)."""
     targets = load_targets()
-    active = get_active_companies(db)
-    
+    active = set(effective_active_companies(db, targets))
+
     health_records = db.query(models.ProviderHealth).all()
     health_map = {h.company: {"status": h.status, "message": h.message, "last_checked": h.last_checked.isoformat() if h.last_checked else None} for h in health_records}
-    
+
     portals = []
     for t in targets:
         company = t.get("company")
@@ -31,67 +44,77 @@ def list_portals(db: Session = Depends(get_db), user = Depends(get_current_user)
         health = health_map.get(company, {"status": "UNKNOWN", "message": None, "last_checked": None})
         portals.append({
             "company": company,
-            "provider": t.get("provider", "unknown"),
-            "domain": t.get("domain", "unknown"),
-            "is_active": (len(active) == 0) or (company in active),
+            "provider": t.get("provider") or "unknown",
+            "domain": t.get("domain") or "unknown",
+            "active": company in active,
+            "is_active": company in active,  # legacy name, same value
             "health_status": health["status"],
             "health_message": health["message"],
             "last_checked": health["last_checked"]
         })
-        
+
     return portals
+
+
+def _apply_selection(db: Session, companies: List[str], state) -> List[str]:
+    """Set (True/False) or flip (None) `companies` in the active selection, starting
+    from what the sync currently walks. Saves an explicit list ("__NONE__" when
+    empty) and returns the new active list in providers.json order."""
+    targets = load_targets()
+    known = [t.get("company") for t in targets if t.get("company")]
+    active = set(effective_active_companies(db, targets))
+    for c in companies:
+        if state is True or (state is None and c not in active):
+            active.add(c)
+        else:
+            active.discard(c)
+    ordered = [c for c in known if c in active]
+
+    settings = db.query(models.Settings).first()
+    if not settings:
+        settings = models.Settings()
+        db.add(settings)
+    settings.active_companies = json.dumps(ordered or ["__NONE__"])
+    db.commit()
+    return ordered
+
 
 @router.post("/toggle")
 def toggle_portal(payload: Dict[str, Any], db: Session = Depends(get_db), user = Depends(get_current_user)):
     companies = payload.get("companies")
     if not companies and payload.get("company"):
         companies = [payload.get("company")]
-    if not companies:
+    if not companies or not isinstance(companies, list):
         raise HTTPException(status_code=400, detail="Missing company or companies")
-        
-    settings = db.query(models.Settings).first()
-    if not settings:
-        settings = models.Settings(active_companies="[]")
-        db.add(settings)
-        db.commit()
-        
-    active = get_active_companies(db)
+    state = payload.get("target_state")
+    if state is not None and not isinstance(state, bool):
+        raise HTTPException(status_code=400, detail="target_state must be true, false or omitted")
+    return {"status": "success", "active": _apply_selection(db, companies, state)}
+
+
+class BulkSelection(BaseModel):
+    companies: List[str]
+    active: bool
+
+
+@router.post("/bulk")
+def bulk_select(req: BulkSelection, db: Session = Depends(get_db), user = Depends(get_current_user)):
+    """Turn many companies on or off at once (e.g. a preset's `companies`)."""
+    known = {t.get("company") for t in load_targets()}
+    companies = [c for c in dict.fromkeys(req.companies) if c in known]
+    active = _apply_selection(db, companies, req.active)
+    return {"status": "success", "updated": len(companies),
+            "unknown": [c for c in req.companies if c not in known], "active": active}
+
+
+@router.get("/presets")
+def list_presets(user = Depends(get_current_user)):
     targets = load_targets()
-    all_companies = [t.get("company") for t in targets if t.get("company")]
-    
-    if len(active) == 0:
-        active = all_companies.copy()
-    elif "__NONE__" in active:
-        active = []
-        
-    target_state = payload.get("target_state")
-    
-    for c in companies:
-        if target_state is True:
-            if c not in active:
-                active.append(c)
-        elif target_state is False:
-            if c in active:
-                active.remove(c)
-        else:
-            if c in active:
-                active.remove(c)
-            else:
-                active.append(c)
-                
-    if set(active) == set(all_companies):
-        active = []
-        return_active = all_companies
-    elif len(active) == 0:
-        active = ["__NONE__"]
-        return_active = []
-    else:
-        return_active = active
-        
-    settings.active_companies = json.dumps(active)
-    db.commit()
-    
-    return {"status": "success", "active": return_active}
+    return {"presets": [
+        {"id": pid, "name": name, "domains": list(domains),
+         "companies": [t["company"] for t in targets if t.get("company") and t.get("domain") in domains]}
+        for pid, name, domains in PORTAL_PRESETS
+    ]}
 
 
 def _run_node_script(cmd, timeout=300, prefix=""):
@@ -140,9 +163,8 @@ def run_health_check_task(task_id: str):
     db = SessionLocal()
     try:
         targets = load_targets()
-        active_companies = get_active_companies(db)
-        if active_companies:
-            targets = [t for t in targets if t.get("company") in active_companies]
+        active_companies = set(effective_active_companies(db, targets))
+        targets = [t for t in targets if t.get("company") in active_companies]
 
         total = len(targets)
         for idx, target in enumerate(targets):

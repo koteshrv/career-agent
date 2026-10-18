@@ -280,8 +280,71 @@ def check_jd_content(description: str, excludes: List[str]) -> tuple[bool, str |
     return True, None
 
 
+# First-sync scope when the user has not picked companies yet: a small, diverse
+# set of India GCCs and product companies (IT-services captives deliberately
+# left out), instead of the first N rows of providers.json.
+DEFAULT_SYNC_COMPANIES = (
+    # Global product companies / GCCs with large India engineering centres
+    "Google", "Microsoft", "Amazon", "Atlassian", "Walmart Global Tech", "Nvidia", "Intuit",
+    "Adobe", "Salesforce", "Uber", "Cisco", "PayPal", "Goldman Sachs", "JP Morgan Chase",
+    "Morgan Stanley", "Qualcomm", "Databricks", "Snowflake", "Stripe", "Airbnb", "Zscaler",
+    "Cloudflare", "ServiceNow", "Mastercard", "Micron Technology",
+    # Indian product companies
+    "Flipkart", "Swiggy", "Razorpay", "PhonePe", "Meesho", "CRED", "Groww", "Freshworks",
+    "Postman", "BrowserStack", "Zepto", "Paytm", "MakeMyTrip", "Juspay", "Sarvam AI",
+)
+FIRST_SYNC_LIMIT = 60
+# Domain words too generic to say anything about a role ("Engineering Manager").
+_GENERIC_DOMAIN_WORDS = {"engineering", "tech", "services", "infra", "tools"}
+
+
+def default_sync_companies(db: Session, targets: List[Dict[str, Any]]) -> List[str]:
+    """Up to FIRST_SYNC_LIMIT companies for a sync with no explicit selection.
+
+    With saved location prefs / target roles: companies whose providers.json
+    entry mentions a preferred location (notes, sfLocation, URLs...) or whose
+    `domain` words appear in the target roles, curated defaults first, then
+    topped up with the curated defaults. Without prefs: the curated defaults.
+    """
+    # ponytail: substring heuristic over providers.json fields; add a real
+    # per-company location field to providers.json if this picks badly.
+    known = [t.get("company") for t in targets if t.get("company")]
+    curated = [c for c in DEFAULT_SYNC_COMPANIES if c in set(known)]
+    locs = [l for l in load_locations(db) if l]
+    roles = ""
+    settings = db.query(models.Settings).first() if db is not None else None
+    if settings and settings.target_roles:
+        try:
+            roles = " ".join(r for r in json.loads(settings.target_roles) if isinstance(r, str)).lower()
+        except ValueError:
+            pass
+    if not locs and not roles:
+        return curated[:FIRST_SYNC_LIMIT]
+
+    def fits(t: Dict[str, Any]) -> bool:
+        hay = json.dumps({k: v for k, v in t.items() if k != "company"}).lower()
+        words = set((t.get("domain") or "").replace("-", " ").split()) - _GENERIC_DOMAIN_WORDS
+        return any(l in hay for l in locs) or any(w in roles for w in words)
+
+    fit = {t["company"] for t in targets if t.get("company") and fits(t)}
+    ordered = [c for c in curated if c in fit] + [c for c in known if c in fit] + curated
+    return list(dict.fromkeys(ordered))[:FIRST_SYNC_LIMIT]
+
+
+def effective_active_companies(db: Session, targets: List[Dict[str, Any]] = None) -> List[str]:
+    """The companies a normal sync will actually walk: the user's explicit
+    selection, nothing for an explicit "none", else default_sync_companies."""
+    active = get_active_companies(db)
+    if active == ["__NONE__"]:
+        return []
+    if active:
+        return active
+    return default_sync_companies(db, targets if targets is not None else load_targets())
+
+
 def get_active_companies(db: Session, user_id: any = None) -> List[str]:
-    """Return the list of companies enabled in Settings, or [] for 'all'. Returns ['__NONE__'] if explicitly 0."""
+    """The raw stored selection: a list of companies, [] when the user never chose
+    (a sync then uses default_sync_companies), or ['__NONE__'] for "none"."""
     settings = db.query(models.Settings).first()
     if not settings or not settings.active_companies:
         return []
@@ -365,18 +428,3 @@ def commit_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = None) -> 
         db.rollback()
         logger.error(f"Failed to commit jobs: {e}")
         return False
-
-
-def load_scan_depth(db: Session = None, user_id: any = None) -> int:
-    default_depth = 500
-    if db is not None:
-        settings = db.query(models.Settings).first()
-        if settings and settings.location_prefs:
-            try:
-                prefs = json.loads(settings.location_prefs)
-                depth = prefs.get("scanDepth")
-                if depth and isinstance(depth, int) and depth > 0:
-                    return depth
-            except Exception:
-                pass
-    return default_depth

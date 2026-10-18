@@ -17,7 +17,7 @@ from backend.database import crud, models
 from backend.services import ai_agent as agent
 from backend.services import notifications
 from backend.services.common import (
-    load_locations, load_scan_depth, DEFAULT_KEYWORDS,
+    load_locations, DEFAULT_KEYWORDS, default_sync_companies,
     check_keywords_and_location,
     load_keywords, load_targets, has_been_notified, record_job,
     get_active_companies, commit_jobs, process_jobs,
@@ -316,7 +316,6 @@ def run_api_sync(db: Session, user_id: any = None, target_name: str = None, igno
     filter_rules = load_filter_rules(db)
     keywords = filter_rules.get("positive", [])
     locations = load_locations(db)
-    scan_depth = load_scan_depth(db)
     logger.info(f"Keywords (Level 1 Positive): {keywords}")
     logger.info(f"Excludes (Level 1 Negative): {filter_rules.get('negative', [])}")
     logger.debug(f"Loaded {len(targets)} total targets from providers.json")
@@ -338,8 +337,9 @@ def run_api_sync(db: Session, user_id: any = None, target_name: str = None, igno
             targets = [t for t in targets if t.get("company") in active]
             logger.info(f"Syncing {len(targets)} selected companies: {active}")
         else:
-            targets = targets[:scan_depth]
-            logger.info(f"Syncing {len(targets)} companies (capped by scan_depth)")
+            chosen = set(default_sync_companies(db, targets))
+            targets = [t for t in targets if t.get("company") in chosen]
+            logger.info(f"No companies selected yet: syncing a curated default of {len(targets)}. Pick more under Portals.")
 
     # Filter out BLOCKED targets for cooldown
     from backend.core.health_manager import is_provider_blocked, update_health
