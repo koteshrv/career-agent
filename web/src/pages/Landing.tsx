@@ -100,7 +100,7 @@ function LatestPostings() {
           Search {totals.active_jobs.toLocaleString()} jobs, read straight from employers’ own career sites.
         </h1>
         <p className="mt-4 max-w-[62ch] text-lg leading-relaxed text-muted-foreground">
-          Infosys, Kotak, Bajaj Finserv, TCS, Accenture and {Math.max(0, totals.companies - 5).toLocaleString()} more employers. CareerAgent scores each posting against your resume and tells you why.
+          Infosys, Kotak, Bajaj Finserv, TCS, Accenture and {Math.max(0, totals.companies - 5).toLocaleString()} more employers. Each match score lists the skills you bring and the ones the job still wants.
         </p>
       </div>
 
