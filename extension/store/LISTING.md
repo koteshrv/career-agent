@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Copy for the Developer Dashboard, version 1.0.0. Keep it in step with `wxt.config.ts` and the code: the review checks
+Copy for the Developer Dashboard, version 1.0.1 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
 the disclosures below against what the extension actually does.
 
 ## Store listing
@@ -36,10 +36,10 @@ the disclosures below against what the extension actually does.
     • Your pipeline and profile sync with the careeragent.fyi dashboard open in the same browser.
 
     AI HELP
-    • Sign in with your CareerAgent account to have unusual form questions matched to your profile and to draft answers to open questions such as "Why do you want to work here?". AI requests count toward your account's AI allowance.
+    • Sign in with your CareerAgent account to have unusual form questions matched to your profile and to draft answers to open questions such as "Why do you want to work here?". Each AI request uses a small part of your account's monthly AI credits, and free accounts include some every month.
 
     FREE
-    The extension is free with a CareerAgent account and contains no payments. Autofill and tracking work without signing in. CareerAgent Pro is available on careeragent.fyi.
+    The extension is free with a CareerAgent account and contains no payments. Autofill and tracking work without signing in. Paid plans with more AI credits are available on careeragent.fyi.
 
     PRIVACY
     Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching: only the form's question labels and options are. Anonymous stats are off unless you turn them on in Settings.
