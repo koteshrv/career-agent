@@ -23,7 +23,7 @@ We build CareerAgent, so read this knowing that. We have tried to keep to facts 
 | **hiring.cafe** | A search engine for company career sites | Company websites, without recruiting agencies | You, on the employer's site (reported) | Not verified | Free (reported) | Free (reported) |
 | **Tsenta** | Hands-off applying at volume | Its own job listings | Tsenta, after an optional review | Lists jobs in India; rupee prices for Indian visitors | India: ₹499, ₹999 or ₹2,199 a month. US: $19, $39 or $99 a month | India price: ₹499, ₹999 or ₹2,199 a month |
 | **Auto-apply bots** (LazyApply, JobCopilot and others) | Volume on big job boards | Mostly job boards | The bot | Varies; a few support Naukri | From $6.99 a month to $999 a year | AutoApplyMax India price from ₹299 a month; LazyApply about ₹9,400 to ₹94,870 a year (converted) |
-| **Naukri** | The biggest Indian job board | Naukri's own listings | You; Naukri Pro can auto-apply on Naukri | Home market | Naukri Pro from ₹999 a month (app store price) | Rupee price |
+| **Naukri** | The biggest Indian job board | Naukri's own listings | You; Naukri Pro can auto-apply on Naukri | Home market | Naukri Pro ₹423 a month on the web, plus GST (₹999 in the app) | Rupee price |
 | **LinkedIn** | Networking and Easy Apply | LinkedIn's own listings | You | Large Indian presence | Premium Career US$39.99/month (web estimate) | About ₹3,800/month (converted) |
 
 "India price" means the product's own price for India. "Converted" means its US dollar price at ₹94.97 to the US dollar, rounded to the nearest ₹10; that is not a price the product charges, and your bank's rate and fees will differ. The rest of this page has the detail and the sources behind every cell.
@@ -34,7 +34,7 @@ We build CareerAgent, so read this knowing that. We have tried to keep to facts 
 - **Dated.** All checks were made on 19 October 2026.
 - **Currencies as shown.** Where a site shows "$" without naming a currency, we show "$" as it does. Most of these products are US companies, so expect US dollars at checkout unless you are shown otherwise.
 - **Rupee equivalents.** Where a product has its own India price, we show it and say so. Otherwise we convert its US dollar price at ₹94.97 to the US dollar, rounded to the nearest ₹10, and mark it "converted". That rate is worked out from the European Central Bank's [euro reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) for 16 October 2026 (US$1.1253 and ₹106.864 to the euro), the latest published on 19 October 2026.
-- **Blocked pages stay blocked.** Teal, hiring.cafe and Naukri refused our automated checks, and we did not try to get around that. For Teal and hiring.cafe we used captures of their pages taken in an ordinary browser on 19 October 2026. We also checked Naukri's public Naukri Pro page in an ordinary browser on 19 October 2026. Its web price is only shown after signing in, so that is the one thing we could not confirm, and we use its app store prices instead.
+- **Blocked pages stay blocked.** Teal, hiring.cafe and Naukri refused our automated checks, and we did not try to get around that. For Teal and hiring.cafe we used captures of their pages taken in an ordinary browser on 19 October 2026. We also checked Naukri's public Naukri Pro page in an ordinary browser on 19 October 2026. Its web prices are only shown after signing in; we read them from a signed-in checkout the same day.
 
 ## CareerAgent, so you know the baseline
 
@@ -232,10 +232,10 @@ Most job seekers in India already use one or both, and so should you. CareerAgen
 - **Auto-Apply on Naukri:** "Automatically apply to jobs where your profile is a strong match, without lifting a finger". As its name says, it applies inside Naukri only.
 - **Instant job alerts**, and **hidden job invitations**, which Naukri describes as "recruiter-shared opportunities reserved for selected talent".
 - **An AI-generated profile and an AI resume maker**, plus a **profile activity boost** that keeps your profile fresh in recruiter searches.
-- **An interview question bank and AI mock interviews.**
+- **An interview question bank and AI mock interviews** ("unlimited" in the checkout), and **Neo, an AI job agent**, which the checkout lists among Pro's benefits.
 - **Hiring insights** on popular skills and industries.
 
-Naukri's website shows Pro prices only after you sign in, so the prices above are the App Store ones.
+Naukri's website shows Pro prices only after you sign in. In the signed-in checkout on 19 October 2026, the list prices were ₹423 for 1 month, ₹1,269 for 3 months and ₹2,538 for 6 months. The 3- and 6-month plans showed 33% and 50% off those, and a 25% "PROSALE" discount was running on top, giving ₹317, ₹635 and ₹953. GST is added at checkout (₹635 became ₹750 payable), and plans renew automatically until you cancel. Inside the app, the App Store lists Pro at ₹999, ₹1,999 and ₹2,999.
 
 **LinkedIn.** Easy Apply "lets you submit your application without leaving LinkedIn.com" ([LinkedIn Help](https://www.linkedin.com/help/linkedin/answer/a512348)). Premium Career is shown on LinkedIn's site as an estimated US$39.99 a month or US$239.88 a year (about ₹3,800 or ₹22,780, converted) ([LinkedIn Premium](https://premium.linkedin.com/careers/career)); the page did not show us a rupee price, even from India.
 
@@ -264,9 +264,9 @@ Most tools on this page are built in and for the US. That shows in three places.
 | CareerAgent Basic | ₹149 | Rupee price |
 | CareerAgent Pro | ₹299 (₹799 for 3 months) | Rupee price |
 | AutoApplyMax Premium | $6.99 | India price: ₹299 |
+| Naukri Pro | ₹423 on the web, plus GST (₹999 in the app) | Rupee price |
 | Tsenta Starter | $19 for 600 applications | India price: ₹499 for 150 applications |
 | FastApply | From ₹599 | Rupee price |
-| Naukri Pro | ₹999 (app store) | Rupee price |
 | Teal+ | $29 every 30 days | About ₹2,750 (converted) |
 | Simplify+ | $39.99 | About ₹3,800 (converted) |
 | Huntr Pro | $40 | About ₹3,800 (converted) |
@@ -309,7 +309,7 @@ All checked on 19 October 2026.
 - hiring.cafe: [about page](https://hiringcafe.com/about) (from a browser capture), [The Next Web](https://thenextweb.com/news/hiringcafe-6-8m-pre-seed-ai-talent-agent) (third-party report)
 - Tsenta: [home page](https://tsenta.com/), [pricing](https://tsenta.com/pricing) (rupee prices as seen from India), [changelog](https://tsenta.com/changelog), [jobs](https://tsenta.com/jobs), [Chrome Web Store](https://chromewebstore.google.com/detail/tsenta/momaobilceffibifldnhndcehhdjgaob)
 - Auto-apply bots: [LazyApply pricing](https://lazyapply.com/pricing), [LazyApply refunds](https://lazyapply.com/refundpolicy), [JobCopilot pricing](https://jobcopilot.com/pricing), [FastApply India](https://fastapply.co/in), [FastApply refunds](https://fastapply.co/refundpolicy), [AutoApplyMax pricing](https://www.autoapplymax.com/pricing) (India prices as seen from India), Trustpilot reviews of [LazyApply](https://www.trustpilot.com/review/lazyapply.com) and [JobCopilot](https://www.trustpilot.com/review/jobcopilot.com)
-- Naukri: [Naukri Pro](https://www.naukri.com/naukri360-pro) (from a browser check; web prices need a sign-in), [App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505)
+- Naukri: [Naukri Pro](https://www.naukri.com/naukri360-pro) (from a browser check; web prices from the signed-in checkout, captured by us on 19 October 2026), [App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505)
 - Exchange rate: European Central Bank, [euro reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) for 16 October 2026, the latest published on 19 October 2026
 - LinkedIn: [prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387), [Easy Apply](https://www.linkedin.com/help/linkedin/answer/a512348), [Premium Career](https://premium.linkedin.com/careers/career)
 
