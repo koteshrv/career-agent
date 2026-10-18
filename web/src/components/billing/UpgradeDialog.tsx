@@ -2,7 +2,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { Dialog } from '../ui/dialog';
 import { Button } from '../ui/button';
-import { billableCurrency, formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { billableCurrency, formatPrice, offeredPrices, planById } from '../../lib/saas/plans';
+import { usePlanCatalogue } from '../../lib/saas/hooks';
 import { getInitialCurrency } from '../../lib/geoPricing';
 
 /** What Pro unlocks and what it costs, with a straight path to checkout. Prices are display-only; the server charges from its own table. */
@@ -10,8 +11,9 @@ export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () =>
   const location = useLocation();
   const pro = planById('pro');
   const currency = billableCurrency(getInitialCurrency().currency);
-  const monthly = priceFor(pro, currency, 'month');
-  const yearly = priceFor(pro, currency, 'year');
+  const offered = offeredPrices(usePlanCatalogue().data, currency);
+  const monthly = offered.find((p) => p.interval === 'month');
+  const quarterly = offered.find((p) => p.interval === 'quarter');
   const next = encodeURIComponent(location.pathname + location.search);
 
   return (
@@ -43,7 +45,7 @@ export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () =>
       </ul>
       {monthly && (
         <p className="mt-4 text-sm text-muted-foreground">
-          {formatPrice(monthly)} a month{yearly ? `, or ${formatPrice(yearly)} a year` : ''}. One credit is one AI evaluation or draft. Cancel any time; everything outside AI stays free.
+          {formatPrice(monthly)} a month{quarterly ? `, or ${formatPrice(quarterly)} every 3 months` : ''}. One credit is one AI evaluation or draft. Cancel any time; everything outside AI stays free.
         </p>
       )}
     </Dialog>

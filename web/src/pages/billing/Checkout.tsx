@@ -7,7 +7,8 @@ import { CreditMeter } from '../../components/billing/CreditMeter';
 import { safeNext } from '../../components/auth/next';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, saas, type CheckoutOrder } from '../../lib/saas/client';
-import { billableCurrency, formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { billableCurrency, formatPrice, offeredPrices, planById } from '../../lib/saas/plans';
+import { usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { getInitialCurrency } from '../../lib/geoPricing';
 
@@ -48,10 +49,10 @@ const fmtDate = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', m
 
 function renewalDate(interval: BillingInterval) {
   const d = new Date();
-  if (interval === 'year') d.setFullYear(d.getFullYear() + 1);
-  else d.setMonth(d.getMonth() + 1);
+  d.setMonth(d.getMonth() + (interval === 'quarter' ? 3 : 1));
   return d;
 }
+const LABEL: Record<BillingInterval, string> = { month: 'Monthly', quarter: 'Every 3 months' };
 
 /** Order summary and payment for Pro. Razorpay Checkout.js for INR, a hosted page when the server returns one. */
 export function Checkout() {
@@ -60,13 +61,16 @@ export function Checkout() {
   const location = useLocation();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
 
-  const interval: BillingInterval = params.get('interval') === 'year' ? 'year' : 'month';
+  const catalogue = usePlanCatalogue();
   const qc = params.get('currency');
   const currency: Currency = billableCurrency(qc === 'INR' || qc === 'USD' ? qc : getInitialCurrency().currency);
   const next = safeNext(params.get('next'), '/jobs');
-  const price = priceFor(pro, currency, interval);
+  // Only what the API sells: a 3-month link against an API without it (or an old yearly link) becomes monthly.
+  const offered = offeredPrices(catalogue.data, currency);
+  const interval: BillingInterval = params.get('interval') === 'quarter' && offered.some((p) => p.interval === 'quarter') ? 'quarter' : 'month';
+  const price = offered.find((p) => p.interval === interval);
 
-  if (loading) {
+  if (loading || catalogue.isLoading) {
     return (
       <Page>
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -123,7 +127,7 @@ export function Checkout() {
       key: order.keyId,
       ...(isSubscription ? { subscription_id: order.orderId } : { order_id: order.orderId, amount: order.amount, currency: order.currency }),
       name: 'CareerAgent',
-      description: `Pro, billed ${interval === 'year' ? 'yearly' : 'monthly'}`,
+      description: `Pro, billed ${interval === 'quarter' ? 'every 3 months' : 'monthly'}`,
       prefill: { email: session.user.email, name: session.user.name ?? undefined },
       handler: (r: RazorpayResponse) => void confirm(order.orderId, r.razorpay_payment_id, r.razorpay_signature),
       modal: { ondismiss: () => setStep((s) => (s.kind === 'working' ? { kind: 'dismissed' } : s)) },
@@ -187,7 +191,8 @@ export function Checkout() {
   }
 
   const busy = step.kind === 'working';
-  const otherInterval = interval === 'year' ? 'month' : 'year';
+  const otherInterval: BillingInterval = interval === 'quarter' ? 'month' : 'quarter';
+  const canSwitch = offered.some((p) => p.interval === otherInterval);
   const switchHref = `/checkout?${new URLSearchParams({ ...Object.fromEntries(params), interval: otherInterval, currency })}`;
 
   return (
@@ -204,10 +209,10 @@ export function Checkout() {
           <div className="flex justify-between gap-4 py-2.5">
             <dt className="text-muted-foreground">Billing</dt>
             <dd className="text-right text-foreground">
-              {interval === 'year' ? 'Yearly' : 'Monthly'}{' '}
-              {!busy && (
+              {LABEL[interval]}{' '}
+              {!busy && canSwitch && (
                 <Link to={switchHref} replace className="ml-1 text-muted-foreground underline underline-offset-4 decoration-border-strong hover:text-foreground">
-                  Switch to {otherInterval === 'year' ? 'yearly' : 'monthly'}
+                  Switch to {LABEL[otherInterval].toLowerCase()}
                 </Link>
               )}
             </dd>

@@ -112,7 +112,7 @@ Response `204`, deletes the session row, clears the cookie. Returns `204` even w
 
 ### 3.6 `POST /v1/billing/checkout` — auth: session
 
-Request `{ "interval": "month" | "year", "currency": "INR" | "USD" }`. Response `200 CheckoutOrder`:
+Request `{ "interval": "month" | "quarter", "currency": "INR" | "USD" }` (`quarter` = billed every 3 months; `year` is no longer sold, though `Subscription.interval` can still be `year` for a subscription that started on it). `GET /v1/billing/plans` (public) lists what is on sale: `{ "plans": [{ "interval", "currency", "amount" }] }`; the web offers the 3-month plan only when it is listed, and monthly only when the route 404s. Response `200 CheckoutOrder`:
 
 ```json
 { "provider": "razorpay", "orderId": "sub_…", "keyId": "rzp_live_…", "amount": 299, "currency": "INR" }
@@ -174,7 +174,7 @@ The server owns prices: `PLANS` in `src/lib/saas/plans.ts` is display-only, and 
 
 1. Look up the Razorpay `plan_id` for `(pro, interval, currency)`. USD returns `400` until Stripe ships (or route USD to Razorpay international if enabled).
 2. Create or reuse the Razorpay customer for the user (store `razorpay_customer_id`).
-3. Create a Razorpay **Subscription** (`plan_id`, `customer_id`, `total_count` 120 for monthly / 10 for yearly, `notes.user_id`). UPI AutoPay and card mandates both work on subscriptions. Store `checkouts (id, user_id, provider_ref = sub_id, interval, currency, amount, status = created, created_at)`.
+3. Create a Razorpay **Subscription** (`plan_id`, `customer_id`, `total_count` 120 for monthly / 40 for 3-month, `notes.user_id`). UPI AutoPay and card mandates both work on subscriptions. Store `checkouts (id, user_id, provider_ref = sub_id, interval, currency, amount, status = created, created_at)`.
 4. Return `{ provider: "razorpay", orderId: sub_id, keyId: RAZORPAY_KEY_ID, amount, currency }`. The web opens Checkout.js with `subscription_id: orderId`. `keyId` is the public key id; the key secret never leaves the server.
 
 (One-off orders, if ever needed for top-up credits, use `orders.create` and the same confirm path with `razorpay_order_id`.)
@@ -253,7 +253,7 @@ Common to all three: auth session, CSRF as 2.3, and in this order:
 | 402 | `out_of_credits` | No credits left this period. Body also has `resetsAt` (ISO). The model is not called. |
 | 502 | `upstream` | Model failed or returned output that does not validate. Every reserved credit is refunded; the provider's error is never passed through. |
 
-Credits are reserved before the model call in one conditional upsert (concurrent requests cannot overspend), refunded in full on failure and in part for results the model did not return. Each request writes a content-free `ai_requests` row (feature, model, credits billed, tokens, cost estimate, status). The credit period is monthly, anchored on the subscription's `currentPeriodEnd` (yearly plans get 500 each month); `Session.usage.resetsAt` is the end of that month. `creditsLeft` in every success response is `creditsIncluded - creditsUsed` after the call.
+Credits are reserved before the model call in one conditional upsert (concurrent requests cannot overspend), refunded in full on failure and in part for results the model did not return. Each request writes a content-free `ai_requests` row (feature, model, credits billed, tokens, cost estimate, status). The credit period is monthly, anchored on the subscription's `currentPeriodEnd` (3-month plans get 500 each month); `Session.usage.resetsAt` is the end of that month. `creditsLeft` in every success response is `creditsIncluded - creditsUsed` after the call.
 
 #### `POST /v1/ai/evaluate` — feature `ai_evaluate`, 1 credit per result returned
 
@@ -301,7 +301,7 @@ The client merges `profile` into the stored profile; nothing about the resume is
 | Plan | Entitlements | Credits / period | Price (display) |
 |---|---|---|---|
 | Free | none | 0 | ₹0 |
-| Pro | `ai_evaluate`, `ai_drafts`, `ai_resume_import`, `ai_tailor` | 500 / billing period (monthly; yearly plans grant 500 each month) | ₹299/month, ₹2,990/year; $9/month, $90/year (Stripe, later) |
+| Pro | `ai_evaluate`, `ai_drafts`, `ai_resume_import`, `ai_tailor` | 500 a month (3-month plans grant 500 each month) | ₹299/month, ₹799/3 months, GST included; $9/month (Stripe, later) |
 
 | Feature | What it gates in the web app | Credit cost |
 |---|---|---|
@@ -333,4 +333,3 @@ What the API stores per user: email, name, avatar URL, identities (provider + su
 
 - `/v1/ai/*` endpoints and their client methods (section 6), then switch the web app's AI actions from the extension bridge to them when `BYOK_ENABLED` is false.
 - `/checkout` query parameters: the upgrade dialog links to `/checkout?interval=month&currency=<INR|USD>&next=<path>`; the checkout page should read them.
-- Decide whether Pro yearly users get 500 credits monthly (assumed above) or 6,000 up front.

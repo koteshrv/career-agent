@@ -144,6 +144,9 @@ export const mockClient: SaasClient = {
     return delay(undefined, 100);
   },
 
+  // The mock plays the current API: monthly and 3-month, in INR.
+  listPlans: () => delay({ plans: planById('pro').prices.filter((p) => p.currency === 'INR') }, 150),
+
   createCheckout: ({ interval, currency }) => {
     const s = load();
     if (!s.signedIn) return Promise.reject(new ApiError(401, 'Sign in first.'));
@@ -160,15 +163,16 @@ export const mockClient: SaasClient = {
       const p = s.pending;
       if (!p || p.orderId !== orderId) throw new ApiError(400, 'Unknown order.');
       const end = new Date();
-      if (p.interval === 'year') end.setFullYear(end.getFullYear() + 1);
-      else end.setMonth(end.getMonth() + 1);
+      end.setMonth(end.getMonth() + (p.interval === 'quarter' ? 3 : 1));
       const periodEnd = end.toISOString();
+      // Credits reset monthly on either plan.
+      const resetsAt = new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString();
       s.pending = null;
       s.invoices.unshift({ id: id('inv'), date: new Date().toISOString(), amount: p.amount, currency: p.currency, status: 'paid', url: null });
       return {
         ...a,
         subscription: { plan: 'pro', status: 'active', interval: p.interval, currency: p.currency, currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false, provider: 'razorpay' },
-        usage: { creditsIncluded: planById('pro').credits, creditsUsed: 0, resetsAt: periodEnd },
+        usage: { creditsIncluded: planById('pro').credits, creditsUsed: 0, resetsAt },
         entitlements: [...planById('pro').entitlements],
       };
     }),

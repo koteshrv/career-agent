@@ -1,4 +1,4 @@
-import type { BillingInterval, Currency, Feature, PlanId } from './types';
+import type { BillingInterval, Currency, Feature, PlanId, Subscription } from './types';
 
 export interface PlanPrice { amount: number; currency: Currency; interval: BillingInterval }
 
@@ -13,7 +13,8 @@ export interface Plan {
   prices: PlanPrice[];
 }
 
-// Display prices only. The server creates orders from its own price table, so
+// Display prices only, and the fallback when the API has no plan catalogue
+// (GET /v1/billing/plans). The server charges its own configured price, so
 // editing these never changes what anyone is charged.
 export const PLANS: Plan[] = [
   {
@@ -24,7 +25,7 @@ export const PLANS: Plan[] = [
     entitlements: [],
     features: [
       'Search every indexed job, refreshed hourly',
-      'Filters, saved searches and job alerts',
+      'Filters for role, keywords, location and remote work',
       'Application pipeline and follow-up reminders',
       'Profile and one-click autofill in the extension',
       'Export your data any time',
@@ -41,14 +42,14 @@ export const PLANS: Plan[] = [
       'Everything in Free',
       '500 AI credits a month',
       'Match score and fit summary for any job',
+      'Alerts for new matches by daily email or push',
       'Cover letters, answers and outreach drafts',
       'Fill your profile from your resume',
     ],
     prices: [
       { amount: 299, currency: 'INR', interval: 'month' },
-      { amount: 2_990, currency: 'INR', interval: 'year' },
+      { amount: 799, currency: 'INR', interval: 'quarter' },
       { amount: 9, currency: 'USD', interval: 'month' },
-      { amount: 90, currency: 'USD', interval: 'year' },
     ],
   },
 ];
@@ -67,6 +68,30 @@ export const billableCurrency = (c: Currency): Currency => (USD_BILLING_ENABLED 
 
 export function priceFor(plan: Plan, currency: Currency, interval: BillingInterval): PlanPrice | undefined {
   return plan.prices.find((p) => p.currency === currency && p.interval === interval);
+}
+
+/** A plan the API sells, from GET /v1/billing/plans. */
+export interface CataloguePlan { interval: BillingInterval; currency: Currency; amount: number }
+
+/**
+ * The Pro prices on sale in `currency`. With the API's catalogue, exactly what it lists, at its price.
+ * Without one (an older API answers 404, which only sold monthly and yearly), monthly only.
+ */
+export function offeredPrices(catalogue: CataloguePlan[] | undefined, currency: Currency): PlanPrice[] {
+  const listed = catalogue?.filter((p) => p.currency === currency) ?? [];
+  if (listed.length) return listed;
+  const monthly = priceFor(planById('pro'), currency, 'month');
+  return monthly ? [monthly] : [];
+}
+
+/** "a month", "every 3 months". 'year' only for subscriptions from before it was retired. */
+export const PER: Record<NonNullable<Subscription['interval']>, string> = { month: 'a month', quarter: 'every 3 months', year: 'a year' };
+
+/** Percent saved by paying for 3 months at once instead of three monthly payments. */
+export function quarterlySaving(prices: PlanPrice[]): number {
+  const m = prices.find((p) => p.interval === 'month');
+  const q = prices.find((p) => p.interval === 'quarter');
+  return m && q ? Math.round((1 - q.amount / (m.amount * 3)) * 100) : 0;
 }
 
 export function formatPrice(p: PlanPrice): string {

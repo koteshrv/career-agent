@@ -8,7 +8,6 @@ import { formatPrice, planById, priceFor } from '../lib/saas/plans';
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 const pro = planById('pro');
 const monthly = formatPrice(priceFor(pro, 'INR', 'month')!);
-const yearly = formatPrice(priceFor(pro, 'INR', 'year')!);
 
 // Static on purpose: the live count needs the bot check, and this page must stay instant and crawlable.
 // ponytail: bump by hand when the index grows past the next round number.
@@ -136,14 +135,14 @@ export function Landing() {
             <div className="rounded-md border border-border bg-card p-5">
               <h3 className="text-base font-medium text-foreground">Free</h3>
               <p className="mt-2 text-3xl font-semibold tabular-nums text-foreground">₹0</p>
-              <p className="mt-2 text-sm text-muted-foreground">Search every indexed job, filters, saved searches, your pipeline and follow-ups. No account needed.</p>
+              <p className="mt-2 text-sm text-muted-foreground">Search every indexed job, filters, your pipeline and follow-ups. No account needed.</p>
             </div>
             <div className="rounded-md border border-primary bg-card p-5">
               <h3 className="text-base font-medium text-foreground">Pro</h3>
               <p className="mt-2 text-3xl font-semibold tabular-nums text-foreground">
                 {monthly}<span className="text-base font-normal text-muted-foreground"> / month</span>
               </p>
-              <p className="mt-1 text-sm text-muted-foreground">or {yearly} a year. 7-day full refund.</p>
+              <p className="mt-1 text-sm text-muted-foreground">7-day full refund.</p>
               <ul className="mt-3 space-y-1.5 text-sm text-foreground">
                 {['Everything in Free', `${pro.credits} AI credits a month`, 'Match scores, cover letters and answers', 'Fill your profile from your resume'].map((f) => (
                   <li key={f} className="flex gap-2"><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />{f}</li>

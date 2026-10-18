@@ -289,9 +289,9 @@ export function Terms() {
       <section>
         <h2>Free and Pro</h2>
         <ul>
-          <li><strong>Free.</strong> Search, filters, saved searches, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit.</li>
-          <li><strong>Pro.</strong> Everything in Free plus the AI features, metered in credits: 500 credits each month. One credit is one posting evaluated, one draft written, or one resume imported.</li>
-          <li>Credits reset at the start of each monthly period and do not roll over. Yearly subscriptions get 500 credits each month, not 6,000 at once.</li>
+          <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit.</li>
+          <li><strong>Pro.</strong> Everything in Free plus the AI features, metered in credits: 500 credits each month. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by email or push. One credit is one posting evaluated, one draft written, or one resume imported.</li>
+          <li>Credits reset at the start of each monthly period and do not roll over. 3-month subscriptions get 500 credits each month, not 1,500 at once.</li>
           <li>A failed AI request costs nothing: reserved credits are refunded automatically.</li>
           <li>Pro is for one person. Do not share an account.</li>
         </ul>
@@ -403,7 +403,7 @@ export function Refund() {
       <section>
         <h2>Refunds</h2>
         <ul>
-          <li><strong>7-day full refund.</strong> If Pro is not working for you, ask within 7 days of your first payment and we refund it in full, monthly (₹299) or yearly (₹2,990).</li>
+          <li><strong>7-day full refund.</strong> If Pro is not working for you, ask within 7 days of your first payment and we refund it in full, monthly (₹299) or 3-month (₹799).</li>
           <li><strong>Renewals</strong> are not refunded. Cancel before the renewal date to avoid the next charge.</li>
           <li><strong>Prepaid passes.</strong> A one-time payment that does not renew follows the same rule: a full refund if you ask within 7 days of paying, none after that. It stays active to the end of the period it covers.</li>
           <li><strong>Charged in error</strong> — twice for the same period, or after you cancelled — is always refunded in full.</li>
@@ -423,7 +423,7 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Pro costs ₹299 a month or ₹2,990 a year. <F k="taxWording" />. Billed by <F k="entityName" />, GSTIN{' '}
+          Pro costs ₹299 a month or ₹799 for 3 months. <F k="taxWording" />. Billed by <F k="entityName" />, GSTIN{' '}
           <F k="gstin" />.
         </p>
       </section>
