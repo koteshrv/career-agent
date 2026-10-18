@@ -716,7 +716,7 @@ paths:
     get:
       summary: The Signed-in Session
       description: >
-        The account behind the `ca_session` cookie: user, subscription, AI allowance usage for the current
+        The account behind the `ca_session` cookie: user, subscription, AI credit usage for the current
         period and the features it is entitled to. `Cache-Control: no-store`.
       security:
         - sessionCookie: []
@@ -894,7 +894,7 @@ paths:
     delete:
       summary: Delete the Account
       description: >
-        Erases the account: the user row, its OAuth identities, every session and all AI allowance and
+        Erases the account: the user row, its OAuth identities, every session and all AI credit usage and
         request history go, and the person loses access immediately. Invoices are kept for tax
         records with no user attached. Any live subscription is cancelled at the provider first; if
         the provider cannot be reached the deletion still goes through and
@@ -911,11 +911,15 @@ paths:
 
   /v1/billing/checkout:
     post:
-      summary: Start a Pro Subscription
+      summary: Start a Checkout
       description: >
-        Creates a Razorpay subscription and returns what Checkout.js needs to open. A checkout the
-        same account started for the same plan in the last 30 minutes is handed back instead of a new
-        one. USD answers `501` until Stripe ships.
+        Creates a Razorpay subscription, or with `mode: once` a Razorpay order for one period with no
+        auto-renew (for cards and UPI that cannot hold a recurring mandate), and returns what
+        Checkout.js needs to open (`subscription_id` or `order_id`). A subscription checkout the same
+        account started for the same plan in the last 20 minutes is handed back instead of a new one.
+        A Basic account checking out Pro is the upgrade: Basic stays until Pro is paid, then is
+        cancelled and its unused days refunded pro rata. A paid account cannot buy its own plan or a
+        lower one here (`409`; see change-plan). USD answers `501` until Stripe ships.
       security:
         - sessionCookie: []
       requestBody:
@@ -926,12 +930,21 @@ paths:
               type: object
               required: [interval, currency]
               properties:
+                plan:
+                  type: string
+                  enum: [basic, pro]
+                  default: pro
+                  description: Basic is sold monthly only.
                 interval:
                   type: string
                   enum: [month, quarter]
                 currency:
                   type: string
                   enum: [INR, USD]
+                mode:
+                  type: string
+                  enum: [subscription, once]
+                  default: subscription
       responses:
         '200':
           description: Open Checkout.js with this.
@@ -945,7 +958,7 @@ paths:
                     example: razorpay
                   orderId:
                     type: string
-                    description: The Razorpay subscription id.
+                    description: The Razorpay subscription id, or with `mode once` the order id.
                     example: sub_Nxxxxxxxxxxxxx
                   keyId:
                     type: string
@@ -957,6 +970,16 @@ paths:
                   currency:
                     type: string
                     example: INR
+                  plan:
+                    type: string
+                    enum: [basic, pro]
+                  mode:
+                    type: string
+                    enum: [subscription, once]
+                  startsAt:
+                    type: string
+                    format: date-time
+                    description: "Change-plan down only: when the new subscription's first charge falls."
         '400':
           $ref: '#/components/responses/SaasBadRequest'
         '401':
@@ -964,7 +987,7 @@ paths:
         '403':
           $ref: '#/components/responses/Csrf'
         '409':
-          description: "This account already has Pro (`code: already_subscribed`)."
+          description: "This account already has this plan or a higher one (`code: already_subscribed`)."
           content:
             application/json:
               schema:
@@ -986,13 +1009,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/SaasError'
 
+  /v1/billing/change-plan:
+    post:
+      summary: Change Plan
+      description: >
+        Up (Basic to Pro): the same as checkout with `plan: pro`, taking effect once Pro is paid. Down
+        (Pro to Basic, subscription mode only): a Basic subscription whose `start_at` is Pro's period
+        end. Once the payer authorises it (confirm or `subscription.authenticated`), Pro is cancelled
+        at cycle end and the session shows `nextPlan: basic`; Basic's first charge lands as Pro runs
+        out. Razorpay's own subscription update is not used: it refuses UPI and e-mandate
+        subscriptions and lets domestic-card ones change only their offer. The body and answer are
+        checkout's. Free answers `400 no_subscription`.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan, interval]
+              properties:
+                plan: { type: string, enum: [basic, pro] }
+                interval: { type: string, enum: [month, quarter] }
+                mode: { type: string, enum: [subscription, once] }
+      responses:
+        '200':
+          description: Open Checkout.js with this (the shape of checkout's answer).
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: "Already on that plan, or a payment is due (`code: already_subscribed`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaasError'
+        '502':
+          $ref: '#/components/responses/Upstream'
+
   /v1/billing/confirm:
     post:
       summary: Confirm a Payment
       description: >
-        What the client posts from the Checkout.js handler. The signature is verified locally and the
-        subscription read back from the provider; the activation webhook may have applied it already,
-        in which case this is a no-op. Returns the fresh session.
+        What the client posts from the Checkout.js handler. A subscription's signature is
+        HMAC(payment_id|subscription_id) and the subscription is read back from the provider; an
+        order's (mode once) is HMAC(order_id|payment_id), and the payment is fetched and must be
+        captured, for that order, at the full price, before one month or 3 months from now are
+        granted with no auto-renew. The webhooks may have applied it already, in which case this is
+        a no-op. Returns the fresh session.
       security:
         - sessionCookie: []
       requestBody:
@@ -1005,7 +1071,7 @@ paths:
               properties:
                 orderId:
                   type: string
-                  description: razorpay_subscription_id
+                  description: razorpay_subscription_id, or razorpay_order_id for a one-time payment
                 paymentId:
                   type: string
                   description: razorpay_payment_id
@@ -1070,7 +1136,7 @@ paths:
   /v1/billing/invoices:
     get:
       summary: This Account's Invoices
-      description: Newest first. One row per paid charge, written by the `subscription.charged` webhook.
+      description: Newest first. One row per paid charge (a receipt; no GST is charged), written by the `subscription.charged` webhook or a one-time payment.
       security:
         - sessionCookie: []
       responses:
@@ -1087,12 +1153,12 @@ paths:
 
   /v1/billing/plans:
     get:
-      summary: Pro Plans On Sale
+      summary: Plans On Sale
       description: >
-        Public. The Pro plans checkout accepts, at the configured price (major units, GST included).
-        Only plans with a Razorpay plan id are listed. `allowances` is each plan's per-feature monthly
-        allowance (AI_MONTHLY_FREE / AI_MONTHLY_PAID); an older API omits it. `free_credits` is kept for
-        web builds from before allowances: the sum of Free's allowances.
+        Public. The plans checkout accepts, at the configured price (major units; the whole amount, no
+        GST is charged), Pro first. Only plans with a Razorpay plan id are listed. `credits` is each
+        plan's AI credits a month and `weights` what one call of each kind spends; an older API omits
+        them. `free_credits` is Free's credits again, for older web builds.
       security: []
       responses:
         '200':
@@ -1107,6 +1173,9 @@ paths:
                     items:
                       type: object
                       properties:
+                        plan:
+                          type: string
+                          enum: [basic, pro]
                         interval:
                           type: string
                           enum: [month, quarter]
@@ -1116,16 +1185,17 @@ paths:
                         amount:
                           type: integer
                           example: 799
-                  allowances:
+                  credits:
                     type: object
                     properties:
-                      free:
-                        $ref: '#/components/schemas/Allowances'
-                      pro:
-                        $ref: '#/components/schemas/Allowances'
+                      free: { type: integer, example: 10 }
+                      basic: { type: integer, example: 400 }
+                      pro: { type: integer, example: 1000 }
+                  weights:
+                    $ref: '#/components/schemas/CreditWeights'
                   free_credits:
                     type: integer
-                    example: 45
+                    example: 10
 
   /v1/billing/webhooks/razorpay:
     post:
@@ -1136,9 +1206,11 @@ paths:
         of an event already seen changes nothing. Handles `subscription.activated|charged|resumed`
         (active), `subscription.pending|halted|paused` (past_due), `subscription.cancelled|completed`
         (canceled; a canceled row is never reopened), `payment.failed`, `refund.processed` (a full
-        refund ends Pro now) and `invoice.paid` (stores the invoice link); `subscription.charged` also
-        records the invoice. Anything else, `subscription.authenticated` included, is acknowledged
-        and ignored.
+        refund ends the plan now) and `invoice.paid` (stores the invoice link); `subscription.charged`
+        also records the invoice. `subscription.authenticated` schedules a Pro to Basic switch,
+        `subscription.updated` applies a plan changed at Razorpay, and `payment.captured` /
+        `order.paid` grant a one-time payment whose confirm never arrived. Anything else is
+        acknowledged and ignored.
       security:
         - razorpaySignature: []
       requestBody:
@@ -1260,8 +1332,8 @@ paths:
                     items:
                       $ref: '#/components/schemas/JobEvaluation'
                   creditsLeft:
-                    type: integer
-                    description: What is left of this feature's monthly allowance.
+                    type: number
+                    description: AI credits left this month (may end in .25, .5 or .75).
                     example: 487
         '400':
           $ref: '#/components/responses/SaasBadRequest'
@@ -1560,17 +1632,16 @@ components:
             $ref: '#/components/schemas/SaasError'
     UpgradeRequired:
       description: >
-        The account's plan has no allowance for this feature (`code: upgrade_required`): its
-        AI_MONTHLY_FREE / AI_MONTHLY_PAID value is 0.
+        The account's plan has no AI credits (`code: upgrade_required`): its AI_CREDITS_* value is 0.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/SaasError'
     OutOfCredits:
       description: >
-        This feature's monthly allowance is used up (`code: allowance_exhausted`). The body carries
-        `feature` (evaluate, draft, answer or resume_import), `limit` and `resetsAt`. For a Free account
-        the message suggests upgrading.
+        Not enough AI credits left this month for this call (`code: out_of_credits`). The body carries
+        `needed` and `left` (credits, possibly fractional) and `resetsAt`. Below Pro the message
+        suggests upgrading.
       content:
         application/json:
           schema:
@@ -1578,19 +1649,19 @@ components:
               - $ref: '#/components/schemas/SaasError'
               - type: object
                 properties:
-                  feature:
-                    type: string
-                    enum: [evaluate, draft, answer, resume_import]
-                  limit:
-                    type: integer
-                    example: 3
+                  needed:
+                    type: number
+                    example: 2
+                  left:
+                    type: number
+                    example: 0.5
                   resetsAt:
                     type: string
                     format: date-time
     AiUpstream:
       description: >
         The model could not answer, or answered something unusable (`code: upstream`). Nothing is
-        spent from the allowance on a failed call.
+        spent from the credits on a failed call.
       content:
         application/json:
           schema:
@@ -1877,25 +1948,21 @@ components:
           example: upgrade_required
           description: >
             unauthenticated, csrf, invalid_input, invalid_code, not_found, conflict,
-            already_subscribed, no_subscription, bad_signature, upgrade_required, allowance_exhausted,
+            already_subscribed, no_subscription, bad_signature, upgrade_required, out_of_credits,
             rate_limited, upstream, not_implemented or internal.
 
-    Allowances:
+    CreditWeights:
       type: object
       description: >
-        Units a month. evaluate: one per job scored. draft: a cover letter, cold email or tailored
-        resume. answer: a draft-answer call, or an autofill-map call that reaches the model (EEO and
-        cached labels are free). resume_import: one import.
+        Credits one call spends (AI_CREDIT_WEIGHTS). evaluate: per job scored. draft: a cover letter
+        or cold email. tailor: a tailored resume. resume_import: one import. answer: a draft-answer
+        call, or an autofill-map call that reaches the model (EEO and cached labels are free).
       properties:
-        evaluate: { type: integer, example: 30 }
-        draft: { type: integer, example: 3 }
-        answer: { type: integer, example: 10 }
-        resume_import: { type: integer, example: 2 }
-    AllowanceUsage:
-      type: object
-      properties:
-        used: { type: integer, example: 1 }
-        limit: { type: integer, example: 3 }
+        evaluate: { type: number, example: 1 }
+        draft: { type: number, example: 1 }
+        tailor: { type: number, example: 2 }
+        resume_import: { type: number, example: 1 }
+        answer: { type: number, example: 0.25 }
     Session:
       type: object
       description: Everything a client needs to render the account.
@@ -1929,7 +1996,7 @@ components:
           properties:
             plan:
               type: string
-              enum: [free, pro]
+              enum: [free, basic, pro]
             status:
               type: string
               enum: [active, trialing, past_due, canceled, none]
@@ -1952,16 +2019,24 @@ components:
               type: string
               enum: [razorpay, stripe]
               nullable: true
+            once:
+              type: boolean
+              description: A one-time payment with no auto-renew; the plan ends at currentPeriodEnd.
+            nextPlan:
+              type: string
+              enum: [basic]
+              nullable: true
+              description: A switch scheduled for currentPeriodEnd (Pro to Basic at renewal).
           description: >
-            `plan` is `pro` while the subscription is active, within 3 days of a past_due period
-            ending, or canceled but not yet expired.
+            `plan` is the paid plan (`basic` or `pro`) while the subscription is active, within 3
+            days of a past_due period ending, or canceled but not yet expired.
         usage:
           type: object
           description: >
-            The current monthly period and each feature's allowance in it. Pro: on the subscription's
-            period. Free: the calendar month (UTC), `resets_at` the 1st of next month. creditsIncluded,
-            creditsUsed and resetsAt are the pre-allowance shape for older web builds: the sums over
-            every feature, and resets_at again.
+            The current monthly period and its AI credits. Basic and Pro: on the subscription's
+            period (a 3-month one resets monthly). Free: the calendar month (UTC), `resets_at` the 1st
+            of next month. creditsIncluded, creditsUsed and resetsAt are the same numbers in the shape
+            older web builds read.
           properties:
             period_start:
               type: string
@@ -1969,21 +2044,21 @@ components:
             resets_at:
               type: string
               format: date-time
-            features:
+            credits:
               type: object
               properties:
-                evaluate: { $ref: '#/components/schemas/AllowanceUsage' }
-                draft: { $ref: '#/components/schemas/AllowanceUsage' }
-                answer: { $ref: '#/components/schemas/AllowanceUsage' }
-                resume_import: { $ref: '#/components/schemas/AllowanceUsage' }
+                used: { type: number, example: 12.25 }
+                limit: { type: integer, example: 400 }
+            weights:
+              $ref: '#/components/schemas/CreditWeights'
             creditsIncluded:
               type: integer
               deprecated: true
-              example: 45
+              example: 400
             creditsUsed:
-              type: integer
+              type: number
               deprecated: true
-              example: 13
+              example: 12.25
             resetsAt:
               type: string
               format: date-time
@@ -1991,8 +2066,8 @@ components:
         entitlements:
           type: array
           description: >
-            The AI features this account may call: each one whose monthly allowance is above 0, on
-            either plan. Background matching stays Pro-only.
+            The AI features this account may call: all of them on any plan with AI credits above 0.
+            Background matching stays Pro-only.
           items:
             type: string
             enum: [ai_evaluate, ai_drafts, ai_resume_import, ai_tailor]

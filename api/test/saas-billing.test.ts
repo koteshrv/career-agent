@@ -24,6 +24,7 @@ process.env.RAZORPAY_KEY_SECRET = 'key-secret';
 process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook-secret';
 process.env.RAZORPAY_PLAN_PRO_INR_MONTH = 'plan_month';
 process.env.RAZORPAY_PLAN_PRO_INR_QUARTER = 'plan_quarter';
+process.env.RAZORPAY_PLAN_BASIC_INR_MONTH = 'plan_basic';
 
 const app = Fastify();
 app.register(billingRoutes);
@@ -34,9 +35,11 @@ const now = () => Math.floor(Date.now() / 1000);
 let userId: string;
 let calls: { method: string; path: string; body: any }[];
 let subCounter = 0;
+/** GET /payments/:id answers these (a one-time order's payment). */
+let payments: Record<string, Record<string, unknown>>;
 
-// The Razorpay plans charge the price plus 18% GST, in paise: 299 → 35282, 799 → 94282.
-const PLAN_PAISE: Record<string, number> = { plan_month: 35282, plan_quarter: 94282 };
+// The Razorpay plans charge the price as is (no GST), in paise: 299 → 29900, 799 → 79900.
+const PLAN_PAISE: Record<string, number> = { plan_month: 29900, plan_quarter: 79900, plan_basic: 14900 };
 
 /** A fake Razorpay: GET /subscriptions/:id answers `status` (merged with `extra`). */
 function mockRazorpay(status = 'active', extra: Record<string, unknown> = {}) {
@@ -48,6 +51,8 @@ function mockRazorpay(status = 'active', extra: Record<string, unknown> = {}) {
     if (init.method === 'POST' && path === '/subscriptions') {
       return Response.json({ id: `sub_${++subCounter}`, status: 'created', current_start: null, current_end: null });
     }
+    if (init.method === 'POST' && path === '/orders') return Response.json({ id: `order_${++subCounter}`, status: 'created' });
+    if (path.startsWith('/payments/')) return payments[id] ? Response.json(payments[id]) : new Response('not found', { status: 404 });
     if (path.startsWith('/plans/')) return Response.json({ id, item: { amount: PLAN_PAISE[id] } });
     if (path.startsWith('/invoices/')) return Response.json({ id, short_url: `https://rzp.io/i/${id}` });
     if (init.method === 'GET') return Response.json({ id, status, current_start: now(), current_end: now() + 30 * 86400, ...extra });
@@ -67,6 +72,7 @@ beforeEach(async () => {
   if (keys.length) await redis.del(...keys);
   userId = (await pool.query(`INSERT INTO users (email) VALUES ('test@example.com') RETURNING id`)).rows[0].id;
   calls = [];
+  payments = {};
   mockRazorpay();
 });
 
@@ -111,7 +117,7 @@ describe('billing', () => {
 
   it('checkout creates a subscription row from the server price, and reuses it while unpaid', async () => {
     const res = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
-    expect(res.json()).toEqual({ provider: 'razorpay', orderId: 'sub_' + subCounter, keyId: 'rzp_test_key', amount: 299, currency: 'INR' });
+    expect(res.json()).toEqual({ provider: 'razorpay', orderId: 'sub_' + subCounter, keyId: 'rzp_test_key', amount: 299, currency: 'INR', plan: 'pro', mode: 'subscription' });
     expect(created()).toHaveLength(1);
     const body = created()[0].body;
     expect(body).toMatchObject({ plan_id: 'plan_month', total_count: 120, notes: { user_id: userId } });
@@ -141,9 +147,9 @@ describe('billing', () => {
     expect((await pool.query('SELECT status FROM subscriptions ORDER BY created_at')).rows.map((r) => r.status)).toEqual(['canceled', 'created']);
   });
 
-  it('answers 503 when the plan amount is not the price plus GST, or the webhook secret is missing', async () => {
+  it('answers 503 when the plan amount is not exactly the price, or the webhook secret is missing', async () => {
     const saved = config.priceInrMonthly;
-    config.priceInrMonthly = 349; // the plan charges 35282 paise, for 299
+    config.priceInrMonthly = 349; // the plan charges 29900 paise, for 299
     try {
       const res = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
       expect(res.statusCode).toBe(503);
@@ -170,20 +176,21 @@ describe('billing', () => {
 
     const plans = await app.inject({ method: 'GET', url: '/v1/billing/plans' });
     expect(plans.json()).toEqual({ plans: [
-      { interval: 'month', currency: 'INR', amount: 299 },
-      { interval: 'quarter', currency: 'INR', amount: 799 },
+      { plan: 'pro', interval: 'month', currency: 'INR', amount: 299 },
+      { plan: 'pro', interval: 'quarter', currency: 'INR', amount: 799 },
+      { plan: 'basic', interval: 'month', currency: 'INR', amount: 149 },
     ],
-    allowances: {
-      free: { evaluate: 30, draft: 3, answer: 10, resume_import: 2 },
-      pro: { evaluate: 600, draft: 60, answer: 500, resume_import: 10 },
-    },
-    free_credits: 45 }); // the sum of Free's allowances, for web builds before allowances
+    credits: { free: 10, basic: 400, pro: 1000 },
+    weights: { evaluate: 1, draft: 1, tailor: 2, resume_import: 1, answer: 0.25 },
+    free_credits: 10 }); // Free's credits again, for older web builds
     const saved = config.priceInrQuarterly;
     config.priceInrQuarterly = 849;
     delete process.env.RAZORPAY_PLAN_PRO_INR_MONTH;
     try {
       // Only plans with a Razorpay plan id are listed, at the configured price.
-      expect((await app.inject({ method: 'GET', url: '/v1/billing/plans' })).json().plans).toEqual([{ interval: 'quarter', currency: 'INR', amount: 849 }]);
+      expect((await app.inject({ method: 'GET', url: '/v1/billing/plans' })).json().plans).toEqual([
+        { plan: 'pro', interval: 'quarter', currency: 'INR', amount: 849 }, { plan: 'basic', interval: 'month', currency: 'INR', amount: 149 },
+      ]);
     } finally {
       config.priceInrQuarterly = saved;
       process.env.RAZORPAY_PLAN_PRO_INR_MONTH = 'plan_month';
@@ -252,7 +259,7 @@ describe('billing', () => {
     const orderId = await checkout();
     await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 86400 });
     const end = now() + 31 * 86400;
-    const payment = { id: 'pay_9', invoice_id: 'inv_9', amount: 35282, currency: 'INR', created_at: now() };
+    const payment = { id: 'pay_9', invoice_id: 'inv_9', amount: 29900, currency: 'INR', created_at: now() };
     const charged = () => webhook('subscription.charged', { id: orderId, current_start: now(), current_end: end }, { payment });
     expect((await charged()).statusCode).toBe(200);
     await charged(); // a new event id for the same payment must not duplicate the invoice
@@ -260,7 +267,7 @@ describe('billing', () => {
     expect((await getSubscription(userId)).currentPeriodEnd).toBe(new Date(end * 1000).toISOString());
     const list = () => app.inject({ method: 'GET', url: '/v1/billing/invoices', headers: { 'x-test-user': userId } });
     await vi.waitFor(async () => expect((await list()).json()).toEqual([
-      { id: 'inv_9', date: new Date(payment.created_at * 1000).toISOString(), amount: 352.82, currency: 'INR', status: 'paid', url: 'https://rzp.io/i/inv_9' },
+      { id: 'inv_9', date: new Date(payment.created_at * 1000).toISOString(), amount: 299, currency: 'INR', status: 'paid', url: 'https://rzp.io/i/inv_9' },
     ]));
     expect(calls.filter((c) => c.path === '/invoices/inv_9')).toHaveLength(1);
 
@@ -407,7 +414,7 @@ describe('billing', () => {
     it('a full refund downgrades now and stops the subscription; a partial one does not', async () => {
       const orderId = await checkout();
       await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 });
-      const payment = { id: 'pay_r', invoice_id: 'inv_r', amount: 35282, currency: 'INR', created_at: now() };
+      const payment = { id: 'pay_r', invoice_id: 'inv_r', amount: 29900, currency: 'INR', created_at: now() };
       await webhook('subscription.charged', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 }, { payment });
       expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', pastDue: false });
 
@@ -418,7 +425,7 @@ describe('billing', () => {
       expect((await refund(10000)).statusCode).toBe(200);
       expect((await getSubscription(userId)).plan).toBe('pro');
 
-      expect((await refund(35282)).statusCode).toBe(200);
+      expect((await refund(29900)).statusCode).toBe(200);
       expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled' });
       expect((await pool.query('SELECT status FROM invoices')).rows).toEqual([{ status: 'refunded' }]);
       await vi.waitFor(() =>
@@ -547,5 +554,282 @@ describe('billing', () => {
     await cancelAllForUser(userId);
     expect(calls.at(-1)).toMatchObject({ path: `/subscriptions/${orderId}/cancel`, body: { cancel_at_cycle_end: 0 } });
     expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled' });
+  });
+
+  it('a plan that charges more than the price (the old GST-added 94282) answers 503; price x 100 passes', async () => {
+    // Plan amounts are cached per plan id, so each case uses a fresh id.
+    const at = async (planId: string, paise: number) => {
+      process.env.RAZORPAY_PLAN_PRO_INR_QUARTER = planId;
+      PLAN_PAISE[planId] = paise;
+      try {
+        return (await post('/v1/billing/checkout', { interval: 'quarter', currency: 'INR' })).statusCode;
+      } finally {
+        process.env.RAZORPAY_PLAN_PRO_INR_QUARTER = 'plan_quarter';
+      }
+    };
+    expect(await at('plan_q_gst', 94282)).toBe(503);
+    expect(await at('plan_q_ok', 79900)).toBe(200);
+  });
+
+  describe('one-time payments (mode once)', () => {
+    const DAY = 86_400_000;
+    const onceCheckout = async (interval = 'quarter') => {
+      const res = await post('/v1/billing/checkout', { interval, currency: 'INR', mode: 'once' });
+      expect(res.statusCode).toBe(200);
+      return res.json().orderId as string;
+    };
+    const orderSig = (orderId: string, paymentId: string) => hmac('key-secret', `${orderId}|${paymentId}`);
+    const pay = (orderId: string, paymentId = 'pay_o1', extra: Record<string, unknown> = {}) => {
+      payments[paymentId] = { id: paymentId, order_id: orderId, status: 'captured', amount: 79900, currency: 'INR', created_at: now(), ...extra };
+      return { orderId, paymentId, signature: orderSig(orderId, paymentId) };
+    };
+    const rawWebhook = (event: string, payment: Record<string, unknown>, id = `evt_${Math.random()}`) => {
+      const body = JSON.stringify({ event, payload: { payment: { entity: payment }, order: { entity: { id: payment.order_id } } } });
+      return app.inject({
+        method: 'POST', url: '/v1/billing/webhooks/razorpay', payload: body,
+        headers: { 'content-type': 'application/json', 'x-razorpay-event-id': id, 'x-razorpay-signature': hmac('webhook-secret', body) },
+      });
+    };
+
+    it('creates a Razorpay order at price x 100 paise, with the user id in receipt and notes; no plan id needed', async () => {
+      delete process.env.RAZORPAY_PLAN_PRO_INR_QUARTER;
+      try {
+        const res = await post('/v1/billing/checkout', { interval: 'quarter', currency: 'INR', mode: 'once' });
+        expect(res.json()).toEqual({ provider: 'razorpay', orderId: 'order_' + subCounter, keyId: 'rzp_test_key', amount: 799, currency: 'INR', plan: 'pro', mode: 'once' });
+      } finally {
+        process.env.RAZORPAY_PLAN_PRO_INR_QUARTER = 'plan_quarter';
+      }
+      expect(calls).toEqual([{ method: 'POST', path: '/orders', body: { amount: 79900, currency: 'INR', receipt: userId, notes: { user_id: userId, plan: 'pro', interval: 'quarter' } } }]);
+      expect((await pool.query('SELECT status, interval, amount, once FROM subscriptions')).rows)
+        .toEqual([{ status: 'created', interval: 'quarter', amount: 799, once: true }]);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'none' });
+      expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR', mode: 'later' })).json().code).toBe('invalid_input');
+    });
+
+    it('confirm checks the order signature, then grants 3 months once, with no auto-renew and one invoice', async () => {
+      const orderId = await onceCheckout();
+      const body = pay(orderId);
+      // A subscription-style signature (payment_id|order_id) or a garbage one does not verify an order.
+      for (const signature of [hmac('key-secret', `pay_o1|${orderId}`), 'ab'.repeat(32)]) {
+        const bad = await post('/v1/billing/confirm', { ...body, signature });
+        expect(bad.statusCode).toBe(400);
+        expect(bad.json().code).toBe('bad_signature');
+      }
+      expect((await getSubscription(userId)).plan).toBe('free');
+
+      const ok = await post('/v1/billing/confirm', body);
+      expect(ok.statusCode).toBe(200);
+      const sub = ok.json().subscription;
+      expect(sub).toMatchObject({ plan: 'pro', status: 'active', interval: 'quarter', cancelAtPeriodEnd: true, once: true });
+      const days = (Date.parse(sub.currentPeriodEnd) - Date.now()) / DAY;
+      expect(days).toBeGreaterThan(88);
+      expect(days).toBeLessThan(93);
+      expect(calls.filter((c) => c.path === '/payments/pay_o1')).toHaveLength(1);
+
+      // Idempotent: confirm again and both webhooks change nothing and add no invoice.
+      const end = sub.currentPeriodEnd;
+      expect((await post('/v1/billing/confirm', body)).json().subscription.currentPeriodEnd).toBe(end);
+      expect((await rawWebhook('payment.captured', payments.pay_o1)).statusCode).toBe(200);
+      expect((await rawWebhook('order.paid', payments.pay_o1)).statusCode).toBe(200);
+      expect((await getSubscription(userId)).currentPeriodEnd).toBe(end);
+      expect((await pool.query('SELECT id, amount, status FROM invoices')).rows).toEqual([{ id: 'pay_o1', amount: '799.00', status: 'paid' }]);
+
+      // While Pro: no new checkout of either kind, and nothing to cancel.
+      expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR', mode: 'once' })).statusCode).toBe(409);
+      expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' })).statusCode).toBe(409);
+      expect((await post('/v1/billing/subscription/cancel')).json().code).toBe('no_subscription');
+    });
+
+    it('confirm does not grant a payment that is not captured, or is for less than the price', async () => {
+      const orderId = await onceCheckout();
+      expect((await post('/v1/billing/confirm', pay(orderId, 'pay_a', { status: 'authorized' }))).json().subscription.plan).toBe('free');
+      expect((await post('/v1/billing/confirm', pay(orderId, 'pay_b', { amount: 100 }))).json().subscription.plan).toBe('free');
+      expect((await post('/v1/billing/confirm', pay(orderId, 'pay_c', { order_id: 'order_other' }))).json().subscription.plan).toBe('free');
+      expect((await pool.query('SELECT count(*)::int AS n FROM invoices')).rows[0].n).toBe(0);
+      // The capture webhook grants it later.
+      payments.pay_a.status = 'captured';
+      await rawWebhook('payment.captured', payments.pay_a);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', once: true });
+    });
+
+    it('the webhook grants a payment whose confirm never arrived, once per event id; a mismatched one is not granted', async () => {
+      const orderId = await onceCheckout('month');
+      pay(orderId, 'pay_w', { amount: 29900 });
+      const wrong = { ...payments.pay_w, amount: 100 };
+      await rawWebhook('order.paid', wrong);
+      expect((await getSubscription(userId)).plan).toBe('free');
+
+      expect((await rawWebhook('order.paid', payments.pay_w, 'evt_once')).statusCode).toBe(200);
+      const sub = await getSubscription(userId);
+      expect(sub).toMatchObject({ plan: 'pro', interval: 'month', once: true, cancelAtPeriodEnd: true });
+      const days = (Date.parse(sub.currentPeriodEnd!) - Date.now()) / DAY;
+      expect(days).toBeGreaterThan(27);
+      expect(days).toBeLessThan(32);
+      await rawWebhook('order.paid', payments.pay_w, 'evt_once');
+      expect((await pool.query('SELECT count(*)::int AS n FROM invoices')).rows[0].n).toBe(1);
+      // A subscription's own payment.captured (its order matches no once row) is left alone.
+      expect((await rawWebhook('payment.captured', { id: 'pay_s', order_id: 'order_sub', status: 'captured', amount: 29900, currency: 'INR' })).statusCode).toBe(200);
+      expect((await pool.query('SELECT count(*)::int AS n FROM invoices')).rows[0].n).toBe(1);
+    });
+
+    it('ends at period end: Free again, never renewed or reconciled, and a new checkout is allowed', async () => {
+      const orderId = await onceCheckout();
+      await post('/v1/billing/confirm', pay(orderId));
+      expect((await getSubscription(userId)).plan).toBe('pro');
+      await pool.query(`UPDATE subscriptions SET current_period_end = now() - interval '1 minute'`);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', once: true });
+
+      calls = [];
+      expect(await reconcileSubscriptions()).toEqual({ checked: 0, updated: 0, failed: 0 });
+      expect(calls).toEqual([]);
+      expect((await post('/v1/billing/checkout', { interval: 'quarter', currency: 'INR', mode: 'once' })).statusCode).toBe(200);
+      // A recurring checkout too; the paid-for, ended one-time row is closed without a provider call.
+      const subId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(subId));
+      expect(calls.some((c) => c.path.startsWith(`/subscriptions/${orderId}`))).toBe(false);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', once: false });
+    });
+
+    it('a full refund ends Pro now, with no provider cancel', async () => {
+      const orderId = await onceCheckout();
+      await post('/v1/billing/confirm', pay(orderId));
+      const body = JSON.stringify({ event: 'refund.processed', payload: { payment: { entity: { ...payments.pay_o1, invoice_id: null, amount_refunded: 79900 } } } });
+      const res = await app.inject({
+        method: 'POST', url: '/v1/billing/webhooks/razorpay', payload: body,
+        headers: { 'content-type': 'application/json', 'x-razorpay-event-id': 'evt_rf', 'x-razorpay-signature': hmac('webhook-secret', body) },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled' });
+      expect((await pool.query('SELECT status FROM invoices')).rows).toEqual([{ status: 'refunded' }]);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(calls.some((c) => c.path.includes('/cancel'))).toBe(false);
+    });
+
+    it('account deletion closes a one-time row without calling the provider', async () => {
+      const orderId = await onceCheckout();
+      await post('/v1/billing/confirm', pay(orderId));
+      calls = [];
+      await cancelAllForUser(userId);
+      expect(calls).toEqual([]);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled' });
+    });
+  });
+
+  describe('Basic and plan changes', () => {
+    const DAY_S = 86_400;
+    const basicCheckout = async () => {
+      const res = await post('/v1/billing/checkout', { plan: 'basic', interval: 'month', currency: 'INR' });
+      expect(res.statusCode).toBe(200);
+      return res.json().orderId as string;
+    };
+    /** An active Basic subscription 10 days into a 30-day period, its first charge on record as pay_b. */
+    async function activeBasic(): Promise<string> {
+      const id = await basicCheckout();
+      const period = { id, current_start: now() - 10 * DAY_S, current_end: now() + 20 * DAY_S };
+      await webhook('subscription.activated', period);
+      await webhook('subscription.charged', period, { payment: { id: 'pay_b', invoice_id: 'inv_b', amount: 14900, currency: 'INR', created_at: now() } });
+      return id;
+    }
+
+    it('sells Basic monthly at 14900 paise, monthly only, once too; Basic is Basic, not Pro', async () => {
+      expect((await post('/v1/billing/checkout', { plan: 'basic', interval: 'quarter', currency: 'INR' })).json().code).toBe('invalid_input');
+      expect((await post('/v1/billing/checkout', { plan: 'gold', interval: 'month', currency: 'INR' })).json().code).toBe('invalid_input');
+      const id = await basicCheckout();
+      expect(created()[0].body).toMatchObject({ plan_id: 'plan_basic', total_count: 120 });
+      expect(created()[0].body.start_at).toBeUndefined();
+      expect((await pool.query('SELECT plan, amount FROM subscriptions')).rows).toEqual([{ plan: 'basic', amount: 149 }]);
+      await post('/v1/billing/confirm', confirmBody(id));
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'basic', status: 'active', nextPlan: null });
+      expect((await post('/v1/billing/checkout', { plan: 'basic', interval: 'month', currency: 'INR' })).json())
+        .toMatchObject({ code: 'already_subscribed', error: 'You already have Basic.' });
+
+      await pool.query('TRUNCATE subscriptions CASCADE');
+      const once = await post('/v1/billing/checkout', { plan: 'basic', interval: 'month', currency: 'INR', mode: 'once' });
+      expect(once.json()).toMatchObject({ amount: 149, plan: 'basic', mode: 'once' });
+      expect(calls.at(-1)).toMatchObject({ path: '/orders', body: { amount: 14900 } });
+    });
+
+    it('Basic -> Pro: Basic stays until Pro is paid, then is cancelled now and its unused days refunded', async () => {
+      const basicId = await activeBasic();
+      // Pro through change-plan or plain checkout: the same upgrade.
+      const res = await post('/v1/billing/change-plan', { plan: 'pro', interval: 'quarter' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ plan: 'pro', amount: 799, mode: 'subscription' });
+      expect(res.json().startsAt).toBeUndefined();
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'basic' }); // not paid yet
+      expect(calls.some((c) => c.path.includes('/cancel'))).toBe(false);
+
+      await post('/v1/billing/confirm', confirmBody(res.json().orderId));
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', interval: 'quarter' });
+      expect(calls).toContainEqual({ method: 'POST', path: `/subscriptions/${basicId}/cancel`, body: { cancel_at_cycle_end: 0 } });
+      const refunds = calls.filter((c) => c.path === '/payments/pay_b/refund');
+      expect(refunds).toHaveLength(1);
+      // 20 of 30 days unused: two thirds of ₹149, in paise.
+      expect(refunds[0].body.amount).toBeGreaterThanOrEqual(9930);
+      expect(refunds[0].body.amount).toBeLessThanOrEqual(9934);
+      expect((await pool.query('SELECT status FROM subscriptions WHERE provider_subscription_id = $1', [basicId])).rows[0].status).toBe('canceled');
+
+      // A late activation webhook for the same Pro does not refund twice.
+      await webhook('subscription.activated', { id: res.json().orderId, current_start: now(), current_end: now() + 91 * DAY_S });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(calls.filter((c) => c.path === '/payments/pay_b/refund')).toHaveLength(1);
+    });
+
+    it('Pro -> Basic: at renewal, through a Basic subscription that starts when Pro ends', async () => {
+      const proId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(proId));
+      const proEnd = (await getSubscription(userId)).currentPeriodEnd!;
+      // Down only through change-plan; and not for Free.
+      expect((await post('/v1/billing/checkout', { plan: 'basic', interval: 'month', currency: 'INR' })).statusCode).toBe(409);
+      expect((await post('/v1/billing/change-plan', { plan: 'pro', interval: 'month' })).statusCode).toBe(409);
+      expect((await post('/v1/billing/change-plan', { plan: 'basic', interval: 'month', mode: 'once' })).statusCode).toBe(400);
+
+      const res = await post('/v1/billing/change-plan', { plan: 'basic', interval: 'month' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ plan: 'basic', amount: 149, mode: 'subscription', startsAt: proEnd });
+      expect(created().at(-1)!.body).toMatchObject({ plan_id: 'plan_basic', start_at: Date.parse(proEnd) / 1000 });
+      const basicId = res.json().orderId;
+
+      // Authorised (nothing charged until start_at): Pro is cancelled at cycle end and shows what comes next.
+      mockRazorpay('authenticated');
+      await post('/v1/billing/confirm', confirmBody(basicId, 'pay_auth'));
+      expect(calls).toContainEqual({ method: 'POST', path: `/subscriptions/${proId}/cancel`, body: { cancel_at_cycle_end: 1 } });
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', cancelAtPeriodEnd: true, nextPlan: 'basic', currentPeriodEnd: proEnd });
+
+      // Pro runs out; Basic's first charge activates it, closing Pro with nothing to refund.
+      await pool.query(`UPDATE subscriptions SET current_period_end = now() + interval '1 minute' WHERE provider_subscription_id = $1`, [proId]);
+      mockRazorpay();
+      await webhook('subscription.activated', { id: basicId, current_start: now(), current_end: now() + 30 * DAY_S });
+      await vi.waitFor(async () => expect(await getSubscription(userId)).toMatchObject({ plan: 'basic', status: 'active', nextPlan: null }));
+      expect(calls.some((c) => c.path.endsWith('/refund'))).toBe(false);
+    });
+
+    it('the authenticated webhook schedules the switch too; Free cannot change plan', async () => {
+      expect((await post('/v1/billing/change-plan', { plan: 'basic', interval: 'month' })).json().code).toBe('no_subscription');
+      const proId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(proId));
+      const basicId = (await post('/v1/billing/change-plan', { plan: 'basic', interval: 'month' })).json().orderId;
+      await webhook('subscription.authenticated', { id: basicId, status: 'authenticated' });
+      await vi.waitFor(async () => expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', nextPlan: 'basic' }));
+      expect(calls.filter((c) => c.path === `/subscriptions/${proId}/cancel`)).toEqual([
+        { method: 'POST', path: `/subscriptions/${proId}/cancel`, body: { cancel_at_cycle_end: 1 } },
+      ]);
+    });
+
+    it('a plan changed at Razorpay is applied by subscription.updated and by reconcile', async () => {
+      const id = await checkout();
+      await post('/v1/billing/confirm', confirmBody(id));
+      await webhook('subscription.updated', { id, status: 'active', plan_id: 'plan_quarter', current_start: now(), current_end: now() + 91 * DAY_S });
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', interval: 'quarter', status: 'active' });
+      expect((await pool.query('SELECT amount FROM subscriptions')).rows).toEqual([{ amount: 799 }]);
+
+      mockRazorpay('active', { plan_id: 'plan_basic' });
+      expect(await reconcileSubscriptions()).toMatchObject({ updated: 1 });
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'basic', interval: 'month' });
+      // An unknown plan id leaves the plan alone.
+      mockRazorpay('active', { plan_id: 'plan_someone_else' });
+      await reconcileSubscriptions();
+      expect((await getSubscription(userId)).plan).toBe('basic');
+    });
   });
 });

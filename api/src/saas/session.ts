@@ -4,10 +4,10 @@ import { config } from '../config';
 import { DB } from '../db';
 import { hashClientIp, getTrustedClientIp, isValidUuid, secretEquals } from '../app';
 import { getSubscription } from './billing';
-import { accountFor, entitlementsFor, getUsage, type Allowance } from './credits';
+import { accountFor, entitlementsFor, getUsage, type CreditKind } from './credits';
 
 // Shapes the web client reads (career-agent-web src/lib/saas/types.ts).
-export type PlanId = 'free' | 'pro';
+export type PlanId = 'free' | 'basic' | 'pro';
 // Only features with a route behind them: an entitlement the API cannot
 // serve is a promise to the client it has to break. ai_requests.feature is a
 // plain text column, so rows logged under a retired name stay readable.
@@ -31,15 +31,20 @@ export interface Subscription {
   provider: 'razorpay' | 'stripe' | null;
   /** A renewal failed and the provider is retrying: the web shows a "fix your payment" banner. */
   pastDue: boolean;
+  /** A one-time payment (no auto-renew): Pro ends at currentPeriodEnd unless the user pays again. */
+  once: boolean;
+  /** A switch scheduled for currentPeriodEnd (Pro -> Basic at renewal), or null. */
+  nextPlan: PlanId | null;
 }
 /**
- * The per-feature monthly allowances (src/saas/credits.ts). creditsIncluded / creditsUsed / resetsAt are the
- * pre-allowance shape for older web builds: the sums over every feature, and resets_at again.
+ * The monthly AI credit pool (src/saas/credits.ts); `used` may be fractional (an answer is 0.25). creditsIncluded /
+ * creditsUsed / resetsAt are the same numbers in the shape older web builds read.
  */
 export interface Usage {
   period_start: string;
   resets_at: string;
-  features: Record<Allowance, { used: number; limit: number }>;
+  credits: { used: number; limit: number };
+  weights: Record<CreditKind, number>;
   creditsIncluded: number;
   creditsUsed: number;
   resetsAt: string | null;
@@ -223,6 +228,6 @@ export async function getSessionPayload(userId: string): Promise<Session> {
     },
     subscription,
     usage,
-    entitlements: entitlementsFor(account.plan, account.limits),
+    entitlements: entitlementsFor(account.plan, account.included),
   };
 }

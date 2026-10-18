@@ -48,18 +48,18 @@ function stubFetch() {
 
 // ---------------------------------------------------------------- helpers
 
-async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
+async function signIn(plan: 'free' | 'basic' | 'pro'): Promise<{ id: string; cookie: string }> {
   const { rows } = await pool.query('INSERT INTO users (email, email_verified) VALUES ($1, TRUE) RETURNING id', [
     `u${randomBytes(6).toString('hex')}@example.com`,
   ]);
   const id = rows[0].id;
   const token = randomBytes(32).toString('base64url');
   await pool.query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')", [sha(token), id]);
-  if (plan === 'pro') {
+  if (plan !== 'free') {
     await pool.query(
       `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
-       VALUES ($1, 'razorpay', $2, 'pro', 'active', 'month', 'INR', 299, NOW() + INTERVAL '20 days')`,
-      [id, `sub_${id}`]
+       VALUES ($1, 'razorpay', $2, $3, 'active', 'month', 'INR', 299, NOW() + INTERVAL '20 days')`,
+      [id, `sub_${id}`, plan]
     );
   }
   return { id, cookie: `ca_session=${token}` };
@@ -68,9 +68,9 @@ async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: strin
 async function setUsed(userId: string, used: number) {
   const end = (await pool.query('SELECT current_period_end FROM subscriptions WHERE user_id = $1', [userId])).rows[0].current_period_end;
   await pool.query(
-    `INSERT INTO ai_allowance_usage (user_id, period_start, feature, used) VALUES ($1, $2, 'evaluate', $3)
-     ON CONFLICT (user_id, period_start, feature) DO UPDATE SET used = EXCLUDED.used`,
-    [userId, creditPeriod(end).start, used]
+    `INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, period_start) DO UPDATE SET quarters = EXCLUDED.quarters`,
+    [userId, creditPeriod(end).start, used * 4]
   );
 }
 
@@ -249,9 +249,11 @@ describe('POST /v1/cron/match', () => {
   it('scores only matching new jobs, without spending AI credits, and is idempotent', async () => {
     const pro = await signIn('pro');
     const free = await signIn('free');
+    const basic = await signIn('basic'); // background matching is Pro-only
     const profile = { target_roles: ['engineer'], excludes: ['senior', 'BadCorp'], country: 'IN' };
     await putProfile(pro.cookie, profile);
     await putProfile(free.cookie, profile);
+    await putProfile(basic.cookie, profile);
     const hit = await seedJob({ title: 'Software Engineer', country_code: 'IN' });
     const remoteHit = await seedJob({ title: 'Platform Engineer', workplace_type: 'remote' });
     await seedJob({ title: 'Senior Engineer', country_code: 'IN' });
@@ -308,14 +310,14 @@ describe('POST /v1/cron/match', () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { target_roles: ['engineer'] });
     for (let i = 0; i < 6; i++) await seedJob({ title: `Engineer ${i}` });
-    await setUsed(u.id, 600); // no manual evaluations left: matching does not need them
+    await setUsed(u.id, 1000); // no credits left: matching does not need them
 
     process.env.MATCH_MAX_PER_USER = '3';
     process.env.MATCH_DAILY_PER_USER = '4';
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 3, skipped: 0 });
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
-    expect((await getUsage(u.id)).features.evaluate.used).toBe(600);
+    expect((await getUsage(u.id)).credits.used).toBe(1000);
 
     // Yesterday's scores do not count against today.
     await pool.query(`UPDATE user_job_scores SET scored_at = now() - INTERVAL '25 hours'`);

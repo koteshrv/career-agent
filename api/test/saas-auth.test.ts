@@ -61,7 +61,7 @@ describe('email code sign-in', () => {
     expect(res.json()).toMatchObject({
       user: { email, name: null, avatarUrl: null, emailVerified: true, signInMethod: 'email' },
       subscription: { plan: 'free', status: 'none', interval: null, currency: null, provider: null },
-      usage: { features: { evaluate: { used: 0, limit: 30 }, draft: { used: 0, limit: 3 } }, creditsIncluded: 45, creditsUsed: 0 },
+      usage: { credits: { used: 0, limit: 10 }, weights: { evaluate: 1, tailor: 2, answer: 0.25 }, creditsIncluded: 10, creditsUsed: 0 },
       entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor'],
     });
 
@@ -424,7 +424,7 @@ describe('DELETE /v1/account', () => {
       [userId, subId]
     );
     await pool.query(
-      `INSERT INTO ai_allowance_usage (user_id, period_start, feature, used) VALUES ($1, now(), 'draft', 3)`,
+      `INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, now(), 12)`,
       [userId]
     );
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 500 }));
@@ -433,9 +433,9 @@ describe('DELETE /v1/account', () => {
     expect(res.statusCode).toBe(204);
     expect((await pool.query('SELECT 1 FROM users')).rowCount).toBe(0);
     expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
-    expect((await pool.query('SELECT 1 FROM ai_allowance_usage')).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM ai_credits_used')).rowCount).toBe(0);
     expect((await getSession(cookie)).statusCode).toBe(401);
-    // The GST record survives, detached from the person.
+    // The payment record survives, detached from the person.
     expect((await pool.query('SELECT id, user_id FROM invoices')).rows).toEqual([{ id: 'inv_2', user_id: null }]);
     // Still cancellable: user_id NULL and a live status is what reconcile acts on.
     expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([

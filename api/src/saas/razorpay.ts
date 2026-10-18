@@ -16,6 +16,7 @@ export class UpstreamError extends Error {}
 export interface RazorpaySubscription {
   id: string;
   status: string;
+  plan_id?: string;
   current_start: number | null;
   current_end: number | null;
 }
@@ -47,6 +48,10 @@ function hmacMatches(secret: string, payload: string | Buffer, signature: unknow
 /** Checkout.js handler signature for a subscription payment. */
 export const verifyPaymentSignature = (paymentId: string, subscriptionId: string, signature: unknown) =>
   hmacMatches(env('RAZORPAY_KEY_SECRET'), `${paymentId}|${subscriptionId}`, signature);
+
+/** Checkout.js handler signature for a one-time order payment (note the order: order id first). */
+export const verifyOrderSignature = (orderId: string, paymentId: string, signature: unknown) =>
+  hmacMatches(env('RAZORPAY_KEY_SECRET'), `${orderId}|${paymentId}`, signature);
 
 /** X-Razorpay-Signature over the raw request body. */
 export const verifyWebhookSignature = (rawBody: Buffer, signature: unknown) =>

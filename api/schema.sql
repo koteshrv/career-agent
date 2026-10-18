@@ -276,12 +276,16 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     current_period_start TIMESTAMP WITH TIME ZONE,
     current_period_end TIMESTAMP WITH TIME ZONE,
     cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
+    -- 0022: a one-time payment (a Razorpay order id above), no auto-renew.
+    once BOOLEAN NOT NULL DEFAULT FALSE,
+    -- 0023: the plan a scheduled switch (Pro -> Basic at renewal) moves to at current_period_end.
+    next_plan TEXT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id, updated_at DESC);
 
--- Kept after account deletion (GST records), detached from the user.
+-- Kept after account deletion (payment records), detached from the user.
 CREATE TABLE IF NOT EXISTS invoices (
     id TEXT PRIMARY KEY,                      -- provider invoice id, else payment id
     user_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -291,7 +295,8 @@ CREATE TABLE IF NOT EXISTS invoices (
     currency TEXT NOT NULL,
     status TEXT NOT NULL,
     url TEXT,
-    issued_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    issued_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    payment_id TEXT                           -- 0023: the Razorpay payment, for refunds
 );
 CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id, issued_at DESC);
 
@@ -337,6 +342,15 @@ CREATE TABLE IF NOT EXISTS ai_allowance_usage (
     feature VARCHAR(32) NOT NULL,
     used INT NOT NULL DEFAULT 0 CHECK (used >= 0),
     PRIMARY KEY (user_id, period_start, feature)
+);
+
+-- 0022_ai_credit_pool_onetime: one weighted credit pool, in quarter-credits per user per monthly period. Replaces
+-- ai_allowance_usage above, which stays only for rollbacks.
+CREATE TABLE IF NOT EXISTS ai_credits_used (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_start TIMESTAMP WITH TIME ZONE NOT NULL,
+    quarters INT NOT NULL DEFAULT 0 CHECK (quarters >= 0),
+    PRIMARY KEY (user_id, period_start)
 );
 
 -- Metadata only: never the prompt, profile, resume or model output.

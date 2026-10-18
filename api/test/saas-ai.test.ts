@@ -3,7 +3,7 @@ import Fastify from 'fastify';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pool } from '../src/db';
 import { aiRoutes, type ModelClient, type ModelResult } from '../src/saas/ai';
-import { accountFor, creditPeriod, entitlementsFor, getUsage, refund, reserve, type Allowance } from '../src/saas/credits';
+import { accountFor, creditPeriod, creditWeights, entitlementsFor, getUsage, planCredits, refund, reserve } from '../src/saas/credits';
 import { getSessionPayload } from '../src/saas/session';
 
 // The fake model answers with whatever `nextReply` builds from the prompt.
@@ -23,8 +23,8 @@ const profile = { firstName: 'Asha', skills: ['TypeScript', 'Postgres'] };
 const draftBody = { kind: 'cover_letter', job: { title: 'Engineer', company: 'Acme' }, profile };
 const resume = 'Asha Rao. Software engineer at Acme 2020-2024. TypeScript, Postgres, Kubernetes. B.Tech IIT Madras 2020.';
 
-/** A signed-in user; Pro gets an active subscription ending in 20 days. Returns the cookie. */
-async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
+/** A signed-in user; Basic and Pro get an active subscription ending in 20 days. Returns the cookie. */
+async function signIn(plan: 'free' | 'basic' | 'pro'): Promise<{ id: string; cookie: string }> {
   const { rows } = await pool.query("INSERT INTO users (email) VALUES ($1) RETURNING id", [
     `u${randomBytes(6).toString('hex')}@example.com`,
   ]);
@@ -34,25 +34,25 @@ async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: strin
     createHash('sha256').update(token).digest('hex'),
     id,
   ]);
-  if (plan === 'pro') {
+  if (plan !== 'free') {
     await pool.query(
       `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
-       VALUES ($1, 'razorpay', $2, 'pro', 'active', 'month', 'INR', 299, NOW() + INTERVAL '20 days')`,
-      [id, `sub_${id}`]
+       VALUES ($1, 'razorpay', $2, $3, 'active', 'month', 'INR', 299, NOW() + INTERVAL '20 days')`,
+      [id, `sub_${id}`, plan]
     );
   }
   return { id, cookie: `ca_session=${token}` };
 }
 
-async function setUsed(userId: string, feature: Allowance, used: number) {
+/** Sets this period's usage, in credits (quarters allowed). */
+async function setUsed(userId: string, credits: number) {
   await pool.query(
-    `INSERT INTO ai_allowance_usage (user_id, period_start, feature, used) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (user_id, period_start, feature) DO UPDATE SET used = EXCLUDED.used`,
-    [userId, (await accountFor(userId)).periodStart, feature, used]
+    `INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, period_start) DO UPDATE SET quarters = EXCLUDED.quarters`,
+    [userId, (await accountFor(userId)).periodStart, Math.round(credits * 4)]
   );
 }
-const used = async (userId: string, feature: Allowance) => (await getUsage(userId)).features[feature].used;
-const ZERO = { evaluate: 0, draft: 0, answer: 0, resume_import: 0 };
+const used = async (userId: string) => (await getUsage(userId)).credits.used;
 
 const post = (url: string, cookie: string | null, payload: object) =>
   app.inject({ method: 'POST', url, payload, headers: cookie ? { cookie } : {} });
@@ -73,8 +73,8 @@ describe('/v1/ai gate', () => {
     expect(res.json()).toMatchObject({ code: 'unauthenticated' });
   });
 
-  it('403 upgrade_required on Free when its allowances are 0, without calling the model', async () => {
-    process.env.AI_MONTHLY_FREE = JSON.stringify(ZERO);
+  it('403 upgrade_required on Free when AI_CREDITS_FREE is 0, without calling the model', async () => {
+    process.env.AI_CREDITS_FREE = '0';
     const u = await signIn('free');
     for (const [url, body] of [
       ['/v1/ai/draft', draftBody],
@@ -86,14 +86,10 @@ describe('/v1/ai gate', () => {
       expect(res.json().code).toBe('upgrade_required');
     }
     expect(modelCalls).toBe(0);
-    expect(await getUsage(u.id)).toMatchObject({
-      creditsIncluded: 0, creditsUsed: 0, features: { evaluate: { used: 0, limit: 0 }, draft: { used: 0, limit: 0 } },
-    });
+    expect(await getUsage(u.id)).toMatchObject({ creditsIncluded: 0, creditsUsed: 0, credits: { used: 0, limit: 0 } });
     expect((await getSessionPayload(u.id)).entitlements).toEqual([]);
-    // One allowance at 0 takes only that feature away.
-    process.env.AI_MONTHLY_FREE = JSON.stringify({ draft: 0 });
-    expect((await getSessionPayload(u.id)).entitlements).toEqual(['ai_evaluate', 'ai_resume_import']);
-    delete process.env.AI_MONTHLY_FREE;
+    delete process.env.AI_CREDITS_FREE;
+    expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('pro'));
   });
 
   it('400 invalid_input on a bad body', async () => {
@@ -105,13 +101,12 @@ describe('/v1/ai gate', () => {
 });
 
 describe('/v1/ai metering', () => {
-  it('Pro draft succeeds and costs one of its 60 drafts', async () => {
+  it('Pro draft succeeds and costs 1 of its 1,000 credits', async () => {
     const u = await signIn('pro');
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ kind: 'cover_letter', text: 'Dear Acme, ...', creditsLeft: 59 });
-    expect(await used(u.id, 'draft')).toBe(1);
-    expect(await used(u.id, 'evaluate')).toBe(0);
+    expect(res.json()).toEqual({ kind: 'cover_letter', text: 'Dear Acme, ...', creditsLeft: 999 });
+    expect(await used(u.id)).toBe(1);
     const log = (await pool.query('SELECT * FROM ai_requests WHERE user_id = $1', [u.id])).rows;
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ feature: 'ai_drafts', credits: 1, status: 'ok', model: 'fake-model', tokens_in: 100 });
@@ -133,13 +128,13 @@ describe('/v1/ai metering', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.results.map((r: any) => [r.id, r.score])).toEqual([['a', 88], ['b', 100]]);
-    expect(body.creditsLeft).toBe(598);
-    expect(await used(u.id, 'evaluate')).toBe(2);
+    expect(body.creditsLeft).toBe(998);
+    expect(await used(u.id)).toBe(2);
   });
 
-  it('evaluate scores only as many jobs as evaluations remain', async () => {
+  it('evaluate scores only as many jobs as credits remain', async () => {
     const u = await signIn('pro');
-    await setUsed(u.id, 'evaluate', 599);
+    await setUsed(u.id, 998.75);
     let asked: string[] = [];
     nextReply = async (prompt) => {
       asked = ['a', 'b'].filter((id) => prompt.includes(`"id":"${id}"`));
@@ -149,26 +144,23 @@ describe('/v1/ai metering', () => {
     const res = await post('/v1/ai/evaluate', u.cookie, { jobs, profile });
     expect(res.statusCode).toBe(200);
     expect(asked).toEqual(['a']);
-    expect(res.json().creditsLeft).toBe(0);
+    expect(res.json().creditsLeft).toBe(0.25);
   });
 
-  it('402 allowance_exhausted { feature, limit, resetsAt } when a Pro allowance is used up, without calling the model', async () => {
+  it('402 out_of_credits { needed, left, resetsAt } when the pool cannot pay, without calling the model', async () => {
     const u = await signIn('pro');
-    await setUsed(u.id, 'draft', 60);
+    await setUsed(u.id, 999.5);
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(402);
     const { resetsAt } = await accountFor(u.id);
     expect(res.json()).toEqual({
-      code: 'allowance_exhausted', feature: 'draft', limit: 60, resetsAt,
-      error: expect.stringMatching(/^You have used this billing month's 60 drafts\. They reset on \d+ \w+\.$/),
+      code: 'out_of_credits', needed: 1, left: 0.5, resetsAt,
+      error: expect.stringMatching(/^This needs 1 credit and you have 0\.5 left this billing month\. Credits reset on \d+ \w+\.$/),
     });
-    expect(modelCalls).toBe(0);
-    await setUsed(u.id, 'evaluate', 600);
     expect((await post('/v1/ai/evaluate', u.cookie, { jobs: [{ id: 'a', title: 'T', company: 'C', description: 'D' }], profile })).json())
-      .toMatchObject({ code: 'allowance_exhausted', feature: 'evaluate', limit: 600 });
-    await setUsed(u.id, 'resume_import', 10);
-    expect((await post('/v1/ai/resume-import', u.cookie, { resumeText: resume })).json())
-      .toMatchObject({ code: 'allowance_exhausted', feature: 'resume_import', limit: 10 });
+      .toMatchObject({ code: 'out_of_credits', needed: 1, left: 0.5 });
+    expect((await post('/v1/ai/tailor', u.cookie, { job: { title: 'T', company: 'C', description: 'Build' }, resumeText: resume })).json())
+      .toMatchObject({ code: 'out_of_credits', needed: 2, left: 0.5 });
     expect(modelCalls).toBe(0);
   });
 
@@ -182,7 +174,7 @@ describe('/v1/ai metering', () => {
     expect(res.json().code).toBe('upstream');
     expect(res.body).not.toContain('AIza');
     expect(res.body).not.toContain('gemini');
-    expect(await used(u.id, 'draft')).toBe(0);
+    expect(await used(u.id)).toBe(0);
     const log = (await pool.query('SELECT credits, status FROM ai_requests WHERE user_id = $1', [u.id])).rows;
     expect(log).toEqual([{ credits: 0, status: 'upstream_error' }]);
   });
@@ -201,7 +193,7 @@ describe('/v1/ai metering', () => {
     expect((await getUsage(u.id)).creditsUsed).toBe(0);
   });
 
-  it('resume import returns a sanitised profile', async () => {
+  it('resume import returns a sanitised profile and costs 1 credit', async () => {
     const u = await signIn('pro');
     nextReply = async () =>
       JSON.stringify({
@@ -213,7 +205,7 @@ describe('/v1/ai metering', () => {
     const res = await post('/v1/ai/resume-import', u.cookie, { resumeText: resume });
     expect(res.statusCode).toBe(200);
     const { profile: p, creditsLeft } = res.json();
-    expect(creditsLeft).toBe(9);
+    expect(creditsLeft).toBe(999);
     expect(p.firstName).toBe('Asha');
     expect(p.skills).toEqual(['TypeScript']);
     expect(p.password).toBeUndefined();
@@ -222,22 +214,20 @@ describe('/v1/ai metering', () => {
 
   it('concurrent requests never overspend', async () => {
     const u = await signIn('pro');
-    await setUsed(u.id, 'draft', 55);
-    process.env.AI_RPM_USER = '100'; // the allowance, not the per-minute cap, is under test here
+    await setUsed(u.id, 995);
+    process.env.AI_RPM_USER = '100'; // the pool, not the per-minute cap, is under test here
     const results = await Promise.all(Array.from({ length: 20 }, () => post('/v1/ai/draft', u.cookie, draftBody)));
     const codes = results.map((r) => r.statusCode);
     expect(codes.filter((c) => c === 200)).toHaveLength(5);
     expect(codes.filter((c) => c === 402)).toHaveLength(15);
-    expect(await used(u.id, 'draft')).toBe(60);
+    expect(await used(u.id)).toBe(1000);
     delete process.env.AI_RPM_USER;
   });
 });
 
-describe('monthly allowances', () => {
+describe('monthly credits', () => {
   afterEach(() => {
-    delete process.env.AI_MONTHLY_FREE;
-    delete process.env.AI_MONTHLY_PAID;
-    delete process.env.AI_DAILY_FREE;
+    for (const k of ['AI_CREDITS_FREE', 'AI_CREDITS_BASIC', 'AI_CREDITS_PAID', 'AI_CREDIT_WEIGHTS', 'AI_DAILY_FREE']) delete process.env[k];
   });
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -246,93 +236,104 @@ describe('monthly allowances', () => {
   // Scores every job it could have been asked about; the parser keeps only the ones in the batch.
   const scoreAll = async () =>
     JSON.stringify({ results: jobs(20).map(({ id }) => ({ id, score: 70, verdict: 'PASS', reason: 'fit', matches: [], gaps: [] })) });
+  const WEIGHTS = { evaluate: 1, draft: 1, tailor: 2, resume_import: 1, answer: 0.25 };
 
-  it('Free: 30 evaluations, 3 drafts, 10 answers, 2 imports a calendar month', async () => {
+  it('Free: 10 credits a calendar month, with the weights', async () => {
     const u = await signIn('free');
     expect(await getUsage(u.id)).toEqual({
       period_start: monthStart.toISOString(), resets_at: nextMonth,
-      features: {
-        evaluate: { used: 0, limit: 30 }, draft: { used: 0, limit: 3 }, answer: { used: 0, limit: 10 }, resume_import: { used: 0, limit: 2 },
-      },
-      creditsIncluded: 45, creditsUsed: 0, resetsAt: nextMonth,
+      credits: { used: 0, limit: 10 }, weights: WEIGHTS,
+      creditsIncluded: 10, creditsUsed: 0, resetsAt: nextMonth,
     });
     expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('pro'));
   });
 
-  it('a Free user out of drafts gets 402 with an upgrade hint, while evaluations still work', async () => {
+  it('a Free user out of credits gets 402 with an upgrade hint; what is left still buys cheaper calls', async () => {
     const u = await signIn('free');
-    for (let i = 0; i < 3; i++) expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(200);
+    await setUsed(u.id, 9.5);
     const calls = modelCalls;
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(402);
-    expect(res.json()).toMatchObject({ code: 'allowance_exhausted', feature: 'draft', limit: 3, resetsAt: nextMonth });
-    expect(res.json().error).toMatch(/^You have used this month's 3 free drafts\. Upgrade to CareerAgent Pro/);
+    expect(res.json()).toMatchObject({ code: 'out_of_credits', needed: 1, left: 0.5, resetsAt: nextMonth });
+    expect(res.json().error).toMatch(/^This needs 1 credit and you have 0\.5 of this month's free credits left\. Upgrade to Basic or Pro/);
     expect(modelCalls).toBe(calls);
-
     nextReply = scoreAll;
-    const ev = await post('/v1/ai/evaluate', u.cookie, { jobs: jobs(5), profile });
-    expect(ev.statusCode).toBe(200);
-    expect(ev.json().creditsLeft).toBe(25);
-    expect(await getUsage(u.id)).toMatchObject({ features: { evaluate: { used: 5, limit: 30 }, draft: { used: 3, limit: 3 } }, creditsUsed: 8 });
+    expect((await post('/v1/ai/evaluate', u.cookie, { jobs: jobs(3), profile })).statusCode).toBe(402);
   });
 
   it('a batch evaluation scores only as many jobs as remain, then 402', async () => {
     const u = await signIn('free');
-    await setUsed(u.id, 'evaluate', 25);
+    await setUsed(u.id, 5);
     nextReply = scoreAll;
     const ev = await post('/v1/ai/evaluate', u.cookie, { jobs: jobs(8), profile });
     expect(ev.json().results).toHaveLength(5);
     expect(ev.json().creditsLeft).toBe(0);
     const res = await post('/v1/ai/evaluate', u.cookie, { jobs: jobs(1), profile });
-    expect(res.json()).toMatchObject({ code: 'allowance_exhausted', feature: 'evaluate', limit: 30 });
+    expect(res.json()).toMatchObject({ code: 'out_of_credits', needed: 1, left: 0 });
   });
 
   it('resets on the 1st (UTC): last month\'s usage does not count', async () => {
     const u = await signIn('free');
     const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-    await pool.query("INSERT INTO ai_allowance_usage (user_id, period_start, feature, used) VALUES ($1, $2, 'draft', 3)", [u.id, lastMonth]);
+    await pool.query('INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, $2, 40)', [u.id, lastMonth]);
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(200);
-    expect(res.json().creditsLeft).toBe(2);
-    const { rows } = await pool.query("SELECT period_start FROM ai_allowance_usage WHERE user_id = $1 AND used = 1", [u.id]);
+    expect(res.json().creditsLeft).toBe(9);
+    const { rows } = await pool.query('SELECT period_start FROM ai_credits_used WHERE user_id = $1 AND quarters = 4', [u.id]);
     expect(rows[0].period_start).toEqual(monthStart);
     expect(creditPeriod(null, new Date('2026-03-31T23:59:59Z')).end).toEqual(new Date('2026-04-01T00:00:00Z'));
   });
 
-  it('AI_MONTHLY_FREE and AI_MONTHLY_PAID override per feature; a malformed value keeps the defaults', async () => {
-    process.env.AI_MONTHLY_FREE = JSON.stringify({ draft: 1, answer: -1, evaluate: 'x' });
+  it('AI_CREDITS_FREE / _BASIC / _PAID and AI_CREDIT_WEIGHTS override; malformed values keep the defaults', async () => {
+    expect([planCredits('free'), planCredits('basic'), planCredits('pro')]).toEqual([10, 400, 1000]);
+    process.env.AI_CREDITS_FREE = '3';
+    process.env.AI_CREDITS_BASIC = '-1';
+    process.env.AI_CREDITS_PAID = '1.5';
+    expect([planCredits('free'), planCredits('basic'), planCredits('pro')]).toEqual([3, 400, 1000]);
+    process.env.AI_CREDIT_WEIGHTS = JSON.stringify({ draft: 3, answer: 0.3, tailor: -2, evaluate: 'x', resume_import: 0.5 });
+    expect(creditWeights()).toEqual({ ...WEIGHTS, draft: 3, resume_import: 0.5 });
     const u = await signIn('free');
-    expect((await accountFor(u.id)).limits).toEqual({ evaluate: 30, draft: 1, answer: 10, resume_import: 2 });
     expect((await post('/v1/ai/draft', u.cookie, draftBody)).json().creditsLeft).toBe(0);
     expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(402);
-    process.env.AI_MONTHLY_PAID = '{not json';
-    const pro = await signIn('pro');
-    expect((await accountFor(pro.id)).limits).toEqual({ evaluate: 600, draft: 60, answer: 500, resume_import: 10 });
-    process.env.AI_MONTHLY_PAID = JSON.stringify({ resume_import: 1 });
-    await setUsed(pro.id, 'resume_import', 1);
-    expect((await post('/v1/ai/resume-import', pro.cookie, { resumeText: resume })).statusCode).toBe(402);
+    process.env.AI_CREDIT_WEIGHTS = '{not json';
+    expect(creditWeights()).toEqual(WEIGHTS);
   });
 
-  it('the free daily caps still apply under the monthly allowance', async () => {
-    process.env.AI_MONTHLY_FREE = JSON.stringify({ draft: 50 });
+  it('the free daily caps still apply under the monthly credits', async () => {
+    process.env.AI_CREDITS_FREE = '50';
     const u = await signIn('free');
     for (let i = 0; i < 5; i++) expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(200);
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(429);
     expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'day' });
-    expect(await used(u.id, 'draft')).toBe(5);
+    expect(await used(u.id)).toBe(5);
   });
 
-  it('Pro: 600 / 60 / 500 / 10 on its subscription period, not the calendar month', async () => {
-    const u = await signIn('pro');
-    const usage = await getUsage(u.id);
-    expect(usage.features).toEqual({
-      evaluate: { used: 0, limit: 600 }, draft: { used: 0, limit: 60 }, answer: { used: 0, limit: 500 }, resume_import: { used: 0, limit: 10 },
-    });
-    expect(usage.creditsIncluded).toBe(1170);
+  it('Pro: 1,000 and Basic: 400 on the subscription period, not the calendar month', async () => {
+    const pro = await signIn('pro');
+    const usage = await getUsage(pro.id);
+    expect(usage.credits).toEqual({ used: 0, limit: 1000 });
+    expect(usage.creditsIncluded).toBe(1000);
     expect(usage.resets_at).not.toBe(nextMonth);
-    process.env.AI_MONTHLY_FREE = JSON.stringify(ZERO);
-    expect((await post('/v1/ai/draft', u.cookie, draftBody)).json().creditsLeft).toBe(59);
+    const basic = await signIn('basic');
+    expect((await getUsage(basic.id)).credits).toEqual({ used: 0, limit: 400 });
+    expect((await getSessionPayload(basic.id)).entitlements).toEqual(entitlementsFor('pro'));
+    expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().creditsLeft).toBe(399);
+    await setUsed(basic.id, 400);
+    expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().error).toMatch(/Upgrade to Pro for 1,000 a month/);
+  });
+
+  it('a 3-month period resets credits every month', async () => {
+    const u = await signIn('pro');
+    await pool.query("UPDATE subscriptions SET interval = 'quarter', current_period_end = now() + interval '75 days' WHERE user_id = $1", [u.id]);
+    const a = await accountFor(u.id);
+    const days = (Date.parse(a.resetsAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(10);
+    expect(days).toBeLessThan(18);
+    await setUsed(u.id, 1000);
+    // The next month of the same 3-month period starts with a full pool.
+    await pool.query("UPDATE subscriptions SET current_period_end = now() + interval '45 days' WHERE user_id = $1", [u.id]);
+    expect((await getUsage(u.id)).credits).toEqual({ used: 0, limit: 1000 });
   });
 });
 
@@ -381,18 +382,19 @@ describe('untrusted text', () => {
 });
 
 describe('credits', () => {
-  it('reserve and refund are per feature and never pass the limit', async () => {
+  it('reserve and refund work in quarter-credits and never pass the limit', async () => {
     const u = await signIn('free');
-    const a = await accountFor(u.id);
-    expect(await reserve(u.id, 'draft', 2, a)).toBe(2);
-    expect(await reserve(u.id, 'draft', 2, a)).toBeNull(); // 4 > 3: nothing taken
-    expect(await reserve(u.id, 'draft', 1, a)).toBe(3);
-    expect(await reserve(u.id, 'evaluate', 30, a)).toBe(30); // its own counter
-    expect(await reserve(u.id, 'evaluate', 31, a)).toBeNull();
-    expect(await reserve(u.id, 'answer', 11, a)).toBeNull(); // over the limit on a first reserve, no row at all
-    expect(await refund(u.id, 'draft', 2, a)).toBe(1);
-    expect(await refund(u.id, 'draft', 5, a)).toBe(0); // never below 0
-    expect((await getUsage(u.id, a)).features).toMatchObject({ draft: { used: 0 }, evaluate: { used: 30 }, answer: { used: 0 } });
+    const a = await accountFor(u.id); // 10 credits = 40 quarters
+    expect(await reserve(u.id, 1, a)).toBe(1); // one 0.25 answer
+    expect(await reserve(u.id, 8, a)).toBe(9); // a tailored resume
+    expect(await reserve(u.id, 32, a)).toBeNull(); // 41 > 40: nothing taken
+    expect(await reserve(u.id, 31, a)).toBe(40);
+    expect((await getUsage(u.id, a)).credits).toEqual({ used: 10, limit: 10 });
+    expect(await refund(u.id, 8, a)).toBe(32);
+    expect(await refund(u.id, 50, a)).toBe(0); // never below 0
+    const v = await signIn('free');
+    expect(await reserve(v.id, 41, await accountFor(v.id))).toBeNull(); // over the limit on a first reserve, no row at all
+    expect((await pool.query('SELECT 1 FROM ai_credits_used WHERE user_id = $1', [v.id])).rowCount).toBe(0);
   });
 
   it('sells only entitlements it has a route for', () => {

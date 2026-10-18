@@ -3,9 +3,9 @@ import { pool } from '../db';
 import { checkRateLimit } from '../redis';
 import { secretEquals } from '../app';
 import { config } from '../config';
-import { env, razorpay, UpstreamError, verifyPaymentSignature, verifyWebhookSignature, type RazorpaySubscription } from './razorpay';
-import { getSessionPayload, requireUser, type Subscription } from './session';
-import { ALLOWANCES, monthlyAllowances } from './credits';
+import { env, razorpay, UpstreamError, verifyOrderSignature, verifyPaymentSignature, verifyWebhookSignature, type RazorpaySubscription } from './razorpay';
+import { getSessionPayload, requireUser, type PlanId, type Subscription } from './session';
+import { addMonths, creditWeights, planCredits } from './credits';
 
 // 'year' is no longer sold; rows from before stay valid until their period ends.
 export type BillingInterval = 'month' | 'quarter' | 'year';
@@ -13,7 +13,7 @@ export type Currency = 'INR' | 'USD';
 
 const NO_SUBSCRIPTION: Subscription = {
   plan: 'free', status: 'none', interval: null, currency: null,
-  currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null, pastDue: false,
+  currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null, pastDue: false, once: false, nextPlan: null,
 };
 const PAST_DUE_GRACE_MS = 3 * 86_400_000;
 // A checkout expires at Razorpay after 30 minutes (expire_by); it is handed out
@@ -25,12 +25,28 @@ const PERIOD_DAYS: Record<BillingInterval, number> = { month: 30, quarter: 91, y
 // Charges before Razorpay ends the subscription: ten years either way.
 const TOTAL_COUNT: Record<BillingInterval, number> = { month: 120, quarter: 40, year: 10 };
 
+export type PaidPlan = Exclude<PlanId, 'free'>;
+// What is sold, Pro first: web builds before Basic pick the first plan of each interval. Basic is monthly only.
+const SOLD: [PaidPlan, BillingInterval][] = [['pro', 'month'], ['pro', 'quarter'], ['basic', 'month']];
+
+/** The price in rupees (the whole amount charged; no GST), or 0 when that plan is not sold. */
+export function priceOf(plan: PaidPlan, interval: BillingInterval): number {
+  if (plan === 'basic') return interval === 'month' ? config.priceInrBasicMonthly : 0;
+  return interval === 'month' ? config.priceInrMonthly : interval === 'quarter' ? config.priceInrQuarterly : 0;
+}
+
 /** The plans on sale: INR only (USD waits for Stripe), and only those with a Razorpay plan id. */
-export function planCatalogue(): { interval: BillingInterval; currency: Currency; amount: number }[] {
-  const prices: [BillingInterval, number][] = [['month', config.priceInrMonthly], ['quarter', config.priceInrQuarterly]];
-  return prices
-    .filter(([interval, amount]) => amount > 0 && env(PLAN_ENV(interval, 'INR')))
-    .map(([interval, amount]) => ({ interval, currency: 'INR', amount }));
+export function planCatalogue(): { plan: PaidPlan; interval: BillingInterval; currency: Currency; amount: number }[] {
+  return SOLD
+    .map(([plan, interval]) => ({ plan, interval, currency: 'INR' as const, amount: priceOf(plan, interval) }))
+    .filter((p) => p.amount > 0 && env(PLAN_ENV(p.plan, p.interval, 'INR')));
+}
+
+/** The tier, interval and price a Razorpay plan id sells, for plan changes made at Razorpay (webhook, reconcile). */
+function planOf(planId: unknown): { plan: PaidPlan; interval: BillingInterval; amount: number } | null {
+  if (typeof planId !== 'string' || !planId) return null;
+  const hit = SOLD.find(([plan, interval]) => env(PLAN_ENV(plan, interval, 'INR')) === planId);
+  return hit ? { plan: hit[0], interval: hit[1], amount: priceOf(hit[0], hit[1]) } : null;
 }
 
 interface SubscriptionRow {
@@ -38,13 +54,18 @@ interface SubscriptionRow {
   user_id: string | null;
   provider: 'razorpay' | 'stripe';
   provider_subscription_id: string;
-  plan: string;
+  plan: PaidPlan;
   status: 'created' | 'active' | 'past_due' | 'canceled';
   interval: BillingInterval;
   currency: Currency;
   amount: number;
+  current_period_start: Date | null;
   current_period_end: Date | null;
   cancel_at_period_end: boolean;
+  /** A one-time payment: provider_subscription_id is a Razorpay order id. */
+  once: boolean;
+  /** The plan a scheduled downgrade switches to at current_period_end. */
+  next_plan: PlanId | null;
   created_at: Date;
 }
 
@@ -59,8 +80,9 @@ async function currentRow(userId: string): Promise<SubscriptionRow | null> {
 }
 
 /**
- * Plan follows contract section 7: active → Pro; past_due → Pro until period
- * end + 3 days; canceled → Pro until period end; otherwise Free. An active row
+ * Plan follows contract section 7: active → its plan (Basic or Pro); past_due
+ * → that plan until period end + 3 days; canceled → until period end;
+ * otherwise Free. A one-time payment is active with cancel_at_period_end. An active row
  * cancelled at cycle end waits for subscription.cancelled, but is over at
  * period end either way.
  */
@@ -74,7 +96,7 @@ export async function getSubscription(userId: string): Promise<Subscription> {
     (row.status === 'past_due' && now < end + PAST_DUE_GRACE_MS) ||
     (row.status === 'canceled' && now < end);
   return {
-    plan: pro ? 'pro' : 'free',
+    plan: pro ? (row.plan === 'basic' ? 'basic' : 'pro') : 'free',
     status: row.status === 'created' ? 'none' : row.status,
     interval: row.interval,
     currency: row.currency,
@@ -82,6 +104,8 @@ export async function getSubscription(userId: string): Promise<Subscription> {
     cancelAtPeriodEnd: row.cancel_at_period_end,
     provider: row.provider,
     pastDue: row.status === 'past_due',
+    once: row.once,
+    nextPlan: pro ? row.next_plan : null,
   };
 }
 
@@ -107,14 +131,78 @@ async function cancelOtherSubscriptions(userId: string, keepId: string, log?: Fa
   );
   for (const row of rows) {
     try {
-      // One already cancelled at cycle end charges nothing more: it is only closed here.
+      // One already cancelled at cycle end (or a one-time payment) charges nothing more: it is only closed here.
       if (!row.cancel_at_period_end) {
         await razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 });
       }
-      await markCanceled(row.id);
-      log?.warn({ subscriptionId: row.provider_subscription_id, userId }, 'Cancelled a second live subscription');
     } catch (err) {
       log?.error({ err, subscriptionId: row.provider_subscription_id, userId }, 'Could not cancel a second live subscription');
+      continue;
+    }
+    // Only the caller that closes the row refunds it: confirm, the webhook and reconcile can race here.
+    const closed = await pool.query(
+      `UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = FALSE,
+         current_period_end = LEAST(COALESCE(current_period_end, now()), now()), updated_at = now()
+       WHERE id = $1 AND status IN ('active', 'past_due')`,
+      [row.id]
+    );
+    if (!closed.rowCount) continue;
+    log?.warn({ subscriptionId: row.provider_subscription_id, userId }, 'Cancelled a second live subscription');
+    if (row.status === 'active') await refundUnused(row, log);
+  }
+}
+
+/**
+ * Refunds the unpaid-for rest of a closed row's last payment, pro rata by time: the fair credit when Basic gives
+ * way to Pro mid-period (or a second checkout was paid in another tab). Best effort: a failure is logged for a
+ * person. Razorpay refunds under ₹1 are not made.
+ */
+async function refundUnused(row: SubscriptionRow, log?: FastifyBaseLogger): Promise<void> {
+  const start = row.current_period_start?.getTime() ?? 0;
+  const end = row.current_period_end?.getTime() ?? 0;
+  const now = Date.now();
+  if (!start || end <= now || end <= start) return;
+  const { rows } = await pool.query(
+    `SELECT payment_id, amount FROM invoices WHERE subscription_id = $1 AND status = 'paid' AND payment_id IS NOT NULL
+     ORDER BY issued_at DESC LIMIT 1`,
+    [row.id]
+  );
+  const paid = rows[0];
+  const paise = paid ? Math.floor((Number(paid.amount) * 100 * (end - now)) / (end - start)) : 0;
+  if (paise < 100) {
+    if (!paid) log?.warn({ subscriptionId: row.provider_subscription_id }, 'No payment on record to refund unused days from');
+    return;
+  }
+  try {
+    await razorpay('POST', `/payments/${encodeURIComponent(paid.payment_id)}/refund`, {
+      amount: paise, notes: { reason: 'unused days after a plan change', subscription_id: row.provider_subscription_id },
+    });
+    log?.info({ subscriptionId: row.provider_subscription_id, paise }, 'Refunded the unused days of a replaced plan');
+  } catch (err) {
+    log?.error({ err, subscriptionId: row.provider_subscription_id, paise }, 'Could not refund unused days: refund them by hand');
+  }
+}
+
+/**
+ * A lower plan's subscription was authorised (a Pro -> Basic switch, starting at Pro's period end): Pro is cancelled
+ * at cycle end and marked with what comes next. A higher or equal plan changes nothing here. Best effort.
+ */
+async function scheduleDowngrade(userId: string, row: Pick<SubscriptionRow, 'id' | 'plan'>, log?: FastifyBaseLogger): Promise<void> {
+  const { rows } = await pool.query<SubscriptionRow>(
+    `SELECT * FROM subscriptions WHERE user_id = $1 AND id <> $2 AND status = 'active' AND next_plan IS NULL`,
+    [userId, row.id]
+  );
+  for (const live of rows.filter((r) => RANK[r.plan] > RANK[row.plan])) {
+    try {
+      if (!live.cancel_at_period_end) {
+        await razorpay('POST', `/subscriptions/${live.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 1 });
+      }
+      await pool.query(
+        `UPDATE subscriptions SET cancel_at_period_end = TRUE, next_plan = $2, updated_at = now() WHERE id = $1`,
+        [live.id, row.plan]
+      );
+    } catch (err) {
+      log?.error({ err, subscriptionId: live.provider_subscription_id, userId }, 'Could not schedule a switch to a lower plan');
     }
   }
 }
@@ -132,10 +220,13 @@ export async function cancelAllForUser(userId: string): Promise<void> {
     [userId]
   );
   for (const row of rows) {
-    try {
-      await razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 });
-    } catch (err) {
-      if (row.status !== 'created') throw err;
+    // A one-time payment never charges again: there is nothing to cancel at the provider.
+    if (!row.once) {
+      try {
+        await razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 });
+      } catch (err) {
+        if (row.status !== 'created') throw err;
+      }
     }
     await markCanceled(row.id);
   }
@@ -157,8 +248,8 @@ async function overMutateLimit(userId: string, reply: FastifyReply): Promise<boo
 // Razorpay plan amounts in paise, fetched once per plan id (a plan's amount cannot change).
 const planAmounts = new Map<string, number>();
 
-const PLAN_ENV = (interval: BillingInterval, currency: Currency) =>
-  `RAZORPAY_PLAN_PRO_${currency}_${interval.toUpperCase()}`;
+const PLAN_ENV = (plan: PaidPlan, interval: BillingInterval, currency: Currency) =>
+  `RAZORPAY_PLAN_${plan.toUpperCase()}_${currency}_${interval.toUpperCase()}`;
 
 const toDate = (unixSeconds: number | null | undefined) =>
   typeof unixSeconds === 'number' ? new Date(unixSeconds * 1000) : null;
@@ -175,64 +266,164 @@ async function upstream<T>(reply: FastifyReply, request: FastifyRequest, fn: () 
   }
 }
 
-async function checkout(request: FastifyRequest, reply: FastifyReply) {
+interface RazorpayPayment {
+  id: string; order_id?: string | null; status?: string; amount?: number; currency?: string; created_at?: number;
+}
+
+/** A captured payment of a one-time row's whole price, for that row's order. */
+const paysFor = (row: SubscriptionRow, p: RazorpayPayment | undefined) =>
+  !!p && p.status === 'captured' && p.order_id === row.provider_subscription_id &&
+  Number(p.amount) === row.amount * 100 && p.currency === row.currency;
+
+type Queryable = { query: typeof pool.query };
+
+/**
+ * Grants a paid one-time row its period, one month or 3 from now, and records the receipt. Idempotent: confirm and
+ * both webhooks (payment.captured, order.paid) may all arrive; only the first moves the row, the invoice insert is
+ * keyed on the payment id. Returns the user id when this call activated it.
+ */
+async function grantOnce(db: Queryable, row: SubscriptionRow, payment: RazorpayPayment): Promise<string | null> {
+  const start = new Date();
+  const end = addMonths(start, row.interval === 'quarter' ? 3 : 1);
+  const { rows } = await db.query(
+    `UPDATE subscriptions SET status = 'active', current_period_start = $2, current_period_end = $3,
+       cancel_at_period_end = TRUE, updated_at = now()
+     WHERE id = $1 AND status = 'created' RETURNING user_id`,
+    [row.id, start, end]
+  );
+  await db.query(
+    `INSERT INTO invoices (id, user_id, subscription_id, provider, amount, currency, status, url, issued_at, payment_id)
+     SELECT $1::text, user_id, id, 'razorpay', $3::numeric, $4::text, 'paid', NULL, COALESCE($5::timestamptz, now()), $1::text
+     FROM subscriptions WHERE id = $2
+     ON CONFLICT (id) DO NOTHING`,
+    [payment.id, row.id, Number(payment.amount) / 100, payment.currency, toDate(payment.created_at)]
+  );
+  return rows[0]?.user_id ?? null;
+}
+
+const RANK: Record<PlanId, number> = { free: 0, basic: 1, pro: 2 };
+const PLAN_NAME: Record<PlanId, string> = { free: 'Free', basic: 'Basic', pro: 'Pro' };
+
+/**
+ * POST /v1/billing/checkout {plan?, interval, currency, mode?}; plan defaults to 'pro' (older webs send none).
+ * mode 'subscription' (default): a Razorpay subscription that renews. mode 'once': a Razorpay order for one period,
+ * no auto-renew, for cards and UPI that cannot hold a recurring mandate.
+ *
+ * A Basic user may check out Pro: that is the upgrade. Basic stays until Pro is paid; Pro's activation then cancels
+ * Basic and refunds its unused days (cancelOtherSubscriptions). Razorpay's own plan update (PATCH /subscriptions/:id)
+ * is not used: it refuses UPI and e-mandate subscriptions and lets domestic-card ones change only their offer, so it
+ * would fail for almost every Indian payer.
+ */
+const checkout = (request: FastifyRequest, reply: FastifyReply) => beginCheckout(request, reply, false);
+
+/**
+ * POST /v1/billing/change-plan {plan, interval, mode?}. Up (Basic -> Pro): the checkout above, at once. Down
+ * (Pro -> Basic): a Basic subscription that starts when Pro's period ends (start_at); once the payer authorises it,
+ * Pro is cancelled at cycle end (scheduleDowngrade), so Basic's first charge lands as Pro runs out.
+ */
+const changePlan = (request: FastifyRequest, reply: FastifyReply) => beginCheckout(request, reply, true);
+
+async function beginCheckout(request: FastifyRequest, reply: FastifyReply, change: boolean) {
   const user = await requireUser(request);
-  const { interval, currency } = (request.body ?? {}) as { interval?: unknown; currency?: unknown };
-  if ((interval !== 'month' && interval !== 'quarter') || (currency !== 'INR' && currency !== 'USD')) {
-    return fail(reply, 400, 'invalid_input', 'Choose a monthly or 3-month plan in INR or USD.');
+  const body = (request.body ?? {}) as { plan?: unknown; interval?: unknown; currency?: unknown; mode?: unknown };
+  const { interval, mode } = body;
+  const plan = body.plan ?? 'pro';
+  const currency = body.currency ?? 'INR';
+  if ((plan !== 'pro' && plan !== 'basic') || (interval !== 'month' && interval !== 'quarter') ||
+      (currency !== 'INR' && currency !== 'USD') || (mode !== undefined && mode !== 'subscription' && mode !== 'once')) {
+    return fail(reply, 400, 'invalid_input', 'Choose Basic (monthly) or Pro (monthly or 3 months) in INR or USD.');
   }
+  const once = mode === 'once';
   if (currency === 'USD') {
     // ponytail: Stripe is not built yet; USD answers 501 until it ships.
     return fail(reply, 501, 'not_implemented', 'Payments in USD are not available yet. Please pay in INR.');
   }
-  const amount = interval === 'month' ? config.priceInrMonthly : config.priceInrQuarterly;
-  const planId = env(PLAN_ENV(interval, currency));
+  const amount = priceOf(plan, interval);
+  const planEnv = PLAN_ENV(plan, interval, currency);
+  const planId = once ? '' : env(planEnv);
   if (amount <= 0) return fail(reply, 400, 'invalid_input', 'That plan is not available.');
-  if (!planId || !env('RAZORPAY_KEY_ID') || !env('RAZORPAY_KEY_SECRET') || !env('RAZORPAY_WEBHOOK_SECRET')) {
-    request.log.error({ planEnv: PLAN_ENV(interval, currency) }, 'Razorpay is not configured');
+  if ((!once && !planId) || !env('RAZORPAY_KEY_ID') || !env('RAZORPAY_KEY_SECRET') || !env('RAZORPAY_WEBHOOK_SECRET')) {
+    request.log.error({ planEnv }, 'Razorpay is not configured');
     return fail(reply, 503, 'internal', UNAVAILABLE);
   }
+
+  // Free buys any plan; a paid plan only moves up through checkout, and down only through change-plan.
+  const current = await getSubscription(user.id);
+  const up = RANK[plan] > RANK[current.plan];
+  const down = RANK[plan] < RANK[current.plan];
+  if (current.plan !== 'free') {
+    if (!up && !(change && down)) {
+      return fail(reply, 409, 'already_subscribed', `You already have ${PLAN_NAME[current.plan]}.`);
+    }
+    if (current.pastDue) {
+      return fail(reply, 409, 'already_subscribed', 'Your subscription has a payment due. Update the payment method first.');
+    }
+    if (down && once) return fail(reply, 400, 'invalid_input', 'Switching to Basic at renewal needs a subscription, not a one-time payment.');
+  } else if (change) {
+    return fail(reply, 400, 'no_subscription', 'There is no plan to change. Choose a plan instead.');
+  }
+
   const allowed = await checkRateLimit(user.id, 5, 600, 'billing-checkout').catch(() => true);
   if (!allowed) {
     reply.header('Retry-After', 600);
     return fail(reply, 429, 'rate_limited', 'Too many checkout attempts. Please wait a few minutes and try again.');
   }
-  // PRICE_INR_* is before GST; the Razorpay plan charges it with 18% GST, in paise.
-  let planAmount = planAmounts.get(planId);
-  if (planAmount === undefined) {
-    const plan = await upstream(reply, request, () => razorpay<{ item?: { amount?: number } }>('GET', `/plans/${planId}`));
-    if (!plan) return reply;
-    planAmount = Number(plan.item?.amount);
-    planAmounts.set(planId, planAmount);
+  // PRICE_INR_* is the whole price (no GST is charged); the Razorpay plan must charge exactly it, in paise.
+  if (!once) {
+    let planAmount = planAmounts.get(planId);
+    if (planAmount === undefined) {
+      const remotePlan = await upstream(reply, request, () => razorpay<{ item?: { amount?: number } }>('GET', `/plans/${planId}`));
+      if (!remotePlan) return reply;
+      planAmount = Number(remotePlan.item?.amount);
+      planAmounts.set(planId, planAmount);
+    }
+    if (planAmount !== amount * 100) {
+      request.log.error({ planId, planAmount, expected: amount * 100 }, 'Razorpay plan amount is not the price');
+      return fail(reply, 503, 'internal', UNAVAILABLE);
+    }
   }
-  if (planAmount !== Math.round(amount * 118)) {
-    request.log.error({ planId, planAmount, expected: Math.round(amount * 118) }, 'Razorpay plan amount is not the price plus 18% GST');
-    return fail(reply, 503, 'internal', UNAVAILABLE);
-  }
-  if ((await getSubscription(user.id)).plan === 'pro') {
-    return fail(reply, 409, 'already_subscribed', 'You already have Pro.');
-  }
-  // Past the grace period a past_due subscription is Free but still live: the provider keeps retrying the charge.
-  // One cancelled at cycle end whose period is over is not: Razorpay charges it no more.
-  const live = await pool.query(
-    `SELECT 1 FROM subscriptions WHERE user_id = $1 AND status IN ('active', 'past_due')
-       AND NOT (cancel_at_period_end AND current_period_end <= now())`,
-    [user.id]
-  );
-  if (live.rowCount) {
-    return fail(reply, 409, 'already_subscribed', 'Your subscription has a payment due. Update the payment method, or cancel it before starting a new one.');
+  if (current.plan === 'free') {
+    // Past the grace period a past_due subscription is Free but still live: the provider keeps retrying the charge.
+    // One cancelled at cycle end whose period is over is not: Razorpay charges it no more.
+    const live = await pool.query(
+      `SELECT 1 FROM subscriptions WHERE user_id = $1 AND status IN ('active', 'past_due')
+         AND NOT (cancel_at_period_end AND current_period_end <= now())`,
+      [user.id]
+    );
+    if (live.rowCount) {
+      return fail(reply, 409, 'already_subscribed', 'Your subscription has a payment due. Update the payment method, or cancel it before starting a new one.');
+    }
   }
 
+  if (once) {
+    const created = await upstream(reply, request, () =>
+      razorpay<{ id: string }>('POST', '/orders', {
+        amount: amount * 100, currency, receipt: user.id, notes: { user_id: user.id, plan, interval },
+      })
+    );
+    if (!created) return reply;
+    // ponytail: a new order per attempt, never reused; an unpaid one stays 'created' and is never read again.
+    await pool.query(
+      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, once)
+       VALUES ($1, 'razorpay', $2, $3, 'created', $4, $5, $6, TRUE)`,
+      [user.id, created.id, plan, interval, currency, amount]
+    );
+    return { provider: 'razorpay' as const, orderId: created.id, keyId: env('RAZORPAY_KEY_ID'), amount, currency, plan, mode: 'once' as const };
+  }
+
+  // A downgrade starts when the current period ends; anything else now.
+  const startAt = down && current.currentPeriodEnd ? Math.floor(Date.parse(current.currentPeriodEnd) / 1000) : null;
   const order = (subscriptionId: string) => ({
-    provider: 'razorpay' as const, orderId: subscriptionId, keyId: env('RAZORPAY_KEY_ID'), amount, currency,
+    provider: 'razorpay' as const, orderId: subscriptionId, keyId: env('RAZORPAY_KEY_ID'), amount, currency, plan,
+    mode: 'subscription' as const, ...(startAt ? { startsAt: new Date(startAt * 1000).toISOString() } : {}),
   });
-  const reusable: Pick<SubscriptionRow, 'id' | 'provider_subscription_id'> | undefined = (
+  const reusable: Pick<SubscriptionRow, 'id' | 'provider_subscription_id'> | undefined = startAt ? undefined : (
     await pool.query(
       `SELECT id, provider_subscription_id FROM subscriptions
-       WHERE user_id = $1 AND status = 'created' AND interval = $2 AND currency = $3 AND amount = $4
+       WHERE user_id = $1 AND status = 'created' AND NOT once AND plan = $6 AND interval = $2 AND currency = $3 AND amount = $4
          AND created_at > now() - $5 * interval '1 millisecond'
        ORDER BY created_at DESC LIMIT 1`,
-      [user.id, interval, currency, amount, CHECKOUT_REUSE_MS]
+      [user.id, interval, currency, amount, CHECKOUT_REUSE_MS, plan]
     )
   ).rows[0];
   if (reusable) {
@@ -254,14 +445,15 @@ async function checkout(request: FastifyRequest, reply: FastifyReply) {
       total_count: TOTAL_COUNT[interval],
       expire_by: Math.floor(Date.now() / 1000) + CHECKOUT_EXPIRY_S,
       customer_notify: 1,
+      ...(startAt ? { start_at: startAt } : {}),
       notes: { user_id: user.id },
     })
   );
   if (!created) return reply;
   await pool.query(
     `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount)
-     VALUES ($1, 'razorpay', $2, 'pro', 'created', $3, $4, $5)`,
-    [user.id, created.id, interval, currency, amount]
+     VALUES ($1, 'razorpay', $2, $3, 'created', $4, $5, $6)`,
+    [user.id, created.id, plan, interval, currency, amount]
   );
   return order(created.id);
 }
@@ -273,13 +465,34 @@ async function confirm(request: FastifyRequest, reply: FastifyReply) {
   if (typeof orderId !== 'string' || typeof paymentId !== 'string' || typeof signature !== 'string') {
     return fail(reply, 400, 'invalid_input', 'The payment confirmation is incomplete.');
   }
-  if (!verifyPaymentSignature(paymentId, orderId, signature)) {
-    return fail(reply, 400, 'bad_signature', 'We could not verify this payment. If you were charged, it will be confirmed shortly.');
-  }
   const row: SubscriptionRow | undefined = (
     await pool.query(`SELECT * FROM subscriptions WHERE provider_subscription_id = $1 AND user_id = $2`, [orderId, user.id])
   ).rows[0];
+  // An order's signature covers order_id|payment_id, a subscription's payment_id|subscription_id.
+  const signed = row?.once
+    ? verifyOrderSignature(orderId, paymentId, signature)
+    : verifyPaymentSignature(paymentId, orderId, signature);
+  if (!signed) {
+    return fail(reply, 400, 'bad_signature', 'We could not verify this payment. If you were charged, it will be confirmed shortly.');
+  }
   if (!row) return fail(reply, 404, 'not_found', 'That payment does not belong to this account.');
+
+  if (row.once) {
+    if (row.status === 'created') {
+      // The signature proves Razorpay saw this payment; the payment itself says whether it was captured, in full.
+      const payment = await upstream(reply, request, () =>
+        razorpay<RazorpayPayment>('GET', `/payments/${encodeURIComponent(paymentId)}`)
+      );
+      if (!payment) return reply;
+      if (paysFor(row, payment)) {
+        if (await grantOnce(pool, row, payment)) await cancelOtherSubscriptions(user.id, row.id, request.log);
+      } else if (payment.status === 'captured') {
+        request.log.error({ orderId, paymentId, amount: payment.amount }, 'A one-time payment does not match its order');
+      }
+      // Authorized but not yet captured: stays pending; the payment.captured webhook grants it.
+    }
+    return getSessionPayload(user.id);
+  }
 
   if (row.status === 'created') {
     const remote = await upstream(reply, request, () =>
@@ -298,6 +511,8 @@ async function confirm(request: FastifyRequest, reply: FastifyReply) {
         [row.id, start, end]
       );
       if (rowCount) await cancelOtherSubscriptions(user.id, row.id, request.log);
+    } else if (remote.status === 'authenticated') {
+      await scheduleDowngrade(user.id, row, request.log);
     }
   }
   return getSessionPayload(user.id);
@@ -362,6 +577,9 @@ const PERIOD_SQL = {
   end: `CASE WHEN $2 = 'active' THEN COALESCE($4, current_period_end) ELSE LEAST(current_period_end, $4) END`,
 };
 
+/** $5/$6/$7: the tier, interval and price of the provider's plan_id (planOf), or NULL to keep them. */
+const PLAN_SQL = `plan = COALESCE($5, plan), interval = COALESCE($6, interval), amount = COALESCE($7::int, amount)`;
+
 /** Stores a charged invoice's hosted link. Best effort: invoice.paid carries it too. */
 async function fetchInvoiceUrl(invoiceId: string, log: FastifyBaseLogger): Promise<void> {
   try {
@@ -396,8 +614,9 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
 
   // Provider calls wait until after COMMIT: the transaction must not hold its locks across them.
   let activated: { id: string; user_id: string } | null = null;
-  let refunded: { id: string; provider_subscription_id: string } | null = null;
+  let refunded: { id: string; provider_subscription_id: string; once: boolean } | null = null;
   let chargedInvoice: string | null = null;
+  let authenticated: { id: string; user_id: string | null; plan: PaidPlan } | null = null;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -412,7 +631,9 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
 
     const sub = event.payload?.subscription?.entity;
     const payment = event.payload?.payment?.entity;
-    const status = STATUS_BY_EVENT[event.event];
+    // subscription.updated (a plan changed at Razorpay) carries its own state.
+    const status = event.event === 'subscription.updated' ? STATUS_BY_REMOTE[sub?.status] : STATUS_BY_EVENT[event.event];
+    const changed = planOf(sub?.plan_id);
     if (event.event === 'payment.failed') {
       request.log.warn({ paymentId: payment?.id, eventId }, 'Razorpay payment failed');
     } else if (event.event === 'refund.processed') {
@@ -428,7 +649,7 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
           const closed = await client.query(
             `UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = FALSE,
                current_period_end = LEAST(COALESCE(current_period_end, now()), now()), updated_at = now()
-             WHERE id = $1 RETURNING id, provider_subscription_id`,
+             WHERE id = $1 RETURNING id, provider_subscription_id, once`,
             [subscriptionId]
           );
           refunded = closed.rows[0] ?? null;
@@ -436,6 +657,23 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
           request.log.warn({ paymentId: payment?.id, eventId }, 'Refund for a payment with no recorded invoice');
         }
       }
+    } else if ((event.event === 'payment.captured' || event.event === 'order.paid') && typeof payment?.order_id === 'string') {
+      // A one-time payment, when the confirm call never arrived. A subscription's charges carry an order id too, but
+      // match no once row, so they are left to subscription.charged.
+      const row: SubscriptionRow | undefined = (
+        await client.query(`SELECT * FROM subscriptions WHERE provider_subscription_id = $1 AND once`, [payment.order_id])
+      ).rows[0];
+      if (row && paysFor(row, payment)) {
+        const userId = await grantOnce(client, row, payment);
+        if (userId) activated = { id: row.id, user_id: userId };
+      } else if (row) {
+        request.log.error({ orderId: payment.order_id, paymentId: payment.id, eventId }, 'A one-time payment does not match its order');
+      }
+    } else if (event.event === 'subscription.authenticated' && typeof sub?.id === 'string') {
+      // Mandate set up, nothing charged: stays pending, but a switch to a lower plan is now scheduled (after COMMIT).
+      authenticated = (await client.query(
+        `SELECT id, user_id, plan FROM subscriptions WHERE provider_subscription_id = $1 AND status = 'created'`, [sub.id]
+      )).rows[0] ?? null;
     } else if (event.event === 'invoice.paid') {
       const invoice = event.payload?.invoice?.entity;
       if (typeof invoice?.id === 'string' && typeof invoice.short_url === 'string') {
@@ -452,23 +690,24 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
            current_period_start = ${PERIOD_SQL.start},
            current_period_end = ${PERIOD_SQL.end},
            cancel_at_period_end = CASE WHEN $2 = 'canceled' THEN TRUE ELSE cancel_at_period_end END,
+           ${PLAN_SQL},
            updated_at = now()
          WHERE provider_subscription_id = $1 AND status <> 'canceled'
          RETURNING id, user_id`,
-        [sub.id, status, toDate(sub.current_start), toDate(sub.current_end)]
+        [sub.id, status, toDate(sub.current_start), toDate(sub.current_end), changed?.plan, changed?.interval, changed?.amount]
       );
       const local = updated.rows[0];
       if (local?.user_id && active) activated = local;
       if (!local) request.log.warn({ subscriptionId: sub.id, eventId }, 'Razorpay webhook for an unknown or closed subscription');
       if (event.event === 'subscription.charged' && typeof payment?.id === 'string') {
-        // Recorded on a closed row too: the money moved, and GST records keep it.
+        // Recorded on a closed row too: the money moved, and the payment records keep it.
         const invoiceId = payment.invoice_id || payment.id;
         const inserted = await client.query(
-          `INSERT INTO invoices (id, user_id, subscription_id, provider, amount, currency, status, url, issued_at)
-           SELECT $1::text, user_id, id, 'razorpay', $3::numeric, $4::text, 'paid', NULL, COALESCE($5::timestamptz, now())
+          `INSERT INTO invoices (id, user_id, subscription_id, provider, amount, currency, status, url, issued_at, payment_id)
+           SELECT $1::text, user_id, id, 'razorpay', $3::numeric, $4::text, 'paid', NULL, COALESCE($5::timestamptz, now()), $6::text
            FROM subscriptions WHERE provider_subscription_id = $2
            ON CONFLICT (id) DO NOTHING`,
-          [invoiceId, sub.id, Number(payment.amount) / 100, payment.currency, toDate(payment.created_at)]
+          [invoiceId, sub.id, Number(payment.amount) / 100, payment.currency, toDate(payment.created_at), payment.id]
         );
         if (inserted.rowCount && payment.invoice_id) chargedInvoice = payment.invoice_id;
         if (inserted.rowCount && !local) {
@@ -489,13 +728,14 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
     const { user_id, id } = activated;
     void cancelOtherSubscriptions(user_id, id, log).catch((err) => log.error({ err, userId: user_id }, 'Could not cancel other subscriptions'));
   }
-  if (refunded) {
+  if (refunded && !refunded.once) {
     // Stops future charges. Best effort: the row is already closed, and a failure here is for a person to finish.
     const subscriptionId = refunded.provider_subscription_id;
     void razorpay('POST', `/subscriptions/${subscriptionId}/cancel`, { cancel_at_cycle_end: 0 })
       .catch((err) => log.error({ err, subscriptionId }, 'Could not cancel a refunded subscription'));
   }
   if (chargedInvoice) void fetchInvoiceUrl(chargedInvoice, log);
+  if (authenticated?.user_id) void scheduleDowngrade(authenticated.user_id, authenticated, log);
   return { ok: true };
 }
 
@@ -520,6 +760,9 @@ const STATUS_BY_REMOTE: Record<string, SubscriptionRow['status']> = {
  * whose user_id is NULL belongs to a deleted account (ON DELETE SET NULL is
  * the only thing that nulls it), so it is cancelled here instead of read.
  * Deletion therefore needs this on cron to stop the charges.
+ *
+ * One-time rows (once) are not read: an order never renews, and its payment is granted by confirm or the
+ * payment.captured / order.paid webhooks.
  */
 export async function reconcileSubscriptions(
   log?: FastifyBaseLogger,
@@ -530,7 +773,7 @@ export async function reconcileSubscriptions(
   // crowd paying rows out of the batch. Two days, not one, so a daily cron
   // that drifts still reads each checkout at least once. Checkouts go last.
   const { rows } = await pool.query<SubscriptionRow>(
-    `SELECT * FROM subscriptions WHERE provider = 'razorpay' AND status <> 'canceled'
+    `SELECT * FROM subscriptions WHERE provider = 'razorpay' AND status <> 'canceled' AND NOT once
        AND (status <> 'created' OR created_at > now() - interval '2 days')
      ORDER BY status = 'created', updated_at ASC LIMIT $1`,
     [max]
@@ -567,6 +810,7 @@ export async function reconcileSubscriptions(
       continue;
     }
     const status = STATUS_BY_REMOTE[remote.status];
+    const changed = planOf(remote.plan_id);
     if (!status) {
       failed++;
       log?.warn({ status: remote.status, subscriptionId: remote.id }, 'Reconcile saw an unknown Razorpay status');
@@ -577,13 +821,16 @@ export async function reconcileSubscriptions(
          current_period_start = ${PERIOD_SQL.start},
          current_period_end = ${PERIOD_SQL.end},
          cancel_at_period_end = CASE WHEN $2 = 'canceled' THEN TRUE ELSE cancel_at_period_end END,
+         ${PLAN_SQL},
          updated_at = now()
        WHERE id = $1
          AND (status <> $2
               OR current_period_start IS DISTINCT FROM ${PERIOD_SQL.start}
-              OR current_period_end IS DISTINCT FROM ${PERIOD_SQL.end})`,
-      [row.id, status, toDate(remote.current_start), toDate(remote.current_end)]
+              OR current_period_end IS DISTINCT FROM ${PERIOD_SQL.end}
+              OR plan IS DISTINCT FROM COALESCE($5, plan) OR interval IS DISTINCT FROM COALESCE($6, interval))`,
+      [row.id, status, toDate(remote.current_start), toDate(remote.current_end), changed?.plan, changed?.interval, changed?.amount]
     );
+    if (remote.status === 'authenticated' && row.status === 'created') await scheduleDowngrade(row.user_id, row, log);
     if (rowCount) {
       updated++;
       log?.info({ subscriptionId: remote.id, from: row.status, to: status }, 'Reconcile corrected a subscription');
@@ -596,20 +843,19 @@ export async function reconcileSubscriptions(
 
 export async function billingRoutes(app: FastifyInstance) {
   app.post('/v1/billing/checkout', checkout);
+  app.post('/v1/billing/change-plan', changePlan);
   app.post('/v1/billing/confirm', confirm);
   app.post('/v1/billing/subscription/cancel', cancel);
   app.get('/v1/billing/invoices', invoices);
-  // Public: the pricing page reads it signed out. A web client that gets 404 (an older API) offers monthly only;
-  // allowances: each plan's per-feature monthly allowances (absent on an older API: show its free_credits).
-  // free_credits, for web builds before allowances: the sum of Free's allowances.
-  app.get('/v1/billing/plans', async () => {
-    const free = monthlyAllowances('free');
-    return {
-      plans: planCatalogue(),
-      allowances: { free, pro: monthlyAllowances('pro') },
-      free_credits: ALLOWANCES.reduce((n, f) => n + free[f], 0),
-    };
-  });
+  // Public: the pricing page reads it signed out. A web client that gets 404 (an older API) offers monthly only.
+  // credits: each plan's AI credits a month; weights: what one call of each kind spends. free_credits: Free's
+  // credits again, for older web builds.
+  app.get('/v1/billing/plans', async () => ({
+    plans: planCatalogue(),
+    credits: { free: planCredits('free'), basic: planCredits('basic'), pro: planCredits('pro') },
+    weights: creditWeights(),
+    free_credits: planCredits('free'),
+  }));
 
   // Raw bytes for signature verification, scoped to the webhook route only.
   app.register(async (webhooks) => {

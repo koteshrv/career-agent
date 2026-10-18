@@ -57,7 +57,7 @@ export function envLimits<K extends string>(name: string, defaults: Record<K, nu
 const daily = (tier: 'free' | 'paid') => envLimits(tier === 'free' ? 'AI_DAILY_FREE' : 'AI_DAILY_PAID', DAILY_DEFAULTS[tier]);
 
 export function limitsFor(plan: PlanId) {
-  const tier = plan === 'pro' ? 'paid' : 'free';
+  const tier = plan === 'free' ? 'free' : 'paid'; // Basic pays: its 400 credits need the paid safety caps
   return {
     rpm: num('AI_RPM_USER', 10),
     daily: daily(tier),
@@ -149,7 +149,7 @@ export type CapBlock = { status: 429 | 503; body: Record<string, unknown>; retry
 export async function capBlock(
   userId: string, plan: PlanId, feature: CapFeature, log: FastifyBaseLogger
 ): Promise<CapBlock | null> {
-  if (await aiPaused(plan === 'pro', log)) {
+  if (await aiPaused(plan !== 'free', log)) {
     return { status: 503, body: { error: 'AI features are paused for today. Please try again tomorrow.', code: 'ai_paused' } };
   }
   const limits = limitsFor(plan);
