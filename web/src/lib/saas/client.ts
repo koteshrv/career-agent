@@ -104,7 +104,11 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const http: SaasClient = {
   getSession: () => call<Session>('/v1/auth/session').catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
-  signInWithEmail: (email) => call('/v1/auth/email/start', { method: 'POST', body: JSON.stringify({ email }) }),
+  // The API allows more sign-in emails per network when the bot-check JWT comes along.
+  signInWithEmail: (email) => {
+    const jwt = sessionStorage.getItem('careeragent_session_jwt');
+    return call('/v1/auth/email/start', { method: 'POST', body: JSON.stringify({ email }), headers: jwt ? { Authorization: `Bearer ${jwt}` } : {} });
+  },
   verifyEmailCode: (email, code) => call('/v1/auth/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) }),
   oauthUrl: (provider, returnTo) => `${API_BASE_URL}/v1/auth/oauth/${provider}?return_to=${encodeURIComponent(returnTo)}`,
   signOut: () => call('/v1/auth/signout', { method: 'POST' }),

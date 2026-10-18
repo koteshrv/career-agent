@@ -171,10 +171,9 @@ export class ApiError extends Error {
 }
 
 export const fetcher = async (url: string) => {
-  // No credentials: the deployed API doesn't send Access-Control-Allow-Credentials,
-  // so a credentialed request fails CORS and empties the feed. Restore
-  // `credentials: 'include'` (signed-in quotas) only after the new API is live.
-  const res = await indexFetch(API_BASE_URL + url);
+  // The session cookie identifies a signed-in user to the daily quota. Needs the API
+  // build that sends Access-Control-Allow-Credentials (career-agent-api >= 866a43e).
+  const res = await indexFetch(API_BASE_URL + url, { credentials: 'include' });
   if (!res.ok) {
     const ra = Number(res.headers.get('retry-after'));
     const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
