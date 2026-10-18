@@ -393,6 +393,53 @@ def test_clean_jd_text_decodes_escaped_inline_markup():
     assert jf.clean_jd_text(plain) == plain
 
 
+_CHROME = json.loads((Path(__file__).parent / "fixtures" / "jd-page-chrome.json").read_text(encoding="utf-8"))
+
+
+def _clean(name):
+    s = _CHROME[name]
+    return s["text"], jf.clean_jd_text(s["text"], s["title"], s["company"])
+
+
+def test_clean_jd_text_strips_leading_and_trailing_page_chrome():
+    raw, out = _clean("accenture")  # nav bar + "Discover where this job fits" footer
+    assert raw.startswith("Careers Job Search Saved Jobs") and out.startswith("IMU CAL Manager")
+    assert "Discover where this job fits" not in out and "Interview tips" not in out
+    raw, out = _clean("successfactors")  # search bar + job-alert widget
+    assert "receive an alert" not in out and out.startswith("ABL - Developer")
+    raw, out = _clean("sap_alert_tail")  # alert widget at the end
+    assert raw.endswith("Create Alert") and "receive an alert" not in out
+    raw, out = _clean("hcl_page_dump")  # <title> + cookie banner + skip link; footer + consent manager
+    assert "We use cookies" not in out[:300] and "Cookie Consent Manager" not in out
+    assert out.endswith("totaled $14.8\xa0billion.")
+    raw, out = _clean("nagarro_leaving_site")
+    assert "third-party website" not in out and out.endswith("That is where you come in!")
+    for name in ("accenture", "successfactors", "sap_alert_tail", "hcl_page_dump", "nagarro_leaving_site"):
+        assert jf._assess(_clean(name)[1])["ok"], name
+
+
+def test_clean_jd_text_keeps_chrome_when_the_rest_is_no_jd():
+    # A lead block with JD signals in it is not chrome; a tail cut must leave a JD.
+    jd = "Responsibilities: you will design and maintain billing systems. Requirements: 5+ years of Python. " * 4
+    lead = "Responsibilities: you will lead the team. Requirements: 5+ years. Skip to main content " + jd
+    assert jf.clean_jd_text(lead) == lead
+    thin = "Engineer Pune Apply now. " * 6 + "Cookie Consent Manager When you visit any website"
+    assert jf.clean_jd_text(thin) == thin
+    assert jf.clean_jd_text("Skip to main content " + jd) == jd
+
+
+def test_clean_jd_text_drops_broken_word_markup():
+    raw, out = _clean("tcs_word_markup")
+    assert "mso-" in raw and "mso-" not in out and 'style="' not in out
+    assert "b. Connectivity and latency concerns" in out
+    t = ('Knowledge of Snowflake. · < span style="font-family:"Calibri",sans-serif; mso-fareast-font-family:Calibri">'
+         'Exposure to Python. p listparagraphcxsplast="" style="text-indent:-18.0pt;mso-list:l3 level1 lfo4; '
+         'tab-stops:list 36.0pt">Network issues /p and latency, and/or p&l')
+    assert jf.clean_jd_text(t) == "Knowledge of Snowflake. · Exposure to Python. Network issues and latency, and/or p&l"
+    prose = 'Use a style="x" attribute? No: write "p style" in prose and a/b tests.'
+    assert jf.clean_jd_text(prose) == prose
+
+
 def test_two_tier_stores_the_cleaned_text():
     res, _ = run(http=(_ACCENTURE + _ACCENTURE_RELATED, "active"))
     assert res == (_ACCENTURE, "active")

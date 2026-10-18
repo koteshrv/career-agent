@@ -213,6 +213,30 @@ def test_none_and_html():
     assert assess("<p>" + GOOD["epam"] + "</p>")["ok"]  # real tags are just stripped
 
 
+
+def test_site_menu_text_is_nav_only():
+    import json
+    from pathlib import Path
+    chrome = json.loads((Path(__file__).parent / "fixtures" / "jd-page-chrome.json").read_text(encoding="utf-8"))
+    nav = chrome["persistent_nav"]["text"]  # Persistent's mega-menu, 1,126 chars that used to pass
+    assert assess(nav) == {"ok": False, "reason": "nav_only", "closed": False, "chars": len(nav)}
+    menu = "\n".join(["Services", "Industries", "Client Success", "Insights", "About", "Careers", "Contact"] * 3)
+    assert assess(menu * 3)["reason"] == "nav_only"
+    # Real JDs: bullets glued without separators, one-item-per-line lists, Chinese lines.
+    glued = ("Preparing & managing the annual operating planLong term strategic planning and liquidity management"
+             "Analysis of variance from plan and business targetsDriving business profitability by working with teams") * 3
+    assert assess(glued)["reason"] != "nav_only"
+    lines = "\n".join(["Python", "Django", "AWS", "Kafka", "Docker"] * 4) + "\nRequirements: 5+ years of experience."
+    assert assess(lines)["reason"] != "nav_only"
+    zh = "\n".join(["类别: 后端", "类型: 正式"] + ["1、负责AI异构计算基础设施的中长期架构设计与演进，建设端到端效率架构；"] * 16)
+    assert assess(zh)["reason"] != "nav_only"
+
+
+def test_requisition_is_not_the_italian_requisiti_signal():
+    from fetcher.jd_quality import signals
+    assert signals("requisition id: 1691273") == 0
+    assert signals("requisiti: laurea in informatica") == 1
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -46,7 +46,7 @@ _SIGNALS = [re.compile(p) for p in (
     r"requisitos|experiencia|experiência|conocimientos|conhecimentos?",
     r"wymagania|obowiązki|doświadczenie",
     r"vereisten|werkzaamheden|ervaring|functieomschrijving",
-    r"requisiti|esperienza|mansioni|responsabilità",
+    r"\brequisiti\b|esperienza|mansioni|responsabilità",  # not "requisition"
 )]
 
 _CLOSED = re.compile(
@@ -110,6 +110,23 @@ _BANNER = re.compile(
 _NAV = re.compile(
     r"my applications|my profile|sign out|job categories|saved jobs|首页 所有职位|back to (?:roles|jobs)",
 )
+
+# A site menu rendered as text: many short items (often glued together,
+# "InfrastructureConsultingCX"), no sentences and no JD section words. Persistent's
+# job pages render only this when the Zwayam app has not loaded (1,126 chars that
+# passed). Over final_seeder.db's 161k passing rows the rule rejects none.
+_JD_CUES = re.compile(r"responsibilit|requirement|qualification|experience|skills|职位描述|职位要求|岗位职责|任职要求")
+_SENTENCE = re.compile(r"[a-z]{2,}[.!?](?:\s|$)|[。；！？]")
+_MENU_SPLIT = re.compile(r"\n|(?<=[a-z])(?=[A-Z])")  # a line break, or two items glued without one
+
+
+def _menu_like(raw, p):
+    if _JD_CUES.search(p) or len(_SENTENCE.findall(raw)) >= 3:
+        return False
+    items = [x for x in _MENU_SPLIT.split(raw) if x.strip()]
+    short = sum(max(len(x.split()), len(_CJK.findall(x)) // 2) <= 4 for x in items)
+    return len(items) >= 15 and short >= 0.75 * len(items)
+
 
 _ESCAPED_TAG = re.compile(r"&lt;/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^&]{0,300})?/?&gt;")
 _TAG = re.compile(r"<(?:[^>\"']|\"[^\"]*\"|'[^']*')+>")
@@ -176,6 +193,8 @@ def assess(text, title="", company=""):
     if thin and (n < 1500 or p.count("cookie") >= 5) and _BANNER.search(p):
         return _q(False, "banner_only", chars=chars)
     if thin and n < 1500 and _NAV.search(p):
+        return _q(False, "nav_only", chars=chars)
+    if _menu_like(raw, p):
         return _q(False, "nav_only", chars=chars)
     if thin and n < 1500 and "equal opportunit" in p:
         return _q(False, "boilerplate_only", chars=chars)  # only the EEO statement
