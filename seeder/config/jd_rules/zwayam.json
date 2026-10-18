@@ -49,8 +49,8 @@
     }
   },
   "canary": {
-    "url": "https://careers.persistent.com/jobview/dev-lead-india-pune-2026090312450292",
-    "expect_min_chars": 800,
+    "url": "https://careers.coforge.com/coforge/jobview/senior-engineer-bangalore-2026100612213272",
+    "expect_min_chars": 2700,
     "fixture": "tests/fixtures/detail/zwayam-job.json",
     "fixture_min_chars": 195
   }
