@@ -14,6 +14,9 @@ import { CreditMeter } from '../../components/billing/CreditMeter';
 import { UserAvatar } from '../../components/account/UserAvatar';
 import { formatDate } from '../../components/account/format';
 import { NodeTokens } from '../../components/account/NodeTokens';
+import { AccountDocuments, AccountResumes } from '../../components/account/AccountFiles';
+import { AiUsageMeter } from '../../components/billing/AiUsageMeter';
+import { useDocuments, useResumes } from '../../lib/saas/hooks';
 
 const METHOD_LABEL = { email: 'Email code', google: 'Google', github: 'GitHub' } as const;
 const CONFIRM_WORD = 'DELETE';
@@ -35,6 +38,9 @@ export function Account() {
   const [typed, setTyped] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
+  const resumes = useResumes();
+  const documents = useDocuments();
+  const keepsFiles = Boolean(resumes.data || documents.data);
 
   if (!session) return null; // RequireAuth in App.tsx handles loading and signed-out
   const { user, subscription, usage } = session;
@@ -105,6 +111,7 @@ export function Account() {
             Free covers search, the pipeline, follow-ups and extension autofill. Pro adds AI match scores, drafts and resume import.
           </p>
         )}
+        <AiUsageMeter className="mt-5 border-t border-border pt-5" />
         <div className="mt-4 flex flex-wrap gap-2">
           {!isPro && (
             <Button asChild variant="primary">
@@ -117,6 +124,10 @@ export function Account() {
         </div>
       </Section>
 
+      <AccountResumes />
+
+      <AccountDocuments />
+
       <NodeTokens />
 
       <Section id="danger" title="Delete account" description="Permanently delete your CareerAgent account.">
@@ -124,7 +135,7 @@ export function Account() {
           <p className="text-sm text-foreground max-w-prose">
             This deletes your account, sign-in and billing record on our servers
             {isPro ? ' and ends your Pro subscription now, with no further charges' : ''}. Your profile, pipeline, drafts and resumes live
-            in this browser and in the extension, so they stay until you clear them in Settings.
+            in this browser and in the extension, so they stay until you clear them in Settings{keepsFiles ? '; resumes and documents kept in your account are deleted with it' : ''}.
           </p>
           <Button variant="danger" className="mt-4" onClick={() => setConfirmOpen(true)}>
             Delete account
@@ -156,6 +167,7 @@ export function Account() {
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               <li>Your account, email and sign-in</li>
               <li>{isPro ? 'Your Pro subscription, cancelled now with no further charges' : 'Your plan and AI credit history'}</li>
+              {keepsFiles && <li>Resumes and documents kept in your account</li>}
             </ul>
           </div>
           <div>
