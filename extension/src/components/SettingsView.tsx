@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ExtensionSettings, AIProvider, AIOperation } from '../types';
 import { saveSettings } from '../lib/storage';
+import { PRIVACY_URL } from '../lib/api';
 import { AI_MODELS, AI_KEY_LINKS, testAIConnection, fetchAvailableModels } from '../lib/ai';
 import {
   Sparkles,
@@ -92,6 +93,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       type: 'success',
       message: checked ? 'Follow-up badge reminders enabled.' : 'Badge reminders disabled.',
     });
+  };
+
+  const handleToggleStats = async (checked: boolean) => {
+    const updated = { ...formData, shareAnonymousStats: checked };
+    setFormData(updated);
+    await saveSettings(updated);
+    onSettingsSaved(updated);
+    setFeedback({ type: 'success', message: checked ? 'Anonymous stats sharing on.' : 'Anonymous stats sharing off. Nothing is sent to CareerAgent.' });
   };
 
   // Models list themselves: once a key looks complete, ask the provider what it can run.
@@ -364,7 +373,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Add to pipeline when I submit an application
               </p>
               <p className="text-[11px] text-muted-foreground">
-                On Greenhouse, Lever, Ashby and Workday the submit is detected and the job is marked Applied.
+                On Greenhouse, Lever, Ashby and Workday, once the site confirms your application, the job is marked Applied.
               </p>
             </div>
             <input
@@ -406,6 +415,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               checked={formData.notificationsEnabled}
               onChange={(e) => handleToggleNotifications(e.target.checked)}
               className="rounded border-border text-primary focus:ring-primary h-4 w-4 cursor-pointer accent-primary"
+            />
+          </div>
+        </div>
+
+        {/* 5. Privacy: the only calls to CareerAgent's servers, opt-in */}
+        <div className="pt-2 border-t border-border/60 space-y-2">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-foreground">Share anonymous stats with CareerAgent</p>
+              <p className="text-[11px] text-muted-foreground">
+                Off by default. When on, the extension sends the URL of a posting when you save it or a submit is
+                confirmed, and the company name when you open a job, to show community response times. Never your
+                profile, resume, answers or API key.{' '}
+                <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="text-primary hover:underline">Privacy policy</a>
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={formData.shareAnonymousStats}
+              onChange={(e) => handleToggleStats(e.target.checked)}
+              aria-label="Share anonymous stats with CareerAgent"
+              className="mt-0.5 rounded border-border text-primary focus:ring-primary h-4 w-4 cursor-pointer accent-primary"
             />
           </div>
         </div>

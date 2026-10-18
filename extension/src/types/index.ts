@@ -37,8 +37,15 @@ export interface CandidateProfile {
   linkedinUrl: string;
   githubUrl: string;
   portfolioUrl: string;
-  workAuthorization: WorkAuthorizationStatus;
+  /** Empty until the user picks one; work-auth and sponsorship questions are skipped while it is empty. */
+  workAuthorization: WorkAuthorizationStatus | '';
   requiresSponsorship: boolean;
+  /** India-style application fields, kept as typed (numbers as strings). */
+  currentCtcLpa?: string;
+  expectedCtcLpa?: string;
+  noticeDays?: string;
+  totalYoe?: string;
+  currentCompany?: string;
   gender?: string;
   veteranStatus?: string;
   disabilityStatus?: string;
@@ -125,6 +132,8 @@ export interface AIModelOption {
 export type AIOperation = 'parse' | 'draft' | 'evaluate' | 'answer';
 
 export interface ExtensionSettings {
+  /** Opt-in, default off: share anonymous usage stats (see README "Data sent"). */
+  shareAnonymousStats: boolean;
   aiProvider: AIProvider;
   aiApiKey: string;
   aiModel: string;

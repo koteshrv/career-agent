@@ -1,5 +1,6 @@
 import { CandidateProfile, AutofillResult } from '../../types';
-import { setNativeValue, setNativeSelect, checkMatchingRadio } from './helpers';
+import { setNativeValue } from './helpers';
+import { fillWorkAuth } from './profile-fields';
 
 export function autofillLever(profile: CandidateProfile, doc: Document = document): AutofillResult {
   let fieldsFilled = 0;
@@ -66,36 +67,11 @@ export function autofillLever(profile: CandidateProfile, doc: Document = documen
   questionDivs.forEach((qDiv) => {
     const label = qDiv.querySelector('.application-label, label')?.textContent?.toLowerCase() || '';
 
-    // Work authorization
-    if (/authorized to work|legal.*authoriz/i.test(label)) {
-      const isAuthorized = profile.workAuthorization !== 'NEED_SPONSORSHIP';
-      if (checkMatchingRadio(qDiv, isAuthorized ? /^yes/i : /^no/i)) {
-        fieldsFilled++;
-        details['Work Authorized'] = isAuthorized ? 'Yes' : 'No';
-      }
-      const select = qDiv.querySelector<HTMLSelectElement>('select');
-      if (select) {
-        if (setNativeSelect(select, (t) => isAuthorized ? /yes/i.test(t) : /no/i.test(t))) {
-          fieldsFilled++;
-          details['Work Authorized'] = isAuthorized ? 'Yes' : 'No';
-        }
-      }
-    }
-
-    // Sponsorship
-    if (/sponsorship|sponsor/i.test(label)) {
-      const needsSponsorship = profile.requiresSponsorship;
-      if (checkMatchingRadio(qDiv, needsSponsorship ? /^yes/i : /^no/i)) {
-        fieldsFilled++;
-        details['Requires Sponsorship'] = needsSponsorship ? 'Yes' : 'No';
-      }
-      const select = qDiv.querySelector<HTMLSelectElement>('select');
-      if (select) {
-        if (setNativeSelect(select, (t) => needsSponsorship ? /yes/i.test(t) : /no/i.test(t))) {
-          fieldsFilled++;
-          details['Requires Sponsorship'] = needsSponsorship ? 'Yes' : 'No';
-        }
-      }
+    // Work authorization and sponsorship
+    const wa = fillWorkAuth(qDiv, label, profile);
+    if (wa) {
+      fieldsFilled++;
+      details[wa.field] = wa.yes ? 'Yes' : 'No';
     }
 
     // Check if free text question matches links or location

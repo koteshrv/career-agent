@@ -13,7 +13,17 @@ function looksLikeApplicationPage(doc: Document): boolean {
 }
 
 export function initPanel(getJob: () => JobDetails | null) {
-  if (!looksLikeApplicationPage(document)) return;
+  if (!looksLikeApplicationPage(document)) {
+    // Client-rendered boards (Greenhouse's new job-boards UI) add the form after document_idle.
+    const obs = new MutationObserver(() => {
+      if (!looksLikeApplicationPage(document)) return;
+      obs.disconnect();
+      initPanel(getJob);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(() => obs.disconnect(), 30_000);
+    return;
+  }
   try { if (sessionStorage.getItem(HIDE_KEY) === '1') return; } catch {}
   if (document.getElementById('careeragent-panel-host')) return;
 
@@ -63,6 +73,11 @@ export function initPanel(getJob: () => JobDetails | null) {
     <button class="fab" aria-expanded="false">${MARK}<span>CareerAgent</span></button>
   `;
   document.body.appendChild(host);
+  // A React hydration fallback (seen on Greenhouse's job boards) re-renders the whole document and drops the host.
+  let dismissed = false;
+  new MutationObserver(() => {
+    if (!dismissed && !host.isConnected && document.body) document.body.appendChild(host);
+  }).observe(document.documentElement, { childList: true, subtree: true });
 
   const $ = <T extends Element>(sel: string) => shadow.querySelector(sel) as T;
   const panel = $<HTMLDivElement>('.panel');
@@ -94,6 +109,7 @@ export function initPanel(getJob: () => JobDetails | null) {
   });
   $<HTMLButtonElement>('.x').addEventListener('click', () => {
     try { sessionStorage.setItem(HIDE_KEY, '1'); } catch {}
+    dismissed = true;
     host.remove();
   });
 

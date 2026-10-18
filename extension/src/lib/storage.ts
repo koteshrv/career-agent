@@ -20,7 +20,7 @@ export const DEFAULT_PROFILE: CandidateProfile = {
   linkedinUrl: '',
   githubUrl: '',
   portfolioUrl: '',
-  workAuthorization: 'US_CITIZEN',
+  workAuthorization: '',
   requiresSponsorship: false,
   gender: 'Prefer not to say',
   veteranStatus: 'No',
@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   autoTrackOnSubmit: true,
   notificationsEnabled: true,
   followUpDays: 3,
+  shareAnonymousStats: false,
 };
 
 const KEYS = {
@@ -177,7 +178,8 @@ export async function importAll(bundle: ExportBundle, mode: 'replace' | 'merge')
   }
   if (bundle.settings) {
     const current = await getSettings();
-    await saveSettings({ ...current, ...bundle.settings, aiApiKey: current.aiApiKey });
+    // The key never comes from a file, and only the user's own toggle turns on stats sharing.
+    await saveSettings({ ...current, ...bundle.settings, aiApiKey: current.aiApiKey, shareAnonymousStats: current.shareAnonymousStats });
   }
   return { applications, resumes, answers };
 }

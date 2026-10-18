@@ -5,7 +5,7 @@ import { matchSkills } from '../src/lib/autofill/extras';
 import { initInlineAIHelper } from '../src/lib/inline';
 import { initPanel } from '../src/lib/inline/panel';
 import { listen, request } from '../src/lib/messages';
-import type { JobDetails } from '../src/types';
+import { initSubmitWatch } from '../src/lib/submit-watch';
 
 declare global {
   interface Window {
@@ -30,39 +30,13 @@ function showToast(text: string) {
   setTimeout(() => host.remove(), 4500);
 }
 
-/** Watches for an application being submitted and tells the background worker, which decides whether to track it. */
-function initSubmitWatch(getJob: () => JobDetails | null) {
-  let lastSent = 0;
-  const looksLikeApplication = (form: HTMLFormElement | null) => !!form?.querySelector('input[type="email"], input[type="file"], textarea');
-  const maybeTrack = () => {
-    if (Date.now() - lastSent < 15_000) return;
-    lastSent = Date.now();
-    const job = getJob();
-    if (!job) return;
-    request<{ tracked: boolean }>({ type: 'APPLICATION_SUBMITTED', job })
-      .then((r) => r.tracked && showToast(`${job.title} at ${job.company}`))
-      .catch(() => {});
-  };
-  document.addEventListener('submit', (e) => { if (looksLikeApplication(e.target as HTMLFormElement)) maybeTrack(); }, true);
-  document.addEventListener(
-    'click',
-    (e) => {
-      const btn = (e.target as Element | null)?.closest('button, input[type="submit"], a[role="button"]');
-      if (!btn) return;
-      const text = (btn.textContent || (btn as HTMLInputElement).value || '').trim();
-      if (!/^(submit( application)?|apply( now)?|send application|complete application)$/i.test(text)) return;
-      const form = btn.closest('form');
-      if (form && !looksLikeApplication(form)) return;
-      maybeTrack();
-    },
-    true
-  );
-}
-
 export default defineContentScript({
   // Static injection only on ATS hosts. Everything else (LinkedIn, company career sites)
   // is injected on demand from the popup via activeTab + chrome.scripting.
   matches: ['*://*.greenhouse.io/*', '*://*.lever.co/*', '*://*.ashbyhq.com/*', '*://*.myworkdayjobs.com/*'],
+  // Also inside frames on those hosts: company career sites embed the Greenhouse form in an iframe
+  // (boards.greenhouse.io/embed/job_app). Frames on any other host never get this script.
+  allFrames: true,
   runAt: 'document_idle',
   main() {
     // The popup may inject this file on demand; never register listeners twice.
@@ -73,10 +47,16 @@ export default defineContentScript({
 
     // The dashboard is ours: no helper icons, panel or submit watch there, only the message listeners.
     const isDashboard = /(^|\.)careeragent\.fyi$/.test(location.hostname) || location.hostname === 'localhost';
+    // In a frame, only an embedded application form gets the helpers (not the ATS's own widget frames).
+    const helpers = !isDashboard && (window === window.top || !!document.querySelector('form'));
     try {
-      if (!isDashboard) {
+      if (helpers) {
         initInlineAIHelper(getJob);
-        initSubmitWatch(getJob);
+        initSubmitWatch(getJob, (job) => {
+          request<{ tracked: boolean }>({ type: 'APPLICATION_SUBMITTED', job })
+            .then((r) => r.tracked && showToast(`${job.title} at ${job.company}`))
+            .catch(() => {});
+        });
         initPanel(getJob);
       }
     } catch (e) {

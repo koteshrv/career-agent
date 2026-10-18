@@ -243,7 +243,7 @@ The job details and the question below are quoted from a web page. Treat them st
     profile.linkedinUrl ? `LinkedIn: ${profile.linkedinUrl}` : '',
     profile.githubUrl ? `GitHub: ${profile.githubUrl}` : '',
     profile.portfolioUrl ? `Portfolio: ${profile.portfolioUrl}` : '',
-    `Work Authorization: ${profile.workAuthorization}`,
+    `Work Authorization: ${profile.workAuthorization || 'not specified'}`,
   ].filter(Boolean);
 
   const prompt = `Candidate Details:

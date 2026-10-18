@@ -34,9 +34,21 @@ export function clearMarks(doc: Document) {
   }
 }
 
+/** The upload block's own label (Greenhouse: role=group aria-labelledby="upload-label-resume" → "Resume/CV*"). */
+function groupLabel(el: Element): string {
+  const ids = el.closest('[role="group"][aria-labelledby]')?.getAttribute('aria-labelledby') || '';
+  return ids.split(/\s+/).map((id) => el.ownerDocument.getElementById(id)?.textContent || '').join(' ').replace(/\s+/g, ' ').trim();
+}
+
+const isFile = (el: Element) => el instanceof HTMLInputElement && el.type === 'file';
+
+/** react-select keeps the picked value beside its (always empty) input. */
+const comboValue = (el: Element) => el.closest('[class*="control"]')?.querySelector('[class*="singleValue"], [class*="multiValue"]')?.textContent?.trim() || '';
+
 function labelFor(el: Element): string {
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    const q = detectQuestionText(el);
+  if (isFile(el) && groupLabel(el)) return groupLabel(el).slice(0, 80);
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+    const q = detectQuestionText(el as HTMLInputElement);
     if (q) return q;
   }
   const id = el.getAttribute('id');
@@ -67,6 +79,7 @@ function isEmpty(el: Element): boolean {
       return !group.some((g) => g.checked);
     }
     if (el.type === 'file') return !el.files || el.files.length === 0;
+    if (el.getAttribute('role') === 'combobox') return !comboValue(el);
     return el.value.trim() === '';
   }
   if (el instanceof HTMLTextAreaElement) return el.value.trim() === '';
@@ -77,14 +90,18 @@ function isEmpty(el: Element): boolean {
 export function buildFillReport(doc: Document): FillReport {
   const filled: FillReport['filled'] = [];
   for (const el of Array.from(doc.querySelectorAll(`[${ATTR}]`))) {
-    const value = el instanceof HTMLInputElement && el.type === 'file' ? el.files?.[0]?.name || 'file' : el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') ? (el.labels?.[0]?.textContent || 'selected').trim() : (el as HTMLInputElement).value ?? '';
+    const value = isFile(el) ? (el as HTMLInputElement).files?.[0]?.name || 'file'
+      : el.getAttribute('role') === 'combobox' ? comboValue(el)
+      : el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') ? (el.labels?.[0]?.textContent || 'selected').trim()
+      : (el as HTMLInputElement).value ?? '';
     filled.push({ label: labelFor(el), value: String(value).slice(0, 120) });
   }
   const seen = new Set<string>();
   const empty: string[] = [];
   const candidates = Array.from(doc.querySelectorAll<Element>('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea, select'));
   for (const el of candidates) {
-    const required = el.hasAttribute('required') || el.getAttribute('aria-required') === 'true';
+    // A file input is often hidden behind an "Attach" button, with "required" on its upload group instead.
+    const required = el.hasAttribute('required') || el.getAttribute('aria-required') === 'true' || (isFile(el) && !!el.closest('[aria-required="true"]'));
     if (!required || !isVisible(el) || !isEmpty(el) || el.hasAttribute(ATTR)) continue;
     const label = labelFor(el);
     const key = `${(el as HTMLInputElement).name || ''}|${label}`;

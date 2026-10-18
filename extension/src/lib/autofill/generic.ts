@@ -1,5 +1,6 @@
 import { CandidateProfile, AutofillResult, ATSType } from '../../types';
-import { setNativeValue, checkMatchingRadio } from './helpers';
+import { setNativeValue } from './helpers';
+import { fillWorkAuth } from './profile-fields';
 
 /**
  * Finds an input or textarea element by analyzing human-readable labels,
@@ -290,20 +291,17 @@ export function autofillGeneric(
       );
   }
 
-  // 10. Work Authorization & Sponsorship Radios / Selects
-  try {
-    if (profile.requiresSponsorship) {
-      checkMatchingRadio(doc, /yes/i, 'sponsor');
-    } else {
-      checkMatchingRadio(doc, /no/i, 'sponsor');
-    }
-
-    if (['US_CITIZEN', 'GREEN_CARD', 'PERMANENT_RESIDENT'].includes(profile.workAuthorization)) {
-      checkMatchingRadio(doc, /yes/i, 'authorize');
-      checkMatchingRadio(doc, /yes/i, 'legally');
-    }
-  } catch {
-    // Ignore optional radio matching failures
+  // 10. Work authorization & sponsorship radio groups, answered per question (never guessed while unset)
+  const groups = new Set<Element>();
+  for (const radio of Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="radio"]'))) {
+    const g = radio.closest('fieldset, [role="radiogroup"], [role="group"]') || radio.parentElement?.parentElement;
+    if (g) groups.add(g);
+  }
+  for (const g of groups) {
+    const names = new Set(Array.from(g.querySelectorAll<HTMLInputElement>('input[type="radio"]')).map((r) => r.name));
+    if (names.size !== 1) continue; // one question per group, or the label below could mix two
+    const label = `${g.querySelector('legend')?.textContent || g.getAttribute('aria-label') || g.textContent || ''} ${[...names][0]}`;
+    if (fillWorkAuth(g, label, profile)) fieldsFilled++;
   }
 
   return {

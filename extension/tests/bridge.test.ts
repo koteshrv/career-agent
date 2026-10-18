@@ -2,19 +2,27 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 
-import { isAllowedOrigin, sanitizeApplication, sanitizeProfile, handleExternal } from '../src/lib/bridge';
+import { isAllowedOrigin, sanitizeApplication, sanitizeProfile, handleExternal, DASHBOARD_ORIGINS } from '../src/lib/bridge';
 import { parseFilters, parseResumeJson } from '../src/lib/ai';
 
 describe('External bridge', () => {
-  it('only accepts origins matching the manifest patterns', () => {
-    const prod = ['https://careeragent.fyi/*', 'https://*.careeragent.fyi/*'];
+  it('only accepts the exact dashboard origins', () => {
+    const prod = ['https://careeragent.fyi/*', 'https://jobs.careeragent.fyi/*'];
     assert.strictEqual(isAllowedOrigin('https://careeragent.fyi', prod), true);
     assert.strictEqual(isAllowedOrigin('https://jobs.careeragent.fyi', prod), true);
+    // Any other subdomain (a forgotten preview deploy, a hijacked CNAME) is out.
+    assert.strictEqual(isAllowedOrigin('https://preview.careeragent.fyi', prod), false);
+    assert.strictEqual(isAllowedOrigin('https://evil.jobs.careeragent.fyi', prod), false);
+    assert.strictEqual(isAllowedOrigin('https://careeragent.fyi:8443', prod), false);
     assert.strictEqual(isAllowedOrigin('https://evil.example', prod), false);
     assert.strictEqual(isAllowedOrigin('https://careeragent.fyi.evil.example', prod), false);
     assert.strictEqual(isAllowedOrigin('http://careeragent.fyi', prod), false);
     assert.strictEqual(isAllowedOrigin('http://localhost:5174', prod), false);
+    assert.strictEqual(isAllowedOrigin('not a url', prod), false);
     assert.strictEqual(isAllowedOrigin(undefined, prod), false);
+
+    // A wildcard pattern is never honoured, even if one creeps back into the manifest.
+    assert.strictEqual(isAllowedOrigin('https://x.careeragent.fyi', ['https://*.careeragent.fyi/*']), false);
 
     const dev = [...prod, 'http://localhost/*'];
     assert.strictEqual(isAllowedOrigin('http://localhost:5174', dev), true);
@@ -23,7 +31,15 @@ describe('External bridge', () => {
 
     // Without a chrome runtime (tests) the fallback is the production list.
     assert.strictEqual(isAllowedOrigin('https://careeragent.fyi'), true);
+    assert.strictEqual(isAllowedOrigin('https://jobs.careeragent.fyi'), true);
+    assert.strictEqual(isAllowedOrigin('https://preview.careeragent.fyi'), false);
     assert.strictEqual(isAllowedOrigin('http://localhost:5174'), false);
+  });
+
+  it('the manifest lists exactly the dashboard origins', () => {
+    const cfg = readFileSync(new URL('../wxt.config.ts', import.meta.url), 'utf8');
+    assert.ok(!cfg.includes('*.careeragent.fyi'));
+    for (const o of DASHBOARD_ORIGINS) assert.ok(cfg.includes(`'${o}/*'`), o);
   });
 
   it('rejects unknown actions and malformed payloads', async () => {
@@ -56,7 +72,7 @@ describe('External bridge', () => {
 
   it('keeps rich profile fields but drops unknown work-auth values', () => {
     const p = sanitizeProfile({ firstName: 'Sarah', workAuthorization: 'MARTIAN', skills: ['Go', 42, 'Rust'] });
-    assert.strictEqual(p.workAuthorization, 'OTHER');
+    assert.strictEqual(p.workAuthorization, '');
     assert.deepStrictEqual(p.skills, ['Go', 'Rust']);
   });
 });
@@ -88,7 +104,7 @@ describe('Resume filter parsing', () => {
     assert.strictEqual(r.profile.experiences!.length, 1);
     assert.ok(r.profile.experiences![0].id.startsWith('exp_'));
     assert.strictEqual(r.profile.education![0].institution, 'MIT');
-    assert.strictEqual(r.profile.workAuthorization, 'OTHER');
+    assert.strictEqual(r.profile.workAuthorization, '');
     assert.strictEqual(r.filters.roles, 'SRE');
     assert.throws(() => parseResumeJson('{"filters": {"roles": "x"}}'), /profile object/);
   });

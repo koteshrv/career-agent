@@ -8,6 +8,7 @@ import { autofillGreenhouse } from './greenhouse';
 import { autofillLever } from './lever';
 import { autofillAshby } from './ashby';
 import { autofillGeneric } from './generic';
+import { fillProfileFields, fillComboboxes } from './profile-fields';
 
 /**
  * Executes ATS autofill for the current page
@@ -17,12 +18,12 @@ export interface AutofillExtras {
   resume?: StoredResume | null;
 }
 
-export function executeAutofill(
+export async function executeAutofill(
   profile: CandidateProfile,
   url: string = window.location.href,
   doc: Document = document,
   extras: AutofillExtras = {}
-): AutofillResult {
+): Promise<AutofillResult> {
   clearMarks(doc);
   const base = isGreenhousePage(url, doc)
     ? autofillGreenhouse(profile, doc)
@@ -33,10 +34,12 @@ export function executeAutofill(
     : autofillGeneric(profile, doc);
 
   // Everything the ATS-specific pass does not know about: approved answers and the resume file.
+  // Profile answers every ATS shares (CTC, notice period, experience, current company), then comboboxes.
+  const profileFields = { ...fillProfileFields(doc, profile), ...(await fillComboboxes(doc, profile)) };
   const answered = extras.answers ? fillSavedAnswers(doc, extras.answers) : [];
   const attached = attachResume(doc, extras.resume);
-  const fieldsFilled = base.fieldsFilled + answered.length + (attached ? 1 : 0);
-  const details = { ...(base.details || {}) };
+  const fieldsFilled = base.fieldsFilled + Object.keys(profileFields).length + answered.length + (attached ? 1 : 0);
+  const details = { ...(base.details || {}), ...profileFields };
   for (const q of answered) details[q.slice(0, 60)] = 'Saved answer';
   if (attached) details['Resume'] = extras.resume?.name || 'attached';
 

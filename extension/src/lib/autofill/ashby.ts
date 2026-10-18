@@ -1,5 +1,6 @@
 import { CandidateProfile, AutofillResult } from '../../types';
-import { setNativeValue, setNativeSelect, checkMatchingRadio } from './helpers';
+import { setNativeValue } from './helpers';
+import { fillWorkAuth } from './profile-fields';
 
 export function autofillAshby(profile: CandidateProfile, doc: Document = document): AutofillResult {
   let fieldsFilled = 0;
@@ -103,36 +104,11 @@ export function autofillAshby(profile: CandidateProfile, doc: Document = documen
   formGroups.forEach((group) => {
     const label = group.querySelector('label, [class*="label"]')?.textContent?.toLowerCase() || '';
 
-    // Work authorization
-    if (/authorized to work|legal.*authoriz/i.test(label)) {
-      const isAuthorized = profile.workAuthorization !== 'NEED_SPONSORSHIP';
-      if (checkMatchingRadio(group, isAuthorized ? /^yes/i : /^no/i)) {
-        fieldsFilled++;
-        details['Work Authorized'] = isAuthorized ? 'Yes' : 'No';
-      }
-      const select = group.querySelector<HTMLSelectElement>('select');
-      if (select) {
-        if (setNativeSelect(select, (t) => isAuthorized ? /yes/i.test(t) : /no/i.test(t))) {
-          fieldsFilled++;
-          details['Work Authorized'] = isAuthorized ? 'Yes' : 'No';
-        }
-      }
-    }
-
-    // Sponsorship
-    if (/sponsorship|sponsor/i.test(label)) {
-      const needsSponsorship = profile.requiresSponsorship;
-      if (checkMatchingRadio(group, needsSponsorship ? /^yes/i : /^no/i)) {
-        fieldsFilled++;
-        details['Requires Sponsorship'] = needsSponsorship ? 'Yes' : 'No';
-      }
-      const select = group.querySelector<HTMLSelectElement>('select');
-      if (select) {
-        if (setNativeSelect(select, (t) => needsSponsorship ? /yes/i.test(t) : /no/i.test(t))) {
-          fieldsFilled++;
-          details['Requires Sponsorship'] = needsSponsorship ? 'Yes' : 'No';
-        }
-      }
+    // Work authorization and sponsorship
+    const wa = fillWorkAuth(group, label, profile);
+    if (wa) {
+      fieldsFilled++;
+      details[wa.field] = wa.yes ? 'Yes' : 'No';
     }
   });
 

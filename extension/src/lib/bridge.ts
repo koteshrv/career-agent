@@ -52,18 +52,22 @@ export type ExternalRequest =
   | { action: 'import_data'; payload: { bundle?: unknown; mode?: unknown } }
   | { action: 'compile_latex'; payload: { tex?: unknown } };
 
-const FALLBACK_PATTERNS = ['https://careeragent.fyi/*', 'https://*.careeragent.fyi/*'];
+/** Exact origins of the dashboard; keep in sync with externally_connectable in wxt.config.ts. */
+export const DASHBOARD_ORIGINS = ['https://careeragent.fyi', 'https://jobs.careeragent.fyi'];
 
-/** The manifest's externally_connectable.matches is the single source of truth (dev builds add http://localhost/*). */
+/** The manifest's externally_connectable.matches is the source of truth (dev builds add http://localhost/*). */
 function manifestPatterns(): string[] {
   try {
-    return chrome.runtime.getManifest().externally_connectable?.matches ?? FALLBACK_PATTERNS;
+    return chrome.runtime.getManifest().externally_connectable?.matches ?? DASHBOARD_ORIGINS.map((o) => `${o}/*`);
   } catch {
-    return FALLBACK_PATTERNS;
+    return DASHBOARD_ORIGINS.map((o) => `${o}/*`);
   }
 }
 
-/** Chrome already filters onMessageExternal by these patterns; this re-checks them in code as defence in depth. */
+/**
+ * Chrome already filters onMessageExternal by the manifest; this re-checks in code as defence in depth. Only exact
+ * origins pass (scheme, host and port): no wildcard subdomains. `http://localhost/*` (dev builds) allows any port.
+ */
 export function isAllowedOrigin(origin: string | undefined, patterns: string[] = manifestPatterns()): boolean {
   if (!origin) return false;
   let url: URL;
@@ -73,16 +77,10 @@ export function isAllowedOrigin(origin: string | undefined, patterns: string[] =
     return false;
   }
   return patterns.some((pattern) => {
-    const m = /^(\*|https?):\/\/(\*|(?:\*\.)?[^/*:]+)(?::\d+)?\/.*$/.exec(pattern);
-    if (!m) return false;
-    const [, scheme, host] = m;
-    if (scheme !== '*' && `${scheme}:` !== url.protocol) return false;
-    if (host === '*') return true;
-    if (host.startsWith('*.')) {
-      const base = host.slice(2);
-      return url.hostname === base || url.hostname.endsWith(`.${base}`);
-    }
-    return url.hostname === host;
+    const m = /^(https?:\/\/[^/*]+)\/\*$/.exec(pattern);
+    if (!m) return false; // wildcard hosts are not trusted
+    if (m[1] === 'http://localhost') return url.protocol === 'http:' && url.hostname === 'localhost';
+    return url.origin === m[1];
   });
 }
 

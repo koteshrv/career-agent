@@ -7,6 +7,7 @@ const AI_HOSTS = [
   'https://api.anthropic.com',
   'https://api.groq.com',
 ];
+// Only used when the user opts in to anonymous stats (src/lib/telemetry.ts).
 const API_HOST = 'https://api.careeragent.fyi';
 
 // See https://wxt.dev/api/config.html
@@ -14,7 +15,10 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser, mode }) => ({
     name: 'CareerAgent - 1-Click ATS Autofill & Tracker',
-    description: '1-click ATS application autofill and automatic job tracking for Greenhouse, Lever, Ashby, and LinkedIn.',
+    // Store copy: what it does, no more. Chrome caps this at 132 characters.
+    description: 'Autofill job applications on Greenhouse, Lever, Ashby and Workday, and track them in a pipeline stored on your device.',
+    // The Web Store listing links its privacy policy field to PRIVACY_URL (src/lib/api.ts) as well.
+    homepage_url: 'https://careeragent.fyi',
     version: pkg.version,
     // Public half of the signing key (private half lives outside the repo). It pins the extension id to
     // plkniphjimejobodnkckdjndalimcicp for every unpacked install and for the Web Store listing, so the dashboard can
@@ -50,13 +54,14 @@ export default defineConfig({
         128: 'icon-128.png',
       },
     },
-    // Only careeragent.fyi may message the extension (chrome.runtime.sendMessage(extensionId, ...)).
+    // Only the dashboard may message the extension (chrome.runtime.sendMessage(extensionId, ...)).
     ...(browser === 'chrome'
       ? {
           externally_connectable: {
+            // Exact origins only, no wildcard subdomains; src/lib/bridge.ts re-checks them.
             matches: [
               'https://careeragent.fyi/*',
-              'https://*.careeragent.fyi/*',
+              'https://jobs.careeragent.fyi/*',
               ...(mode === 'development' ? ['http://localhost/*'] : []),
             ],
           },

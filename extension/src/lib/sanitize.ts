@@ -24,6 +24,8 @@ export function clamp(v: unknown, depth = 0): unknown {
 }
 
 export const str = (v: unknown, max = 512): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** A number or numeric string, kept as a string (the dashboard may send either). */
+const numStr = (v: unknown): string => (typeof v === 'number' && Number.isFinite(v) ? String(v) : /^\s*\d+(\.\d+)?\s*$/.test(str(v, 16)) ? str(v, 16) : '');
 const strArr = (v: unknown, max = 100): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().slice(0, 200)).slice(0, max) : undefined;
 const isoOr = (v: unknown, fallback?: string): string | undefined =>
@@ -79,8 +81,13 @@ export function sanitizeProfile(input: unknown): CandidateProfile {
     linkedinUrl: str(p.linkedinUrl, 2048),
     githubUrl: str(p.githubUrl, 2048),
     portfolioUrl: str(p.portfolioUrl, 2048),
-    workAuthorization: WORK_AUTH.has(auth) ? (auth as WorkAuthorizationStatus) : 'OTHER',
+    workAuthorization: WORK_AUTH.has(auth) ? (auth as WorkAuthorizationStatus) : '',
     requiresSponsorship: p.requiresSponsorship === true,
+    currentCtcLpa: numStr(p.currentCtcLpa) || undefined,
+    expectedCtcLpa: numStr(p.expectedCtcLpa) || undefined,
+    noticeDays: numStr(p.noticeDays) || undefined,
+    totalYoe: numStr(p.totalYoe) || undefined,
+    currentCompany: str(p.currentCompany, 200) || undefined,
     gender: str(p.gender, 64) || undefined,
     veteranStatus: str(p.veteranStatus, 64) || undefined,
     disabilityStatus: str(p.disabilityStatus, 64) || undefined,

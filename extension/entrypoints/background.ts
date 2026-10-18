@@ -14,41 +14,10 @@ import {
 import { generateAnswerForATSQuestion } from '../src/lib/ai';
 import { listen, request as _request, requestTab, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
-import type { AutofillResult, CompanySignal, JobDetails } from '../src/types';
+import { sendFunnel, companySignal } from '../src/lib/telemetry';
+import type { AutofillResult, JobDetails } from '../src/types';
 
 void _request;
-
-const API = 'https://api.careeragent.fyi';
-const signalCache = new Map<string, { at: number; value: CompanySignal | null }>();
-
-/** Community signal for a company: response times and ghosting, from anonymous telemetry. Cached an hour. */
-async function companySignal(company: string): Promise<CompanySignal | null> {
-  const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  if (!slug) return null;
-  const hit = signalCache.get(slug);
-  if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.value;
-  let value: CompanySignal | null = null;
-  try {
-    const res = await fetch(`${API}/v1/intelligence/company/${encodeURIComponent(slug)}`);
-    if (res.ok) {
-      const data = await res.json();
-      const i = data?.intelligence;
-      if (i && typeof i.total_applications === 'number' && i.total_applications >= 3) {
-        value = {
-          company_slug: i.company_slug,
-          total_applications: i.total_applications,
-          interview_rate: Number(i.interview_rate) || 0,
-          ghost_score: Number(i.ghost_score) || 0,
-          median_response_days: i.median_response_days === null ? null : Number(i.median_response_days),
-        };
-      }
-    }
-  } catch {
-    value = null;
-  }
-  signalCache.set(slug, { at: Date.now(), value });
-  return value;
-}
 
 /** Autofills the active tab with profile, saved answers and resume. Used by the popup and the keyboard shortcut. */
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
@@ -58,20 +27,6 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
   const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume });
   if (!res) throw new BridgeError('PROVIDER_ERROR', 'This page did not respond. Reload it and try again.');
   if (!res.ok) throw new BridgeError(res.code, res.message);
-
-  try {
-    await fetch('https://api.careeragent.fyi/v1/telemetry/autofill', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        success: res.data.success,
-        filled: (res.data as any).filledCount || 5,
-        total: (res.data as any).totalCount || 10
-      })
-    });
-  } catch (e) {
-    console.warn('[CareerAgent Background] Telemetry failed:', e);
-  }
 
   let tracked = false;
   if (res.data.success && settings.autoTrackOnAutofill) {
@@ -109,15 +64,6 @@ export default defineBackground(() => {
   }
 
   chrome.runtime.onInstalled.addListener(async () => {
-    try {
-      const res = await fetch('https://raw.githubusercontent.com/koteshrv/career-agent-extension/main/config/extension.json');
-      if (res.ok) {
-        const config = await res.json();
-        await chrome.storage.local.set({ extension_config: config });
-      }
-    } catch (e) {
-      console.warn('[CareerAgent Background] Config fetch failed:', e);
-    }
     await migrateLegacyData();
     await updateBadge();
   });
@@ -148,15 +94,7 @@ export default defineBackground(() => {
       return { saved: true };
     },
     APPLICATION_SUBMITTED: async ({ job }) => {
-      try {
-        await fetch('https://api.careeragent.fyi/v1/telemetry/funnel', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ job_id: (job as any)?.id || (job as any)?.url, status: 'APPLIED' })
-        });
-      } catch (e) {
-        console.warn('[CareerAgent Background] Funnel telemetry failed:', e);
-      }
+      await sendFunnel(job, 'APPLIED');
       const settings = await getSettings();
       if (!settings.autoTrackOnSubmit || !job?.title) return { tracked: false };
       await addApplication({ title: job.title, company: job.company, location: job.location, url: job.url, atsProvider: job.atsType, status: 'APPLIED', followUpDays: settings.followUpDays });
@@ -164,36 +102,11 @@ export default defineBackground(() => {
     },
     COMPANY_SIGNAL: async ({ company }) => companySignal(String(company ?? '')),
     SAVE_JOB: async ({ job }) => {
-      try {
-        await fetch('https://api.careeragent.fyi/v1/telemetry/funnel', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ job_id: (job as any)?.id || (job as any)?.url, status: 'SAVED' })
-        });
-      } catch (e) {
-        console.warn('[CareerAgent Background] Funnel telemetry failed:', e);
-      }
       if (!job?.title) throw new BridgeError('BAD_PAYLOAD', 'No posting details on this page');
+      await sendFunnel(job, 'SAVED');
       const settings = await getSettings();
       await addApplication({ title: job.title, company: job.company, location: job.location, url: job.url, atsProvider: job.atsType, status: 'SAVED', followUpDays: settings.followUpDays });
       return { saved: true };
-    },
-    CROWDSOURCE_JOB: async ({ job }) => {
-      try {
-        const { session } = await chrome.storage.local.get('session');
-        if (!session?.token) return { ok: false };
-        await fetch('https://api.careeragent.fyi/v1/jobs', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.token}`
-          },
-          body: JSON.stringify({ jobs: [job] })
-        });
-      } catch (e) {
-        console.warn('Crowdsource push failed', e);
-      }
-      return { ok: true };
     },
     GET_UPLOAD_RESUME: async () => {
       const r = await getResume();

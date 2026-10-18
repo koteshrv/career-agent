@@ -1,4 +1,5 @@
 export const CAREERAGENT_WEB_URL = 'https://careeragent.fyi';
+export const PRIVACY_URL = `${CAREERAGENT_WEB_URL}/privacy`;
 
 /**
  * Open a path on the CareerAgent web dashboard in a new browser tab

@@ -1,5 +1,6 @@
 import { CandidateProfile, AutofillResult } from '../../types';
-import { setNativeValue, setNativeSelect, checkMatchingRadio } from './helpers';
+import { setNativeValue } from './helpers';
+import { fillWorkAuth } from './profile-fields';
 
 export function autofillGreenhouse(profile: CandidateProfile, doc: Document = document): AutofillResult {
   let fieldsFilled = 0;
@@ -60,7 +61,6 @@ export function autofillGreenhouse(profile: CandidateProfile, doc: Document = do
   allFieldDivs.forEach((field) => {
     const label = field.querySelector('label')?.textContent?.toLowerCase() || '';
     const textInput = field.querySelector<HTMLInputElement>('input[type="text"], input[type="url"]');
-    const select = field.querySelector<HTMLSelectElement>('select');
 
     if (textInput) {
       if (/linkedin/i.test(label) && profile.linkedinUrl && !textInput.value) {
@@ -78,42 +78,11 @@ export function autofillGreenhouse(profile: CandidateProfile, doc: Document = do
       }
     }
 
-    // Work Authorization Selects
-    if (select) {
-      if (/authorized to work|legal.*authoriz/i.test(label)) {
-        const isAuthorized = profile.workAuthorization !== 'NEED_SPONSORSHIP';
-        const changed = setNativeSelect(select, (t, v) =>
-          isAuthorized ? /yes|authorized/i.test(t) || /yes/i.test(v) : /no|not authorized/i.test(t)
-        );
-        if (changed) {
-          fieldsFilled++;
-          details['Work Authorized'] = isAuthorized ? 'Yes' : 'No';
-        }
-      } else if (/sponsorship|sponsor/i.test(label)) {
-        const needsSponsorship = profile.requiresSponsorship;
-        const changed = setNativeSelect(select, (t, v) =>
-          needsSponsorship ? /yes/i.test(t) || /yes/i.test(v) : /no/i.test(t) || /no/i.test(v)
-        );
-        if (changed) {
-          fieldsFilled++;
-          details['Requires Sponsorship'] = needsSponsorship ? 'Yes' : 'No';
-        }
-      }
-    }
-
-    // Work authorization radios in Greenhouse
-    if (/authorized to work|legal.*authoriz/i.test(label)) {
-      const isAuthorized = profile.workAuthorization !== 'NEED_SPONSORSHIP';
-      if (checkMatchingRadio(field, isAuthorized ? /^yes/i : /^no/i)) {
-        fieldsFilled++;
-        details['Work Authorized'] = isAuthorized ? 'Yes' : 'No';
-      }
-    } else if (/sponsorship|sponsor/i.test(label)) {
-      const needsSponsorship = profile.requiresSponsorship;
-      if (checkMatchingRadio(field, needsSponsorship ? /^yes/i : /^no/i)) {
-        fieldsFilled++;
-        details['Requires Sponsorship'] = needsSponsorship ? 'Yes' : 'No';
-      }
+    // Work authorization and sponsorship (native select or radios)
+    const wa = fillWorkAuth(field, label, profile);
+    if (wa) {
+      fieldsFilled++;
+      details[wa.field] = wa.yes ? 'Yes' : 'No';
     }
   });
 

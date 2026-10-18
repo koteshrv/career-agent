@@ -83,8 +83,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ profile, resume, onCha
         <Field label="GitHub"><input type="url" className={inputClass} value={form.githubUrl} onChange={(e) => set('githubUrl', e.target.value)} placeholder="https://github.com/…" /></Field>
         <Field label="Portfolio"><input type="url" className={inputClass} value={form.portfolioUrl} onChange={(e) => set('portfolioUrl', e.target.value)} placeholder="https://" /></Field>
         <Field label="Work authorization">
-          <select className={inputClass} value={form.workAuthorization} onChange={(e) => set('workAuthorization', e.target.value as WorkAuthorizationStatus)}>
-            <option value="US_CITIZEN">US citizen</option>
+          <select className={inputClass} value={form.workAuthorization} onChange={(e) => set('workAuthorization', e.target.value as WorkAuthorizationStatus | '')}>
+            <option value="">Not set (work-auth questions are left for you)</option>
+            <option value="US_CITIZEN">Citizen</option>
+            <option value="GREEN_CARD">Green card holder</option>
             <option value="PERMANENT_RESIDENT">Permanent resident</option>
             <option value="STUDENT_VISA">Student visa (F-1 / OPT)</option>
             <option value="NEED_SPONSORSHIP">Need sponsorship</option>
@@ -95,6 +97,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ profile, resume, onCha
           <input type="checkbox" checked={form.requiresSponsorship} onChange={(e) => set('requiresSponsorship', e.target.checked)} className="size-4 accent-primary" />
           I will need visa sponsorship
         </label>
+        <p className="text-[11px] text-muted-foreground">
+          Autofill answers "authorized to work" Yes only for citizens and permanent residents, and answers sponsorship
+          from the checkbox; anything else is left for you.
+        </p>
+      </section>
+
+      <section className="space-y-3 border-t border-border pt-3">
+        <p className="text-[13px] font-medium text-foreground">Compensation and notice <span className="font-normal text-muted-foreground">(filled where a form asks)</span></p>
+        <div className="grid grid-cols-2 gap-2.5">
+          <Field label="Current CTC (LPA)"><input inputMode="decimal" className={inputClass} value={form.currentCtcLpa ?? ''} onChange={(e) => set('currentCtcLpa', e.target.value)} placeholder="18" /></Field>
+          <Field label="Expected CTC (LPA)"><input inputMode="decimal" className={inputClass} value={form.expectedCtcLpa ?? ''} onChange={(e) => set('expectedCtcLpa', e.target.value)} placeholder="25" /></Field>
+          <Field label="Notice period (days)"><input inputMode="numeric" className={inputClass} value={form.noticeDays ?? ''} onChange={(e) => set('noticeDays', e.target.value)} placeholder="30" /></Field>
+          <Field label="Total experience (years)"><input inputMode="decimal" className={inputClass} value={form.totalYoe ?? ''} onChange={(e) => set('totalYoe', e.target.value)} placeholder="4.5" /></Field>
+        </div>
+        <Field label="Current company"><input className={inputClass} value={form.currentCompany ?? ''} onChange={(e) => set('currentCompany', e.target.value)} autoComplete="organization" /></Field>
       </section>
 
       <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
