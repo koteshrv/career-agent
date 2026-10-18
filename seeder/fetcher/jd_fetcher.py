@@ -37,8 +37,10 @@ _SOURCES = _ROOT / "sources"
 from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint  # noqa: E402,F401
 
 try:
-    from fetcher.jd_quality import assess as _quality_assess, signals as _signals
+    from fetcher.jd_quality import CAP, assess as _quality_assess, signals as _signals
 except ImportError:  # quality module not present: accept any non-empty text
+    CAP = 4000
+
     def _signals(text, stop=99):
         return 0
 
@@ -189,7 +191,7 @@ _LEAD_CHROME = [re.compile(p, re.I) for p in (
     r"^\s*search jobs job description (?:job alerts link )?apply now",  # Wipro, BMW
     r"^\s*stellen suchen stellenbeschreibung link zu stellenbenachrichtigungen jetzt bewerben",
     # SuccessFactors search bar + "Select how often (in days) to receive an alert: Create Alert"
-    r"^[\s\S]{0,3000}(?:to receive an alert|de réception d[’']une alerte|para recibir una alerta)\s*:\s*"
+    r"^[\s\S]{0,5000}(?:to receive an alert|de réception d[’']une alerte|para recibir una alerta)\s*:\s*"
     r"(?:create alert|créer une alerte|crear alerta)?(?:\s*(?:×|apply now\s*»?|start applying with linkedin|start|please wait\.\.\.|postuler|enviar candidatura ahora))*",
     r"^[\s\S]{0,2500}?skip to main content",  # page dump: <title>, cookie banner, then the skip link
     r"^\s*back to jobs search",  # Infosys
@@ -198,7 +200,7 @@ _LEAD_CHROME = [re.compile(p, re.I) for p in (
 # Case-sensitive: these are headings and buttons, not prose.
 _TAIL_CHROME_RE = re.compile(
     r"(?:Qualification Locations Additional Information About Accenture Important Notice )?Discover where this job fits at"
-    r"|(?:Job alert )?Select how often \(in days\) to receive an alert"
+    r"|(?:Job alert )?Select how often \(in days\) to receive an alert:? ?Create Alert ?×?\s*$"  # the widget at the very end
     r"|×? ?Cookie Consent Manager|Disclaimer Privacy Statement Terms of use"
     r"|By clicking the link above or any third-party link within this posting"
     r"|(?:View more )?Wish to submit your profile for future opportunities\?"
@@ -208,7 +210,15 @@ _TAIL_CHROME_RE = re.compile(
 
 
 def _strip_chrome(text: str, title: str, company: str) -> str:
-    """Cuts known chrome blocks: a leading one only when it carries no JD signal, a trailing one past 25%; kept only if the rest passes."""
+    """
+    Cuts known chrome blocks: a leading one only when it carries no JD signal, a
+    trailing one past 25%. Only a text that already passes is trimmed, and only
+    while the rest still passes: cutting must never turn a page that fails (a
+    listing behind "Back to jobs search", a closed notice inside a cookie-banner
+    dump) into one that passes. A 4,000-char provider cap is left for the refetch.
+    """
+    if len(text) == CAP:
+        return text
     out = text
     for _ in range(4):  # blocks can stack: a skip link, then the alert widget
         cut = out
@@ -217,12 +227,14 @@ def _strip_chrome(text: str, title: str, company: str) -> str:
             if m and _signals(m.group(0).lower(), 2) < 2:
                 cut = cut[m.end():].lstrip(" \t\n|:-»")
         m = _TAIL_CHROME_RE.search(cut, int(len(cut) * 0.25))  # a consent manager can be half the page
-        if m:  # footer prose can trip JD signals, so only the position and the final assess guard it
+        if m:  # footer prose trips JD signals, so the markers themselves must only ever be page footers
             cut = cut[: m.start()].rstrip()
         if cut == out:
             break
         out = cut
-    return out if out != text and out and _assess(out, title, company)["ok"] else text
+    if out == text or not out or not _assess(out, title, company)["ok"] or not _assess(text, title, company)["ok"]:
+        return text
+    return out
 
 
 def clean_jd_text(text: Optional[str], title: str = "", company: str = "") -> Optional[str]:
