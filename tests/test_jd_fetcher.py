@@ -97,13 +97,15 @@ def test_clean_jd_text_strips_leading_and_trailing_page_chrome():
     raw, out = _clean("hcl_page_dump")  # <title> + cookie banner + skip link; footer + consent manager
     assert "We use cookies" not in out[:300] and "Cookie Consent Manager" not in out
     assert out.endswith("totaled $14.8\xa0billion.")
-    raw, out = _clean("nagarro_leaving_site")
-    assert "third-party website" not in out and out.endswith("That is where you come in!")
-    for name in ("accenture", "successfactors", "sap_alert_tail", "hcl_page_dump", "nagarro_leaving_site"):
+    for name in ("accenture", "successfactors", "sap_alert_tail", "hcl_page_dump"):
         assert jf._assess(_clean(name)[1])["ok"], name
 
 
 def test_clean_jd_text_keeps_chrome_when_the_rest_is_no_jd():
+    # A page that fails (here banner_only: a company blurb plus the "leaving this site"
+    # notice) is never trimmed into one that passes.
+    raw, out = _clean("nagarro_leaving_site")
+    assert not jf._assess(raw)["ok"] and out == raw
     # A lead block with JD signals in it is not chrome; a tail cut must leave a JD.
     jd = "Responsibilities: you will design and maintain billing systems. Requirements: 5+ years of Python. " * 4
     lead = "Responsibilities: you will lead the team. Requirements: 5+ years. Skip to main content " + jd
