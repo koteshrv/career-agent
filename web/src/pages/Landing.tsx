@@ -9,7 +9,7 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { PlanCompare } from '../components/billing/PlanCompare';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
-import { fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
+import { fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
 import { formatPrice, planById, priceFor } from '../lib/saas/plans';
 import { RESUME_LIMITS } from '../lib/saas/limits';
 import { useFreeCredits } from '../lib/saas/hooks';
@@ -20,8 +20,11 @@ const pro = planById('pro');
 const monthly = priceFor(pro, 'INR', 'month');
 
 // Shown until the bot check passes, and to crawlers: the index totals and six real rows, copied on 18 Oct 2026.
-// ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows.
+// ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
+// except the remote count, which has no endpoint of its own.
 const SNAPSHOT_TOTALS = { active_jobs: 198_214, companies: 266 };
+const SNAPSHOT_COUNTRIES = 62;
+const REMOTE_ROLES = '5,900';
 const SAMPLE: Job[] = [
   { id: '', company: 'Infosys', title: 'iOS Developer', location: 'BANGALORE', url: 'https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-EXTERNAL-254079', created_at: '2026-10-05T06:00:16Z' },
   { id: '', company: 'Kotak Mahindra Bank', title: 'Premier Acquisition Manager-Sales-Sales', location: 'Hassan, Karnataka, India', url: 'https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/257026', created_at: '2026-10-05T19:44:26Z' },
@@ -32,7 +35,8 @@ const SAMPLE: Job[] = [
 ];
 const PANEL_SIZE = SAMPLE.length;
 
-const INDIA_ATS = 'Darwinbox, Keka, Zoho Recruit, PeopleStrong, RippleHire, TurboHire and Zwayam';
+const GLOBAL_ATS = 'Workday, SuccessFactors, Oracle, Greenhouse, Lever, Ashby, SmartRecruiters, Phenom and Eightfold';
+const INDIA_ATS = 'Darwinbox, Keka, Zoho Recruit and PeopleStrong';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -90,8 +94,10 @@ function LatestPostings() {
   const { data, error } = useSWR<JobsResponse>(`/v1/jobs?country=IN&limit=${PANEL_SIZE}`, fetcher, opts);
   // Same key as the jobs toolbar, so the feed opens with the count already loaded.
   const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
+  const { data: countries } = useSWR<CountriesResponse>('/v1/countries', fetcher, opts);
   const live = data?.jobs?.length ? data.jobs.slice(0, PANEL_SIZE) : null;
   const totals = index?.totals ?? SNAPSHOT_TOTALS;
+  const countryCount = countries?.countries?.length || SNAPSHOT_COUNTRIES;
 
   return (
     // One grid for the whole page: on very wide screens the text sits in the left column and the postings in the
@@ -102,7 +108,9 @@ function LatestPostings() {
           Search {totals.active_jobs.toLocaleString()} jobs, read straight from employers’ own career sites.
         </h1>
         <p className="mt-4 max-w-[62ch] text-lg leading-relaxed text-muted-foreground">
-          Infosys, Kotak, Bajaj Finserv, TCS, Accenture and {Math.max(0, totals.companies - 5).toLocaleString()} more employers. Each match score lists the skills you bring and the ones the job still wants.
+          {totals.companies.toLocaleString()} employers in {countryCount} countries, from Accenture, Google and Deutsche Bank to Infosys and TCS.
+          Coverage is deepest in India so far, then the US, the UK, Europe, Singapore and the Middle East, and some {REMOTE_ROLES} roles are remote.
+          Each match score lists the skills you bring and the ones the job still wants.
         </p>
       </div>
 
@@ -168,10 +176,12 @@ const DIFFERENCES = [
   ['Pricing you can leave', 'No ads, and your resume is never sold. Cancel Pro from Account at any time; it runs to the end of the period you paid for.'],
 ] as const;
 
-const INDIA = [
-  ['CTC in lakhs, notice in days', 'Current and expected CTC in LPA, notice period, serving notice and last working day are profile fields, kept in the units Indian application forms ask for. The next extension release fills them in.'],
-  ['Indian hiring systems', `The index reads ${INDIA_ATS}, plus company portals the global job sites skip. The extension fills Greenhouse, Lever and Ashby forms today; Darwinbox and Keka come with its next release.`],
-  ['Not only software jobs', 'Banking, sales, operations, HR and support roles from Kotak, Bajaj Finserv, Cars24 and others sit beside the engineering ones, for freshers and mid-career alike.'],
+const FORMS = [
+  ['Salary in the units the form asks for', 'Current and expected pay go in the way each form labels them: CTC in LPA on Indian forms, annual salary elsewhere. Notice period, serving notice and last working day are profile fields too. The next extension release fills them in.'],
+  ['Work authorization and sponsorship', 'Whether you can work in a country, and whether you will need a visa, are set once in your profile and used to answer the eligibility and sponsorship questions forms ask.'],
+  ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, with Pro, for you to edit before you submit.'],
+  ['Strong in India', `Indian hiring systems like Darwinbox and Keka, CTC in LPA. Beside ${GLOBAL_ATS}, the index reads ${INDIA_ATS}. Darwinbox and Keka autofill comes with the extension’s next release.`],
+  ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles at employers like Deutsche Bank, Barclays, Deloitte, EY and Kotak sit beside the engineering ones, for new graduates and mid-career alike.'],
 ] as const;
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
@@ -193,7 +203,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Who is it for?',
-    a: 'Anyone 18 or older looking for work, especially in India: freshers to mid-career, tech and non-tech.',
+    a: 'Anyone 18 or older looking for work, from new graduates to mid-career, tech and non-tech, wherever you apply. Coverage is deepest in India so far.',
   },
 ];
 
@@ -251,13 +261,14 @@ export function Landing() {
         <Points items={DIFFERENCES} className="sm:grid-cols-2" />
       </Band>
 
-      <Band id="india" title="Made for applying in India">
+      <Band id="forms" title="Made for the forms you actually fill">
         <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Points items={INDIA} />
+          <Points items={FORMS} />
           <figure className="self-start">
             <AutofillDemo />
             <figcaption className="mt-3 text-sm text-muted-foreground">
-              Sample data. The extension fills the form from your profile and stops there. You check it and click Submit.
+              Sample data. The extension (coming to the Chrome Web Store) fills Greenhouse, Lever, Ashby and Workday forms, and
+              other sites when you click its toolbar button. It stops there: you check the form and click Submit.
             </figcaption>
           </figure>
         </div>
