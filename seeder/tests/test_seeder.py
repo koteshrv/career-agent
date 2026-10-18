@@ -99,7 +99,7 @@ def test_failed_push_stays_queued_and_is_retried():
     finally:
         runner.push_jobs_to_central_api = original
     assert sorted(r["job_fingerprint"] for r in sent) == ["a", "b", "c"]
-    assert sent[0]["structured_metadata"] == {"remote_policy": "hybrid"} and sent[0]["country_code"] == "IN"
+    assert sent[0]["structured_metadata"] == {"remote_policy": "hybrid", "rules": {"v": 1}} and sent[0]["country_code"] == "IN"
     assert get_db_stats(sf)["pushed"] == 3
 
 

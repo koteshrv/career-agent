@@ -100,6 +100,17 @@ between them.
 | `SEEDER_TARGET_COUNTRIES` | `config/target_countries.json` | JD tier 2: comma-separated country/region codes whose onsite jobs get their JD fetched at discovery |
 | `SEEDER_LISTING_BUDGET_MS` / `SEEDER_BRIDGE_TIMEOUT` | providers' own (240 s) / `900` | wall-clock budget of one board pull / the bridge subprocess timeout (s) |
 | `NODE_API_KEY` | `CAREERAGENT_API_KEY` | `x-api-key` for `GET /v1/internal/target-countries` and `/v1/internal/jd-requests` (404 until the API ships them) |
+| `PUSH_UNENRICHED` | unset | `1`/`true`: also push open `fetched` rows (no AI yet) with rules-only metadata; the row is pushed again once the AI enriches it |
+
+### Rule-extracted attributes (`structured_metadata.rules`)
+
+Every pushed row carries `structured_metadata.rules`, computed at push time by
+`extractor/rules_extract.py` from the title, JD and location with no AI: `v`,
+`yoe_min`/`yoe_max`, `seniority`, `skills` (dictionary in `config/skills.json`),
+`salary_min`/`salary_max`/`currency`/`salary_period`, `workplace`,
+`visa_sponsorship`, `education`, `employment_type` (keys only when found). Where
+the AI left `yoe_min`+`yoe_max` or `tech_stack`+`required_skills` empty, the
+rules fill them; an AI value is never overwritten.
 
 ## 📬 Where a push lands (and the missing promotion step)
 
@@ -229,7 +240,7 @@ The same rule is implemented in career-agent-api and career-agent;
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests/ -q                                    # 172 tests: fingerprint, closures, push
+python -m pytest tests/ -q                                    # 195 tests: fingerprint, closures, push
                                                               # queue, tiering, fetcher, enricher,
                                                               # JD quality, discovery scripts
 node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # 631 tests: provider + detail modules

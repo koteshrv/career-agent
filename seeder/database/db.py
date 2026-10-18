@@ -18,6 +18,7 @@ try:
     from .geo import infer_country, jd_tier, normalize_location, remote_region
 except ImportError:
     from database.geo import infer_country, jd_tier, normalize_location, remote_region
+from extractor import rules_extract
 
 Base = declarative_base()
 
@@ -423,6 +424,8 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     job_data.get("status") == "fetched" and existing.status == "enriched" and not raw_changed
                 )
                 if job_data.get("status") and not demotes_enrichment:
+                    if job_data["status"] == "enriched" and existing.status == "fetched":
+                        existing.pushed_at = None  # pushed rules-only (PUSH_UNENRICHED): push the AI metadata too
                     existing.status = job_data["status"]
                     if existing.status == "expired" and existing.closed_at is None:
                         existing.closed_at = datetime.now(timezone.utc)  # syncs the closure to Postgres
@@ -614,7 +617,9 @@ def _row_for_sync(r) -> Dict:
     (original kept as location_raw), its country (or remote_region for a remote job
     limited to another region), the workplace, and an AI currency that contradicts
     an Indian JD. raw_description is the employer's JD; cleaned_description is the
-    AI's (optional) summary, and both go out.
+    AI's (optional) summary, and both go out. structured_metadata.rules carries the
+    deterministic attributes (extractor/rules_extract.py), which also fill the AI's
+    yoe and skill fields where the AI left them empty.
     """
     try:
         meta = json.loads(r.structured_metadata) if r.structured_metadata else {}
@@ -635,6 +640,8 @@ def _row_for_sync(r) -> Dict:
     if r.location and r.location != location:
         meta["location_raw"] = r.location
     fix_currency(meta, cc, text)
+    # After the remote_policy check above, so a row without AI metadata still gets none.
+    rules_extract.promote(meta, rules_extract.extract(r.title, text or r.cleaned_description, r.location))
     return {
         "id": r.id,  # the key callers page on (see get_unpushed_jobs)
         "fingerprint": r.fingerprint,
@@ -653,16 +660,22 @@ def _row_for_sync(r) -> Dict:
     }
 
 
+def push_unenriched() -> bool:
+    """PUSH_UNENRICHED=1: push 'fetched' rows too, with rules-only metadata (see _row_for_sync)."""
+    return os.environ.get("PUSH_UNENRICHED", "").strip().lower() in ("1", "true")
+
+
 def get_unpushed_jobs(session_factory, limit: Optional[int] = None, after_id: int = 0) -> List[Dict]:
     """
-    One page (ids > after_id, ordered by id) of enriched, still-open rows not yet
-    written to the central store (API or Postgres). Callers page with
+    One page (ids > after_id, ordered by id) of enriched (and, with PUSH_UNENRICHED,
+    fetched) still-open rows not yet written to the central store (API or Postgres). Callers page with
     after_id = last page's last "id": if the central store is unreachable the
     queue grows every run, and the whole of it does not fit in a 512 MB container.
     """
     with session_factory() as session:
+        statuses = ("enriched", "fetched") if push_unenriched() else ("enriched",)
         query = session.query(SeededJob).filter(
-            SeededJob.status == "enriched",
+            SeededJob.status.in_(statuses),
             SeededJob.pushed_at.is_(None),
             SeededJob.closed_at.is_(None),
             SeededJob.id > after_id,
