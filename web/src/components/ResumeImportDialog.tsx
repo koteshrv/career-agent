@@ -121,7 +121,7 @@ export function ResumeImportDialog() {
     window.dispatchEvent(new Event(SYNC_EVENT));
     toast('Profile updated from your resume', 'success');
     setOpen(false);
-    // The account's copy drives server matching and the digest; a failure leaves the local save intact.
+    // The account's copy drives server matching and match alerts; a failure leaves the local save intact.
     if (signedIn) pushServerProfile().catch((e) => toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error'));
     const pdf = read.current;
     if (storesPdf && pdf && /\.pdf$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {

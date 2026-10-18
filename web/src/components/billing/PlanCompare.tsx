@@ -22,7 +22,7 @@ function aiRows(freeCredits: number, allowances?: { free: Allowances; pro: Allow
       ['Drafts a month: cover letters, cold emails and tailored resumes', count(free.draft), count(pro.draft)],
       ['AI answers a month: application questions, in the app or the extension', count(free.answer), count(pro.answer)],
       ['Resume imports a month (fill your profile from your resume)', count(free.resume_import), count(pro.resume_import)],
-      ['Alerts for new matches (daily email or push)', false, true],
+      ['Match alerts on your phone or browser (push)', false, true],
     ];
   }
   const ai = freeCredits > 0;
@@ -31,7 +31,7 @@ function aiRows(freeCredits: number, allowances?: { free: Allowances; pro: Allow
     ['Match score: the skills you bring and the ones the job still wants', ai, true],
     ['Cover letters, answers and outreach drafts', ai, true],
     ['Fill your profile from your resume', ai, true],
-    ['Alerts for new matches (daily email or push)', false, true],
+    ['Match alerts on your phone or browser (push)', false, true],
   ];
 }
 

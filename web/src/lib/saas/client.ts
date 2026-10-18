@@ -87,7 +87,7 @@ export interface AiUsage {
   usage?: Session['usage'];
 }
 
-/** What the server matches new postings against and digests by email. */
+/** What the server matches new postings against (For you, push alerts). */
 export interface ServerProfile {
   headline?: string;
   skills: string[];
@@ -97,6 +97,7 @@ export interface ServerProfile {
   country?: string;
   /** 0–100; postings below it are not matched. */
   min_score: number;
+  /** The retired email digest; this app always sends false. */
   digest_enabled: boolean;
   /** Web push for new matches; an older API drops both fields. */
   push_enabled?: boolean;

@@ -12,7 +12,7 @@ import { pingExtension, sendExtensionMessage, fileToBase64, resumeKindOf, type R
 import type { CandidateProfile, WorkExperience, Education } from '../types/profile';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
-import { DIGEST_DEFAULTS, pullServerProfile, pushServerProfile } from '../lib/serverProfile';
+import { MATCH_DEFAULTS, pullServerProfile, pushServerProfile } from '../lib/serverProfile';
 import { ApiError } from '../lib/saas/client';
 import { DEFAULT_OPEN_TO, terms, type OpenTo } from '../lib/jobQuery';
 import { countries, countryName } from '../lib/countries';
@@ -46,16 +46,12 @@ export function Profile() {
   const [newAccomplishment, setNewAccomplishment] = useState('');
   const toast = useToast();
   const signedIn = Boolean(useAuth().session);
-  const [digest, setDigest] = useState(DIGEST_DEFAULTS);
-  const changeDigest = (patch: Partial<typeof DIGEST_DEFAULTS>) => {
-    setDigest((d) => ({ ...d, ...patch }));
-    setDirty(true);
-  };
+  const [minScore, setMinScore] = useState(MATCH_DEFAULTS.min_score);
 
   // Signed in: the account's copy wins where it has values (the SYNC_EVENT below reloads the form).
   useEffect(() => {
     if (!signedIn) return;
-    pullServerProfile().then((p) => p && setDigest({ min_score: p.min_score ?? DIGEST_DEFAULTS.min_score, digest_enabled: p.digest_enabled ?? DIGEST_DEFAULTS.digest_enabled }));
+    pullServerProfile().then((p) => p && setMinScore(p.min_score ?? MATCH_DEFAULTS.min_score));
   }, [signedIn]);
 
   useEffect(() => {
@@ -86,7 +82,7 @@ export function Profile() {
     setExtensionOk(ok);
     if (signedIn) {
       try {
-        await pushServerProfile(digest);
+        await pushServerProfile({ min_score: minScore });
       } catch (e) {
         // An API without /v1/profile keeps everything in this browser, which is where it is already saved.
         if (e instanceof ApiError && e.status === 404) {
@@ -291,23 +287,19 @@ export function Profile() {
       </Section>
 
       {signedIn && (
-        <Section id="digest" title="Daily email digest" description="Your account scores new postings against these defaults and emails the best ones once a day.">
+        <Section id="match-alerts" title="Match alerts" description="Your account scores new postings against these defaults. For you and push alerts (Settings › Notifications) show the ones that score at least this.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
-              <input type="checkbox" checked={digest.digest_enabled} onChange={(e) => changeDigest({ digest_enabled: e.target.checked })} className="mt-0.5 size-4 accent-primary" />
-              <span>
-                <span className="block text-base font-medium text-foreground">Daily email digest</span>
-                <span className="block text-sm text-muted-foreground">New matches, once a day.</span>
-              </span>
-            </label>
-            <Field label="Minimum score" hint="0 to 100. Postings below it are left out of For you and the digest.">
+            <Field label="Minimum score for match alerts" hint="0 to 100. Postings below it are left out of For you and push alerts.">
               <Input
                 type="number"
                 inputMode="numeric"
                 min={0}
                 max={100}
-                value={digest.min_score}
-                onChange={(e) => changeDigest({ min_score: Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0)) })}
+                value={minScore}
+                onChange={(e) => {
+                  setMinScore(Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0)));
+                  setDirty(true);
+                }}
               />
             </Field>
           </div>

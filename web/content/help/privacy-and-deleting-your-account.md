@@ -16,7 +16,7 @@ You can use CareerAgent without signing up. Your profile, pipeline, drafts and m
 Your account stores:
 
 - your email address and how you sign in;
-- your matching profile: headline, skills, target roles, locations, excluded words, minimum match score and whether the daily email is on, plus job-search details such as notice period and expected CTC if you fill them in;
+- your matching profile: headline, skills, target roles, locations, excluded words, minimum match score and whether push alerts are on, plus job-search details such as notice period and expected CTC if you fill them in;
 - the match scores your account works out for you;
 - resume PDFs and documents, only if you upload or save them ([Resumes and documents](/help/resumes-and-documents));
 - your plan and billing records.

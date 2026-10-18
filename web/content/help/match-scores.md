@@ -21,7 +21,7 @@ A score is an opinion, not a guarantee. It can miss things a recruiter would not
 - **Many at once.** On [For you](/matches), choose **Evaluate with AI** and pick how many postings to score (20, 50, 100 or all). You see the most it can cost before you start, and you can stop at any time.
 - **Automatically.** While you are on Pro, your account also scores new postings that look like a fit in the background, without using your monthly allowance. These appear in For you, marked "Scored by your account". Scores are kept for 90 days.
 
-You set a **minimum match score** in your Profile (70 unless you change it). Postings scored below it are left out of For you and your digest.
+You set a **minimum match score** in your Profile (70 unless you change it). Postings scored below it are left out of For you and your match alerts.
 
 ## For you on the Free plan
 
@@ -40,7 +40,7 @@ Without Pro, For you still works, without AI: it shows postings that match the t
 
 - larger monthly AI allowances: 600 job match evaluations, 60 drafts, 500 AI answers and 10 resume imports ([AI allowances and limits](/help/ai-credits));
 - background scoring of new postings, as above;
-- new match alerts: an optional notification on your device and an optional daily email of your best new matches, both switched on in your account;
+- new match alerts: an optional push notification on your phone or browser, switched on in [Settings](/settings#notifications) ([Install and notifications](/help/install-and-notifications));
 - keeping up to 4 resumes in your account instead of 1 ([Resumes and documents](/help/resumes-and-documents)).
 
 Saved searches are not available yet. Prices and plan lengths are on [Pricing](/pricing).

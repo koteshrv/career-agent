@@ -5,11 +5,10 @@ import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from './profileStorag
 
 /**
  * The signed-in user's profile on the server (GET/PUT /v1/profile), which the server matches new
- * postings against and digests by email. This browser keeps its own copy (profile + search
+ * postings against (For you, push alerts). This browser keeps its own copy (profile + search
  * defaults in localStorage); these two functions move it across.
  */
-// The digest is opt-in: off until the user ticks it at sign-in or in their profile.
-export const DIGEST_DEFAULTS = { min_score: 70, digest_enabled: false };
+export const MATCH_DEFAULTS = { min_score: 70 };
 
 /**
  * The job-search facts Indian forms ask for, as optional snake_case keys on the server profile. An API that does
@@ -46,7 +45,7 @@ function extrasOf(p: CandidateProfile): Extras {
 
 /**
  * Server values win where they are set; an error leaves the local copy alone. A null profile (first
- * sign-in) is seeded from this browser when it has search defaults, so the digest has something to match.
+ * sign-in) is seeded from this browser when it has search defaults, so matching has something to go on.
  */
 export async function pullServerProfile(): Promise<ServerProfile | null> {
   let profile: ServerProfile | null;
@@ -77,7 +76,7 @@ export async function pullServerProfile(): Promise<ServerProfile | null> {
   return profile;
 }
 
-/** Sends the local profile and search defaults up, keeping server-only fields (country, digest, push) unless given. */
+/** Sends the local profile and search defaults up, keeping server-only fields (country, push) unless given. */
 export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Promise<ServerProfile> {
   // Always read first: PUT replaces the profile, and fields this browser does not hold (push_enabled) must survive it.
   const current = (await saas().getProfile().catch(() => ({ profile: null }))).profile;
@@ -85,8 +84,10 @@ export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Pro
   const d = readSearchDefaults();
   const place = profilePlace(p, d);
   const body: ServerProfile & Extras = {
-    ...DIGEST_DEFAULTS,
+    ...MATCH_DEFAULTS,
     ...current,
+    // The email digest is retired (Resend's free tier is kept for sign-in codes); the API defaults it to on, so say off.
+    digest_enabled: false,
     headline: p.headline || undefined,
     skills: p.skills,
     target_roles: terms(d.roles),
@@ -97,28 +98,4 @@ export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Pro
     ...extra,
   };
   return (await saas().putProfile(body)).profile;
-}
-
-const DIGEST_OPT_IN = 'careeragent_digest_optin';
-
-/** The sign-in page's digest checkbox, kept in localStorage so it survives the OAuth round trip. */
-export function rememberDigestOptIn(on: boolean) {
-  try {
-    if (on) localStorage.setItem(DIGEST_OPT_IN, '1');
-    else localStorage.removeItem(DIGEST_OPT_IN);
-  } catch {
-    /* storage blocked: the digest stays off, which is the safe default */
-  }
-}
-
-/** Once per sign-in: fold the server profile into this browser, then switch the digest on if the user ticked it. */
-export async function syncAfterSignIn() {
-  await pullServerProfile();
-  if (localStorage.getItem(DIGEST_OPT_IN) !== '1') return;
-  try {
-    await pushServerProfile({ digest_enabled: true });
-    localStorage.removeItem(DIGEST_OPT_IN);
-  } catch {
-    /* kept for the next sign-in */
-  }
 }

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { saas } from '../lib/saas/client';
-import { syncAfterSignIn } from '../lib/serverProfile';
+import { pullServerProfile } from '../lib/serverProfile';
 import { clearHostedToken, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
 import type { Allowance, Feature, PlanId, Session } from '../lib/saas/types';
 import { allowanceLeft } from '../lib/saas/limits';
@@ -65,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const email = session?.user.email;
   useEffect(() => {
     if (!userId) return;
-    void syncAfterSignIn();
+    void pullServerProfile();
     if (email) void renewExtensionToken(email);
   }, [userId, email]);
 

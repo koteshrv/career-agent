@@ -201,7 +201,7 @@ export function Settings() {
         title="Your data"
         description={
           <>
-            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, digest setting), match scores, billing records and, where you add them, resume PDFs, saved documents and push subscriptions; AI requests go to Google Gemini in the US.{' '}
+            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, push alert setting), match scores, billing records and, where you add them, resume PDFs, saved documents and push subscriptions; AI requests go to Google Gemini in the US.{' '}
             <Link to="/privacy" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Privacy policy</Link>
           </>
         }

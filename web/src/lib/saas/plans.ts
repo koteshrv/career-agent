@@ -51,7 +51,7 @@ export const PLANS: Plan[] = [
       'Everything in Free',
       '500 AI credits a month',
       'Match score and fit summary for any job',
-      'Alerts for new matches by daily email or push',
+      'Match alerts on your phone or browser (push)',
       'Cover letters, answers and outreach drafts',
       'Fill your profile from your resume',
     ],

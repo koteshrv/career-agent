@@ -129,7 +129,7 @@ export function Privacy() {
         <h3>Matching profile — to find and score jobs for you</h3>
         <p>
           Your headline, summary, skills, target roles, locations, excluded terms, country, minimum match score and
-          whether the daily digest and push alerts are on. The server scores new postings against it and keeps the
+          whether push alerts are on. The server scores new postings against it and keeps the
           resulting match scores for 90 days, which is what For you shows when you are signed in. To rank postings it
           also keeps an embedding (a list of numbers) of your headline, summary, target roles and skills, made by
           Google's Gemini embedding API. If you fill them in, the profile also holds your job-search details: current and
@@ -153,11 +153,6 @@ export function Privacy() {
           alerts. Each alert lists the company, title and score of your best new matches, and reaches you encrypted
           through your browser's own push service (Google's, for Chrome). Turning notifications off, or your browser
           revoking them, deletes that subscription.
-        </p>
-        <h3>Daily digest — only if you turn it on</h3>
-        <p>
-          The digest is off unless you opt in, at sign-in or in your profile. When it is on, we email you the best new
-          matches once a day. Every digest carries a one-click unsubscribe link, and your profile has the same switch.
         </p>
         <h3>Billing — to take payment and meet tax law</h3>
         <p>
@@ -247,7 +242,7 @@ export function Privacy() {
         <ul>
           <li><strong>Google (Gemini API)</strong> — runs the AI features. United States.</li>
           <li><strong>Cloudflare</strong> — hosts this site and carries traffic to the API, runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
-          <li><strong>Resend</strong> — delivers sign-in codes and, if you opt in, the daily digest. It sees your email address and the message. Every email comes from notifications@careeragent.fyi, and replies go to <Email k="supportEmail" />. United States.</li>
+          <li><strong>Resend</strong> — delivers sign-in codes, and nothing else. It sees your email address and the message. Every email comes from notifications@careeragent.fyi, and replies go to <Email k="supportEmail" />. United States.</li>
           <li><strong>Razorpay</strong> — takes payments and issues receipts, under its own privacy policy. India.</li>
           <li><strong>Google and GitHub</strong> — only if you choose to sign in with them, to confirm who you are.</li>
         </ul>
@@ -294,7 +289,7 @@ export function Privacy() {
           <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
           <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
           <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, deletes your stored resumes and documents, then removes your user record with its sign-in identities, sessions, profile and its embedding, match scores, push subscriptions, AI request log and AI allowance usage. Only invoices are kept, detached from you.</li>
-          <li><strong>Withdraw consent.</strong> Turn the digest off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
+          <li><strong>Withdraw consent.</strong> Turn push alerts off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
           <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
           <li><strong>Grievances.</strong> Complain to <Grievance />.<If k={['grievanceResponseTime']}> We respond within <F k="grievanceResponseTime" />.</If></li>
           <li><strong>The Data Protection Board.</strong> If we do not resolve your grievance, you can complain to the Data Protection Board of India.</li>
@@ -345,7 +340,7 @@ export function Terms() {
         <h2>Free and Pro</h2>
         <ul>
           <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit. With an account, Free also includes a small monthly allowance for each AI feature.</li>
-          <li><strong>Pro.</strong> Everything in Free with larger monthly AI allowances. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by email or push.</li>
+          <li><strong>Pro.</strong> Everything in Free with larger monthly AI allowances. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by push notification.</li>
           <li>Each AI feature has its own monthly allowance: job match evaluations (one per posting scored), drafts (one per cover letter, cold email or tailored resume), AI answers (one per application question answered by the AI) and resume imports. The <Link to="/pricing" className={a}>Pricing</Link> page lists the current allowances for each plan.</li>
           <li>Allowances reset at the start of each monthly period (the 1st of the month on Free, the billing date on Pro) and do not roll over. 3-month subscriptions get the allowance each month, not three months' worth at once.</li>
           <li>A failed AI request costs nothing: whatever it reserved from an allowance is returned automatically.</li>
