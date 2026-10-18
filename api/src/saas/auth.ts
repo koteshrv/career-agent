@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
 import { DB } from '../db';
-import { checkRateLimit, redis } from '../redis';
+import { checkRateLimit, incrementCounter, redis } from '../redis';
 import { ipKey, isPrivateIp, getTrustedClientIp } from '../app';
 import { cancelAllForUser } from './billing';
 import { maskEmail, sendSignInCode } from './email';
@@ -25,6 +25,8 @@ const OAUTH_TTL_SECS = 600;
 const OAUTH_COOKIE = 'ca_oauth';
 const OAUTH_COOKIE_PATH = '/v1/auth/oauth';
 const INVALID_CODE = 'That code is not right or has expired.';
+// Wrong codes per address per day, across all its codes: ten codes a day at five tries each would be fifty guesses.
+const MAX_FAILED_VERIFIES_PER_DAY = 15;
 
 function parseEmail(body: unknown): string {
   const raw = (body as any)?.email;
@@ -190,13 +192,16 @@ export async function authRoutes(app: FastifyInstance) {
     const prefix = ipPrefix(request);
     const tooMany = 'Too many sign-in emails. Please wait a little and try again.';
     if (prefix) {
-      await limit(request, prefix, 20, 3600, 'email-start-ip', tooMany);
+      // A Turnstile-backed reader JWT (POST /v1/auth/session) in Authorization
+      // earns twenty sends an hour per network; without one, five. ponytail:
+      // the web does not send it here yet; require it outright once it does
+      // (cheap IPv6 ranges beat any per-prefix limit).
+      const human = await request.jwtVerify<{ human?: boolean }>().then((p) => p.human === true, () => false);
+      await limit(request, prefix, human ? 20 : 5, 3600, 'email-start-ip', tooMany);
       // The global budget below is the mail provider's quota, not a defence:
       // without this, a handful of subnets can spend the whole day's sends and
       // lock everyone else out of email sign-in. No subnet gets more than a
-      // twentieth of it. ponytail: Turnstile here would be stronger (cheap
-      // IPv6 ranges beat any per-prefix share), but it needs a token from the
-      // web client first.
+      // twentieth of it.
       await limit(request, prefix, Math.max(3, Math.ceil(config.emailDailyLimit / 20)), 86400, 'email-start-ip-1d', tooMany);
     }
     const key = sha256(email);
@@ -227,6 +232,11 @@ export async function authRoutes(app: FastifyInstance) {
     if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) throw new SaasError(400, 'invalid_code', INVALID_CODE);
     const prefix = ipPrefix(request);
     if (prefix) await limit(request, prefix, 30, 3600, 'email-verify-ip', 'Too many attempts. Please try again later.');
+    const failKey = sha256(email);
+    const failedToday = await redis.get(`ratelimit:email-verify-fail:${failKey}`).then(Number, () => 0); // fails open
+    if (failedToday >= MAX_FAILED_VERIFIES_PER_DAY) {
+      throw new SaasError(429, 'rate_limited', 'Too many wrong codes for this address today. Please try again tomorrow or sign in with Google or GitHub.', 3600);
+    }
 
     // Counting the attempt before comparing keeps parallel guesses within the budget.
     const row = await DB.prepare(
@@ -237,6 +247,7 @@ export async function authRoutes(app: FastifyInstance) {
     if (!row) throw new SaasError(400, 'invalid_code', `${INVALID_CODE} Please request a new code.`);
     const given = Buffer.from(hashCode(email, code.trim()));
     if (!crypto.timingSafeEqual(given, Buffer.from(row.code_hash))) {
+      await incrementCounter(failKey, 86400, 'email-verify-fail').catch(() => {});
       if (row.attempts >= MAX_CODE_ATTEMPTS) {
         await DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(email).run();
         throw new SaasError(400, 'invalid_code', 'Too many wrong tries. Please request a new code.');

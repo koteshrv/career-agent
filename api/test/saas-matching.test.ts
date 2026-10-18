@@ -126,6 +126,7 @@ beforeEach(async () => {
   config.emailProvider = 'log';
   delete process.env.MATCH_MAX_PER_USER;
   delete process.env.MATCH_DAILY_PER_USER;
+  delete process.env.DIGEST_DAILY_LIMIT;
   stubFetch();
 });
 
@@ -347,17 +348,37 @@ describe('POST /v1/cron/digest', () => {
     expect(mail.headers['List-Unsubscribe']).toBe(
       `<${config.publicApiUrl}/v1/digest/unsubscribe?token=${encodeURIComponent(unsubscribeToken(u.id))}>`
     );
-    // Best first; nothing below the threshold, old or already emailed.
+    // Best first; nothing below the threshold or already emailed. An unemailed older match still goes out.
     expect(mail.text.indexOf('Beta Engineer at Beta')).toBeLessThan(mail.text.indexOf('Alpha Engineer at Acme'));
     expect(mail.text).toContain('92/100');
-    expect(mail.text).not.toMatch(/Below|Old|Done|more:/);
+    expect(mail.text).toContain('Old at Seed Co');
+    expect(mail.text).not.toMatch(/Below|Done|more:/);
 
     const emailed = (await pool.query('SELECT job_id FROM user_job_scores WHERE emailed_at IS NOT NULL AND user_id = $1', [u.id])).rows;
-    expect(emailed.map((r) => r.job_id).sort()).toEqual([a, b, done].sort());
+    expect(emailed.map((r) => r.job_id).sort()).toEqual([a, b, old, done].sort());
 
     expect((await cron('digest')).json()).toEqual({ users: 0, sent: 0, failed: 0, deferred: 0 });
     expect(sentEmails).toHaveLength(1);
     delete process.env.DIGEST_FROM;
+  });
+
+  it('stops at DIGEST_DAILY_LIMIT and serves the longest-unemailed users first, so none is starved', async () => {
+    process.env.DIGEST_DAILY_LIMIT = '1';
+    const recent = await signIn('pro');
+    const never = await signIn('pro');
+    await putProfile(recent.cookie, {});
+    await putProfile(never.cookie, {});
+    await addScore(recent.id, await seedJob({ title: 'Earlier' }), 90, '3 days', true);
+    await addScore(recent.id, await seedJob({ title: 'Recent new' }), 90);
+    await addScore(never.id, await seedJob({ title: 'Never new' }), 80, '2 days');
+    config.emailProvider = 'resend';
+
+    expect((await cron('digest')).json()).toEqual({ users: 2, sent: 1, failed: 0, deferred: 1 });
+    expect(sentEmails[0].text).toContain('Never new');
+    // The next day's run: the deferred user is still waiting, and nothing aged out of the window.
+    await redis.del(...(await redis.keys('ratelimit:digest-send:*')));
+    expect((await cron('digest')).json()).toEqual({ users: 1, sent: 1, failed: 0, deferred: 0 });
+    expect(sentEmails[1].text).toContain('Recent new');
   });
 
   it('lists 15 jobs, then "+N more"', async () => {
@@ -394,6 +415,19 @@ describe('/v1/digest/unsubscribe', () => {
     });
     expect(res.statusCode).toBe(200);
     expect((await get('/v1/profile', u.cookie)).json().profile).toMatchObject({ digest_enabled: false, target_roles: ['x'] });
+  });
+
+  it('signs with DIGEST_SECRET when it is set', async () => {
+    const u = await signIn('pro');
+    const before = unsubscribeToken(u.id);
+    process.env.DIGEST_SECRET = 'digest-only-secret';
+    try {
+      expect(unsubscribeToken(u.id)).not.toBe(before);
+      expect(verifyUnsubscribeToken(unsubscribeToken(u.id))).toBe(u.id);
+      expect(verifyUnsubscribeToken(before)).toBeNull();
+    } finally {
+      delete process.env.DIGEST_SECRET;
+    }
   });
 
   it('rejects forged and tampered tokens', async () => {

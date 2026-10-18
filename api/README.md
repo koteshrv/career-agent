@@ -101,7 +101,7 @@ Accounts, billing and the paid AI layer:
 | `GET`/`PUT /v1/profile` | The matching profile background matching and the digest use |
 | `GET /v1/matches` | Stored background scores at or above the profile's `min_score` (`limit`, `before`) |
 | `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (daily allowance, no credits) |
-| `POST /v1/cron/digest` | Cron: email each user their new matches from the last 24 hours |
+| `POST /v1/cron/digest` | Cron: email each user their unemailed matches |
 | `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
 | `POST`/`GET /v1/account/node-tokens`, `DELETE /v1/account/node-tokens/:id` | Tokens a self-hosted install sends as `x-node-token` |
 
@@ -130,6 +130,8 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `MATCH_MAX_PER_USER` | no | Jobs scored per user per `POST /v1/cron/match` run (default 50). |
 | `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the 500 monthly AI credits (default 40). |
 | `DIGEST_FROM` | no | Sender of the daily match digest (default `EMAIL_FROM`). |
+| `DIGEST_DAILY_LIMIT` | no | Digest emails per UTC day (default half of `EMAIL_DAILY_LIMIT`). |
+| `DIGEST_SECRET` | no | Signs the digest's unsubscribe links (default `JWT_SECRET`). Setting or changing it voids the links in emails already sent. |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
 | `QUOTA_ROWS_ANON`, `QUOTA_ROWS_FREE`, `QUOTA_ROWS_PAID` | no | Postings `GET /v1/jobs` serves per UTC day to an anonymous client IP, a signed-in Free account and a Pro account (defaults 1,500 / 5,000 / 20,000); each `GET /v1/jobs/:id` counts as one. Over it answers `429` with `Retry-After`. `NODE_API_KEY` callers are not counted. Responses counted against an account are `Cache-Control: private`. |
 | `QUOTA_SEO_ANON` | no | `GET /v1/seo/jobs/:id` pages per UTC day per client IP, a separate counter (default 3,000). The page carries a 600-character excerpt and a link, not the full posting. |
@@ -165,7 +167,7 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconc
 ```
 
 ### Background matching and the daily digest (cron)
-Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the active jobs from the last 3 days they have no score for yet (title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI credits: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches from the last 24 hours at or above `min_score`, and marks them emailed. Digests use at most half of `EMAIL_DAILY_LIMIT`, so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
+Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the active jobs from the last 3 days they have no score for yet (title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI credits: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches at or above `min_score`, and marks them emailed. Users emailed longest ago go first, so a run that stops at its cap defers the most recently emailed, and their matches wait for the next run. Digests send at most `DIGEST_DAILY_LIMIT` a day (default half of `EMAIL_DAILY_LIMIT`), so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/match
 # -> {"users":3,"scored":41,"skipped":1}

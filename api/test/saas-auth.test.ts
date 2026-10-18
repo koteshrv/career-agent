@@ -98,19 +98,27 @@ describe('email code sign-in', () => {
     expect(res.headers['retry-after']).toBe('60');
   });
 
-  it('limits sends per IP block to twenty an hour', async () => {
+  it('limits sends per IP block to twenty an hour with a Turnstile JWT, five without', async () => {
     // A mail budget large enough that the daily per-block share (below) is not
     // what trips here: this is the hourly burst limit.
     const daily = config.emailDailyLimit;
     config.emailDailyLimit = 1000;
     try {
-      const headers = { 'x-trusted-client-ip': '198.51.100.7' };
+      const human = { 'x-trusted-client-ip': '198.51.100.7', authorization: `Bearer ${(app as any).jwt.sign({ human: true })}` };
       for (let i = 0; i < 20; i++) {
-        expect((await post('/v1/auth/email/start', { email: freshEmail() }, headers)).statusCode).toBe(200);
+        expect((await post('/v1/auth/email/start', { email: freshEmail() }, human)).statusCode).toBe(200);
       }
       // Same /24, different host.
-      const res = await post('/v1/auth/email/start', { email: freshEmail() }, { 'x-trusted-client-ip': '198.51.100.99' });
+      const res = await post('/v1/auth/email/start', { email: freshEmail() }, { ...human, 'x-trusted-client-ip': '198.51.100.99' });
       expect(res.statusCode).toBe(429);
+
+      const bare = { 'x-trusted-client-ip': '198.51.101.7' };
+      for (let i = 0; i < 5; i++) {
+        expect((await post('/v1/auth/email/start', { email: freshEmail() }, bare)).statusCode).toBe(200);
+      }
+      expect((await post('/v1/auth/email/start', { email: freshEmail() }, bare)).statusCode).toBe(429);
+      const forged = { ...bare, authorization: `Bearer ${(app as any).jwt.sign({ human: true }, { key: 'not-the-secret' })}` };
+      expect((await post('/v1/auth/email/start', { email: freshEmail() }, forged)).statusCode).toBe(429);
     } finally {
       config.emailDailyLimit = daily;
     }
@@ -148,6 +156,20 @@ describe('email code sign-in', () => {
     const right = await post('/v1/auth/email/verify', { email, code: String(CODE) });
     expect(right.statusCode).toBe(400);
     expect(right.json().code).toBe('invalid_code');
+  });
+
+  it('stops verifying an address after 15 wrong codes in a day', async () => {
+    const email = freshEmail();
+    vi.spyOn(crypto, 'randomInt').mockReturnValue(CODE as any);
+    await post('/v1/auth/email/start', { email });
+    const key = `ratelimit:email-verify-fail:${crypto.createHash('sha256').update(email).digest('hex')}`;
+    await redis.set(key, 14, 'EX', 600); // earlier codes today
+    expect((await post('/v1/auth/email/verify', { email, code: '000000' })).statusCode).toBe(400); // the 15th
+    const right = await post('/v1/auth/email/verify', { email, code: String(CODE) });
+    expect(right.statusCode).toBe(429);
+    expect(right.json().code).toBe('rate_limited');
+    await redis.del(key);
+    expect((await post('/v1/auth/email/verify', { email, code: String(CODE) })).statusCode).toBe(200);
   });
 
   it('a new code replaces the previous one', async () => {
