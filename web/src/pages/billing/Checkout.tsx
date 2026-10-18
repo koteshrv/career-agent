@@ -319,7 +319,7 @@ export function Checkout() {
           {!downgrade && 'A receipt is emailed after payment.'}
         </p>
         {upgrade && (
-          <p className="mt-2 text-sm text-foreground">Basic stops when Pro starts, and its unused days are refunded to your payment method.</p>
+          <p className="mt-2 text-sm text-foreground">Basic stops when Pro starts, and its unused days are credited back to your payment method.</p>
         )}
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">

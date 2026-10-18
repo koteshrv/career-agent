@@ -4,7 +4,7 @@ const item = 'hover:text-foreground transition-colors';
 const LEGAL = [
   { to: '/privacy', label: 'Privacy' },
   { to: '/terms', label: 'Terms' },
-  { to: '/refund', label: 'Refunds' },
+  { to: '/refund', label: 'Cancellation and refunds' },
   { to: '/shipping', label: 'Shipping' },
   { to: '/contact', label: 'Contact' },
 ] as const;

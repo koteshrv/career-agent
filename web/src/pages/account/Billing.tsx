@@ -166,7 +166,7 @@ export function AccountBilling() {
             </Button>
           ) : pastDue || sub.status === 'canceled' ? null : (
             <>
-              {/* Up now (Basic's unused days are refunded once Pro is paid); down at renewal. */}
+              {/* Up now (Basic's unused days are credited back once Pro is paid); down at renewal. */}
               {sub.plan === 'basic' && (
                 <Button asChild variant="primary"><Link to={checkout('month', 'pro')}>Upgrade to Pro</Link></Button>
               )}

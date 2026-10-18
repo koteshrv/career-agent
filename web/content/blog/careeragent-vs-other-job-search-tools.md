@@ -58,7 +58,7 @@ The rest of this page has the detail and the sources behind every cell.
 | Basic | ₹149 a month | 400 | Match scores, drafts and tailored resumes |
 | Pro | ₹299 a month, or ₹799 for 3 months | 1,000 | Background matching, push notifications and Telegram alerts |
 
-One credit is one job score or one draft; a tailored resume is two. [AI credits and limits](/help/ai-credits) explains the rest. There is a full refund within 7 days of your first payment ([Billing and refunds](/help/billing-and-refunds)).
+One credit is one job score or one draft; a tailored resume is two. [AI credits and limits](/help/ai-credits) explains the rest. Payments are non-refundable; you can cancel any time and keep the plan to the end of the period you paid for ([Billing and refunds](/help/billing-and-refunds)).
 
 ## Simplify
 

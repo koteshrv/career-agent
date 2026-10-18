@@ -389,11 +389,12 @@ export function Terms() {
         </p>
         <p>
           <strong>Changing plan.</strong> Moving from Basic to Pro starts once Pro is paid; Basic stops then, and the
-          unused part of its period is refunded to your payment method. Moving from Pro to Basic takes effect at your
+          unused part of its period is credited back to your payment method as part of the upgrade. Moving from Pro to Basic takes effect at your
           next renewal: you authorise Basic now, Pro stays until its period ends, and Basic is charged from then.
         </p>
         <p>
-          <strong>Refunds.</strong> A full refund of the amount you paid if you ask within 7 days of your first payment. The{' '}
+          <strong>Refunds.</strong> Payments are non-refundable, including one-time payments. We refund a payment taken in
+          error, and the unused part of the period if we close a paid account that did nothing wrong. The{' '}
           <Link to="/refund" className={a}>cancellation and refund policy</Link> has the details.
         </p>
         <p>
@@ -472,7 +473,7 @@ export function Refund() {
   return (
     <Legal
       title="Cancellation and refunds"
-      description="How to cancel Basic or Pro, when you get your money back, and how long it takes."
+      description="How to cancel Basic or Pro. Payments are non-refundable, except when you are charged in error."
     >
       <section>
         <h2>Cancelling</h2>
@@ -486,10 +487,9 @@ export function Refund() {
       <section>
         <h2>Refunds</h2>
         <ul>
-          <li><strong>7-day full refund.</strong> If your plan is not working for you, ask within 7 days of your first payment and we refund the full amount you paid: ₹149 for Basic, ₹299 for Pro monthly or ₹799 for Pro for 3 months.</li>
-          <li><strong>Moving from Basic to Pro</strong> refunds the unused part of your Basic period automatically, once Pro is paid.</li>
-          <li><strong>Renewals</strong> are not refunded. Cancel before the renewal date to avoid the next charge.</li>
-          <li><strong>Prepaid passes.</strong> A one-time payment that does not renew follows the same rule: a full refund if you ask within 7 days of paying, none after that. It stays active to the end of the period it covers.</li>
+          <li><strong>Payments are non-refundable.</strong> We do not refund a change of mind, unused credits or part of a period, and renewals are not refunded. Cancel before the renewal date to avoid the next charge.</li>
+          <li><strong>Prepaid passes.</strong> A one-time payment that does not renew is non-refundable too. It stays active to the end of the period it covers.</li>
+          <li><strong>Moving from Basic to Pro.</strong> When Pro is paid, the unused part of your Basic period is credited back to your payment method automatically, as part of the upgrade.</li>
           <li><strong>Charged in error</strong> — twice for the same period, or after you cancelled — is always refunded in full.</li>
           <li>If we close a paid account that did nothing wrong, we refund the unused part of the period.</li>
         </ul>
@@ -498,8 +498,8 @@ export function Refund() {
       <section>
         <h2>How to ask</h2>
         <p>
-          Email <Email k="supportEmail" /> from the address on your account, with the payment reference from your
-          receipt.<If k={['supportResponseTime']}> We reply within <F k="supportResponseTime" />.</If> An approved refund
+          If you were charged in error, email <Email k="supportEmail" /> from the address on your account, with the payment
+          reference from your receipt.<If k={['supportResponseTime']}> We reply within <F k="supportResponseTime" />.</If> An approved refund
           goes back to the original payment method through Razorpay
           {filled('refundTimeline') ? <> and reaches you within <F k="refundTimeline" />, depending on your bank.</> : <>; how soon it reaches you depends on your bank.</>}
         </p>
@@ -508,7 +508,7 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Basic costs ₹149 a month. Pro costs ₹299 a month or ₹799 for 3 months. <F k="taxWording" />. A refund returns the full amount paid.
+          Basic costs ₹149 a month. Pro costs ₹299 a month or ₹799 for 3 months. <F k="taxWording" />.
           <If k={['entityName']}> Billed by <F k="entityName" />.</If>
         </p>
       </section>

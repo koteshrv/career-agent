@@ -16,7 +16,6 @@ import { cn } from '../../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-// ponytail: the refund window is product copy, confirm with the owner before launch.
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is Free really free?',
@@ -28,7 +27,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Can I cancel, switch plans or get a refund?',
-    a: <>Yes. Cancel from Account › Billing at any time, with no fee: your plan runs to the end of the period you paid for, and nothing is deleted. You switch between Basic and Pro there too. A card that cannot auto-renew can pay once at checkout. Within 7 days of your first payment you can ask for a full refund; renewals are not refunded. Every payment comes with a receipt, and the price you see is the whole amount. <Link to="/help/billing-and-refunds" className={a}>Billing, refunds and cancelling</Link> has the details.</>,
+    a: <>You can cancel from Account › Billing at any time, with no fee: your plan runs to the end of the period you paid for, and nothing is deleted. You switch between Basic and Pro there too. A card that cannot auto-renew can pay once at checkout. Refunds: payments are non-refundable, so there is no refund for a change of mind, unused credits or part of a period; a payment taken in error is always refunded. Every payment comes with a receipt, and the price you see is the whole amount. <Link to="/help/billing-and-refunds" className={a}>Billing, refunds and cancelling</Link> has the details.</>,
   },
   {
     q: 'What if I run out of AI credits?',

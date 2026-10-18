@@ -1,6 +1,6 @@
 ---
 title: Billing, refunds and cancelling
-description: How Basic and Pro are billed, paying once when your card cannot auto-renew, switching plans, how to cancel, the 7-day refund on your first payment, and what happens when a plan ends.
+description: How Basic and Pro are billed, paying once when your card cannot auto-renew, switching plans, how to cancel, why payments are not refunded, and what happens when a plan ends.
 date: 2026-10-19
 updated: 2026-10-19
 order: 8
@@ -18,7 +18,7 @@ Some cards and UPI apps cannot hold a recurring payment; Razorpay then says the 
 
 ## Switching between Basic and Pro
 
-- **Basic to Pro** starts as soon as you pay for Pro. Basic stops then, and the unused days of your Basic period are refunded to your payment method automatically.
+- **Basic to Pro** starts as soon as you pay for Pro. Basic stops then, and the unused days of your Basic period are credited back to your payment method automatically as part of the upgrade.
 - **Pro to Basic** happens at your next renewal. Choose **Switch to Basic at renewal** in [Account › Billing](/account/billing) and authorise Basic with Razorpay; nothing is charged that day. Pro stays until its period ends, then Basic starts.
 
 ## Cancelling
@@ -33,11 +33,11 @@ Cancel any time from [Account › Billing](/account/billing) with **Cancel subsc
 
 ## Refunds
 
-- **7-day full refund.** If your plan is not working for you, ask within 7 days of your first payment and we refund the full amount you paid.
-- **Renewals are not refunded.** Cancel before your renewal date to avoid the next charge.
+- **Payments are non-refundable.** We do not refund a change of mind, unused credits or part of a period. This includes renewals and one-time payments. Cancel before your renewal date to avoid the next charge.
 - **Charged in error**, for example twice for the same period or after you cancelled, is always refunded in full.
+- **If we close a paid account** that did nothing wrong, we refund the unused part of the period.
 
-To ask for a refund, contact us using the details on the [Contact](/contact) page. Write from the email address on your account and include the payment reference from your receipt. An approved refund goes back to your original payment method through Razorpay; how long it takes to reach you depends on your bank. A full refund ends the plan straight away.
+To report a billing error, contact us using the details on the [Contact](/contact) page. Write from the email address on your account and include the payment reference from your receipt. A refund for an error goes back to your original payment method through Razorpay; how long it takes to reach you depends on your bank.
 
 The [refund policy](/refund) is the full, binding version of this page.
 
