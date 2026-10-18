@@ -24,7 +24,7 @@ export function Page({ width = 'narrow', className, footer = true, bottomBar = f
   if (!footer) {
     return (
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className={cn('mx-auto w-full px-4 sm:px-8 py-8 pb-24 md:pb-12', measure(width), className)}>{children}</div>
+        <div className={cn('mx-auto w-full px-4 sm:px-8 py-8 pb-6 md:pb-12', measure(width), className)}>{children}</div>
       </div>
     );
   }

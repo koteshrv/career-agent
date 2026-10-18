@@ -2,19 +2,24 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { canonicalUrl } from '../lib/canonical';
 
-const routeConfig: Record<string, { title: string }> = {
-  '/jobs': { title: 'Jobs | CareerAgent' },
+const DEFAULT_DESCRIPTION = 'Jobs from 1,600+ company career sites, including Indian hiring systems, scored against your resume. Free to browse; open source; self-host on GitHub.';
+const routeConfig: Record<string, { title: string; description?: string }> = {
+  '/': { title: 'CareerAgent: jobs from 1,600+ career sites, scored against your resume', description: DEFAULT_DESCRIPTION },
+  '/jobs': { title: 'Jobs | CareerAgent', description: 'Search open roles straight from employers’ own career sites, refreshed every hour. Free, no account needed.' },
   '/matches': { title: 'Matched Jobs | CareerAgent' },
-  '/portals': { title: 'Company Portals | CareerAgent' },
-  '/about': { title: 'About | CareerAgent' },
-  '/privacy': { title: 'Privacy | CareerAgent' },
-  '/terms': { title: 'Terms of service | CareerAgent' },
-  '/contact': { title: 'Contact | CareerAgent' },
+  '/portals': { title: 'Company Portals | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-role counts.' },
+  '/about': { title: 'About | CareerAgent', description: 'Who builds CareerAgent, how the job index is made, and how your data is handled.' },
+  '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse. Pro adds AI match scores and drafts for ₹299 a month or ₹2,990 a year, with a 7-day full refund.' },
+  '/privacy': { title: 'Privacy | CareerAgent', description: 'What the hosted CareerAgent stores, who processes it and where, how long it is kept, and your rights under India’s DPDP Act.' },
+  '/terms': { title: 'Terms of service | CareerAgent', description: 'The agreement between you and CareerAgent, in plain words.' },
+  '/refund': { title: 'Cancellation and refunds | CareerAgent', description: 'Cancel Pro any time. Full refund within 7 days of your first payment.' },
+  '/shipping': { title: 'Shipping and delivery | CareerAgent', description: 'CareerAgent Pro is delivered digitally to your account. Nothing physical is shipped.' },
+  '/contact': { title: 'Contact | CareerAgent', description: 'Support, bug reports, privacy requests and the grievance officer.' },
+  '/signin': { title: 'Sign in | CareerAgent' },
   '/drafts': { title: 'Drafts | CareerAgent' },
   '/pipeline': { title: 'Pipeline | CareerAgent' },
   '/profile': { title: 'Profile | CareerAgent' },
   '/settings': { title: 'Settings | CareerAgent' },
-  '/security': { title: 'Security | CareerAgent' },
 };
 
 /** The public site. Canonicals point here whichever host served the page (preview deploys, self-hosted copies). */
@@ -28,7 +33,12 @@ export function SEOUpdater() {
   const { pathname, search } = useLocation();
 
   useEffect(() => {
-    document.title = (routeConfig[pathname] || { title: 'CareerAgent — Real-Time Verified Jobs' }).title;
+    const route = routeConfig[pathname];
+    document.title = route?.title || 'CareerAgent — Real-Time Verified Jobs';
+    const description = route?.description || DEFAULT_DESCRIPTION;
+    for (const sel of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
+      document.head.querySelector(sel)?.setAttribute('content', description);
+    }
 
     // index.html carries no canonical or og:url: a static one there is what every route's HTML would declare.
     const url = canonicalUrl(SITE_URL, pathname, search);

@@ -1,7 +1,69 @@
 const defaultApiUrl = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
-export const API_BASE_URL = typeof window !== 'undefined' 
+// The localStorage override points the app at another API; dev builds only, so a planted value can't redirect production.
+export const API_BASE_URL = import.meta.env.DEV && typeof window !== 'undefined'
   ? (localStorage.getItem('careeragent_api_url') || defaultApiUrl)
   : defaultApiUrl;
+
+/**
+ * The job index wants a short-lived JWT, minted by POST /v1/auth/session from a Cloudflare Turnstile token.
+ * Pages stay public: the first job request waits here, <BotCheck> (mounted once in App) sees it through
+ * `botCheck`, runs Turnstile and resolves it, and every request waiting at that moment shares the one check.
+ */
+const JWT_KEY = 'careeragent_session_jwt';
+export type BotCheckWaiting = { resolve: (jwt: string) => void; reject: (e: Error) => void };
+let waiting: BotCheckWaiting | null = null;
+let pendingJwt: Promise<string> | null = null;
+const listeners = new Set<() => void>();
+const setWaiting = (w: BotCheckWaiting | null) => {
+  waiting = w;
+  listeners.forEach((l) => l());
+};
+
+/** For useSyncExternalStore: the request waiting on a bot check, if any. */
+export const botCheck = {
+  subscribe: (l: () => void) => {
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  },
+  current: () => waiting,
+};
+
+export async function exchangeTurnstile(token: string): Promise<string> {
+  const res = await fetch(`${API_BASE_URL}/v1/auth/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  const data: { session_token?: string } = await res.json().catch(() => ({}));
+  if (!res.ok || !data.session_token) throw new Error('Verification failed');
+  return data.session_token;
+}
+
+/** The cached JWT, or a fresh one after the bot check. */
+export function sessionJwt(): Promise<string> {
+  const cached = sessionStorage.getItem(JWT_KEY);
+  if (cached) return Promise.resolve(cached);
+  pendingJwt ??= new Promise<string>((resolve, reject) => setWaiting({ resolve, reject }))
+    .then((jwt) => {
+      sessionStorage.setItem(JWT_KEY, jwt);
+      return jwt;
+    })
+    .finally(() => {
+      pendingJwt = null;
+      setWaiting(null);
+    });
+  return pendingJwt;
+}
+
+/** fetch() against the job index with the bot-check JWT; a rejected JWT (expired) is dropped and re-minted once. */
+async function indexFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const jwt = await sessionJwt();
+    const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${jwt}` } });
+    if (res.status !== 401 || attempt > 0) return res;
+    sessionStorage.removeItem(JWT_KEY);
+  }
+}
 
 export interface StructuredMetadata {
   yoe_min?: number | null;
@@ -109,16 +171,10 @@ export class ApiError extends Error {
 }
 
 export const fetcher = async (url: string) => {
-  const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('careeragent_session_jwt') : null;
-  const headers: HeadersInit = {};
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
   // No credentials: the deployed API doesn't send Access-Control-Allow-Credentials,
   // so a credentialed request fails CORS and empties the feed. Restore
   // `credentials: 'include'` (signed-in quotas) only after the new API is live.
-  const res = await fetch(API_BASE_URL + url, { headers });
+  const res = await indexFetch(API_BASE_URL + url);
   if (!res.ok) {
     const ra = Number(res.headers.get('retry-after'));
     const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
@@ -133,17 +189,9 @@ export const fetcher = async (url: string) => {
 export type ReportReason = 'dead_link' | 'already_closed' | 'spam_or_scam' | 'incorrect_metadata';
 
 export async function reportJob(jobId: string, reason: ReportReason = 'dead_link', details?: string) {
-  const token = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('careeragent_session_jwt') : null;
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  const res = await fetch(`${API_BASE_URL}/v1/jobs/report`, {
+  const res = await indexFetch(`${API_BASE_URL}/v1/jobs/report`, {
     method: 'POST',
-    headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ 
       job_id: jobId, 
       reason,

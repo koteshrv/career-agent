@@ -10,9 +10,10 @@ import { Profile } from './pages/Profile';
 import { Portals } from './pages/Portals';
 import { Logs } from './pages/Logs';
 import { About } from './pages/About';
-import { Privacy, Terms, Contact } from './pages/Legal';
-import { SecurityCheck } from './pages/SecurityCheck';
-import { SecurityGuard } from './components/SecurityGuard';
+import { Privacy, Terms, Contact, Refund, Shipping } from './pages/Legal';
+import { Landing } from './pages/Landing';
+import { BotCheck } from './components/BotCheck';
+import { WorkspaceFooter } from './components/SiteFooter';
 import { ThemeProvider } from './components/ThemeProvider';
 import { ResumeImportDialog } from './components/ResumeImportDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -46,16 +47,17 @@ function App() {
         <Router>
           <SEOUpdater />
           <Routes>
-            <Route path="/security" element={<SecurityCheck />} />
+            <Route path="/security" element={<Navigate to="/jobs" replace />} />
             <Route path="*" element={
-              <SecurityGuard>
+              <>
                 <div className="h-[100dvh] flex flex-col bg-background text-foreground">
+                  <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xs focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
                   <Header />
                   <ResumeImportDialog />
                   <ErrorBoundary>
-                    <div className="flex-1 min-h-0 flex flex-col">
+                    <div id="main" tabIndex={-1} className="flex-1 min-h-0 flex flex-col focus:outline-none">
                       <Routes>
-                        <Route path="/" element={<Navigate to="/jobs" replace />} />
+                        <Route path="/" element={<Landing />} />
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
                         <Route path="/matches" element={<Home mode="matches" />} />
@@ -68,6 +70,8 @@ function App() {
                         <Route path="/privacy" element={<Privacy />} />
                         <Route path="/terms" element={<Terms />} />
                         <Route path="/contact" element={<Contact />} />
+                        <Route path="/refund" element={<Refund />} />
+                        <Route path="/shipping" element={<Shipping />} />
                         <Route path="/drafts" element={<Drafts />} />
                         <Route path="/quick-generate" element={<Navigate to="/drafts" replace />} />
 
@@ -95,9 +99,11 @@ function App() {
                       </Routes>
                     </div>
                   </ErrorBoundary>
+                  <WorkspaceFooter />
                   <BottomTabs />
+                  <BotCheck />
                 </div>
-              </SecurityGuard>
+              </>
             } />
           </Routes>
         </Router>
