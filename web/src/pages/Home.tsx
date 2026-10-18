@@ -347,7 +347,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   return (
     <main className="flex-1 min-h-0 flex flex-col">
-      <div className="mx-auto flex w-full max-w-[1360px] flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
+      <div className="flex w-full flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             compact={matches}
@@ -384,7 +384,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         ) : (
           <div className="flex flex-1 min-h-0 gap-4">
             {/* List */}
-            <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[420px] xl:w-[460px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
+            <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
                 {isLoadingInitialData && (
                   <ul aria-busy="true" aria-label="Loading postings">

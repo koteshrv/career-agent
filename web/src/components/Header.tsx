@@ -23,7 +23,7 @@ export function Header() {
 
   return (
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
-      <div className="mx-auto flex h-16 w-full max-w-[1360px] items-center justify-between gap-6 px-4 sm:px-8">
+      <div className="flex h-16 w-full items-center justify-between gap-6 px-4 sm:px-8">
         <div className="flex items-center gap-10">
           <Link to="/jobs" className="flex items-center" aria-label="CareerAgent home">
             <Logo />

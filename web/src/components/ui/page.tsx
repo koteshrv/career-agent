@@ -3,8 +3,8 @@ import { cn } from '../../lib/utils';
 import { SiteFooter } from '../SiteFooter';
 
 interface PageProps {
-  /** narrow: forms and settings (760px). wide: the two workspaces (1280px). */
-  width?: 'narrow' | 'wide';
+  /** narrow: forms, settings and legal (800px). wide: lists and grids (1360px). full: the Pipeline board and the landing page, edge to edge. */
+  width?: 'narrow' | 'wide' | 'full';
   className?: string;
   /** Slim site footer (About, privacy, source) at the bottom of the page. Off for full-height workspaces. */
   footer?: boolean;
@@ -13,10 +13,10 @@ interface PageProps {
   children: React.ReactNode;
 }
 
-const measure = (width: 'narrow' | 'wide') => (width === 'narrow' ? 'max-w-[800px]' : 'max-w-[1360px]');
+const measure = (width: 'narrow' | 'wide' | 'full') => (width === 'narrow' ? 'max-w-[800px]' : width === 'wide' ? 'max-w-[1360px]' : '');
 
 /**
- * Scrollable page body with one of two content measures. The footer sits
+ * Scrollable page body with one of three content measures. The footer sits
  * outside the content measure, at the header's width, and is pushed to the
  * bottom of the viewport on short pages, so it looks the same on every page.
  */

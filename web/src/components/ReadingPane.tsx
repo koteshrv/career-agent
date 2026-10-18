@@ -196,7 +196,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
           </div>
         </div>
 
-        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+        {/* The pane flexes with the screen; its content keeps one column (the description itself stops at 72ch, see .reading). */}
+        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [&>*]:max-w-[820px]">
           <header className="flex items-start gap-3.5">
             <CompanyLogo name={current.company} className="size-12 shrink-0 rounded-md border border-border" />
             <div className="min-w-0 flex-1">

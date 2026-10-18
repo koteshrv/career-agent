@@ -84,7 +84,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
   );
 
   return (
-    <Page width="wide" className="flex min-h-full flex-col" footer={false}>
+    <Page width="full" className="flex min-h-full flex-col" footer={false}>
       <PageHeader
         title="Pipeline"
         description="Every job you saved or applied to, with follow-ups timed three days after you apply."
