@@ -83,7 +83,7 @@ export function Landing() {
             Jobs straight from company career sites, scored against your resume.
           </h1>
           <p className="mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
-            Straight from employers’ own hiring systems, refreshed every hour, with the best matches sent to you. Alerts by
+            Straight from employers’ own hiring systems, with the best matches sent to you. Alerts by
             email, or on Telegram when you self-host.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
