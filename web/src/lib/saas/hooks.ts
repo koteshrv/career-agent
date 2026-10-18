@@ -16,8 +16,10 @@ export const usePlanCatalogue = () => {
   const r = usePlansResponse();
   return { ...r, data: r.data?.plans };
 };
-/** Free accounts' monthly AI credits, as the API reports them; 0 from an API without the allowance (or none listed). */
+/** Free accounts' monthly AI credits, as an older API reports them; 0 from an API without the allowance (or none listed). */
 export const useFreeCredits = () => usePlansResponse().data?.free_credits ?? 0;
+/** Each plan's monthly AI allowances; undefined on an older API, which has only credits (useFreeCredits). */
+export const useAllowances = () => usePlansResponse().data?.allowances;
 
 export const useResumes = () => useAccount('v1/resumes', () => saas().listResumes());
 export const useDocuments = () => useAccount('v1/documents', () => saas().listDocuments());

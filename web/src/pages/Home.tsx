@@ -326,7 +326,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               )}
               <p className="mt-3 text-xs text-muted-foreground">
                 {chosen > 0
-                  ? `${chosen.toLocaleString()} ${chosen === 1 ? 'posting costs 1 AI credit' : `postings cost up to ${chosen.toLocaleString()} AI credits`}, one per posting scored. You have ${creditsLeft.toLocaleString()} left${chosen > creditsLeft ? ', so the run stops when they run out' : ''}. Postings the AI cannot score are free. You can stop any time.`
+                  ? `${chosen.toLocaleString()} ${chosen === 1 ? 'posting uses 1 job match evaluation' : `postings use up to ${chosen.toLocaleString()} job match evaluations`}, one per posting scored. You have ${creditsLeft.toLocaleString()} left${chosen > creditsLeft ? ', so the run stops when they run out' : ''}. Postings the AI cannot score are free. You can stop any time.`
                   : 'Pick how many to score.'}
               </p>
               <div className="mt-3 flex justify-end gap-2">

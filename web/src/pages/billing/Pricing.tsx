@@ -5,8 +5,8 @@ import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
 import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
-import { USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving, withGst } from '../../lib/saas/plans';
-import { useFreeCredits, usePlanCatalogue } from '../../lib/saas/hooks';
+import { USD_BILLING_ENABLED, allowanceSummary, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving, withGst } from '../../lib/saas/plans';
+import { useAllowances, useFreeCredits, usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { PlanCompare } from '../../components/billing/PlanCompare';
@@ -19,7 +19,7 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 const FAQ: { q: string; a: string }[] = [
   {
     q: 'Is Free really free?',
-    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no account, no card and no time limit. Only the features that call an AI model need Pro.',
+    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no account, no card and no time limit. The AI features have a small monthly allowance on Free, and Pro raises it.',
   },
   {
     q: 'Can I cancel any time?',
@@ -66,6 +66,7 @@ export function Pricing() {
   const [picked, setBilling] = useState<BillingInterval | null>(null);
   const catalogue = usePlanCatalogue();
   const freeCredits = useFreeCredits();
+  const allowances = useAllowances();
   const [currency, setCurrency] = useState<Currency>(() => billableCurrency(getInitialCurrency().currency));
   const [currencyPicked, setCurrencyPicked] = useState(false);
 
@@ -167,6 +168,25 @@ export function Pricing() {
       )}
 
       <div className="mt-12">
+        {allowances ? (
+        <Section title="What the AI allowances cover" id="credits">
+          <div className="max-w-prose space-y-3 text-sm text-muted-foreground">
+            <p>
+              Each AI feature has its own monthly allowance. A job match evaluation is one job scored against your profile. A draft is
+              one cover letter, cold email or tailored resume. An AI answer is one application question answered, in the app or by the
+              browser extension; filling the usual form fields never uses one. A resume import reads your resume into your profile.
+            </p>
+            <p>
+              Pro includes <span className="text-foreground">{allowanceSummary(allowances.pro)}</span>. Free includes {allowanceSummary(allowances.free)}.
+            </p>
+            <p>
+              Free allowances reset on the 1st of each month, Pro's at the start of each billing month, and they do not roll over
+              {hasQuarter && <>, on the 3-month plan too: the allowance comes every month, not three months' worth at once</>}.
+              A request that fails uses nothing, and searching, filtering and tracking never count.
+            </p>
+          </div>
+        </Section>
+        ) : (
         <Section title="What is an AI credit?" id="credits">
           <div className="max-w-prose space-y-3 text-sm text-muted-foreground">
             <p>
@@ -182,6 +202,7 @@ export function Pricing() {
             </p>
           </div>
         </Section>
+        )}
       </div>
 
       <Section title="Questions" id="faq">

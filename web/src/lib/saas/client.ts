@@ -2,7 +2,7 @@ import { API_BASE_URL, type Job } from '../api';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 import type { OpenTo } from '../jobQuery';
-import type { BillingInterval, Currency, Session } from './types';
+import type { Allowances, BillingInterval, Currency, Session } from './types';
 import type { CataloguePlan } from './plans';
 import type { TailoredResume } from '../tailoredResume';
 
@@ -21,7 +21,8 @@ export interface SaasClient {
   oauthUrl(provider: 'google' | 'github', returnTo: string): string;
   signOut(): Promise<void>;
   /** Public. An older API answers 404: callers then offer monthly only (see offeredPrices). */
-  listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number }>;
+  /** `allowances`: each plan's monthly allowances (absent on an older API, which sends only `free_credits`). */
+  listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number; allowances?: { free: Allowances; pro: Allowances } }>;
   /** A 7-day bearer for the extension (cae_…). An API without it answers 404; the page says connecting is coming soon. */
   extensionToken(): Promise<ExtensionToken>;
   createCheckout(input: { interval: BillingInterval; currency: Currency }): Promise<CheckoutOrder>;
@@ -29,7 +30,8 @@ export interface SaasClient {
   cancelSubscription(): Promise<Session>;
   listInvoices(): Promise<Invoice[]>;
   deleteAccount(): Promise<void>;
-  // AI (contract 6.1). 403 = needs Pro, 402 = out of credits, 502 = model failed (credits refunded).
+  // AI (contract 6.1). 403 = needs Pro, 402 = allowance used up (older API: out of credits), 502 = model failed (refunded).
+  // creditsLeft: what is left of that feature's monthly allowance (older API: of the credit pool).
   evaluate(input: { jobs: AiJob[]; profile: AiProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
@@ -81,6 +83,8 @@ export interface AiUsage {
   today: Record<string, number>;
   month_tokens: number;
   limits: { daily?: Record<string, number>; today?: Record<string, number>; month_tokens?: number; rpm?: number };
+  /** The monthly allowances, as in the session; absent on an older API. */
+  usage?: Session['usage'];
 }
 
 /** What the server matches new postings against and digests by email. */

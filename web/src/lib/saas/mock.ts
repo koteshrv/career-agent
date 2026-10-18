@@ -1,7 +1,7 @@
 import { ApiError, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
 import { planById, priceFor, withGst } from './plans';
-import { DOCUMENT_DAYS, DOCUMENT_LIMITS, RESUME_LIMITS } from './limits';
-import type { BillingInterval, Currency, Feature, Session } from './types';
+import { ALLOWANCE_OF, ALLOWANCES, DOCUMENT_DAYS, DOCUMENT_LIMITS, RESUME_LIMITS } from './limits';
+import type { Allowances, BillingInterval, Currency, Feature, PlanId, Session, Usage } from './types';
 import { profileResume } from '../tailoredResume';
 import { DEFAULT_PROFILE } from '../../types/profile';
 
@@ -9,7 +9,7 @@ import { DEFAULT_PROFILE } from '../../types/profile';
  * In-browser stand-in for the account API, installed only when VITE_SAAS_MOCK=1.
  * State lives in localStorage so it survives the OAuth "redirect" and reloads.
  * Email code is always 123456. Signing back in with the same email restores
- * the last account (plan, credits, invoices); a different email starts fresh.
+ * the last account (plan, allowances, invoices); a different email starts fresh.
  */
 const KEY = 'careeragent-saas-mock';
 export const MOCK_CODE = '123456';
@@ -32,7 +32,21 @@ interface MockState {
  * Set `careeragent-saas-mock-no-ext-token` to 1 for an API without POST /v1/auth/extension-token (404).
  * ponytail: files live in memory only (localStorage cannot hold several PDFs); after a reload a download is a stub PDF.
  */
-const AI_LIMITS = { pro: { today: { evaluate: 200, draft: 30, resume_import: 5 }, month_tokens: 2_000_000 }, free: { today: { evaluate: 0, draft: 0, resume_import: 0 }, month_tokens: 0 } };
+const AI_LIMITS = { pro: { today: { evaluate: 200, draft: 30, resume_import: 5 }, month_tokens: 2_000_000 }, free: { today: { evaluate: 10, draft: 5, resume_import: 3 }, month_tokens: 200_000 } };
+/** The API's default monthly allowances (career-agent-api src/saas/credits.ts). */
+const ALLOWANCE_LIMITS: Record<PlanId, Allowances> = {
+  free: { evaluate: 30, draft: 3, answer: 10, resume_import: 2 },
+  pro: { evaluate: 600, draft: 60, answer: 500, resume_import: 10 },
+};
+function freshUsage(plan: PlanId, resetsAt: string): Usage {
+  const a = ALLOWANCE_LIMITS[plan];
+  return {
+    features: Object.fromEntries(ALLOWANCES.map((f) => [f, { used: 0, limit: a[f] }])),
+    period_start: new Date().toISOString(), resets_at: resetsAt,
+    creditsIncluded: ALLOWANCES.reduce((n, f) => n + a[f], 0), creditsUsed: 0, resetsAt,
+  };
+}
+const nextUtcMonth = () => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString();
 const FEATURE_KEY: Record<Feature, keyof typeof AI_LIMITS.pro.today> = { ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_resume_import: 'resume_import' };
 const files = new Map<string, Blob>();
 const STUB_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
@@ -57,8 +71,8 @@ function freeSession(email: string, name: string | null): Session {
   return {
     user: { id: id('usr'), email, name, avatarUrl: null, emailVerified: true, createdAt: new Date().toISOString() },
     subscription: { plan: 'free', status: 'none', interval: null, currency: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null },
-    usage: { creditsIncluded: 0, creditsUsed: 0, resetsAt: null },
-    entitlements: [],
+    usage: freshUsage('free', nextUtcMonth()),
+    entitlements: [...planById('pro').entitlements],
   };
 }
 
@@ -83,8 +97,8 @@ async function withAccount(fn: (a: Session, s: MockState) => Session): Promise<S
 }
 
 /**
- * Mock AI metering: 401 signed out, 403 without the feature, 402 with no
- * credits; otherwise spends min(n, remaining) and returns how many it spent.
+ * Mock AI metering: 401 signed out, 403 without the feature, 402 allowance_exhausted with none of that feature's
+ * allowance left (402 out_of_credits for a stored pre-allowance account); otherwise spends min(n, remaining).
  */
 function spend(feature: Feature, n: number): { spent: number; creditsLeft: number } {
   const s = load();
@@ -97,7 +111,18 @@ function spend(feature: Feature, n: number): { spent: number; creditsLeft: numbe
   const cap = AI_LIMITS[planOf(s)];
   if ((u.today[k] ?? 0) + 1 > cap.today[k]) throw new ApiError(429, 'Daily AI limit reached.', { code: 'ai_limit', scope: 'daily', resets_at: nextUtcMidnight() });
   if (u.month_tokens >= cap.month_tokens) throw new ApiError(429, 'Monthly AI budget used.', { code: 'ai_limit', scope: 'monthly', resets_at: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString() });
-  const { creditsIncluded, creditsUsed } = s.account.usage;
+  const { creditsIncluded, creditsUsed, features } = s.account.usage;
+  const allowance = ALLOWANCE_OF[feature];
+  const f = features?.[allowance];
+  if (f) {
+    const spent = Math.min(n, f.limit - f.used);
+    const resetsAt = s.account.usage.resets_at ?? s.account.usage.resetsAt;
+    if (spent <= 0) throw new ApiError(402, 'You have used this allowance.', { code: 'allowance_exhausted', feature: allowance, limit: f.limit, resetsAt });
+    s.account = { ...s.account, usage: { ...s.account.usage, creditsUsed: creditsUsed + spent, features: { ...features, [allowance]: { ...f, used: f.used + spent } } } };
+    s.usage = { ...u, today: { ...u.today, [k]: (u.today[k] ?? 0) + spent }, month_tokens: u.month_tokens + spent * 1_800 };
+    save(s);
+    return { spent, creditsLeft: f.limit - f.used - spent };
+  }
   const spent = Math.min(n, creditsIncluded - creditsUsed);
   if (spent <= 0) throw new ApiError(402, 'You have used all your AI credits for this period.');
   s.account = { ...s.account, usage: { ...s.account.usage, creditsUsed: creditsUsed + spent } };
@@ -147,7 +172,11 @@ export const mockClient: SaasClient = {
   },
 
   // The mock plays the current API: monthly and 3-month, in INR.
-  listPlans: () => delay({ plans: planById('pro').prices.filter((p) => p.currency === 'INR'), free_credits: 10 }, 150),
+  listPlans: () => delay({
+    plans: planById('pro').prices.filter((p) => p.currency === 'INR'),
+    allowances: ALLOWANCE_LIMITS,
+    free_credits: ALLOWANCES.reduce((n, f) => n + ALLOWANCE_LIMITS.free[f], 0),
+  }, 150),
 
   createCheckout: ({ interval, currency }) => {
     const s = load();
@@ -169,14 +198,14 @@ export const mockClient: SaasClient = {
       const end = new Date();
       end.setMonth(end.getMonth() + (p.interval === 'quarter' ? 3 : 1));
       const periodEnd = end.toISOString();
-      // Credits reset monthly on either plan.
+      // Allowances reset monthly on either plan.
       const resetsAt = new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString();
       s.pending = null;
       s.invoices.unshift({ id: id('inv'), date: new Date().toISOString(), amount: p.amount, currency: p.currency, status: 'paid', url: null });
       return {
         ...a,
         subscription: { plan: 'pro', status: 'active', interval: p.interval, currency: p.currency, currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false, provider: 'razorpay' },
-        usage: { creditsIncluded: planById('pro').credits, creditsUsed: 0, resetsAt },
+        usage: freshUsage('pro', resetsAt),
         entitlements: [...planById('pro').entitlements],
       };
     }),
@@ -314,7 +343,7 @@ export const mockClient: SaasClient = {
     withState((s) => {
       const day = new Date().toISOString().slice(0, 10);
       const plan = planOf(s);
-      return { plan, today: s.usage?.day === day ? s.usage.today : {}, month_tokens: s.usage?.month_tokens ?? 0, limits: AI_LIMITS[plan] };
+      return { plan, usage: s.account?.usage, today: s.usage?.day === day ? s.usage.today : {}, month_tokens: s.usage?.month_tokens ?? 0, limits: AI_LIMITS[plan] };
     }),
   pushKey: () => withState(() => ({ publicKey: MOCK_VAPID })),
   pushSubscribe: ({ endpoint }) => withState((s) => { s.push = [...new Set([...(s.push ?? []), endpoint])]; return {}; }),

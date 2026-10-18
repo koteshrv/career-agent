@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiFailureText, limitInfo, resetPhrase } from '../src/lib/saas/limits.ts';
+import { aiFailureText, allowanceLeft, limitInfo, resetDay, resetPhrase } from '../src/lib/saas/limits.ts';
 
 test('resume_limit: free gets the upgrade path, Pro is told to delete one', () => {
   const free = limitInfo(409, { code: 'resume_limit', limit: 1 }, 'free');
@@ -46,4 +46,29 @@ test('a failed AI answer shows the server message and when it resets', () => {
   assert.equal(aiFailureText(503, { code: 'ai_paused' }, 'AI is paused.', now), 'AI is paused.');
   const out = aiFailureText(402, { resetsAt: '2026-10-18T23:30:00' }, 'You have used today’s answers.', now);
   assert.match(out, /^You have used today’s answers\. It resets at 11:30/);
+});
+
+test('402 allowance_exhausted names the allowance and its reset; only Free gets the upgrade path', () => {
+  const body = { code: 'allowance_exhausted', feature: 'draft', limit: 3, resetsAt: '2026-11-01T00:00:00Z' };
+  const free = limitInfo(402, body, 'free');
+  assert.equal(free?.kind, 'allowance');
+  assert.equal(free?.upgrade, true);
+  assert.match(free!.message, /^You have used this month’s 3 drafts\. They reset on /);
+  assert.ok(free!.message.includes(resetDay(body.resetsAt)));
+  assert.match(free!.message, /Upgrade to Pro/);
+  const pro = limitInfo(402, { ...body, feature: 'evaluate', limit: 600 }, 'pro');
+  assert.equal(pro?.upgrade, false);
+  assert.match(pro!.message, /this billing month’s 600 job match evaluations/);
+  assert.doesNotMatch(pro!.message, /Upgrade/);
+  assert.match(limitInfo(402, { code: 'allowance_exhausted', feature: 'resume_import', limit: 1 }, 'free')!.message, /1 resume import\./);
+  // An older API's 402 out_of_credits is not this.
+  assert.equal(limitInfo(402, { code: 'out_of_credits' }), null);
+});
+
+test("allowanceLeft: the feature's own allowance, or the older API's shared credits", () => {
+  const features = { evaluate: { used: 5, limit: 30 }, draft: { used: 3, limit: 3 } };
+  assert.equal(allowanceLeft({ creditsIncluded: 45, creditsUsed: 8, features }, 'ai_evaluate'), 25);
+  assert.equal(allowanceLeft({ creditsIncluded: 45, creditsUsed: 8, features }, 'ai_drafts'), 0);
+  assert.equal(allowanceLeft({ creditsIncluded: 45, creditsUsed: 8, features }, 'ai_resume_import'), 0); // not sent: none
+  assert.equal(allowanceLeft({ creditsIncluded: 500, creditsUsed: 13 }, 'ai_drafts'), 487);
 });

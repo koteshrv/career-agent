@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
-import { useFreeCredits } from '../lib/saas/hooks';
+import { useAllowances, useFreeCredits } from '../lib/saas/hooks';
 import { FEED_LIMITS, resetPhrase } from '../lib/saas/limits';
 import { planById } from '../lib/saas/plans';
 import { cn } from '../lib/utils';
@@ -22,6 +22,7 @@ export function QuotaNotice({ className }: { className?: string }) {
   const { session } = useAuth();
   const location = useLocation();
   const freeCredits = useFreeCredits();
+  const allowances = useAllowances();
   const plan = session ? session.subscription.plan : null;
   const pro = planById('pro');
 
@@ -30,8 +31,8 @@ export function QuotaNotice({ className }: { className?: string }) {
     plan === 'pro'
       ? null
       : plan === 'free'
-        ? `Pro raises it to ${n(FEED_LIMITS.pro)} postings a day and adds ${n(pro.credits)} AI credits a month.`
-        : `Create a free account to keep going: ${n(FEED_LIMITS.free)} postings a day${freeCredits > 0 ? ` and ${n(freeCredits)} AI credits a month` : ''}.`;
+        ? `Pro raises it to ${n(FEED_LIMITS.pro)} postings a day${allowances ? `, with ${n(allowances.pro.evaluate)} job match evaluations and ${n(allowances.pro.draft)} drafts a month` : ` and adds ${n(pro.credits)} AI credits a month`}.`
+        : `Create a free account to keep going: ${n(FEED_LIMITS.free)} postings a day${allowances ? `, with ${n(allowances.free.evaluate)} job match evaluations and ${n(allowances.free.draft)} drafts a month` : freeCredits > 0 ? ` and ${n(freeCredits)} AI credits a month` : ''}.`;
 
   return (
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>

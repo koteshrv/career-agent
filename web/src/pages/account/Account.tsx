@@ -103,7 +103,7 @@ export function Account() {
       </Section>
 
       <Section id="plan" title="Plan" description={plan.tagline} panel actions={<PlanBadge plan={subscription.plan} />}>
-        {isPro ? (
+        {isPro || usage.features ? (
           <CreditMeter usage={usage} />
         ) : (
           <p className="text-sm text-muted-foreground max-w-prose">
@@ -163,7 +163,7 @@ export function Account() {
             <p className="font-medium text-foreground">Deleted from our servers</p>
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               <li>Your account, email and sign-in</li>
-              <li>{isPro ? 'Your Pro subscription, cancelled now with no further charges' : 'Your plan and AI credit history'}</li>
+              <li>{isPro ? 'Your Pro subscription, cancelled now with no further charges' : 'Your plan and AI usage history'}</li>
               {keepsFiles && <li>Resumes and documents kept in your account</li>}
             </ul>
           </div>

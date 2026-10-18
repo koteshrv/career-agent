@@ -86,12 +86,15 @@ function Posting({ job, sample, className }: { job: Job; sample: boolean; classN
   );
 }
 
-/** The hero: the newest postings in India from the job index, or the saved sample until the bot check passes. */
+/** Visitors on Indian time see India's newest postings; everyone else the newest worldwide. ponytail: timezone, not geo-IP. */
+const IN_INDIA = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Calcutta' || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Kolkata'; } catch { return false; } })();
+
+/** The hero: the newest postings from the job index, or the saved sample until the bot check passes. */
 function LatestPostings() {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
-  const { data, error } = useSWR<JobsResponse>(`/v1/jobs?country=IN&limit=${PANEL_SIZE}`, fetcher, opts);
+  const { data, error } = useSWR<JobsResponse>(`/v1/jobs?${IN_INDIA ? 'country=IN&' : ''}limit=${PANEL_SIZE}`, fetcher, opts);
   // Same key as the jobs toolbar, so the feed opens with the count already loaded.
   const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
   const { data: countries } = useSWR<CountriesResponse>('/v1/countries', fetcher, opts);
@@ -141,7 +144,7 @@ function LatestPostings() {
         </form>
 
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-4 pb-3 sm:px-6">
-          <h2 id="latest" className="text-base font-medium text-foreground">Latest postings in India</h2>
+          <h2 id="latest" className="text-base font-medium text-foreground">{IN_INDIA ? 'Latest postings in India' : 'Latest postings'}</h2>
           {!live && (
             <p role="status" className="text-sm text-muted-foreground">
               {error ? 'A saved sample. Open the feed for the latest.' : 'A saved sample until the latest load'}
@@ -177,7 +180,7 @@ const DIFFERENCES = [
 ] as const;
 
 const FORMS = [
-  ['Salary in the units the form asks for', 'Current and expected pay go in the way each form labels them: CTC in LPA on Indian forms, annual salary elsewhere. Notice period, serving notice and last working day are profile fields too. The next extension release fills them in.'],
+  ['Salary in the units the form asks for', 'Current and expected CTC in LPA, the way Indian forms ask, is in your profile today; salary in other currencies is coming. Notice period, serving notice and last working day are profile fields too. The next extension release fills them in.'],
   ['Work authorization and sponsorship', 'Whether you can work in a country, and whether you will need a visa, are set once in your profile and used to answer the eligibility and sponsorship questions forms ask.'],
   ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, with Pro, for you to edit before you submit.'],
   ['Strong in India', `Indian hiring systems like Darwinbox and Keka, CTC in LPA. Beside ${GLOBAL_ATS}, the index reads ${INDIA_ATS}. Darwinbox and Keka autofill comes with the extension’s next release.`],

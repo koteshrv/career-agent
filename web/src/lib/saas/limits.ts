@@ -1,9 +1,37 @@
 /**
- * Friendly text for the API's limit and pause answers: 409 resume_limit, 429 ai_limit, 503 ai_paused.
- * No imports, so scripts/limits.test.ts runs it straight in node.
+ * Friendly text for the API's limit and pause answers: 402 allowance_exhausted, 409 resume_limit, 429 ai_limit,
+ * 503 ai_paused. No imports, so scripts/limits.test.ts runs it straight in node.
  */
-export interface LimitBody { code?: unknown; limit?: unknown; scope?: unknown; resets_at?: unknown }
-export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused'; message: string; upgrade: boolean }
+export interface LimitBody { code?: unknown; limit?: unknown; scope?: unknown; resets_at?: unknown; feature?: unknown; resetsAt?: unknown }
+export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused' | 'allowance'; message: string; upgrade: boolean }
+
+/** The monthly AI allowances (career-agent-api src/saas/credits.ts). */
+export type Allowance = 'evaluate' | 'draft' | 'answer' | 'resume_import';
+export const ALLOWANCES: Allowance[] = ['evaluate', 'draft', 'answer', 'resume_import'];
+export const ALLOWANCE_NAMES: Record<Allowance, { one: string; many: string }> = {
+  evaluate: { one: 'job match evaluation', many: 'job match evaluations' },
+  draft: { one: 'draft', many: 'drafts' },
+  answer: { one: 'AI answer', many: 'AI answers' },
+  resume_import: { one: 'resume import', many: 'resume imports' },
+};
+/** The allowance an entitlement spends. */
+export const ALLOWANCE_OF: Record<string, Allowance> = {
+  ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'draft', ai_resume_import: 'resume_import',
+};
+
+interface UsageLike { creditsIncluded: number; creditsUsed: number; features?: Partial<Record<Allowance, { used: number; limit: number }>> }
+/** What is left for a feature: its own allowance on an API that sends them, else the older API's shared credits. */
+export function allowanceLeft(usage: UsageLike, feature: string): number {
+  const f = usage.features?.[ALLOWANCE_OF[feature] ?? (feature as Allowance)];
+  if (usage.features) return f ? Math.max(0, f.limit - f.used) : 0;
+  return Math.max(0, usage.creditsIncluded - usage.creditsUsed);
+}
+
+/** "1 November"; '' when the server sent no usable time. */
+export function resetDay(iso: unknown): string {
+  const d = typeof iso === 'string' ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : '';
+}
 
 /** Resumes an account keeps, by plan. The server enforces it; this is for copy only. */
 export const RESUME_LIMITS = { free: 1, pro: 4 } as const;
@@ -22,6 +50,16 @@ export function resetPhrase(iso: unknown, now = new Date()): string {
 }
 
 export function limitInfo(status: number, body: LimitBody, plan: 'free' | 'pro' = 'free', now = new Date()): LimitInfo | null {
+  if (status === 402 && body.code === 'allowance_exhausted') {
+    const names = ALLOWANCE_NAMES[body.feature as Allowance] ?? { one: 'AI action', many: 'AI actions' };
+    const n = typeof body.limit === 'number' ? body.limit : null;
+    const day = resetDay(body.resetsAt);
+    const used = `You have used ${plan === 'pro' ? 'this billing month’s' : 'this month’s'} ${n === null ? '' : `${n} `}${n === 1 ? names.one : names.many}.`;
+    const resets = day ? ` ${n === 1 ? 'It resets' : 'They reset'} on ${day}.` : '';
+    return plan === 'pro'
+      ? { kind: 'allowance', upgrade: false, message: `${used}${resets}` }
+      : { kind: 'allowance', upgrade: true, message: `${used}${resets} Upgrade to Pro for more.` };
+  }
   if (status === 409 && body.code === 'resume_limit') {
     const n = typeof body.limit === 'number' ? body.limit : RESUME_LIMITS[plan];
     return plan === 'pro'

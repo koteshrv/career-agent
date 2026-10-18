@@ -6,6 +6,7 @@ import { UpgradeDialog } from './UpgradeDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useAiGate } from '../../lib/saas/flags';
 import type { Feature } from '../../lib/saas/types';
+import { ALLOWANCE_NAMES, ALLOWANCE_OF, limitInfo } from '../../lib/saas/limits';
 
 interface UpgradeGateProps {
   feature: Feature;
@@ -17,7 +18,8 @@ interface UpgradeGateProps {
 
 /**
  * Wraps an AI control. Signed out: "Sign in to use AI". Free: "Upgrade to Pro" (opens the upgrade dialog).
- * Pro with no credits left: a disabled "Out of credits" with the reset date. Otherwise the children.
+ * This feature's monthly allowance used up: on Pro a disabled "Drafts used up, resets 1 Nov"; on Free the same
+ * words open the upgrade dialog. Otherwise the children.
  * The server re-checks every AI call; this only keeps people from hitting a 402.
  */
 export function UpgradeGate({ feature, children, size = 'md', className }: UpgradeGateProps) {
@@ -54,11 +56,29 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
     );
   }
 
-  const resets = session?.usage.resetsAt;
+  const usage = session?.usage;
+  const resets = usage?.resets_at ?? usage?.resetsAt;
+  const day = resets ? new Date(resets).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+  const allowance = ALLOWANCE_OF[feature];
+  // An older API has one pool of credits; a newer one an allowance per feature.
+  const what = usage?.features ? ALLOWANCE_NAMES[allowance].many.replace(/^./, (c) => c.toUpperCase()) : 'Credits';
+  const label = `${what} used up${day ? `, resets ${day}` : ''}`;
+  if (usage?.features && session?.subscription.plan === 'free') {
+    const reason = limitInfo(402, { code: 'allowance_exhausted', feature: allowance, limit: usage.features[allowance]?.limit, resetsAt: resets }, 'free')?.message;
+    return (
+      <>
+        <Button size={size} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <Sparkles />
+          {label}
+        </Button>
+        <UpgradeDialog open={open} onClose={() => setOpen(false)} reason={reason} />
+      </>
+    );
+  }
   return (
-    <Button size={size} className={className} disabled aria-disabled="true" title="Your AI credits are used up for this period">
+    <Button size={size} className={className} disabled aria-disabled="true" title={`Your ${what.toLowerCase()} are used up for this period`}>
       <Sparkles />
-      {resets ? `Out of credits, resets ${new Date(resets).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : 'Out of credits'}
+      {label}
     </Button>
   );
 }

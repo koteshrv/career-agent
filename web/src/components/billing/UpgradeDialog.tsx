@@ -2,13 +2,20 @@ import { Link, useLocation } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { Dialog } from '../ui/dialog';
 import { Button } from '../ui/button';
-import { billableCurrency, formatPrice, offeredPrices, planById } from '../../lib/saas/plans';
-import { usePlanCatalogue } from '../../lib/saas/hooks';
+import { billableCurrency, formatPrice, offeredPrices, planById, planFeatures } from '../../lib/saas/plans';
+import { useAllowances, usePlanCatalogue } from '../../lib/saas/hooks';
+import { clearUpgradeReason, lastUpgradeReason } from '../../lib/saas/ai';
 import { getInitialCurrency } from '../../lib/geoPricing';
 
-/** What Pro unlocks and what it costs, with a straight path to checkout. Prices are display-only; the server charges from its own table. */
-export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * What Pro unlocks and what it costs, with a straight path to checkout. Prices are display-only; the server charges
+ * from its own table. `reason` (or the last AI call's 402) says which allowance ran out and when it resets.
+ */
+export function UpgradeDialog({ open, onClose: close, reason }: { open: boolean; onClose: () => void; reason?: string }) {
   const location = useLocation();
+  const allowances = useAllowances();
+  const shown = reason || (open ? lastUpgradeReason() : '');
+  const onClose = () => { clearUpgradeReason(); close(); };
   const pro = planById('pro');
   const currency = billableCurrency(getInitialCurrency().currency);
   const offered = offeredPrices(usePlanCatalogue().data, currency);
@@ -36,8 +43,9 @@ export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () =>
         </>
       }
     >
+      {shown && <p role="status" className="mb-4 rounded-md bg-muted px-3 py-2 text-sm text-foreground">{shown}</p>}
       <ul className="space-y-2 text-sm text-foreground">
-        {pro.features.map((f) => (
+        {planFeatures(pro, allowances?.pro).map((f) => (
           <li key={f} className="flex items-start gap-2">
             <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
             {f}
@@ -46,7 +54,7 @@ export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () =>
       </ul>
       {monthly && (
         <p className="mt-4 text-sm text-muted-foreground">
-          {formatPrice(monthly)} a month{quarterly ? `, or ${formatPrice(quarterly)} every 3 months` : ''}{gst}. One credit is one AI evaluation or draft. Cancel any time; everything outside AI stays free.
+          {formatPrice(monthly)} a month{quarterly ? `, or ${formatPrice(quarterly)} every 3 months` : ''}{gst}.{allowances ? '' : ' One credit is one AI evaluation or draft.'} Cancel any time; everything outside AI stays free.
         </p>
       )}
     </Dialog>

@@ -45,7 +45,7 @@ Deletion is **immediate and cannot be undone**. It:
 
 - ends any Pro subscription at once, with no further charges;
 - deletes your account, email and sign-in;
-- deletes your matching profile, match scores, AI usage history and credit history;
+- deletes your matching profile, match scores, AI usage history and AI allowance usage;
 - deletes every resume and document stored in your account.
 
 We keep only **invoices**, because tax law requires it, and they are no longer linked to you.

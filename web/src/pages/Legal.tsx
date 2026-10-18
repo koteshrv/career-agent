@@ -153,9 +153,9 @@ export function Privacy() {
           numbers, UPI handles and bank details never reach our servers: Razorpay takes the payment on its own pages and
           tells us only whether it succeeded.
         </p>
-        <h3>Processing logs — to meter credits and fix problems</h3>
+        <h3>Processing logs — to meter AI allowances and fix problems</h3>
         <p>
-          Each AI request writes one row recording the feature used, the model, the credits billed, the token counts, an
+          Each AI request writes one row recording the feature used, the model, how much of its allowance it used, the token counts, an
           estimated cost and whether it succeeded. That row holds no prompt, profile, resume text or generated output.
         </p>
       </section>
@@ -222,7 +222,7 @@ export function Privacy() {
         <ul>
           <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
           <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
-          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, then removes your user record with its sign-in identities, sessions, profile, match scores, AI request log and credit history. Only invoices are kept, detached from you.</li>
+          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, then removes your user record with its sign-in identities, sessions, profile, match scores, AI request log and AI allowance usage. Only invoices are kept, detached from you.</li>
           <li><strong>Withdraw consent.</strong> Turn the digest off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
           <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
           <li><strong>Grievances.</strong> Complain to <Grievance />. We respond within <F k="grievanceResponseTime" />.</li>
@@ -274,10 +274,11 @@ export function Terms() {
       <section>
         <h2>Free and Pro</h2>
         <ul>
-          <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit.</li>
-          <li><strong>Pro.</strong> Everything in Free plus the AI features, metered in credits: 500 credits each month. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by email or push. One credit is one posting evaluated, one draft written, or one resume imported.</li>
-          <li>Credits reset at the start of each monthly period and do not roll over. 3-month subscriptions get 500 credits each month, not 1,500 at once.</li>
-          <li>A failed AI request costs nothing: reserved credits are refunded automatically.</li>
+          <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit. With an account, Free also includes a small monthly allowance for each AI feature.</li>
+          <li><strong>Pro.</strong> Everything in Free with larger monthly AI allowances. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by email or push.</li>
+          <li>Each AI feature has its own monthly allowance: job match evaluations (one per posting scored), drafts (one per cover letter, cold email or tailored resume), AI answers (one per application question answered by the AI) and resume imports. The <Link to="/pricing" className={a}>Pricing</Link> page lists the current allowances for each plan.</li>
+          <li>Allowances reset at the start of each monthly period (the 1st of the month on Free, the billing date on Pro) and do not roll over. 3-month subscriptions get the allowance each month, not three months' worth at once.</li>
+          <li>A failed AI request costs nothing: whatever it reserved from an allowance is returned automatically.</li>
           <li>Pro is for one person. Do not share an account.</li>
         </ul>
       </section>
@@ -327,7 +328,7 @@ export function Terms() {
         <h2>Using it fairly</h2>
         <ul>
           <li>Do not scrape, bulk-download or resell the index, or use it to build a competing database.</li>
-          <li>Do not try to get round the credit limits, the rate limits or the bot check, or share credentials.</li>
+          <li>Do not try to get round the AI allowances, the rate limits or the bot check, or share credentials.</li>
           <li>Do not use the AI features to impersonate someone, to produce false claims about qualifications, or for anything illegal.</li>
           <li>Do not attack, overload or probe the service, or interfere with anyone else's use of it.</li>
         </ul>
@@ -461,7 +462,7 @@ export function Contact() {
         <p>
           Email <Email k="supportEmail" /> or call <F k="supportPhone" />. We aim to answer within{' '}
           <F k="supportResponseTime" />. Include the email address on your account if your question is about billing or
-          AI credits.
+          AI allowances.
         </p>
       </section>
 

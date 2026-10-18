@@ -1,13 +1,13 @@
 import { ApiError, saas, type AiJob, type AiProfile, type AiDraftKind, type ImportedProfile } from './client';
 import { mutate } from 'swr';
-import { setCreditsLeft } from '../../context/AuthContext';
-import { limitInfo } from './limits';
+import { currentPlan, setCreditsLeft } from '../../context/AuthContext';
+import { limitInfo, type Allowance } from './limits';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 
 /**
  * The server AI path (contract 6.1). Every call goes through `meter()`, which keeps the
- * credit meter in step with the response and turns the API's gate statuses into an
+ * allowance meter in step with the response and turns the API's gate statuses into an
  * AiGateError the pages answer with <UpgradeDialog> instead of a red error box.
  */
 export type AiGateReason = 'signin' | 'upgrade' | 'credits' | 'limit' | 'paused';
@@ -20,10 +20,18 @@ export class AiGateError extends Error {
   }
 }
 
-async function meter<T extends { creditsLeft: number }>(call: () => Promise<T>): Promise<T> {
+/**
+ * Why the last upgrade prompt opened (which allowance ran out, when it resets), for <UpgradeDialog>: the pages open
+ * it from aiError() without passing a message. ponytail: module state, one dialog at a time.
+ */
+let upgradeReason = '';
+export const lastUpgradeReason = () => upgradeReason;
+export const clearUpgradeReason = () => { upgradeReason = ''; };
+
+async function meter<T extends { creditsLeft: number }>(feature: Allowance, call: () => Promise<T>): Promise<T> {
   try {
     const out = await call();
-    setCreditsLeft(out.creditsLeft);
+    setCreditsLeft(out.creditsLeft, feature);
     void mutate('v1/ai/usage'); // the usage meter, when one is on screen
     return out;
   } catch (e) {
@@ -31,8 +39,12 @@ async function meter<T extends { creditsLeft: number }>(call: () => Promise<T>):
       if (e.status === 401) throw new AiGateError('signin', 'Sign in to use AI features.');
       if (e.status === 403) throw new AiGateError('upgrade', e.message);
       if (e.status === 402) {
-        setCreditsLeft(0);
-        throw new AiGateError('credits', e.message);
+        // A newer API names the allowance (allowance_exhausted); an older one has one pool (out_of_credits).
+        const info = limitInfo(402, e.body, currentPlan());
+        setCreditsLeft(0, (e.body.feature as Allowance | undefined) ?? feature);
+        if (info && !info.upgrade) throw new AiGateError('limit', info.message);
+        upgradeReason = info?.message ?? '';
+        throw new AiGateError('credits', info?.message ?? e.message);
       }
       // 429 ai_limit (daily or monthly cap, with resets_at) and 503 ai_paused: a plain message, no upgrade dialog.
       const limit = limitInfo(e.status, e.body);
@@ -48,23 +60,23 @@ export const forPrompt = ({ resumeText: _t, resumeFileName: _f, gender: _g, vete
 /** The server scores 0–100; evaluations are stored on the extension's 0–5 (screens show 0–100, see score100). */
 const toFive = (r: JobEvaluation): JobEvaluation => ({ ...r, score: r.score / 20 });
 
-/** Up to 20 jobs, 1 credit per result returned. Jobs the model could not score come back missing. */
+/** Up to 20 jobs, one evaluation per result returned. Jobs the model could not score come back missing. */
 export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Promise<{ results: JobEvaluation[]; creditsLeft: number }> {
-  const out = await meter(() => saas().evaluate({ jobs, profile: forPrompt(profile) }));
+  const out = await meter('evaluate', () => saas().evaluate({ jobs, profile: forPrompt(profile) }));
   return { ...out, results: out.results.map(toFive) };
 }
 
-/** One cover letter, cold email or application answer. 1 credit. */
+/** One cover letter, cold email or application answer. One draft. */
 export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; company: string; description?: string }; profile: CandidateProfile; question?: string }) =>
-  meter(() => saas().draft({ ...input, profile: forPrompt(input.profile) }));
+  meter('draft', () => saas().draft({ ...input, profile: forPrompt(input.profile) }));
 
-/** A tailored resume as structured JSON, grounded in the profile. 1 credit. */
+/** A tailored resume as structured JSON, grounded in the profile. One draft. */
 export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile }) =>
-  meter(() => saas().tailor({ job: input.job, profile: forPrompt(input.profile) }));
+  meter('draft', () => saas().tailor({ job: input.job, profile: forPrompt(input.profile) }));
 
-/** Profile fields from resume text extracted in this browser. 1 credit. */
+/** Profile fields from resume text extracted in this browser. One resume import. */
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
-  meter(() => saas().resumeImport({ resumeText }));
+  meter('resume_import', () => saas().resumeImport({ resumeText }));
 
 /** What a page shows when an AI call fails: the message, and whether to open the upgrade dialog. */
 export function aiError(e: unknown): { message: string; upgrade: boolean } {

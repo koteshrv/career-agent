@@ -9,7 +9,7 @@ import { addLog } from './logger';
 
 /**
  * Batch triage that outlives the page: it walks the whole result set (not just the rows on screen), then scores
- * postings twenty at a time on the server (POST /v1/ai/evaluate, one credit each). Progress lives here, so leaving For you and
+ * postings twenty at a time on the server (POST /v1/ai/evaluate, one job match evaluation each). Progress lives here, so leaving For you and
  * coming back shows the same run; results are saved per batch, so a stop or a crash keeps everything scored so far.
  */
 export const BATCH = 20;

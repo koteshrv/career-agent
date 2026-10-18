@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Popover } from '../ui/popover';
 import { Button } from '../ui/button';
 import { PlanBadge } from '../billing/PlanBadge';
+import { allowanceLeft } from '../../lib/saas/limits';
 import { UserAvatar } from './UserAvatar';
 
 const item = 'flex h-9 w-full items-center rounded-xs px-3 text-sm text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none';
@@ -37,6 +38,10 @@ export function AccountMenu() {
   const { user, subscription, usage } = session;
   const isPro = subscription.plan === 'pro';
   const creditsLeft = Math.max(0, usage.creditsIncluded - usage.creditsUsed);
+  // A newer API: the two allowances people spend most. An older one: Pro's credit pool.
+  const left = usage.features
+    ? `${allowanceLeft(usage, 'ai_evaluate').toLocaleString()} evaluations · ${allowanceLeft(usage, 'ai_drafts').toLocaleString()} drafts left`
+    : isPro ? `${creditsLeft.toLocaleString()} AI credits left` : '';
   const close = () => setOpen(false);
 
   return (
@@ -59,7 +64,7 @@ export function AccountMenu() {
             <PlanBadge plan={subscription.plan} />
           </div>
           {user.name && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
-          {isPro && <p className="mt-1 text-xs text-muted-foreground tabular-nums">{creditsLeft.toLocaleString()} AI credits left</p>}
+          {left && <p className="mt-1 text-xs text-muted-foreground tabular-nums">{left}</p>}
         </div>
         <div className="my-1 h-px bg-border" aria-hidden="true" />
         <nav aria-label="Account">

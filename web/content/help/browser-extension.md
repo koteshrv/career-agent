@@ -45,7 +45,7 @@ When an employer's site confirms that your application went through, the extensi
 
 ## AI help in forms
 
-Connecting the extension to your CareerAgent account is coming soon. Once connected, it can ask the AI which profile field an unusual question wants, and draft an answer to an open question for you to edit. Only the form's question labels and options are sent to work out which field is which, never your profile values. These count toward your account's [daily limits](/help/ai-credits). Without a connection, autofill still works from your profile, without AI.
+Connecting the extension to your CareerAgent account is coming soon. Once connected, it can ask the AI which profile field an unusual question wants, and draft an answer to an open question for you to edit. Only the form's question labels and options are sent to work out which field is which, never your profile values. Answering a question uses one of your monthly [AI answers](/help/ai-credits); working out an unusual field uses one only when the AI has to be asked, and the usual fields never do. Without a connection, autofill still works from your profile, without AI.
 
 ## What it stores
 

@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { saas } from '../lib/saas/client';
 import { syncAfterSignIn } from '../lib/serverProfile';
 import { clearHostedToken, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
-import type { Feature, Session } from '../lib/saas/types';
+import type { Allowance, Feature, PlanId, Session } from '../lib/saas/types';
+import { allowanceLeft } from '../lib/saas/limits';
 
 interface AuthState {
   session: Session | null;
@@ -16,9 +17,9 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 /**
- * Every AI response carries the credits left after it. The AI helpers (src/lib/saas/ai.ts)
- * run outside React too, so they announce that number as an event and the provider folds it
- * into the live session; <CreditMeter> and the gates then update without refetching.
+ * Every AI response carries what is left after it: of that feature's monthly allowance, or of the older API's
+ * credit pool. The AI helpers (src/lib/saas/ai.ts) run outside React too, so they announce that number as an event
+ * and the provider folds it into the live session; <CreditMeter> and the gates then update without refetching.
  */
 /** Once per page load: an extension on hosted whose token is missing or ends within a day gets a fresh one. */
 let renewalTried = false;
@@ -33,7 +34,19 @@ async function renewExtensionToken(email: string) {
 }
 
 const CREDITS_EVENT = 'careeragent_credits_left';
-export const setCreditsLeft = (creditsLeft: number) => window.dispatchEvent(new CustomEvent(CREDITS_EVENT, { detail: creditsLeft }));
+export const setCreditsLeft = (creditsLeft: number, feature?: Allowance) =>
+  window.dispatchEvent(new CustomEvent(CREDITS_EVENT, { detail: { left: creditsLeft, feature } }));
+
+/** The signed-in plan, for code outside React (the AI helpers' messages). */
+let knownPlan: PlanId = 'free';
+export const currentPlan = () => knownPlan;
+
+function withLeft(s: Session, left: number, feature?: Allowance): Session {
+  const features = s.usage.features;
+  if (!features) return { ...s, usage: { ...s.usage, creditsUsed: Math.max(0, s.usage.creditsIncluded - left) } };
+  const f = feature && features[feature];
+  return f ? { ...s, usage: { ...s.usage, features: { ...features, [feature]: { ...f, used: Math.max(0, f.limit - left) } } } } : s;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -56,10 +69,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (email) void renewExtensionToken(email);
   }, [userId, email]);
 
+  useEffect(() => { knownPlan = session?.subscription.plan ?? 'free'; }, [session]);
+
   useEffect(() => {
     const onCredits = (e: Event) => {
-      const left = (e as CustomEvent<number>).detail;
-      setSession((s) => (s ? { ...s, usage: { ...s.usage, creditsUsed: Math.max(0, s.usage.creditsIncluded - left) } } : s));
+      const { left, feature } = (e as CustomEvent<{ left: number; feature?: Allowance }>).detail;
+      setSession((s) => (s ? withLeft(s, left, feature) : s));
     };
     window.addEventListener(CREDITS_EVENT, onCredits);
     return () => window.removeEventListener(CREDITS_EVENT, onCredits);
@@ -75,10 +90,10 @@ export function useAuth(): AuthState {
   return ctx;
 }
 
-/** Whether the signed-in user's plan includes a feature, plus remaining AI credits. */
+/** Whether the signed-in user's plan includes a feature, plus what is left of its monthly allowance. */
 export function useEntitlement(feature: Feature) {
   const { session, loading } = useAuth();
   const allowed = !!session?.entitlements.includes(feature);
-  const creditsLeft = session ? Math.max(0, session.usage.creditsIncluded - session.usage.creditsUsed) : 0;
+  const creditsLeft = session ? allowanceLeft(session.usage, feature) : 0;
   return { allowed, signedIn: !!session, loading, creditsLeft };
 }
