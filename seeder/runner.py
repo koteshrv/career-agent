@@ -844,23 +844,9 @@ def _cap_utf8(text: str, limit: int = 63000) -> str:
 
 
 def posted_at_or_now(date_posted, now_iso):
-    """The posting's own datePosted when it is plausible, else now.
-
-    Career pages sometimes publish future or ancient dates (one ATS shows 2028);
-    anything after now or older than a year is treated as unknown.
-    """
-    if not date_posted:
-        return now_iso
-    try:
-        d = datetime.fromisoformat(str(date_posted).replace("Z", "+00:00"))
-    except ValueError:
-        return now_iso
-    if d.tzinfo is None:
-        d = d.replace(tzinfo=timezone.utc)
-    now = datetime.fromisoformat(now_iso)
-    if d > now or (now - d).days > 365:
-        return now_iso
-    return d.isoformat()
+    """The posting's own datePosted when plausible (see plausible_posted_at), else now."""
+    from database.db import plausible_posted_at
+    return plausible_posted_at(date_posted, datetime.fromisoformat(now_iso)) or now_iso
 
 def _push_via_api(rows: List[Dict], api_url: str) -> bool:
     records = []

@@ -551,6 +551,28 @@ def get_jobs_to_refetch(session_factory, companies: Optional[List[str]] = None, 
     return rows[:limit] if limit else rows
 
 
+
+def plausible_posted_at(value, now=None):
+    """The posting's own datePosted as ISO-8601 when plausible, else None.
+
+    Career pages sometimes publish future or ancient dates (one ATS shows 2028), so
+    anything after now or older than a year counts as unknown.
+    """
+    if not value:
+        return None
+    from datetime import datetime, timezone
+    try:
+        d = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if d > now or (now - d).days > 365:
+        return None
+    return d.isoformat()
+
+
 def _row_for_sync(r) -> Dict:
     """
     One row as both central-store writers (API and Postgres) send it. seeded_jobs keeps
@@ -593,6 +615,7 @@ def _row_for_sync(r) -> Dict:
         "raw_description": r.raw_description,
         "cleaned_description": r.cleaned_description,
         "structured_metadata": meta,
+        "date_posted": getattr(r, "date_posted", None),
     }
 
 

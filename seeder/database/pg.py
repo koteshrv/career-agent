@@ -19,6 +19,8 @@ import os
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
+from database.db import plausible_posted_at
+
 MAX_TEXT = 60_000  # jobs.raw_description / cleaned_description are documented as <= 64 KB
 MAX_SHORT = 512
 VALID_WORKPLACE = {"remote", "hybrid", "onsite"}
@@ -27,11 +29,11 @@ _UPSERT = """
 INSERT INTO jobs (
     id, job_fingerprint, company, title, location, url, ats_provider,
     workplace_type, country_code, status, raw_description, cleaned_description,
-    content_hash, structured_metadata, last_verified_at
+    content_hash, structured_metadata, posted_at, last_verified_at
 ) VALUES (
     gen_random_uuid(), %(fingerprint)s, %(company)s, %(title)s, %(location)s, %(url)s, %(ats_provider)s,
     %(workplace_type)s, %(country_code)s, 'active', %(raw_description)s, %(cleaned_description)s,
-    %(content_hash)s, %(structured_metadata)s::jsonb, now()
+    %(content_hash)s, %(structured_metadata)s::jsonb, %(posted_at)s::timestamptz, now()
 )
 ON CONFLICT (job_fingerprint) DO UPDATE SET
     company             = EXCLUDED.company,
@@ -47,6 +49,7 @@ ON CONFLICT (job_fingerprint) DO UPDATE SET
     content_hash        = COALESCE(EXCLUDED.content_hash, jobs.content_hash),
     structured_metadata = CASE WHEN EXCLUDED.structured_metadata <> '{}'::jsonb
                                THEN EXCLUDED.structured_metadata ELSE jobs.structured_metadata END,
+    posted_at           = LEAST(jobs.posted_at, EXCLUDED.posted_at),
     last_verified_at    = now()
 """
 
@@ -110,6 +113,8 @@ def to_params(row: Dict) -> Dict:
         "cleaned_description": _clean(row.get("cleaned_description"), MAX_TEXT),
         "content_hash": hashlib.sha256(raw.encode("utf-8")).hexdigest() if raw else None,
         "structured_metadata": json.dumps(meta).replace("\\u0000", ""),
+        # The posting's own date when plausible; LEAST() in the upsert keeps the earliest.
+        "posted_at": plausible_posted_at(row.get("date_posted")),
     }
 
 
