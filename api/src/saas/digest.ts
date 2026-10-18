@@ -5,6 +5,7 @@ import { config } from '../config';
 import { pool } from '../db';
 import { isValidUuid, secretEquals } from '../app';
 import { checkRateLimit } from '../redis';
+import { cleanReason } from './ai';
 import { sendEmail } from './email';
 import { cronAuthorized, minScoreSql, withRunLock } from './matching';
 
@@ -45,8 +46,9 @@ export interface DigestRow {
   user_id: string; email: string; job_id: string; company: string; title: string; score: number; reason: string | null; url: string;
 }
 
+// cleanReason again: scores stored before it existed may still carry links.
 const oneLine = (s: string | null) => {
-  const t = (s ?? '').replace(/\s+/g, ' ').trim();
+  const t = cleanReason(s);
   return t.length > 200 ? `${t.slice(0, 199)}…` : t;
 };
 
