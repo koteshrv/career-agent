@@ -9,7 +9,7 @@ import { UserAvatar } from './UserAvatar';
 
 const item = 'flex h-9 w-full items-center rounded-xs px-3 text-sm text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none';
 
-/** Header account control: Pricing and Sign in when signed out, an avatar menu when signed in. Shown at every width. */
+/** Header account control: Pricing, then Sign in when signed out or the avatar menu when signed in. Shown at every width. */
 export function AccountMenu() {
   const { session, loading, signOut } = useAuth();
   const [open, setOpen] = useState(false);
@@ -23,9 +23,7 @@ export function AccountMenu() {
     const onAuthPage = pathname === '/signin' || pathname.startsWith('/auth/');
     return (
       <>
-        <Link to="/pricing" className="inline-flex h-8 items-center rounded-xs px-2 sm:px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-          Pricing
-        </Link>
+        <PricingLink />
         {!onAuthPage && (
           <Button asChild variant="primary" size="sm">
             <Link to={`/signin?next=${encodeURIComponent(pathname + search)}`}>Sign in</Link>
@@ -44,6 +42,8 @@ export function AccountMenu() {
   const close = () => setOpen(false);
 
   return (
+    <>
+    <PricingLink />
     <div className="relative ml-1">
       <button
         ref={triggerRef}
@@ -85,5 +85,14 @@ export function AccountMenu() {
         </nav>
       </Popover>
     </div>
+    </>
+  );
+}
+
+function PricingLink() {
+  return (
+    <Link to="/pricing" className="inline-flex h-8 items-center rounded-xs px-2 sm:px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+      Pricing
+    </Link>
   );
 }
