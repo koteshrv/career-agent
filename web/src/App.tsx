@@ -15,6 +15,7 @@ import { Landing } from './pages/Landing';
 import { HelpIndex, HelpArticle, BlogIndex, BlogPost } from './pages/Content';
 import { BotCheck } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
+import { InstallHint } from './components/InstallHint';
 import { ThemeProvider } from './components/ThemeProvider';
 import { ResumeImportDialog } from './components/ResumeImportDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -107,6 +108,7 @@ function App() {
                       </Routes>
                     </div>
                   </ErrorBoundary>
+                  {HOSTED && <InstallHint />}
                   <WorkspaceFooter />
                   <BottomTabs />
                   <BotCheck />

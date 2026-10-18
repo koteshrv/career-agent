@@ -1,0 +1,44 @@
+---
+title: Install CareerAgent on your phone and get match alerts
+description: Add CareerAgent to your home screen on Android or iPhone, turn on notifications for new matches, and who gets them.
+date: 2026-10-18
+order: 11
+---
+
+CareerAgent is a web app you can add to your phone's home screen. It then opens full screen, like any other app, and can send you a notification when it finds new postings that match your profile. There is nothing to download from an app store.
+
+## Install on Android (Chrome)
+
+1. Open [careeragent.fyi](/jobs) in Chrome.
+2. Tap **Add CareerAgent to your home screen** under the Jobs feed, or in [Settings](/settings#notifications) under Notifications. If you don't see the button, open Chrome's **⋮** menu and tap **Install app** (on some phones it says **Add to Home screen**).
+3. Confirm. CareerAgent appears on your home screen and in your app drawer.
+
+## Install on iPhone or iPad (Safari)
+
+1. Open [careeragent.fyi](/jobs) in Safari.
+2. Tap **Share** (the square with an arrow), then **Add to Home Screen**, then **Add**.
+3. Open CareerAgent from the new home screen icon and **sign in again**. iOS keeps the home screen app separate from Safari, so you are not signed in there yet.
+
+On iPhone and iPad, notifications only work in the home screen app, on iOS or iPadOS 16.4 or later. In a Safari tab the switch doesn't appear at all.
+
+## Turn on match alerts
+
+1. Sign in, then open [Settings](/settings#notifications).
+2. Under **Notifications**, turn on **New match alerts on this device**.
+3. When your browser asks, tap **Allow**.
+
+Each phone or browser is switched on separately, and you can have alerts on in up to 10 of them. Tapping an alert opens [For you](/matches).
+
+## Who gets alerts, and when
+
+Alerts come from background matching, which is part of **Pro**. You can turn the switch on with a Free account, but nothing is sent until you're on Pro.
+
+Every few hours, CareerAgent scores new postings against your [profile](/profile): your target roles, skills, locations and exclusions. If a run finds postings at or above your **Minimum score** (70 unless you change it in your profile), you get one notification listing them, best first. A run that finds nothing new above your minimum score sends nothing, so quiet days are normal. The more complete your profile, especially your target roles, the better the matches.
+
+## Turn alerts off
+
+- **On one device:** open [Settings](/settings#notifications) on that device and turn off **New match alerts on this device**.
+- **From your phone's settings:** block notifications for CareerAgent in Android's app settings, or in iOS Settings › Notifications › CareerAgent. Turn them back on there before you use the switch again.
+- **Everywhere at once:** turn the switch off on each device, or delete your account (see [Privacy and deleting your account](/help/privacy-and-deleting-your-account)), which removes every subscription.
+
+To remove the app itself, delete it from your home screen the way you would any other app.

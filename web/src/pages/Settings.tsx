@@ -18,6 +18,8 @@ import { cn } from '../lib/utils';
 import { LINKS } from '../config/links';
 import { usePushKey } from '../lib/saas/hooks';
 import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
+import { iosNotInstalled, promptInstall, useInstallPrompt } from '../lib/install';
+import { useAuth } from '../context/AuthContext';
 
 export function Settings() {
   const { theme, setTheme } = useTheme();
@@ -294,23 +296,32 @@ export function Settings() {
 }
 
 /**
- * Push for new matches. Shown only signed in, in a browser with push, on an API that has /v1/push/key.
+ * Push for new matches, plus how to install the app. The switch shows only signed in, in a browser with push, on an
+ * API that has /v1/push/key; on iOS that means the Home Screen app, so a Safari tab gets the install steps instead.
  * Permission is asked on the switch's click, never on load.
  */
 function NotificationsSection() {
   const toast = useToast();
   const supported = pushSupported();
   const { data } = usePushKey();
+  const { session } = useAuth();
+  const installPrompt = useInstallPrompt();
+  const ios = iosNotInstalled();
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!supported || !data) return;
     currentSubscription().then((s) => setOn(Boolean(s) && Notification.permission === 'granted'), () => setOn(false));
   }, [supported, data]);
-  if (!supported || !data?.publicKey) return null;
+  const canPush = supported && Boolean(data?.publicKey);
+  // Self-hosted builds have no push and no help pages.
+  if (import.meta.env.VITE_APP_MODE === 'selfhosted' || (!canPush && !installPrompt && !ios)) return null;
   const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+  // The match cron only runs for Pro (src/saas/matching.ts in the API); a Free account's subscription never gets a push.
+  const pro = session?.subscription?.plan === 'pro';
 
   const toggle = async () => {
+    if (!data?.publicKey) return;
     setBusy(true);
     try {
       if (on) {
@@ -320,7 +331,7 @@ function NotificationsSection() {
       } else {
         const permission = await enablePush(data.publicKey);
         setOn(permission === 'granted');
-        if (permission === 'granted') toast('Notifications on. New matches will show up here.', 'success');
+        if (permission === 'granted') toast(pro ? 'Notifications on. New matches will show up here.' : 'Notifications on. Alerts start once you are on Pro.', 'success');
         else toast(permission === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings.' : 'Notifications stay off until you allow them.', 'error');
       }
     } catch (e) {
@@ -332,24 +343,47 @@ function NotificationsSection() {
 
   return (
     <Section id="notifications" title="Notifications">
-      <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={Boolean(on)}
-          disabled={busy || on === null || (blocked && !on)}
-          onChange={toggle}
-          className="mt-0.5 size-4 accent-primary"
-        />
-        <span>
-          <span className="block text-base font-medium text-foreground">New match alerts on this device</span>
-          <span className="block text-sm text-muted-foreground mt-1">
-            {blocked && !on
-              ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back.'
-              : 'A notification when your account finds postings that match your profile; tap it to open For you. Your browser asks for permission when you turn this on. Each device is switched on separately.'}
-          </span>
-        </span>
-      </label>
+      <div className="space-y-3">
+        {canPush && (
+          <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={Boolean(on)}
+              disabled={busy || on === null || (blocked && !on)}
+              onChange={toggle}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span>
+              <span className="block text-base font-medium text-foreground">New match alerts on this device</span>
+              <span className="block text-sm text-muted-foreground mt-1">
+                {blocked && !on
+                  ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back.'
+                  : 'A notification when your account finds postings that match your profile; tap it to open For you. Your browser asks for permission when you turn this on. Each device is switched on separately.'}
+              </span>
+              {!pro && (
+                <span className="block text-sm text-muted-foreground mt-1">
+                  Alerts come from background matching, which is part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>. On Free you can turn this on, but nothing is sent.
+                </span>
+              )}
+            </span>
+          </label>
+        )}
+        {installPrompt && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card p-3.5">
+            <span className="text-sm text-muted-foreground">Open CareerAgent from your home screen, like an app.</span>
+            <Button size="sm" variant="primary" onClick={() => void promptInstall()}>Add CareerAgent to your home screen</Button>
+          </div>
+        )}
+        {ios && (
+          <p className="rounded-md border border-border bg-card p-3.5 text-sm text-muted-foreground">
+            On iPhone and iPad, match alerts work only from the Home Screen app (iOS 16.4 or later). In Safari, tap <span className="text-foreground">Share</span>, then <span className="text-foreground">Add to Home Screen</span>, open CareerAgent from there and turn alerts on here.
+          </p>
+        )}
+        <p className="text-sm text-muted-foreground">
+          <Link to="/help/install-and-notifications" className="underline underline-offset-4">How installing and match alerts work</Link>
+        </p>
+      </div>
     </Section>
   );
 }
