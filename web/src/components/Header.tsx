@@ -61,10 +61,10 @@ export function Header() {
           >
             About
           </Link>
-          {/* Job seekers get the help centre's contact page; a self-hosted build (no help centre) gets a support email. */}
+          {/* Job seekers get the help centre's getting-started guide; a self-hosted build (no help centre) gets a support email. */}
           {import.meta.env.VITE_APP_MODE !== 'selfhosted' ? (
             <Link
-              to="/help/contact"
+              to="/help/getting-started"
               className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               Help
