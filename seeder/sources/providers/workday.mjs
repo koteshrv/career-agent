@@ -17,7 +17,7 @@
 // through its locationCountry facet).
 
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from './_http.mjs';
-import { report, sliceCrawl } from './_slicing.mjs';
+import { report, sliceCrawl, slicingConfig } from './_slicing.mjs';
 
 const PAGE_SIZE = 20;
 
@@ -25,8 +25,8 @@ const PAGE_SIZE = 20;
 // 2000 (Genpact, live 2026-10: total 2000, its timeType facet counts 2,194) and
 // offsets past it repeat page 0. A board reporting this many is sliced by its
 // own facets (see _slicing.mjs) until every slice is under it.
-export const WORKDAY_CAP = 2000;
-const SLICE_ORDER = ['locationCountry', 'Location_Country', 'Country', 'locations', 'jobFamilyGroup'];
+const SLICING = slicingConfig('workday');
+export const WORKDAY_CAP = SLICING.cap;
 
 // Safety cap on pagination — applied regardless of what the upstream reports
 // as `total` (or, when `total` is absent, regardless of how many full pages
@@ -276,7 +276,7 @@ export default {
       return sliceCrawl({
         name: `workday: ${entry.name}`,
         cap: WORKDAY_CAP,
-        order: SLICE_ORDER,
+        order: SLICING.order,
         probe: async (filters) => {
           let json = first;
           if (Object.keys(filters).length) {

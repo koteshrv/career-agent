@@ -1,0 +1,8 @@
+{
+  "_comment": "Cap-beating facet slicing (sources/providers/_slicing.mjs sliceCrawl): per listing provider, the result window a single query cannot read past (cap), the facets to split on in order of preference, and whether a facet whose counts cover less than the total may be used (partial). eightfold's cap is derived from its page limits when omitted.",
+  "workday": {"cap": 2000, "order": ["locationCountry", "Location_Country", "Country", "locations", "jobFamilyGroup"]},
+  "feishu-jobs": {"cap": 10000, "order": ["job_category_id_list", "location_code_list"]},
+  "phenom": {"cap": 10000, "order": ["country", "city"]},
+  "eightfold": {"order": ["location"]},
+  "oraclecloud": {"cap": 10000, "order": ["POSTING_DATES", "LOCATIONS", "CATEGORIES"], "partial": false}
+}

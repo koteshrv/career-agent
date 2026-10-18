@@ -59,7 +59,7 @@
 // User-Agent is sent to reduce (not eliminate) the friction.
 
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry, fetchResponseWithRetry } from './_http.mjs';
-import { report, sliceCrawl } from './_slicing.mjs';
+import { report, sliceCrawl, slicingConfig } from './_slicing.mjs';
 
 const EIGHTFOLD_HOST_RE = /^[a-z0-9-]+\.eightfold\.ai$/i;
 
@@ -71,6 +71,7 @@ const PAGE_SIZE = 10;
 const DEFAULT_MAX_PAGES = 200;
 // Hard ceiling even for an explicit override (10,000 postings).
 const MAX_PAGES_CAP = 1000;
+const SLICING = slicingConfig('eightfold');
 // Same-host pacing between pages inside one tenant's own pagination loop.
 // Eightfold's edge rate-limits bursts, and a 616-job board is 62 requests.
 const INTER_PAGE_DELAY_MS = 150;
@@ -433,8 +434,8 @@ async function fetchPcsx(entry, tenant, ctx, maxPages) {
   // cookie the rest reuse. Location slices only past the page cap.
   return sliceCrawl({
     name: `eightfold: ${entry.name} (PCSX)`,
-    cap: MAX_PAGES_CAP * PAGE_SIZE,
-    order: ['location'],
+    cap: SLICING.cap ?? MAX_PAGES_CAP * PAGE_SIZE,
+    order: SLICING.order,
     probe: async (filters) => {
       const location = filters.location ?? rootLocation;
       const first = await fetchPage(location, 0);

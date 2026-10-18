@@ -1,0 +1,43 @@
+{
+  "_comment": "Page chrome and markup leftovers cut from candidate JD text (fetcher/jd_fetcher.clean_jd_text). Python regexes; each list is joined with '|' except lead_chrome, whose entries are cut one by one (case-insensitive) while they carry no JD signal. Cutting never turns a failing text into a passing one. Add a site's block here when the affix counts surface it.",
+  "_lead_chrome_notes": [
+    "Accenture, 26k rows",
+    "Wipro, BMW",
+    "German CSB tenants",
+    "SuccessFactors search bar + 'Select how often (in days) to receive an alert: Create Alert'",
+    "page dump: <title>, cookie banner, then the skip link",
+    "Infosys",
+    "RippleHire"
+  ],
+  "lead_chrome": [
+    "^\\s*careers job search saved jobs(?: access application)?",
+    "^\\s*search jobs job description (?:job alerts link )?apply now",
+    "^\\s*stellen suchen stellenbeschreibung link zu stellenbenachrichtigungen jetzt bewerben",
+    "^[\\s\\S]{0,5000}(?:to receive an alert|de réception d[’']une alerte|para recibir una alerta)\\s*:\\s*(?:create alert|créer une alerte|crear alerta)?(?:\\s*(?:×|apply now\\s*»?|start applying with linkedin|start|please wait\\.\\.\\.|postuler|enviar candidatura ahora))*",
+    "^[\\s\\S]{0,2500}?skip to main content",
+    "^\\s*back to jobs search",
+    "^\\s*powered by ripplehire"
+  ],
+  "tail_chrome": [
+    "(?:Qualification Locations Additional Information About Accenture Important Notice )?Discover where this job fits at",
+    "(?:Job alert )?Select how often \\(in days\\) to receive an alert:? ?Create Alert ?×?\\s*$",
+    "×? ?Cookie Consent Manager",
+    "Disclaimer Privacy Statement Terms of use",
+    "By clicking the link above or any third-party link within this posting",
+    "(?:View more )?Wish to submit your profile for future opportunities\\?",
+    "< Back to search results",
+    "View all role\\(s\\)\\s*$",
+    "JOIN US ON DOWNLOAD OUR APP",
+    "Intel’s official careers website\\."
+  ],
+  "tail_chrome_after": 0.25,
+  "markup_fragment": [
+    "(?:<\\s*)?/?\\b(?:p|li|span|div|ul|ol|tr|td|table|font|b|strong|em|h[1-6]|o:p|a|button)\\s+(?=[\\w:-]+\\\"?=\\\")[^<>]{0,3000}?>",
+    "<\\s+/?\\s*(?:p|li|span|div|ul|ol|br|b|strong|em|font)\\s*/?>",
+    "(?<![\\w/.:<])/(?:p|li|span|div|ul|ol)\\b>?(?![\\w/.])"
+  ],
+  "related_jobs": [
+    "(?:^|\\s)(?:Similar [Jj]obs|Related [Jj]obs|Recommended [Jj]obs|Find similar jobs|Jobs [Yy]ou [Mm]ay (?:[Aa]lso )?[Ll]ike|People [Aa]lso [Vv]iewed|相关职位|推荐职位)"
+  ],
+  "related_jobs_after": 0.4
+}

@@ -43,7 +43,7 @@
 
 import { decodeEntities } from './_html-entities.mjs';
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from './_http.mjs';
-import { report, sliceCrawl } from './_slicing.mjs';
+import { report, sliceCrawl, slicingConfig } from './_slicing.mjs';
 
 // `oraclecloud(?:[1-9][0-9]?)?` = oraclecloud.com plus oraclecloud1.com …
 // oraclecloud99.com. No leading zero, at most two digits — a bounded family,
@@ -75,7 +75,8 @@ const MAX_PAGES_CAP = 150;        // hard ceiling even for an entry override (~3
 // it exactly (posting-date buckets on Kotak: 10,879 + 5,579); only a slice
 // with no such facet left is read from both ends, a full window each, and
 // flagged truncated when that still misses more than 2%.
-export const ORACLE_WINDOW = 10_000;
+const SLICING = slicingConfig('oraclecloud');
+export const ORACLE_WINDOW = SLICING.cap;
 const SORT_DESC = 'POSTING_DATES_DESC';
 const SORT_ASC = 'POSTING_DATES_ASC';
 // Finder parameter that selects one value of each facet a probe can split on.
@@ -390,8 +391,8 @@ export default {
       name: `oraclecloud: ${entry.name}`,
       cap: ORACLE_WINDOW,
       // A top-10 facet that misses postings is worse than the two-ended read.
-      partial: false,
-      order: ['POSTING_DATES', 'LOCATIONS', 'CATEGORIES'],
+      partial: SLICING.partial ?? true,
+      order: SLICING.order,
       key: (j) => j.url,
       probe,
       fetchAll,

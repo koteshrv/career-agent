@@ -10,7 +10,8 @@
 // HCM and Feishu/ByteDance 10,000 offsets, ...): when a query reports total >=
 // cap it is split by a facet (country, location, category, ...) the source
 // offers, recursively, until every slice is under the cap; slices are merged
-// and deduped by job URL.
+// and deduped by job URL. Caps and facet preferences per provider: config/slicing.json.
+import { readConfig } from '../config.mjs';
 
 /**
  * @typedef {{ id: string, count?: number }} FacetValue
@@ -19,6 +20,16 @@
  *   the children's counts may not be summed into an estimate of the total.
  * @typedef {{ total: number|null, facets?: Facet[], [k: string]: any }} Probe
  */
+
+/**
+ * Slicing settings for one provider from config/slicing.json ({cap, order, partial}).
+ * @param {string} provider @returns {{ cap?: number, order?: string[], partial?: boolean }}
+ */
+export function slicingConfig(provider) {
+  const c = readConfig('slicing.json')[provider];
+  if (!c) throw new Error(`config/slicing.json: no entry for "${provider}"`);
+  return c;
+}
 
 /**
  * @template {any[]} T

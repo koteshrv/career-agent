@@ -8,7 +8,7 @@ import { fetchJsonWithRetry } from './_http.mjs';
 // vetoes "Sales &amp; Marketing Lead". Shared decoder, same as softgarden and
 // radancy (#2487, #2921).
 import { decodeEntities } from './_html-entities.mjs';
-import { report, sliceCrawl } from './_slicing.mjs';
+import { report, sliceCrawl, slicingConfig } from './_slicing.mjs';
 
 // Phenom People provider — the "CareerConnect" career sites many large
 // enterprises run (branded domains like careers.exampleco.com). The search
@@ -79,7 +79,8 @@ const PAGE_DELAY_MS = 150; // polite pacing between page requests
 // is sliced by the country / city aggregations it returns (see phenomFacets).
 // Without a max_pages on the entry the page count comes from totalHits, so the
 // old 20-page default no longer cuts a large board at 2,000.
-export const PHENOM_WINDOW = 10_000;
+const SLICING = slicingConfig('phenom');
+export const PHENOM_WINDOW = SLICING.cap;
 
 /**
  * The aggregations one refineSearch response returns, as slicing facets:
@@ -296,7 +297,7 @@ export default {
     return sliceCrawl({
       name: `phenom: ${entry.name}`,
       cap: PHENOM_WINDOW,
-      order: ['country', 'city'],
+      order: SLICING.order,
       probe: async (filters) => {
         const selected = { ...cfg.selectedFields, ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, [v]])) };
         const json = await request(0, selected);

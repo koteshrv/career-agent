@@ -35,6 +35,20 @@ _SOURCES = _ROOT / "sources"
 # The fingerprint rule lives in fetcher/fingerprint.py (stdlib only); re-exported
 # here so existing imports keep working.
 from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint  # noqa: E402,F401
+from fetcher.config import load as _load_config  # noqa: E402
+
+# Timeouts / thresholds: config/jd_fetch.json (code defaults below), env vars win.
+FETCH_CONFIG = _load_config("jd_fetch.json", {
+    "detail_timeout_s": 45, "http_timeout_s": 15, "playwright_timeout_s": 40, "playwright_give_up": 10,
+    "playwright_concurrency": 8, "http_failed_ttl_days": 7, "max_retry_after_s": 60, "default_retry_after_s": 5,
+})
+# Page chrome / markup patterns: config/jd_cleaning.json (no code copy: the file ships with the code).
+_CLEANING = _load_config("jd_cleaning.json")
+
+
+def _any_of(patterns, flags=0):
+    """One regex for a list of alternatives; an empty list never matches (it must not match everywhere)."""
+    return re.compile("|".join(patterns) or r"(?!)", flags)
 
 try:
     from fetcher.jd_quality import CAP, assess as _quality_assess, signals as _signals
@@ -85,8 +99,8 @@ _BOT_MARKERS = (
 # cannot stall a sweep.
 # ---------------------------------------------------------------------------
 THROTTLED_STATUSES = (429, 503)
-MAX_RETRY_AFTER = 60.0
-DEFAULT_RETRY_AFTER = 5.0
+MAX_RETRY_AFTER = float(FETCH_CONFIG["max_retry_after_s"])
+DEFAULT_RETRY_AFTER = float(FETCH_CONFIG["default_retry_after_s"])
 
 
 def parse_retry_after(value: Optional[str], default: float = DEFAULT_RETRY_AFTER) -> float:
@@ -165,48 +179,24 @@ _ENTITY_RE = re.compile(r"&(?:[a-zA-Z]{2,8}|#\d{2,6}|#x[0-9a-fA-F]{2,5});")
 # ByteDance "相关职位" 7.8k rows, Accenture "Similar jobs" 7.8k, TCS "Similar jobs
 # from search results" 3k, EY/NTT "Find similar jobs:"). Case-sensitive on purpose:
 # a heading is capitalised, prose ("experience in similar jobs") is not.
-_RELATED_JOBS_RE = re.compile(
-    r"(?:^|\s)(?:Similar [Jj]obs|Related [Jj]obs|Recommended [Jj]obs|Find similar jobs|"
-    r"Jobs [Yy]ou [Mm]ay (?:[Aa]lso )?[Ll]ike|People [Aa]lso [Vv]iewed|相关职位|推荐职位)"
-)
+_RELATED_JOBS_RE = _any_of(_CLEANING["related_jobs"])
+_RELATED_JOBS_AFTER = float(_CLEANING.get("related_jobs_after", 0.4))
 
 
 # Broken Word HTML that reached the text as words (TCS iBegin descriptions):
 # `p listparagraphcxsplast="" style="text-indent:-18.0pt;mso-list:l3 level1 lfo4">`,
 # `< span style="font-family:"Calibri",sans-serif;...">`, and stray `/p` tokens.
 # A lowercase tag name followed by an attribute (`name="` or `name"=""`) up to its `>`.
-_MARKUP_FRAGMENT_RE = re.compile(
-    r"(?:<\s*)?/?\b(?:p|li|span|div|ul|ol|tr|td|table|font|b|strong|em|h[1-6]|o:p|a|button)\s+"
-    r"(?=[\w:-]+\"?=\")[^<>]{0,3000}?>"
-    r"|<\s+/?\s*(?:p|li|span|div|ul|ol|br|b|strong|em|font)\s*/?>"
-    r"|(?<![\w/.:<])/(?:p|li|span|div|ul|ol)\b>?(?![\w/.])"
-)
+_MARKUP_FRAGMENT_RE = _any_of(_CLEANING["markup_fragment"])
 
 # Page chrome around the JD in stored page text (final_seeder.db, 161k passing rows):
 # a site's search bar / saved-jobs nav / job-alert widget / skip link at the start,
 # a footer, cookie-consent manager or "leaving this site" notice at the end.
-# ponytail: a hand list of the blocks the affix counts surfaced; add a site's block when it shows up.
-_LEAD_CHROME = [re.compile(p, re.I) for p in (
-    r"^\s*careers job search saved jobs(?: access application)?",  # Accenture, 26k rows
-    r"^\s*search jobs job description (?:job alerts link )?apply now",  # Wipro, BMW
-    r"^\s*stellen suchen stellenbeschreibung link zu stellenbenachrichtigungen jetzt bewerben",
-    # SuccessFactors search bar + "Select how often (in days) to receive an alert: Create Alert"
-    r"^[\s\S]{0,5000}(?:to receive an alert|de réception d[’']une alerte|para recibir una alerta)\s*:\s*"
-    r"(?:create alert|créer une alerte|crear alerta)?(?:\s*(?:×|apply now\s*»?|start applying with linkedin|start|please wait\.\.\.|postuler|enviar candidatura ahora))*",
-    r"^[\s\S]{0,2500}?skip to main content",  # page dump: <title>, cookie banner, then the skip link
-    r"^\s*back to jobs search",  # Infosys
-    r"^\s*powered by ripplehire",
-)]
+# The blocks themselves are config/jd_cleaning.json: add a site's block there when the affix counts surface it.
+_LEAD_CHROME = [re.compile(p, re.I) for p in _CLEANING["lead_chrome"]]
 # Case-sensitive: these are headings and buttons, not prose.
-_TAIL_CHROME_RE = re.compile(
-    r"(?:Qualification Locations Additional Information About Accenture Important Notice )?Discover where this job fits at"
-    r"|(?:Job alert )?Select how often \(in days\) to receive an alert:? ?Create Alert ?×?\s*$"  # the widget at the very end
-    r"|×? ?Cookie Consent Manager|Disclaimer Privacy Statement Terms of use"
-    r"|By clicking the link above or any third-party link within this posting"
-    r"|(?:View more )?Wish to submit your profile for future opportunities\?"
-    r"|< Back to search results|View all role\(s\)\s*$"
-    r"|JOIN US ON DOWNLOAD OUR APP|Intel’s official careers website\."
-)
+_TAIL_CHROME_RE = _any_of(_CLEANING["tail_chrome"])
+_TAIL_CHROME_AFTER = float(_CLEANING.get("tail_chrome_after", 0.25))
 
 
 def _strip_chrome(text: str, title: str, company: str) -> str:
@@ -226,7 +216,7 @@ def _strip_chrome(text: str, title: str, company: str) -> str:
             m = r.search(cut)
             if m and _signals(m.group(0).lower(), 2) < 2:
                 cut = cut[m.end():].lstrip(" \t\n|:-»")
-        m = _TAIL_CHROME_RE.search(cut, int(len(cut) * 0.25))  # a consent manager can be half the page
+        m = _TAIL_CHROME_RE.search(cut, int(len(cut) * _TAIL_CHROME_AFTER))  # a consent manager can be half the page
         if m:  # footer prose trips JD signals, so the markers themselves must only ever be page footers
             cut = cut[: m.start()].rstrip()
         if cut == out:
@@ -258,7 +248,7 @@ def clean_jd_text(text: Optional[str], title: str = "", company: str = "") -> Op
         text = html_lib.unescape(text)
     if ('="' in text or "/" in text or "< " in text) and _MARKUP_FRAGMENT_RE.search(text):
         text = re.sub(r"[ \t]{2,}", " ", _MARKUP_FRAGMENT_RE.sub(" ", text)).strip()
-    m = _RELATED_JOBS_RE.search(text, int(len(text) * 0.4))
+    m = _RELATED_JOBS_RE.search(text, int(len(text) * _RELATED_JOBS_AFTER))
     if m:
         head = text[: m.start()].rstrip()
         if head and _assess(head, title, company)["ok"]:
@@ -440,7 +430,7 @@ def redirected_away(url: str, final_url: str) -> bool:
 # Tier 1: platform detail fetcher (sources/fetch-detail.mjs)
 # ---------------------------------------------------------------------------
 _DETAIL_CLI = _SOURCES / "fetch-detail.mjs"
-DETAIL_TIMEOUT = float(os.getenv("DETAIL_FETCH_TIMEOUT", "45"))
+DETAIL_TIMEOUT = float(os.getenv("DETAIL_FETCH_TIMEOUT", FETCH_CONFIG["detail_timeout_s"]))
 _detail_rules: Union[None, bool, List[dict]] = None  # None = not asked yet, False = no --list support
 _detail_rules_lock = asyncio.Lock()
 
@@ -519,7 +509,7 @@ async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = 
 # ---------------------------------------------------------------------------
 # Tier 2: plain HTTP
 # ---------------------------------------------------------------------------
-async def fetch_jd_http(url: str, timeout: float = 15.0, info: Optional[dict] = None) -> Tuple[Optional[str], str]:
+async def fetch_jd_http(url: str, timeout: float = float(FETCH_CONFIG["http_timeout_s"]), info: Optional[dict] = None) -> Tuple[Optional[str], str]:
     """
     (text, status): 'active' = got page text (not yet judged; a JSON-LD JobPosting
     description that passes the gate wins, see parse_html_jd), 'expired' = 404/410
@@ -667,7 +657,7 @@ def _browser_result(data: dict, url: str = "") -> Tuple[Optional[str], str]:
     return None, "uncertain:browser" if err else "uncertain:empty"
 
 
-async def fetch_jd_playwright(url: str, timeout: float = 40.0, info: Optional[dict] = None) -> Tuple[Optional[str], str]:
+async def fetch_jd_playwright(url: str, timeout: float = float(FETCH_CONFIG["playwright_timeout_s"]), info: Optional[dict] = None) -> Tuple[Optional[str], str]:
     """Renders the page in the persistent browser service; same (text, status) contract as fetch_jd_http."""
     try:
         if not await is_browser_service_healthy():
@@ -728,7 +718,7 @@ def get_playwright_semaphore() -> asyncio.Semaphore:
     """Bounds concurrent Playwright tabs (PLAYWRIGHT_CONCURRENCY, default 8)."""
     global _playwright_semaphore
     if _playwright_semaphore is None:
-        _playwright_semaphore = asyncio.Semaphore(int(os.getenv("PLAYWRIGHT_CONCURRENCY", "8")))
+        _playwright_semaphore = asyncio.Semaphore(int(os.getenv("PLAYWRIGHT_CONCURRENCY", FETCH_CONFIG["playwright_concurrency"])))
     return _playwright_semaphore
 
 
@@ -738,7 +728,7 @@ def get_playwright_semaphore() -> asyncio.Semaphore:
 # is not a shared ATS host. Entries expire after RULE_TTL.
 # ---------------------------------------------------------------------------
 _RULES_FILE = _ROOT / ".data" / "scraping_rules.json"
-RULE_TTL = 7 * 24 * 3600
+RULE_TTL = float(FETCH_CONFIG["http_failed_ttl_days"]) * 24 * 3600
 _failed_http_companies: Dict[str, float] = {}
 _failed_http_domains: Dict[str, float] = {}
 
@@ -834,7 +824,7 @@ def is_http_failed(company: Optional[str] = None, domain: Optional[str] = None) 
 # rendered after PLAYWRIGHT_GIVE_UP tries: the logs held 31k page.goto timeouts
 # at 40 s each, 17.7k of them on one host.
 # ---------------------------------------------------------------------------
-PLAYWRIGHT_GIVE_UP = int(os.getenv("PLAYWRIGHT_GIVE_UP", "10"))
+PLAYWRIGHT_GIVE_UP = int(os.getenv("PLAYWRIGHT_GIVE_UP", FETCH_CONFIG["playwright_give_up"]))
 _pw_tally: Dict[str, List[int]] = {}  # domain -> [renders, renders that passed]
 
 
