@@ -26,6 +26,9 @@ let geminiBodies: any[] = [];
 let geminiUrls: string[] = [];
 let geminiReply: (prompt: string) => object;
 let alerts: string[] = [];
+// Telegram's sendMessage calls; `telegramStatus` is what it answers.
+let telegramSent: any[] = [];
+let telegramStatus = 200;
 
 function stubFetch() {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init: any) => {
@@ -33,6 +36,10 @@ function stubFetch() {
     if (String(url).startsWith('https://discord.test/')) {
       alerts.push(body.content);
       return new Response('', { status: 204 });
+    }
+    if (String(url).startsWith('https://api.telegram.org/')) {
+      telegramSent.push({ url: String(url), ...body });
+      return Response.json({ ok: telegramStatus === 200 }, { status: telegramStatus });
     }
     geminiBodies.push(body);
     geminiUrls.push(String(url));
@@ -118,11 +125,14 @@ beforeEach(async () => {
   const alertsSent = await redis.keys('ai-paused-alert:*');
   if (counters.length + alertsSent.length > 0) await redis.del(...counters, ...alertsSent);
   for (const k of ['AI_RPM_USER', 'AI_DAILY_FREE', 'AI_DAILY_PAID', 'AI_MONTHLY_TOKENS_FREE', 'AI_DAILY_BUDGET_USD', 'AI_CREDITS_FREE', 'GEMINI_MODEL_ANSWER', 'GEMINI_MODELS_ANSWER', 'RESUME_MAX_BYTES',
-    'RESUME_LIMIT_FREE', 'RESUME_LIMIT_PAID', 'DOCS_KEEP_FREE', 'DISCORD_WEBHOOK_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY']) delete process.env[k];
+    'RESUME_LIMIT_FREE', 'RESUME_LIMIT_PAID', 'DOCS_KEEP_FREE', 'DISCORD_WEBHOOK_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY',
+    'TELEGRAM_ALERTS_BOT_TOKEN', 'TELEGRAM_ALERTS_BOT_USERNAME', 'TELEGRAM_WEBHOOK_SECRET', 'EXTENSION_STORE_URL', 'EXTENSION_ID', 'EXTENSION_VERSION']) delete process.env[k];
   rmSync(storageDir, { recursive: true, force: true });
   geminiBodies = [];
   geminiUrls = [];
   alerts = [];
+  telegramSent = [];
+  telegramStatus = 200;
   geminiReply = () => ({});
   stubFetch();
 });
@@ -669,6 +679,141 @@ describe('web push', () => {
     sent.length = 0;
     await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
     expect(sent).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------- telegram
+
+describe('Telegram alerts', () => {
+  const SECRET = 'hook-secret_123';
+  const enable = () => {
+    process.env.TELEGRAM_ALERTS_BOT_TOKEN = '123:bot-token';
+    process.env.TELEGRAM_ALERTS_BOT_USERNAME = '@CareerAgentAlertsBot';
+    process.env.TELEGRAM_WEBHOOK_SECRET = SECRET;
+  };
+  const update = (text: string, chatId = 4242, extra: object = {}) => ({
+    update_id: 1, message: { message_id: 1, text, chat: { id: chatId, type: 'private' }, from: { id: chatId, username: 'asha' }, ...extra },
+  });
+  // Telegram posts without an Origin; the webhook needs neither a session nor one.
+  const hook = (body: object, secret = SECRET, header: string | null = SECRET) =>
+    app.inject({
+      method: 'POST', url: `/v1/telegram/webhook/${secret}`, payload: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', ...(header === null ? {} : { 'x-telegram-bot-api-secret-token': header }) },
+    });
+  const link = async (cookie: string) => {
+    const res = await json('POST', '/v1/telegram/link', cookie);
+    expect(res.statusCode).toBe(200);
+    const url = new URL(res.json().url);
+    expect(`${url.origin}${url.pathname}`).toBe('https://t.me/CareerAgentAlertsBot');
+    return url.searchParams.get('start')!;
+  };
+  const links = async () => (await pool.query('SELECT user_id, chat_id::text, username FROM telegram_links ORDER BY user_id')).rows;
+
+  it('POST /v1/telegram/link is Pro-only and needs the bot configured', async () => {
+    const free = await signIn('free');
+    const basic = await signIn('basic');
+    const pro = await signIn('pro');
+    expect((await json('POST', '/v1/telegram/link', null)).statusCode).toBe(401);
+    expect((await json('POST', '/v1/telegram/link', pro.cookie)).statusCode).toBe(503);
+    enable();
+    for (const u of [free, basic]) {
+      const res = await json('POST', '/v1/telegram/link', u.cookie);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().code).toBe('upgrade_required');
+    }
+    const code = await link(pro.cookie);
+    expect(code).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    // Stored hashed, for 15 minutes.
+    expect(await redis.get(`telegram-link:${code}`)).toBeNull();
+    const key = `telegram-link:${sha(code)}`;
+    expect(await redis.get(key)).toBe(pro.id);
+    expect(await redis.ttl(key)).toBeGreaterThan(890);
+    expect((await get('/v1/telegram/link', pro.cookie)).json()).toEqual({ available: true, linked: false, username: null, linked_at: null });
+  });
+
+  it('checks the webhook secret in the path and the header', async () => {
+    enable();
+    for (const [secret, header] of [['wrong', SECRET], [SECRET, 'wrong'], [SECRET, null]] as const) {
+      expect((await hook(update('/stop'), secret, header)).statusCode).toBe(404);
+    }
+    delete process.env.TELEGRAM_WEBHOOK_SECRET;
+    expect((await hook(update('/stop'), '', '')).statusCode).toBe(404);
+  });
+
+  it('/start <code> links the chat once; /stop and DELETE unlink it', async () => {
+    enable();
+    const u = await signIn('pro');
+    const code = await link(u.cookie);
+
+    expect((await hook(update('/start not-a-code'))).json().text).toMatch(/expired/);
+    const res = await hook(update(`/start ${code}`));
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ method: 'sendMessage', chat_id: 4242, text: "Connected. You'll get CareerAgent match alerts here." });
+    expect(await links()).toEqual([{ user_id: u.id, chat_id: '4242', username: 'asha' }]);
+    expect((await get('/v1/telegram/link', u.cookie)).json()).toMatchObject({ linked: true, username: 'asha' });
+    // One use only.
+    expect((await hook(update(`/start ${code}`, 999))).json().text).toMatch(/expired/);
+    // Groups and non-text updates are ignored.
+    expect((await hook(update(`/start ${await link(u.cookie)}`, -100, { chat: { id: -100, type: 'group' } }))).statusCode).toBe(204);
+    expect((await hook({ update_id: 2, edited_message: {} })).statusCode).toBe(204);
+
+    expect((await hook(update('/stop'))).json().text).toMatch(/^Disconnected/);
+    expect(await links()).toEqual([]);
+
+    await hook(update(`/start ${await link(u.cookie)}`));
+    expect(await links()).toHaveLength(1);
+    expect((await json('DELETE', '/v1/telegram/link', u.cookie)).statusCode).toBe(204);
+    expect(await links()).toEqual([]);
+  });
+
+  it('the match cron sends linked Pro users their new matches, and unlinks a chat that blocked the bot', async () => {
+    enable();
+    geminiReply = (prompt) => {
+      const jobs = JSON.parse(prompt.match(/Jobs:\n<data>(.*?)<\/data>/s)![1]);
+      return { results: jobs.map((j: any) => ({ id: j.id, score: j.title.includes('SDE-2') ? 88 : j.title.includes('Backend') ? 81 : 40, verdict: 'PASS', reason: 'r' })) };
+    };
+    const u = await signIn('pro');
+    const unlinked = await signIn('pro');
+    for (const x of [u, unlinked]) await putProfile(x.cookie, { target_roles: ['SDE', 'Backend', 'Engineer'], min_score: 75 });
+    await hook(update(`/start ${await link(u.cookie)}`));
+    await seedJob({ company: 'Razorpay', title: 'SDE-2' });
+    await seedJob({ company: 'Zeta', title: 'Backend Developer' });
+    await seedJob({ company: 'Acme', title: 'QA Engineer' });
+
+    expect((await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON })).json()).toMatchObject({ users: 2, scored: 6 });
+    expect(telegramSent).toEqual([{
+      url: 'https://api.telegram.org/bot123:bot-token/sendMessage', chat_id: '4242', disable_web_page_preview: true,
+      text: `2 new matches ≥ 75: Razorpay SDE-2 (88), Zeta Backend Developer (81)\n\n${config.webAppUrl}/matches`,
+    }]);
+
+    // The user blocked the bot: Telegram answers 403 and the link goes.
+    telegramStatus = 403;
+    await seedJob({ company: 'Kite', title: 'SDE-2 Platform' });
+    await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+    expect(telegramSent).toHaveLength(2);
+    expect(await links()).toEqual([]);
+  });
+
+  it('goes with the account', async () => {
+    enable();
+    const u = await signIn('pro');
+    await hook(update(`/start ${await link(u.cookie)}`));
+    await pool.query('DELETE FROM users WHERE id = $1', [u.id]);
+    expect(await links()).toEqual([]);
+  });
+});
+
+describe('GET /v1/config', () => {
+  it('is public and cacheable, with the extension id by default and storeUrl only when set', async () => {
+    let res = await get('/v1/config');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=300');
+    expect(res.json()).toEqual({ extension: { id: 'plkniphjimejobodnkckdjndalimcicp' } });
+    process.env.EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/x';
+    process.env.EXTENSION_ID = 'abcdefghijklmnopabcdefghijklmnop';
+    process.env.EXTENSION_VERSION = '1.4.0';
+    res = await get('/v1/config');
+    expect(res.json()).toEqual({ extension: { storeUrl: 'https://chromewebstore.google.com/detail/x', id: 'abcdefghijklmnopabcdefghijklmnop', version: '1.4.0' } });
   });
 });
 

@@ -401,7 +401,7 @@ export async function storageRoutes(app: FastifyInstance) {
       throw new SaasError(429, 'rate_limited', 'You can export your data five times an hour. Please try again later.', 3600);
     }
     const q = async (sql: string) => (await pool.query(sql, [user.id])).rows;
-    const [[account], profile, matches, resumes, documents, aiRequests, push] = await Promise.all([
+    const [[account], profile, matches, resumes, documents, aiRequests, push, telegram] = await Promise.all([
       q('SELECT id, email, name, email_verified, sign_in_method, created_at FROM users WHERE id = $1'),
       getProfile(user.id),
       q(`SELECT s.job_id, j.company, j.title, s.score, s.reason, s.scored_at FROM user_job_scores s
@@ -410,6 +410,7 @@ export async function storageRoutes(app: FastifyInstance) {
       q('SELECT id, kind, filename, size, sha256, job_id, storage_key, created_at FROM documents WHERE user_id = $1 ORDER BY created_at'),
       q('SELECT feature, model, credits, tokens_in, tokens_out, status, created_at FROM ai_requests WHERE user_id = $1 ORDER BY created_at'),
       q('SELECT endpoint, created_at, last_ok_at FROM push_subscriptions WHERE user_id = $1'),
+      q('SELECT chat_id::text, username, linked_at FROM telegram_links WHERE user_id = $1'),
     ]);
     const withData = (rows: any[]) => Promise.all(rows.map(async ({ storage_key, ...row }) => ({
       ...row, data_base64: (await readFileDecrypted(storage_key)).toString('base64'),
@@ -424,6 +425,7 @@ export async function storageRoutes(app: FastifyInstance) {
       documents: await withData(documents),
       ai_requests: aiRequests,
       push_subscriptions: push,
+      telegram_link: telegram[0] ?? null,
     };
   });
 }

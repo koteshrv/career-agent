@@ -10,6 +10,7 @@ import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 import { matchesUrl, matchPushText, pushToUser } from './push';
 import { requireUser, SaasError } from './session';
 import { pruneDocuments } from './storage';
+import { sendTelegramAlerts } from './telegram';
 
 /**
  * Background matching: POST /v1/cron/match scores each paid user's new jobs
@@ -247,12 +248,14 @@ async function scoredToday(userId: string): Promise<number> {
   return rows[0].n;
 }
 
+type Alert = { userId: string; text: string };
+
 /**
  * Scores one user's new jobs; returns how many were stored, and sends one push listing the new ones at or above
- * min_score when the user turned push on.
+ * min_score when the user turned push on. The same text, with a link, goes on `alerts` for Telegram.
  */
 async function matchUser(
-  model: ModelClient, userId: string, account: Account, profile: Profile, log: FastifyBaseLogger
+  model: ModelClient, userId: string, account: Account, profile: Profile, log: FastifyBaseLogger, alerts: Alert[]
 ): Promise<number> {
   if (!entitlementsFor(account.plan).includes('ai_evaluate')) return 0;
   // Stage 2 scores the best stage2N() of stage 1's stage1K(), within the run and daily allowances.
@@ -262,7 +265,8 @@ async function matchUser(
     .map(({ id, title, company, location, description }) => ({ id, title, company, location, description }));
   // The model sees what describes the candidate: not the digest, push and location settings, and not pay, which it cannot score.
   const {
-    min_score: _m, digest_enabled: _d, push_enabled: _p, open_to: _o, current_ctc_lpa: _c, expected_ctc_lpa: _e, ...candidate
+    min_score: _m, digest_enabled: _d, digest_frequency: _f, digest_weekday: _w, push_enabled: _p, open_to: _o,
+    current_ctc_lpa: _c, expected_ctc_lpa: _e, ...candidate
   } = profile;
   const stored: { job_id: string; score: number }[] = [];
   for (let i = 0; i < jobs.length; i += BATCH) {
@@ -277,7 +281,11 @@ async function matchUser(
   const byId = new Map(jobs.map((j) => [j.id.toLowerCase(), j]));
   const fresh = stored.filter((s) => s.score >= minScore)
     .map((s) => ({ company: byId.get(s.job_id)?.company ?? '', title: byId.get(s.job_id)?.title ?? '', score: s.score }));
-  if (profile.push_enabled && fresh.length) await pushToUser(userId, matchPushText(fresh, minScore), matchesUrl(), log);
+  if (fresh.length) {
+    const text = matchPushText(fresh, minScore);
+    if (profile.push_enabled) await pushToUser(userId, text, matchesUrl(), log);
+    alerts.push({ userId, text: `${text}\n\n${matchesUrl()}` });
+  }
   return stored.length;
 }
 
@@ -299,6 +307,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
      ORDER BY p.updated_at`
   );
   let users = 0, scored = 0, skipped = 0;
+  const alerts: Alert[] = [];
   const queue = [...rows];
   await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
     for (let row = queue.shift(); row; row = queue.shift()) {
@@ -307,7 +316,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
         const account = await accountFor(row.user_id);
         if (account.plan !== 'pro') continue;
         users++;
-        const n = await matchUser(model, row.user_id, account, row.profile, log);
+        const n = await matchUser(model, row.user_id, account, row.profile, log, alerts);
         scored += n;
         if (n === 0) skipped++;
       } catch (err) {
@@ -317,6 +326,8 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
     }
   }));
   if (users) log.info({ users, scored, skipped }, 'Matching run finished');
+  // After the run, one at a time: Telegram's rate limit is global, and the three workers above would share it.
+  await sendTelegramAlerts(alerts, log).catch((err) => log.warn({ err }, 'Telegram alerts failed'));
   await pruneScores(log).catch((err) => log.warn({ err }, 'Pruning old match scores failed'));
   await pruneDocuments(log).catch((err) => log.warn({ err }, 'Pruning old documents failed'));
   return { users, scored, skipped };

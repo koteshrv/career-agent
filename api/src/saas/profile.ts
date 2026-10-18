@@ -4,7 +4,7 @@ import { requireUser, SaasError } from './session';
 
 /**
  * GET/PUT /v1/profile: the matching profile the background matcher
- * (src/saas/matching.ts) scores new jobs against, and the digest settings.
+ * (src/saas/matching.ts) scores new jobs against, and the alert settings.
  */
 export interface Profile {
   headline?: string;
@@ -16,7 +16,11 @@ export interface Profile {
   excludes: string[];
   country?: string;
   min_score: number;
+  /** The email digest (src/saas/digest.ts, Pro only); off unless the user opts in. */
   digest_enabled: boolean;
+  /** Weekly digests go out on digest_weekday (0 = Sunday, UTC), Monday when unset. */
+  digest_frequency?: 'daily' | 'weekly';
+  digest_weekday?: number;
   // Optional, mostly for India: pay in lakhs per annum, notice period, where and how they want to work.
   current_ctc_lpa?: number;
   expected_ctc_lpa?: number;
@@ -43,7 +47,7 @@ export interface OpenTo {
 
 const OPTIONAL = [
   'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
-  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled',
+  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'digest_weekday',
 ] as const;
 
 export const DEFAULT_MIN_SCORE = 70;
@@ -63,7 +67,9 @@ const profileSchema = {
     excludes: list(30),
     country: { type: 'string', pattern: '^([A-Za-z]{2})?$' },
     min_score: { type: 'integer', minimum: 0, maximum: 100, default: DEFAULT_MIN_SCORE },
-    digest_enabled: { type: 'boolean', default: true },
+    digest_enabled: { type: 'boolean', default: false },
+    digest_frequency: { type: 'string', enum: ['daily', 'weekly'], default: 'weekly' },
+    digest_weekday: { type: 'integer', minimum: 0, maximum: 6 },
     current_ctc_lpa: { type: 'number', minimum: 0, maximum: 1000 },
     expected_ctc_lpa: { type: 'number', minimum: 0, maximum: 1000 },
     notice_days: { type: 'integer', minimum: 0, maximum: 365 },
@@ -109,6 +115,7 @@ export function normalizeProfile(p: Profile): Profile {
     ...(country ? { country } : {}),
     min_score: p.min_score,
     digest_enabled: p.digest_enabled,
+    digest_frequency: p.digest_frequency ?? 'weekly',
     ...Object.fromEntries(OPTIONAL.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])),
     ...(cities.length ? { preferred_cities: cities } : {}),
     ...(p.open_to
@@ -142,7 +149,7 @@ export async function saveImportedProfile(
 ): Promise<void> {
   if (!imported.headline && !imported.skills?.length) return;
   const current = (await getProfile(userId)) ?? {
-    skills: [], target_roles: [], locations: [], excludes: [], min_score: DEFAULT_MIN_SCORE, digest_enabled: true,
+    skills: [], target_roles: [], locations: [], excludes: [], min_score: DEFAULT_MIN_SCORE, digest_enabled: false,
   };
   await saveProfile(userId, {
     ...current,

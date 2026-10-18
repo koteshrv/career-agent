@@ -5,7 +5,7 @@ import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
 import { creditPeriod, getUsage } from '../src/saas/credits';
-import { unsubscribeToken, verifyUnsubscribeToken } from '../src/saas/digest';
+import { runDigest, unsubscribeToken, verifyUnsubscribeToken } from '../src/saas/digest';
 
 const ORIGIN = 'http://localhost:5173';
 const CRON = { 'x-cron-token': 'cron-secret' };
@@ -98,6 +98,7 @@ const get = (url: string, cookie?: string, headers: Record<string, string> = {})
   app.inject({ method: 'GET', url, headers: { ...headers, ...(cookie ? { cookie } : {}) } });
 const post = (url: string, payload: object, headers: Record<string, string> = {}) =>
   app.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { 'content-type': 'application/json', ...headers } });
+const DAILY = { digest_enabled: true, digest_frequency: 'daily' };
 const cron = (what: 'match' | 'digest') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });
 
 async function addScore(userId: string, jobId: string, s: number, ago = '1 hour', emailed = false) {
@@ -146,19 +147,23 @@ describe('/v1/profile', () => {
       skills: ['Go', ' Go ', ''], target_roles: [' Backend Engineer'], country: 'in', headline: '  ', unknown: 'dropped',
     });
     expect(res.statusCode).toBe(200);
-    const profile = { skills: ['Go'], target_roles: ['Backend Engineer'], locations: [], excludes: [], country: 'IN', min_score: 70, digest_enabled: true };
+    const profile = {
+      skills: ['Go'], target_roles: ['Backend Engineer'], locations: [], excludes: [], country: 'IN', min_score: 70,
+      digest_enabled: false, digest_frequency: 'weekly',
+    };
     expect(res.json()).toEqual({ profile });
     expect((await get('/v1/profile', u.cookie)).json()).toEqual({ profile });
 
-    const updated = await putProfile(u.cookie, { ...profile, min_score: 85, digest_enabled: false });
-    expect(updated.json().profile).toMatchObject({ min_score: 85, digest_enabled: false });
+    const updated = await putProfile(u.cookie, { ...profile, min_score: 85, digest_enabled: true, digest_frequency: 'daily', digest_weekday: 3 });
+    expect(updated.json().profile).toMatchObject({ min_score: 85, digest_enabled: true, digest_frequency: 'daily', digest_weekday: 3 });
   });
 
   it('rejects invalid profiles', async () => {
     const u = await signIn('free');
     for (const bad of [
       { min_score: 101 }, { min_score: -1 }, { min_score: 7.5 }, { country: 'IND' },
-      { skills: [{ name: 'Go' }] }, { target_roles: Array(21).fill('x') }, { digest_enabled: 'maybe' }, [],
+      { skills: [{ name: 'Go' }] }, { target_roles: Array(21).fill('x') }, { digest_enabled: 'maybe' },
+      { digest_frequency: 'hourly' }, { digest_weekday: 7 }, [],
     ]) {
       const res = await putProfile(u.cookie, bad);
       expect(res.statusCode, JSON.stringify(bad)).toBe(400);
@@ -199,7 +204,7 @@ describe('/v1/profile', () => {
     expect(res.statusCode).toBe(200);
     expect((await get('/v1/profile', u.cookie)).json().profile).toEqual({
       headline: 'Backend engineer', skills: ['Go', 'Postgres'], target_roles: ['Engineer'], locations: ['Pune'],
-      excludes: [], min_score: 60, digest_enabled: true,
+      excludes: [], min_score: 60, digest_enabled: false, digest_frequency: 'weekly',
     });
   });
 });
@@ -367,8 +372,8 @@ describe('POST /v1/cron/digest', () => {
     process.env.DIGEST_FROM = 'CareerAgent <matches@example.com>';
     const u = await signIn('pro');
     const off = await signIn('pro');
-    await putProfile(u.cookie, { min_score: 75 });
-    await putProfile(off.cookie, { digest_enabled: false });
+    await putProfile(u.cookie, { min_score: 75, ...DAILY });
+    await putProfile(off.cookie, { digest_frequency: 'daily' }); // never turned on
     const a = await seedJob({ title: 'Alpha Engineer', company: 'Acme' });
     const b = await seedJob({ title: 'Beta Engineer', company: 'Beta' });
     const below = await seedJob({ title: 'Below' });
@@ -388,6 +393,7 @@ describe('POST /v1/cron/digest', () => {
     const email = (await pool.query('SELECT email FROM users WHERE id = $1', [u.id])).rows[0].email;
     expect(mail.to).toEqual([email]);
     expect(mail.from).toBe('CareerAgent <matches@example.com>');
+    expect(mail.reply_to).toBe('support@careeragent.fyi');
     expect(mail.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
     expect(mail.headers['List-Unsubscribe']).toBe(
       `<${config.publicApiUrl}/v1/digest/unsubscribe?token=${encodeURIComponent(unsubscribeToken(u.id))}>`
@@ -410,8 +416,8 @@ describe('POST /v1/cron/digest', () => {
     process.env.DIGEST_DAILY_LIMIT = '1';
     const recent = await signIn('pro');
     const never = await signIn('pro');
-    await putProfile(recent.cookie, {});
-    await putProfile(never.cookie, {});
+    await putProfile(recent.cookie, DAILY);
+    await putProfile(never.cookie, DAILY);
     await addScore(recent.id, await seedJob({ title: 'Earlier' }), 90, '3 days', true);
     await addScore(recent.id, await seedJob({ title: 'Recent new' }), 90);
     await addScore(never.id, await seedJob({ title: 'Never new' }), 80, '2 days');
@@ -427,7 +433,7 @@ describe('POST /v1/cron/digest', () => {
 
   it('lists 15 jobs, then "+N more"', async () => {
     const u = await signIn('pro');
-    await putProfile(u.cookie, {});
+    await putProfile(u.cookie, DAILY);
     for (let i = 0; i < 17; i++) await addScore(u.id, await seedJob({ title: `Role ${i}` }), 80 + i);
     config.emailProvider = 'resend';
     await cron('digest');
@@ -439,12 +445,40 @@ describe('POST /v1/cron/digest', () => {
   it('answers 404 without the cron token', async () => {
     expect((await app.inject({ method: 'POST', url: '/v1/cron/digest' })).statusCode).toBe(404);
   });
+
+  it('is Pro-only and off unless turned on', async () => {
+    const users = { free: await signIn('free'), basic: await signIn('basic'), pro: await signIn('pro'), unset: await signIn('pro') };
+    for (const u of [users.free, users.basic, users.pro]) await putProfile(u.cookie, DAILY);
+    // A profile stored before digest settings existed: no digest_enabled at all.
+    await pool.query(`INSERT INTO user_profiles (user_id, profile) VALUES ($1, '{"skills":[],"target_roles":[],"locations":[],"excludes":[],"min_score":70}')`, [users.unset.id]);
+    const job = await seedJob();
+    for (const u of Object.values(users)) await addScore(u.id, job, 90);
+    config.emailProvider = 'resend';
+    expect((await cron('digest')).json()).toEqual({ users: 1, sent: 1, failed: 0, deferred: 0 });
+    const email = (await pool.query('SELECT email FROM users WHERE id = $1', [users.pro.id])).rows[0].email;
+    expect(sentEmails.map((m) => m.to)).toEqual([[email]]);
+  });
+
+  it('sends weekly digests on the chosen weekday, Monday by default', async () => {
+    const monday = await signIn('pro');
+    const friday = await signIn('pro');
+    await putProfile(monday.cookie, { digest_enabled: true }); // weekly is the default
+    await putProfile(friday.cookie, { digest_enabled: true, digest_frequency: 'weekly', digest_weekday: 5 });
+    const job = await seedJob();
+    await addScore(monday.id, job, 90);
+    await addScore(friday.id, job, 90);
+    const log = app.log;
+    expect(await runDigest(log, 2)).toMatchObject({ users: 0 }); // Tuesday
+    expect(await runDigest(log, 1)).toMatchObject({ users: 1, sent: 1 });
+    expect(await runDigest(log, 5)).toMatchObject({ users: 1, sent: 1 });
+    expect((await pool.query('SELECT COUNT(*)::int AS n FROM user_job_scores WHERE emailed_at IS NULL')).rows[0].n).toBe(0);
+  });
 });
 
 describe('/v1/digest/unsubscribe', () => {
   it('one-click POST turns the digest off without a session or Origin', async () => {
     const u = await signIn('pro');
-    await putProfile(u.cookie, { target_roles: ['x'] });
+    await putProfile(u.cookie, { target_roles: ['x'], digest_enabled: true });
     const token = unsubscribeToken(u.id);
     expect(verifyUnsubscribeToken(token)).toBe(u.id);
 
@@ -477,7 +511,7 @@ describe('/v1/digest/unsubscribe', () => {
   it('rejects forged and tampered tokens', async () => {
     const u = await signIn('pro');
     const other = await signIn('pro');
-    await putProfile(other.cookie, {});
+    await putProfile(other.cookie, { digest_enabled: true });
     const [, sig] = unsubscribeToken(u.id).split('.');
     for (const token of [`${other.id}.${sig}`, `${u.id}.`, 'garbage', `${unsubscribeToken(other.id)}.x`]) {
       expect(verifyUnsubscribeToken(token)).toBeNull();

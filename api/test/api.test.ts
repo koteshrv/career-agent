@@ -1201,6 +1201,7 @@ describe('logging', () => {
     expect(JSON.stringify(out)).not.toContain('198.51.100.9');
     expect(serializeRequest(req('/v1/auth/oauth/google/callback?code=c&state=s')).url).toBe('/v1/auth/oauth/google/callback');
     expect(serializeRequest(req('/v1/jobs?q=go')).url).toBe('/v1/jobs?q=go');
+    expect(serializeRequest(req('/v1/telegram/webhook/SECRET')).url).toBe('/v1/telegram/webhook/***');
   });
 
   it('logs three numbers from autofill telemetry, never the body', async () => {

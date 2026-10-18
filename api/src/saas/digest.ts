@@ -6,26 +6,29 @@ import { pool } from '../db';
 import { isValidUuid, secretEquals } from '../app';
 import { checkRateLimit } from '../redis';
 import { cleanReason } from './ai';
+import { accountFor } from './credits';
 import { sendEmail } from './email';
 import { cronAuthorized, minScoreSql, withRunLock } from './matching';
 
 /**
- * The daily match digest: POST /v1/cron/digest emails each user with
- * digest_enabled their unemailed scores >= min_score, once, and marks them
- * emailed. Users who were emailed longest ago (or never) go first, so the
- * ones a capped run defers are first in line next time. POST
+ * The match digest (Pro only, opt-in): POST /v1/cron/digest, run once a day, emails each Pro user with
+ * digest_enabled their unemailed scores >= min_score, once, and marks them emailed. digest_frequency 'daily'
+ * gets every run; 'weekly' (the default) only the run on digest_weekday (0 = Sunday, UTC), Monday when unset.
+ * Users who were emailed longest ago (or never) go first, so the ones a capped run defers are first in line next
+ * time. POST
  * /v1/digest/unsubscribe is the RFC 8058 one-click target its
  * List-Unsubscribe header points at.
  *
  * Env (read here, like src/saas/ai.ts): DIGEST_FROM (default EMAIL_FROM),
- * DIGEST_DAILY_LIMIT (default half of EMAIL_DAILY_LIMIT), DIGEST_SECRET
+ * DIGEST_DAILY_LIMIT (default 50), DIGEST_SECRET
  * (default JWT_SECRET; changing it voids the links in emails already sent).
  */
 const digestFrom = () => process.env.DIGEST_FROM || config.emailFrom;
-const digestDailyLimit = () => parseInt(process.env.DIGEST_DAILY_LIMIT ?? '', 10) || Math.floor(config.emailDailyLimit / 2);
+const digestDailyLimit = () => parseInt(process.env.DIGEST_DAILY_LIMIT ?? '', 10) || 50;
 const digestSecret = () => process.env.DIGEST_SECRET || config.jwtSecret;
 const LISTED = 15;
-const DIGEST_LOCK = 727276;
+const DIGEST_LOCK = 727277; // matching.ts holds 727275 and 727276
+const MONDAY = 1;
 
 // ---------------------------------------------------------------- unsubscribe token
 
@@ -93,7 +96,8 @@ async function withinEmailBudget(log: FastifyBaseLogger): Promise<boolean> {
   }
 }
 
-export async function runDigest(log: FastifyBaseLogger) {
+/** `weekday`: today's, 0 = Sunday (UTC); weekly digests whose day it is go out. */
+export async function runDigest(log: FastifyBaseLogger, weekday = new Date().getUTCDay()) {
   // Every unemailed score, not just the last day's: a user a capped run deferred keeps their matches. Old ones are
   // bounded by the 90-day prune in the match cron.
   const { rows } = await pool.query<DigestRow>(
@@ -105,7 +109,10 @@ export async function runDigest(log: FastifyBaseLogger) {
        JOIN jobs j ON j.id = s.job_id
        WHERE s.emailed_at IS NULL
          AND s.score >= ${minScoreSql('p')}
-         AND COALESCE((p.profile->>'digest_enabled')::boolean, true)
+         AND COALESCE((p.profile->>'digest_enabled')::boolean, false)
+         AND (p.profile->>'digest_frequency' = 'daily'
+              OR COALESCE((p.profile->>'digest_weekday')::int, ${MONDAY}) = $1)
+         AND EXISTS (SELECT 1 FROM subscriptions sub WHERE sub.user_id = s.user_id AND sub.status <> 'created')
          AND u.deleted_at IS NULL AND u.email_verified
          AND j.status = 'active' AND j.is_flagged = false
      ), last AS (
@@ -114,10 +121,13 @@ export async function runDigest(log: FastifyBaseLogger) {
      )
      SELECT pending.user_id, email, job_id, company, title, score, reason, url
      FROM pending LEFT JOIN last USING (user_id)
-     ORDER BY last.emailed_at NULLS FIRST, pending.user_id, score DESC, scored_at DESC`
+     ORDER BY last.emailed_at NULLS FIRST, pending.user_id, score DESC, scored_at DESC`,
+    [weekday]
   );
   const byUser = new Map<string, DigestRow[]>();
   for (const r of rows) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
+  // Pro only: the plan rules live in billing, so the SQL above only narrows it to accounts with a subscription.
+  for (const userId of [...byUser.keys()]) if ((await accountFor(userId)).plan !== 'pro') byUser.delete(userId);
 
   let sent = 0, failed = 0, deferred = 0;
   for (const [userId, list] of byUser) {
@@ -175,7 +185,7 @@ export async function digestRoutes(app: FastifyInstance) {
     // button, since link scanners follow every GET (RFC 8058 section 3).
     raw.get('/v1/digest/unsubscribe', async (request: FastifyRequest, reply) => {
       if (!verifyUnsubscribeToken((request.query as any)?.token)) return page(reply, 404, '<p>This link is not valid.</p>');
-      return page(reply, 200, '<form method="post"><p>Stop the daily job-match emails?</p><button type="submit">Unsubscribe</button></form>');
+      return page(reply, 200, '<form method="post"><p>Stop the job-match emails?</p><button type="submit">Unsubscribe</button></form>');
     });
 
     raw.post('/v1/digest/unsubscribe', async (request, reply) => {

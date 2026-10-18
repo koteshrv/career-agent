@@ -37,6 +37,8 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 | `POST /v1/billing/webhooks/razorpay` | `x-razorpay-signature` over the raw body. |
 | `POST /v1/billing/reconcile`, `POST /v1/cron/match`, `POST /v1/cron/digest` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
 | `POST /v1/digest/unsubscribe?token=` | The signed token in the digest's `List-Unsubscribe` header (RFC 8058 one-click). No session. |
+| `POST /v1/telegram/webhook/:secret` | `TELEGRAM_WEBHOOK_SECRET`, both as the last path segment and in Telegram's `X-Telegram-Bot-Api-Secret-Token` header. Otherwise `404`. |
+| `GET /v1/config` | None (public, `Cache-Control: public, max-age=300`). |
 
 ## Quick Start
 
@@ -99,13 +101,16 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
 | `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |
 | `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit); also seeds the matching profile |
-| `GET`/`PUT /v1/profile` | The matching profile background matching and the digest use. Optional India fields: `current_ctc_lpa`, `expected_ctc_lpa`, `notice_days`, `serving_notice`, `last_working_day`, `preferred_cities`, `work_mode` (`remote`/`hybrid`/`onsite`), `total_yoe`, `relevant_yoe`, `fresher`, `grad_year`; the matcher filters on `preferred_cities` and `work_mode` |
+| `GET`/`PUT /v1/profile` | The matching profile background matching and the alerts use. Alerts: `push_enabled`, `digest_enabled` (default `false`), `digest_frequency` (`weekly` default, or `daily`), `digest_weekday` (0 = Sunday … 6, UTC; weekly digests go on Monday when unset). Optional India fields: `current_ctc_lpa`, `expected_ctc_lpa`, `notice_days`, `serving_notice`, `last_working_day`, `preferred_cities`, `work_mode` (`remote`/`hybrid`/`onsite`), `total_yoe`, `relevant_yoe`, `fresher`, `grad_year`; the matcher filters on `preferred_cities` and `work_mode` |
 | `GET /v1/matches` | Stored background scores at or above the profile's `min_score` (`limit`, `before`) |
 | `GET /v1/matches/candidates` | Stage 1 alone, no AI: up to `limit` (default 50, max 200) likely matches, best first, `{ mode: 'vector' \| 'keyword', candidates: [{ job, similarity, score }] }`; `score` is set once stage 2 scored the job |
 | `POST /v1/cron/embed` | Cron: embed new or changed active jobs and changed profiles (pgvector only) |
 | `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (its own daily allowance, not the monthly ones) |
-| `POST /v1/cron/digest` | Cron: email each user their unemailed matches |
+| `POST /v1/cron/digest` | Cron: email each Pro user who turned the digest on their unemailed matches (daily, or weekly on their weekday) |
 | `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
+| `GET`/`POST`/`DELETE /v1/telegram/link` | Telegram alerts (Pro): `GET` is `{available, linked, username, linked_at}`; `POST` returns `{url}`, a `https://t.me/<bot>?start=<code>` link whose one-time code lasts 15 minutes (`403 upgrade_required` below Pro, `503` without the bot); `DELETE` unlinks |
+| `POST /v1/telegram/webhook/:secret` | Telegram's webhook: `/start <code>` links the chat, `/stop` unlinks it |
+| `GET /v1/config` | Public: `{extension: {storeUrl?, id, version?}}` for the web app |
 | `POST`/`GET /v1/account/node-tokens`, `DELETE /v1/account/node-tokens/:id` | Tokens a self-hosted install sends as `x-node-token` |
 | `GET /v1/feed/jobs?cursor=&limit=&countries=&remote=&since=` | The self-hosted feed: `x-node-token` only. Active jobs changed since the cursor in `(updated_at, id)` order, plus `{id, status:'closed'}` tombstones once a cursor is given; `{jobs, next_cursor, has_more}`, at most 500 per page. Counted against the token owner's daily feed quota (`X-Quota-Limit`/`X-Quota-Remaining`, `429` + `Retry-After` when spent). See `src/saas/feed.ts` |
 
@@ -127,7 +132,7 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `TRUSTED_IP_HEADER` | behind a proxy | Header your reverse proxy sets with the real client IP, e.g. `cf-connecting-ip`. |
 | `ALLOWED_ORIGIN` | for browsers | Comma-separated origins allowed by CORS (`Authorization` and the session cookie are allowed from them), and the only origins accepted on a state-changing account/billing/AI call or as an OAuth `return_to`. |
 | `DISCORD_WEBHOOK_URL` | no | Admin alerts to a Discord channel. |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. Not the alerts bot below. |
 | `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
 | `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/match`, `/v1/cron/digest`, see below). Unset leaves them at 404. |
@@ -137,8 +142,8 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `MATCH_STAGE2_N` | no | Stage 2: of those, how many the model scores per user per run, also bounded by `MATCH_MAX_PER_USER` and what is left of `MATCH_DAILY_PER_USER` (default 30). |
 | `EMBED_DAILY_MAX` | no | Jobs `POST /v1/cron/embed` embeds per UTC day (default 50,000). Profiles are not counted. |
 | `GEMINI_EMBED_MODEL` | no | Embedding model (default `gemini-embedding-2`, 768 dimensions). Changing it re-embeds every job and profile, within `EMBED_DAILY_MAX`. |
-| `DIGEST_FROM` | no | Sender of the daily match digest (default `EMAIL_FROM`). |
-| `DIGEST_DAILY_LIMIT` | no | Digest emails per UTC day (default half of `EMAIL_DAILY_LIMIT`). |
+| `DIGEST_FROM` | no | Sender of the match digest (default `EMAIL_FROM`). Replies go to `EMAIL_REPLY_TO` (default `support@careeragent.fyi`), like every email. |
+| `DIGEST_DAILY_LIMIT` | no | Digest emails per UTC day (default 50), under `EMAIL_DAILY_LIMIT`, so sign-in codes always have the rest. |
 | `DIGEST_SECRET` | no | Signs the digest's unsubscribe links (default `JWT_SECRET`). Setting or changing it voids the links in emails already sent. |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client-IP limit (default 300 per 60 s); `/health` and `/v1/billing/webhooks/*` are exempt. Over it: `429` with `Retry-After`. Signed-in accounts are also limited to 30 searches and 60 job-detail opens a minute (`429 {code:'rate_limited'}`). The edge rule in front of it: [docs/CLOUDFLARE_RATE_LIMIT.md](docs/CLOUDFLARE_RATE_LIMIT.md). |
 | `QUOTA_ANON_RESULTS`, `QUOTA_FREE_RESULTS`, `QUOTA_PRO_RESULTS` | no | How deep one search (`GET /v1/jobs` with any filter) pages for a signed-out client, a Free and a Pro account (defaults 20 / 200 / 400). Past it: no more rows, `has_more: false` and `capped: true, cap, reason` (`sign_in`, `upgrade`, `narrow`). `NODE_API_KEY` callers and clients with no trusted public address are not capped. |
@@ -172,6 +177,9 @@ Accounts, billing and AI are off until they are configured; each group is indepe
 | `RESUME_LIMIT_FREE`, `RESUME_LIMIT_BASIC`, `RESUME_LIMIT_PAID`, `RESUME_MAX_BYTES` | resumes | Stored resumes per account (defaults 1 / 1 / 4 for Free / Basic / Pro) and the largest PDF accepted (default 2097152). |
 | `DOCS_KEEP_FREE`, `DOCS_KEEP_PAID`, `DOCS_TTL_DAYS` | documents | Generated documents kept per account, newest first (defaults 5 / 30), and their lifetime (default 90 days; pruned by `POST /v1/cron/match`). |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | web push | Keys from `npx web-push generate-vapid-keys`; the subject is a `mailto:` or `https:` URL. Unset: `GET /v1/push/key` answers `{publicKey:null}` and nothing is sent. |
+| `TELEGRAM_ALERTS_BOT_TOKEN`, `TELEGRAM_ALERTS_BOT_USERNAME` | Telegram alerts | The match-alerts bot from @BotFather (its token, and its username without `@`), separate from the admin `TELEGRAM_BOT_TOKEN`. Unset: `POST /v1/telegram/link` answers `503` and nothing is sent. See [Telegram alerts](#telegram-alerts-pro). |
+| `TELEGRAM_WEBHOOK_SECRET` | Telegram alerts | Random, 1–256 of `A-Z a-z 0-9 _ -` (`openssl rand -hex 32`). The webhook's path segment and the `secret_token` given to `setWebhook`. Unset: the webhook answers `404`. |
+| `EXTENSION_STORE_URL`, `EXTENSION_ID`, `EXTENSION_VERSION` | the web app | What `GET /v1/config` tells the web app: the Chrome Web Store listing (left out while unset; the web then says "Coming soon"), the extension id (default `plkniphjimejobodnkckdjndalimcicp`) and, optionally, the released version. |
 
 ### 2. Boot the Servers
 ```bash
@@ -205,8 +213,8 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconc
 # -> {"checked":12,"updated":1,"failed":0}
 ```
 
-### Background matching and the daily digest (cron)
-Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the best-ranked active jobs they have no score for yet (see [Two-stage ranking](#two-stage-ranking-pgvector) below; without pgvector: the jobs from the last 3 days whose title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI credits: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days and generated documents past `DOCS_TTL_DAYS` or their plan's `DOCS_KEEP_*`, and sends each user with `push_enabled` one web push listing the run's new scores at or above `min_score`. The match calls count toward `AI_DAILY_BUDGET_USD`, and a run stops scoring once it is spent. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches at or above `min_score`, and marks them emailed. Users emailed longest ago go first, so a run that stops at its cap defers the most recently emailed, and their matches wait for the next run. Digests send at most `DIGEST_DAILY_LIMIT` a day (default half of `EMAIL_DAILY_LIMIT`), so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
+### Background matching and the digest (cron)
+Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the best-ranked active jobs they have no score for yet (see [Two-stage ranking](#two-stage-ranking-pgvector) below; without pgvector: the jobs from the last 3 days whose title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI credits: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days and generated documents past `DOCS_TTL_DAYS` or their plan's `DOCS_KEEP_*`, and sends each user with `push_enabled` one web push listing the run's new scores at or above `min_score`. The match calls count toward `AI_DAILY_BUDGET_USD`, and a run stops scoring once it is spent. Linked Telegram chats get the same text as the push after the run (see [Telegram alerts](#telegram-alerts-pro)). `POST /v1/cron/digest` sends each Pro user who turned `digest_enabled` on (it is off by default) one email listing their unemailed matches at or above `min_score`, and marks them emailed: every run for `digest_frequency: daily`, and for `weekly` (the default) only the run on their `digest_weekday` (UTC), Monday when unset. Each email has a one-click unsubscribe (`List-Unsubscribe`). Users emailed longest ago go first, so a run that stops at its cap defers the most recently emailed, and their matches wait for the next run. Digests send at most `DIGEST_DAILY_LIMIT` a day (default 50), so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/embed   # first: see below
 # -> {"vector":true,"profiles":2,"jobs":1840,"pruned":310}
@@ -215,6 +223,26 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/match
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/digest
 # -> {"users":2,"sent":2,"failed":0,"deferred":0}
 ```
+
+### Telegram alerts (Pro)
+Pro users can get the match push in Telegram too. Owner setup, once:
+1. In Telegram, message [@BotFather](https://t.me/BotFather): `/newbot`, pick a name and a username ending in `bot` (e.g. `CareerAgentAlertsBot`). Keep the token it gives you. Optionally `/setdescription` and `/setuserpic`.
+2. Set, and redeploy:
+   ```bash
+   TELEGRAM_ALERTS_BOT_TOKEN=123456:ABC...        # from BotFather
+   TELEGRAM_ALERTS_BOT_USERNAME=CareerAgentAlertsBot
+   TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 32)
+   ```
+3. Point the bot at the API (once; again only if the URL or secret changes):
+   ```bash
+   curl -fsS "https://api.telegram.org/bot$TELEGRAM_ALERTS_BOT_TOKEN/setWebhook" \
+     -d "url=$PUBLIC_API_URL/v1/telegram/webhook/$TELEGRAM_WEBHOOK_SECRET" \
+     -d "secret_token=$TELEGRAM_WEBHOOK_SECRET" \
+     -d 'allowed_updates=["message"]' -d drop_pending_updates=true
+   # -> {"ok":true,"result":true,"description":"Webhook was set"}
+   curl -fsS "https://api.telegram.org/bot$TELEGRAM_ALERTS_BOT_TOKEN/getWebhookInfo"   # check: pending_update_count, last_error_message
+   ```
+The web app's Settings › Notifications calls `POST /v1/telegram/link` and opens the `t.me` link; the user taps Start, and the `/start <code>` the webhook receives links that chat (`telegram_links`, deleted with the account). `/stop` in the chat or Disconnect unlinks it. After each match run the API sends each linked Pro user one message, one at a time at about 25 a second (Telegram allows about 30); a `403` (the user blocked the bot) unlinks the chat. Replies to `/start` and `/stop` go back in the webhook's own answer.
 
 ### Two-stage ranking (pgvector)
 Scoring every job for every user with the model would cost a call per pair, so matching runs in two stages:
