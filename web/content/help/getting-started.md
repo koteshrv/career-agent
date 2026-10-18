@@ -2,6 +2,7 @@
 title: Getting started with CareerAgent
 description: What you can do without an account, how to sign in, and the three things worth setting up first.
 date: 2026-10-18
+updated: 2026-10-19
 order: 1
 ---
 
@@ -13,11 +14,11 @@ CareerAgent collects job openings straight from employers' own career sites and 
 - **Track applications.** Press **I applied** on a posting and it goes into your [Pipeline](/pipeline), with a reminder to follow up.
 - **Fill in your profile.** Your [Profile](/profile) holds your details and your search defaults, such as the roles and cities you want.
 
-Before the first jobs load you may see a short "One quick check" screen. That is Cloudflare confirming you are not a bot, and it usually takes a second or two. Without an account a search shows its first 20 results; a free account shows up to 200. See [Search limits](/help/search-limits).
+Before the first jobs load you may see a short "One quick check" screen. That is Cloudflare confirming you are not a bot, and it usually takes a second or two. A free account shows more results per search than browsing without one; see [Search limits](/help/search-limits).
 
 ## When you need to sign in
 
-You only need an account for the AI features (AI match scores, AI drafts, filling your profile from your resume) and for keeping resumes in your account. Free accounts get 10 AI credits a month; Basic and Pro get more. Sign in from the top right of any page with:
+You only need an account for the AI features (AI match scores, AI drafts, filling your profile from your resume) and for keeping resumes in your account. Free accounts get a few [AI credits](/help/ai-credits) a month; Basic and Pro get more. Sign in from the top right of any page with:
 
 - **Google**,
 - **GitHub**, or
@@ -31,5 +32,6 @@ You only need an account for the AI features (AI match scores, AI drafts, fillin
 
 ## Next steps
 
-- [How jobs are collected and how fresh they are](/help/how-jobs-are-collected)
-- [How match scores work, and Free vs Basic vs Pro](/help/match-scores)
+- [Where jobs come from and how fresh they are](/help/how-jobs-are-collected)
+- [How match scores work](/help/match-scores)
+- [Plans and prices](/pricing)

@@ -2,12 +2,13 @@
 title: Billing, refunds and cancelling
 description: How Basic and Pro are billed, paying once when your card cannot auto-renew, switching plans, how to cancel, the 7-day refund on your first payment, and what happens when a plan ends.
 date: 2026-10-19
+updated: 2026-10-19
 order: 8
 ---
 
 ## Plans and payment
 
-**Basic** is ₹149 a month. **Pro** is ₹299 a month or ₹799 for 3 months. The price you see is the whole amount you pay. Current prices are on the [Pricing](/pricing) page. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
+Basic is monthly; Pro is monthly or every 3 months. Prices are on the [Pricing](/pricing) page, and the price you see is the whole amount you pay. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
 
 A plan **renews automatically** at the end of each period until you cancel. It starts as soon as Razorpay confirms the payment, and a receipt is emailed to you and listed in [Account › Billing](/account/billing).
 
@@ -18,7 +19,7 @@ Some cards and UPI apps cannot hold a recurring payment; Razorpay then says the 
 ## Switching between Basic and Pro
 
 - **Basic to Pro** starts as soon as you pay for Pro. Basic stops then, and the unused days of your Basic period are refunded to your payment method automatically.
-- **Pro to Basic** happens at your next renewal. Choose **Switch to Basic at renewal** in [Account › Billing](/account/billing) and authorise Basic with Razorpay; nothing is charged that day. Pro stays until its period ends, then Basic starts at ₹149 a month.
+- **Pro to Basic** happens at your next renewal. Choose **Switch to Basic at renewal** in [Account › Billing](/account/billing) and authorise Basic with Razorpay; nothing is charged that day. Pro stays until its period ends, then Basic starts.
 
 ## Cancelling
 

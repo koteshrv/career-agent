@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
 import { LEGAL, isUnfilled, type LegalField } from '../config/legal';
-import { LINKS } from '../config/links';
 
 /**
  * Privacy, Terms, Refunds, Shipping and Contact. Everything here is written from what the hosted
@@ -288,8 +287,7 @@ export function Privacy() {
           the public index and, if you record an outcome, an anonymous application outcome (company, a fingerprint of
           the posting, and whether you were interviewed, rejected or ghosted) that feeds public company response
           statistics. It identifies itself with a random id and a hashed IP, never your name or email. If you sign it in
-          to your account, its AI requests run as you, on your AI credits, exactly as described above. Its source is
-          public.
+          to your account, its AI requests run as you, on your AI credits, exactly as described above.
         </p>
       </section>
 
@@ -427,10 +425,6 @@ export function Terms() {
           <li>Do not use the AI features to impersonate someone, to produce false claims about qualifications, or for anything illegal.</li>
           <li>Do not attack, overload or probe the service, or interfere with anyone else's use of it.</li>
         </ul>
-        <p>
-          The web app and the extension are open source under the MIT licence, and that licence governs the code
-          itself. These terms govern the hosted service at this domain.
-        </p>
       </section>
 
       <section>
@@ -566,12 +560,8 @@ export function Contact() {
       <section>
         <h2>Bugs and feature requests</h2>
         <p>
-          The fastest route is{' '}
-          <a className={a} href={LINKS.issues} target="_blank" rel="noreferrer">
-            an issue on GitHub
-          </a>
-          , where development happens in the open. For a posting that is dead, closed or wrong, use the flag on the
-          posting itself — three reports hide it from search for everyone.
+          Email <Email k="supportEmail" /> with what happened and the page you were on. For a posting that is dead,
+          closed or wrong, use the flag on the posting itself.
         </p>
       </section>
 

@@ -1,5 +1,4 @@
 import { Link, useLocation } from 'react-router-dom';
-import { version as APP_VERSION } from '../../package.json';
 import { LINKS } from '../config/links';
 
 const item = 'hover:text-foreground transition-colors';
@@ -13,7 +12,7 @@ const LEGAL = [
 
 /**
  * One quiet row of site links at the bottom of scrolling pages, at the
- * header's width on every page. The only place the repo and community links appear. The full-height workspaces get the compact
+ * header's width on every page. The only place the community link appears. The full-height workspaces get the compact
  * strip (WorkspaceFooter) instead.
  */
 export function SiteFooter() {
@@ -26,9 +25,7 @@ export function SiteFooter() {
         {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <Link to="/help" className={item}>Help</Link>}
         {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
         <Link to="/portals" className={item}>Companies we index</Link>
-        <a href={LINKS.webRepo} target="_blank" rel="noreferrer" className={item}>GitHub</a>
         <a href={LINKS.discord} target="_blank" rel="noreferrer" className={item}>Discord</a>
-        <span className="sm:ml-auto">v{APP_VERSION} &middot; Open source, MIT license</span>
       </div>
     </footer>
   );

@@ -15,7 +15,7 @@ export function Logo({ className, markSize = 24 }: { className?: string; markSiz
     <span className={cn('inline-flex items-center gap-2 text-foreground', className)}>
       <Mark size={markSize} />
       <span className="text-[17px] font-medium tracking-[-0.02em] leading-none">
-        careeragent<span className="text-muted-foreground">.fyi</span>
+        CareerAgent
       </span>
     </span>
   );

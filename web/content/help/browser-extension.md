@@ -2,19 +2,17 @@
 title: "The browser extension: install, autofill and what it never does"
 description: How to install the CareerAgent extension in Chrome, which application forms it fills, how it saves jobs from LinkedIn and Naukri, and the things it will never do for you.
 date: 2026-10-18
+updated: 2026-10-19
 order: 5
 ---
 
-The CareerAgent extension fills job application forms from your profile, saves jobs you find elsewhere, and keeps your profile and pipeline in step with this website. It is free and [open source](https://github.com/koteshrv/career-agent-extension).
+The CareerAgent extension fills job application forms from your profile, saves jobs you find elsewhere, and keeps your profile and pipeline in step with this website. It is free.
 
 ## Installing it
 
-The extension works in **Google Chrome**. A Chrome Web Store listing is coming soon; until then, install it from GitHub:
+The extension works in **Google Chrome**. Install it from the Chrome Web Store (coming soon).
 
-1. Download the latest zip file from the [releases page](https://github.com/koteshrv/career-agent-extension/releases/latest) and extract it to a folder you will keep.
-2. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the extracted folder.
-4. Come back to CareerAgent. The header should say **Extension connected**. If it does not, open [Settings](/settings) and press **Check connection**.
+Once it is installed, come back to CareerAgent. The header should say **Extension connected**. If it does not, open [Settings](/settings) and press **Check connection**.
 
 ## Filling application forms
 

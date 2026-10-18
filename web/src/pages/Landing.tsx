@@ -11,7 +11,6 @@ import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
 import { formatPrice, planById, priceFor } from '../lib/saas/plans';
-import { RESUME_LIMITS } from '../lib/saas/limits';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -32,9 +31,6 @@ const SAMPLE: Job[] = [
   { id: '', company: 'Accenture', title: 'AI / ML Engineer', location: 'Hyderabad, India', url: 'https://www.accenture.com/in-en/careers/jobdetails?id=ATCI-4822036-S1848441_en&title=AI+%2F+ML+Engineer', created_at: '2026-10-05T22:31:46Z' },
 ];
 const PANEL_SIZE = SAMPLE.length;
-
-const GLOBAL_ATS = 'Workday, SuccessFactors, Oracle, Greenhouse, Lever, Ashby, SmartRecruiters, Phenom and Eightfold';
-const INDIA_ATS = 'Darwinbox, Keka, Zoho Recruit and PeopleStrong';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -176,7 +172,7 @@ function LatestPostings() {
 const DIFFERENCES = [
   ['You press Submit', 'The extension fills the form from your profile and stops there. Nothing goes to an employer in your name without you.'],
   ['Fewer, better, first', 'Each score comes with the skills you bring and the ones they also want, so your evening goes on the ten postings worth it, while they are new.'],
-  ['Every posting links to its source', 'Each one shows the employer’s own site and when we last saw it there. Roles that close there leave the feed, and “always hiring” reposts don’t pass as new.'],
+  ['Every posting links to its source', 'Each one shows the employer’s own site and when we last saw it there. Roles that close there leave the feed.'],
   ['Drafts from your own resume', 'Cover letters and answers are written from your profile and the posting, and you edit them before they go anywhere.'],
   ['Pricing you can leave', 'No ads, and your resume is never sold. Cancel Pro from Account at any time; it runs to the end of the period you paid for.'],
 ] as const;
@@ -184,27 +180,15 @@ const DIFFERENCES = [
 const FORMS = [
   ['Salary in the units the form asks for', 'Current and expected CTC in LPA, the way Indian forms ask, is in your profile today; salary in other currencies is coming. Notice period, serving notice and last working day are profile fields too. The next extension release fills them in.'],
   ['Work authorization and sponsorship', 'Whether you can work in a country, and whether you will need a visa, are set once in your profile and used to answer the eligibility and sponsorship questions forms ask.'],
-  ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, with Pro, for you to edit before you submit.'],
-  ['Strong in India', `Indian hiring systems like Darwinbox and Keka, CTC in LPA. Beside ${GLOBAL_ATS}, the index reads ${INDIA_ATS}. Darwinbox and Keka autofill comes with the extension’s next release.`],
+  ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, for you to edit before you submit.'],
+  ['Strong in India', 'Jobs from employers’ own career sites, including Indian hiring systems. Darwinbox and Keka autofill comes with the extension’s next release.'],
   ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles at employers like Deutsche Bank, Barclays, Deloitte, EY and Kotak sit beside the engineering ones, for new graduates and mid-career alike.'],
 ] as const;
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
-    q: 'Is it really free?',
-    a: <>Browsing, filters, your application pipeline, follow-ups and extension autofill are free, with no card. Pro adds the AI features: match scores, drafts and resume import. See <Link to="/pricing" className={a}>plans and prices</Link>.</>,
-  },
-  {
-    q: 'What happens to my data?',
-    a: <>Without an account, everything stays in your browser. With one, we store your email, your matching profile (headline, skills, roles, locations, exclusions), the match scores we compute and your billing records. AI runs on Google Gemini’s paid tier in the US. The <Link to="/privacy" className={a}>privacy policy</Link> lists every field, every processor and how long each is kept.</>,
-  },
-  {
-    q: 'Is my resume uploaded?',
-    a: `Filling your profile from a resume reads the file in your browser and sends only its text, with the one AI request that reads it. The file itself is stored only if you keep resumes in your account (${RESUME_LIMITS.free} on Free, ${RESUME_LIMITS.pro} on Pro), and you can delete them there.`,
-  },
-  {
-    q: 'Can I delete everything?',
-    a: <>Yes. Deleting your account from Account is immediate and removes your profile, scores and history; only invoices are kept, because tax law requires it. Browser data is erased from <Link to="/settings#data" className={a}>Settings</Link>.</>,
+    q: 'What happens to my data and my resume?',
+    a: <>Without an account, everything stays in your browser. We never sell your data or show ads, and you can delete your account at any time. <Link to="/help/privacy-and-deleting-your-account" className={a}>Privacy and deleting your account</Link> sums it up; the <Link to="/privacy" className={a}>privacy policy</Link> lists every field and processor.</>,
   },
   {
     q: 'Who is it for?',
@@ -291,7 +275,9 @@ export function Landing() {
           ))}
         </div>
         <p className="mt-6 text-base text-muted-foreground">
-          See <Link to="/portals" className={a}>every company we index</Link>, or <Link to="/about" className={a}>how the index is built</Link>.
+          Plans, billing and refunds are answered on <Link to="/pricing" className={a}>Pricing</Link>, everything else in the{' '}
+          <Link to="/help" className={a}>help centre</Link>. See <Link to="/portals" className={a}>every company we index</Link>, or{' '}
+          <Link to="/about" className={a}>where the jobs come from</Link>.
         </p>
       </Band>
 

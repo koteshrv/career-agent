@@ -8,7 +8,7 @@ date: 2026-10-18
 
 CareerAgent is a job search tool built for India first. Three things define it:
 
-- **Jobs from employers' own career sites.** We read postings from the hiring systems companies use. That includes Indian ones such as Darwinbox, Keka, Zoho Recruit and PeopleStrong, plus Workday, SuccessFactors and Oracle. On 18 Oct 2026 that was 198,214 postings from 266 employers.
+- **Jobs from employers' own career sites**, including Indian hiring systems. On 18 Oct 2026 that was 198,214 postings from 266 employers.
 - **Scores that show the gap.** A match score lists the skills you bring to a job and the ones it still wants.
 - **Autofill, and you click Submit.** The browser extension fills the application form from your profile. You read it, and you press Submit.
 
@@ -16,20 +16,13 @@ This page compares CareerAgent with the tools people ask us about. Every fact ha
 
 ## Why we don't auto-apply
 
-Many tools now offer to apply to hundreds of jobs for you. We chose not to. The longer version is in [Fewer, better, first](/blog/why-we-dont-auto-apply). The short version:
+Many tools now offer to apply to hundreds of jobs for you. We chose not to. [Fewer, better, first](/blog/why-we-dont-auto-apply) explains how Greenhouse, Ashby, Workable and LinkedIn now flag, limit or restrict mass applications and automation, and what we do instead. In short:
 
-- **Applications have piled up, and systems now filter them.** Greenhouse's customer data shows the average job got 95 applications in 2025, up from 28 in 2021: a 239% rise. Its [Real Talent](https://www.greenhouse.com/blog/introducing-greenhouse-real-talent) feature is built to "detect bots, fake job applicants, mass applications".
-- **Ashby** lets employers set [application limits](https://docs.ashbyhq.com/application-limits). A candidate who applies too often in a set number of days, or reapplies after a rejection, can be blocked. Ashby spots repeat applicants by their email address.
-- **Workable** [tags AI-assisted and automated applications](https://help.workable.com/hc/en-us/articles/35293126257815-Managing-AI-generated-and-automated-job-applications). Recruiters can filter those candidates out.
-- **LinkedIn** [does not permit](https://www.linkedin.com/help/linkedin/answer/a1341387) bots or browser extensions that automate activity on the site. Accounts that use them can be restricted or shut down.
+- **Applications have piled up.** Greenhouse's customer data shows the average job got 95 applications in 2025, up from 28 in 2021: a 239% rise.
 - **Reported results are thin.** One thread title on r/Tsenta reads "zero interview calls after 655 applications". On Trustpilot, the auto-apply service Massive replied to a reviewer in February 2025 that its average interview rate was "around 3%", which it said means 30 or more applications for one interview.
 - **Replies can go astray.** Some auto-apply tools apply with an email address they set up for you. A recruiter's reply then lands in that inbox, not yours, and is easy to miss.
 
-So we do the opposite: **fewer, better, first.**
-
-1. **First.** See a role soon after it appears on the employer's own site.
-2. **Better.** Read the match score, skills you have and skills you lack, before you spend an evening on an application.
-3. **Fewer.** Apply to the jobs that fit. The form is filled for you. You submit it.
+So we do the opposite: **fewer, better, first.** See a role soon after it appears on the employer's own site, read what you bring and what it still wants, and apply to the ones that fit. The form is filled for you; you submit it.
 
 ## How the tools compare
 
@@ -42,7 +35,7 @@ For each tool: where its jobs come from, who presses Submit, India support, the 
 
 ### CareerAgent
 
-- **Jobs from:** employers' own career sites. 198,214 postings from 266 employers, on Indian ATSes (Darwinbox, Keka, Zoho Recruit, PeopleStrong) and on Workday, SuccessFactors and Oracle.
+- **Jobs from:** employers' own career sites, including Indian hiring systems. 198,214 postings from 266 employers.
 - **Who submits:** you. The extension fills the form; you click Submit.
 - **India:** built for it. Salary as CTC in LPA, and notice period.
 - **Paid:** Basic ₹149 a month; Pro ₹299 a month, or ₹799 for 3 months.
@@ -119,7 +112,7 @@ LazyApply, Sonara, JobCopilot, AIApply, FastApply and others.
 
 We would rather you hear this from us.
 
-- **Chrome Web Store.** Our extension is not listed there yet; a listing is coming. Today you [install it from GitHub](/help/browser-extension).
+- **Chrome Web Store.** Our extension is not listed there yet. [Install it from the Chrome Web Store (coming soon)](/help/browser-extension).
 - **Mobile apps.** Jobright has an iPhone app. We don't have one.
 - **Resume builders.** Teal and others help you build a resume from scratch. We don't.
 - **Interview prep.** Several tools offer interview practice. We don't.
@@ -151,9 +144,6 @@ All checked on 18 Oct 2026.
 - [hiring.cafe](https://hiring.cafe/), as of 18 Oct 2026
 - Naukri, [Naukri 360 Pro](https://www.naukri.com/naukri360-pro), as of 18 Oct 2026
 - Greenhouse, [hiring pipeline overload](https://www.greenhouse.com/blog/hiring-pipeline-overload) (the 239% figure), as of 18 Oct 2026
-- Greenhouse, [introducing Real Talent](https://www.greenhouse.com/blog/introducing-greenhouse-real-talent), as of 18 Oct 2026
-- Ashby, [application limits](https://docs.ashbyhq.com/application-limits), as of 18 Oct 2026
-- Workable, [managing AI-generated and automated applications](https://help.workable.com/hc/en-us/articles/35293126257815-Managing-AI-generated-and-automated-job-applications), as of 18 Oct 2026
 - LinkedIn, [prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387), as of 18 Oct 2026
 - Trustpilot, [JobCopilot reviews](https://www.trustpilot.com/review/jobcopilot.com), as of 18 Oct 2026
 - Trustpilot, [LazyApply reviews](https://www.trustpilot.com/review/lazyapply.com), as of 18 Oct 2026

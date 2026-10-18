@@ -16,7 +16,7 @@ import { cn } from '../../lib/utils';
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
 // ponytail: the refund window is product copy, confirm with the owner before launch.
-const FAQ: { q: string; a: string }[] = [
+const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is Free really free?',
     a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no card and no time limit. Free also gets a few AI credits each month to try the AI; Basic and Pro add more.',
@@ -26,32 +26,12 @@ const FAQ: { q: string; a: string }[] = [
     a: 'Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, keeps up to 4 resumes, and adds background matching: new jobs are scored for you every few hours, with alerts on your phone or browser.',
   },
   {
-    q: 'Can I switch between Basic and Pro?',
-    a: 'Yes, from Account › Billing. Moving up to Pro starts as soon as you pay; Basic stops then and its unused days are refunded to your payment method. Moving down to Basic happens at your next renewal, and Pro stays until then.',
-  },
-  {
-    q: 'Can I cancel any time?',
-    a: 'Yes, from Account › Billing. Your plan stays on until the end of the period you paid for, then your account moves to Free. There is no cancellation fee.',
-  },
-  {
-    q: 'My card cannot auto-renew. Can I still pay?',
-    a: 'Yes. Some cards and UPI apps cannot hold a recurring payment. At checkout, choose to pay once: one month of Basic or Pro, or 3 months of Pro, with no auto-renew. When it ends you move to Free, and you can pay again whenever you like.',
-  },
-  {
-    q: 'What happens to my data if I cancel?',
-    a: 'Nothing is deleted. Your profile, pipeline, drafts and past AI results stay, and every free feature keeps working. You can export or delete your data whenever you like.',
-  },
-  {
-    q: 'Do you offer refunds?',
-    a: 'If your plan is not working for you, write to us within 7 days of your first payment for a full refund. Renewals are not refunded, but you can cancel before the next one.',
-  },
-  {
-    q: 'Do I get a receipt?',
-    a: 'Every payment comes with a receipt, emailed to you and listed in Account › Billing. The price you see is the whole amount you pay.',
+    q: 'Can I cancel, switch plans or get a refund?',
+    a: <>Yes. Cancel from Account › Billing at any time, with no fee: your plan runs to the end of the period you paid for, and nothing is deleted. You switch between Basic and Pro there too. A card that cannot auto-renew can pay once at checkout. Within 7 days of your first payment you can ask for a full refund; renewals are not refunded. Every payment comes with a receipt, and the price you see is the whole amount. <Link to="/help/billing-and-refunds" className={a}>Billing, refunds and cancelling</Link> has the details.</>,
   },
   {
     q: 'What if I run out of AI credits?',
-    a: 'AI features pause until your credits reset at the start of the next month, or you can move up a plan. Everything that does not use AI keeps working.',
+    a: <>AI features pause until your credits reset, or you can move up a plan. Everything that does not use AI keeps working. See <Link to="/help/ai-credits" className={a}>AI credits and limits</Link>.</>,
   },
 ];
 
@@ -202,9 +182,8 @@ export function Pricing() {
               <span className="text-foreground">{credits.pro.toLocaleString('en-IN')}</span>.
             </p>
             <p>
-              Free credits reset on the 1st of each month, Basic's and Pro's at the start of each billing month, and they do not roll over
-              {hasQuarter && <>, on the 3-month plan too: {credits.pro.toLocaleString('en-IN')} every month, not three months' worth at once</>}.
-              A request that fails uses nothing, and searching, filtering and tracking never count.
+              Credits reset every month and do not roll over. A request that fails uses nothing, and searching, filtering and tracking never
+              count. <Link to="/help/ai-credits" className={a}>AI credits and limits</Link> has when they reset and the daily limits.
             </p>
           </div>
         </Section>
