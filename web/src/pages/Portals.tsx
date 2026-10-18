@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useSWRInfinite from 'swr/infinite';
-import { Search, Building2, ArrowRight, CircleDot } from 'lucide-react';
+import { Search, Building2, ArrowRight, Mail } from 'lucide-react';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { Input } from '../components/ui/field';
 import { Button } from '../components/ui/button';
@@ -125,13 +125,13 @@ export function Portals() {
               <h2 id="request-employer-title" className="text-base font-medium text-foreground">Missing an employer?</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Send us the company name and its careers page. We add it once we can read its job listings reliably.{' '}
-                <Link to="/about" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">How the index is built</Link>.
+                <Link to="/about" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Where the jobs come from</Link>.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button asChild size="sm" variant="primary">
-                  <a href={LINKS.addEmployerIssue} target="_blank" rel="noreferrer">
-                    <CircleDot />
-                    Open an issue
+                  <a href={LINKS.addEmployer}>
+                    <Mail />
+                    Email us
                   </a>
                 </Button>
               </div>
