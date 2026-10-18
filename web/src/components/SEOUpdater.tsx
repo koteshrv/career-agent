@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { canonicalUrl } from '../lib/canonical';
+import { contentMeta } from '../lib/content';
 
 const DEFAULT_DESCRIPTION = 'Jobs straight from company career sites, including Indian hiring systems, scored against your resume. Free to browse; open source; self-host on GitHub.';
 const routeConfig: Record<string, { title: string; description?: string }> = {
@@ -33,7 +34,7 @@ export function SEOUpdater() {
   const { pathname, search } = useLocation();
 
   useEffect(() => {
-    const route = routeConfig[pathname];
+    const route = routeConfig[pathname] ?? contentMeta(pathname);
     document.title = route?.title || 'CareerAgent — Real-Time Verified Jobs';
     const description = route?.description || DEFAULT_DESCRIPTION;
     for (const sel of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {

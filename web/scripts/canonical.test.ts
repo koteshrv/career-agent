@@ -10,6 +10,9 @@ test('each public page is its own canonical on the site origin', () => {
   assert.equal(canonicalUrl(SITE, '/jobs/abc123', '?q=go'), 'https://careeragent.fyi/jobs/abc123');
   assert.equal(canonicalUrl(SITE, '/portals/', ''), 'https://careeragent.fyi/portals');
   assert.equal(canonicalUrl(SITE, '/about', ''), 'https://careeragent.fyi/about');
+  // The static article pages (scripts/build-content.mjs) declare these same URLs.
+  assert.equal(canonicalUrl(SITE, '/help/', ''), 'https://careeragent.fyi/help');
+  assert.equal(canonicalUrl(SITE, '/blog/some-post', ''), 'https://careeragent.fyi/blog/some-post');
 });
 
 test('For you and legacy ?job= links point at the posting page', () => {

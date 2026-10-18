@@ -23,6 +23,7 @@ export function SiteFooter() {
         <span className="text-foreground">CareerAgent</span>
         <Link to="/about" className={item}>About</Link>
         <Link to="/pricing" className={item}>Pricing</Link>
+        {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <Link to="/help" className={item}>Help</Link>}
         {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
         <Link to="/portals" className={item}>Companies we index</Link>
         <a href={LINKS.webRepo} target="_blank" rel="noreferrer" className={item}>GitHub</a>

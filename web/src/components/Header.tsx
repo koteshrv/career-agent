@@ -59,14 +59,24 @@ export function Header() {
           >
             About
           </Link>
-          <a
-            href={LINKS.newIssue}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            Report issue
-          </a>
+          {/* Job seekers get the help centre's contact page; a self-hosted build (no help centre) keeps GitHub issues. */}
+          {import.meta.env.VITE_APP_MODE !== 'selfhosted' ? (
+            <Link
+              to="/help/contact"
+              className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Help
+            </Link>
+          ) : (
+            <a
+              href={LINKS.newIssue}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Report issue
+            </a>
+          )}
           <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
           <Link
             to="/settings"
