@@ -23,7 +23,7 @@ Invite credits sit on top of your plan's monthly [AI credits](/help/ai-credits):
 - They do not reset at the start of the month. Each batch lasts **60 days** from the day it was given, then expires.
 - If an AI action fails, the credits it took go back where they came from.
 
-Your credits meter shows them as, for example, "+20 bonus (expires 17 Jan 2027)".
+Your credits meter shows them as, for example, "+20 bonus (expires 18 Dec 2026)".
 
 ## The monthly cap
 
