@@ -7,7 +7,7 @@ import { CreditMeter } from '../../components/billing/CreditMeter';
 import { safeNext } from '../../components/auth/next';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, saas, type CheckoutOrder } from '../../lib/saas/client';
-import { billableCurrency, formatPrice, offeredPrices, planById } from '../../lib/saas/plans';
+import { billableCurrency, formatPrice, gstOn, offeredPrices, planById, withGst } from '../../lib/saas/plans';
 import { usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { getInitialCurrency } from '../../lib/geoPricing';
@@ -191,6 +191,9 @@ export function Checkout() {
   }
 
   const busy = step.kind === 'working';
+  // INR prices exclude GST: show the base, the 18% and what is charged.
+  const inr = currency === 'INR';
+  const total = inr ? { ...price, amount: withGst(price.amount) } : price;
   const otherInterval: BillingInterval = interval === 'quarter' ? 'month' : 'quarter';
   const canSwitch = offered.some((p) => p.interval === otherInterval);
   const switchHref = `/checkout?${new URLSearchParams({ ...Object.fromEntries(params), interval: otherInterval, currency })}`;
@@ -221,16 +224,28 @@ export function Checkout() {
             <dt className="text-muted-foreground">Renews on</dt>
             <dd className="text-foreground">{fmtDate(renewalDate(interval))}</dd>
           </div>
+          {inr && (
+            <>
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-muted-foreground">Price</dt>
+                <dd className="tabular-nums text-foreground">{formatPrice(price)}</dd>
+              </div>
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-muted-foreground">GST (18%)</dt>
+                <dd className="tabular-nums text-foreground">{formatPrice({ ...price, amount: gstOn(price.amount) })}</dd>
+              </div>
+            </>
+          )}
           <div className="flex items-baseline justify-between gap-4 py-3">
             <dt className="font-medium text-foreground">Due today</dt>
-            <dd className="text-2xl font-semibold tabular-nums text-foreground">{formatPrice(price)}</dd>
+            <dd className="text-2xl font-semibold tabular-nums text-foreground">{formatPrice(total)}</dd>
           </div>
         </dl>
         <p className="mt-2 text-sm text-muted-foreground">
-          {currency === 'INR'
-            ? 'Includes GST. A GST invoice is emailed after payment.'
+          {inr
+            ? '18% GST is added to the price. A GST invoice is emailed after payment.'
             : 'Taxes may be added at payment depending on where you live. An invoice is emailed after payment.'}{' '}
-          Renews automatically at the same price until you cancel; cancel any time from Account › Billing.
+          Renews automatically at the same price{inr ? ' plus GST' : ''} until you cancel; cancel any time from Account › Billing.
         </p>
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -258,7 +273,7 @@ export function Checkout() {
         {import.meta.env.VITE_SAAS_MOCK === '1' && step.kind === 'mock' && (
           <div className="mt-4 rounded-xs border border-warning/40 bg-warning-soft p-4 text-sm">
             <p className="font-medium text-foreground">Test mode</p>
-            <p className="mt-1 text-muted-foreground">No real payment is taken. Simulate a successful {formatPrice(price)} payment to switch this account to Pro.</p>
+            <p className="mt-1 text-muted-foreground">No real payment is taken. Simulate a successful {formatPrice(total)} payment to switch this account to Pro.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button variant="primary" size="sm" onClick={() => void confirm(step.order.orderId, `pay_mock_${Date.now()}`, 'mock_signature')}>
                 Simulate successful payment

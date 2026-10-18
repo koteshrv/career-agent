@@ -1,5 +1,5 @@
-import { ApiError, type CheckoutOrder, type Invoice, type NodeToken, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
-import { planById, priceFor } from './plans';
+import { ApiError, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
+import { planById, priceFor, withGst } from './plans';
 import { DOCUMENT_DAYS, DOCUMENT_LIMITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, Session } from './types';
 
@@ -18,7 +18,6 @@ interface MockState {
   invoices: Invoice[];
   pending: { orderId: string; interval: BillingInterval; currency: Currency; amount: number } | null;
   profile?: ServerProfile | null;
-  tokens?: NodeToken[];
   resumes?: StoredResume[];
   documents?: StoredDocument[];
   /** AI calls per feature on `day` (YYYY-MM-DD, UTC), and tokens this month. */
@@ -152,8 +151,10 @@ export const mockClient: SaasClient = {
     if (!s.signedIn) return Promise.reject(new ApiError(401, 'Sign in first.'));
     const price = priceFor(planById('pro'), currency, interval);
     if (!price) return Promise.reject(new ApiError(400, 'That price is not available.'));
-    const order: CheckoutOrder = { provider: 'razorpay', orderId: id('order'), keyId: 'rzp_test_mock', amount: price.amount, currency };
-    s.pending = { orderId: order.orderId, interval, currency, amount: price.amount };
+    // INR is charged with GST on top, like the real checkout.
+    const amount = currency === 'INR' ? withGst(price.amount) : price.amount;
+    const order: CheckoutOrder = { provider: 'razorpay', orderId: id('order'), keyId: 'rzp_test_mock', amount, currency };
+    s.pending = { orderId: order.orderId, interval, currency, amount };
     save(s);
     return delay(order);
   },
@@ -252,14 +253,6 @@ export const mockClient: SaasClient = {
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
   // ponytail: the mock has no server-side matcher, so For you always falls back to in-browser evaluation.
   listMatches: () => withState(() => ({ matches: [] })),
-  createNodeToken: ({ label }) =>
-    withState((s) => {
-      const token = { id: id('tok'), label: label || null, created_at: new Date().toISOString(), last_used_at: null };
-      s.tokens = [token, ...(s.tokens ?? [])];
-      return { id: token.id, token: `cat_mock_${Math.random().toString(36).slice(2, 18)}` };
-    }),
-  listNodeTokens: () => withState((s) => ({ tokens: s.tokens ?? [] })),
-  revokeNodeToken: (tokenId) => withState((s) => { s.tokens = (s.tokens ?? []).filter((t) => t.id !== tokenId); }),
 
   listResumes: () => withState((s) => ({ resumes: s.resumes ?? [] })),
   uploadResume: ({ file, text }) =>

@@ -94,8 +94,16 @@ export function quarterlySaving(prices: PlanPrice[]): number {
   return m && q ? Math.round((1 - q.amount / (m.amount * 3)) * 100) : 0;
 }
 
+/** Whole amounts print without decimals (₹299), anything else to the paise (₹352.82). */
 export function formatPrice(p: PlanPrice): string {
   return new Intl.NumberFormat(p.currency === 'INR' ? 'en-IN' : 'en-US', {
-    style: 'currency', currency: p.currency, maximumFractionDigits: 0,
+    style: 'currency', currency: p.currency, minimumFractionDigits: Number.isInteger(p.amount) ? 0 : 2, maximumFractionDigits: 2,
   }).format(p.amount);
 }
+
+/** INR prices are shown and stored excluding GST; 18% is added at checkout. */
+export const GST_RATE = 0.18;
+/** The GST on a base price, rounded to the paise. */
+export const gstOn = (amount: number) => Math.round(amount * GST_RATE * 100) / 100;
+/** A base price plus GST, rounded to the paise: 299 → 352.82, 799 → 942.82. */
+export const withGst = (amount: number) => Math.round((amount + gstOn(amount)) * 100) / 100;

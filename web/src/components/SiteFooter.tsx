@@ -27,7 +27,6 @@ export function SiteFooter() {
         {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
         <Link to="/portals" className={item}>Companies we index</Link>
         <a href={LINKS.webRepo} target="_blank" rel="noreferrer" className={item}>GitHub</a>
-        <a href={LINKS.selfHostRepo} target="_blank" rel="noreferrer" className={item}>Self-host on GitHub</a>
         <a href={LINKS.discord} target="_blank" rel="noreferrer" className={item}>Discord</a>
         <span className="sm:ml-auto">v{APP_VERSION} &middot; Open source, MIT license</span>
       </div>

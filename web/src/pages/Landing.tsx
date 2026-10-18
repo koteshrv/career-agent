@@ -220,10 +220,6 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: 'Who is it for?',
     a: 'Anyone 18 or older looking for work, especially in India: freshers to mid-career, tech and non-tech.',
   },
-  {
-    q: 'Can I run it myself?',
-    a: 'Yes. CareerAgent is open source under the MIT license (the self-host link is at the foot of the page): run it on your own machine with your own AI key, get alerts on Telegram, and your resume, scores and drafts never leave it.',
-  },
 ];
 
 /** A section with its heading in a left column and the content beside it on wide screens. */
@@ -267,7 +263,7 @@ export function Landing() {
       <Band
         id="plans"
         title="Free and Pro"
-        intro={<>Everything that doesn’t need AI is free. Pro adds the AI{monthly ? ` for ${formatPrice(monthly)} a month` : ''}. <Link to="/pricing" className={a}>See plans and prices</Link>.</>}
+        intro={<>Everything that doesn’t need AI is free. Pro adds the AI{monthly ? ` for ${formatPrice(monthly)} a month + GST` : ''}. <Link to="/pricing" className={a}>See plans and prices</Link>.</>}
       >
         <table className="w-full max-w-[760px] text-left text-base">
           <caption className="sr-only">What Free and Pro include</caption>

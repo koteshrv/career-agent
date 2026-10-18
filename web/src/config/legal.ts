@@ -14,8 +14,8 @@ export const LEGAL = {
   registeredAddress: fill('registered postal address'),
   registrationNumber: fill('CIN, LLPIN or Udyam registration number'),
   gstin: fill('GSTIN'),
-  /** Printed on Terms and the Refund policy, e.g. "GST at 18% is included in the price shown". */
-  taxWording: fill('tax wording for prices'),
+  /** Printed on Terms and the Refund policy. Prices are shown excluding GST (plans.ts `withGst`). */
+  taxWording: 'Prices exclude GST; GST at 18% is added at checkout and shown on your invoice',
 
   supportEmail: fill('support email address'),
   supportPhone: fill('support phone number'),

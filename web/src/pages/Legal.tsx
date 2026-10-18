@@ -63,11 +63,10 @@ export function Privacy() {
         <h2>The short version</h2>
         <ul>
           <li>You can browse jobs without an account. Your pipeline, drafts and evaluations stay in your browser.</li>
-          <li>An account stores your email address, your matching profile, the match scores we compute for you, any node tokens you create, and your billing records.</li>
+          <li>An account stores your email address, your matching profile, the match scores we compute for you, and your billing records.</li>
           <li>AI features run on Google Gemini (paid API tier) in the United States. The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
           <li>You can see, correct and delete your data. Deleting your account removes everything except invoices, which tax law makes us keep.</li>
-          <li>Self-hosting CareerAgent keeps all of it on your own machine; none of the services below are involved.</li>
         </ul>
       </section>
 
@@ -147,11 +146,6 @@ export function Privacy() {
           The digest is off unless you opt in, at sign-in or in your profile. When it is on, we email you the best new
           matches once a day. Every digest carries a one-click unsubscribe link, and your profile has the same switch.
         </p>
-        <h3>Node tokens — to connect a self-hosted copy</h3>
-        <p>
-          If you create a token so your self-hosted CareerAgent can reach the hosted index, we store its label, when it
-          was made and last used, and a hash of the secret. The secret itself is shown to you once and never stored.
-        </p>
         <h3>Billing — to take payment and meet tax law</h3>
         <p>
           If you subscribe: the subscription's status, plan, interval, currency, amount and period dates, and one row
@@ -215,7 +209,7 @@ export function Privacy() {
       <section>
         <h2>How long we keep it</h2>
         <ul>
-          <li>Account, matching profile, match scores, node tokens and subscription: for as long as your account exists.</li>
+          <li>Account, matching profile, match scores and subscription: for as long as your account exists.</li>
           <li>Processing logs (the AI request log): one year, then deleted.</li>
           <li>Sessions: until they expire or you sign out, 30 days at most.</li>
           <li>Sign-in codes: ten minutes.</li>
@@ -228,7 +222,7 @@ export function Privacy() {
         <ul>
           <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
           <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
-          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, then removes your user record with its sign-in identities, sessions, profile, match scores, node tokens, AI request log and credit history. Only invoices are kept, detached from you.</li>
+          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, then removes your user record with its sign-in identities, sessions, profile, match scores, AI request log and credit history. Only invoices are kept, detached from you.</li>
           <li><strong>Withdraw consent.</strong> Turn the digest off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
           <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
           <li><strong>Grievances.</strong> Complain to <Grievance />. We respond within <F k="grievanceResponseTime" />.</li>
@@ -246,15 +240,6 @@ export function Privacy() {
         <p>
           One cookie, set only after you sign in, which keeps you signed in. No advertising or tracking cookies, so there
           is no consent banner. Everything else the app remembers lives in your browser's local storage.
-        </p>
-      </section>
-
-      <section>
-        <h2>Self-hosting</h2>
-        <p>
-          The self-hosted CareerAgent (linked as "Self-host on GitHub" at the foot of this page) runs on
-          your own computer. Your resume, profile, scores and drafts stay there, and AI requests go from your machine to
-          the provider you configure. This policy covers only the hosted service at this domain.
         </p>
       </section>
     </Legal>
@@ -301,12 +286,12 @@ export function Terms() {
         <h2>Payment, renewal and cancellation</h2>
         <p>
           Pro is billed in advance through Razorpay at the price shown at checkout, and renews automatically each month
-          or year until you cancel. Cancelling from <Link to="/account/billing" className={a}>Billing</Link> stops the
+          or every 3 months until you cancel. Cancelling from <Link to="/account/billing" className={a}>Billing</Link> stops the
           next renewal and leaves Pro working until the end of the period you have paid for. <F k="taxWording" />.
           Invoices carry GSTIN <F k="gstin" />.
         </p>
         <p>
-          <strong>Refunds.</strong> A full refund if you ask within 7 days of your first payment. The{' '}
+          <strong>Refunds.</strong> A full refund of the amount you paid, GST included, if you ask within 7 days of your first payment. The{' '}
           <Link to="/refund" className={a}>cancellation and refund policy</Link> has the details.
         </p>
         <p>
@@ -403,7 +388,7 @@ export function Refund() {
       <section>
         <h2>Refunds</h2>
         <ul>
-          <li><strong>7-day full refund.</strong> If Pro is not working for you, ask within 7 days of your first payment and we refund it in full, monthly (₹299) or 3-month (₹799).</li>
+          <li><strong>7-day full refund.</strong> If Pro is not working for you, ask within 7 days of your first payment and we refund the full amount you paid, GST included: ₹352.82 for monthly (₹299 + GST) or ₹942.82 for 3 months (₹799 + GST).</li>
           <li><strong>Renewals</strong> are not refunded. Cancel before the renewal date to avoid the next charge.</li>
           <li><strong>Prepaid passes.</strong> A one-time payment that does not renew follows the same rule: a full refund if you ask within 7 days of paying, none after that. It stays active to the end of the period it covers.</li>
           <li><strong>Charged in error</strong> — twice for the same period, or after you cancelled — is always refunded in full.</li>
@@ -423,7 +408,7 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Pro costs ₹299 a month or ₹799 for 3 months. <F k="taxWording" />. Billed by <F k="entityName" />, GSTIN{' '}
+          Pro costs ₹299 a month or ₹799 for 3 months, plus GST. <F k="taxWording" />. A refund returns the full amount paid, GST included. Billed by <F k="entityName" />, GSTIN{' '}
           <F k="gstin" />.
         </p>
       </section>

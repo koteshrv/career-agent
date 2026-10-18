@@ -31,13 +31,10 @@ export interface SaasClient {
   evaluate(input: { jobs: AiJob[]; profile: AiProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
-  // Server-side profile, matches and self-host node tokens (career-agent-api autopilot).
+  // Server-side profile and matches (career-agent-api autopilot).
   getProfile(): Promise<{ profile: ServerProfile | null }>;
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
   listMatches(input: { limit?: number; before?: string }): Promise<{ matches: ServerMatch[] }>;
-  createNodeToken(input: { label?: string }): Promise<{ id: string; token: string }>;
-  listNodeTokens(): Promise<{ tokens: NodeToken[] }>;
-  revokeNodeToken(id: string): Promise<void>;
   // Stored files and AI usage (career-agent-api feat/storage-caps-push). An older API answers 404; callers hide the feature.
   listResumes(): Promise<{ resumes: StoredResume[] }>;
   /** `text` is what readResumeText() got from the PDF in this browser. 409 resume_limit over the plan's count. */
@@ -92,7 +89,6 @@ export interface ServerProfile {
 }
 /** A posting the server scored for this user. `score` is 0–100. */
 export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string }
-export interface NodeToken { id: string; label: string | null; created_at: string; last_used_at: string | null }
 
 /**
  * The profile the AI routes see. No CTC figures (salary history is nobody's prompt input), no resume text (it duplicates the structured fields and would blow
@@ -191,9 +187,6 @@ const http: SaasClient = {
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
-  createNodeToken: (input) => call('/v1/account/node-tokens', { method: 'POST', body: JSON.stringify(input) }),
-  listNodeTokens: () => call('/v1/account/node-tokens'),
-  revokeNodeToken: (id) => call(`/v1/account/node-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   listResumes: () => call('/v1/resumes'),
   uploadResume: ({ file, text }) => call('/v1/resumes', { method: 'POST', body: form({ file, text }, file.name) }),
   resumeFile: (id) => send(`/v1/resumes/${enc(id)}/file`).then((r) => r.blob()),

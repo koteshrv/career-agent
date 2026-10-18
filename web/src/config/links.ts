@@ -6,7 +6,6 @@ const GH = 'https://github.com/koteshrv';
 
 export const LINKS = {
   webRepo: `${GH}/career-agent-web`,
-  selfHostRepo: `${GH}/career-agent`,
   extensionRepo: `${GH}/career-agent-extension`,
   extensionDownload: `${GH}/career-agent-extension/releases/latest`,
   issues: `${GH}/career-agent-web/issues`,

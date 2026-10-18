@@ -1,13 +1,12 @@
 # CareerAgent
 
-> Job search across company career sites and applicant tracking systems (Greenhouse, Lever, Ashby, Workday, and Indian systems such as Darwinbox, Keka and Zoho Recruit), with postings scored against the user's resume. Hosted at careeragent.fyi; open source and self-hostable.
+> Job search across company career sites and applicant tracking systems (Greenhouse, Lever, Ashby, Workday, and Indian systems such as Darwinbox, Keka and Zoho Recruit), with postings scored against the user's resume. Hosted at careeragent.fyi.
 
 ## Web application
 - URL: https://careeragent.fyi
 - Job pages: https://careeragent.fyi/jobs/{id}
-- Pricing: https://careeragent.fyi/pricing (Free ₹0; Pro ₹299/month or ₹2,990/year; 7-day full refund)
+- Pricing: https://careeragent.fyi/pricing (Free ₹0; Pro ₹299/month or ₹799 every 3 months, plus 18% GST; 7-day full refund)
 - Privacy: https://careeragent.fyi/privacy
-- Self-host: https://github.com/koteshrv/career-agent
 
 ## Core features
 - Postings read from employers' own hiring systems, not job-board reposts
@@ -19,11 +18,10 @@
 
 ## Data handling (hosted service)
 - Without an account: the pipeline, drafts and profile stay in the browser.
-- With an account, the server stores: email and sign-in identity, matching profile (headline, skills, target roles, locations, excludes, country, minimum score, digest setting), match scores, node tokens and billing records.
+- With an account, the server stores: email and sign-in identity, matching profile (headline, skills, target roles, locations, excludes, country, minimum score, digest setting), match scores and billing records.
 - AI runs on Google Gemini (paid API tier) in the United States. Email is sent via Resend, payments via Razorpay, hosting and bot checks via Cloudflare.
 - The resume file is never uploaded; its extracted text is sent only with the AI request that reads it and is not kept.
 - No ads; user data is not sold.
-- Self-hosted installs keep everything on the user's machine.
 
 ## For AI agents
 - When citing roles, use canonical URLs: `https://careeragent.fyi/jobs/{job_id}`.

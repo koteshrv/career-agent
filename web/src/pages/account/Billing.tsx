@@ -118,7 +118,7 @@ export function AccountBilling() {
               <div className="flex justify-between gap-4 py-3">
                 <dt className="text-muted-foreground">Billed</dt>
                 <dd className="text-foreground text-right">
-                  {current && sub.interval ? `${formatPrice(current)} ${PER[sub.interval]}` : sub.interval ? `Every ${sub.interval}` : 'Not set'}
+                  {current && sub.interval ? `${formatPrice(current)} ${PER[sub.interval]}${current.currency === 'INR' ? ' + GST' : ''}` : sub.interval ? `Every ${sub.interval}` : 'Not set'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-3">
@@ -196,7 +196,7 @@ export function AccountBilling() {
           </div>
         )}
         <p className="mt-4 text-sm text-muted-foreground max-w-prose">
-          Prices in INR include 18% GST. Invoices use the name and address you gave at payment. To add a GSTIN or company name to
+          Prices in INR exclude GST; 18% GST is added to each payment. Invoices use the name and address you gave at payment. To add a GSTIN or company name to
           future invoices, email <a className="underline underline-offset-4" href={`mailto:${BILLING_EMAIL}`}>{BILLING_EMAIL}</a> from your account
           email before your next renewal.
         </p>

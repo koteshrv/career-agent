@@ -18,7 +18,7 @@ export function About() {
     <Page>
       <PageHeader
         title="About CareerAgent"
-        description="Jobs straight from company career sites, scored against your profile, with your application pipeline in one place. Open source: use the hosted service here, or self-host it and keep everything on your own machine."
+        description="Jobs straight from company career sites, scored against your profile, with your application pipeline in one place."
       />
 
       <section aria-labelledby="index-title" className="scroll-mt-6">

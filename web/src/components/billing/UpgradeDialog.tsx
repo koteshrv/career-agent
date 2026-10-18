@@ -14,6 +14,7 @@ export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () =>
   const offered = offeredPrices(usePlanCatalogue().data, currency);
   const monthly = offered.find((p) => p.interval === 'month');
   const quarterly = offered.find((p) => p.interval === 'quarter');
+  const gst = currency === 'INR' ? ' + GST' : '';
   const next = encodeURIComponent(location.pathname + location.search);
 
   return (
@@ -29,7 +30,7 @@ export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () =>
           </Button>
           <Button asChild variant="primary">
             <Link to={`/checkout?interval=month&currency=${currency}&next=${next}`} onClick={onClose}>
-              Upgrade{monthly ? ` for ${formatPrice(monthly)}/month` : ''}
+              Upgrade{monthly ? ` for ${formatPrice(monthly)}/month${gst}` : ''}
             </Link>
           </Button>
         </>
@@ -45,7 +46,7 @@ export function UpgradeDialog({ open, onClose }: { open: boolean; onClose: () =>
       </ul>
       {monthly && (
         <p className="mt-4 text-sm text-muted-foreground">
-          {formatPrice(monthly)} a month{quarterly ? `, or ${formatPrice(quarterly)} every 3 months` : ''}. One credit is one AI evaluation or draft. Cancel any time; everything outside AI stays free.
+          {formatPrice(monthly)} a month{quarterly ? `, or ${formatPrice(quarterly)} every 3 months` : ''}{gst}. One credit is one AI evaluation or draft. Cancel any time; everything outside AI stays free.
         </p>
       )}
     </Dialog>

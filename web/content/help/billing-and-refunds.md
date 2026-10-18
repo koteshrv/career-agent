@@ -7,7 +7,7 @@ order: 8
 
 ## Plans and payment
 
-Pro comes as a **monthly plan** or a **3-month plan**. Current prices, including GST, are on the [Pricing](/pricing) page. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
+Pro comes as a **monthly plan** or a **3-month plan**. Prices are shown excluding GST: 18% GST is added at checkout and appears on your invoice. Current prices are on the [Pricing](/pricing) page. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
 
 Pro **renews automatically** at the end of each period, monthly or every three months, until you cancel. Your Pro features start as soon as Razorpay confirms the payment.
 
@@ -23,7 +23,7 @@ Cancel any time from [Account › Billing](/account/billing) with **Cancel subsc
 
 ## Refunds
 
-- **7-day full refund.** If Pro is not working for you, ask within 7 days of your first payment and we refund it in full.
+- **7-day full refund.** If Pro is not working for you, ask within 7 days of your first payment and we refund the full amount you paid, GST included.
 - **Renewals are not refunded.** Cancel before your renewal date to avoid the next charge.
 - **Charged in error**, for example twice for the same period or after you cancelled, is always refunded in full.
 

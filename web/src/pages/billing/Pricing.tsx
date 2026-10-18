@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
 import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
-import { PLANS, USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving } from '../../lib/saas/plans';
+import { PLANS, USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving, withGst } from '../../lib/saas/plans';
 import { useFreeCredits, usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
@@ -28,7 +28,7 @@ const compareRows = (freeCredits: number): { label: string; free: boolean | stri
   { label: 'Alerts for new matches (daily email or push)', free: false, pro: true },
 ];
 
-// ponytail: refund window and GST wording are product copy, confirm with the owner before launch.
+// ponytail: the refund window is product copy, confirm with the owner before launch.
 const FAQ: { q: string; a: string }[] = [
   {
     q: 'Is Free really free?',
@@ -48,7 +48,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Do I get a GST invoice?',
-    a: 'Every payment comes with an invoice, emailed to you and listed in Account › Billing. Prices in rupees include GST.',
+    a: 'Every payment comes with an invoice, emailed to you and listed in Account › Billing. Prices in rupees exclude GST; 18% GST is added at checkout and shown on the invoice.',
   },
   {
     q: 'What if I run out of AI credits?',
@@ -147,20 +147,24 @@ export function Pricing() {
               </div>
               <p className="mt-1 text-sm text-muted-foreground">{plan.tagline}</p>
 
-              <div className="mt-5 min-h-[4.5rem]">
+              <div className="mt-5 min-h-[6rem]">
                 <p className="flex items-baseline gap-1">
                   <span className="text-4xl font-semibold tracking-tight tabular-nums text-foreground">
                     {isProCard && price ? formatPrice(price) : formatPrice({ amount: 0, currency, interval: 'month' })}
                   </span>
-                  <span className="text-sm text-muted-foreground">{isProCard ? (billing === 'quarter' ? '/ 3 months' : '/ month') : 'forever'}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {isProCard ? `${billing === 'quarter' ? 'every 3 months' : 'a month'}${currency === 'INR' ? ' + 18% GST' : ''}` : 'forever'}
+                  </span>
                 </p>
+                {isProCard && price && currency === 'INR' && (
+                  <p className="mt-1 text-sm font-medium tabular-nums text-foreground">{formatPrice({ ...price, amount: withGst(price.amount) })} incl. GST</p>
+                )}
                 <p className="mt-1 text-sm text-muted-foreground">
                   {!isProCard
                     ? 'No card needed.'
                     : billing === 'quarter' && monthly
                       ? `Billed every 3 months, instead of ${formatPrice({ ...monthly, amount: monthly.amount * 3 })} paid monthly.`
                       : 'Billed monthly. Cancel any time.'}
-                  {isProCard && currency === 'INR' && ' Includes GST.'}
                 </p>
               </div>
 
