@@ -29,6 +29,8 @@ export interface Subscription {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   provider: 'razorpay' | 'stripe' | null;
+  /** A renewal failed and the provider is retrying: the web shows a "fix your payment" banner. */
+  pastDue: boolean;
 }
 export interface Usage { creditsIncluded: number; creditsUsed: number; resetsAt: string | null }
 export interface Session { user: User; subscription: Subscription; usage: Usage; entitlements: Feature[] }

@@ -93,7 +93,7 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period |
 | `POST /v1/billing/subscription/resume` | Undo a pending cancellation |
 | `GET /v1/billing/invoices` | This account's invoices |
-| `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified) |
+| `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified). Subscribe it to `subscription.*`, `payment.failed` and `refund.processed`: a full refund ends Pro at once and cancels the subscription. |
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
 | `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |

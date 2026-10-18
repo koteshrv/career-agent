@@ -207,6 +207,83 @@ describe('billing', () => {
     expect(res.json().code).toBe('upstream');
   });
 
+  describe('edge cases', () => {
+    const remoteStatus = (status: string) => {
+      http.fetch = vi.fn(async (url: any, init: any) => {
+        const path = String(url).replace('https://api.razorpay.com/v1', '');
+        calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : undefined });
+        if (init.method === 'POST' && path === '/subscriptions') return Response.json({ id: `sub_${++subCounter}`, status: 'created' });
+        if (init.method === 'GET') return Response.json({ id: path.split('/')[2], status, current_start: now(), current_end: now() + 30 * 86400 });
+        return Response.json({ ok: true });
+      }) as any;
+    };
+    const rawWebhook = (payload: object) => {
+      const body = JSON.stringify(payload);
+      return app.inject({
+        method: 'POST', url: '/v1/billing/webhooks/razorpay', payload: body,
+        headers: { 'content-type': 'application/json', 'x-razorpay-event-id': `evt_${Math.random()}`, 'x-razorpay-signature': hmac('webhook-secret', body) },
+      });
+    };
+
+    it('authenticated is pending, not Pro: by webhook, confirm and reconcile', async () => {
+      const orderId = await checkout();
+      expect((await webhook('subscription.authenticated', { id: orderId, current_start: now(), current_end: now() + 86400 })).statusCode).toBe(200);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'none' });
+
+      remoteStatus('authenticated');
+      expect((await post('/v1/billing/confirm', confirmBody(orderId))).json().subscription.plan).toBe('free');
+      await reconcileSubscriptions();
+      expect((await pool.query('SELECT status FROM subscriptions')).rows[0].status).toBe('created');
+
+      await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 86400 });
+      expect((await getSubscription(userId)).plan).toBe('pro');
+    });
+
+    it('a second subscription activating cancels the first', async () => {
+      const first = await checkout();
+      // A second checkout opened before the first was paid (another tab, the other interval).
+      const second = (await post('/v1/billing/checkout', { interval: 'year', currency: 'INR' })).json().orderId;
+      await post('/v1/billing/confirm', confirmBody(first));
+      await webhook('subscription.activated', { id: second, current_start: now(), current_end: now() + 365 * 86400 });
+
+      const rows = (await pool.query('SELECT provider_subscription_id AS id, status FROM subscriptions ORDER BY created_at')).rows;
+      expect(rows).toEqual([{ id: first, status: 'canceled' }, { id: second, status: 'active' }]);
+      expect(calls).toContainEqual({ method: 'POST', path: `/subscriptions/${first}/cancel`, body: { cancel_at_cycle_end: 0 } });
+      expect((await getSubscription(userId)).interval).toBe('year');
+    });
+
+    it('blocks a new checkout while a past_due subscription is still live', async () => {
+      const orderId = await checkout();
+      await post('/v1/billing/confirm', confirmBody(orderId));
+      await webhook('subscription.halted', { id: orderId });
+      await pool.query(`UPDATE subscriptions SET current_period_end = now() - interval '10 days'`);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'past_due', pastDue: true });
+      const res = await post('/v1/billing/checkout', { interval: 'year', currency: 'INR' });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().code).toBe('already_subscribed');
+    });
+
+    it('a full refund downgrades now and stops the subscription; a partial one does not', async () => {
+      const orderId = await checkout();
+      await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 });
+      const payment = { id: 'pay_r', invoice_id: 'inv_r', amount: 29900, currency: 'INR', created_at: now() };
+      await webhook('subscription.charged', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 }, { payment });
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', pastDue: false });
+
+      const refund = (amount_refunded: number) => rawWebhook({
+        event: 'refund.processed',
+        payload: { refund: { entity: { id: 'rfnd_1', payment_id: 'pay_r', amount: amount_refunded } }, payment: { entity: { ...payment, amount_refunded } } },
+      });
+      expect((await refund(10000)).statusCode).toBe(200);
+      expect((await getSubscription(userId)).plan).toBe('pro');
+
+      expect((await refund(29900)).statusCode).toBe(200);
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled' });
+      expect((await pool.query('SELECT status FROM invoices')).rows).toEqual([{ status: 'refunded' }]);
+      expect(calls.at(-1)).toEqual({ method: 'POST', path: `/subscriptions/${orderId}/cancel`, body: { cancel_at_cycle_end: 0 } });
+    });
+  });
+
   describe('reconcile', () => {
     const remote = (status: string, extra: Record<string, unknown> = {}) => {
       http.fetch = vi.fn(async (url: any, init: any) => {

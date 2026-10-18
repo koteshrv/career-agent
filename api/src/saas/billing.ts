@@ -11,7 +11,7 @@ export type Currency = 'INR' | 'USD';
 
 const NO_SUBSCRIPTION: Subscription = {
   plan: 'free', status: 'none', interval: null, currency: null,
-  currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null,
+  currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null, pastDue: false,
 };
 const PAST_DUE_GRACE_MS = 3 * 86_400_000;
 const CHECKOUT_REUSE_MS = 30 * 60_000;
@@ -32,10 +32,11 @@ interface SubscriptionRow {
   created_at: Date;
 }
 
-/** The user's latest subscription that got past checkout, if any. */
+/** The user's subscription that got past checkout: a live one first, else the latest. */
 async function currentRow(userId: string): Promise<SubscriptionRow | null> {
   const { rows } = await pool.query(
-    `SELECT * FROM subscriptions WHERE user_id = $1 AND status <> 'created' ORDER BY updated_at DESC LIMIT 1`,
+    `SELECT * FROM subscriptions WHERE user_id = $1 AND status <> 'created'
+     ORDER BY status IN ('active', 'past_due') DESC, updated_at DESC LIMIT 1`,
     [userId]
   );
   return rows[0] ?? null;
@@ -62,6 +63,7 @@ export async function getSubscription(userId: string): Promise<Subscription> {
     currentPeriodEnd: row.current_period_end?.toISOString() ?? null,
     cancelAtPeriodEnd: row.cancel_at_period_end,
     provider: row.provider,
+    pastDue: row.status === 'past_due',
   };
 }
 
@@ -73,6 +75,28 @@ const markCanceled = (id: string) =>
      WHERE id = $1`,
     [id]
   );
+
+/**
+ * One live subscription per user. When `keepId` becomes active (a second
+ * checkout paid in another tab, say), the user's other paid subscriptions are
+ * cancelled at the provider now and closed here, so nobody is charged twice.
+ * Best effort: a provider failure is logged and the row left for a person.
+ */
+async function cancelOtherSubscriptions(userId: string, keepId: string, log?: FastifyBaseLogger): Promise<void> {
+  const { rows } = await pool.query<SubscriptionRow>(
+    `SELECT * FROM subscriptions WHERE user_id = $1 AND id <> $2 AND status IN ('active', 'past_due')`,
+    [userId, keepId]
+  );
+  for (const row of rows) {
+    try {
+      await razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 });
+      await markCanceled(row.id);
+      log?.warn({ subscriptionId: row.provider_subscription_id, userId }, 'Cancelled a second live subscription');
+    } catch (err) {
+      log?.error({ err, subscriptionId: row.provider_subscription_id, userId }, 'Could not cancel a second live subscription');
+    }
+  }
+}
 
 /**
  * Account deletion: cancels every live subscription immediately (no further
@@ -144,6 +168,11 @@ async function checkout(request: FastifyRequest, reply: FastifyReply) {
   if ((await getSubscription(user.id)).plan === 'pro') {
     return fail(reply, 409, 'already_subscribed', 'You already have Pro.');
   }
+  // Past the grace period a past_due subscription is Free but still live: the provider keeps retrying the charge.
+  const live = await pool.query(`SELECT 1 FROM subscriptions WHERE user_id = $1 AND status IN ('active', 'past_due')`, [user.id]);
+  if (live.rowCount) {
+    return fail(reply, 409, 'already_subscribed', 'Your subscription has a payment due. Update the payment method, or cancel it before starting a new one.');
+  }
 
   const order = (subscriptionId: string) => ({
     provider: 'razorpay' as const, orderId: subscriptionId, keyId: env('RAZORPAY_KEY_ID'), amount: price.amount, currency,
@@ -195,14 +224,19 @@ async function confirm(request: FastifyRequest, reply: FastifyReply) {
       razorpay<RazorpaySubscription>('GET', `/subscriptions/${orderId}`)
     );
     if (!remote) return reply;
-    const start = toDate(remote.current_start) ?? new Date();
-    const end = toDate(remote.current_end) ?? new Date(start.getTime() + (row.interval === 'year' ? 365 : 30) * DAY_MS);
-    // Guarded by status: the activation webhook may have got here first.
-    await pool.query(
-      `UPDATE subscriptions SET status = 'active', current_period_start = $2, current_period_end = $3, updated_at = now()
-       WHERE id = $1 AND status = 'created'`,
-      [row.id, start, end]
-    );
+    // Only an active subscription is Pro. 'authenticated' (mandate set up, nothing charged yet) stays pending
+    // ('created'); the activation webhook or the reconcile moves it on.
+    if (STATUS_BY_REMOTE[remote.status] === 'active') {
+      const start = toDate(remote.current_start) ?? new Date();
+      const end = toDate(remote.current_end) ?? new Date(start.getTime() + (row.interval === 'year' ? 365 : 30) * DAY_MS);
+      // Guarded by status: the activation webhook may have got here first.
+      const { rowCount } = await pool.query(
+        `UPDATE subscriptions SET status = 'active', current_period_start = $2, current_period_end = $3, updated_at = now()
+         WHERE id = $1 AND status = 'created'`,
+        [row.id, start, end]
+      );
+      if (rowCount) await cancelOtherSubscriptions(user.id, row.id, request.log);
+    }
   }
   return getSessionPayload(user.id);
 }
@@ -250,8 +284,10 @@ async function invoices(request: FastifyRequest) {
   }));
 }
 
+// subscription.authenticated is left out on purpose: the mandate is set up but
+// nothing has been charged, so the row stays 'created' (pending) until
+// subscription.activated or .charged.
 const STATUS_BY_EVENT: Record<string, SubscriptionRow['status']> = {
-  'subscription.authenticated': 'active',
   'subscription.activated': 'active',
   'subscription.charged': 'active',
   'subscription.pending': 'past_due',
@@ -282,6 +318,9 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
     return fail(reply, 400, 'invalid_input', 'Missing event id or type.');
   }
 
+  // Provider calls wait until after COMMIT: the transaction must not hold its locks across them.
+  let activated: { id: string; user_id: string } | null = null;
+  let refunded: { id: string; provider_subscription_id: string } | null = null;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -299,6 +338,27 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
     const status = STATUS_BY_EVENT[event.event];
     if (event.event === 'payment.failed') {
       request.log.warn({ paymentId: payment?.id, eventId }, 'Razorpay payment failed');
+    } else if (event.event === 'refund.processed') {
+      // A full refund ends Pro now; a partial one (a goodwill credit) changes nothing.
+      const amount = Number(payment?.amount);
+      if (amount > 0 && Number(payment?.amount_refunded) >= amount) {
+        const invoice = await client.query(
+          `UPDATE invoices SET status = 'refunded' WHERE id = ANY($1::text[]) RETURNING subscription_id`,
+          [[payment.invoice_id, payment.id].filter((v) => typeof v === 'string')]
+        );
+        const subscriptionId = invoice.rows[0]?.subscription_id;
+        if (subscriptionId) {
+          const closed = await client.query(
+            `UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = FALSE,
+               current_period_end = LEAST(COALESCE(current_period_end, now()), now()), updated_at = now()
+             WHERE id = $1 RETURNING id, provider_subscription_id`,
+            [subscriptionId]
+          );
+          refunded = closed.rows[0] ?? null;
+        } else {
+          request.log.warn({ paymentId: payment?.id, eventId }, 'Refund for a payment with no recorded invoice');
+        }
+      }
     } else if (status && typeof sub?.id === 'string') {
       // ponytail: applies events in arrival order; Razorpay can deliver out of
       // order (rare). reconcileSubscriptions() below fixes the drift.
@@ -313,6 +373,7 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
         [sub.id, status, toDate(sub.current_start), toDate(sub.current_end)]
       );
       const local = updated.rows[0];
+      if (local?.user_id && status === 'active') activated = local;
       if (!local) {
         request.log.warn({ subscriptionId: sub.id, eventId }, 'Razorpay webhook for an unknown subscription');
       } else if (event.event === 'subscription.charged' && typeof payment?.id === 'string') {
@@ -325,13 +386,19 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
       }
     }
     await client.query('COMMIT');
-    return { ok: true };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();
   }
+  if (activated) await cancelOtherSubscriptions(activated.user_id, activated.id, request.log);
+  if (refunded) {
+    // Stops future charges. Best effort: the row is already closed, and a failure here is for a person to finish.
+    await razorpay('POST', `/subscriptions/${refunded.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 })
+      .catch((err) => request.log.error({ err, subscriptionId: refunded!.provider_subscription_id }, 'Could not cancel a refunded subscription'));
+  }
+  return { ok: true };
 }
 
 /**
@@ -339,7 +406,7 @@ async function razorpayWebhook(request: FastifyRequest, reply: FastifyReply) {
  * was never paid; anything we do not know is left alone.
  */
 const STATUS_BY_REMOTE: Record<string, SubscriptionRow['status']> = {
-  created: 'created', authenticated: 'active', active: 'active',
+  created: 'created', authenticated: 'created', active: 'active',
   pending: 'past_due', halted: 'past_due', paused: 'past_due',
   cancelled: 'canceled', completed: 'canceled', expired: 'canceled',
 };
@@ -419,6 +486,7 @@ export async function reconcileSubscriptions(
     if (rowCount) {
       updated++;
       log?.info({ subscriptionId: remote.id, from: row.status, to: status }, 'Reconcile corrected a subscription');
+      if (status === 'active' && row.status !== 'active') await cancelOtherSubscriptions(row.user_id, row.id, log);
     }
   }
   if (rows.length) log?.info({ checked: rows.length, updated, failed }, 'Subscription reconcile finished');
