@@ -44,12 +44,14 @@ export const ALLOWANCE_OF: Record<string, Allowance> = {
 };
 
 interface UsageLike {
-  creditsIncluded: number; creditsUsed: number; credits?: { used: number; limit: number };
+  creditsIncluded: number; creditsUsed: number; credits?: { used: number; limit: number; bonus?: number };
   weights?: Partial<typeof CREDIT_WEIGHTS>; features?: Partial<Record<Allowance, { used: number; limit: number }>>;
 }
-/** AI credits left this month: the pool, or on an API with per-feature allowances their sums. */
+/** AI credits left: this month's pool plus any bonus credits, or on an API with per-feature allowances their sums. */
 export const creditsLeft = (usage: UsageLike) =>
-  usage.credits ? Math.max(0, usage.credits.limit - usage.credits.used) : Math.max(0, usage.creditsIncluded - usage.creditsUsed);
+  usage.credits
+    ? Math.max(0, usage.credits.limit - usage.credits.used) + (usage.credits.bonus ?? 0)
+    : Math.max(0, usage.creditsIncluded - usage.creditsUsed);
 
 /**
  * How many more calls of a feature fit: the credits left over its weight (a tailored resume needs 2); an older API's

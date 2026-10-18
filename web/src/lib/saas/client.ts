@@ -70,6 +70,23 @@ export interface SaasClient {
   /** A t.me link with a one-time code (15 minutes). 403 upgrade_required below Pro, 503 when the bot is not set up. */
   telegramLink(): Promise<{ url: string }>;
   telegramUnlink(): Promise<void>;
+  /** The invite link and progress; 404 on an API without referrals (the invite card stays hidden). */
+  getReferrals(): Promise<Referrals>;
+  /** Right after the sign-in that created the account. 404 unknown code, 409 the account already used one. */
+  claimReferral(code: string): Promise<{ status: 'rewarded' | 'capped' | 'rejected'; reason?: string; credits?: number }>;
+}
+
+/** GET /v1/referrals. `pending`: friends who joined over the monthly cap (recorded, not rewarded). */
+export interface Referrals {
+  code: string;
+  url: string;
+  rewarded_this_month: number;
+  cap: number;
+  total_rewarded: number;
+  pending: number;
+  credits_per_referral?: number;
+  bonus_credits_left: number;
+  bonus_expires_at: string | null;
 }
 
 /** `answer` is '' with `notes` saying why when the account has no profile or resume to answer from. */
@@ -248,6 +265,8 @@ const http: SaasClient = {
   telegramStatus: () => call('/v1/telegram/link'),
   telegramLink: () => call('/v1/telegram/link', { method: 'POST' }),
   telegramUnlink: () => call('/v1/telegram/link', { method: 'DELETE' }),
+  getReferrals: () => call('/v1/referrals'),
+  claimReferral: (code) => call('/v1/referrals/claim', { method: 'POST', body: JSON.stringify({ code }) }),
 };
 
 let client: SaasClient = http;

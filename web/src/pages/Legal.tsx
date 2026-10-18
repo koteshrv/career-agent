@@ -179,6 +179,14 @@ export function Privacy() {
           Each AI request writes one row recording the feature used, the model, how much it used, the token counts, an
           estimated cost and whether it succeeded. That row holds no prompt, profile, resume text or generated output.
         </p>
+        <h3>Referrals — only if you sign up through an invite link</h3>
+        <p>
+          Each account gets an invite code. When someone creates an account through a link, we store who invited
+          whom, when, whether bonus credits were granted (and if not, which rule stopped them), and a keyed hash of the
+          new account's IP address, compared with the inviter's session IP hashes to stop people inviting themselves.
+          The invite code you arrived with waits in your browser for up to 30 days. Deleting either account deletes the
+          referral record.
+        </p>
       </section>
 
       <section id="google">

@@ -2,12 +2,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './lib/install' // listens for beforeinstallprompt before any page mounts
+import { captureRef } from './lib/referral'
 import App from './App.tsx'
 import { applyPalette, getPalette } from './lib/palette'
 import { pruneCache } from './lib/pageCache'
 import { setSaasClient } from './lib/saas/client'
 
 applyPalette(getPalette())
+captureRef() // ?ref=<invite code> on any page, before the router reads the URL
 pruneCache()
 
 // The mock account API loads only in VITE_SAAS_MOCK=1 builds. The env check is

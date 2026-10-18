@@ -50,3 +50,4 @@ export const usePublicConfig = () =>
   }, { ...once, dedupingInterval: 5 * 60_000 });
 /** The Chrome Web Store listing, or null while the extension is not published there. */
 export const useExtensionInstallUrl = (): string | null => usePublicConfig().data?.extension.storeUrl || EXTENSION_INSTALL_URL;
+export const useReferrals = () => useAccount('v1/referrals', () => saas().getReferrals());

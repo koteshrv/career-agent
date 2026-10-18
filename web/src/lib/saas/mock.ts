@@ -26,11 +26,14 @@ interface MockState {
   usage?: { day: string; today: Record<string, number>; month_tokens: number };
   push?: string[];
   telegram?: { username: string | null; linked_at: string } | null;
+  /** This account has claimed an invite. */
+  referred?: boolean;
 }
 
 /**
  * Mock AI caps. Set localStorage `careeragent-saas-mock-paused` to 1 to get 503 ai_paused on every AI call.
  * Set `careeragent-saas-mock-no-ext-token` to 1 for an API without POST /v1/auth/extension-token (404).
+ * Set `careeragent-saas-mock-referrals` to a number for that many friends joined through the invite link this month.
  * ponytail: files live in memory only (localStorage cannot hold several PDFs); after a reload a download is a stub PDF.
  */
 const AI_LIMITS = { pro: { today: { evaluate: 200, draft: 30, resume_import: 5 }, month_tokens: 2_000_000 }, free: { today: { evaluate: 10, draft: 5, resume_import: 3 }, month_tokens: 200_000 } };
@@ -81,6 +84,7 @@ function signIn(email: string, name: string | null): Session {
   if (!s.account || s.account.user.email !== email) {
     s.account = freeSession(email, name);
     s.invoices = [];
+    s.referred = false;
   }
   s.signedIn = true;
   save(s);
@@ -115,15 +119,19 @@ function spend(feature: Feature, n: number, kind = KIND_OF[feature]): { spent: n
   const { creditsIncluded, creditsUsed, features, credits } = s.account.usage;
   if (credits) {
     const w = CREDIT_WEIGHTS[kind];
-    const left = credits.limit - credits.used;
+    const poolLeft = Math.max(0, credits.limit - credits.used);
+    const left = poolLeft + (credits.bonus ?? 0);
     const spent = Math.min(n, Math.floor(left / w + 1e-9));
     const resetsAt = s.account.usage.resets_at ?? s.account.usage.resetsAt;
     if (spent <= 0) throw new ApiError(402, `This needs ${w} AI credit${w === 1 ? '' : 's'} and you have ${left} left.`, { code: 'out_of_credits', needed: w, left, resetsAt });
-    const used = credits.used + spent * w;
-    s.account = { ...s.account, usage: { ...s.account.usage, credits: { ...credits, used }, creditsUsed: used } };
+    // The pool first, then the bonus, as on the API.
+    const fromPool = Math.min(poolLeft, spent * w);
+    const used = credits.used + fromPool;
+    const bonus = credits.bonus === undefined ? undefined : credits.bonus - (spent * w - fromPool);
+    s.account = { ...s.account, usage: { ...s.account.usage, credits: { ...credits, used, ...(bonus === undefined ? {} : { bonus }) }, creditsUsed: used } };
     s.usage = { ...u, today: { ...u.today, [k]: (u.today[k] ?? 0) + spent }, month_tokens: u.month_tokens + spent * 1_800 };
     save(s);
-    return { spent, creditsLeft: credits.limit - used };
+    return { spent, creditsLeft: left - spent * w };
   }
   const allowance = ALLOWANCE_OF[feature];
   const f = features?.[allowance];
@@ -371,6 +379,30 @@ export const mockClient: SaasClient = {
     return { url: 'https://t.me/CareerAgentAlertsBot?start=mock' };
   }),
   telegramUnlink: () => withState((s) => { s.telegram = null; }),
+
+  // The API's rules, shortened: 20 credits each, 10 a month, an account under a day old, once.
+  getReferrals: () =>
+    withState((s) => {
+      const joined = Math.max(0, Number(localStorage.getItem('careeragent-saas-mock-referrals')) || 0);
+      const code = (s.account?.user.id.replace(/[^0-9a-z]/g, '') ?? 'mock').slice(-8).padStart(8, '7');
+      const c = s.account?.usage.credits;
+      return {
+        code, url: `https://careeragent.fyi/?ref=${code}`, rewarded_this_month: Math.min(joined, 10), cap: 10,
+        total_rewarded: joined, pending: Math.max(0, joined - 10), credits_per_referral: 20,
+        bonus_credits_left: c?.bonus ?? 0, bonus_expires_at: c?.bonus_expires_at ?? null,
+      };
+    }),
+  claimReferral: () =>
+    withState((s) => {
+      const a = s.account!;
+      if (s.referred) throw new ApiError(409, 'This account has already used an invite.', { code: 'already_claimed' });
+      s.referred = true;
+      if (Date.now() - new Date(a.user.createdAt).getTime() > 86_400_000) return { status: 'rejected' as const, reason: 'account_not_new' };
+      const c = a.usage.credits ?? { used: a.usage.creditsUsed, limit: a.usage.creditsIncluded };
+      const expires = new Date(Date.now() + 60 * 86_400_000).toISOString();
+      s.account = { ...a, usage: { ...a.usage, credits: { ...c, bonus: (c.bonus ?? 0) + 20, bonus_expires_at: c.bonus_expires_at ?? expires } } };
+      return { status: 'rewarded' as const, credits: 20 };
+    }),
 };
 
 /** The API's checkout and change-plan rules: Free buys any plan, a paid plan moves up through checkout, down only by change-plan. */
