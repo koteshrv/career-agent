@@ -147,6 +147,8 @@ function formatLocation(j) {
 /** @type {Provider} */
 export default {
   id: 'ashby',
+  // One response holds the whole board: what it returns is complete.
+  complete: true,
 
   detect(entry) {
     try {

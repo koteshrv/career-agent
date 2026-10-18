@@ -126,6 +126,8 @@ export function buildOfficeMap(json) {
 /** @type {Provider} */
 export default {
   id: 'greenhouse',
+  // One response holds the whole board: what it returns is complete.
+  complete: true,
 
   detect(entry) {
     try {

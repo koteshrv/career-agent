@@ -1,5 +1,6 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
+import { report } from './_slicing.mjs';
 
 // SmartRecruiters provider — hits the public postings API.
 // Auto-detects from careers_url pattern
@@ -88,11 +89,13 @@ export default {
 
     const all = [];
     let truncated = false;
+    let total = null;
     for (let page = 0; page < pageLimit; page++) {
       const apiUrl = buildPostingsUrl(slug, page * SR_PAGE_SIZE);
       assertSmartRecruitersUrl(apiUrl);
       const json = await ctx.fetchJson(apiUrl, { redirect: 'error' });
       const parsed = parseSmartRecruitersResponse(json, entry.name);
+      if (typeof json?.totalFound === 'number') total = json.totalFound;
       if (parsed.length === 0) break;
       all.push(...parsed);
       if (parsed.length < SR_PAGE_SIZE) break;  // last page (short)
@@ -102,7 +105,7 @@ export default {
     if (truncated && !Number.isFinite(ctxCap)) {
       console.warn(`⚠️  smartrecruiters: ${entry.name} truncated at max_pages=${pageLimit} (${all.length} postings) — raise max_pages on this entry`);
     }
-    return all;
+    return report(all, { total, truncated: truncated && !Number.isFinite(ctxCap) });
   },
 };
 

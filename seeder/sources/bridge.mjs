@@ -16,6 +16,19 @@ console.log = console.error;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * What the source said it holds, from the tags a provider put on its result
+ * (providers/_slicing.mjs report()); a `complete` provider's single response
+ * is the whole board. truncated: the provider says so, or it got < 95%.
+ */
+export function completeness(provider, jobs) {
+  const total = typeof jobs.total_reported === 'number' ? jobs.total_reported
+    : provider.complete ? jobs.length : null;
+  const truncated = Boolean(jobs.truncated || jobs.workdayTruncated)
+    || (total !== null && jobs.length < total * 0.95);
+  return { total_reported: total, truncated, ...(jobs.slices != null ? { slices: jobs.slices } : {}) };
+}
+
 async function main() {
   let entry;
   try {
@@ -57,9 +70,14 @@ async function main() {
     // Remove keywords from the entry so providers pull completely unfiltered!
     const entryWithoutKeywords = { ...entry, keywords: [] };
     const resolvedEntry = detectResult ? { ...entryWithoutKeywords, ...detectResult } : entryWithoutKeywords;
+    // SEEDER_LISTING_BUDGET_MS raises the providers' own wall-clock budgets
+    // (oraclecloud, eightfold PCSX) for a caller with a longer timeout.
+    const budgetMs = Number(process.env.SEEDER_LISTING_BUDGET_MS);
+    if (budgetMs > 0) ctx.budgetMs = budgetMs;
     let jobs = await resolved.provider.fetch(resolvedEntry, ctx);
-    
+
     const rawNetworkCount = jobs.length;
+    const coverage = completeness(resolved.provider, jobs);
     // Apply title filtering natively (Level 1: positive + negative keywords)
     const titleFilter = entry.title_filter || {
       positive: entry.positive_keywords || entry.keywords || [],
@@ -70,7 +88,7 @@ async function main() {
       jobs = jobs.filter(j => matchTitle(j.title));
     }
     
-    originalLog(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount }));
+    originalLog(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount, ...coverage }));
   } catch (err) {
     originalLog(JSON.stringify({ error: err.message }));
   } finally {
@@ -78,4 +96,4 @@ async function main() {
   }
 }
 
-main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main();

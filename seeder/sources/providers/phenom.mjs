@@ -8,6 +8,7 @@ import { fetchJsonWithRetry } from './_http.mjs';
 // vetoes "Sales &amp; Marketing Lead". Shared decoder, same as softgarden and
 // radancy (#2487, #2921).
 import { decodeEntities } from './_html-entities.mjs';
+import { report, sliceCrawl } from './_slicing.mjs';
 
 // Phenom People provider — the "CareerConnect" career sites many large
 // enterprises run (branded domains like careers.exampleco.com). The search
@@ -73,6 +74,28 @@ const DEFAULT_MAX_PAGES = 20; // 20*100 = 2,000 postings
 const MAX_PAGES_CAP = 300;
 
 const PAGE_DELAY_MS = 150; // polite pacing between page requests
+
+// The widget is an Elasticsearch front; past its 10,000-result window a query
+// is sliced by the country / city aggregations it returns (see phenomFacets).
+// Without a max_pages on the entry the page count comes from totalHits, so the
+// old 20-page default no longer cuts a large board at 2,000.
+export const PHENOM_WINDOW = 10_000;
+
+/**
+ * The aggregations one refineSearch response returns, as slicing facets:
+ * [{field: "country", value: {"India": 305, ...}}, ...] (live, Cisco 2026-10).
+ * @returns {import('./_slicing.mjs').Facet[]}
+ */
+export function phenomFacets(json) {
+  const aggs = json?.refineSearch?.data?.aggregations;
+  return (Array.isArray(aggs) ? aggs : [])
+    .filter((a) => (a?.field === 'country' || a?.field === 'city') && a.value && typeof a.value === 'object')
+    .map((a) => ({
+      dim: a.field,
+      exclusive: false,
+      values: Object.entries(a.value).filter(([, n]) => typeof n === 'number').map(([id, count]) => ({ id, count })),
+    }));
+}
 
 /** @param {import('./_types.js').PortalEntry} entry */
 export function resolveConfig(entry) {
@@ -172,105 +195,114 @@ export default {
     if (!cfg) throw new Error(`phenom: cannot resolve origin for ${entry.name}`);
 
     const wait = (ms) => (ctx.sleep ? ctx.sleep(ms) : new Promise((r) => setTimeout(r, ms)));
-    const maxPages = resolveMaxPages(entry);
+    const entryPages = Number.isInteger(entry?.max_pages) && entry.max_pages > 0 ? resolveMaxPages(entry) : null;
     // Honor a context page cap — verify-portals' liveness probe sets
     // `ctx.maxPages: 1` so it only needs to know a board is live, not its
-    // full count (mirrors providers/workday.mjs). Kept separate from
-    // maxPages so the entry-cap warning below (page === maxPages) doesn't
-    // misfire when it was really the probe's cap that stopped pagination.
-    // No effect on real scans, which don't set ctx.maxPages.
+    // full count (mirrors providers/workday.mjs). No effect on real scans,
+    // which don't set ctx.maxPages.
     const ctxCap = Number.isInteger(ctx?.maxPages) && ctx.maxPages > 0 ? ctx.maxPages : Infinity;
-    const pagesToFetch = Math.min(maxPages, ctxCap);
-    const jobs = [];
-    const seen = new Set();
-    let total = null;
+    let paced = false;
 
-    // Why pagination stopped — drives the truncation warning below. Only a
-    // 'cap' stop is worth surfacing: 'complete' means the widget ran out of
-    // fresh rows on its own, and a fetch failure already keeps whatever was
-    // collected without needing a second warning.
-    let stopReason = 'complete';
-    let page = 0;
-    let anyPageSucceeded = false;
-    for (; page < pagesToFetch; page++) {
-      if (page > 0) await wait(PAGE_DELAY_MS);
-      let json;
-      try {
-        // Retries transient failures (429/5xx/timeout) with backoff before
-        // giving up on the page.
-        json = await fetchJsonWithRetry(ctx, cfg.widgetsApi, {
-          method: 'POST',
-          redirect: 'error',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify({
-            lang: cfg.lang,
-            deviceType: 'desktop',
-            country: cfg.country,
-            pageName: 'search-results',
-            ddoKey: 'refineSearch',
-            sortBy: '',
-            subsearch: '',
-            from: page * PAGE_SIZE,
-            jobs: true,
-            counts: true,
-            all_fields: ['category', 'country', 'city'],
-            size: PAGE_SIZE,
-            clearAll: false,
-            jdsource: 'facets',
-            isSliderEnable: false,
-            pageId: 'page10',
-            siteType: 'external',
-            keywords: '',
-            global: cfg.country === 'global',
-            selected_fields: cfg.selectedFields,
-            locationData: {},
-          }),
-        });
-      } catch (err) {
-        // Reached only once fetchJsonWithRetry's retries are exhausted, or
-        // immediately for a non-retryable error (e.g. a 4xx). Keep jobs
-        // collected so far — a page failure doesn't discard earlier pages —
-        // and log it, so a rate-limit/WAF block on page N is distinguishable
-        // from a tenant that genuinely only has N*PAGE_SIZE postings.
-        // If not even the first page ever succeeded, this tenant is
-        // completely broken (wrong endpoint, dead board, hard-blocked) — a
-        // silent empty result would look identical to "zero postings" to
-        // callers. Rethrow so it surfaces as a failure instead (mirrors
-        // providers/workday.mjs, which never wraps its first-page fetch in
-        // try/catch for the same reason).
-        if (!anyPageSucceeded) throw err;
+    const request = async (from, selected) => {
+      if (paced) await wait(PAGE_DELAY_MS);
+      paced = true;
+      // Retries transient failures (429/5xx/timeout) with backoff before
+      // giving up on the page.
+      return fetchJsonWithRetry(ctx, cfg.widgetsApi, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({
+          lang: cfg.lang,
+          deviceType: 'desktop',
+          country: cfg.country,
+          pageName: 'search-results',
+          ddoKey: 'refineSearch',
+          sortBy: '',
+          subsearch: '',
+          from,
+          jobs: true,
+          counts: true,
+          all_fields: ['category', 'country', 'city'],
+          size: PAGE_SIZE,
+          clearAll: false,
+          jdsource: 'facets',
+          isSliderEnable: false,
+          pageId: 'page10',
+          siteType: 'external',
+          keywords: '',
+          global: cfg.country === 'global',
+          selected_fields: selected,
+          locationData: {},
+        }),
+      });
+    };
+
+    /** Page one query (selected_fields) to its end, from its fetched first page. */
+    const pullQuery = async (selected, first) => {
+      const jobs = [];
+      const seen = new Set();
+      let total = null;
+      let pages = Math.min(entryPages ?? MAX_PAGES_CAP, ctxCap);
+      // Why pagination stopped. 'complete' means the widget ran out of fresh
+      // rows on its own; a fetch failure keeps whatever was collected.
+      let stopReason = 'complete';
+      let page = 0;
+      for (; page < pages; page++) {
+        let json = page === 0 ? first : null;
+        if (!json) {
+          try {
+            json = await request(page * PAGE_SIZE, selected);
+          } catch (err) {
+            // Only reached past page 0 (a first-page failure propagates, so a
+            // dead or hard-blocked tenant is a failure, not "zero postings").
+            // Logged, so a rate-limit/WAF block on page N is distinguishable
+            // from a tenant that genuinely only has N*PAGE_SIZE postings.
+            const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
+            console.error(`⚠️  phenom: ${entry.name} truncated at page ${page + 1} of ${pages} (${jobsSummary}): ${err.message}`);
+            stopReason = 'fetch-error';
+            break;
+          }
+        }
+        const { total: pageTotal, rows } = parseRefineSearch(json, cfg);
+        if (total === null && pageTotal !== null) {
+          total = pageTotal;
+          // Derive the page count from the reported total, inside the window.
+          if (entryPages === null) pages = Math.min(Math.ceil(Math.min(total, PHENOM_WINDOW) / PAGE_SIZE), MAX_PAGES_CAP, ctxCap);
+        }
+        if (rows.length === 0) break;
+
+        let fresh = 0;
+        for (const row of rows) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          fresh++;
+          const job = { title: row.title, url: row.url, company: entry.name, location: row.location };
+          if (typeof row.postedAt === 'number') job.postedAt = row.postedAt;
+          jobs.push(job);
+        }
+        if (fresh === 0) break; // server ignored `from` (or we've looped)
+        if (total !== null && (page + 1) * PAGE_SIZE >= total) break;
+      }
+      if (stopReason === 'complete' && page === pages && pages < ctxCap && (total === null || jobs.length < total)) stopReason = 'cap';
+      if (stopReason === 'cap') {
         const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
-        console.error(`⚠️  phenom: ${entry.name} truncated at page ${page + 1} of ${maxPages} (${jobsSummary}): ${err.message}`);
-        stopReason = 'fetch-error';
-        break;
+        console.error(`⚠️  phenom: ${entry.name} truncated at ${pages} pages (${jobsSummary})${entryPages ? ' — raise max_pages on this entry for more' : ''}`);
       }
-      anyPageSucceeded = true;
-      const { total: pageTotal, rows } = parseRefineSearch(json, cfg);
-      if (total === null) total = pageTotal;
-      if (rows.length === 0) break;
+      return report(jobs, { total, truncated: stopReason !== 'complete' });
+    };
 
-      let fresh = 0;
-      for (const row of rows) {
-        if (seen.has(row.id)) continue;
-        seen.add(row.id);
-        fresh++;
-        const job = { title: row.title, url: row.url, company: entry.name, location: row.location };
-        if (typeof row.postedAt === 'number') job.postedAt = row.postedAt;
-        jobs.push(job);
-      }
-      if (fresh === 0) break; // server ignored `from` (or we've looped)
-      if (total !== null && (page + 1) * PAGE_SIZE >= total) break;
-    }
-    if (stopReason === 'complete' && page === maxPages) stopReason = 'cap';
-
-    // The cap is a safety net, not a working limit — silent by design, but a
-    // tenant that actually hits it needs to be surfaced (mirrors
-    // providers/workday.mjs's identical "raise max_pages" warning).
-    if (stopReason === 'cap') {
-      const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
-      console.error(`⚠️  phenom: ${entry.name} truncated at max_pages=${maxPages} (${jobsSummary}) — raise max_pages on this entry for more`);
-    }
-
-    return jobs;
+    if (ctxCap !== Infinity) return pullQuery(cfg.selectedFields, await request(0, cfg.selectedFields));
+    return sliceCrawl({
+      name: `phenom: ${entry.name}`,
+      cap: PHENOM_WINDOW,
+      order: ['country', 'city'],
+      probe: async (filters) => {
+        const selected = { ...cfg.selectedFields, ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, [v]])) };
+        const json = await request(0, selected);
+        return { total: parseRefineSearch(json, cfg).total, facets: phenomFacets(json), json, selected };
+      },
+      fetchAll: (filters, probed) => pullQuery(probed.selected, probed.json),
+    });
   },
 };

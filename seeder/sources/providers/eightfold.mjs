@@ -59,14 +59,15 @@
 // User-Agent is sent to reduce (not eliminate) the friction.
 
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry, fetchResponseWithRetry } from './_http.mjs';
+import { report, sliceCrawl } from './_slicing.mjs';
 
 const EIGHTFOLD_HOST_RE = /^[a-z0-9-]+\.eightfold\.ai$/i;
 
 // The API refuses to return more than 10 rows per request regardless of `num`.
 const PAGE_SIZE = 10;
-// Safety cap on pagination, applied regardless of what `count` claims, so a
-// misbehaving or compromised API cannot drive an unbounded request loop.
-// 200 pages = 2,000 postings; override with `max_pages` on the portal entry.
+// Page cap when the API reports no `count`. With a count, the page count
+// comes from it (up to MAX_PAGES_CAP), so a large board is no longer cut at
+// 2,000; `max_pages` on the entry still bounds it explicitly.
 const DEFAULT_MAX_PAGES = 200;
 // Hard ceiling even for an explicit override (10,000 postings).
 const MAX_PAGES_CAP = 1000;
@@ -89,10 +90,10 @@ const PCSX_RETRY_POLICY = { retries: 4, baseDelayMs: 2_000, maxDelayMs: 10_000 }
 // Wall-clock budget for one PCSX pull: the Python caller kills the bridge at
 // 300 s and would lose everything, so stop early and return what we have.
 const PCSX_BUDGET_MS = 240_000;
-// PCSX page cap when the entry sets no max_pages (5,000 postings). The known
-// PCSX tenants are 2,000+ posting boards, past the classic 200-page default;
-// PCSX_BUDGET_MS is what actually bounds a huge one.
-const PCSX_DEFAULT_MAX_PAGES = 500;
+// PCSX page cap when the entry sets no max_pages. A query whose count reaches
+// it (10,000 postings) is sliced by the location facet the search returns
+// (filterDef.facets.locations, top values only) via _slicing.mjs.
+const PCSX_DEFAULT_MAX_PAGES = 1000;
 
 /**
  * SSRF guard — every request URL passes through here before it is fetched.
@@ -356,7 +357,7 @@ export function parsePcsxResponse(json, base, companyName) {
  * @param {number} maxPages
  */
 async function fetchPcsx(entry, tenant, ctx, maxPages) {
-  const location = typeof entry?.eightfold?.location === 'string' ? entry.eightfold.location.trim() : '';
+  const rootLocation = typeof entry?.eightfold?.location === 'string' ? entry.eightfold.location.trim() : '';
   // Job links: the branded careers host when the entry gives one (display-only,
   // never fetched — same reasoning as canonicalPositionUrl), else the tenant host.
   let base = `https://${tenant.host}`;
@@ -367,16 +368,13 @@ async function fetchPcsx(entry, tenant, ctx, maxPages) {
     // no usable careers_url — keep the tenant host
   }
 
-  const deadline = Date.now() + PCSX_BUDGET_MS;
-  /** @type {Map<string, any>} url → job; rows shift between pages on a live board */
-  const byUrl = new Map();
-  /** @type {number|null} */
-  let total = null;
+  const budgetMs = Number(ctx?.budgetMs) > 0 ? Number(ctx.budgetMs) : PCSX_BUDGET_MS;
+  const deadline = Date.now() + budgetMs;
   let cookie = '';
-  let ended = false; // a short/empty page: the board has no more rows
+  let timedOut = false;
 
-  /** @param {number} page */
-  const fetchPage = async (page) => {
+  /** One page of one location query: parsed jobs, count, and whether the board ended. */
+  const fetchPage = async (location, page) => {
     const apiUrl = assertEightfoldUrl(buildPcsxUrl(tenant, page * PAGE_SIZE, location));
     /** @type {Record<string, string>} */
     const headers = { 'User-Agent': BROWSER_LIKE_USER_AGENT, Accept: 'application/json' };
@@ -386,39 +384,69 @@ async function fetchPcsx(entry, tenant, ctx, maxPages) {
       cookie = res.headers.getSetCookie().map((/** @type {string} */ c) => c.split(';')[0].trim()).filter(Boolean).join('; ');
     }
     const json = /** @type {any} */ (await res.json());
-    for (const job of parsePcsxResponse(json, base, entry.name)) byUrl.set(job.url, job);
     const count = json?.data?.count;
-    if (total === null && typeof count === 'number' && Number.isFinite(count)) total = count;
     const positions = json?.data?.positions;
-    if (!Array.isArray(positions) || positions.length < PAGE_SIZE) ended = true;
+    return {
+      jobs: parsePcsxResponse(json, base, entry.name),
+      total: typeof count === 'number' && Number.isFinite(count) ? count : null,
+      ended: !Array.isArray(positions) || positions.length < PAGE_SIZE,
+      json,
+    };
   };
 
-  // Page 0 alone: it yields the total and the visitor cookie the rest reuse.
-  await fetchPage(0);
-  const pages = total === null ? maxPages : Math.min(maxPages, Math.ceil(total / PAGE_SIZE));
-  const delayMs = cookie ? PCSX_PAGE_DELAY_MS : PCSX_NO_COOKIE_DELAY_MS;
-  let next = 1;
-  let timedOut = false;
-  const worker = async () => {
-    while (!ended && next < pages) {
-      if (Date.now() > deadline) { timedOut = true; return; }
-      const page = next++;
-      await sleep(delayMs, ctx);
-      await fetchPage(page);
+  /** The rest of one location query, from its fetched page 0. */
+  const pullQuery = async (location, first) => {
+    /** @type {Map<string, any>} url → job; rows shift between pages on a live board */
+    const byUrl = new Map();
+    for (const job of first.jobs) byUrl.set(job.url, job);
+    const total = first.total;
+    let ended = first.ended;
+    const pages = total === null ? maxPages : Math.min(maxPages, Math.ceil(total / PAGE_SIZE));
+    const delayMs = cookie ? PCSX_PAGE_DELAY_MS : PCSX_NO_COOKIE_DELAY_MS;
+    let next = 1;
+    const worker = async () => {
+      while (!ended && next < pages) {
+        if (Date.now() > deadline) { timedOut = true; return; }
+        const page = next++;
+        await sleep(delayMs, ctx);
+        const r = await fetchPage(location, page);
+        for (const job of r.jobs) byUrl.set(job.url, job);
+        if (r.ended) ended = true;
+      }
+    };
+    await Promise.all(Array.from({ length: cookie ? PCSX_CONCURRENCY : 1 }, worker));
+
+    const capped = total !== null && maxPages * PAGE_SIZE < total;
+    if (total !== null && byUrl.size < total && (timedOut || capped)) {
+      const why = timedOut ? `the ${budgetMs / 1000}s time budget` : `max_pages=${maxPages}`;
+      console.error(`⚠️  eightfold: ${entry.name} (PCSX) truncated at ${why} (${byUrl.size} of ${total} jobs) — narrow it with eightfold.location`);
+    } else if (total !== null && byUrl.size < total) {
+      // Measured on two 2,000+ boards, sequential or not, any sort: the server's
+      // page order is not stable, so ~0.5–1.5% of rows come back twice and as
+      // many are skipped. A different handful each run; not worth a second pass.
+      console.error(`eightfold: ${entry.name} (PCSX) got ${byUrl.size} of ${total} jobs — the API repeated some rows across pages`);
     }
+    return report([...byUrl.values()], { total, truncated: timedOut || capped });
   };
-  await Promise.all(Array.from({ length: cookie ? PCSX_CONCURRENCY : 1 }, worker));
 
-  if (total !== null && byUrl.size < total && (timedOut || maxPages * PAGE_SIZE < total)) {
-    const why = timedOut ? `the ${PCSX_BUDGET_MS / 1000}s time budget` : `max_pages=${maxPages}`;
-    console.error(`⚠️  eightfold: ${entry.name} (PCSX) truncated at ${why} (${byUrl.size} of ${total} jobs) — narrow it with eightfold.location`);
-  } else if (total !== null && byUrl.size < total) {
-    // Measured on two 2,000+ boards, sequential or not, any sort: the server's
-    // page order is not stable, so ~0.5–1.5% of rows come back twice and as
-    // many are skipped. A different handful each run; not worth a second pass.
-    console.error(`eightfold: ${entry.name} (PCSX) got ${byUrl.size} of ${total} jobs — the API repeated some rows across pages`);
-  }
-  return [...byUrl.values()];
+  // Page 0 of the root query alone: it yields the total and the visitor
+  // cookie the rest reuse. Location slices only past the page cap.
+  return sliceCrawl({
+    name: `eightfold: ${entry.name} (PCSX)`,
+    cap: MAX_PAGES_CAP * PAGE_SIZE,
+    order: ['location'],
+    probe: async (filters) => {
+      const location = filters.location ?? rootLocation;
+      const first = await fetchPage(location, 0);
+      const locs = first.json?.data?.filterDef?.facets?.locations;
+      const values = (Array.isArray(locs) ? locs : [])
+        // "Remote" carries a placeholder count (999999 on Microsoft).
+        .filter((v) => Array.isArray(v) && typeof v[0] === 'string' && typeof v[1] === 'number' && v[1] < 999999)
+        .map(([id, count]) => ({ id, count }));
+      return { total: first.total, facets: [{ dim: 'location', values, exclusive: false }], first, location };
+    },
+    fetchAll: (filters, probed) => pullQuery(probed.location, probed.first),
+  });
 }
 
 /**
@@ -455,7 +483,7 @@ export default {
     const tenant = resolveTenant(entry);
     if (!tenant) throw new Error(`eightfold: cannot derive API URL for ${entry.name}`);
 
-    const maxPages = resolveMaxPages(entry, ctx);
+    const maxPages = resolveMaxPages(entry, ctx, MAX_PAGES_CAP);
     const all = [];
     /** @type {number|null} */
     let total = null;
@@ -505,10 +533,11 @@ export default {
       if (total !== null && start + PAGE_SIZE >= total) break;
     }
 
-    if (total !== null && all.length < total && maxPages * PAGE_SIZE < total) {
+    const capped = total !== null && all.length < total && maxPages * PAGE_SIZE < total;
+    if (capped) {
       console.error(`⚠️  eightfold: ${entry.name} truncated at max_pages=${maxPages} (${all.length} of ${total} jobs) — raise max_pages on this entry for more`);
     }
 
-    return all;
+    return report(all, { total, truncated: capped });
   },
 };

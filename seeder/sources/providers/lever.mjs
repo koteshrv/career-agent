@@ -70,6 +70,8 @@ function resolveApiUrl(entry) {
 /** @type {Provider} */
 export default {
   id: 'lever',
+  // One response holds the whole board: what it returns is complete.
+  complete: true,
 
   detect(entry) {
     try {
