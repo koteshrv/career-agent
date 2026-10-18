@@ -14,7 +14,7 @@ export const googleJobToText = job => (Array.isArray(job) ? c.body(job) : '');
 /** Pure: batchexecute body -> {text, final} | {text:'', closed} | null. */
 export function parseGoogleRpc(body, id) {
   const rows = JSON.parse(String(body).replace(/^\)\]\}'\s*/, ''));
-  const row = rows.find(r => Array.isArray(r) && r[0] === 'wrb.fr' && r[1] === P.rpc_id);
+  const row = rows.find(r => Array.isArray(r) && r[0] === P.rpc_row_tag && r[1] === P.rpc_id);
   if (!row) return null;
   if (row[2] == null) return Array.isArray(row[5]) && row[5][0] === P.not_found_status ? { text: '', closed: true } : null;
   const job = JSON.parse(row[2])?.[0];
@@ -26,7 +26,7 @@ export const { hosts } = c;
 export default pluginDetailer('google', {
   parse: (body, { vars }) => parseGoogleRpc(body, vars.id),
   async fetch(job, ctx, { id }) {
-    const fReq = JSON.stringify([[[P.rpc_id, JSON.stringify([id]), null, 'generic']]]);
+    const fReq = JSON.stringify([[[P.rpc_id, JSON.stringify([id]), null, P.rpc_variant]]]);
     const body = await fetchTextWithRetry(ctx, P.rpc_url, {
       method: 'POST',
       headers: { 'user-agent': BROWSER_LIKE_USER_AGENT, accept: '*/*', 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' },
