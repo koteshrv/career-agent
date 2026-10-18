@@ -1,12 +1,10 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
-import { IndexStory } from '../components/IndexStory';
-import { LINKS } from '../config/links';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-/** How the index is made, a pointer to the privacy policy, and who builds CareerAgent. Repo and community links live in the footer. */
+/** Where the jobs come from and a pointer to the privacy policy. */
 export function About() {
   const { hash } = useLocation();
   // Deep links such as /about#privacy land on the section once it has rendered.
@@ -22,39 +20,21 @@ export function About() {
       />
 
       <section aria-labelledby="index-title" className="scroll-mt-6">
-        <IndexStory
-          headingId="index-title"
-          lead={
-            <>
-              For every <Link to="/portals" className={a}>employer we index</Link>:
-            </>
-          }
-        />
+        <h2 id="index-title" className="text-lg font-medium text-foreground">Where the jobs come from</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Straight from employers’ own career sites, not job boards or recruiters. Postings are checked regularly, and roles
+          that close are removed. See something wrong? Report it from the job page. You can browse{' '}
+          <Link to="/portals" className={a}>every employer we index</Link>.
+        </p>
       </section>
 
       <section id="privacy" aria-labelledby="privacy-title" className="mt-10 scroll-mt-6">
         <h2 id="privacy-title" className="text-lg font-medium text-foreground">How your data is handled</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your resume PDF is stored, encrypted, only if you keep it in your account, and we never sell your data, show ads or apply to jobs for you. The extension’s community
-          sharing is off until you turn it on; you can check what it sends in the{' '}
-          <a className={a} href={LINKS.extensionRepo} target="_blank" rel="noreferrer">open-source extension code</a>. The{' '}
+          Your resume PDF is stored, encrypted, only if you keep it in your account, and we never sell your data, show ads
+          or apply to jobs for you. The extension’s community sharing is off until you turn it on. The{' '}
           <Link to="/privacy" className={a}>privacy policy</Link> has the full detail, including what an account stores and how to delete it,
-          and the <Link to="/terms" className={a}>terms of service</Link> cover the paid plan.
-        </p>
-      </section>
-
-      <section aria-labelledby="people-title" className="mt-10">
-        <h2 id="people-title" className="text-lg font-medium text-foreground">Who builds it</h2>
-        <p className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-          <span className="text-foreground">Built by Hari.</span>
-          <a className="inline-flex items-center gap-1.5 text-[#0A66C2] hover:text-[#004182] transition-colors font-medium" href={LINKS.creatorLinkedIn} target="_blank" rel="noreferrer">
-            <svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
-            <span>LinkedIn</span>
-          </a>
-          <a className="inline-flex items-center gap-1.5 text-foreground hover:text-foreground/70 transition-colors font-medium" href={LINKS.creatorGitHub} target="_blank" rel="noreferrer">
-            <svg viewBox="0 0 16 16" fill="currentColor" className="size-4" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></svg>
-            <span>GitHub</span>
-          </a>
+          and the <Link to="/terms" className={a}>terms of service</Link> cover the paid plans.
         </p>
       </section>
     </Page>
