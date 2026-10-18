@@ -308,7 +308,7 @@ The client merges `profile` into the stored profile; nothing about the resume is
 |---|---|---|
 | `ai_evaluate` | Evaluate with AI on For you (batch); the Evaluate CTA in the job reading pane | 1 per posting |
 | `ai_drafts` | Drafts: cover letter, cold email | 1 per draft |
-| `ai_tailor` | Drafts: tailored resume | 1 per resume (LaTeX compile is free, it runs in the extension) |
+| `ai_tailor` | Drafts: tailored resume | 1 per resume (`POST /v1/ai/tailor`; the PDF from `POST /v1/resume/render` is free) |
 | `ai_resume_import` | Profile: Fill from resume with AI | 1 per import |
 
 Status to entitlement mapping: `active`, `trialing` → Pro entitlements. `past_due` → Pro entitlements until `currentPeriodEnd` + 3 days. `canceled` with `cancelAtPeriodEnd` → Pro until `currentPeriodEnd`. Otherwise Free. Credits do not roll over. Keep this table in the server as the single definition and mirror it in `src/lib/saas/plans.ts` / `types.ts`.

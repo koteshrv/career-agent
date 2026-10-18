@@ -5,7 +5,7 @@ Three repositories, one product. This page is the map; each repository's README 
 | Repository | What it is | Runs where |
 |---|---|---|
 | `career-agent-web` (this) | The dashboard: Jobs, For you, Pipeline, Drafts, Profile, Settings | Browser, static site on Cloudflare Pages at careeragent.fyi |
-| `career-agent-extension` | Chrome extension (WXT, Manifest V3): autofill, tracking, all AI calls, LaTeX | Browser |
+| `career-agent-extension` | Chrome extension (WXT, Manifest V3): autofill, tracking | Browser |
 | Job index API (private for now) | Postings pulled from Greenhouse, Lever, Ashby and Workday boards | api.careeragent.fyi |
 
 Design rule: the API holds no user data and has no accounts. Everything about the user lives in their browser, split between the dashboard's `localStorage` and the extension's `chrome.storage.local`. AI calls go from the extension to the provider the user configured with their own key. Nothing is proxied through CareerAgent servers.
@@ -16,7 +16,7 @@ Design rule: the API holds no user data and has no accounts. Everything about th
 careeragent.fyi (React SPA)  ──externally_connectable──▶  extension service worker  ──fetch──▶  AI provider (user's key)
         │                                                        │
         │ /v1 (api.careeragent.fyi, CORS; Vite proxy in dev)     ├── chrome.storage.local (profile, pipeline, resumes, settings)
-        ▼                                                        ├── offscreen document ── Web Worker ── pdfTeX (wasm)
+        ▼                                                        │
    api.careeragent.fyi                                           └── content script on ATS pages (autofill, submit watch)
 ```
 
@@ -32,8 +32,6 @@ careeragent.fyi (React SPA)  ──externally_connectable──▶  extension se
 | `save_profile`, `upsert_application`, `delete_application` | Per-record sync, extension is canonical |
 | `parse_resume`, `parse_resume_for_filters` | Resume PDF → profile and search defaults (`intake`-style extraction) |
 | `list_resumes`, `add_resume`, `get_resume`, `delete_resume`, `set_upload_resume`, `save_resume`, `get_resume_meta` | Several stored resumes; one PDF flagged for form uploads; `.tex/.md/.txt` as drafting bases |
-| `generate_material` | Tailored resume (LaTeX body → compiled PDF), cover letter, cold email |
-| `compile_latex` | Recompile edited LaTeX |
 | `evaluate_jobs` | Triage up to 15 postings per call: score, verdict, reason, matches, gaps |
 
 Every AI-backed action returns `meta` with provider, model, duration and the exact system prompt, which the dashboard writes to Settings → AI activity.
@@ -65,25 +63,16 @@ Extension keys: `careeragent_profile`, `careeragent_applications`, `careeragent_
 
 ## Drafting pipeline
 
-1. The dashboard sends the posting plus a chosen base resume id to `generate_material`.
-2. The extension composes the prompt the way `career-agent/backend/routers/playbooks.py` does: a vendored career-ops playbook (`prompts/latex.md`, `cover.md`, `email.md`) as the system prompt, then `# TARGET JOB DETAILS` and `# CANDIDATE CONTEXT` (profile brief, plus the base resume's text when one is chosen). Replies are strict JSON per the playbook's `[OUTPUT SCHEMA]`.
-3. For a resume, `latex.md`'s JSON (summary, experience bullets, skills, changes) is rendered by code into the fixed LaTeX template (`src/lib/latex/template.ts`, `render.ts`) with every string escaped. Dates and education come from the profile. The model never writes LaTeX. The exception is a user's own `.tex` base, which is rewritten in place and sanitised.
-4. The document is compiled inside the extension (next section) and the dashboard receives source, PDF and the change list. The Drafts page previews the PDF, lets the user edit the source and recompile, diff against the base or the profile facts (`src/lib/resumeDiff.ts`), download PDF or `.tex`, and mark the PDF as the one autofill uploads. Drafts persist per posting.
-
-## LaTeX inside the extension
-
-- Engine: SwiftLaTeX's pdfTeX compiled to WebAssembly (`public/latex`, EPL-2.0), vendored with a two-line patch so files cache under their real names without server headers.
-- It runs in a Web Worker, which a service worker cannot spawn, so the worker opens a `chrome.offscreen` document on demand (`entrypoints/offscreen`, `src/lib/latex/compile.ts`) and messages it `COMPILE_LATEX`.
-- TeX Live is a static bundle served by the extension itself (`public/texlive`, about 52 MB): the kernel and the template's packages, Computer Modern Type 1, a cm-super subset for T1/TS1, AMS, marvosym, Font Awesome 5, and the font packages lato, sourcesanspro, raleway, charter, helvet and times. The format file was dumped by this engine from this kernel. The manifest grants `offscreen` and `'wasm-unsafe-eval'`. A document that needs anything else fails with a "File X not found" line, which the dashboard explains above the raw log.
-- Regeneration: a kpsewhich-backed on-demand server records every file a compile fetches, so the bundle is the exact closure of the test documents (see `public/texlive/README.md`).
+- Cover letters and cold emails: `POST /v1/ai/draft` with the posting and the profile (1 credit).
+- Tailored resume: `POST /v1/ai/tailor` with the posting and the profile returns structured JSON (summary, skills, experience bullets; name, contact and education copied from the profile). The API drops any employer, title, school, date, skill or number the profile does not contain and lists what it dropped. The Drafts page edits the summary, skills and bullets (`src/components/ResumeEditor.tsx`), previews it as HTML, diffs it against the profile facts (`src/lib/resumeDiff.ts`), and `POST /v1/resume/render` typesets the PDF with Typst on the server (free, rate-limited). The PDF can be saved to the account (`/v1/documents`, kind `tailored_resume`) or handed to the extension for form uploads (`save_resume`). An API without these routes answers 404, and the page says tailoring or PDF download is coming soon; "From my profile" still builds the resume without AI.
+- Drafts persist per posting in `careeragent_drafts`.
 
 ## Security notes
 
 - Posting text is untrusted. Prompts quote it as data, the override header forbids tool use, and the dashboard renders descriptions through react-markdown without raw HTML.
 - The dashboard's CSP (`public/_headers`) allows scripts from self, Turnstile, Razorpay Checkout and the Cloudflare Insights beacon, fonts self-hosted, and `blob:` frames for the PDF preview.
-- The extension's CSP allows `'wasm-unsafe-eval'` for pdfTeX and `connect-src` to the API, the four AI providers and itself.
 - No secrets ship in either repository; keys are typed into the extension and stay in `chrome.storage.local`.
 
 ## Verification used during development
 
-Headless Playwright scripts seed `localStorage` and screenshot every route in light and dark; a shim serves the built popup with a fake `chrome` API; the built offscreen page is driven the same way to compile sample documents through the bundled engine. Extension unit tests (`npm test`) cover the bridge, sanitisers, autofill, LaTeX sanitising and the playbook composition and renderer.
+Headless Playwright scripts seed `localStorage` and screenshot every route in light and dark; a shim serves the built popup with a fake `chrome` API. Extension unit tests (`npm test`) cover the bridge, sanitisers and autofill.

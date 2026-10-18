@@ -4,6 +4,7 @@ import type { JobEvaluation } from '../evaluations';
 import type { OpenTo } from '../jobQuery';
 import type { BillingInterval, Currency, Session } from './types';
 import type { CataloguePlan } from './plans';
+import type { TailoredResume } from '../tailoredResume';
 
 /**
  * Talks to the account endpoints described in docs/SAAS_API_CONTRACT.md.
@@ -32,8 +33,12 @@ export interface SaasClient {
   evaluate(input: { jobs: AiJob[]; profile: AiProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
-  /** One application question, answered from the account's stored profile and primary resume. No credits. */
+  /** One application question, answered from the account's stored profile and primary resume. Counts against the AI answers allowance on APIs that have one. */
   draftAnswer(input: { question: string; job: { title: string; company: string; excerpt?: string } }): Promise<DraftAnswer>;
+  /** 1 credit. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon. */
+  tailor(input: { job: { title: string; company: string; description: string }; profile: AiProfile }): Promise<{ resume: TailoredResume; changes: string[]; dropped: string[]; creditsLeft: number }>;
+  /** Not metered. The PDF of a resume; 404 on an API without it. */
+  renderResume(resume: TailoredResume): Promise<Blob>;
   // Server-side profile and matches (career-agent-api autopilot).
   getProfile(): Promise<{ profile: ServerProfile | null }>;
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
@@ -192,6 +197,8 @@ const http: SaasClient = {
   draft: (input) => call('/v1/ai/draft', { method: 'POST', body: JSON.stringify(input) }),
   resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),
   draftAnswer: (input) => call('/v1/ai/draft-answer', { method: 'POST', body: JSON.stringify(input) }),
+  tailor: (input) => call('/v1/ai/tailor', { method: 'POST', body: JSON.stringify(input) }),
+  renderResume: (resume) => send('/v1/resume/render', { method: 'POST', body: JSON.stringify(resume) }).then((r) => r.blob()),
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),

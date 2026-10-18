@@ -17,7 +17,6 @@ export type BridgeRequest =
   | { action: 'delete_application'; payload: { id: string } }
   | { action: 'save_resume'; payload: { name: string; type: string; data: string } }
   | { action: 'get_resume_meta' }
-  | { action: 'compile_latex'; payload: { tex: string } }
   | { action: 'list_resumes' }
   | { action: 'add_resume'; payload: { name: string; kind: ResumeKind; data?: string; text?: string } }
   | { action: 'get_resume'; payload: { id: string } }
