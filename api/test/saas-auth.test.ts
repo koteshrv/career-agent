@@ -218,6 +218,18 @@ describe('sessions', () => {
     expect((await post('/v1/auth/signout')).statusCode).toBe(204);
   });
 
+  it('deletes expired sessions on the next sign-in', async () => {
+    const stale = await signIn(freshEmail());
+    const live = await signIn(freshEmail());
+    const id = (c: string) => crypto.createHash('sha256').update(c.split('=')[1]).digest('hex');
+    await pool.query(`UPDATE sessions SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [id(stale)]);
+    await signIn(freshEmail());
+    const ids = (await pool.query('SELECT id FROM sessions')).rows.map((r) => r.id);
+    expect(ids).not.toContain(id(stale));
+    expect(ids).toContain(id(live));
+    expect(ids).toHaveLength(2);
+  });
+
   it('rotates the session on sign-in', async () => {
     const email = freshEmail();
     const first = await signIn(email);
