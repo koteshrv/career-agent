@@ -21,6 +21,8 @@ export interface SaasClient {
   signOut(): Promise<void>;
   /** Public. An older API answers 404: callers then offer monthly only (see offeredPrices). */
   listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number }>;
+  /** A 7-day bearer for the extension (cae_…). An API without it answers 404; the page says connecting is coming soon. */
+  extensionToken(): Promise<ExtensionToken>;
   createCheckout(input: { interval: BillingInterval; currency: Currency }): Promise<CheckoutOrder>;
   confirmCheckout(input: { orderId: string; paymentId: string; signature: string }): Promise<Session>;
   cancelSubscription(): Promise<Session>;
@@ -51,6 +53,7 @@ export interface SaasClient {
   pushUnsubscribe(endpoint: string): Promise<unknown>;
 }
 
+export interface ExtensionToken { token: string; expiresAt: string }
 export interface StoredResume { id: string; filename: string; size: number; is_primary: boolean; created_at: string }
 /** A generated file kept for the plan's retention (5 free / 30 Pro, 90 days). */
 export interface StoredDocument {
@@ -175,6 +178,7 @@ const http: SaasClient = {
   oauthUrl: (provider, returnTo) => `${API_BASE_URL}/v1/auth/oauth/${provider}?return_to=${encodeURIComponent(returnTo)}`,
   signOut: () => call('/v1/auth/signout', { method: 'POST' }),
   listPlans: () => call('/v1/billing/plans'),
+  extensionToken: () => call('/v1/auth/extension-token', { method: 'POST' }),
   createCheckout: (input) => call('/v1/billing/checkout', { method: 'POST', body: JSON.stringify(input) }),
   confirmCheckout: (input) => call('/v1/billing/confirm', { method: 'POST', body: JSON.stringify(input) }),
   cancelSubscription: () => call('/v1/billing/subscription/cancel', { method: 'POST' }),

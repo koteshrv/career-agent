@@ -73,7 +73,7 @@ export function Logs() {
     <Page>
       <PageHeader
         title="AI activity"
-        description="Every call the extension made to an AI provider on your behalf this session, with the exact request and response."
+        description="Every AI call made on your behalf this session, with the exact request and response."
         actions={
           logs.length > 0 && (
             <Button onClick={clearLogs}>

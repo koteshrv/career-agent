@@ -14,14 +14,12 @@ import { Chip } from './ui/chip';
 import { ReportModal } from './ReportModal';
 import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
-import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { formatFullDate, formatRelativeTime, formatSalary, cn } from '../lib/utils';
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile } from '../lib/profileStorage';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
-import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
-import { sendExtensionMessage } from '../lib/extensionBridge';
+import { useAiGate } from '../lib/saas/flags';
 import { usePins, togglePin } from '../lib/foryou';
 import { useDrafts, draftKey } from '../lib/drafts';
 import { primaryLocation } from './JobRow';
@@ -41,7 +39,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const aiGate = useAiGate('ai_evaluate');
-  const extension = useExtensionStatus();
   const [copied, setCopied] = useState(false);
   const toast = useToast();
   const navigate = useNavigate();
@@ -110,20 +107,14 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
 
 
 
-  /** Score this one posting (1 AI credit). Server by default; the extension only when BYOK is on. */
+  /** Score this one posting (1 AI credit). */
   const evaluateOne = async () => {
     setEvaluating(true);
     const job = { id: current.id, title: current.title, company: current.company, location: location || undefined, description: description.slice(0, 4000) };
     try {
-      if (BYOK_ENABLED && extension) {
-        const res = await sendExtensionMessage<{ results: Omit<JobEvaluation, 'evaluatedAt'>[] }>({ action: 'evaluate_jobs', payload: { jobs: [{ ...job, location: job.location, description: job.description }] } }, 120_000);
-        const now = new Date().toISOString();
-        saveEvaluations(res.results.map((r) => ({ ...r, evaluatedAt: now })));
-      } else {
-        const { results } = await evaluateJobs([job], getStoredProfile());
-        if (results.length === 0) toast('The AI could not score this posting. No credit was used.', 'error');
-        else saveEvaluations(results);
-      }
+      const { results } = await evaluateJobs([job], getStoredProfile());
+      if (results.length === 0) toast('The AI could not score this posting. No credit was used.', 'error');
+      else saveEvaluations(results);
     } catch (e) {
       const { message, upgrade } = aiError(e);
       if (upgrade) setUpgradeOpen(true);
@@ -281,7 +272,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                      </Button>
                    </UpgradeGate>
                    <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
-                     {BYOK_ENABLED && !extension ? 'Extension required' : !description ? 'No description to read' : aiGate === 'ok' ? '1 AI credit' : 'Scores this posting against your profile'}
+                     {!description ? 'No description to read' : aiGate === 'ok' ? '1 AI credit' : 'Scores this posting against your profile'}
                    </span>
                    <p className="text-[11px] text-muted-foreground max-w-[200px] leading-tight">
                      For batch evaluation, go to <Link to="/matches" className="text-primary hover:underline font-medium">For you</Link>.

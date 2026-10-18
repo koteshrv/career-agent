@@ -9,15 +9,14 @@ import type { TrackedApplication } from '../types/tracker';
  */
 export type BridgeRequest =
   | { action: 'ping' }
+  | { action: 'set_hosted_token'; payload: { token: string; expiresAt: string; email?: string } }
+  | { action: 'clear_hosted_token' }
   | { action: 'get_state' }
   | { action: 'save_profile'; payload: CandidateProfile }
   | { action: 'upsert_application'; payload: TrackedApplication }
   | { action: 'delete_application'; payload: { id: string } }
-  | { action: 'parse_resume_for_filters'; payload: { fileName: string; fileData: string } }
-  | { action: 'parse_resume'; payload: { fileName: string; fileData: string } }
   | { action: 'save_resume'; payload: { name: string; type: string; data: string } }
   | { action: 'get_resume_meta' }
-  | { action: 'generate_material'; payload: { kind: MaterialKind; baseResumeId?: string; job: { title: string; company: string; description: string } } }
   | { action: 'compile_latex'; payload: { tex: string } }
   | { action: 'list_resumes' }
   | { action: 'add_resume'; payload: { name: string; kind: ResumeKind; data?: string; text?: string } }
@@ -25,8 +24,7 @@ export type BridgeRequest =
   | { action: 'delete_resume'; payload: { id: string } }
   | { action: 'set_upload_resume'; payload: { id: string } }
   | { action: 'export_data' }
-  | { action: 'import_data'; payload: { bundle: unknown; mode: 'replace' | 'merge' } }
-  | { action: 'evaluate_jobs'; payload: { jobs: Array<{ id: string; title: string; company: string; location?: string; description: string }> } };
+  | { action: 'import_data'; payload: { bundle: unknown; mode: 'replace' | 'merge' } };
 
 export type ResumeKind = 'pdf' | 'tex' | 'md' | 'txt';
 export interface ResumeMeta {
@@ -44,16 +42,6 @@ export function resumeKindOf(file: File): ResumeKind | null {
   if (ext === 'md' || ext === 'markdown') return 'md';
   if (ext === 'txt' || file.type === 'text/plain') return 'txt';
   return null;
-}
-
-/** A draft from the extension. For a resume, `text` is the full LaTeX source and `pdf` the compiled file (base64), or null with `log` when pdfTeX failed. */
-export interface MaterialResult {
-  text: string;
-  pdf?: string | null;
-  log?: string;
-  /** What the playbook says it changed (latex.md's changes_made). */
-  changes?: string[];
-  meta?: { provider?: string; model?: string; durationMs?: number };
 }
 
 export type MaterialKind = 'resume' | 'cover_letter' | 'cold_email';
@@ -127,6 +115,50 @@ export function sendExtensionMessage<T = unknown>(request: BridgeRequest, timeou
       reject(new Error('EXTENSION_NOT_INSTALLED'));
     }
   });
+}
+
+/** Where the extension stands with careeragent.fyi (ping's `hosted`): expiresAt is null when it holds no live token. */
+export interface HostedState {
+  mode: 'none' | 'hosted' | 'selfhost';
+  expiresAt: string | null;
+}
+
+/** Install link for the "not installed" state. */
+// Same setting as LINKS.extensionDownload (src/config/links.ts); kept here so the node tests load this file alone.
+export const EXTENSION_INSTALL_URL: string = import.meta.env?.VITE_EXTENSION_STORE_URL || 'https://github.com/koteshrv/career-agent-extension/releases/latest';
+
+/** null when the extension does not answer. An extension older than set_hosted_token has no `hosted` and reads as 'none'. */
+export async function getHostedState(): Promise<HostedState | null> {
+  try {
+    const res = await sendExtensionMessage<{ status: string; hosted?: HostedState }>({ action: 'ping' }, 1500);
+    return res?.status === 'ok' ? res.hosted ?? { mode: 'none', expiresAt: null } : null;
+  } catch {
+    return null;
+  }
+}
+
+export const RENEW_WITHIN_MS = 24 * 60 * 60 * 1000;
+
+/** Re-mint when the extension is set to hosted and has no live token, or one that ends within a day. */
+export function needsRenewal(h: HostedState | null, now = Date.now()): boolean {
+  if (h?.mode !== 'hosted') return false;
+  const left = h.expiresAt ? Date.parse(h.expiresAt) - now : NaN;
+  return !(left > RENEW_WITHIN_MS);
+}
+
+export function setHostedTokenRequest(t: { token: string; expiresAt: string }, email?: string): BridgeRequest {
+  return { action: 'set_hosted_token', payload: { token: t.token, expiresAt: t.expiresAt, ...(email ? { email } : {}) } };
+}
+
+/** true when the extension kept the token, false when it is set to a self-hosted server. */
+export async function sendHostedToken(t: { token: string; expiresAt: string }, email?: string): Promise<boolean> {
+  const res = await sendExtensionMessage<{ saved?: boolean }>(setHostedTokenRequest(t, email), 5000);
+  return res?.saved === true;
+}
+
+/** Sign-out: the extension forgets the hosted token. Nothing to do when it is not installed. */
+export function clearHostedToken(): Promise<void> {
+  return sendExtensionMessage({ action: 'clear_hosted_token' }, 3000).then(() => undefined, () => undefined);
 }
 
 export async function pingExtension(): Promise<boolean> {

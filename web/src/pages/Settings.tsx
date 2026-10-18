@@ -12,7 +12,7 @@ import { PALETTES, getPalette, setPalette, type PaletteId } from '../lib/palette
 import { Page, PageHeader, Section } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
 import { getStoredProfile, getStoredApplications, hydrateFromExtension } from '../lib/profileStorage';
-import { pingExtension, getExtensionId, setExtensionIdOverride } from '../lib/extensionBridge';
+import { getHostedState, getExtensionId, setExtensionIdOverride, type HostedState } from '../lib/extensionBridge';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
 import { LINKS } from '../config/links';
@@ -25,7 +25,10 @@ export function Settings() {
   const { theme, setTheme } = useTheme();
   const [palette, setPaletteState] = useState<PaletteId>(getPalette);
   const toast = useToast();
-  const [detected, setDetected] = useState<boolean | null>(null);
+  // undefined while checking, null when the extension does not answer.
+  const [ext, setExt] = useState<HostedState | null | undefined>(undefined);
+  const detected = ext === undefined ? null : ext !== null;
+  const linked = ext?.mode === 'selfhost' || (ext?.mode === 'hosted' && !!ext.expiresAt);
   const [extensionId, setExtensionId] = useState(getExtensionId);
   const [checking, setChecking] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -71,8 +74,9 @@ export function Settings() {
 
   const check = async () => {
     setChecking(true);
-    const ok = await pingExtension();
-    setDetected(ok);
+    const h = await getHostedState();
+    setExt(h);
+    const ok = h !== null;
     if (ok) await hydrateFromExtension();
     setChecking(false);
     return ok;
@@ -80,8 +84,8 @@ export function Settings() {
 
   useEffect(() => {
     let cancelled = false;
-    pingExtension().then((ok) => {
-      if (!cancelled) setDetected(ok);
+    getHostedState().then((h) => {
+      if (!cancelled) setExt(h);
     });
     return () => {
       cancelled = true;
@@ -95,17 +99,17 @@ export function Settings() {
       <Section
         id="extension"
         title="Browser extension"
-        description="The official Chrome Extension connects this dashboard directly to job boards. It uses AI to evaluate batches of jobs, score your fit, draft tailored resumes and cover letters, autofill applications, and securely sync your pipeline data back here on-device."
+        description="The official Chrome extension autofills applications, saves postings from job boards to your pipeline, and syncs it back here on-device. Connect it to your account for AI help with application forms."
         panel
         actions={
           <span
             className={cn(
               'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-sm font-medium',
-              detected ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground'
+              linked ? 'bg-success-soft text-success' : 'bg-muted text-muted-foreground'
             )}
           >
-            <span aria-hidden="true" className={cn('size-2 rounded-full', detected ? 'bg-success' : 'bg-muted-foreground')} />
-            {detected === null ? 'Checking' : detected ? 'Connected' : 'Not connected'}
+            <span aria-hidden="true" className={cn('size-2 rounded-full', linked ? 'bg-success' : 'bg-muted-foreground')} />
+            {ext === undefined ? 'Checking' : ext === null ? 'Not installed' : ext.mode === 'selfhost' ? 'Connected to self-host' : linked ? 'Connected to CareerAgent' : 'Not connected'}
           </span>
         }
       >
@@ -133,6 +137,11 @@ export function Settings() {
               <RefreshCw className={checking ? 'animate-spin' : ''} />
               {detected ? 'Sync now' : 'Check connection'}
             </Button>
+            {detected && (
+              <Button asChild variant={linked ? 'secondary' : 'primary'}>
+                <Link to="/extension/connect">Connect extension</Link>
+              </Button>
+            )}
             {!detected && (
               <Button asChild variant="link">
                 <a href={LINKS.extensionDownload} target="_blank" rel="noreferrer">
