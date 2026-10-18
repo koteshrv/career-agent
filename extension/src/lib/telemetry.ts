@@ -1,6 +1,6 @@
 /**
- * Anonymous stats, opt-in through Settings → "Share anonymous stats" (off by default). The other calls to a CareerAgent
- * server are the ones the user's Connect to choice makes (src/lib/backend.ts).
+ * Anonymous stats, opt-in through Settings → "Share anonymous stats" (off by default). The other calls to the CareerAgent
+ * API are the signed-in AI calls (src/lib/backend.ts).
  * What each one sends is listed in the README under "Data sent". Background worker only.
  */
 import { getSettings } from './storage';

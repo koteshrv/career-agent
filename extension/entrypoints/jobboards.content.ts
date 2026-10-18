@@ -23,8 +23,8 @@ export default defineContentScript({
     async function refresh(btn: HTMLButtonElement) {
       const key = jobKey(location.href);
       if (!key) return;
-      const s = await request<{ mode: string; done: boolean }>({ type: 'QUEUE_STATE', url: key.url }, 3000).catch(() => null);
-      const label = s?.mode === 'selfhost' ? (s.done ? 'Sent to CareerAgent' : 'Queue') : s?.done ? 'Saved' : 'Save to CareerAgent';
+      const s = await request<{ done: boolean }>({ type: 'QUEUE_STATE', url: key.url }, 3000).catch(() => null);
+      const label = s?.done ? 'Saved' : 'Save to CareerAgent';
       if (btn.textContent !== label) btn.textContent = label;
       btn.dataset.done = String(!!s?.done);
       if (site.name === 'linkedin') btn.style.backgroundColor = s?.done ? '#057642' : '#0a66c2';
@@ -34,15 +34,15 @@ export default defineContentScript({
       e.preventDefault();
       e.stopPropagation();
       const btn = e.currentTarget as HTMLButtonElement;
-      if (btn.dataset.done === 'true') return toast('Already sent for this job.');
+      if (btn.dataset.done === 'true') return toast('Already in your CareerAgent pipeline.');
       const job = readBoardJob(location.href, document);
       if (!job) return toast(jobKey(location.href) ? "Couldn't find the job description yet. Scroll to it and try again." : "Couldn't find a job id on this page.", true);
       btn.disabled = true;
       try {
-        const r = await request<{ where: 'selfhost' | 'pipeline' }>({ type: 'QUEUE_JOB', job }, 20_000);
-        toast(r.where === 'selfhost' ? 'Sent to your CareerAgent. It will appear on your board once scored.' : 'Saved to your CareerAgent pipeline.');
+        await request({ type: 'QUEUE_JOB', job }, 20_000);
+        toast('Saved to your CareerAgent pipeline.');
       } catch (err) {
-        toast(err instanceof Error ? err.message : 'Could not send this job.', true);
+        toast(err instanceof Error ? err.message : 'Could not save this job.', true);
       } finally {
         btn.disabled = false;
         refresh(btn);
@@ -71,7 +71,7 @@ export default defineContentScript({
       if (btn) refresh(btn);
     }
 
-    // Both sites are SPAs: re-check (debounced) when the page re-renders or the pipeline/sent list changes.
+    // Both sites are SPAs: re-check (debounced) when the page re-renders or the pipeline changes.
     let scheduled = false;
     new MutationObserver(() => {
       if (scheduled) return;

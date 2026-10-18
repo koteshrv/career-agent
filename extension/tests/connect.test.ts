@@ -1,9 +1,9 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-import { aiUrl, autofillMap, draftAnswer, aiStatus, connectHosted, loginSelfHost, parseBackendUrl, queueJob, queueState, isConnected } from '../src/lib/backend';
+import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, isConnected, disconnect } from '../src/lib/backend';
 import { handleExternal } from '../src/lib/bridge';
 import { getConnection, saveConnection, getSettings, saveSettings, exportAll, importAll, getApplications, DEFAULT_SETTINGS } from '../src/lib/storage';
 import { BridgeError } from '../src/lib/messages';
@@ -30,40 +30,12 @@ afterEach(() => {
 
 const LATER = new Date(Date.now() + 7 * 86_400_000).toISOString();
 const HOSTED = { mode: 'hosted' as const, token: 'cae_abc', expiresAt: LATER };
-const SELF = { mode: 'selfhost' as const, baseUrl: 'http://192.168.1.20:8000', username: 'admin', token: 'tok123' };
 const FIELDS = [{ label: 'First name', type: 'text' }, { label: 'Gender', type: 'select', options: ['Male', 'Female', 'Decline'] }];
 
-describe('Connect to', () => {
-  it('validates the self-host address and names the one origin to request', () => {
-    assert.deepEqual(parseBackendUrl(' http://localhost:8000/ '), { base: 'http://localhost:8000', insecure: false, permission: 'http://localhost/*' });
-    assert.equal(parseBackendUrl('http://nas.lan:8000').insecure, true);
-    assert.equal(parseBackendUrl('https://ca.example.com/app/').base, 'https://ca.example.com/app');
-    assert.throws(() => parseBackendUrl('ftp://x'), /http/);
-    assert.throws(() => parseBackendUrl('not a url'), /address/);
-  });
-
-  it('self-host login posts to /api/login and keeps the bearer token out of settings and exports', async () => {
-    reply = () => json({ token: 'tok123' });
-    const c = await loginSelfHost('http://192.168.1.20:8000/', 'admin', 'pw');
-    assert.equal(calls[0].url, 'http://192.168.1.20:8000/api/login');
-    assert.deepEqual(JSON.parse(calls[0].init.body as string), { username: 'admin', password: 'pw' });
-    assert.deepEqual(c, SELF);
-    assert.deepEqual(await getConnection(), SELF);
-    const bundle = await exportAll();
-    assert.ok(!JSON.stringify(bundle).includes('tok123'), 'token never exported');
-    assert.ok(!('aiApiKey' in bundle.settings));
-  });
-
-  it('wrong password is a clear error and stores nothing', async () => {
-    reply = () => json({ detail: 'Invalid username or password' }, 401);
-    await assert.rejects(loginSelfHost('http://localhost:8000', 'admin', 'nope'), /Wrong username or password/);
-    assert.equal((await getConnection()).mode, 'none');
-  });
-
-  it('hosted: the dashboard hands the cae_ token over the bridge; ping reports when it runs out', async () => {
-    await connectHosted();
-    assert.deepEqual(await aiStatus(), { connected: false, ai: false, mode: 'hosted' });
-    assert.deepEqual(((await handleExternal({ action: 'ping' })) as { hosted: unknown }).hosted, { mode: 'hosted', expiresAt: null });
+describe('CareerAgent sign-in', () => {
+  it('the dashboard hands the cae_ token over the bridge; ping reports when it runs out', async () => {
+    assert.deepEqual(await aiStatus(), { connected: false, ai: false, mode: 'none' });
+    assert.deepEqual(((await handleExternal({ action: 'ping' })) as { hosted: unknown }).hosted, { mode: 'none', expiresAt: null });
     await assert.rejects(handleExternal({ action: 'set_hosted_token', payload: { token: 'session-cookie', expiresAt: LATER } }), /cae_/);
     await assert.rejects(handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_x', expiresAt: '2020-01-01T00:00:00Z' } }), /future/);
     assert.deepEqual(await handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_abc', expiresAt: LATER, email: 'p@x.io' } }), { saved: true });
@@ -75,10 +47,22 @@ describe('Connect to', () => {
     assert.equal(calls.length, 0, 'no network for the handoff');
   });
 
-  it('a token from the dashboard never overrides a self-hosted choice', async () => {
-    await saveConnection(SELF);
-    assert.deepEqual(await handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_abc', expiresAt: LATER } }), { saved: false });
-    assert.deepEqual(await getConnection(), SELF);
+  it('a token stays out of settings and exports; sign out forgets it', async () => {
+    await saveConnection(HOSTED);
+    const bundle = await exportAll();
+    assert.ok(!JSON.stringify(bundle).includes('cae_abc'), 'token never exported');
+    assert.ok(!('aiApiKey' in bundle.settings));
+    await disconnect();
+    assert.deepEqual(await getConnection(), { mode: 'none' });
+  });
+
+  it('an old self-hosted login in storage reads as signed out, and a dashboard token replaces it', async () => {
+    await saveConnection({ mode: 'selfhost', baseUrl: 'http://localhost:8000', token: 'tok123' } as never);
+    assert.deepEqual(await getConnection(), { mode: 'none' });
+    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'NOT_CONNECTED');
+    assert.equal(calls.length, 0, 'nothing sent to the old address');
+    assert.deepEqual(await handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_abc', expiresAt: LATER } }), { saved: true });
+    assert.equal(isConnected(await getConnection()), true);
   });
 
   it('settings carry no AI provider or key, even from an old store or an imported file', async () => {
@@ -115,18 +99,8 @@ describe('ai-client routing', () => {
     assert.equal(calls.length, 0);
   });
 
-  it('self-host goes to <base>/api/ai/* with the bearer token and no cookies', async () => {
-    await saveConnection(SELF);
-    reply = () => json({ mappings: [] });
-    await autofillMap(FIELDS);
-    assert.equal(calls[0].url, 'http://192.168.1.20:8000/api/ai/autofill-map');
-    assert.equal(header(calls[0], 'Authorization'), 'Bearer tok123');
-    assert.equal(calls[0].init.credentials, 'omit');
-    assert.equal(aiUrl(SELF, 'draft-answer'), 'http://192.168.1.20:8000/api/ai/draft-answer');
-  });
-
   it('not connected: no request, a clear message', async () => {
-    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'NOT_CONNECTED' && /Connect/.test(e.message));
+    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'NOT_CONNECTED' && /Sign in/.test(e.message));
     assert.equal(calls.length, 0);
     assert.deepEqual(await aiStatus(), { connected: false, ai: false, mode: 'none' });
   });
@@ -160,26 +134,19 @@ describe('ai-client routing', () => {
     assert.equal(isConnected(await getConnection()), false);
   });
 
-  it('a 401 from a self-host drops the token and asks to log in again', async () => {
-    await saveConnection(SELF);
-    reply = () => json({ detail: 'Not authenticated' }, 401);
-    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'UNAUTHENTICATED' && /Log in again/.test(e.message));
-    assert.equal((await getConnection()).token, undefined);
-  });
-
-  it('an unreachable backend names the address', async () => {
-    await saveConnection(SELF);
+  it('an unreachable API names the host', async () => {
+    await saveConnection(HOSTED);
     globalThis.fetch = (async () => {
       throw new TypeError('Failed to fetch');
     }) as typeof fetch;
-    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'UNREACHABLE' && e.message.includes('http://192.168.1.20:8000'));
+    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'UNREACHABLE' && e.message.includes('api.careeragent.fyi'));
   });
 });
 
 describe('Queue button', () => {
   const job = { id: 'linkedin:4012345678', url: 'https://www.linkedin.com/jobs/view/4012345678/', title: 'Backend Engineer', company: 'Acme', page_title: 'Backend Engineer | Acme | LinkedIn', description: 'Build APIs' };
 
-  it('reads the stable job id like the self-host extension did', () => {
+  it('reads the stable job id off LinkedIn and Naukri URLs', () => {
     assert.deepEqual(jobKey('https://www.linkedin.com/jobs/search/?currentJobId=4012345678&keywords=go'), { id: 'linkedin:4012345678', url: 'https://www.linkedin.com/jobs/view/4012345678/' });
     assert.equal(jobKey('https://www.linkedin.com/jobs/view/backend-engineer-at-acme-4012345678/')?.id, 'linkedin:4012345678');
     assert.equal(jobKey('https://www.linkedin.com/jobs/collections/recommended/'), null);
@@ -194,26 +161,14 @@ describe('Queue button', () => {
     assert.equal(readBoardJob('https://www.linkedin.com/jobs/view/4012345678/', new JSDOM('<h1>x</h1>').window.document), null, 'no JD yet: nothing to send');
   });
 
-  it('self-host: POSTs the posting to /api/jobs/extension/batch with the token', async () => {
-    await saveConnection(SELF);
-    reply = () => json({ status: 'success' }, 202);
-    assert.deepEqual(await queueJob(job), { where: 'selfhost' });
-    assert.equal(calls[0].url, 'http://192.168.1.20:8000/api/jobs/extension/batch');
-    assert.equal(header(calls[0], 'Authorization'), 'Bearer tok123');
-    const { id: _id, ...sent } = job;
-    void _id;
-    assert.deepEqual(JSON.parse(calls[0].init.body as string), { jobs: [sent] });
-    assert.deepEqual(await queueState(job.url), { mode: 'selfhost', done: true });
-  });
-
-  it('hosted (or not connected): saved to the pipeline, nothing sent', async () => {
+  it('saved to the pipeline, nothing sent, signed in or not', async () => {
     await saveConnection(HOSTED);
-    assert.deepEqual(await queueJob(job), { where: 'pipeline' });
+    assert.deepEqual(await queueJob(job), { saved: true });
     assert.equal(calls.length, 0);
     const saved = (await getApplications()).find((a) => a.url === job.url);
     assert.equal(saved?.status, 'SAVED');
     assert.equal(saved?.atsProvider, 'linkedin');
-    assert.deepEqual(await queueState(job.url), { mode: 'hosted', done: true });
+    assert.deepEqual(await queueState(job.url), { done: true });
   });
 });
 
@@ -222,10 +177,24 @@ describe('Store manifest', () => {
   it('names no AI vendor host anywhere', () => {
     for (const host of ['generativelanguage.googleapis.com', 'api.openai.com', 'api.anthropic.com', 'api.groq.com']) assert.ok(!cfg.includes(host), host);
   });
-  it('keeps the description under the store limit and the custom backend optional', () => {
+  it('keeps the description under the store limit and the permissions to the listed set', () => {
     const d = /const DESCRIPTION = '([^']+)'/.exec(cfg)?.[1] ?? '';
     assert.ok(d.length > 0 && d.length <= 132, `${d.length} chars`);
-    assert.match(cfg, /optional_host_permissions: \['http:\/\/\*\/\*', 'https:\/\/\*\/\*'\]/);
-    assert.ok(!/host_permissions: \[[^\]]*'<all_urls>'/.test(cfg));
+    assert.ok(!cfg.includes('optional_host_permissions'), 'no optional host permissions');
+    assert.ok(!cfg.includes('<all_urls>'));
+    assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'offscreen'\]/);
+    assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
+  });
+  it('no self-host routes and no runtime permission requests anywhere in the source', () => {
+    const files = ['src', 'entrypoints'].flatMap((d) =>
+      readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true, withFileTypes: true })
+        .filter((f) => f.isFile() && /\.tsx?$/.test(f.name))
+        .map((f) => `${f.parentPath}/${f.name}`)
+    );
+    assert.ok(files.length > 20, `${files.length} files`);
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8');
+      for (const bad of ['/api/login', '/api/jobs/extension', '/api/ai/', 'permissions.request', 'selfhost']) assert.ok(!src.includes(bad), `${f}: ${bad}`);
+    }
   });
 });

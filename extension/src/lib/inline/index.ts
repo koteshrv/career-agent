@@ -423,7 +423,7 @@ function escapeHtml(str: string): string {
  * Initializes inline Orbit triggers on all application textareas across the page
  */
 export async function initInlineAIHelper(getJobDetails: () => JobDetails | null): Promise<void> {
-  // No backend connected, or one without the AI routes (404): no Draft buttons at all.
+  // Not signed in, or the API answered 404 for the AI routes: no Draft buttons at all.
   const status = await aiStatus().catch(() => null);
   if (!status?.ai) return;
   const scanAndAttach = () => {

@@ -1,16 +1,16 @@
 /**
  * AI for the autofill and the inline helper. Safe to import from content scripts: every call is a message to the
- * background worker, which sends it to the backend the user connected (src/lib/backend.ts): the hosted API or their
- * own self-hosted CareerAgent. There are no AI vendor keys or calls in the extension.
+ * background worker, which sends it to the CareerAgent API with the user's sign-in (src/lib/backend.ts). There are no AI
+ * vendor keys or calls in the extension.
  *
- * Errors reject with a BridgeError whose message is ready to show: AI_LIMIT, AI_PAUSED, AI_UNAVAILABLE (older server,
+ * Errors reject with a BridgeError whose message is ready to show: AI_LIMIT, AI_PAUSED, AI_UNAVAILABLE (404,
  * AI hidden), NOT_CONNECTED, UNAUTHENTICATED, UNREACHABLE, PROVIDER_ERROR.
  */
 import { request } from './messages';
 
 /**
- * Profile keys a mapping may name. Same list as the hosted API (career-agent-api src/saas/ai.ts PROFILE_KEYS) and the
- * self-host router (career-agent backend/routers/ai_extension.py CANONICAL_KEYS). Besides these a key can be
+ * Profile keys a mapping may name. Same list as the hosted API (career-agent-api src/saas/ai.ts PROFILE_KEYS). Besides
+ * these a key can be
  * `saved:<slug>` (a reusable free-text answer), `unknown` or `eeo` (demographic/consent: the user answers it).
  */
 export const CANONICAL_KEYS = [
@@ -28,7 +28,7 @@ export interface FormField { label: string; type: string; options?: string[] }
 export interface FieldMapping { label: string; key: CanonicalKey; shape?: FieldShape }
 export interface DraftJob { title: string; company: string; excerpt: string }
 export interface DraftResult { answer: string; grounded: boolean; notes: string }
-/** A LinkedIn / Naukri posting the Queue button sends (career-agent /api/jobs/extension/batch shape plus its id). */
+/** A LinkedIn / Naukri posting the Queue button saves to the pipeline. */
 export interface BoardJob { id: string; url: string; title: string; company: string; page_title: string; description: string }
 
 const MAX_FIELDS = 100;
@@ -42,7 +42,7 @@ export function mapLabelsWithAI(fields: FormField[]): Promise<FieldMapping[]> {
   return request<FieldMapping[]>({ type: 'AI_AUTOFILL_MAP', fields: clean }, 60_000);
 }
 
-/** `maxWords` is clamped to 10–150 by both backends. */
+/** `maxWords` is clamped to 10–150. */
 export function draftAnswer(question: string, job: DraftJob, opts: { maxWords?: number } = {}): Promise<DraftResult> {
   return request<DraftResult>(
     {
@@ -55,7 +55,7 @@ export function draftAnswer(question: string, job: DraftJob, opts: { maxWords?: 
   );
 }
 
-/** Whether AI buttons should show: a backend is connected and it has not answered 404 for an AI route. */
-export function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: 'none' | 'hosted' | 'selfhost' }> {
+/** Whether AI buttons should show: signed in, and the API has not answered 404 for an AI route. */
+export function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: 'none' | 'hosted' }> {
   return request({ type: 'AI_STATUS' }, 3000);
 }

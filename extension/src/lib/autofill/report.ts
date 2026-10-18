@@ -74,6 +74,13 @@ function labelFor(el: Element): string {
   return text.slice(0, 80) || (el instanceof HTMLInputElement && el.type === 'file' ? 'File upload' : el.tagName.toLowerCase());
 }
 
+/** A radio or checkbox: its own option label (wrapping or for=), else aria-label, else its value. */
+function choiceText(el: HTMLInputElement): string {
+  if (el.type === 'checkbox' && !el.checked) return 'unchecked';
+  const text = (el.labels?.[0]?.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+  return text || (el.value && el.value !== 'on' ? el.value : 'selected');
+}
+
 function CSS_escape(s: string): string {
   return s.replace(/["\\]/g, '\\$&');
 }
@@ -106,10 +113,13 @@ function isEmpty(el: Element): boolean {
 export function buildFillReport(doc: Document): FillReport {
   const filled: FillReport['filled'] = [];
   for (const el of Array.from(doc.querySelectorAll(`[${ATTR}]`))) {
+    // What the user sees, not the submitted value: Greenhouse Yes/No selects submit "1"/"0".
     const value = isFile(el) ? (el as HTMLInputElement).files?.[0]?.name || 'file'
       : el.getAttribute('role') === 'combobox' ? comboValue(el)
-      : el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') ? (el.labels?.[0]?.textContent || 'selected').trim()
-      : (el as HTMLInputElement).value ?? '';
+      : el instanceof HTMLSelectElement ? Array.from(el.selectedOptions, (o) => o.textContent?.replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ')
+      : el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') ? choiceText(el)
+      : el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value
+      : (el.textContent || '').replace(/\s+/g, ' ').trim(); // Yes/No button rows
     filled.push({ label: labelFor(el), value: String(value).slice(0, 120) });
   }
   const seen = new Set<string>();

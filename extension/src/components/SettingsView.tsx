@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, AlertTriangle, ExternalLink, Cloud, Server } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, AlertTriangle, ExternalLink } from 'lucide-react';
 import { ExtensionSettings, Connection } from '../types';
 import { saveSettings } from '../lib/storage';
 import { PRIVACY_URL } from '../lib/api';
-import { HOSTED_CONNECT_URL, connectHosted, isConnected, loginSelfHost, parseBackendUrl, disconnect } from '../lib/backend';
-import { BridgeError } from '../lib/messages';
-import { Button, Field, Toggle, inputClass } from './ui';
+import { HOSTED_CONNECT_URL, isConnected, disconnect } from '../lib/backend';
+import { Button, Toggle } from './ui';
 
 interface SettingsViewProps {
   settings: ExtensionSettings;
@@ -16,61 +15,14 @@ interface SettingsViewProps {
 }
 
 type Feedback = { tone: 'success' | 'error'; message: string } | null;
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged, onBack }) => {
-  const [mode, setMode] = useState<'hosted' | 'selfhost'>(connection.mode === 'selfhost' ? 'selfhost' : 'hosted');
-  const [baseUrl, setBaseUrl] = useState(connection.baseUrl ?? 'http://localhost:8000');
-  const [username, setUsername] = useState(connection.username ?? '');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
-
-  let insecure = false;
-  try {
-    insecure = parseBackendUrl(baseUrl).insecure;
-  } catch {
-    // reported on login
-  }
-
-  // Hosted needs no form: the signed-in dashboard hands the extension its token over the bridge, and the popup
-  // re-renders from storage when it arrives.
-  const chooseHosted = async () => {
-    setMode('hosted');
-    setFeedback(null);
-    onConnectionChanged(await connectHosted());
-  };
-
-  const loginSelf = () => {
-    let parsed: ReturnType<typeof parseBackendUrl>;
-    try {
-      parsed = parseBackendUrl(baseUrl);
-    } catch (e) {
-      return setFeedback({ tone: 'error', message: errText(e) });
-    }
-    if (!username.trim() || !password) return setFeedback({ tone: 'error', message: 'Enter your CareerAgent username and password.' });
-    // permissions.request must run before any await to keep the click's user gesture.
-    const granted = chrome.permissions.request({ origins: [parsed.permission] });
-    setBusy(true);
-    setFeedback(null);
-    granted
-      .then((ok) => {
-        if (!ok) throw new BridgeError('BAD_PAYLOAD', `CareerAgent needs permission to reach ${parsed.base}.`);
-        return loginSelfHost(parsed.base, username, password);
-      })
-      .then((c) => {
-        setPassword('');
-        onConnectionChanged(c);
-        setFeedback({ tone: 'success', message: `Connected to ${c.baseUrl} as ${c.username}.` });
-      })
-      .catch((e) => setFeedback({ tone: 'error', message: errText(e) }))
-      .finally(() => setBusy(false));
-  };
 
   const signOut = async () => {
     await disconnect();
     onConnectionChanged({ mode: 'none' });
-    setFeedback({ tone: 'success', message: 'Disconnected. AI buttons are hidden until you connect again.' });
+    setFeedback({ tone: 'success', message: 'Signed out. AI buttons are hidden until you sign in again.' });
   };
 
   const toggle = async (patch: Partial<ExtensionSettings>, message: string) => {
@@ -80,14 +32,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
     setFeedback({ tone: 'success', message });
   };
 
-  const selfConnected = connection.mode === 'selfhost' && !!connection.token;
-  const hostedConnected = connection.mode === 'hosted' && isConnected(connection);
+  const hostedConnected = isConnected(connection);
 
   return (
     <div className="space-y-3">
       <div className="pb-1">
         <h2 className="text-sm font-medium text-foreground">Settings</h2>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">Free, no API keys. AI answers come from the CareerAgent you connect.</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">Free with a CareerAgent account, no API keys.</p>
       </div>
 
       {feedback && (
@@ -97,79 +48,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         </div>
       )}
 
-      <section className="space-y-3 rounded-lg border border-border bg-card p-3.5" aria-labelledby="connect-to">
-        <h3 id="connect-to" className="text-xs font-medium text-foreground">Connect to</h3>
-        <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-labelledby="connect-to">
-          {([
-            ['hosted', 'CareerAgent', <Cloud key="c" />],
-            ['selfhost', 'My self-hosted', <Server key="s" />],
-          ] as const).map(([m, label, icon]) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={mode === m}
-              onClick={() => (m === 'hosted' ? chooseHosted() : setMode('selfhost'))}
-              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer [&_svg]:size-3.5 ${mode === m ? 'border-primary/50 bg-primary/10 text-primary ring-1 ring-primary/40' : 'border-border/80 bg-secondary text-foreground hover:bg-secondary/80'}`}
-            >
-              {icon}
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {mode === 'hosted' ? (
-          <div className="space-y-2">
-            <p className="text-[11px] text-muted-foreground">
-              {hostedConnected
-                ? `Signed in${connection.email ? ` as ${connection.email}` : ''} until ${new Date(connection.expiresAt!).toLocaleDateString()}; careeragent.fyi renews it while you use the dashboard. `
-                : 'Uses your careeragent.fyi account: Sign in opens careeragent.fyi, which connects the extension. '}
-              AI requests count toward your account's AI allowance.
-            </p>
-            <div className="flex gap-2">
-              {!hostedConnected && (
-                <Button size="sm" variant="primary" onClick={() => chrome.tabs.create({ url: HOSTED_CONNECT_URL })}>
-                  Sign in <ExternalLink />
-                </Button>
-              )}
-              {connection.mode === 'hosted' && (
-                <Button size="sm" variant="ghost" onClick={signOut}>
-                  Disconnect
-                </Button>
-              )}
-            </div>
-          </div>
-        ) : selfConnected ? (
-          <div className="space-y-2">
-            <p className="text-[11px] text-muted-foreground">
-              Connected to <span className="font-medium text-foreground">{connection.baseUrl}</span> as {connection.username}. AI uses the provider configured in your CareerAgent.
-            </p>
+      <section className="space-y-2 rounded-lg border border-border bg-card p-3.5" aria-labelledby="account">
+        <h3 id="account" className="text-xs font-medium text-foreground">CareerAgent account</h3>
+        <p className="text-[11px] text-muted-foreground">
+          {hostedConnected
+            ? `Signed in${connection.email ? ` as ${connection.email}` : ''} until ${new Date(connection.expiresAt!).toLocaleDateString()}; careeragent.fyi renews it while you use the dashboard. `
+            : 'Sign in opens careeragent.fyi, which connects the extension. Autofill and tracking work without it; AI field mapping and draft answers need it. '}
+          AI requests count toward your account's AI allowance.
+        </p>
+        <div className="flex gap-2">
+          {!hostedConnected && (
+            <Button size="sm" variant="primary" onClick={() => chrome.tabs.create({ url: HOSTED_CONNECT_URL })}>
+              Sign in <ExternalLink />
+            </Button>
+          )}
+          {connection.mode === 'hosted' && (
             <Button size="sm" variant="ghost" onClick={signOut}>
-              Log out
+              Sign out
             </Button>
-          </div>
-        ) : (
-          <form
-            className="space-y-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              loginSelf();
-            }}
-          >
-            <Field label="CareerAgent address" hint={insecure ? 'Plain http to another machine sends your password unencrypted. Prefer https.' : 'The address your CareerAgent container answers on.'}>
-              <input className={inputClass} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:8000" autoComplete="url" />
-            </Field>
-            <Field label="Username">
-              <input className={inputClass} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-            </Field>
-            <Field label="Password">
-              <input className={inputClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-            </Field>
-            <Button type="submit" size="sm" variant="primary" disabled={busy}>
-              {busy ? 'Logging in…' : 'Log in'}
-            </Button>
-          </form>
-        )}
+          )}
+        </div>
       </section>
 
       <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5">

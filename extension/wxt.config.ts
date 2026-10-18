@@ -1,7 +1,7 @@
 import { defineConfig } from 'wxt';
 import pkg from './package.json';
 
-// The hosted API: AI when connected to CareerAgent (hosted), and opt-in anonymous stats. No AI vendor is ever called.
+// The CareerAgent API: AI when signed in, and opt-in anonymous stats. No AI vendor is ever called.
 const API_HOST = 'https://api.careeragent.fyi';
 const DESCRIPTION = 'Autofill Greenhouse, Lever, Ashby and Workday applications, save LinkedIn and Naukri jobs, track it all. Free, no API keys.';
 
@@ -19,7 +19,11 @@ export default defineConfig({
     // plkniphjimejobodnkckdjndalimcicp for every unpacked install and for the Web Store listing, so the dashboard can
     // address the extension without per-machine setup.
     key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8l46eeN5/i8eCSTB+lmI0e6ra1rjjOEXqd0ItoELDGaYkwi8SEw2ljZYaL9jGJd0piVHnhrJ2KsXw6Dl4eYrZCoUHmhBuudF6LHM+5MmXWTEsYxxNZIfXbQ2OhbFlpe601bM0flVWdFhGopCTnwETu4QOHpZSuFZR3wrm/kM41ZaiU1nvSsBcI5xa5nc8eSai64SlmytNM269sTUnrp6uv8clvSOyhcVLj2k4k0xmjcFglk37hiw+Fnkyea31O05Ja+0Mqj5YTvkgQ7dYP3rJYlU2KXCGsAx3fts2mT4TWjpfb7ofXo2axe43dwl2cXizyMZ0Jk0+tK8eiY986V4dQIDAQAB',
-    // activeTab covers the active tab's URL/title in the popup and on-demand injection, so no `tabs`.
+    // Each permission and match, and the feature that needs it, is listed in store/LISTING.md.
+    // activeTab + scripting: on-demand injection of the autofill script into the tab the user clicked the toolbar
+    // button or pressed Alt+Shift+F on (any other ATS: Keka, Darwinbox, Zoho Recruit, ...); also the active tab's
+    // URL/title in the popup, so no `tabs`.
+    // unlimitedStorage: stored resume PDFs and LaTeX sources can pass chrome.storage.local's 10 MB default.
     // offscreen: the LaTeX engine runs in a Web Worker, which a service worker cannot spawn.
     permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'offscreen'],
     host_permissions: [
@@ -29,9 +33,8 @@ export default defineConfig({
       '*://*.myworkdayjobs.com/*',
       `${API_HOST}/*`,
     ],
-    // A self-hosted CareerAgent lives at an address only the user knows; Settings requests just that origin at login.
     // LinkedIn job pages and Naukri job listings come from the Queue content script's matches, nothing wider.
-    optional_host_permissions: ['http://*/*', 'https://*/*'],
+    // No optional host permissions: every other site is reached through activeTab on the user's click.
     commands: {
       autofill: {
         suggested_key: { default: 'Alt+Shift+F' },
@@ -64,17 +67,15 @@ export default defineConfig({
           },
         }
       : {}),
-    // 'wasm-unsafe-eval' is for the pdfTeX engine; connect-src 'self' lets its worker read the bundled TeX Live files.
-    // connect-src also allows http(s): because a self-hosted backend can be at any address the user types; which
-    // origins are reachable with the user's login is still gated by the per-origin permission granted at login.
-    // Dev adds WXT's HMR origin.
+    // 'wasm-unsafe-eval' is for the bundled pdfTeX engine; connect-src 'self' lets its worker read the bundled TeX Live
+    // files, and the API host is the only other origin extension pages talk to. Dev adds WXT's HMR origin.
     content_security_policy: {
       extension_pages: [
         `script-src 'self' 'wasm-unsafe-eval'${mode === 'development' ? ' http://localhost:3000' : ''}`,
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        `connect-src 'self' ${API_HOST} https: http:${mode === 'development' ? ' ws://localhost:3000' : ''}`,
+        `connect-src 'self' ${API_HOST}${mode === 'development' ? ' ws://localhost:3000' : ''}`,
       ].join('; '),
     },
     browser_specific_settings: {

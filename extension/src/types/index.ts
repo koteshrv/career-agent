@@ -133,21 +133,18 @@ export interface AutofillResult {
 }
 
 /**
- * Where AI and job sends go. Kept in its own storage key (never exported, never sent over the bridge).
+ * The CareerAgent account AI calls go through. Kept in its own storage key (never exported, never sent over the bridge).
  * hosted: a `cae_…` bearer token the signed-in dashboard mints (POST /v1/auth/extension-token, 7 days) and hands over
- * the bridge (set_hosted_token). selfhost: a bearer token from <baseUrl>/api/login.
+ * the bridge (set_hosted_token). none: signed out.
  */
 export interface Connection {
-  mode: 'none' | 'hosted' | 'selfhost';
-  /** selfhost: origin + path, no trailing slash. */
-  baseUrl?: string;
+  mode: 'none' | 'hosted';
   token?: string;
   /** hosted: when the token stops working (ISO). */
   expiresAt?: string;
-  username?: string;
   /** hosted: the signed-in account. */
   email?: string;
-  /** The backend answered 404 for an AI route (an older server): AI buttons are hidden until the next connect. */
+  /** The API answered 404 for an AI route: AI buttons are hidden until the next sign-in. */
   aiMissing?: boolean;
 }
 

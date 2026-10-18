@@ -16,7 +16,7 @@ interface JobViewProps {
   autofill: { busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport };
   skills: { matched: string[]; missing: string[] } | null;
   signal: CompanySignal | null;
-  /** A backend is connected and offers AI (no 404). */
+  /** Signed in to CareerAgent and AI is available (no 404). */
   aiReady: boolean;
   onOpenSettings: () => void;
 }
@@ -176,7 +176,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
               </>
             ) : (
               <button type="button" onClick={onOpenSettings} className="font-medium text-primary hover:underline cursor-pointer">
-                Connect CareerAgent to draft answers.
+                Sign in to CareerAgent to draft answers.
               </button>
             )}
           </span>

@@ -157,13 +157,13 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
       if (!id) throw new BridgeError('BAD_PAYLOAD', 'id is required');
       return setUploadResume(id);
     }
-    // AI runs on the user's CareerAgent account or self-hosted server now, never in the extension with a vendor key.
+    // AI runs on the user's CareerAgent account now, never in the extension with a vendor key.
     // The dashboard calls the hosted /v1/ai/* routes itself.
     case 'evaluate_jobs':
     case 'parse_resume_for_filters':
     case 'parse_resume':
     case 'generate_material':
-      throw new BridgeError('NOT_SUPPORTED', 'AI is no longer run inside the extension. Use AI from your CareerAgent account (or your self-hosted CareerAgent).');
+      throw new BridgeError('NOT_SUPPORTED', 'AI is no longer run inside the extension. Use AI from your CareerAgent account.');
     case 'export_data':
       return exportAll();
     case 'import_data': {

@@ -24,7 +24,7 @@ export interface AIMapField {
 }
 
 /**
- * The connected backend's mapping (ai-client → background → /v1/ai/autofill-map), as one key per field: `unknown` and
+ * The CareerAgent API's mapping (ai-client → background → /v1/ai/autofill-map), as one key per field: `unknown` and
  * `eeo` become null (EEO stays local), a label the reply leaves out stays undefined (not answered, not cached).
  */
 export async function mapWithBackend(fields: AIMapField[]): Promise<Array<string | null | undefined>> {
@@ -98,7 +98,9 @@ async function fillByAIMapping(
     const set = applyAnswer(q, hit.a);
     const value = set instanceof Promise ? await set : set;
     if (!value) continue;
-    markAIMapped(q.el);
+    // The control applyAnswer picked (a radio group's or button row's chosen option), not just the group's first one.
+    const picked = q.controls.filter((c) => c.hasAttribute('data-careeragent-filled'));
+    (picked.length ? picked : [q.el]).forEach(markAIMapped);
     out[q.label.slice(0, 60)] = value;
   }
   return { filled: out, learned };

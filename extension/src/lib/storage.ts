@@ -45,7 +45,6 @@ const KEYS = {
   resume: 'careeragent_resume',
   resumes: 'careeragent_resumes',
   connection: 'careeragent_connection',
-  sent: 'careeragent_sent_jobs',
   labelKeys: 'careeragent_label_keys',
 } as const;
 const LEGACY_SYNCED_PROFILE_KEY = 'careeragent_synced_profile';
@@ -118,21 +117,13 @@ export async function getSettings(): Promise<ExtensionSettings> {
 // Backend connection (token lives here, not in settings, so exports and the bridge never carry it)
 // ==========================================
 export async function getConnection(): Promise<Connection> {
-  return await getStorageItem<Connection>(KEYS.connection, { mode: 'none' });
+  const c = await getStorageItem<Connection>(KEYS.connection, { mode: 'none' });
+  // Pre-1.0 builds could store a self-hosted login; there is only the hosted account now.
+  return c?.mode === 'hosted' ? c : { mode: 'none' };
 }
 
 export async function saveConnection(c: Connection): Promise<void> {
   await setStorageItem(KEYS.connection, c);
-}
-
-/** URLs of jobs already sent to a self-hosted backend, newest first. */
-export async function getSentJobs(): Promise<string[]> {
-  return await getStorageItem<string[]>(KEYS.sent, []);
-}
-
-export async function markJobSent(url: string): Promise<void> {
-  // ponytail: capped at 500 URLs; older sends just show "Send" again and the backend dedupes by URL
-  await setStorageItem(KEYS.sent, [url, ...(await getSentJobs()).filter((u) => u !== url)].slice(0, 500));
 }
 
 export interface ExportBundle {
