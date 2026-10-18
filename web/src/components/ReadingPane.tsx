@@ -49,7 +49,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
 
   // The feed omits long fields; fetch the full posting when they are missing.
   const needsFullFetch = Boolean(job && !job.description && !job.cleaned_description && !job.raw_description);
-  const { data: detailData, error: detailError, isLoading: isFetchingDetail } = useSWR<JobDetailResponse>(needsFullFetch && job?.id ? `/v1/jobs/${job.id}` : null, fetcher);
+  const { data: detailData, error: detailError, isLoading: isFetchingDetail } = useSWR<JobDetailResponse>(needsFullFetch && job?.id ? `/v1/jobs/${job.id}${forYou ? '?from=matches' : ''}` : null, fetcher);
   const detailQuota = detailError instanceof ApiError && detailError.daily;
 
   const current: Job = detailData?.job || job;

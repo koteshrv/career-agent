@@ -144,6 +144,24 @@ export interface JobsResponse {
   /** Filtered searches only, on the first page: how many postings match in all. */
   total?: number;
   max_depth?: number;
+  /** Filtered searches by a counted caller: whether the caller's result cap stopped this search, the cap, and what lifts it. */
+  capped?: boolean;
+  cap?: number;
+  reason?: 'sign_in' | 'upgrade' | 'narrow';
+}
+
+/** The default feed: the newest posting of each company, public (no bot check), the same for everyone, not counted. */
+export const DEFAULT_FEED_URL = '/v1/jobs/default';
+
+/**
+ * GET /v1/jobs/default, without the bot check or cookies, so the edge can cache it. An API older than the route
+ * answers 400/401/404: fall back to the first page of the counted unfiltered feed.
+ */
+export async function defaultFeedFetcher(): Promise<JobsResponse> {
+  const res = await fetch(API_BASE_URL + DEFAULT_FEED_URL).catch(() => null);
+  if (res?.ok) return res.json();
+  if (res && res.status >= 500) throw new ApiError(res.status, null);
+  return { ...((await fetcher('/v1/jobs?limit=20')) as JobsResponse), has_more: false };
 }
 
 export const DAILY_LIMIT_MESSAGE = 'Daily browsing limit reached; resets at midnight UTC.';

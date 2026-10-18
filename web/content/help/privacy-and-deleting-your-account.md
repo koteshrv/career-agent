@@ -25,9 +25,9 @@ Your pipeline is not stored in your account. See [Your pipeline](/help/pipeline-
 
 ## AI features
 
-Match scores, drafts and reading your resume run on Google's Gemini service, on the paid tier, in the United States. Under those terms Google does not use this content to improve its products.
+Match scores, drafts, AI answers and reading your resume run on Google's Gemini API, in the United States. **During the beta, AI features run on Google's Gemini API free tier. Under Google's terms for that tier, Google may use the content sent to improve its products, and human reviewers may read it.** What is sent is what each feature needs: your profile, your resume's text, the job posting, and a form's field labels for autofill. Don't put information in your profile or resume that you wouldn't want processed this way. We'll update this notice when we move to the paid tier.
 
-- Your CTC is never sent to the AI.
+- Your CTC is left out of match scoring. It is sent only with AI answers and tailored resumes, so an answer to "What is your expected CTC?" can use it.
 - Equal-opportunity answers and consent questions are never sent to the AI.
 - We keep a record that an AI request happened, for limits and billing, but not what you sent or what the AI wrote.
 

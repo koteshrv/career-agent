@@ -71,7 +71,7 @@ export function Privacy() {
           <li>You can browse jobs without an account. Your pipeline, drafts and evaluations stay in your browser.</li>
           <li>An account stores your email address, your matching profile, the match scores we compute for you, any resumes or documents you choose to keep, and your billing records.</li>
           <li>Signing in with Google gives us only your name, email address, profile picture and Google account ID, and we use them only for your account.</li>
-          <li>AI features run on Google Gemini (paid API tier) in the United States. The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
+          <li>During the beta, AI features run on Google’s Gemini API free tier, where Google may use what is sent to improve its products and human reviewers may read it (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
           <li>You can see, correct and delete your data. Deleting your account removes everything except invoices, which tax law makes us keep.</li>
         </ul>
@@ -219,18 +219,26 @@ export function Privacy() {
         </p>
       </section>
 
-      <section>
+      <section id="ai">
         <h2>AI features</h2>
         <p>
           Job match evaluations, drafts (cover letters, cold emails and tailored resumes), AI answers to application
-          questions and resume import run on Google's Gemini API, on the paid tier, in the United States. Each AI
+          questions and resume import run on Google's Gemini API, in the United States. Each AI
           feature has its own monthly allowance, listed on <Link to="/pricing" className={a}>Pricing</Link>. Each
           request carries what the feature needs: the job posting, your profile (without the equal-opportunity
           answers), the text of your stored resume for AI answers and tailored resumes, the text your browser extracted
           from a resume for resume import, or only a form's field labels when the extension asks which profile field
           fills which box. The resume file itself is never sent to the AI. Prompts and what the AI writes are not
-          logged: the server keeps only what you choose to save, such as a stored resume or a saved document. Under
-          Google's paid-tier terms, Google does not use this content to improve its products.
+          logged: the server keeps only what you choose to save, such as a stored resume or a saved document.
+        </p>
+        <p>
+          <strong>
+            During the beta, AI features run on Google's Gemini API free tier. Under Google's terms for that tier,
+            Google may use the content sent to improve its products, and human reviewers may read it.
+          </strong>{' '}
+          That content is what is listed above: your profile, your resume's text, the job posting, and a form's field
+          labels for autofill. Don't put information in your profile or resume that you wouldn't want processed this
+          way. We'll update this notice when we move to the paid tier.
         </p>
         <p>
           AI output is a suggestion. CareerAgent never sends an application, an email or a message for you.

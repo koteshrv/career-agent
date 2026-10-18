@@ -46,7 +46,7 @@ For each tool: where its jobs come from, who presses Submit, India support, the 
 - **Who submits:** you. The extension fills the form; you click Submit.
 - **India:** built for it. Salary as CTC in LPA, and notice period.
 - **Paid:** ₹299 a month, or ₹799 for 3 months, plus GST.
-- **Free:** 5,000 postings a day, with 30 job match evaluations, 3 drafts, 10 AI answers and 2 resume imports a month.
+- **Free:** up to 200 results per search, with 30 job match evaluations, 3 drafts, 10 AI answers and 2 resume imports a month.
 
 ### Tsenta
 

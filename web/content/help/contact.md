@@ -13,6 +13,7 @@ Before you write, these pages answer the most common questions:
 
 - [Billing, refunds and cancelling](/help/billing-and-refunds)
 - [AI allowances and limits](/help/ai-credits)
+- [Search limits](/help/search-limits)
 - [Resumes and documents](/help/resumes-and-documents)
 
 ## A job posting that is closed, broken or wrong

@@ -9,7 +9,7 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { PlanCompare } from '../components/billing/PlanCompare';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
-import { fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
+import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
 import { formatPrice, planById, priceFor } from '../lib/saas/plans';
 import { RESUME_LIMITS } from '../lib/saas/limits';
 import { useFreeCredits } from '../lib/saas/hooks';
@@ -94,11 +94,15 @@ function LatestPostings() {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
-  const { data, error } = useSWR<JobsResponse>(`/v1/jobs?${IN_INDIA ? 'country=IN&' : ''}limit=${PANEL_SIZE}`, fetcher, opts);
+  // The public default feed: no bot check and not counted against a visitor's searches. India first on Indian time.
+  const { data, error } = useSWR<JobsResponse>(DEFAULT_FEED_URL, defaultFeedFetcher, opts);
   // Same key as the jobs toolbar, so the feed opens with the count already loaded.
   const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
   const { data: countries } = useSWR<CountriesResponse>('/v1/countries', fetcher, opts);
-  const live = data?.jobs?.length ? data.jobs.slice(0, PANEL_SIZE) : null;
+  const inIndia = IN_INDIA && data?.jobs ? data.jobs.filter((j) => j.country_code === 'IN') : [];
+  const indiaOnly = inIndia.length >= PANEL_SIZE || (IN_INDIA && !data);
+  const newest = inIndia.length >= PANEL_SIZE ? inIndia : data?.jobs;
+  const live = newest?.length ? newest.slice(0, PANEL_SIZE) : null;
   const totals = index?.totals ?? SNAPSHOT_TOTALS;
   const countryCount = countries?.countries?.length || SNAPSHOT_COUNTRIES;
 
@@ -144,7 +148,7 @@ function LatestPostings() {
         </form>
 
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-4 pb-3 sm:px-6">
-          <h2 id="latest" className="text-base font-medium text-foreground">{IN_INDIA ? 'Latest postings in India' : 'Latest postings'}</h2>
+          <h2 id="latest" className="text-base font-medium text-foreground">{indiaOnly ? 'Latest postings in India' : 'Latest postings'}</h2>
           {!live && (
             <p role="status" className="text-sm text-muted-foreground">
               {error ? 'A saved sample. Open the feed for the latest.' : 'A saved sample until the latest load'}

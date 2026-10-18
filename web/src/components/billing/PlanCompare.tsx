@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { planById } from '../../lib/saas/plans';
-import { FEED_LIMITS, RESUME_LIMITS } from '../../lib/saas/limits';
+import { RESULT_LIMITS, RESUME_LIMITS } from '../../lib/saas/limits';
 import { useAllowances } from '../../lib/saas/hooks';
 import type { Allowances } from '../../lib/saas/types';
 import { cn } from '../../lib/utils';
@@ -42,7 +42,7 @@ function planGroups(freeCredits: number, allowances?: { free: Allowances; pro: A
       title: 'Find jobs',
       rows: [
         ['Search and filter every indexed posting', true, true],
-        ['Postings you can open a day', n(FEED_LIMITS.free), n(FEED_LIMITS.pro)],
+        [`Results per search (${n(RESULT_LIMITS.anon)} without an account)`, n(RESULT_LIMITS.free), n(RESULT_LIMITS.pro)],
         ['Application pipeline and follow-up reminders', true, true],
       ],
     },

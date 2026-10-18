@@ -9,7 +9,7 @@ import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank, 
 import { getStoredProfile } from '../lib/profileStorage';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
-import { fetcher, ApiError } from '../lib/api';
+import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
 import { JobsToolbar } from '../components/JobsToolbar';
@@ -22,7 +22,7 @@ import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { useAuth, useEntitlement } from '../context/AuthContext';
 import { saas, type ServerMatch } from '../lib/saas/client';
 import { AppliedButton } from '../components/AppliedButton';
-import { QuotaNotice } from '../components/QuotaNotice';
+import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
 
 const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
@@ -72,7 +72,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       return;
     }
     let alive = true;
-    Promise.all(pins.map((id) => fetcher(`/v1/jobs/${id}`).then((d) => (d as JobDetailResponse).job).catch(() => null))).then((list) => {
+    Promise.all(pins.map((id) => fetcher(`/v1/jobs/${id}?from=matches`).then((d) => (d as JobDetailResponse).job).catch(() => null))).then((list) => {
       if (alive) setPinnedJobs(list.filter((j): j is Job => Boolean(j)));
     });
     return () => {
@@ -112,17 +112,21 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     }
   };
 
+  // Jobs with no filters is the default feed: one public, uncounted list, the same for everyone.
+  const defaultFeed = !matches && !baseKey;
   // Each page starts where the last one ended, so this works whether the API serves 20 or 50 per page.
   const getKey = (_pageIndex: number, prev: JobsResponse | null) => {
     if (nothingToMatch || serverPending || fromServer) return null;
     if (prev && !prev.has_more) return null;
+    if (defaultFeed) return prev ? null : DEFAULT_FEED_URL;
     const p = new URLSearchParams(baseKey);
     p.set('limit', String(PAGE_SIZE));
     p.set('offset', String(prev ? prev.offset + prev.limit : 0));
     return `/v1/jobs?${p.toString()}`;
   };
 
-  const { data, size, setSize, error, mutate, isValidating } = useSWRInfinite<JobsResponse>(getKey, cachedFetcher as (url: string) => Promise<JobsResponse>, {
+  const listFetcher = (url: string) => (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>));
+  const { data, size, setSize, error, mutate, isValidating } = useSWRInfinite<JobsResponse>(getKey, listFetcher, {
     revalidateFirstPage: false,
     revalidateOnFocus: false,
     shouldRetryOnError: false,
@@ -164,6 +168,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const isLoadingMore = isLoadingInitialData || (fromServer ? serverValidating : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
   const isReachingEnd = isEmpty || (fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
+  // The API stopped this search at the caller's result cap (20 signed out, 200 Free, 400 Pro).
+  const capped = !fromServer && last?.capped ? last : null;
   const dailyLimit = error instanceof ApiError && error.daily;
   // An error on a later page keeps the postings already loaded; only an error with nothing to show replaces the list.
   const failedEmpty = Boolean(error) && jobs.length === 0;
@@ -208,7 +214,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // Desktop keeps a posting open at all times; phones open one only on tap. A deep link (/jobs/:id, ?job=) to a
   // posting outside the loaded list is fetched by id; the key matches ReadingPane's, so SWR asks only once.
   const listed = useMemo(() => (selectedJobId ? jobs.find((j) => j.id === selectedJobId) : undefined), [jobs, selectedJobId]);
-  const { data: linkedData, error: linkedError } = useSWR<JobDetailResponse>(selectedJobId ? `/v1/jobs/${selectedJobId}` : null, fetcher, {
+  // From For you, ?from=matches: the API does not count a posting the account's matches already list.
+  const { data: linkedData, error: linkedError } = useSWR<JobDetailResponse>(selectedJobId ? `/v1/jobs/${selectedJobId}${matches ? '?from=matches' : ''}` : null, fetcher, {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
   });
@@ -239,6 +246,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     ? 'Loading'
     : failedEmpty
     ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
+    : total !== undefined && capped?.cap && total > capped.cap
+    ? `${total.toLocaleString()} matches, first ${capped.cap.toLocaleString()} shown`
     : total !== undefined
     ? `${total.toLocaleString()} ${total === 1 ? 'match' : 'matches'}`
     : !matches && !hasActiveFilters
@@ -441,7 +450,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   </div>
                 ))}
 
-                {jobs.length > 0 && isReachingEnd && !isEmpty && (
+                {jobs.length > 0 && isReachingEnd && !isEmpty && capped && (
+                  <ResultCapNotice reason={capped.reason} cap={capped.cap} className="border-t border-border-strong" />
+                )}
+
+                {jobs.length > 0 && isReachingEnd && !isEmpty && !capped && (
                   <p className="p-3 text-center text-sm text-muted-foreground">
                     {shallowEnd ? 'That is the latest from every employer. Search or filter to see all of their postings.' : 'End of results'}
                   </p>

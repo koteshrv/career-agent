@@ -1,9 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
-import { useAllowances, useFreeCredits } from '../lib/saas/hooks';
-import { FEED_LIMITS, resetPhrase } from '../lib/saas/limits';
-import { planById } from '../lib/saas/plans';
+import { capNotice, DAILY_LIMITS, RESULT_LIMITS, resetPhrase } from '../lib/saas/limits';
 import { cn } from '../lib/utils';
 
 const n = (v: number) => v.toLocaleString('en-US');
@@ -14,36 +12,52 @@ function resetLine(now = new Date()) {
   return now.getTimezoneOffset() === 0 ? 'Resets at midnight UTC.' : `Resets at midnight UTC, ${resetPhrase(midnight.toISOString(), now)} your time.`;
 }
 
+/** Sign in (back to this page) or upgrade. */
+function Cta({ action }: { action: 'sign_in' | 'upgrade' }) {
+  const location = useLocation();
+  return (
+    <Button asChild variant="primary" size="sm" className="mt-3">
+      {action === 'upgrade'
+        ? <Link to="/pricing">Upgrade to Pro</Link>
+        : <Link to={`/signin?next=${encodeURIComponent(location.pathname + location.search)}`}>Create a free account</Link>}
+    </Button>
+  );
+}
+
 /**
- * The daily job-index quota is used up (429 daily_quota). Shown beside what is already loaded, never instead of it:
+ * The daily safety net is used up (429 daily_quota). Shown beside what is already loaded, never instead of it:
  * signed out it offers a free account, Free offers Pro, Pro just says when it resets.
  */
 export function QuotaNotice({ className }: { className?: string }) {
   const { session } = useAuth();
-  const location = useLocation();
-  const freeCredits = useFreeCredits();
-  const allowances = useAllowances();
   const plan = session ? session.subscription.plan : null;
-  const pro = planById('pro');
 
-  const title = plan ? `You’ve browsed today’s ${n(FEED_LIMITS[plan])} postings.` : 'You’ve browsed today’s free limit.';
+  const title = plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
   const body =
     plan === 'pro'
       ? null
       : plan === 'free'
-        ? `Pro raises it to ${n(FEED_LIMITS.pro)} postings a day${allowances ? `, with ${n(allowances.pro.evaluate)} job match evaluations and ${n(allowances.pro.draft)} drafts a month` : ` and adds ${n(pro.credits)} AI credits a month`}.`
-        : `Create a free account to keep going: ${n(FEED_LIMITS.free)} postings a day${allowances ? `, with ${n(allowances.free.evaluate)} job match evaluations and ${n(allowances.free.draft)} drafts a month` : freeCredits > 0 ? ` and ${n(freeCredits)} AI credits a month` : ''}.`;
+        ? `Pro raises it to ${n(DAILY_LIMITS.pro)} postings a day, with up to ${n(RESULT_LIMITS.pro)} results per search.`
+        : `Create a free account to keep searching, with up to ${n(RESULT_LIMITS.free)} results per search.`;
 
   return (
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>
       <p className="text-sm font-medium text-foreground">{title}</p>
       {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
-      {plan !== 'pro' && (
-        <Button asChild variant="primary" size="sm" className="mt-3">
-          {plan ? <Link to="/pricing">Upgrade to Pro</Link> : <Link to={`/signin?next=${encodeURIComponent(location.pathname + location.search)}`}>Create a free account</Link>}
-        </Button>
-      )}
+      {plan !== 'pro' && <Cta action={plan ? 'upgrade' : 'sign_in'} />}
       <p className="mt-2 text-xs text-muted-foreground">{resetLine()}</p>
+    </div>
+  );
+}
+
+/** The end of a search the API capped for this caller (`capped: true`): sign in, upgrade, or narrow the search. */
+export function ResultCapNotice({ reason, cap, className }: { reason: unknown; cap: unknown; className?: string }) {
+  const { title, body, action } = capNotice(reason, cap);
+  return (
+    <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+      {action && <Cta action={action} />}
     </div>
   );
 }

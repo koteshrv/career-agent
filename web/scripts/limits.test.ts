@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiFailureText, allowanceLeft, limitInfo, resetDay, resetPhrase } from '../src/lib/saas/limits.ts';
+import { aiFailureText, allowanceLeft, capNotice, limitInfo, resetDay, resetPhrase } from '../src/lib/saas/limits.ts';
 
 test('resume_limit: free gets the upgrade path, Pro is told to delete one', () => {
   const free = limitInfo(409, { code: 'resume_limit', limit: 1 }, 'free');
@@ -71,4 +71,22 @@ test("allowanceLeft: the feature's own allowance, or the older API's shared cred
   assert.equal(allowanceLeft({ creditsIncluded: 45, creditsUsed: 8, features }, 'ai_drafts'), 0);
   assert.equal(allowanceLeft({ creditsIncluded: 45, creditsUsed: 8, features }, 'ai_resume_import'), 0); // not sent: none
   assert.equal(allowanceLeft({ creditsIncluded: 500, creditsUsed: 13 }, 'ai_drafts'), 487);
+});
+
+test('capNotice: sign in past 20, upgrade or narrow past 200, narrow past 400', () => {
+  assert.deepEqual(capNotice('sign_in', 20), {
+    title: 'Sign in to see all results',
+    body: 'Without an account, a search shows its first 20 results. A free account shows up to 200.',
+    action: 'sign_in',
+  });
+  const free = capNotice('upgrade', 200);
+  assert.equal(free.title, 'Upgrade to Pro to see up to 400 results per search, or narrow your search');
+  assert.match(free.body, /first 200 results/);
+  assert.equal(free.action, 'upgrade');
+  assert.deepEqual(capNotice('narrow', 400), {
+    title: 'Narrow your search',
+    body: 'A search shows its first 400 results. Add a keyword, a city or a date filter to see the rest.',
+    action: null,
+  });
+  assert.equal(capNotice('something-new', undefined).action, null);
 });

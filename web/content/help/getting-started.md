@@ -13,7 +13,7 @@ CareerAgent collects job openings straight from employers' own career sites and 
 - **Track applications.** Press **I applied** on a posting and it goes into your [Pipeline](/pipeline), with a reminder to follow up.
 - **Fill in your profile.** Your [Profile](/profile) holds your details and your search defaults, such as the roles and cities you want.
 
-Before the first jobs load you may see a short "One quick check" screen. That is Cloudflare confirming you are not a bot, and it usually takes a second or two. There is also a daily browsing limit for everyone; if you reach it, it resets at 5:30 AM India time (midnight UTC).
+Before the first jobs load you may see a short "One quick check" screen. That is Cloudflare confirming you are not a bot, and it usually takes a second or two. Without an account a search shows its first 20 results; a free account shows up to 200. See [Search limits](/help/search-limits).
 
 ## When you need to sign in
 

@@ -38,8 +38,40 @@ export const RESUME_LIMITS = { free: 1, pro: 4 } as const;
 /** Generated documents kept, by plan, each for DOCUMENT_DAYS. */
 export const DOCUMENT_LIMITS = { free: 5, pro: 30 } as const;
 export const DOCUMENT_DAYS = 90;
-/** Postings a day from the job index, by who is asking (career-agent-api src/quota.ts). The server enforces it; this is for copy only. */
-export const FEED_LIMITS = { anon: 1_500, free: 5_000, pro: 20_000 } as const;
+/**
+ * Results one search can show, by who is asking (career-agent-api src/quota.ts resultCaps). The server enforces it
+ * and sends the caller's own `cap`; this is for copy only, such as the next plan's number.
+ */
+export const RESULT_LIMITS = { anon: 20, free: 200, pro: 400 } as const;
+/** Daily safety nets (src/quota.ts): searches a day without an account, postings a day signed in. Copy only. */
+export const DAILY_LIMITS = { anonSearches: 15, free: 3_000, pro: 6_000 } as const;
+
+export interface CapNotice { title: string; body: string; action: 'sign_in' | 'upgrade' | null }
+const count = (v: number) => v.toLocaleString('en-US');
+
+/** What to say at the end of a search the API capped (`capped: true, cap, reason`). */
+export function capNotice(reason: unknown, cap: unknown): CapNotice {
+  const n = typeof cap === 'number' && cap > 0 ? cap : null;
+  if (reason === 'sign_in') {
+    return {
+      title: 'Sign in to see all results',
+      body: `Without an account, a search shows its first ${count(n ?? RESULT_LIMITS.anon)} results. A free account shows up to ${count(RESULT_LIMITS.free)}.`,
+      action: 'sign_in',
+    };
+  }
+  if (reason === 'upgrade') {
+    return {
+      title: `Upgrade to Pro to see up to ${count(RESULT_LIMITS.pro)} results per search, or narrow your search`,
+      body: `Free shows the first ${count(n ?? RESULT_LIMITS.free)} results of a search. A keyword, a city or a date filter brings the rest into view.`,
+      action: 'upgrade',
+    };
+  }
+  return {
+    title: 'Narrow your search',
+    body: `A search shows its first ${n ? count(n) : 'few hundred'} results. Add a keyword, a city or a date filter to see the rest.`,
+    action: null,
+  };
+}
 
 /** "at 5:30 AM" today, "on 19 Oct at 5:30 AM" otherwise; '' when the server sent no usable time. */
 export function resetPhrase(iso: unknown, now = new Date()): string {

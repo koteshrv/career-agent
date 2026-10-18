@@ -84,6 +84,7 @@ try {
         const body =
           u.pathname === '/v1/countries' ? { success: true, countries: [{ code: 'IN', name: 'India', count: 30 }] }
           : u.pathname === '/v1/companies' ? { success: true, totals: { companies: 2, active_jobs: 30 }, companies: [{ name: LONG, job_count: 3 }, { name: 'Company 2', job_count: 1 }], total: 2, limit: 50, offset: 0, has_more: false }
+          : u.pathname === '/v1/jobs/default' ? { success: true, jobs, limit: 100, offset: 0, has_more: false }
           : u.pathname.startsWith('/v1/jobs/') ? { success: true, job: jobs.find((j) => u.pathname.endsWith(`/${j.id}`)) ?? jobs[0] }
           : { success: true, jobs, limit: 50, offset: 0, has_more: false };
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
