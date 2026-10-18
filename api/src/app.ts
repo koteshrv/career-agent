@@ -133,20 +133,23 @@ export function detectAtsProvider(hostname: string): string {
   return 'custom';
 }
 
+// Query strings on these paths carry secrets: OAuth codes and state, unsubscribe tokens.
+const SECRET_QUERY_PATHS = /^\/v1\/(auth|digest)\//;
+
+/** The request as logged. */
+export function serializeRequest(req: { method: string; url: string; headers: Record<string, any>; socket?: { remoteAddress?: string } }) {
+  const ip = getTrustedClientIp(req) || req.socket?.remoteAddress;
+  return {
+    method: req.method,
+    url: SECRET_QUERY_PATHS.test(req.url) ? req.url.split('?')[0] : req.url,
+    host: req.headers.host,
+    // The keyed hash, as stored in the database: enough to follow one client through the logs, not to name it.
+    client: ip ? hashClientIp(ip).slice(0, 16) : undefined,
+  };
+}
+
 const app = Fastify({
-  logger: {
-    serializers: {
-      req(req) {
-        return {
-          method: req.method,
-          url: req.url,
-          host: req.headers.host,
-          remoteAddress: getTrustedClientIp(req) || req.socket?.remoteAddress,
-          remotePort: req.socket?.remotePort,
-        };
-      },
-    },
-  },
+  logger: { serializers: { req: serializeRequest } },
   trustProxy: false,
   bodyLimit: 10 * 1024 * 1024,
   genReqId: () => crypto.randomUUID(),
@@ -158,7 +161,9 @@ app.register(cors, {
   },
   // Authorization carries the reader JWT every browser client sends; without
   // it here the preflight passes but the request itself never leaves the browser.
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-node-id'],
+  // x-node-token is for self-hosted installs, which call server-side; listed so
+  // a browser-based tool can send one too.
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-node-id', 'x-node-token'],
   methods: ['POST', 'GET', 'PUT', 'DELETE', 'OPTIONS'],
   // The SaaS routes (src/saas) authenticate with the ca_session cookie.
   credentials: true,
@@ -245,6 +250,7 @@ const BUDGETS = {
   heartbeat: { bucket: 'heartbeat', max: 10, windowSecs: 60 },
   funnel: { bucket: 'funnel', max: 30, windowSecs: 60 },
   discover: { bucket: 'discover', max: 30, windowSecs: 60 },
+  autofill: { bucket: 'autofill', max: 30, windowSecs: 60 },
 } satisfies Record<string, Budget>;
 
 declare module 'fastify' {
@@ -306,7 +312,7 @@ function trackRead(request: FastifyRequest, kind: keyof typeof READ_ALERTS): voi
         [
           `High read volume: one client has made ${threshold} ${label} requests within 24 hours. Not blocked.`,
           `client: ${hashClientIp(ip).slice(0, 12)}${country ? ` (${country})` : ''}`,
-          `request id: ${request.id} (its log line has the address)`,
+          `request id: ${request.id}`,
         ].join('\n'),
         request.log
       );
@@ -1402,6 +1408,15 @@ app.post('/v1/boards/discover', { config: { budget: BUDGETS.discover }, preValid
   } catch {
     return reply.status(400).send({ error: 'Malformed ats_url' });
   }
+  // Something fetches these boards later, so only a known ATS host, as for POST /v1/jobs. The allowlist is what
+  // keeps out IP literals, localhost, private and metadata addresses; credentials and odd ports never belong.
+  const hostname = parsed.hostname.toLowerCase();
+  const allowed = await DB.prepare(
+    `SELECT 1 FROM allowed_domains WHERE is_active = true AND (? = domain OR ? LIKE '%.' || domain) LIMIT 1`
+  ).bind(hostname, hostname).first();
+  if (!allowed || parsed.username || parsed.password || parsed.port) {
+    return reply.status(400).send({ error: 'ats_url must be a page on a supported ATS' });
+  }
 
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const reporterHash = hashClientIp(rawIp);
@@ -1622,8 +1637,19 @@ app.get('/v1/seo/sitemap.xml', async (request, reply) => {
   return reply.send(xml);
 });
 
-app.post('/v1/telemetry/autofill', async (request, reply) => {
-  request.log.info({ body: request.body }, 'Autofill telemetry');
+/**
+ * POST /v1/telemetry/autofill
+ * Fire-and-forget counts from career-agent-extension after an autofill. Unauthenticated, so only three numbers are
+ * logged, never the body.
+ */
+export function autofillCounts(body: unknown) {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const count = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1000 ? (v as number) : null);
+  return { success: b.success === true, filled: count(b.filled), total: count(b.total) };
+}
+
+app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, async (request, reply) => {
+  request.log.info(autofillCounts(request.body), 'Autofill telemetry');
   return reply.send({ success: true });
 });
 

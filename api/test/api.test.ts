@@ -950,6 +950,23 @@ describe('Processed Intelligence & Telemetry Network', () => {
     expect(saved.status).toBe('PENDING_VERIFY');
   });
 
+  it('accepts only http(s) pages on an allowed ATS domain', async () => {
+    const discover = (ats_url: string) =>
+      app.inject({ method: 'POST', url: '/v1/boards/discover', payload: { ats_url, provider: 'custom' } });
+    for (const bad of [
+      'http://127.0.0.1/admin', 'http://localhost:3000/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/',
+      'http://10.0.0.5/', 'http://metadata.google.internal/computeMetadata/v1/', 'file:///etc/passwd', 'gopher://lever.co/',
+      'https://evil.example/jobs', 'https://ashbyhq.com.evil.example/', 'https://user:pw@jobs.ashbyhq.com/x',
+      'https://jobs.ashbyhq.com:8443/x', 'https://notgreenhouse.io/x',
+    ]) {
+      expect((await discover(bad)).statusCode, bad).toBe(400);
+    }
+    expect((await discover('https://boards.greenhouse.io/acme')).statusCode).toBe(202);
+    expect((await discover('https://lever.co/acme')).statusCode).toBe(202);
+    const n = await DB.prepare('SELECT COUNT(*)::int AS n FROM discovered_boards').first<{ n: number }>();
+    expect(n!.n).toBe(2);
+  });
+
   it('rejects an over-long board URL with 400', async () => {
     const res = await app.inject({
       method: 'POST',
@@ -1138,7 +1155,44 @@ describe('GET /v1/seo/jobs/:id', () => {
   });
 });
 
+describe('logging', () => {
+  it('logs no client address and no query string on the auth and digest paths', async () => {
+    const { serializeRequest } = await import('../src/app');
+    const req = (url: string) => ({ method: 'GET', url, headers: { host: 'api', 'x-trusted-client-ip': '198.51.100.9' }, socket: { remoteAddress: '10.0.0.1' } });
+    const out = serializeRequest(req('/v1/digest/unsubscribe?token=SECRET'));
+    expect(out).toEqual({ method: 'GET', url: '/v1/digest/unsubscribe', host: 'api', client: hashClientIp('198.51.100.9').slice(0, 16) });
+    expect(JSON.stringify(out)).not.toContain('198.51.100.9');
+    expect(serializeRequest(req('/v1/auth/oauth/google/callback?code=c&state=s')).url).toBe('/v1/auth/oauth/google/callback');
+    expect(serializeRequest(req('/v1/jobs?q=go')).url).toBe('/v1/jobs?q=go');
+  });
+
+  it('logs three numbers from autofill telemetry, never the body', async () => {
+    const { autofillCounts } = await import('../src/app');
+    const res = await app.inject({ method: 'POST', url: '/v1/telemetry/autofill', headers: { authorization: '' }, payload: { success: true } });
+    expect(res.statusCode).toBe(200);
+    expect(autofillCounts({ success: true, filled: 4, total: 9, email: 'a@b.c', fields: ['resume text'] }))
+      .toEqual({ success: true, filled: 4, total: 9 });
+    expect(autofillCounts({ success: 'yes', filled: -1, total: 'all' })).toEqual({ success: false, filled: null, total: null });
+    expect(autofillCounts(null)).toEqual({ success: false, filled: null, total: null });
+  });
+});
+
 describe('CORS', () => {
+  it('sends Allow-Credentials for an allowed origin, and allows PUT and x-node-token', async () => {
+    const res = await app.inject({
+      method: 'OPTIONS', url: '/v1/profile',
+      headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type,x-node-token' },
+    });
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+    expect(String(res.headers['access-control-allow-methods'])).toContain('PUT');
+    expect(String(res.headers['access-control-allow-headers']).toLowerCase()).toContain('x-node-token');
+    const real = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'http://localhost:5173' } });
+    expect(real.headers['access-control-allow-credentials']).toBe('true');
+    const foreign = await app.inject({ method: 'GET', url: '/health', headers: { origin: 'https://evil.example' } });
+    expect(foreign.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('lets a browser send the reader JWT', async () => {
     const res = await app.inject({
       method: 'OPTIONS',
