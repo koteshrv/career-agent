@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
 import { pool } from '../db';
-import { escapeLike, INDIA_PLACE_SQL_RE, secretEquals } from '../app';
+import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
 import { evaluateJobs, geminiClient, type Job, type ModelClient } from './ai';
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { DEFAULT_MIN_SCORE, type Profile } from './profile';
@@ -77,6 +77,14 @@ async function candidates(userId: string, p: Profile, limit: number): Promise<Jo
     const ex = next(patterns(p.excludes));
     where += ` AND NOT (j.title ILIKE ANY(${ex}::text[]) OR j.company ILIKE ANY(${ex}::text[]))`;
   }
+  // work_mode: remote wants remote only; hybrid also takes remote; onsite also takes hybrid.
+  if (p.work_mode === 'remote') where += ` AND j.workplace_type = 'remote'`;
+  else if (p.work_mode === 'hybrid') where += ` AND j.workplace_type IN ('hybrid', 'remote')`;
+  else if (p.work_mode === 'onsite') where += ` AND j.workplace_type IN ('onsite', 'hybrid')`;
+  // preferred_cities: one of them as whole words in the location (as GET /v1/jobs?location=), or a remote job.
+  if (p.preferred_cities?.length) {
+    where += ` AND (j.workplace_type = 'remote' OR j.location ~* ANY(${next(p.preferred_cities.map(locationPattern))}::text[]))`;
+  }
   if (p.country === 'IN') {
     where += ` AND (j.country_code = 'IN' OR (j.country_code IS NULL AND (j.location ~* ${next(INDIA_PLACE_SQL_RE)}
       OR j.workplace_type = 'remote' OR j.location IS NULL OR j.location ILIKE '%remote%')))`;
@@ -127,8 +135,8 @@ async function matchUser(
   const budget = Math.min(maxPerUser(), dailyPerUser() - (await scoredToday(userId)));
   if (budget <= 0) return 0;
   const jobs = await candidates(userId, profile, budget);
-  // The model sees what describes the candidate, not the digest settings.
-  const { min_score: _m, digest_enabled: _d, ...candidate } = profile;
+  // The model sees what describes the candidate: not the digest settings, and not pay, which it cannot score.
+  const { min_score: _m, digest_enabled: _d, current_ctc_lpa: _c, expected_ctc_lpa: _e, ...candidate } = profile;
   let stored = 0;
   for (let i = 0; i < jobs.length; i += BATCH) {
     // Unbilled: the allowance above is counted from stored scores, so a failed store costs the user nothing.

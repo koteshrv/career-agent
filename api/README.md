@@ -98,7 +98,7 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
 | `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |
 | `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit); also seeds the matching profile |
-| `GET`/`PUT /v1/profile` | The matching profile background matching and the digest use |
+| `GET`/`PUT /v1/profile` | The matching profile background matching and the digest use. Optional India fields: `current_ctc_lpa`, `expected_ctc_lpa`, `notice_days`, `serving_notice`, `last_working_day`, `preferred_cities`, `work_mode` (`remote`/`hybrid`/`onsite`), `total_yoe`, `relevant_yoe`, `fresher`, `grad_year`; the matcher filters on `preferred_cities` and `work_mode` |
 | `GET /v1/matches` | Stored background scores at or above the profile's `min_score` (`limit`, `before`) |
 | `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (daily allowance, no credits) |
 | `POST /v1/cron/digest` | Cron: email each user their unemailed matches |

@@ -167,6 +167,26 @@ describe('/v1/profile', () => {
     expect((await get('/v1/profile', u.cookie)).json().profile).toBeNull();
   });
 
+  it('stores the optional India fields, validated', async () => {
+    const u = await signIn('free');
+    const india = {
+      current_ctc_lpa: 18.5, expected_ctc_lpa: 26, notice_days: 60, serving_notice: true, last_working_day: '2026-12-15',
+      preferred_cities: [' Pune ', 'Bengaluru', 'Pune'], work_mode: 'hybrid', total_yoe: 6, relevant_yoe: 4.5, fresher: false, grad_year: 2019,
+    };
+    const res = await putProfile(u.cookie, india);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().profile).toMatchObject({ ...india, preferred_cities: ['Pune', 'Bengaluru'] });
+    expect((await get('/v1/profile', u.cookie)).json().profile).toMatchObject({ notice_days: 60, work_mode: 'hybrid' });
+
+    for (const bad of [
+      { current_ctc_lpa: -1 }, { expected_ctc_lpa: 5000 }, { notice_days: 400 }, { notice_days: 30.5 }, { serving_notice: 'yes' },
+      { last_working_day: '2026-13-40' }, { last_working_day: 'next month' }, { work_mode: 'wfh' }, { total_yoe: 99 },
+      { total_yoe: 3, relevant_yoe: 5 }, { grad_year: 1800 }, { preferred_cities: Array(21).fill('Pune') }, { fresher: 'no' },
+    ]) {
+      expect((await putProfile(u.cookie, bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
   it('is CSRF-checked like the other account routes', async () => {
     const u = await signIn('free');
     expect((await putProfile(u.cookie, { skills: [] }, {})).statusCode).toBe(403);
@@ -260,6 +280,28 @@ describe('POST /v1/cron/match', () => {
     // A job that arrives later is picked up on the next run.
     await seedJob({ title: 'Data Engineer', country_code: 'IN' });
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
+  });
+
+  it('uses preferred_cities and work_mode, and keeps pay out of the prompt', async () => {
+    const u = await signIn('pro');
+    await putProfile(u.cookie, { target_roles: ['engineer'], preferred_cities: ['Pune'], work_mode: 'hybrid', expected_ctc_lpa: 40 });
+    const pune = await seedJob({ title: 'Engineer', location: 'Pune, India', workplace_type: 'hybrid' });
+    const remote = await seedJob({ title: 'Engineer', location: 'Anywhere', workplace_type: 'remote' });
+    await seedJob({ title: 'Engineer', location: 'Pune, India', workplace_type: 'onsite' }); // not hybrid
+    await seedJob({ title: 'Engineer', location: 'Mumbai, India', workplace_type: 'hybrid' }); // not a preferred city
+    await seedJob({ title: 'Engineer', location: 'Punemarket', workplace_type: 'hybrid' }); // whole words only
+    let prompt = '';
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const original = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: any, init: any) => {
+      prompt = JSON.parse(init.body).contents?.[0]?.parts?.[0]?.text ?? prompt;
+      return original(url, init);
+    });
+    expect((await cron('match')).json()).toMatchObject({ scored: 2 });
+    const scored = (await pool.query('SELECT job_id FROM user_job_scores')).rows.map((r) => r.job_id);
+    expect(scored.sort()).toEqual([pune, remote].sort());
+    expect(prompt).toContain('"preferred_cities":["Pune"]');
+    expect(prompt).not.toContain('ctc');
   });
 
   it('caps each user at MATCH_MAX_PER_USER per run and MATCH_DAILY_PER_USER per UTC day, credits or not', async () => {

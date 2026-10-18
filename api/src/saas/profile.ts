@@ -15,7 +15,24 @@ export interface Profile {
   country?: string;
   min_score: number;
   digest_enabled: boolean;
+  // Optional, mostly for India: pay in lakhs per annum, notice period, where and how they want to work.
+  current_ctc_lpa?: number;
+  expected_ctc_lpa?: number;
+  notice_days?: number;
+  serving_notice?: boolean;
+  last_working_day?: string; // YYYY-MM-DD
+  preferred_cities?: string[];
+  work_mode?: 'remote' | 'hybrid' | 'onsite';
+  total_yoe?: number;
+  relevant_yoe?: number;
+  fresher?: boolean;
+  grad_year?: number;
 }
+
+const OPTIONAL = [
+  'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
+  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year',
+] as const;
 
 export const DEFAULT_MIN_SCORE = 70;
 
@@ -34,15 +51,30 @@ const profileSchema = {
     country: { type: 'string', pattern: '^([A-Za-z]{2})?$' },
     min_score: { type: 'integer', minimum: 0, maximum: 100, default: DEFAULT_MIN_SCORE },
     digest_enabled: { type: 'boolean', default: true },
+    current_ctc_lpa: { type: 'number', minimum: 0, maximum: 1000 },
+    expected_ctc_lpa: { type: 'number', minimum: 0, maximum: 1000 },
+    notice_days: { type: 'integer', minimum: 0, maximum: 365 },
+    serving_notice: { type: 'boolean' },
+    last_working_day: { type: 'string', format: 'date' },
+    preferred_cities: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 100 } },
+    work_mode: { type: 'string', enum: ['remote', 'hybrid', 'onsite'] },
+    total_yoe: { type: 'number', minimum: 0, maximum: 60 },
+    relevant_yoe: { type: 'number', minimum: 0, maximum: 60 },
+    fresher: { type: 'boolean' },
+    grad_year: { type: 'integer', minimum: 1950, maximum: 2100 },
   },
 };
 
 const clean = (l: string[]) => [...new Set(l.map((s) => s.trim()).filter(Boolean))];
 
-/** Trims and de-duplicates; empty headline/country are dropped rather than stored. */
+/** Trims and de-duplicates; empty headline/country/cities and unset optional fields are dropped rather than stored. */
 export function normalizeProfile(p: Profile): Profile {
+  if (p.relevant_yoe !== undefined && p.total_yoe !== undefined && p.relevant_yoe > p.total_yoe) {
+    throw new SaasError(400, 'invalid_input', 'Relevant experience cannot be more than total experience.');
+  }
   const headline = p.headline?.trim();
   const country = p.country?.trim().toUpperCase();
+  const cities = clean(p.preferred_cities ?? []);
   return {
     ...(headline ? { headline } : {}),
     skills: clean(p.skills),
@@ -52,6 +84,8 @@ export function normalizeProfile(p: Profile): Profile {
     ...(country ? { country } : {}),
     min_score: p.min_score,
     digest_enabled: p.digest_enabled,
+    ...Object.fromEntries(OPTIONAL.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])),
+    ...(cities.length ? { preferred_cities: cities } : {}),
   };
 }
 
