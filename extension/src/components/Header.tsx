@@ -4,9 +4,10 @@ import { Logo } from './Logo';
 import { IconButton } from './ui';
 import { openPlatformUrl } from '../lib/api';
 import { Connection } from '../types';
+import { isConnected } from '../lib/backend';
 
 export const Header: React.FC<{ connection: Connection; onOpenSettings: () => void }> = ({ connection, onOpenSettings }) => {
-  const hasKey = connection.mode === 'hosted' ? !!connection.email : connection.mode === 'selfhost' && !!connection.token;
+  const hasKey = isConnected(connection);
   const model = connection.mode === 'hosted' ? 'CareerAgent' : connection.baseUrl ? new URL(connection.baseUrl).host : '';
   return (
     <header className="sticky top-0 z-40 flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3.5">

@@ -8,15 +8,21 @@
  */
 import { request } from './messages';
 
-/** The only keys a mapping may name; keep in sync with CANONICAL_KEYS in career-agent backend/routers/ai_extension.py. */
+/**
+ * Profile keys a mapping may name. Same list as the hosted API (career-agent-api src/saas/ai.ts PROFILE_KEYS) and the
+ * self-host router (career-agent backend/routers/ai_extension.py CANONICAL_KEYS). Besides these a key can be
+ * `saved:<slug>` (a reusable free-text answer), `unknown` or `eeo` (demographic/consent: the user answers it).
+ */
 export const CANONICAL_KEYS = [
-  'firstName', 'lastName', 'fullName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl',
-  'workAuthorization', 'requiresSponsorship', 'currentCtcLpa', 'expectedCtcLpa', 'noticeDays', 'totalYoe',
-  'currentCompany', 'headline', 'resume', 'coverLetter', 'eeo', 'unknown',
+  'firstName', 'lastName', 'fullName', 'email', 'phone', 'location', 'city', 'country', 'address', 'postalCode',
+  'linkedinUrl', 'githubUrl', 'portfolioUrl', 'website', 'headline', 'summary', 'currentCompany', 'currentTitle',
+  'totalYoe', 'relevantYoe', 'skills', 'workAuthorization', 'requiresSponsorship', 'willingToRelocate',
+  'noticeDays', 'servingNotice', 'lastWorkingDay', 'availableFrom', 'currentCtcLpa', 'expectedCtcLpa',
+  'expectedSalary', 'degree', 'institution', 'fieldOfStudy', 'gradYear', 'resume', 'coverLetter',
 ] as const;
-export type CanonicalKey = (typeof CANONICAL_KEYS)[number];
-/** How the value is written: units for money and time, yes_no for a boolean asked as a question. */
-export type FieldShape = 'text' | 'number' | 'yes_no' | 'lpa' | 'inr' | 'days' | 'months' | 'years' | 'url' | 'file';
+export type CanonicalKey = (typeof CANONICAL_KEYS)[number] | `saved:${string}` | 'unknown' | 'eeo';
+/** How the value is entered. */
+export type FieldShape = 'text' | 'number' | 'yes_no' | 'date' | 'option' | 'file';
 
 export interface FormField { label: string; type: string; options?: string[] }
 export interface FieldMapping { label: string; key: CanonicalKey; shape?: FieldShape }
@@ -25,7 +31,7 @@ export interface DraftResult { answer: string; grounded: boolean; notes: string 
 /** A LinkedIn / Naukri posting the Queue button sends (career-agent /api/jobs/extension/batch shape plus its id). */
 export interface BoardJob { id: string; url: string; title: string; company: string; page_title: string; description: string }
 
-const MAX_FIELDS = 60;
+const MAX_FIELDS = 100;
 
 export function mapLabelsWithAI(fields: FormField[]): Promise<FieldMapping[]> {
   const clean = fields.slice(0, MAX_FIELDS).map((f) => ({
@@ -36,9 +42,15 @@ export function mapLabelsWithAI(fields: FormField[]): Promise<FieldMapping[]> {
   return request<FieldMapping[]>({ type: 'AI_AUTOFILL_MAP', fields: clean }, 60_000);
 }
 
-export function draftAnswer(question: string, job: DraftJob): Promise<DraftResult> {
+/** `maxWords` is clamped to 10–150 by both backends. */
+export function draftAnswer(question: string, job: DraftJob, opts: { maxWords?: number } = {}): Promise<DraftResult> {
   return request<DraftResult>(
-    { type: 'AI_DRAFT_ANSWER', question: String(question ?? '').slice(0, 2000), job: { title: String(job?.title ?? '').slice(0, 200), company: String(job?.company ?? '').slice(0, 200), excerpt: String(job?.excerpt ?? '').slice(0, 4000) } },
+    {
+      type: 'AI_DRAFT_ANSWER',
+      question: String(question ?? '').slice(0, 2000),
+      job: { title: String(job?.title ?? '').slice(0, 200), company: String(job?.company ?? '').slice(0, 200), excerpt: String(job?.excerpt ?? '').slice(0, 1500) },
+      ...(opts.maxWords ? { maxWords: opts.maxWords } : {}),
+    },
     90_000
   );
 }

@@ -78,8 +78,8 @@ export default defineBackground(() => {
   // Messages from our own popup and content scripts
   listen({
     // AI goes to the connected backend only (src/lib/backend.ts); there are no vendor keys in the extension.
-    AI_AUTOFILL_MAP: ({ fields }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 60) : [])),
-    AI_DRAFT_ANSWER: ({ question, job }) => withKeepalive(draftAnswer(String(question ?? '').slice(0, 2000), job)),
+    AI_AUTOFILL_MAP: ({ fields }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 100) : [])),
+    AI_DRAFT_ANSWER: ({ question, job, maxWords }) => withKeepalive(draftAnswer(String(question ?? '').slice(0, 2000), job, maxWords)),
     AI_STATUS: () => aiStatus(),
     QUEUE_JOB: async ({ job }) => {
       if (!job?.url || !job.description) throw new BridgeError('BAD_PAYLOAD', 'No posting details on this page');

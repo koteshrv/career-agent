@@ -3,7 +3,7 @@ import { CheckCircle2, AlertTriangle, ExternalLink, Cloud, Server } from 'lucide
 import { ExtensionSettings, Connection } from '../types';
 import { saveSettings } from '../lib/storage';
 import { PRIVACY_URL } from '../lib/api';
-import { HOSTED_SIGNIN_URL, connectHosted, loginSelfHost, parseBackendUrl, disconnect } from '../lib/backend';
+import { HOSTED_CONNECT_URL, connectHosted, isConnected, loginSelfHost, parseBackendUrl, disconnect } from '../lib/backend';
 import { BridgeError } from '../lib/messages';
 import { Button, Field, Toggle, inputClass } from './ui';
 
@@ -33,29 +33,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
     // reported on login
   }
 
-  const checkHosted = async () => {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const email = await connectHosted();
-      onConnectionChanged({ mode: 'hosted', email: email ?? undefined });
-      setFeedback(email ? { tone: 'success', message: `Signed in as ${email}.` } : { tone: 'error', message: 'Not signed in yet. Sign in on careeragent.fyi, then check again.' });
-    } catch (e) {
-      setFeedback({ tone: 'error', message: errText(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Re-read the hosted session whenever Settings opens on it: signing in happens in a careeragent.fyi tab.
-  useEffect(() => {
-    if (connection.mode === 'hosted') checkHosted();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const chooseHosted = () => {
+  // Hosted needs no form: the signed-in dashboard hands the extension its token over the bridge, and the popup
+  // re-renders from storage when it arrives.
+  const chooseHosted = async () => {
     setMode('hosted');
-    checkHosted();
+    setFeedback(null);
+    onConnectionChanged(await connectHosted());
   };
 
   const loginSelf = () => {
@@ -98,7 +81,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
   };
 
   const selfConnected = connection.mode === 'selfhost' && !!connection.token;
-  const hostedConnected = connection.mode === 'hosted' && !!connection.email;
+  const hostedConnected = connection.mode === 'hosted' && isConnected(connection);
 
   return (
     <div className="space-y-3">
@@ -138,18 +121,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         {mode === 'hosted' ? (
           <div className="space-y-2">
             <p className="text-[11px] text-muted-foreground">
-              {hostedConnected ? `Signed in as ${connection.email}. ` : 'Uses your careeragent.fyi account: sign in there, then check again here. '}
+              {hostedConnected
+                ? `Signed in${connection.email ? ` as ${connection.email}` : ''} until ${new Date(connection.expiresAt!).toLocaleDateString()}; careeragent.fyi renews it while you use the dashboard. `
+                : 'Uses your careeragent.fyi account: Sign in opens careeragent.fyi, which connects the extension. '}
               AI requests count toward your account's AI allowance.
             </p>
             <div className="flex gap-2">
               {!hostedConnected && (
-                <Button size="sm" variant="primary" onClick={() => chrome.tabs.create({ url: HOSTED_SIGNIN_URL })}>
+                <Button size="sm" variant="primary" onClick={() => chrome.tabs.create({ url: HOSTED_CONNECT_URL })}>
                   Sign in <ExternalLink />
                 </Button>
               )}
-              <Button size="sm" onClick={checkHosted} disabled={busy}>
-                {busy ? 'Checking…' : 'Check sign-in'}
-              </Button>
               {connection.mode === 'hosted' && (
                 <Button size="sm" variant="ghost" onClick={signOut}>
                   Disconnect

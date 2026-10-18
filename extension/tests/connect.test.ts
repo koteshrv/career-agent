@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-import { aiUrl, autofillMap, draftAnswer, aiStatus, connectHosted, loginSelfHost, parseBackendUrl, queueJob, queueState } from '../src/lib/backend';
+import { aiUrl, autofillMap, draftAnswer, aiStatus, connectHosted, loginSelfHost, parseBackendUrl, queueJob, queueState, isConnected } from '../src/lib/backend';
+import { handleExternal } from '../src/lib/bridge';
 import { getConnection, saveConnection, getSettings, saveSettings, exportAll, importAll, getApplications, DEFAULT_SETTINGS } from '../src/lib/storage';
 import { BridgeError } from '../src/lib/messages';
 import { jobKey, readBoardJob } from '../src/lib/jobboards';
@@ -27,6 +28,8 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+const LATER = new Date(Date.now() + 7 * 86_400_000).toISOString();
+const HOSTED = { mode: 'hosted' as const, token: 'cae_abc', expiresAt: LATER };
 const SELF = { mode: 'selfhost' as const, baseUrl: 'http://192.168.1.20:8000', username: 'admin', token: 'tok123' };
 const FIELDS = [{ label: 'First name', type: 'text' }, { label: 'Gender', type: 'select', options: ['Male', 'Female', 'Decline'] }];
 
@@ -57,15 +60,25 @@ describe('Connect to', () => {
     assert.equal((await getConnection()).mode, 'none');
   });
 
-  it('hosted reads the careeragent.fyi session cookie; signed out is null', async () => {
-    reply = () => json({ user: { email: 'priya@example.com' } });
-    assert.equal(await connectHosted(), 'priya@example.com');
-    assert.equal(calls[0].url, 'https://api.careeragent.fyi/v1/auth/session');
-    assert.equal(calls[0].init.credentials, 'include');
-    assert.deepEqual(await getConnection(), { mode: 'hosted', email: 'priya@example.com' });
-    reply = () => json({ code: 'unauthenticated' }, 401);
-    assert.equal(await connectHosted(), null);
-    assert.deepEqual(await getConnection(), { mode: 'hosted' });
+  it('hosted: the dashboard hands the cae_ token over the bridge; ping reports when it runs out', async () => {
+    await connectHosted();
+    assert.deepEqual(await aiStatus(), { connected: false, ai: false, mode: 'hosted' });
+    assert.deepEqual(((await handleExternal({ action: 'ping' })) as { hosted: unknown }).hosted, { mode: 'hosted', expiresAt: null });
+    await assert.rejects(handleExternal({ action: 'set_hosted_token', payload: { token: 'session-cookie', expiresAt: LATER } }), /cae_/);
+    await assert.rejects(handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_x', expiresAt: '2020-01-01T00:00:00Z' } }), /future/);
+    assert.deepEqual(await handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_abc', expiresAt: LATER, email: 'p@x.io' } }), { saved: true });
+    assert.deepEqual(await getConnection(), { ...HOSTED, email: 'p@x.io' });
+    assert.deepEqual(((await handleExternal({ action: 'ping' })) as { hosted: unknown }).hosted, { mode: 'hosted', expiresAt: LATER });
+    assert.equal(isConnected({ ...HOSTED, expiresAt: '2020-01-01T00:00:00Z' }), false, 'an expired token is not connected');
+    assert.deepEqual(await handleExternal({ action: 'clear_hosted_token' }), { cleared: true });
+    assert.equal((await getConnection()).token, undefined);
+    assert.equal(calls.length, 0, 'no network for the handoff');
+  });
+
+  it('a token from the dashboard never overrides a self-hosted choice', async () => {
+    await saveConnection(SELF);
+    assert.deepEqual(await handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_abc', expiresAt: LATER } }), { saved: false });
+    assert.deepEqual(await getConnection(), SELF);
   });
 
   it('settings carry no AI provider or key, even from an old store or an imported file', async () => {
@@ -78,13 +91,13 @@ describe('Connect to', () => {
 });
 
 describe('ai-client routing', () => {
-  it('hosted goes to api.careeragent.fyi/v1/ai/* with the session cookie and no bearer', async () => {
-    await saveConnection({ mode: 'hosted', email: 'p@x.io' });
+  it('hosted goes to api.careeragent.fyi/v1/ai/* with the cae_ bearer and no cookies', async () => {
+    await saveConnection(HOSTED);
     reply = () => json({ mappings: [{ label: 'First name', key: 'firstName' }] });
     assert.deepEqual(await autofillMap(FIELDS), [{ label: 'First name', key: 'firstName' }]);
     assert.equal(calls[0].url, 'https://api.careeragent.fyi/v1/ai/autofill-map');
-    assert.equal(calls[0].init.credentials, 'include');
-    assert.equal(header(calls[0], 'Authorization'), undefined);
+    assert.equal(calls[0].init.credentials, 'omit');
+    assert.equal(header(calls[0], 'Authorization'), 'Bearer cae_abc');
     assert.deepEqual(JSON.parse(calls[0].init.body as string), { fields: FIELDS });
 
     reply = () => json({ answer: 'I built ledgers.', grounded: true, notes: '' });
@@ -92,6 +105,14 @@ describe('ai-client routing', () => {
     assert.deepEqual(await draftAnswer('Why us?', job), { answer: 'I built ledgers.', grounded: true, notes: '' });
     assert.equal(calls[1].url, 'https://api.careeragent.fyi/v1/ai/draft-answer');
     assert.deepEqual(JSON.parse(calls[1].init.body as string), { question: 'Why us?', job });
+    await draftAnswer('Why us?', job, 400);
+    assert.equal(JSON.parse(calls[2].init.body as string).max_words, 150, 'max_words clamped to 10-150');
+  });
+
+  it('an expired hosted token: no request, asks to reconnect', async () => {
+    await saveConnection({ ...HOSTED, expiresAt: '2020-01-01T00:00:00Z' });
+    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'UNAUTHENTICATED' && /reconnect/.test(e.message));
+    assert.equal(calls.length, 0);
   });
 
   it('self-host goes to <base>/api/ai/* with the bearer token and no cookies', async () => {
@@ -110,25 +131,33 @@ describe('ai-client routing', () => {
     assert.deepEqual(await aiStatus(), { connected: false, ai: false, mode: 'none' });
   });
 
-  it('429 ai_limit says when it resets; 503 ai_paused says AI is paused', async () => {
-    await saveConnection({ mode: 'hosted', email: 'p@x.io' });
-    reply = () => json({ code: 'ai_limit', error: 'limit', resets_at: '2026-10-19T00:00:00Z' }, 429);
-    await assert.rejects(draftAnswer('q', { title: 't', company: 'c', excerpt: '' }), (e: BridgeError) => e.code === 'AI_LIMIT' && /AI limit/.test(e.message) && /resets/.test(e.message));
+  it('429 ai_limit names the scope and when it resets; 503 ai_paused says AI is paused', async () => {
+    await saveConnection(HOSTED);
+    reply = () => json({ code: 'ai_limit', scope: 'day', error: 'limit', resets_at: '2026-10-19T00:00:00Z' }, 429);
+    await assert.rejects(draftAnswer('q', { title: 't', company: 'c', excerpt: '' }), (e: BridgeError) => e.code === 'AI_LIMIT' && /today's AI allowance/.test(e.message) && /resets/.test(e.message));
+    reply = () => new Response(JSON.stringify({ code: 'ai_limit', scope: 'minute' }), { status: 429, headers: { 'Retry-After': '30' } });
+    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => /this minute.*resets/.test(e.message), 'Retry-After when there is no resets_at');
     reply = () => json({ code: 'ai_paused', error: 'paused' }, 503);
     await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'AI_PAUSED' && /paused/.test(e.message));
     assert.equal((await aiStatus()).ai, true, 'limits and pauses do not hide the buttons');
   });
 
   it('404 (an older API) hides AI until the next connect and stops calling', async () => {
-    await saveConnection({ mode: 'hosted', email: 'p@x.io' });
+    await saveConnection(HOSTED);
     reply = () => new Response('Not Found', { status: 404 });
     await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'AI_UNAVAILABLE');
     assert.deepEqual(await aiStatus(), { connected: true, ai: false, mode: 'hosted' });
     await assert.rejects(draftAnswer('q', { title: 't', company: 'c', excerpt: '' }), (e: BridgeError) => e.code === 'AI_UNAVAILABLE');
     assert.equal(calls.length, 1, 'no second request after the 404');
-    reply = () => json({ user: { email: 'p@x.io' } });
-    await connectHosted();
-    assert.equal((await aiStatus()).ai, true, 'reconnecting clears it');
+    await handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_new', expiresAt: LATER } });
+    assert.equal((await aiStatus()).ai, true, 'a new token clears it');
+  });
+
+  it('a 401 from the hosted API drops the token', async () => {
+    await saveConnection(HOSTED);
+    reply = () => json({ code: 'unauthenticated' }, 401);
+    await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'UNAUTHENTICATED');
+    assert.equal(isConnected(await getConnection()), false);
   });
 
   it('a 401 from a self-host drops the token and asks to log in again', async () => {
@@ -178,7 +207,7 @@ describe('Queue button', () => {
   });
 
   it('hosted (or not connected): saved to the pipeline, nothing sent', async () => {
-    await saveConnection({ mode: 'hosted', email: 'p@x.io' });
+    await saveConnection(HOSTED);
     assert.deepEqual(await queueJob(job), { where: 'pipeline' });
     assert.equal(calls.length, 0);
     const saved = (await getApplications()).find((a) => a.url === job.url);

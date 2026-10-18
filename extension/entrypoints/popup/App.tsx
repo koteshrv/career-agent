@@ -3,6 +3,7 @@ import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, Appli
 import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
 import { request, requestTab, BridgeError } from '../../src/lib/messages';
 import { dueFollowUps } from '../../src/lib/followups';
+import { isConnected } from '../../src/lib/backend';
 import { Header } from '../../src/components/Header';
 import { BottomTabs } from '../../src/components/BottomTabs';
 import { JobView } from '../../src/components/JobView';
@@ -144,7 +145,7 @@ export const App: React.FC = () => {
             autofill={autofill}
             skills={skills}
             signal={signal}
-            aiReady={(connection.mode === 'hosted' || (connection.mode === 'selfhost' && !!connection.token)) && !connection.aiMissing}
+            aiReady={isConnected(connection) && !connection.aiMissing}
             onOpenSettings={() => setView('settings')}
           />
         )}

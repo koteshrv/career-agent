@@ -11,7 +11,7 @@ Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](http
 - **Autofill** on Greenhouse (including the new job-boards UI and embedded Greenhouse iframes), Lever, Ashby and Workday from the stored profile, including the resume PDF; saved answers are reused and new questions can be drafted with AI. Indian forms get current/expected CTC, notice period, total experience and current company. Work-authorization questions are left alone until you set your status. `Alt+Shift+F` fills without opening the popup.
 - **Tracking**: once the ATS confirms a submitted application (a thank-you page or message), it is added to the pipeline with a follow-up reminder; the toolbar badge counts follow-ups due.
 - **Connect to** (Settings), one choice:
-  - **CareerAgent (hosted)**: sign in on careeragent.fyi; the extension uses that session (the `ca_session` cookie on `api.careeragent.fyi`). AI counts toward the account's allowance.
+  - **CareerAgent (hosted)**: Sign in opens careeragent.fyi/extension/connect; the signed-in dashboard mints an extension token (`POST /v1/auth/extension-token`, `cae_…`, 7 days) and hands it over the bridge (`set_hosted_token`). The extension sends it as `Authorization: Bearer cae_…`; `ping` reports its expiry so the dashboard renews it. AI counts toward the account's allowance.
   - **My self-hosted CareerAgent**: its address plus username and password, sent to `<address>/api/login` for a bearer token. Chrome asks for permission to reach that one address at login.
 - **AI through your CareerAgent, never a vendor key**: form field mapping and answer drafts (`src/lib/ai-client.ts`). Running into the plan's AI limit (429), a pause (503) or an older server without the AI routes (404, the AI buttons hide) shows a plain message; autofill keeps working.
 - **Queue on LinkedIn and Naukri**: a button next to Apply/Save on a single job page (`/jobs/view/…`, `currentJobId=…`, Naukri `job-listings-…`). It reads the title, company and job description off the page you have open when you click it. Self-host: sent to `<address>/api/jobs/extension/batch`. Hosted or not connected: saved to the pipeline as Saved, where the dashboard picks it up. Nothing is clicked, scrolled, paged or fetched for you, and no logged-in session is automated.
@@ -24,14 +24,14 @@ Profile, pipeline, resumes and the backend login live in `chrome.storage.local`;
 
 Never to an AI vendor: the extension has no Gemini, OpenAI, Anthropic or Groq hosts, keys or calls.
 
-| When | Hosted (`api.careeragent.fyi`, your session cookie) | Self-hosted (your address, bearer token) | Not connected |
+| When | Hosted (`api.careeragent.fyi`, `cae_` bearer token) | Self-hosted (your address, bearer token) | Not connected |
 |---|---|---|---|
-| Connecting | `GET /v1/auth/session` | `POST /api/login` with your username and password | nothing |
+| Connecting | nothing from the extension: careeragent.fyi mints the token and passes it over the bridge | `POST /api/login` with your username and password | nothing |
 | AI field mapping during autofill | `POST /v1/ai/autofill-map`: field labels, types and options | `POST /api/ai/autofill-map`: the same | nothing (no AI) |
-| Draft with AI on a question | `POST /v1/ai/draft-answer`: the question, job title, company and a JD excerpt | `POST /api/ai/draft-answer`: the same; your server grounds it in the resume and notes stored there | nothing (no AI) |
+| Draft with AI on a question | `POST /v1/ai/draft-answer`: the question, job title, company and a JD excerpt (≤1500 chars) | `POST /api/ai/draft-answer`: the same; your server grounds it in the resume and notes stored there | nothing (no AI) |
 | Queue on LinkedIn / Naukri | nothing: saved to the extension pipeline | `POST /api/jobs/extension/batch`: posting URL, page title, title, company, job description | nothing: saved to the extension pipeline |
 
-Field values from your profile are never sent for mapping; only the form's labels and options are.
+Field values from your profile are never sent for mapping; only the form's labels and options are. No cookies are sent to either backend.
 
 **Settings → Share anonymous stats with CareerAgent** is off by default. Only when you turn it on, it sends to `api.careeragent.fyi`:
 
@@ -84,7 +84,7 @@ Reload the extension at chrome://extensions after a build; Chrome caches the man
 ## Permissions
 
 - `storage`, `unlimitedStorage` (resumes and the TeX bundle cache), `activeTab`, `scripting` (on-demand injection on other career sites), `offscreen` (LaTeX worker).
-- Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (hosted AI and sign-in, opt-in stats).
+- Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (hosted AI, opt-in stats).
 - Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`, for the Queue button only.
 - Optional host permission `http://*/*`, `https://*/*`: never granted at install; Settings requests just your self-hosted CareerAgent's origin when you log in to it.
 - Content security policy: WebAssembly for pdfTeX; `connect-src` allows http(s) because a self-hosted address is whatever you type.

@@ -24,12 +24,15 @@ import { compileLatexInOffscreen } from './latex/compile';
 import { sanitizeProfile, sanitizeApplication, str } from './sanitize';
 export { sanitizeProfile, sanitizeApplication } from './sanitize';
 import { BridgeError } from './messages';
+import { setHostedToken, clearHostedToken, hostedTokenState } from './backend';
 
 const MAX_PDF_B64 = 7 * 1024 * 1024; // ~5 MB PDF
 const RATE_LIMIT_PER_MIN = 30;
 
 export type ExternalRequest =
   | { action: 'ping' }
+  | { action: 'set_hosted_token'; payload: { token?: unknown; expiresAt?: unknown; email?: unknown } }
+  | { action: 'clear_hosted_token' }
   | { action: 'get_state' }
   | { action: 'save_profile'; payload: unknown }
   | { action: 'upsert_application'; payload: unknown }
@@ -96,8 +99,15 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
     case 'ping':
       return {
         status: 'ok',
-        version: typeof chrome !== 'undefined' ? chrome.runtime.getManifest().version : 'dev',
+        version: typeof chrome !== 'undefined' && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : 'dev',
+        // The dashboard re-mints with set_hosted_token when expiresAt is null (none, expired) or close.
+        hosted: await hostedTokenState(),
       };
+    // The signed-in dashboard's POST /v1/auth/extension-token result; the extension's only hosted credential.
+    case 'set_hosted_token':
+      return setHostedToken(str(msg.payload?.token, 600), str(msg.payload?.expiresAt, 40), str(msg.payload?.email, 320) || undefined);
+    case 'clear_hosted_token':
+      return clearHostedToken();
     case 'get_state':
       return { profile: await getProfile(), applications: await getApplications() };
     case 'get_resume_meta': {

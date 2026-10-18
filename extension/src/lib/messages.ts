@@ -8,7 +8,7 @@ export type Msg =
   | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null }
   | { type: 'MATCH_SKILLS'; skills: string[] }
   | { type: 'AI_AUTOFILL_MAP'; fields: FormField[] }
-  | { type: 'AI_DRAFT_ANSWER'; question: string; job: DraftJob }
+  | { type: 'AI_DRAFT_ANSWER'; question: string; job: DraftJob; maxWords?: number }
   | { type: 'AI_STATUS' }
   | { type: 'QUEUE_JOB'; job: BoardJob }
   | { type: 'QUEUE_STATE'; url: string }

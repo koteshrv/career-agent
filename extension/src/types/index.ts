@@ -123,13 +123,16 @@ export interface AutofillResult {
 
 /**
  * Where AI and job sends go. Kept in its own storage key (never exported, never sent over the bridge).
- * hosted: the careeragent.fyi session cookie on api.careeragent.fyi. selfhost: a bearer token from <baseUrl>/api/login.
+ * hosted: a `cae_…` bearer token the signed-in dashboard mints (POST /v1/auth/extension-token, 7 days) and hands over
+ * the bridge (set_hosted_token). selfhost: a bearer token from <baseUrl>/api/login.
  */
 export interface Connection {
   mode: 'none' | 'hosted' | 'selfhost';
   /** selfhost: origin + path, no trailing slash. */
   baseUrl?: string;
   token?: string;
+  /** hosted: when the token stops working (ISO). */
+  expiresAt?: string;
   username?: string;
   /** hosted: the signed-in account. */
   email?: string;
