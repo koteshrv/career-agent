@@ -7,7 +7,7 @@ the disclosures below against what the extension actually does.
 
 **Name** (from the manifest, 44 of 75 chars)
 
-    CareerAgent - 1-Click ATS Autofill & Tracker
+    CareerAgent – Job Application Autofill & Tracker
 
 **Summary** (the manifest description, 122 of 132 chars)
 

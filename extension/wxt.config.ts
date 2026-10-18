@@ -9,7 +9,7 @@ const DESCRIPTION = 'Autofill Greenhouse, Lever, Ashby and Workday applications,
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser, mode }) => ({
-    name: 'CareerAgent - 1-Click ATS Autofill & Tracker',
+    name: 'CareerAgent – Job Application Autofill & Tracker',
     // Store copy: what it does, no more. Chrome caps this at 132 characters (tests/connect.test.ts checks).
     description: DESCRIPTION,
     // The Web Store listing links its privacy policy field to PRIVACY_URL (src/lib/api.ts) as well.
