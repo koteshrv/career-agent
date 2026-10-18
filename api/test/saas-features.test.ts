@@ -9,6 +9,7 @@ import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
 import { autofillCacheKey, normalizeLabel } from '../src/saas/ai';
+import { getUsage } from '../src/saas/credits';
 import { decrypt, encrypt, pruneDocuments, signV4 } from '../src/saas/storage';
 
 const ORIGIN = 'http://localhost:5173';
@@ -21,6 +22,7 @@ const PDF = Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer 
 
 // Gemini answers with `geminiReply(prompt, body)`; every request body is kept. Discord alerts are recorded.
 let geminiBodies: any[] = [];
+let geminiUrls: string[] = [];
 let geminiReply: (prompt: string) => object;
 let alerts: string[] = [];
 
@@ -32,6 +34,7 @@ function stubFetch() {
       return new Response('', { status: 204 });
     }
     geminiBodies.push(body);
+    geminiUrls.push(String(url));
     const prompt: string = body.contents[0].parts[0].text;
     return Response.json({
       candidates: [{ content: { parts: [{ text: JSON.stringify(geminiReply(prompt)) }] } }],
@@ -113,10 +116,11 @@ beforeEach(async () => {
   const counters = await redis.keys('ratelimit:*');
   const alertsSent = await redis.keys('ai-paused-alert:*');
   if (counters.length + alertsSent.length > 0) await redis.del(...counters, ...alertsSent);
-  for (const k of ['AI_RPM_USER', 'AI_DAILY_FREE', 'AI_DAILY_PAID', 'AI_MONTHLY_TOKENS_FREE', 'AI_DAILY_BUDGET_USD', 'RESUME_MAX_BYTES',
+  for (const k of ['AI_RPM_USER', 'AI_DAILY_FREE', 'AI_DAILY_PAID', 'AI_MONTHLY_TOKENS_FREE', 'AI_DAILY_BUDGET_USD', 'AI_MONTHLY_FREE', 'GEMINI_MODEL_ANSWER', 'RESUME_MAX_BYTES',
     'RESUME_LIMIT_FREE', 'RESUME_LIMIT_PAID', 'DOCS_KEEP_FREE', 'DISCORD_WEBHOOK_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY']) delete process.env[k];
   rmSync(storageDir, { recursive: true, force: true });
   geminiBodies = [];
+  geminiUrls = [];
   alerts = [];
   geminiReply = () => ({});
   stubFetch();
@@ -399,6 +403,7 @@ describe('AI caps', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       plan: 'pro',
+      usage: { features: { evaluate: { used: 0, limit: 600 }, answer: { used: 0, limit: 500 } }, resets_at: expect.any(String) },
       today: { score: 1, draft: 2, tailor: 0, resume_import: 0, autofill_map: 0 },
       month_tokens: 600,
       limits: { rpm: 10, daily: { score: 200, draft: 50, tailor: 20, resume_import: 10, autofill_map: 300 }, month_tokens: 3_000_000 },
@@ -474,6 +479,41 @@ describe('POST /v1/ai/autofill-map', () => {
     expect((await autofill(other.cookie, [{ label: 'Middle name', type: 'text' }])).json()).toMatchObject({ code: 'ai_limit', scope: 'minute' });
   });
 
+  it('spends one AI answer per call that reaches the model; EEO and cached labels spend none', async () => {
+    geminiReply = () => ({ mappings: [{ i: 0, key: 'firstName', shape: 'text' }] });
+    const u = await signIn('free');
+    const answers = async () => (await getUsage(u.id)).features.answer.used;
+    expect((await autofill(u.cookie, [{ label: 'Gender', type: 'select' }])).statusCode).toBe(200);
+    expect(await answers()).toBe(0);
+    expect((await autofill(u.cookie, [{ label: 'First name', type: 'text' }, { label: 'Gender', type: 'select' }])).statusCode).toBe(200);
+    expect(await answers()).toBe(1);
+    expect((await autofill(u.cookie, [{ label: 'first name', type: 'text' }])).statusCode).toBe(200); // cache hit
+    expect(await answers()).toBe(1);
+    expect((await pool.query("SELECT credits FROM ai_requests WHERE user_id = $1 AND feature = 'autofill_map'", [u.id])).rows).toEqual([{ credits: 1 }]);
+
+    // Out of answers: an uncached label is 402 without the model, cached and EEO labels still map.
+    process.env.AI_MONTHLY_FREE = JSON.stringify({ answer: 1 });
+    const res = await autofill(u.cookie, [{ label: 'Middle name', type: 'text' }]);
+    expect(res.statusCode).toBe(402);
+    expect(res.json()).toMatchObject({ code: 'allowance_exhausted', feature: 'answer', limit: 1, resetsAt: expect.any(String) });
+    expect(res.json().error).toMatch(/Upgrade/);
+    expect((await autofill(u.cookie, [{ label: 'First Name', type: 'text' }, { label: 'Gender', type: 'select' }])).json().mappings.map((m: any) => m.key))
+      .toEqual(['firstName', 'eeo']);
+    expect(geminiBodies).toHaveLength(1);
+    await putProfile(u.cookie, { headline: 'Backend engineer' });
+    expect((await answer(u.cookie)).json().code).toBe('allowance_exhausted');
+  });
+
+  it('GEMINI_MODEL_ANSWER points answers at another model; Gemma gets no JSON mode or thinking budget', async () => {
+    process.env.GEMINI_MODEL_ANSWER = 'gemma-3-27b-it';
+    geminiReply = () => ({ mappings: [{ i: 0, key: 'email', shape: 'text' }] });
+    const u = await signIn('free');
+    expect((await autofill(u.cookie, [{ label: 'Email address', type: 'email' }])).statusCode).toBe(200);
+    expect(geminiUrls[0]).toContain('/models/gemma-3-27b-it:generateContent');
+    expect(geminiBodies[0].generationConfig.responseMimeType).toBeUndefined();
+    expect(geminiBodies[0].generationConfig.thinkingConfig).toBeUndefined();
+  });
+
   it('keys the cache on the normalized label and the sorted options', () => {
     expect(normalizeLabel('  Work-Authorization?  (US) ')).toBe('work authorization us');
     const a = autofillCacheKey({ label: 'Country', type: 'select', options: ['India', 'United States'] });
@@ -524,7 +564,8 @@ describe('POST /v1/ai/draft-answer', () => {
     expect(prompt).not.toContain('min_score');
     expect(body.generationConfig).toMatchObject({ maxOutputTokens: 250, thinkingConfig: { thinkingBudget: 0 } });
     const log = (await pool.query('SELECT feature, credits, status FROM ai_requests WHERE user_id = $1', [u.id])).rows;
-    expect(log).toEqual([{ feature: 'draft_answer', credits: 0, status: 'ok' }]);
+    expect(log).toEqual([{ feature: 'draft_answer', credits: 1, status: 'ok' }]);
+    expect((await getUsage(u.id)).features.answer).toEqual({ used: 1, limit: 10 });
   });
 
   it('without a profile or resume says so, without the model', async () => {

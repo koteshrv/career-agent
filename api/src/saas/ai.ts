@@ -3,23 +3,26 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import { pool } from '../db';
 import { isValidUuid } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
-import { accountFor, entitlementsFor, getUsage, refund, reserve, type Account } from './credits';
+import { accountFor, ALLOWANCE_OF, entitlementsFor, getUsage, refund, reserve, type Account, type Allowance } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
 import { groundResume, normalizeResume, type Resume } from './resume';
 import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
 /**
  * /v1/ai/* (contract section 6). Every route: session, entitlement (403
- * upgrade_required; Free has the metered routes while FREE_MONTHLY_CREDITS > 0), per-user rate limit, credit reservation (402
- * out_of_credits), one model call, refund on failure or unused credits, and a
- * content-free row in ai_requests. Profile, job and resume text live only for
- * the request.
+ * upgrade_required: a feature whose monthly allowance is 0), per-user rate limit, a reservation on the feature's
+ * monthly allowance (402 allowance_exhausted, src/saas/credits.ts), one model call, refund on failure or unused
+ * units, and a content-free row in ai_requests. Profile, job and resume text live only for the request.
  *
  * Every model call also passes the layered caps of src/saas/caps.ts first. POST /v1/ai/autofill-map and
- * /v1/ai/draft-answer (for the extension) are on every plan and spend no credits: the caps alone bound them.
+ * /v1/ai/draft-answer (for the extension) are on every plan and spend the "answer" allowance, one per call that
+ * reaches the model: autofill-map's EEO rule and label-cache hits are free.
  *
  * Env (read here; the lead moves them into config.ts): GEMINI_API_KEY,
- * GEMINI_MODEL (default gemini-2.5-flash-lite). Thinking is off (thinkingBudget 0) on every model that allows it.
+ * GEMINI_MODEL (default gemini-2.5-flash-lite), GEMINI_MODEL_ANSWER (draft-answer and autofill-map; default
+ * GEMINI_MODEL, e.g. a Gemma model). Thinking is off (thinkingBudget 0) on every model that allows it.
+ * Google may use Gemini API free-tier traffic to improve its products: a free-tier key must never carry user data, so
+ * every model here, the answer model included, runs on a paid (billing-enabled) key.
  */
 const env = (name: string, fallback = '') => process.env[name] || fallback;
 
@@ -27,14 +30,19 @@ const env = (name: string, fallback = '') => process.env[name] || fallback;
 
 export interface ModelResult { text: string; model: string; tokensIn: number; tokensOut: number }
 /** One JSON-mode completion. Tests inject a fake. */
-export interface ModelClient { generateJson(prompt: string, maxOutputTokens: number): Promise<ModelResult> }
+export interface ModelClient { generateJson(prompt: string, maxOutputTokens: number, model?: string): Promise<ModelResult> }
+
+/** GEMINI_MODEL_ANSWER, or undefined for the default model. */
+export const answerModel = () => env('GEMINI_MODEL_ANSWER') || undefined;
 
 export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetch(...a)): ModelClient {
   return {
-    async generateJson(prompt, maxOutputTokens) {
+    async generateJson(prompt, maxOutputTokens, override) {
       const key = env('GEMINI_API_KEY');
       if (!key) throw new Error('GEMINI_API_KEY is not set');
-      const model = env('GEMINI_MODEL', 'gemini-2.5-flash-lite');
+      const model = override || env('GEMINI_MODEL', 'gemini-2.5-flash-lite');
+      // Gemma on the Gemini API has neither JSON mode nor a thinking budget; parseJson() strips any code fence.
+      const gemma = /^gemma/.test(model);
       const res = await fetchImpl(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
@@ -43,9 +51,9 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             generationConfig: {
-              responseMimeType: 'application/json', maxOutputTokens, temperature: 0.3,
+              ...(gemma ? {} : { responseMimeType: 'application/json' }), maxOutputTokens, temperature: 0.3,
               // 2.5 Pro cannot turn thinking off; every Flash and Flash-Lite model can.
-              ...(/-pro\b/.test(model) ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+              ...(/-pro\b/.test(model) || gemma ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
             },
           }),
           signal: AbortSignal.timeout(45_000),
@@ -217,7 +225,7 @@ interface DraftBody {
 const fail = (reply: FastifyReply, status: number, code: string, error: string, extra: object = {}) =>
   reply.code(status).send({ error, code, ...extra });
 
-/** 'background_match': the cron's scoring calls, which use their own daily allowance instead of credits. */
+/** 'background_match': the cron's scoring calls, which use their own daily allowance instead of the monthly ones. */
 type LoggedFeature = Feature | 'background_match' | 'autofill_map' | 'draft_answer';
 
 async function logRequest(row: {
@@ -253,25 +261,37 @@ async function gate(request: FastifyRequest, reply: FastifyReply, feature: Featu
     return null;
   }
   const account = await accountFor(user.id);
-  if (feature && !entitlementsFor(account.plan, account.included).includes(feature)) {
+  if (feature && !entitlementsFor(account.plan, account.limits).includes(feature)) {
     fail(reply, 403, 'upgrade_required', 'AI features need CareerAgent Pro.');
     return null;
   }
   return { userId: user.id, account };
 }
 
-const outOfCredits = (reply: FastifyReply, account: Account) =>
-  fail(reply, 402, 'out_of_credits', account.plan === 'free'
-    ? "You have used this month's free AI credits. Upgrade to CareerAgent Pro for 500 credits a month, or wait for the reset on the 1st."
-    : 'You have used all your AI credits for this period.', { resetsAt: account.resetsAt });
+const NAMES: Record<Allowance, string> = {
+  evaluate: 'job match evaluations', draft: 'drafts', answer: 'AI answers', resume_import: 'resume imports',
+};
+const resetDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
-export type Metered<T> = { ok: true; parsed: T; creditsLeft: number } | { ok: false; code: 'out_of_credits' | 'upstream' };
+/** 402 allowance_exhausted { feature, limit, resetsAt }, with an upgrade hint on Free. */
+export function allowanceExhausted(reply: FastifyReply, account: Account, feature: Allowance) {
+  const limit = account.limits[feature];
+  const name = NAMES[feature];
+  const error = account.plan === 'pro'
+    ? `You have used this billing month's ${limit} ${name}. They reset on ${resetDay(account.resetsAt)}.`
+    : `You have used this month's ${limit} free ${name}. Upgrade to CareerAgent Pro for more, or wait for the reset on ${resetDay(account.resetsAt)}.`;
+  return fail(reply, 402, 'allowance_exhausted', error, { feature, limit, resetsAt: account.resetsAt });
+}
+
+export type Metered<T> =
+  | { ok: true; parsed: T; creditsLeft: number }
+  | { ok: false; code: 'allowance_exhausted'; feature: Allowance }
+  | { ok: false; code: 'upstream' };
 
 /**
- * Reserve `credits`, call the model, parse. Refunds everything on failure and
- * `credits - billed(parsed)` on partial success. No reply. `credits` 0 is an
- * unbilled call (the background matcher, src/saas/matching.ts): nothing is
- * reserved, the call is still logged.
+ * Reserve `credits` units of the feature's allowance, call the model, parse. Refunds everything on failure and
+ * `credits - billed(parsed)` on partial success. No reply. `credits` 0 is an unbilled call (the background matcher,
+ * src/saas/matching.ts): nothing is reserved, the call is still logged. `creditsLeft`: what is left of that allowance.
  */
 export async function meter<T>(
   g: { userId: string; account: Account },
@@ -283,18 +303,22 @@ export async function meter<T>(
   log?: FastifyBaseLogger
 ): Promise<Metered<T>> {
   const id = randomUUID();
-  if (credits > 0 && !(await reserve(g.userId, credits, id, g.account))) return { ok: false, code: 'out_of_credits' };
+  const allowance = ALLOWANCE_OF[feature];
+  const limit = allowance ? g.account.limits[allowance] : 0;
+  let usedNow = credits > 0 ? await reserve(g.userId, allowance, credits, g.account) : 0;
+  if (usedNow === null) return { ok: false, code: 'allowance_exhausted', feature: allowance };
+  let reserved = credits;
   let result: ModelResult | undefined;
   try {
     result = await call();
     const parsed = parse(result.text);
     const used = Math.min(credits, billed(parsed));
-    await refund(id, credits - used);
+    if (used < credits) usedNow = await refund(g.userId, allowance, credits - used, g.account);
+    reserved = 0;
     await logRequest({ id, userId: g.userId, feature, credits: used, status: 'ok', result });
-    const usage = await getUsage(g.userId, g.account);
-    return { ok: true, parsed, creditsLeft: Math.max(0, usage.creditsIncluded - usage.creditsUsed) };
+    return { ok: true, parsed, creditsLeft: Math.max(0, limit - usedNow) };
   } catch (err) {
-    await refund(id);
+    if (reserved > 0) await refund(g.userId, allowance, reserved, g.account);
     const status = err instanceof BadOutput ? 'bad_output' : 'upstream_error';
     await logRequest({ id, userId: g.userId, feature, credits: 0, status, result });
     log?.warn({ feature, status, err: (err as Error).message }, 'ai request failed');
@@ -302,7 +326,7 @@ export async function meter<T>(
   }
 }
 
-/** Scores `jobs` against `profile`, one credit per result the model returns; `bill` false charges nothing. */
+/** Scores `jobs` against `profile`, one `evaluate` per result the model returns; `bill` false charges nothing. */
 export const evaluateJobs = (
   model: ModelClient, g: { userId: string; account: Account }, profile: unknown, jobs: Job[], log?: FastifyBaseLogger,
   bill = true
@@ -316,8 +340,8 @@ export const evaluateJobs = (
 async function metered<T>(reply: FastifyReply, g: { userId: string; account: Account }, out: Promise<Metered<T>>) {
   const r = await out;
   if (r.ok) return r;
-  if (r.code === 'out_of_credits') outOfCredits(reply, g.account);
-  else fail(reply, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
+  if (r.code === 'allowance_exhausted') allowanceExhausted(reply, g.account, r.feature);
+  else fail(reply, 502, 'upstream', 'The AI service could not answer right now. Nothing was used from your allowance; try again in a minute.');
   return null;
 }
 
@@ -487,10 +511,10 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const jobs = await resolveJobs(body.jobs);
     if (jobs.length === 0) return fail(reply, 404, 'not_found', 'None of those jobs could be found.');
 
-    // Score as many as the remaining credits allow (contract 6, rule 2).
-    const usage = await getUsage(g.userId, g.account);
-    const batch = jobs.slice(0, Math.max(0, usage.creditsIncluded - usage.creditsUsed));
-    if (batch.length === 0) return outOfCredits(reply, g.account);
+    // Score as many as the remaining evaluations allow (contract 6, rule 2).
+    const { used, limit } = (await getUsage(g.userId, g.account)).features.evaluate;
+    const batch = jobs.slice(0, Math.max(0, limit - used));
+    if (batch.length === 0) return allowanceExhausted(reply, g.account, 'evaluate');
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
 
     const out = await metered(reply, g, evaluateJobs(model, g, body.profile, batch, reply.log));
@@ -620,8 +644,8 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       const keys = [...pending.keys()];
       const list = keys.map((k) => pending.get(k)!);
       const maxOut = Math.min(MAX_OUTPUT.autofillMax, MAX_OUTPUT.autofillPerField * list.length + 100);
-      const out = await metered(reply, g, meter(g, 'autofill_map', 0,
-        () => model.generateJson(autofillPrompt(list.map((e) => e.field)), maxOut),
+      const out = await metered(reply, g, meter(g, 'autofill_map', 1,
+        () => model.generateJson(autofillPrompt(list.map((e) => e.field)), maxOut, answerModel()),
         (text) => parseMappings(text, list.length), undefined, reply.log));
       if (!out) return reply;
       // ponytail: one request's fields share a prompt, so an injected label could skew its neighbours' cached
@@ -683,7 +707,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       resume,
     });
     const out = await metered(reply, g,
-      meter(g, 'draft_answer', 0, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer), parseAnswer, undefined, reply.log));
+      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer, answerModel()), parseAnswer, undefined, reply.log));
     if (!out) return reply;
     return out.parsed;
   });
@@ -750,10 +774,10 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
   app.get('/v1/ai/usage', async (request, reply) => {
     const user = await requireUserOrExtension(request);
     const account = await accountFor(user.id);
-    const [today, month_tokens] = await Promise.all([usageToday(user.id), monthTokens(user.id)]);
+    const [today, month_tokens, usage] = await Promise.all([usageToday(user.id), monthTokens(user.id), getUsage(user.id, account)]);
     reply.header('Cache-Control', 'no-store');
     return {
-      plan: account.plan, today, month_tokens, limits: limitsFor(account.plan),
+      plan: account.plan, usage, today, month_tokens, limits: limitsFor(account.plan),
       resets_at: { day: nextUtcDay(), month: nextUtcMonth() },
     };
   });

@@ -329,6 +329,16 @@ CREATE TABLE IF NOT EXISTS credit_ledger (
 );
 CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger(user_id, created_at DESC);
 
+-- 0021_ai_feature_allowances: units used per user, per monthly period, per allowance. Replaces the two tables above,
+-- which stay only for rollbacks.
+CREATE TABLE IF NOT EXISTS ai_allowance_usage (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period_start TIMESTAMP WITH TIME ZONE NOT NULL,
+    feature VARCHAR(32) NOT NULL,
+    used INT NOT NULL DEFAULT 0 CHECK (used >= 0),
+    PRIMARY KEY (user_id, period_start, feature)
+);
+
 -- Metadata only: never the prompt, profile, resume or model output.
 CREATE TABLE IF NOT EXISTS ai_requests (
     id UUID PRIMARY KEY,                              -- the request id used in credit_ledger

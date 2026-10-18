@@ -4,7 +4,7 @@ import { config } from '../config';
 import { DB } from '../db';
 import { hashClientIp, getTrustedClientIp, isValidUuid, secretEquals } from '../app';
 import { getSubscription } from './billing';
-import { entitlementsFor, getUsage } from './credits';
+import { accountFor, entitlementsFor, getUsage, type Allowance } from './credits';
 
 // Shapes the web client reads (career-agent-web src/lib/saas/types.ts).
 export type PlanId = 'free' | 'pro';
@@ -32,7 +32,18 @@ export interface Subscription {
   /** A renewal failed and the provider is retrying: the web shows a "fix your payment" banner. */
   pastDue: boolean;
 }
-export interface Usage { creditsIncluded: number; creditsUsed: number; resetsAt: string | null }
+/**
+ * The per-feature monthly allowances (src/saas/credits.ts). creditsIncluded / creditsUsed / resetsAt are the
+ * pre-allowance shape for older web builds: the sums over every feature, and resets_at again.
+ */
+export interface Usage {
+  period_start: string;
+  resets_at: string;
+  features: Record<Allowance, { used: number; limit: number }>;
+  creditsIncluded: number;
+  creditsUsed: number;
+  resetsAt: string | null;
+}
 export interface Session { user: User; subscription: Subscription; usage: Usage; entitlements: Feature[] }
 
 /**
@@ -191,12 +202,13 @@ export function applySessionRefresh(request: FastifyRequest, reply: FastifyReply
 }
 
 export async function getSessionPayload(userId: string): Promise<Session> {
+  const account = await accountFor(userId);
   const [u, subscription, usage] = await Promise.all([
     DB.prepare('SELECT id, email, name, avatar_url, email_verified, sign_in_method, created_at FROM users WHERE id = ?')
       .bind(userId)
       .first<any>(),
     getSubscription(userId),
-    getUsage(userId),
+    getUsage(userId, account),
   ]);
   if (!u) throw new SaasError(401, 'unauthenticated', 'Please sign in.');
   return {
@@ -211,6 +223,6 @@ export async function getSessionPayload(userId: string): Promise<Session> {
     },
     subscription,
     usage,
-    entitlements: entitlementsFor(subscription.plan, usage.creditsIncluded),
+    entitlements: entitlementsFor(account.plan, account.limits),
   };
 }

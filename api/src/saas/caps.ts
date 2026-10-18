@@ -6,7 +6,8 @@ import { secondsToUtcMidnight } from '../quota';
 import type { PlanId } from './session';
 
 /**
- * Layered AI limits on every plan, checked just before a model call (so a cache hit is never counted):
+ * Layered AI limits on every plan, checked just before a model call (so a cache hit is never counted). They are safety
+ * limits under the per-feature monthly allowances of src/saas/credits.ts, which are what a plan sells:
  *   1. global: today's estimated spend (ai_requests.cost_usd) against AI_DAILY_BUDGET_USD. Over it, only paid users'
  *      manual actions still run; over twice it, nothing does. 503 { code: 'ai_paused' }, and one admin alert per level per day.
  *   2. per user per minute: AI_RPM_USER (Redis window).
@@ -39,18 +40,21 @@ const num = (name: string, fallback: number) => {
   return process.env[name] && Number.isFinite(n) && n >= 0 ? n : fallback;
 };
 
-function daily(tier: 'free' | 'paid'): Record<CapFeature, number> {
+/** `defaults`, with the integer >= 0 values of the JSON object in env `name` merged over them. Read at call time. */
+export function envLimits<K extends string>(name: string, defaults: Record<K, number>): Record<K, number> {
   let override: Record<string, unknown> = {};
   try {
-    override = JSON.parse(process.env[tier === 'free' ? 'AI_DAILY_FREE' : 'AI_DAILY_PAID'] || '{}');
+    override = JSON.parse(process.env[name] || '{}');
   } catch { /* a malformed override keeps the defaults */ }
-  const out = { ...DAILY_DEFAULTS[tier] };
-  for (const f of CAP_FEATURES) {
+  const out = { ...defaults };
+  for (const f of Object.keys(defaults) as K[]) {
     const v = Number(override?.[f]);
     if (override?.[f] !== undefined && Number.isInteger(v) && v >= 0) out[f] = v;
   }
   return out;
 }
+
+const daily = (tier: 'free' | 'paid') => envLimits(tier === 'free' ? 'AI_DAILY_FREE' : 'AI_DAILY_PAID', DAILY_DEFAULTS[tier]);
 
 export function limitsFor(plan: PlanId) {
   const tier = plan === 'pro' ? 'paid' : 'free';

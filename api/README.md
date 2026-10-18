@@ -25,7 +25,7 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 - **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
 - **Submissions** — community submissions go to a staging table (`job_submissions`), never straight into the searchable `jobs` table.
 - **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
-- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, a Razorpay subscription (monthly or every 3 months), and 500 AI credits a month for Pro on either. Free accounts get `FREE_MONTHLY_CREDITS` (default 10) a calendar month on the same routes, within the Free caps. `DELETE /v1/account` erases the account; invoices stay for GST with no user attached.
+- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, a Razorpay subscription (monthly or every 3 months), and per-feature monthly AI allowances: Free 30 match evaluations, 3 drafts, 10 AI answers and 2 resume imports a calendar month; Pro 600 / 60 / 500 / 10 a billing month (`AI_MONTHLY_FREE`, `AI_MONTHLY_PAID`), within the daily caps. `DELETE /v1/account` erases the account; invoices stay for GST with no user attached.
 - **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart. AI requests are logged as metadata only: never the prompt, profile, resume or model output.
 
 ### How a request authenticates
@@ -81,7 +81,7 @@ Accounts, billing and the paid AI layer:
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /v1/auth/session` | The signed-in user, subscription, credit usage and entitlements |
+| `GET /v1/auth/session` | The signed-in user, subscription, per-feature AI allowance usage and entitlements |
 | `POST /v1/auth/email/start` | Email a six-digit sign-in code |
 | `POST /v1/auth/email/verify` | Exchange the code for a session cookie |
 | `GET /v1/auth/oauth/{google,github}` | Start an OAuth sign-in (PKCE) |
@@ -92,23 +92,23 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/billing/confirm` | Confirm the payment Checkout.js returned |
 | `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period (a `past_due` one ends now). Razorpay cannot undo a cancellation: to continue after the period, subscribe again |
 | `GET /v1/billing/invoices` | This account's invoices |
-| `GET /v1/billing/plans` | Public: the Pro plans on sale (`month`, `quarter`) and their INR prices, plus `free_credits`, Free's monthly allowance |
+| `GET /v1/billing/plans` | Public: the Pro plans on sale (`month`, `quarter`) and their INR prices, plus `allowances: {free, pro}`, each plan's per-feature monthly allowances, and `free_credits` (their sum for Free, for older web builds) |
 | `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified); the events to register are under [Razorpay setup](#razorpay-setup). A full refund ends Pro at once and cancels the subscription. |
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
-| `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
-| `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |
-| `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit); also seeds the matching profile |
+| `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (one `evaluate` each) |
+| `POST /v1/ai/draft` | Cover letter, cold email or application answer (one `draft`) |
+| `POST /v1/ai/resume-import` | Turn resume text into a structured profile (one `resume_import`); also seeds the matching profile |
 | `GET`/`PUT /v1/profile` | The matching profile background matching and the digest use. Optional India fields: `current_ctc_lpa`, `expected_ctc_lpa`, `notice_days`, `serving_notice`, `last_working_day`, `preferred_cities`, `work_mode` (`remote`/`hybrid`/`onsite`), `total_yoe`, `relevant_yoe`, `fresher`, `grad_year`; the matcher filters on `preferred_cities` and `work_mode` |
 | `GET /v1/matches` | Stored background scores at or above the profile's `min_score` (`limit`, `before`) |
 | `GET /v1/matches/candidates` | Stage 1 alone, no AI: up to `limit` (default 50, max 200) likely matches, best first, `{ mode: 'vector' \| 'keyword', candidates: [{ job, similarity, score }] }`; `score` is set once stage 2 scored the job |
 | `POST /v1/cron/embed` | Cron: embed new or changed active jobs and changed profiles (pgvector only) |
-| `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (daily allowance, no credits) |
+| `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (its own daily allowance, not the monthly ones) |
 | `POST /v1/cron/digest` | Cron: email each user their unemailed matches |
 | `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
 | `POST`/`GET /v1/account/node-tokens`, `DELETE /v1/account/node-tokens/:id` | Tokens a self-hosted install sends as `x-node-token` |
 | `GET /v1/feed/jobs?cursor=&limit=&countries=&remote=&since=` | The self-hosted feed: `x-node-token` only. Active jobs changed since the cursor in `(updated_at, id)` order, plus `{id, status:'closed'}` tombstones once a cursor is given; `{jobs, next_cursor, has_more}`, at most 500 per page. Counted against the token owner's daily feed quota (`X-Quota-Limit`/`X-Quota-Remaining`, `429` + `Retry-After` when spent). See `src/saas/feed.ts` |
 
-Index errors are `{ "error": "..." }`, with a `requestId` on server-side failures. The account, billing and AI routes add a stable machine-readable code: `{ "error": "<text for the user>", "code": "unauthenticated" | "upgrade_required" | "out_of_credits" | ... }`. Every response carries an `x-request-id` header matching the server log line.
+Index errors are `{ "error": "..." }`, with a `requestId` on server-side failures. The account, billing and AI routes add a stable machine-readable code: `{ "error": "<text for the user>", "code": "unauthenticated" | "upgrade_required" | "allowance_exhausted" | ... }`. Every response carries an `x-request-id` header matching the server log line.
 
 ## Production Deployment (Docker)
 
@@ -131,7 +131,7 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
 | `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/match`, `/v1/cron/digest`, see below). Unset leaves them at 404. |
 | `MATCH_MAX_PER_USER` | no | Jobs scored per user per `POST /v1/cron/match` run (default 50). |
-| `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the 500 monthly AI credits (default 40). |
+| `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the monthly AI allowances (default 40). |
 | `MATCH_STAGE1_K` | no | Stage 1: jobs ranked per user without AI, of which stage 2 takes the best (default 200, max 1,000). |
 | `MATCH_STAGE2_N` | no | Stage 2: of those, how many the model scores per user per run, also bounded by `MATCH_MAX_PER_USER` and what is left of `MATCH_DAILY_PER_USER` (default 30). |
 | `EMBED_DAILY_MAX` | no | Jobs `POST /v1/cron/embed` embeds per UTC day (default 50,000). Profiles are not counted. |
@@ -157,8 +157,9 @@ Accounts, billing and AI are off until they are configured; each group is indepe
 | `RAZORPAY_KEY_ID`/`_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR_MONTH`/`_QUARTER` | billing | Checkout answers `503` until the keys, the webhook secret and that plan's id are set; `GET /v1/billing/plans` lists only plans with an id. See [Razorpay setup](#razorpay-setup). The yearly plan is no longer sold; a subscription already on it keeps renewing until cancelled. |
 | `PRICE_INR_MONTHLY`, `PRICE_INR_QUARTERLY` | billing | Pro prices in rupees **before** 18% GST (defaults `299` and `799`), as checkout and the pricing page show them. Razorpay charges the plan, so each plan's amount must be the price × 1.18 in paise (`35282`, `94282`); checkout checks it once per plan id and answers `503` on a mismatch. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | the AI layer | Server-side only; the browser never sees the key. Default model `gemini-2.5-flash-lite`, thinking off. |
+| `GEMINI_MODEL_ANSWER` | the AI layer | The model for AI answers (`/v1/ai/draft-answer`, `/v1/ai/autofill-map`); default `GEMINI_MODEL`. A `gemma-*` model is called without JSON mode or a thinking budget. Google may use Gemini API free-tier traffic to improve its products, so a free-tier key must never carry user data: run every model, this one included, on a billing-enabled key. |
 | `AI_RPM_USER` | the AI layer | AI calls per user per minute (default 10). Over it: `429 {code:'ai_limit', scope:'minute', resets_at}`. Replaces `AI_RATE_LIMIT_PER_MIN`. |
-| `FREE_MONTHLY_CREDITS` | the AI layer | Credits a Free account gets per calendar month (UTC), resetting on the 1st (default 10). Free spends them on `/v1/ai/evaluate`, `/draft` and `/resume-import` like Pro, still within `AI_DAILY_FREE`, `AI_MONTHLY_TOKENS_FREE` and the budget pause; out of them is `402 out_of_credits` with an upgrade hint. `0` turns it off: Free gets `403 upgrade_required`. Background matching stays Pro-only either way. |
+| `AI_MONTHLY_FREE`, `AI_MONTHLY_PAID` | the AI layer | Per-feature monthly allowances, as JSON merged over the defaults: Free `{"evaluate":30,"draft":3,"answer":10,"resume_import":2}` per calendar month (UTC), Pro `{"evaluate":600,"draft":60,"answer":500,"resume_import":10}` per billing month. `evaluate` is one per job scored, `draft` a cover letter, cold email or tailored resume, `answer` a `/v1/ai/draft-answer` call or an `/v1/ai/autofill-map` call that reaches the model (EEO and cached labels are free), `resume_import` one import. Used up: `402 allowance_exhausted` with `{feature, limit, resetsAt}` and, on Free, an upgrade hint. A feature at `0` is `403 upgrade_required`. The daily caps, token caps and budget pause still apply under them; background matching stays Pro-only with its own daily allowance. Replaces `FREE_MONTHLY_CREDITS`, which is no longer read. |
 | `AI_DAILY_FREE`, `AI_DAILY_PAID` | the AI layer | Per-feature calls per user per UTC day, as JSON merged over the defaults: Free `{"score":10,"draft":5,"tailor":2,"resume_import":3,"autofill_map":30}`, Pro `{"score":200,"draft":50,"tailor":20,"resume_import":10,"autofill_map":300}`. Over it: `429 ... scope:'day'`. |
 | `AI_MONTHLY_TOKENS_FREE`, `AI_MONTHLY_TOKENS_PAID` | the AI layer | Tokens (in + out) per user per UTC month from the `ai_requests` log, background matching excluded (defaults 200,000 / 3,000,000). Over it: `429 ... scope:'month'`. |
 | `AI_DAILY_BUDGET_USD` | the AI layer | Global daily spend estimate (logged tokens x model prices, default 10). Past it, everything but Pro users' own requests (Free users, the match cron) answers `503 {code:'ai_paused'}`; past twice it, everything does. One admin alert per level per day. |
@@ -200,7 +201,7 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconc
 ```
 
 ### Background matching and the daily digest (cron)
-Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the best-ranked active jobs they have no score for yet (see [Two-stage ranking](#two-stage-ranking-pgvector) below; without pgvector: the jobs from the last 3 days whose title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI credits: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days and generated documents past `DOCS_TTL_DAYS` or their plan's `DOCS_KEEP_*`, and sends each user with `push_enabled` one web push listing the run's new scores at or above `min_score`. The match calls count toward `AI_DAILY_BUDGET_USD`, and a run stops scoring once it is spent. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches at or above `min_score`, and marks them emailed. Users emailed longest ago go first, so a run that stops at its cap defers the most recently emailed, and their matches wait for the next run. Digests send at most `DIGEST_DAILY_LIMIT` a day (default half of `EMAIL_DAILY_LIMIT`), so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
+Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the best-ranked active jobs they have no score for yet (see [Two-stage ranking](#two-stage-ranking-pgvector) below; without pgvector: the jobs from the last 3 days whose title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI allowances: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days and generated documents past `DOCS_TTL_DAYS` or their plan's `DOCS_KEEP_*`, and sends each user with `push_enabled` one web push listing the run's new scores at or above `min_score`. The match calls count toward `AI_DAILY_BUDGET_USD`, and a run stops scoring once it is spent. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches at or above `min_score`, and marks them emailed. Users emailed longest ago go first, so a run that stops at its cap defers the most recently emailed, and their matches wait for the next run. Digests send at most `DIGEST_DAILY_LIMIT` a day (default half of `EMAIL_DAILY_LIMIT`), so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/embed   # first: see below
 # -> {"vector":true,"profiles":2,"jobs":1840,"pruned":310}
