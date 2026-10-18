@@ -15,6 +15,8 @@ import { getStoredProfile, getStoredApplications, hydrateFromExtension } from '.
 import { pingExtension, getExtensionId, setExtensionIdOverride } from '../lib/extensionBridge';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
+import { usePushKey } from '../lib/saas/hooks';
+import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
 
 export function Settings() {
   const { theme, setTheme } = useTheme();
@@ -180,12 +182,14 @@ export function Settings() {
         </div>
       </Section>
 
+      <NotificationsSection />
+
       <Section
         id="data"
         title="Your data"
         description={
           <>
-            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, digest setting), match scores, node tokens and billing records; AI requests go to Google Gemini in the US.{' '}
+            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, digest setting), match scores, node tokens, billing records and, where you add them, resume PDFs, saved documents and push subscriptions; AI requests go to Google Gemini in the US.{' '}
             <Link to="/privacy" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Privacy policy</Link>
           </>
         }
@@ -285,5 +289,66 @@ export function Settings() {
       </Dialog>
 
     </Page>
+  );
+}
+
+/**
+ * Push for new matches. Shown only signed in, in a browser with push, on an API that has /v1/push/key.
+ * Permission is asked on the switch's click, never on load.
+ */
+function NotificationsSection() {
+  const toast = useToast();
+  const supported = pushSupported();
+  const { data } = usePushKey();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!supported || !data) return;
+    currentSubscription().then((s) => setOn(Boolean(s) && Notification.permission === 'granted'), () => setOn(false));
+  }, [supported, data]);
+  if (!supported || !data?.publicKey) return null;
+  const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      if (on) {
+        await disablePush();
+        setOn(false);
+        toast('Notifications off for this browser', 'success');
+      } else {
+        const permission = await enablePush(data.publicKey);
+        setOn(permission === 'granted');
+        if (permission === 'granted') toast('Notifications on. New matches will show up here.', 'success');
+        else toast(permission === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings.' : 'Notifications stay off until you allow them.', 'error');
+      }
+    } catch (e) {
+      toast(`Could not change notifications: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section id="notifications" title="Notifications">
+      <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={Boolean(on)}
+          disabled={busy || on === null || (blocked && !on)}
+          onChange={toggle}
+          className="mt-0.5 size-4 accent-primary"
+        />
+        <span>
+          <span className="block text-base font-medium text-foreground">New match alerts on this device</span>
+          <span className="block text-sm text-muted-foreground mt-1">
+            {blocked && !on
+              ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back.'
+              : 'A notification when your account finds postings that match your profile; tap it to open For you. Your browser asks for permission when you turn this on. Each device is switched on separately.'}
+          </span>
+        </span>
+      </label>
+    </Section>
   );
 }

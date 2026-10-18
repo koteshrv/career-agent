@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Copy, Check, Sparkles, FileText, Mail, Download, RefreshCw, Upload, Columns2 } from 'lucide-react';
+import { Copy, Check, Sparkles, FileText, Mail, Download, RefreshCw, Upload, Columns2, CloudUpload } from 'lucide-react';
 import { diffResumes } from '../lib/resumeDiff';
 import { draftKey, getDraft, saveDraft } from '../lib/drafts';
 import { Button } from '../components/ui/button';
@@ -17,6 +17,8 @@ import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { UpgradeDialog } from '../components/billing/UpgradeDialog';
 import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
 import { aiError, draftWithAi } from '../lib/saas/ai';
+import { saas } from '../lib/saas/client';
+import { useDocuments } from '../lib/saas/hooks';
 
 const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
@@ -263,6 +265,23 @@ export function Drafts() {
     if (typeof data !== 'string') setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   const fileStem = `${(company || 'draft').replace(/[^\w-]+/g, '-')}-${kind.replace('_', '-')}`;
+  // Signed in on an API with /v1/documents, a compiled PDF can be kept in the account (Account, Documents).
+  const documents = useDocuments();
+  const [keeping, setKeeping] = useState(false);
+  const keepInAccount = async () => {
+    if (!pdf) return;
+    setKeeping(true);
+    try {
+      const file = new Blob([Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' });
+      await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: kind === 'resume' ? 'tailored_resume' : kind, company: company || undefined, title: jobTitle || undefined });
+      await documents.mutate();
+      toast('Saved to your account, under Account, Documents', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setKeeping(false);
+    }
+  };
 
   const useForUploads = async () => {
     if (!pdf) return;
@@ -369,6 +388,12 @@ export function Drafts() {
                       <Button size="sm" variant="primary" onClick={() => saveFile(pdfUrl, `${fileStem}.pdf`)}>
                         <Download />
                         PDF
+                      </Button>
+                    )}
+                    {pdf && documents.data && (
+                      <Button size="sm" onClick={keepInAccount} disabled={keeping} title="Keep this PDF in your account">
+                        <CloudUpload />
+                        {keeping ? 'Saving' : 'Save to account'}
                       </Button>
                     )}
                     {pdf && extension && (

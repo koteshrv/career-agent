@@ -31,6 +31,7 @@ const EXTRA_FIELDS = {
   is_fresher: 'isFresher',
   graduation_year: 'graduationYear',
   work_authorization: 'workAuthorization',
+  open_to: 'openTo',
 } as const satisfies Record<string, keyof CandidateProfile>;
 type Extras = { -readonly [K in keyof typeof EXTRA_FIELDS]?: CandidateProfile[(typeof EXTRA_FIELDS)[K]] };
 
@@ -76,11 +77,10 @@ export async function pullServerProfile(): Promise<ServerProfile | null> {
   return profile;
 }
 
-/** Sends the local profile and search defaults up, keeping server-only fields (country, digest) unless given. */
+/** Sends the local profile and search defaults up, keeping server-only fields (country, digest, push) unless given. */
 export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Promise<ServerProfile> {
-  const current = extra.min_score === undefined || extra.digest_enabled === undefined
-    ? (await saas().getProfile().catch(() => ({ profile: null }))).profile
-    : null;
+  // Always read first: PUT replaces the profile, and fields this browser does not hold (push_enabled) must survive it.
+  const current = (await saas().getProfile().catch(() => ({ profile: null }))).profile;
   const p = getStoredProfile();
   const d = readSearchDefaults();
   const place = profilePlace(p, d);

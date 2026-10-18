@@ -1,6 +1,7 @@
 import { API_BASE_URL, type Job } from '../api';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
+import type { OpenTo } from '../jobQuery';
 import type { BillingInterval, Currency, Session } from './types';
 
 /**
@@ -34,6 +35,41 @@ export interface SaasClient {
   createNodeToken(input: { label?: string }): Promise<{ id: string; token: string }>;
   listNodeTokens(): Promise<{ tokens: NodeToken[] }>;
   revokeNodeToken(id: string): Promise<void>;
+  // Stored files and AI usage (career-agent-api feat/storage-caps-push). An older API answers 404; callers hide the feature.
+  listResumes(): Promise<{ resumes: StoredResume[] }>;
+  /** `text` is what readResumeText() got from the PDF in this browser. 409 resume_limit over the plan's count. */
+  uploadResume(input: { file: File; text: string }): Promise<{ resume: StoredResume }>;
+  resumeFile(id: string): Promise<Blob>;
+  setPrimaryResume(id: string): Promise<unknown>;
+  deleteResume(id: string): Promise<void>;
+  listDocuments(): Promise<{ documents: StoredDocument[] }>;
+  uploadDocument(input: { file: Blob; filename: string; kind: StoredDocument['kind']; company?: string; title?: string }): Promise<{ document: StoredDocument }>;
+  documentFile(id: string): Promise<Blob>;
+  deleteDocument(id: string): Promise<void>;
+  aiUsage(): Promise<AiUsage>;
+  pushKey(): Promise<{ publicKey: string }>;
+  pushSubscribe(sub: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<unknown>;
+  pushUnsubscribe(endpoint: string): Promise<unknown>;
+}
+
+export interface StoredResume { id: string; filename: string; size: number; is_primary: boolean; created_at: string }
+/** A generated file kept for the plan's retention (5 free / 30 Pro, 90 days). */
+export interface StoredDocument {
+  id: string;
+  filename: string;
+  kind?: 'tailored_resume' | 'cover_letter' | 'cold_email' | string;
+  size: number;
+  company?: string | null;
+  title?: string | null;
+  created_at: string;
+  expires_at?: string | null;
+}
+/** Today's AI calls per feature and this month's tokens, with the plan's limits for each. */
+export interface AiUsage {
+  plan: string;
+  today: Record<string, number>;
+  month_tokens: number;
+  limits: { daily?: Record<string, number>; today?: Record<string, number>; month_tokens?: number; rpm?: number };
 }
 
 /** What the server matches new postings against and digests by email. */
@@ -47,6 +83,9 @@ export interface ServerProfile {
   /** 0–100; postings below it are not matched. */
   min_score: number;
   digest_enabled: boolean;
+  /** Web push for new matches; an older API drops both fields. */
+  push_enabled?: boolean;
+  open_to?: OpenTo;
 }
 /** A posting the server scored for this user. `score` is 0–100. */
 export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string }
@@ -87,20 +126,44 @@ export interface Invoice { id: string; date: string; amount: number; currency: C
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
+  /** The body's machine-readable `code` (resume_limit, ai_limit, ai_paused, …), '' when there is none. */
+  code: string;
+  body: Record<string, unknown>;
+  constructor(status: number, message: string, body: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.body = body;
+    this.code = typeof body.code === 'string' ? body.code : '';
+  }
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  // A FormData body sets its own multipart content type.
+  const json = init.body !== undefined && !(init.body instanceof FormData);
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     credentials: 'include',
-    headers: { 'content-type': 'application/json', ...(init.headers || {}) },
+    headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...(init.headers || {}) },
   });
-  if (res.status === 204) return undefined as T;
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, body?.error || `Request failed (${res.status})`);
-  return body as T;
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, body?.error || `Request failed (${res.status})`, body && typeof body === 'object' ? body : {});
+  }
+  return res;
 }
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await send(path, init);
+  if (res.status === 204) return undefined as T;
+  return (await res.json().catch(() => ({}))) as T;
+}
+
+const form = (fields: Record<string, string | Blob | undefined>, filename?: string) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined) (v instanceof Blob ? f.append(k, v, filename) : f.append(k, v));
+  return f;
+};
+const enc = encodeURIComponent;
 
 const http: SaasClient = {
   getSession: () => call<Session>('/v1/auth/session').catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
@@ -127,6 +190,20 @@ const http: SaasClient = {
   createNodeToken: (input) => call('/v1/account/node-tokens', { method: 'POST', body: JSON.stringify(input) }),
   listNodeTokens: () => call('/v1/account/node-tokens'),
   revokeNodeToken: (id) => call(`/v1/account/node-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  listResumes: () => call('/v1/resumes'),
+  uploadResume: ({ file, text }) => call('/v1/resumes', { method: 'POST', body: form({ file, text }, file.name) }),
+  resumeFile: (id) => send(`/v1/resumes/${enc(id)}/file`).then((r) => r.blob()),
+  setPrimaryResume: (id) => call(`/v1/resumes/${enc(id)}/primary`, { method: 'PUT' }),
+  deleteResume: (id) => call(`/v1/resumes/${enc(id)}`, { method: 'DELETE' }),
+  listDocuments: () => call('/v1/documents'),
+  // The API stores kind as tailored_resume | cover_letter | other.
+  uploadDocument: ({ file, filename, kind }) => call('/v1/documents', { method: 'POST', body: form({ file, kind: kind === 'tailored_resume' || kind === 'cover_letter' ? kind : 'other' }, filename) }),
+  documentFile: (id) => send(`/v1/documents/${enc(id)}/file`).then((r) => r.blob()),
+  deleteDocument: (id) => call(`/v1/documents/${enc(id)}`, { method: 'DELETE' }),
+  aiUsage: () => call('/v1/ai/usage'),
+  pushKey: () => call('/v1/push/key'),
+  pushSubscribe: (sub) => call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify(sub) }),
+  pushUnsubscribe: (endpoint) => call('/v1/push/subscribe', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
 };
 
 let client: SaasClient = http;

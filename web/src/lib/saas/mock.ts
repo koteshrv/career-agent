@@ -1,5 +1,6 @@
-import { ApiError, type CheckoutOrder, type Invoice, type NodeToken, type SaasClient, type ServerProfile } from './client';
+import { ApiError, type CheckoutOrder, type Invoice, type NodeToken, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
 import { planById, priceFor } from './plans';
+import { DOCUMENT_DAYS, DOCUMENT_LIMITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, Session } from './types';
 
 /**
@@ -18,7 +19,26 @@ interface MockState {
   pending: { orderId: string; interval: BillingInterval; currency: Currency; amount: number } | null;
   profile?: ServerProfile | null;
   tokens?: NodeToken[];
+  resumes?: StoredResume[];
+  documents?: StoredDocument[];
+  /** AI calls per feature on `day` (YYYY-MM-DD, UTC), and tokens this month. */
+  usage?: { day: string; today: Record<string, number>; month_tokens: number };
+  push?: string[];
 }
+
+/**
+ * Mock AI caps. Set localStorage `careeragent-saas-mock-paused` to 1 to get 503 ai_paused on every AI call.
+ * ponytail: files live in memory only (localStorage cannot hold several PDFs); after a reload a download is a stub PDF.
+ */
+const AI_LIMITS = { pro: { today: { evaluate: 200, draft: 30, resume_import: 5 }, month_tokens: 2_000_000 }, free: { today: { evaluate: 0, draft: 0, resume_import: 0 }, month_tokens: 0 } };
+const FEATURE_KEY: Record<Feature, keyof typeof AI_LIMITS.pro.today> = { ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_resume_import: 'resume_import' };
+const files = new Map<string, Blob>();
+const STUB_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
+const fileOf = (fileId: string) => delay(files.get(fileId) ?? new Blob([STUB_PDF], { type: 'application/pdf' }), 150);
+const planOf = (s: MockState) => (s.account?.subscription.plan === 'pro' ? 'pro' : 'free');
+const nextUtcMidnight = () => new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString();
+// A real P-256 public key, so PushManager.subscribe accepts it; nothing holds the private half.
+const MOCK_VAPID = 'BFHpi0MfqNE0fcoXqSYths41qkD0yDDqjZMaQQIb0aQ25NfHSRfHWZbUDtGu8KByl3a3TO3KydovVZrYpUPhx4c';
 
 const load = (): MockState => {
   try {
@@ -68,10 +88,18 @@ function spend(feature: Feature, n: number): { spent: number; creditsLeft: numbe
   const s = load();
   if (!s.signedIn || !s.account) throw new ApiError(401, 'Sign in to use AI features.');
   if (!s.account.entitlements.includes(feature)) throw new ApiError(403, 'AI features need CareerAgent Pro.');
+  if (localStorage.getItem('careeragent-saas-mock-paused') === '1') throw new ApiError(503, 'AI is paused.', { code: 'ai_paused' });
+  const day = new Date().toISOString().slice(0, 10);
+  const u = s.usage?.day === day ? s.usage : { day, today: {}, month_tokens: s.usage?.month_tokens ?? 0 };
+  const k = FEATURE_KEY[feature];
+  const cap = AI_LIMITS[planOf(s)];
+  if ((u.today[k] ?? 0) + 1 > cap.today[k]) throw new ApiError(429, 'Daily AI limit reached.', { code: 'ai_limit', scope: 'daily', resets_at: nextUtcMidnight() });
+  if (u.month_tokens >= cap.month_tokens) throw new ApiError(429, 'Monthly AI budget used.', { code: 'ai_limit', scope: 'monthly', resets_at: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString() });
   const { creditsIncluded, creditsUsed } = s.account.usage;
   const spent = Math.min(n, creditsIncluded - creditsUsed);
   if (spent <= 0) throw new ApiError(402, 'You have used all your AI credits for this period.');
   s.account = { ...s.account, usage: { ...s.account.usage, creditsUsed: creditsUsed + spent } };
+  s.usage = { ...u, today: { ...u.today, [k]: (u.today[k] ?? 0) + spent }, month_tokens: u.month_tokens + spent * 1_800 };
   save(s);
   return { spent, creditsLeft: creditsIncluded - creditsUsed - spent };
 }
@@ -228,13 +256,62 @@ export const mockClient: SaasClient = {
     }),
   listNodeTokens: () => withState((s) => ({ tokens: s.tokens ?? [] })),
   revokeNodeToken: (tokenId) => withState((s) => { s.tokens = (s.tokens ?? []).filter((t) => t.id !== tokenId); }),
+
+  listResumes: () => withState((s) => ({ resumes: s.resumes ?? [] })),
+  uploadResume: ({ file, text }) =>
+    withState((s) => {
+      const list = s.resumes ?? [];
+      const limit = RESUME_LIMITS[planOf(s)];
+      if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw new ApiError(400, 'Upload a PDF.');
+      if (file.size > 2 * 1024 * 1024) throw new ApiError(413, 'Keep the PDF under 2 MB.');
+      if (!text.trim()) throw new ApiError(400, 'No text came with the PDF.');
+      if (list.length >= limit) throw new ApiError(409, 'Resume limit reached.', { code: 'resume_limit', limit });
+      const resume: StoredResume = { id: id('res'), filename: file.name, size: file.size, is_primary: list.length === 0, created_at: new Date().toISOString() };
+      files.set(resume.id, file);
+      s.resumes = [resume, ...list];
+      return { resume };
+    }),
+  resumeFile: (resumeId) => fileOf(resumeId),
+  setPrimaryResume: (resumeId) => withState((s) => { s.resumes = (s.resumes ?? []).map((r) => ({ ...r, is_primary: r.id === resumeId })); return {}; }),
+  deleteResume: (resumeId) =>
+    withState((s) => {
+      const left = (s.resumes ?? []).filter((r) => r.id !== resumeId);
+      if (left.length && !left.some((r) => r.is_primary)) left[0] = { ...left[0], is_primary: true };
+      s.resumes = left;
+      files.delete(resumeId);
+    }),
+  listDocuments: () => withState((s) => ({ documents: s.documents ?? [] })),
+  uploadDocument: ({ file, filename, kind, company, title }) =>
+    withState((s) => {
+      const now = new Date();
+      const document: StoredDocument = { id: id('doc'), filename, kind, size: file.size, company: company ?? null, title: title ?? null, created_at: now.toISOString(), expires_at: new Date(now.getTime() + DOCUMENT_DAYS * 86_400_000).toISOString() };
+      files.set(document.id, file);
+      // Retention: the newest N for the plan; older ones drop off.
+      s.documents = [document, ...(s.documents ?? [])].slice(0, DOCUMENT_LIMITS[planOf(s)]);
+      return { document };
+    }),
+  documentFile: (docId) => fileOf(docId),
+  deleteDocument: (docId) => withState((s) => { s.documents = (s.documents ?? []).filter((d) => d.id !== docId); files.delete(docId); }),
+  aiUsage: () =>
+    withState((s) => {
+      const day = new Date().toISOString().slice(0, 10);
+      const plan = planOf(s);
+      return { plan, today: s.usage?.day === day ? s.usage.today : {}, month_tokens: s.usage?.month_tokens ?? 0, limits: AI_LIMITS[plan] };
+    }),
+  pushKey: () => withState(() => ({ publicKey: MOCK_VAPID })),
+  pushSubscribe: ({ endpoint }) => withState((s) => { s.push = [...new Set([...(s.push ?? []), endpoint])]; return {}; }),
+  pushUnsubscribe: (endpoint) => withState((s) => { s.push = (s.push ?? []).filter((e) => e !== endpoint); return {}; }),
 };
 
 /** Runs `fn` on the signed-in mock state and saves it; 401 when signed out. */
 function withState<T>(fn: (s: MockState) => T): Promise<T> {
   const s = load();
   if (!s.signedIn) return Promise.reject(new ApiError(401, 'Sign in first.'));
-  const out = fn(s);
-  save(s);
-  return delay(out, 200);
+  try {
+    const out = fn(s);
+    save(s);
+    return delay(out, 200);
+  } catch (e) {
+    return delay(null, 200).then(() => Promise.reject(e));
+  }
 }

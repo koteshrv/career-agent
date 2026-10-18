@@ -43,10 +43,18 @@ export function jobsParams(mode: 'all' | 'matches', f: PageFilters, d: SearchDef
   // For you stays where the profile says the user works, unless the page's own country filter says otherwise.
   // One city goes to the API as location= (city and country); several, or a city with two spellings, ask for the
   // country and placeRank() orders the cities first.
-  if (mode === 'matches' && place && !f.country) {
+  // "Open to" beyond India (other countries, remote across APAC or the world) asks for each country (country= per
+  // code), the remote reach (remote=, which an older API ignores) and, with no country at all, remote postings only.
+  const wide = mode === 'matches' && place?.openTo && !f.country && !indiaOnly(place.openTo) ? place.openTo : null;
+  if (wide) {
+    openToCountries(wide).forEach((c) => p.append('country', c));
+    if (wide.remote !== 'none') p.set('remote', wide.remote);
+    if (!openToCountries(wide).length && wide.remote !== 'none' && !f.workplace) p.set('workplace_type', 'remote');
+  } else if (mode === 'matches' && place && !f.country) {
     const city = place.cities.length === 1 && !CITY_ALIASES[place.cities[0].toLowerCase()] ? place.cities[0] : '';
-    if (city) p.set('location', place.country === 'IN' ? `${city}, India` : city);
-    else if (place.country) p.set('country', place.country);
+    const country = place.openTo?.india ? 'IN' : place.country;
+    if (city) p.set('location', country === 'IN' ? `${city}, India` : city);
+    else if (country) p.set('country', country);
   }
   if (mode === 'matches' && place?.remoteOnly && !f.workplace) p.set('workplace_type', 'remote');
   if (f.company) p.set('company', f.company);
@@ -68,6 +76,38 @@ export interface Place {
   country: string;
   cities: string[];
   remoteOnly: boolean;
+  /** The profile's "Open to", once the user has set it. */
+  openTo?: OpenTo;
+}
+
+/** Where the user would take a job: India, how far remote reaches, and countries they would move to (ISO codes). */
+export interface OpenTo {
+  india: boolean;
+  remote: 'none' | 'india' | 'apac' | 'worldwide';
+  relocate_countries: string[];
+}
+export const DEFAULT_OPEN_TO: OpenTo = { india: true, remote: 'india', relocate_countries: [] };
+
+/** India first when it is on, then the relocation countries, uppercase and once each. */
+export const openToCountries = (o: OpenTo): string[] =>
+  [...new Set([...(o.india ? ['IN'] : []), ...o.relocate_countries.map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c))])];
+
+/** India and nothing wider: For you searches as it did before "Open to" existed (one city, or the country). */
+const indiaOnly = (o: OpenTo) => o.remote !== 'apac' && o.remote !== 'worldwide' && openToCountries(o).join() === 'IN';
+const nothingChosen = (o: OpenTo) => openToCountries(o).length === 0 && o.remote === 'none';
+
+/** Asia-Pacific, for remote postings open across the region. */
+export const APAC = new Set('AU NZ JP KR CN HK MO TW SG MY TH VN PH ID IN BD LK NP PK BT MV MM KH LA BN MN FJ PG'.split(' '));
+
+/**
+ * Whether a posting fits "Open to". Applied in the browser too, because an older API reads one `country` and ignores
+ * `remote`. A posting with no country passes: the API already placed it by its location text.
+ */
+export function openToAllows(job: { country_code?: string | null; workplace_type?: string | null; location?: string | null }, o: OpenTo): boolean {
+  const cc = job.country_code?.toUpperCase();
+  if (!cc || nothingChosen(o) || openToCountries(o).includes(cc)) return true;
+  const remote = job.workplace_type === 'remote' || /\bremote\b/i.test(job.location || '');
+  return remote && (o.remote === 'worldwide' || (o.remote === 'apac' && APAC.has(cc)) || (o.remote === 'india' && cc === 'IN'));
 }
 
 const INDIAN_PLACES =
@@ -82,7 +122,7 @@ const NOT_A_CITY = /^(remote|anywhere|any|india|work from home|wfh|hybrid|onsite
 
 /** Preferred cities, else the search-default locations, else the current city or the contact location. */
 export function profilePlace(
-  p: { currentCity?: string; preferredCities?: string[]; location?: string; workMode?: string },
+  p: { currentCity?: string; preferredCities?: string[]; location?: string; workMode?: string; openTo?: OpenTo },
   d: Pick<SearchDefaults, 'location'>
 ): Place {
   const fromDefaults = terms(d.location);
@@ -91,7 +131,7 @@ export function profilePlace(
   const cities = [...new Set(firstSet.map((c) => c.trim()).filter((c) => c && !NOT_A_CITY.test(c)))];
   const country = all.some((c) => INDIAN_PLACES.test(c)) ? 'IN' : '';
   const remoteOnly = p.workMode === 'remote' || (fromDefaults.length > 0 && fromDefaults.every((c) => /^remote$/i.test(c)));
-  return { country, cities, remoteOnly };
+  return { country, cities, remoteOnly, ...(p.openTo ? { openTo: p.openTo } : {}) };
 }
 
 /** 2: in one of the user's cities, 1: in their country or unplaced/remote, 0: abroad. For you lists 2s first, abroad last. */

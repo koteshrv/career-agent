@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Upload, FileText, CheckCircle2 } from 'lucide-react';
 import { Dialog } from './ui/dialog';
@@ -15,6 +15,10 @@ import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { UpgradeDialog } from './billing/UpgradeDialog';
 import { useAuth } from '../context/AuthContext';
 import { pushServerProfile } from '../lib/serverProfile';
+import { readResumeText } from '../lib/resumeText';
+import { ApiError, saas } from '../lib/saas/client';
+import { useResumes } from '../lib/saas/hooks';
+import { limitInfo } from '../lib/saas/limits';
 
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
@@ -31,26 +35,6 @@ export function mergeProfile(current: CandidateProfile, incoming: Partial<Candid
   if (incoming.experiences?.length && (overwrite || current.experiences.length === 0)) next.experiences = incoming.experiences;
   if (incoming.education?.length && (overwrite || current.education.length === 0)) next.education = incoming.education;
   return next;
-}
-
-/**
- * Resume text, read in this browser: the file itself is never uploaded, only the text the server
- * needs for POST /v1/ai/resume-import. pdf.js is loaded on demand so it stays out of the main bundle.
- */
-async function readResumeText(file: File): Promise<string> {
-  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return (await file.text()).trim();
-  const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const task = pdfjs.getDocument({ data: await file.arrayBuffer() });
-  const doc = await task.promise;
-  const pages: string[] = [];
-  // ponytail: first 10 pages only — a resume that long is a CV, and the endpoint caps the text anyway.
-  for (let i = 1; i <= Math.min(doc.numPages, 10); i++) {
-    const content = await (await doc.getPage(i)).getTextContent();
-    pages.push(content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join(' '));
-  }
-  await task.destroy();
-  return pages.join('\n\n').replace(/[ \t]+/g, ' ').trim();
 }
 
 /**
@@ -76,7 +60,12 @@ export function ResumeImportDialog() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const extension = useExtensionStatus();
   const toast = useToast();
-  const signedIn = Boolean(useAuth().session);
+  const { session } = useAuth();
+  const signedIn = Boolean(session);
+  // An API with /v1/resumes keeps the PDF too (on apply); without it the file never leaves this browser, as before.
+  const resumes = useResumes();
+  const storesPdf = Boolean(resumes.data);
+  const read = useRef<{ file: File; text: string } | null>(null);
 
   useEffect(() => {
     const onOpen = () => {
@@ -98,6 +87,7 @@ export function ResumeImportDialog() {
     if (!file) return;
     setFileName(file.name);
     setError(null);
+    read.current = null;
     if (file.size > 5 * 1024 * 1024) {
       setError('Keep the file under 5 MB.');
       e.target.value = '';
@@ -122,6 +112,7 @@ export function ResumeImportDialog() {
         const text = await readResumeText(file);
         if (text.length < 50) throw new Error('No text could be read from that file. If it is a scan or an image, export a text-based PDF and try again.');
         const res = await importResumeText(text.slice(0, 50_000));
+        read.current = { file, text };
         setResult({ profile: { ...res.profile, resumeFileName: file.name }, filters: filtersFrom(res.profile) });
         addLog({
           endpoint: 'POST /v1/ai/resume-import',
@@ -161,6 +152,16 @@ export function ResumeImportDialog() {
     setOpen(false);
     // The account's copy drives server matching and the digest; a failure leaves the local save intact.
     if (signedIn) pushServerProfile().catch((e) => toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error'));
+    const pdf = read.current;
+    if (storesPdf && pdf && /\.pdf$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {
+      saas()
+        .uploadResume({ file: pdf.file, text: pdf.text })
+        .then(() => resumes.mutate())
+        .catch((e) => {
+          const limit = e instanceof ApiError ? limitInfo(e.status, e.body, session?.subscription.plan) : null;
+          toast(limit ? `Profile updated; the PDF was not kept. ${limit.message}` : 'Profile updated; the PDF could not be kept in your account.', 'error');
+        });
+    }
   };
 
   const p = result?.profile;
@@ -192,6 +193,8 @@ export function ResumeImportDialog() {
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
           : byExtension
           ? 'The extension sends the PDF to the AI provider you configured and returns your profile and search defaults. Nothing goes to CareerAgent servers.'
+          : storesPdf
+          ? 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. When you apply, a PDF up to 2 MB is also kept in your account, under Account, Resumes. Uses one AI credit.'
           : 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. The file itself is never uploaded. Uses one AI credit.'
       }
       size="lg"
