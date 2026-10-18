@@ -67,6 +67,7 @@ from extractor.ai_extractor import (
     extract_job_metadata_async,
 )
 from fetcher.jd_fetcher import (
+    FETCH_CONFIG,
     clean_jd_text,
     compute_job_fingerprint,
     failure_kind,
@@ -665,9 +666,9 @@ def _env_int(name: str, default: int) -> int:
 
 # One browser render = a navigation plus its surviving same-host subresources.
 # Charged as this many paced slots so the domain limiter prices it honestly.
-BROWSER_FETCH_SLOTS = _env_int("SEEDER_BROWSER_FETCH_SLOTS", 5)
+BROWSER_FETCH_SLOTS = _env_int("SEEDER_BROWSER_FETCH_SLOTS", int(FETCH_CONFIG.get("browser_fetch_slots", 5)))
 # Ceiling for the escalating per-domain 429 back-off (seconds).
-MAX_THROTTLE_BACKOFF = _env_int("SEEDER_MAX_THROTTLE_BACKOFF", 300)
+MAX_THROTTLE_BACKOFF = _env_int("SEEDER_MAX_THROTTLE_BACKOFF", int(FETCH_CONFIG.get("max_throttle_backoff_s", 300)))
 
 
 class DomainRateLimiter:
@@ -687,7 +688,7 @@ class DomainRateLimiter:
         self.jitter_ratio = jitter_ratio
         self.max_domain_concurrency = max(1, max_domain_concurrency
                                           if max_domain_concurrency is not None
-                                          else _env_int("SEEDER_DOMAIN_CONCURRENCY", 2))
+                                          else _env_int("SEEDER_DOMAIN_CONCURRENCY", int(FETCH_CONFIG.get("domain_concurrency", 2))))
         self.scheduled_times: Dict[str, float] = {}
         self.domain_semaphores: Dict[str, asyncio.Semaphore] = {}
         self._lock = asyncio.Lock()
@@ -695,7 +696,7 @@ class DomainRateLimiter:
         # per domain; both reset on the domain's next good fetch (record_success).
         self.throttle_hits: Dict[str, int] = {}
         self.hard_fails: Dict[str, int] = {}
-        self.trip_after = _env_int("SEEDER_DOMAIN_TRIP", 8)
+        self.trip_after = _env_int("SEEDER_DOMAIN_TRIP", int(FETCH_CONFIG.get("domain_trip", 8)))
 
     def get_domain(self, url: str) -> str:
         if not url:
@@ -2304,6 +2305,12 @@ def main():
     parser.add_argument("--ai-batch-size", type=int, default=int(os.environ.get("AI_BATCH_SIZE", "15")), help="Batch size of jobs per AI extraction request (default: 15)")
 
     args = parser.parse_args()
+
+    if not (args.enrich_only or args.sync_only):
+        # A broken config/ file (jd_rules, cleaning, quality) stops the run here,
+        # not after it has silently mis-extracted a night's worth of postings.
+        from scripts.validate_rules import check_or_exit
+        check_or_exit()
 
     if args.benchmark is not None:
         from fetcher.benchmark import run_benchmark

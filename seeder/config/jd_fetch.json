@@ -1,0 +1,15 @@
+{
+  "_comment": "Fetch-pipeline timeouts and breaker thresholds (fetcher/jd_fetcher.py, runner.py). The env var named in each comment still wins over this file. Per-site timeouts and caps live in the site's jd_rules file (steps[].timeout_ms, limits).",
+  "detail_timeout_s": 45, "_detail_timeout_s": "DETAIL_FETCH_TIMEOUT: whole node detail call",
+  "http_timeout_s": 15,
+  "playwright_timeout_s": 40,
+  "playwright_give_up": 10, "_playwright_give_up": "PLAYWRIGHT_GIVE_UP: renders per host without one pass before Playwright stops for the run (0 = never)",
+  "playwright_concurrency": 8, "_playwright_concurrency": "PLAYWRIGHT_CONCURRENCY",
+  "http_failed_ttl_days": 7, "_http_failed_ttl_days": "how long a company stays routed straight to Playwright",
+  "max_retry_after_s": 60,
+  "default_retry_after_s": 5,
+  "domain_trip": 8, "_domain_trip": "SEEDER_DOMAIN_TRIP: consecutive blocked/timeout answers before a host is skipped for the run",
+  "domain_concurrency": 2, "_domain_concurrency": "SEEDER_DOMAIN_CONCURRENCY",
+  "browser_fetch_slots": 5, "_browser_fetch_slots": "SEEDER_BROWSER_FETCH_SLOTS",
+  "max_throttle_backoff_s": 300, "_max_throttle_backoff_s": "SEEDER_MAX_THROTTLE_BACKOFF"
+}

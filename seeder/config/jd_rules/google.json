@@ -1,0 +1,36 @@
+{
+  "id": "google",
+  "description": "Google Careers (www.google.com/about/careers/applications/jobs/results/<id>): the page embeds its job as AF_initDataCallback ds:0, fetched by the batchexecute RPC sf9Qmf with request [\"<id>\"]. We call that RPC (~5 KB instead of 1.1 MB). The row is the same array the r06xKb search RPC lists, so providers/google.mjs builds its inline JD with this rule's text. Unknown id: row[2] null with gRPC status 5. Plugin: the RPC envelope is code.",
+  "plugin": true,
+  "match": {
+    "url": [["^https://www\\.google\\.com/about/careers/applications/(?:[a-z-]+/)?jobs/results/(?<id>\\d+)", "i"]],
+    "hosts": ["www.google.com"]
+  },
+  "params": {
+    "rpc_url": "https://www.google.com/about/careers/applications/_/HiringCportalFrontendUi/data/batchexecute?rpcids=sf9Qmf",
+    "rpc_id": "sf9Qmf",
+    "rpc_row_tag": "wrb.fr",
+    "rpc_variant": "generic",
+    "not_found_status": 5,
+    "id_index": 0,
+    "timeout_ms": 15000
+  },
+  "final": true,
+  "extract": {
+    "text": {
+      "title": "1",
+      "body": [
+        {"first": ["10.1", "10"]},
+        {"first": ["3.1", "3"], "heading": "Responsibilities"},
+        {"first": ["4.1", "4"]},
+        {"first": ["15.1", "15"]}
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://www.google.com/about/careers/applications/jobs/results/131138433534829254",
+    "expect_min_chars": 1000,
+    "fixture": "tests/fixtures/detail/google-rpc.txt",
+    "fixture_min_chars": 2669
+  }
+}

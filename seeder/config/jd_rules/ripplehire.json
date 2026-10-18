@@ -1,0 +1,49 @@
+{
+  "id": "ripplehire",
+  "description": "RippleHire boards (<tenant>.ripplehire.com/candidate/?token=...#detail/job/<jobSeq>) are a Backbone shell; the job view GETs /candidate/candidatejobdetail (JSON when asked). jobStatus says whether the posting is open; an unknown jobSeq is an HTTP 500.",
+  "match": {
+    "scheme": "https",
+    "host": ["^[a-z0-9-]+\\.ripplehire\\.com$", "i"],
+    "path": "^/candidate",
+    "query": {"token": "."},
+    "hash": "^#detail/job/(?<id>\\d+)",
+    "hosts": ["ripplehire.com"]
+  },
+  "steps": [
+    {
+      "url": "https://{hostname}/candidate/candidatejobdetail",
+      "query": {"token": "{token}", "jobSeq": "{id}", "source": "CAREERSITE", "lang": "en"},
+      "headers": {"user-agent": "{ua_browser}", "accept": "application/json", "x-requested-with": "XMLHttpRequest"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "final": true,
+  "extract": {
+    "record": "jobVO",
+    "checks": [
+      {"closed_if": {"any": [{"not": {"path": "."}}, {"path": "jobSeq", "ne_var": "id"}]}},
+      {"closed_if": {"path": "jobStatus", "re": "^(?!ACTIVE$)"}}
+    ],
+    "text": {
+      "title": "jobTitle",
+      "head": [
+        {
+          "facts": [
+            {"first": ["locations", "jobLocation"], "format": "Location: {}"},
+            {"path": "jobReqExp", "format": "Experience: {}"},
+            {"path": "jobSkills", "skip_re": ["^refer to the job description$", "i"], "format": "Skills: {}"}
+          ]
+        }
+      ],
+      "body": ["jobDesc"]
+    }
+  },
+  "canary": {
+    "url": "https://axisbank.ripplehire.com/candidate/?token=WIXhCuz0XRZ7H0GZCwjJ&lang=en&source=CAREERSITE#detail/job/774021",
+    "expect_min_chars": 500,
+    "fixture": "tests/fixtures/detail/ripplehire-job.json",
+    "fixture_min_chars": 2048
+  }
+}

@@ -19,6 +19,7 @@ try:
 except ImportError:
     from database.geo import infer_country, jd_tier, normalize_location, remote_region
 from extractor import rules_extract
+from fetcher.jd_quality import assess
 
 Base = declarative_base()
 
@@ -642,6 +643,11 @@ def _row_for_sync(r) -> Dict:
     fix_currency(meta, cc, text)
     # After the remote_policy check above, so a row without AI metadata still gets none.
     rules_extract.promote(meta, rules_extract.extract(r.title, text or r.cleaned_description, r.location))
+    # The enricher's quality gate only ran on enriched rows. An unenriched row
+    # (PUSH_UNENRICHED) still goes out as a listing, but never with a JD that fails it.
+    raw = r.raw_description
+    if raw and r.status != "enriched" and not assess(raw, r.title, r.company)["ok"]:
+        raw = None
     return {
         "id": r.id,  # the key callers page on (see get_unpushed_jobs)
         "fingerprint": r.fingerprint,
@@ -653,7 +659,7 @@ def _row_for_sync(r) -> Dict:
         "country_code": cc,
         "workplace": workplace,
         "ats_provider": r.ats_provider,
-        "raw_description": r.raw_description,
+        "raw_description": raw,
         "cleaned_description": r.cleaned_description,
         "structured_metadata": meta,
         "date_posted": getattr(r, "date_posted", None),

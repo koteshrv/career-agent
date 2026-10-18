@@ -227,3 +227,19 @@ def test_enriching_a_pushed_fetched_row_queues_it_again(monkeypatch):
     _add(sf, "e", "enriched", {"seniority": "senior"})   # re-enriching an enriched row changes nothing here
     rows = get_unpushed_jobs(sf)
     assert [r["fingerprint"] for r in rows] == ["f"] and rows[0]["structured_metadata"]["seniority"] == "senior"
+
+
+def test_unenriched_row_drops_a_failing_jd(monkeypatch):
+    sf = _db()
+    monkeypatch.setenv("PUSH_UNENRICHED", "1")
+    good = ("About the role: You will design and build backend services in Python and Kafka for our payments platform. "
+            "Responsibilities: own APIs end to end, review code, mentor engineers and work with product. "
+            "Requirements: 3-5 years of experience with Python, SQL and distributed systems; strong communication skills. "
+            "Benefits: health insurance, flexible hours and learning budget. ") * 2
+    upsert_job(sf, {"fingerprint": "good", "company": "Acme", "title": "Backend Engineer", "url": "https://acme.example/good",
+                    "location": "Pune, India", "raw_description": good, "status": "fetched"})
+    upsert_job(sf, {"fingerprint": "junk", "company": "Acme", "title": "Backend Engineer", "url": "https://acme.example/junk",
+                    "location": "Pune, India", "raw_description": "Home | Careers | Login", "status": "fetched"})
+    rows = {r["fingerprint"]: r for r in get_unpushed_jobs(sf)}
+    assert rows["good"]["raw_description"] == good
+    assert rows["junk"]["raw_description"] is None and rows["junk"]["title"] == "Backend Engineer"

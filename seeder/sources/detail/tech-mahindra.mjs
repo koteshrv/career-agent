@@ -1,79 +1,65 @@
-// Tech Mahindra (careers.techmahindra.com) is ASP.NET WebForms. A posting URL
-// (CurrentOpportunity.aspx?JobCode=N) renders the search page; the JD lives on
-// JobDetails.aspx, which reads the job from the SESSION that the search page's
-// "Apply/Shortlist" postback sets. We replay what the page does: GET the search
-// page (session cookie + __VIEWSTATE), post one card's button back with that
-// card's hidden HdnJobCode set to our JobCode (the field is not event-validated),
-// then GET JobDetails.aspx with the same cookies.
-// An unknown code still renders some job, so the page's title must match the
-// row's title; a delisted one says "This job does not belong to your country".
+// Tech Mahindra (ASP.NET WebForms): config/jd_rules/tech-mahindra.json describes the
+// flow and holds every id, field name and notice text. Plugin because the JD page reads
+// the job from the SESSION a search-page postback sets: GET the search page (cookie +
+// __VIEWSTATE), post one card's button back with its HdnJobCode set to our JobCode (the
+// field is not event-validated), then GET JobDetails.aspx with the same cookies.
 import { BROWSER_LIKE_USER_AGENT, fetchResponseWithRetry } from '../providers/_http.mjs';
+import { compiledRule, pluginDetailer } from './_rules.mjs';
 import { htmlToTextFull, joinParts } from './_text.mjs';
 
-export const hosts = ['careers.techmahindra.com'];
-const SITE = 'https://careers.techmahindra.com';
-// The UpdatePanel that holds the job cards (from the page's PageRequestManager._initialize list).
-const PANEL = 'ctl00$ContentPlaceHolder1$ctl03';
-
-export const jobCode = url => {
-  try {
-    const u = new URL(url);
-    if (u.hostname !== 'careers.techmahindra.com' || !/^\/currentopportunity\.aspx$/i.test(u.pathname)) return null;
-    const c = u.searchParams.get('JobCode');
-    return c && /^\d+$/.test(c) ? c : null;
-  } catch { return null; }
+const c = compiledRule('tech-mahindra');
+const P = c.params;
+const RE = {
+  button: new RegExp(P.card_button_re), title: new RegExp(P.title_re), degree: new RegExp(P.degree_re),
+  closed: new RegExp(P.closed_re, 'i'), expiry: new RegExp(P.expiry_re), strip: new RegExp(P.jd_strip_re, 'im'),
+  suffix: new RegExp(`${P.card_button_suffix}$`),
 };
+
+export const jobCode = url => c.match({ url })?.JobCode ?? null;
 
 const field = (html, name) => html.match(new RegExp(`id="${name}"\\s+value="([^"]*)"`))?.[1];
 const norm = s => String(s || '').toLowerCase().replace(/&[a-z]+;|[^a-z0-9]+/g, '');
 
-/** Pure: search page HTML + JobCode -> urlencoded async-postback body, or null if the form changed. Exported for tests. */
+/** Pure: search page HTML + JobCode -> urlencoded async-postback body, or null if the form changed. */
 export function postbackBody(html, code) {
-  const btn = html.match(/name="([^"]*\$btn_jobs)"/)?.[1];
+  const btn = html.match(RE.button)?.[1];
   const vs = field(html, '__VIEWSTATE'), gen = field(html, '__VIEWSTATEGENERATOR'), ev = field(html, '__EVENTVALIDATION');
   if (!btn || vs == null || gen == null || ev == null) return null;
   return new URLSearchParams({
-    'ctl00$ContentPlaceHolder1$ToolkitScriptManager1': `${PANEL}|${btn}`,
+    [P.script_manager]: `${P.update_panel}|${btn}`,
     __EVENTTARGET: '', __EVENTARGUMENT: '', __LASTFOCUS: '',
     __VIEWSTATE: vs, __VIEWSTATEGENERATOR: gen, __VIEWSTATEENCRYPTED: '', __EVENTVALIDATION: ev,
-    [btn.replace(/btn_jobs$/, 'HdnJobCode')]: code,
+    [btn.replace(RE.suffix, P.card_job_field_suffix)]: code,
     __ASYNCPOST: 'true',
-    [btn]: 'Apply/Shortlist',
+    [btn]: P.card_button_value,
   }).toString();
 }
 
-/** Pure: JobDetails.aspx HTML -> {text, closed} | null (no JD section, or another job's). `now` is injectable. Exported for tests. */
+/** Pure: JobDetails.aspx HTML -> {text, closed} | null (no JD section, or another job's). `now` is injectable. */
 export function parseTechMahindraJob(html, title = '', now = Date.now()) {
-  const pageTitle = htmlToTextFull(html.match(/id="ctl00_ContentPlaceHolder1_lblDesignationName"[^>]*>([\s\S]*?)<\/label>/)?.[1]);
-  const start = html.indexOf('id="ctl00_ContentPlaceHolder1_JDSetion"');
+  const pageTitle = htmlToTextFull(html.match(RE.title)?.[1]);
+  const start = html.indexOf(P.jd_start);
   if (!pageTitle || (title && norm(title) !== norm(pageTitle))) return null;
-  // Shown for a posting that is no longer in the site's own full search (4 of 4
-  // such JobCodes checked, Oct 2026), so it is the closed notice.
-  if (start < 0) return /This job does not belong to your country/i.test(html) ? { text: '', closed: true } : null;
-  const end = html.indexOf('id="DivFriend"', start);
-  const body = htmlToTextFull(html.slice(html.indexOf('>', start) + 1, end < 0 ? undefined : html.lastIndexOf('<', end)))
-    .replace(/^Recommend to friend\n/im, '');
+  if (start < 0) return RE.closed.test(html) ? { text: '', closed: true } : null;
+  const end = html.indexOf(P.jd_end, start);
+  const body = htmlToTextFull(html.slice(html.indexOf('>', start) + 1, end < 0 ? undefined : html.lastIndexOf('<', end))).replace(RE.strip, '');
   if (!body) return null;
-  const degree = htmlToTextFull(html.match(/id="ctl00_ContentPlaceHolder1_dvDegree"[^>]*>([\s\S]*?)<\/div>/)?.[1]);
-  // "Job Expiry Date : 03/11/2026" is dd/mm/yyyy.
-  const exp = body.match(/Job Expiry Date\s*:\s*(\d{2})\/(\d{2})\/(\d{4})/);
+  const degree = htmlToTextFull(html.match(RE.degree)?.[1]);
+  const exp = body.match(RE.expiry);  // dd/mm/yyyy
   const closed = !!exp && Date.UTC(+exp[3], +exp[2] - 1, +exp[1]) + 86_400_000 < now;
   return { text: joinParts([pageTitle, degree, body]), closed };
 }
 
-const cookiesOf = res => (typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : []).map(c => c.split(';')[0]);
-const mergeCookies = (jar, res) => { for (const c of cookiesOf(res)) jar.set(c.split('=')[0], c); return [...jar.values()].join('; '); };
+const cookiesOf = res => (typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : []).map(x => x.split(';')[0]);
+const mergeCookies = (jar, res) => { for (const x of cookiesOf(res)) jar.set(x.split('=')[0], x); return [...jar.values()].join('; '); };
 
-export default {
-  id: 'tech-mahindra',
-  hosts,
-  matches: job => !!jobCode(job.url),
-  async fetch(job, ctx) {
-    const code = jobCode(job.url);
-    if (!code) return null;
-    const page = `${SITE}/CurrentOpportunity.aspx`;
+export const { hosts } = c;
+export default pluginDetailer('tech-mahindra', {
+  parse: (body, { job }) => parseTechMahindraJob(body, job.title),
+  async fetch(job, ctx, { JobCode: code }) {
+    const page = P.site + P.search_path;
     const base = { 'user-agent': BROWSER_LIKE_USER_AGENT };
-    const opts = { redirect: 'error', timeoutMs: 15_000 };
+    const opts = { redirect: 'error', timeoutMs: P.timeout_ms };
     const jar = new Map();
     const get = await fetchResponseWithRetry(ctx, page, { ...opts, headers: { ...base, accept: 'text/html' } }, { retries: 1 });
     const body = postbackBody(await get.text(), code);
@@ -83,8 +69,8 @@ export default {
       headers: { ...base, cookie: mergeCookies(jar, get), referer: page, 'x-requested-with': 'XMLHttpRequest',
         'x-microsoftajax': 'Delta=true', 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' },
     });
-    if (!(await post.text()).includes('JobDetails.aspx')) return null;  // the postback did not open the job
-    const det = await ctx.fetchResponse(`${SITE}/JobDetails.aspx`, { ...opts, headers: { ...base, accept: 'text/html', cookie: mergeCookies(jar, post), referer: page } });
+    if (!(await post.text()).includes(P.postback_success_marker)) return null;  // the postback did not open the job
+    const det = await ctx.fetchResponse(P.site + P.details_path, { ...opts, headers: { ...base, accept: 'text/html', cookie: mergeCookies(jar, post), referer: page } });
     return parseTechMahindraJob(await det.text(), job.title);
   },
-};
+});

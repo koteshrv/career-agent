@@ -43,7 +43,7 @@
 //     max_pages: 5
 
 import { MACOS_BROWSER_LIKE_USER_AGENT } from './_http.mjs';
-import { report, sliceCrawl } from './_slicing.mjs';
+import { report, sliceCrawl, slicingConfig } from './_slicing.mjs';
 
 const PAGE_SIZE = 100;
 const DEFAULT_KEYWORDS = [''];  // empty keyword = the whole board, no topical bias
@@ -57,7 +57,8 @@ const INTER_PAGE_DELAY_MS = 300;
 // tenant's own filter lists (job categories, then cities), fetched once from
 // GET /api/v1/config/job/filters/2; the search takes them as
 // job_category_id_list / location_code_list.
-export const FEISHU_WINDOW = 10_000;
+const SLICING = slicingConfig('feishu-jobs');
+export const FEISHU_WINDOW = SLICING.cap;
 // Sent unconditionally: a no-op on tenants without ByteDance's own domain's
 // UA-sniffing rule, required on jobs.bytedance.com itself (see header).
 // NOT the shared Windows BROWSER_LIKE_USER_AGENT from _http.mjs — that one is a
@@ -234,7 +235,7 @@ export default {
         : await sliceCrawl({
           name: `feishu-jobs: ${companyName}`,
           cap: FEISHU_WINDOW,
-          order: ['job_category_id_list', 'location_code_list'],
+          order: SLICING.order,
           probe: async (filters) => {
             const json = await request(keyword, filters, 0);
             const total = Number(json?.data?.count) || 0;
