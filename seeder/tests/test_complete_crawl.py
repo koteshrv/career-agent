@@ -107,3 +107,11 @@ def test_target_countries_env_wins_and_missing_endpoints_are_tolerated(monkeypat
     assert runner.remote_jd_requests("http://api.test") == []
     assert "US" in runner.target_countries("http://api.test", refresh=True)   # falls back to the shipped file
     monkeypatch.setattr(runner, "_target_countries", None)
+
+
+def test_a_fetched_job_keeps_its_tier():
+    _, sf = _db()
+    job = {**_job("in", "Pune, India"), "jd_tier": 1}
+    assert runner.save_fetch_result(sf, job, "A long enough JD " * 20, "active") == "ok"
+    with sf() as s:
+        assert s.query(SeededJob).filter_by(fingerprint="in").one().jd_tier == 1

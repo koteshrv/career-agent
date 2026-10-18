@@ -127,6 +127,7 @@ def save_fetch_result(session_factory, job: Dict, text: Optional[str], liveness:
         "url": job.get("url", ""),
         "location": job.get("location", "Unknown"),
         "ats_provider": job.get("provider") or job.get("ats_provider"),
+        "jd_tier": job.get("jd_tier"),
     }
     rec.update(extra or {})
     if liveness == "active" and text:
@@ -1416,6 +1417,7 @@ async def job_worker(
                 "cleaned_description": cleaned_jd,
                 "structured_metadata": metadata,
                 "status": status,
+                "jd_tier": job.get("jd_tier"),
                 **extra,
             }
             upsert_job(session_factory, db_record)
