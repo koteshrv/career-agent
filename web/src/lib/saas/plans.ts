@@ -1,4 +1,4 @@
-import type { BillingInterval, Currency, Feature, PlanId, Subscription } from './types';
+import type { Allowances, BillingInterval, Currency, Feature, PlanId, Subscription } from './types';
 
 export interface PlanPrice { amount: number; currency: Currency; interval: BillingInterval }
 
@@ -6,12 +6,21 @@ export interface Plan {
   id: PlanId;
   name: string;
   tagline: string;
-  /** Monthly AI credits included (one credit = one AI evaluation or draft). */
+  /** An older API's monthly AI credits (one credit = one AI evaluation or draft). A newer API sends allowances. */
   credits: number;
   features: string[];
   entitlements: Feature[];
   prices: PlanPrice[];
 }
+
+const n = (v: number) => v.toLocaleString('en-IN');
+/** "600 job match evaluations, 60 drafts, 500 AI answers and 10 resume imports a month". */
+export const allowanceSummary = (a: Allowances) =>
+  `${n(a.evaluate)} job match evaluations, ${n(a.draft)} drafts, ${n(a.answer)} AI answers and ${n(a.resume_import)} resume imports a month`;
+
+/** A plan's feature list, its credits line replaced by the API's allowances when it sends them. */
+export const planFeatures = (plan: Plan, allowances?: Allowances) =>
+  allowances ? plan.features.map((f) => (/AI credits a month$/.test(f) ? allowanceSummary(allowances) : f)) : plan.features;
 
 // Display prices only, and the fallback when the API has no plan catalogue
 // (GET /v1/billing/plans). The server charges its own configured price, so
@@ -20,7 +29,7 @@ export const PLANS: Plan[] = [
   {
     id: 'free',
     name: 'Free',
-    tagline: 'Everything that does not need AI, free forever.',
+    tagline: 'Everything that does not need AI, free forever, plus a small monthly AI allowance.',
     credits: 0,
     entitlements: [],
     features: [

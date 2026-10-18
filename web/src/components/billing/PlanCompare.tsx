@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { planById } from '../../lib/saas/plans';
 import { FEED_LIMITS, RESUME_LIMITS } from '../../lib/saas/limits';
+import { useAllowances } from '../../lib/saas/hooks';
+import type { Allowances } from '../../lib/saas/types';
 import { cn } from '../../lib/utils';
 
 type Cell = boolean | string;
@@ -9,9 +11,32 @@ type Group = { title: string; rows: [label: string, free: Cell, pro: Cell][] };
 
 const n = (v: number) => v.toLocaleString('en-IN');
 
-/** Real limits only (plans.ts, limits.ts). Free's AI rows are on only when the API reports a free allowance. */
-function planGroups(freeCredits: number): Group[] {
+const count = (v: number): Cell => (v > 0 ? n(v) : false);
+
+/** The AI rows: one per monthly allowance, or an older API's single credits row (on for Free only when it has some). */
+function aiRows(freeCredits: number, allowances?: { free: Allowances; pro: Allowances }): Group['rows'] {
+  if (allowances) {
+    const { free, pro } = allowances;
+    return [
+      ['Job match evaluations a month (one per job scored)', count(free.evaluate), count(pro.evaluate)],
+      ['Drafts a month: cover letters, cold emails and tailored resumes', count(free.draft), count(pro.draft)],
+      ['AI answers a month: application questions, in the app or the extension', count(free.answer), count(pro.answer)],
+      ['Resume imports a month (fill your profile from your resume)', count(free.resume_import), count(pro.resume_import)],
+      ['Alerts for new matches (daily email or push)', false, true],
+    ];
+  }
   const ai = freeCredits > 0;
+  return [
+    ['AI credits a month (one per score or draft)', ai ? n(freeCredits) : false, n(planById('pro').credits)],
+    ['Match score: the skills you bring and the ones the job still wants', ai, true],
+    ['Cover letters, answers and outreach drafts', ai, true],
+    ['Fill your profile from your resume', ai, true],
+    ['Alerts for new matches (daily email or push)', false, true],
+  ];
+}
+
+/** Real limits only (plans.ts, limits.ts, and the API's allowances). */
+function planGroups(freeCredits: number, allowances?: { free: Allowances; pro: Allowances }): Group[] {
   return [
     {
       title: 'Find jobs',
@@ -31,13 +56,7 @@ function planGroups(freeCredits: number): Group[] {
     },
     {
       title: 'AI',
-      rows: [
-        ['AI credits a month (one per score or draft)', ai ? n(freeCredits) : false, n(planById('pro').credits)],
-        ['Match score: the skills you bring and the ones the job still wants', ai, true],
-        ['Cover letters, answers and outreach drafts', ai, true],
-        ['Fill your profile from your resume', ai, true],
-        ['Alerts for new matches (daily email or push)', false, true],
-      ],
+      rows: aiRows(freeCredits, allowances),
     },
   ];
 }
@@ -65,7 +84,7 @@ const pro = 'bg-primary-soft';
  * (Pricing); without it the columns are headed by the plan name (the landing page).
  */
 export function PlanCompare({ freeCredits, head, corner, className }: { freeCredits: number; head?: { free: ReactNode; pro: ReactNode; ctas?: { free: ReactNode; pro: ReactNode } }; corner?: ReactNode; className?: string }) {
-  const groups = planGroups(freeCredits);
+  const groups = planGroups(freeCredits, useAllowances());
   const col = head ? 'w-[26%] sm:w-[27%]' : 'w-[22%] sm:w-28';
   return (
     <table className={cn('w-full table-fixed border-separate border-spacing-0 text-left text-base', className)}>

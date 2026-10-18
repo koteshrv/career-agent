@@ -213,7 +213,7 @@ export function Profile() {
             <div>
               <p className="text-sm font-medium text-foreground">How it works</p>
               <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                Once these defaults are set, head over to the <strong>For you</strong> tab. The app will constantly search for these target roles, and you can use the <strong>Evaluate with AI</strong> button to score every new posting against your profile, one credit each.
+                Once these defaults are set, head over to the <strong>For you</strong> tab. The app will constantly search for these target roles, and you can use the <strong>Evaluate with AI</strong> button to score every new posting against your profile, one job match evaluation each.
               </p>
             </div>
           </div>

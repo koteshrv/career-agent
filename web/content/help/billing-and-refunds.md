@@ -18,7 +18,7 @@ Cancel any time from [Account › Billing](/account/billing) with **Cancel subsc
 - You will not be charged again.
 - Pro keeps working until the end of the period you have paid for. Then your account moves to Free.
 - Nothing is deleted when you cancel. Your profile, pipeline, drafts and saved AI results stay, and so does extension autofill.
-- What stops when Pro ends: new AI scores and drafts, and any unused AI credits.
+- What stops when Pro ends: new AI scores and drafts beyond Free's monthly allowances, and Pro's background scoring.
 - Changed your mind? Press **Resume subscription** any time before the period ends.
 
 ## Refunds

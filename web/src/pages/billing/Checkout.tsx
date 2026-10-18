@@ -7,8 +7,8 @@ import { CreditMeter } from '../../components/billing/CreditMeter';
 import { safeNext } from '../../components/auth/next';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, saas, type CheckoutOrder } from '../../lib/saas/client';
-import { billableCurrency, formatPrice, gstOn, offeredPrices, planById, withGst } from '../../lib/saas/plans';
-import { usePlanCatalogue } from '../../lib/saas/hooks';
+import { allowanceSummary, billableCurrency, formatPrice, gstOn, offeredPrices, planById, withGst } from '../../lib/saas/plans';
+import { useAllowances, usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { getInitialCurrency } from '../../lib/geoPricing';
 
@@ -85,6 +85,7 @@ export function Checkout() {
   }, [polling, setSession]);
 
   const catalogue = usePlanCatalogue();
+  const allowances = useAllowances();
   const qc = params.get('currency');
   const currency: Currency = billableCurrency(qc === 'INR' || qc === 'USD' ? qc : getInitialCurrency().currency);
   const next = safeNext(params.get('next'), '/jobs');
@@ -253,7 +254,7 @@ export function Checkout() {
         <dl className="mt-4 divide-y divide-border text-sm">
           <div className="flex justify-between gap-4 py-2.5">
             <dt className="text-muted-foreground">Plan</dt>
-            <dd className="text-foreground">CareerAgent Pro · {pro.credits} AI credits a month</dd>
+            <dd className="text-right text-foreground">CareerAgent Pro · {allowances ? allowanceSummary(allowances.pro) : `${pro.credits} AI credits a month`}</dd>
           </div>
           <div className="flex justify-between gap-4 py-2.5">
             <dt className="text-muted-foreground">Billing</dt>

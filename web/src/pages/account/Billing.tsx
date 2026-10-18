@@ -243,7 +243,7 @@ export function AccountBilling() {
             <p className="font-medium text-foreground">You lose</p>
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               <li>New AI scores and drafts</li>
-              <li>Unused AI credits</li>
+              <li>Pro's larger AI allowances (Free's apply again)</li>
             </ul>
           </div>
           {!pastDue && (

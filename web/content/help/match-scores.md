@@ -17,9 +17,9 @@ A score is an opinion, not a guarantee. It can miss things a recruiter would not
 
 ## How to get one (Pro)
 
-- **One job at a time.** Open a posting and press **Evaluate**. It costs one AI credit. If the AI cannot score the posting, no credit is used.
+- **One job at a time.** Open a posting and press **Evaluate**. It uses one of your monthly [job match evaluations](/help/ai-credits). If the AI cannot score the posting, none is used.
 - **Many at once.** On [For you](/matches), choose **Evaluate with AI** and pick how many postings to score (20, 50, 100 or all). You see the most it can cost before you start, and you can stop at any time.
-- **Automatically.** While you are on Pro, your account also scores new postings that look like a fit in the background, without using your credits. These appear in For you, marked "Scored by your account". Scores are kept for 90 days.
+- **Automatically.** While you are on Pro, your account also scores new postings that look like a fit in the background, without using your monthly allowance. These appear in For you, marked "Scored by your account". Scores are kept for 90 days.
 
 You set a **minimum match score** in your Profile (70 unless you change it). Postings scored below it are left out of For you and your digest.
 
@@ -38,7 +38,7 @@ Without Pro, For you still works, without AI: it shows postings that match the t
 
 **Pro adds:**
 
-- 500 AI credits a month, for match scores, drafts and reading your resume ([AI credits and limits](/help/ai-credits));
+- larger monthly AI allowances: 600 job match evaluations, 60 drafts, 500 AI answers and 10 resume imports ([AI allowances and limits](/help/ai-credits));
 - background scoring of new postings, as above;
 - new match alerts: an optional notification on your device and an optional daily email of your best new matches, both switched on in your account;
 - keeping up to 4 resumes in your account instead of 1 ([Resumes and documents](/help/resumes-and-documents)).

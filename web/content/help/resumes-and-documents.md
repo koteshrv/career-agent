@@ -33,7 +33,7 @@ The resumes on your [Profile](/profile) page are stored inside the browser exten
 
 ## Drafts
 
-Cover letters and cold emails written on [Drafts](/drafts) are saved in this browser. The 24 most recent are kept. Each AI draft uses one [AI credit](/help/ai-credits). A tailored resume needs the browser extension, which builds the PDF on your computer.
+Cover letters and cold emails written on [Drafts](/drafts) are saved in this browser. The 24 most recent are kept. Each AI draft uses one of your monthly [drafts](/help/ai-credits). A tailored resume needs the browser extension, which builds the PDF on your computer.
 
 ## Deleting
 
