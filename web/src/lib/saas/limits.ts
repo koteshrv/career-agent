@@ -10,6 +10,8 @@ export const RESUME_LIMITS = { free: 1, pro: 4 } as const;
 /** Generated documents kept, by plan, each for DOCUMENT_DAYS. */
 export const DOCUMENT_LIMITS = { free: 5, pro: 30 } as const;
 export const DOCUMENT_DAYS = 90;
+/** Postings a day from the job index, by who is asking (career-agent-api src/quota.ts). The server enforces it; this is for copy only. */
+export const FEED_LIMITS = { anon: 1_500, free: 5_000, pro: 20_000 } as const;
 
 /** "at 5:30 AM" today, "on 19 Oct at 5:30 AM" otherwise; '' when the server sent no usable time. */
 export function resetPhrase(iso: unknown, now = new Date()): string {

@@ -6,7 +6,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, Star } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
-import { fetcher } from '../lib/api';
+import { ApiError, fetcher } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
@@ -28,6 +28,7 @@ import { primaryLocation } from './JobRow';
 import { UpgradeGate } from './billing/UpgradeGate';
 import { UpgradeDialog } from './billing/UpgradeDialog';
 import { AppliedButton } from './AppliedButton';
+import { QuotaNotice } from './QuotaNotice';
 
 interface ReadingPaneProps {
   job: Job;
@@ -48,7 +49,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
 
   // The feed omits long fields; fetch the full posting when they are missing.
   const needsFullFetch = Boolean(job && !job.description && !job.cleaned_description && !job.raw_description);
-  const { data: detailData, isLoading: isFetchingDetail } = useSWR<JobDetailResponse>(needsFullFetch && job?.id ? `/v1/jobs/${job.id}` : null, fetcher);
+  const { data: detailData, error: detailError, isLoading: isFetchingDetail } = useSWR<JobDetailResponse>(needsFullFetch && job?.id ? `/v1/jobs/${job.id}` : null, fetcher);
+  const detailQuota = detailError instanceof ApiError && detailError.daily;
 
   const current: Job = detailData?.job || job;
   const pins = usePins();
@@ -71,7 +73,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
     return txt.value;
   };
 
-  const rawDesc = current.description || current.cleaned_description || current.raw_description || '';
+  // Past the daily quota the full posting does not load; the feed's excerpt, when it sent one, stands in.
+  const rawDesc = current.description || current.cleaned_description || current.raw_description || (detailQuota && current.excerpt) || '';
   const description = decodeHtml(rawDesc);
   
 
@@ -390,10 +393,15 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                 <div className="h-3.5 w-11/12 animate-pulse rounded-sm bg-muted" />
                 <div className="h-3.5 w-4/5 animate-pulse rounded-sm bg-muted" />
               </div>
-            ) : description ? (
-              <div className="reading">
-                <ReactMarkdown rehypePlugins={[rehypeRaw, rehypeSanitize]}>{description}</ReactMarkdown>
-              </div>
+            ) : description || detailQuota ? (
+              <>
+                {description && (
+                  <div className="reading">
+                    <ReactMarkdown rehypePlugins={[rehypeRaw, rehypeSanitize]}>{description}</ReactMarkdown>
+                  </div>
+                )}
+                {detailQuota && <QuotaNotice className={cn('max-w-md rounded-md border border-border-strong', description && 'mt-6')} />}
+              </>
             ) : (
               <p className="text-base text-muted-foreground">
                 The feed has no description for this posting. Read it on {current.company}'s site.

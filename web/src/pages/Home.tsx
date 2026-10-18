@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
-import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock, ArrowLeft, SearchX } from 'lucide-react';
+import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft, SearchX } from 'lucide-react';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
 import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
@@ -23,6 +23,7 @@ import { useAuth, useEntitlement } from '../context/AuthContext';
 import { BYOK_ENABLED } from '../lib/saas/flags';
 import { saas, type ServerMatch } from '../lib/saas/client';
 import { AppliedButton } from '../components/AppliedButton';
+import { QuotaNotice } from '../components/QuotaNotice';
 
 const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
@@ -165,6 +166,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
   const isReachingEnd = isEmpty || (fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
   const dailyLimit = error instanceof ApiError && error.daily;
+  // An error on a later page keeps the postings already loaded; only an error with nothing to show replaces the list.
+  const failedEmpty = Boolean(error) && jobs.length === 0;
   // The unfiltered feed stops at the API's shallow depth; say so instead of implying that is everything.
   const shallowEnd = isReachingEnd && !matches && !hasActiveFilters && rawJobs.length >= 20;
 
@@ -236,10 +239,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const summary = isLoadingInitialData
     ? 'Loading'
-    : dailyLimit
-    ? 'Daily limit reached'
-    : error
-    ? 'Feed unavailable'
+    : failedEmpty
+    ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
     : total !== undefined
     ? `${total.toLocaleString()} ${total === 1 ? 'match' : 'matches'}`
     : !matches && !hasActiveFilters
@@ -394,15 +395,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   </ul>
                 )}
 
-                {dailyLimit && (
-                  <EmptyState
-                    icon={<Clock />}
-                    title="Daily browsing limit reached"
-                    body={error.message}
-                  />
-                )}
+                {failedEmpty && dailyLimit && <QuotaNotice className="px-5 py-6" />}
 
-                {error && !dailyLimit && (
+                {failedEmpty && !dailyLimit && (
                   <EmptyState
                     icon={<AlertCircle />}
                     title="The job feed is not reachable"
@@ -433,10 +428,22 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                     {jobs.map((job) => (
                       <JobRow key={job.id} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} action={matches ? <AppliedButton job={job} size="sm" /> : undefined} />
                     ))}
-                    {!isReachingEnd && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
+                    {!isReachingEnd && !error && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>
                 )}
                 <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+
+                {error && jobs.length > 0 && (dailyLimit ? (
+                  <QuotaNotice className="sticky bottom-0 border-t border-border-strong" />
+                ) : (
+                  <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-sm text-muted-foreground">
+                    The next postings did not load.
+                    <Button size="sm" onClick={() => mutate()} disabled={isValidating}>
+                      <RefreshCw className={isValidating ? 'animate-spin' : ''} />
+                      Try again
+                    </Button>
+                  </div>
+                ))}
 
                 {jobs.length > 0 && isReachingEnd && !isEmpty && (
                   <p className="p-3 text-center text-sm text-muted-foreground">
@@ -453,7 +460,16 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               </section>
             ) : selectedJobId ? (
               <section aria-label="Job details" className="min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card">
-                {linkGone || linkedError ? (
+                {linkedError instanceof ApiError && linkedError.daily ? (
+                  <div className="max-w-md p-2">
+                    {/* The list beside it already says so on wide screens. */}
+                    <QuotaNotice className={cn(failedEmpty && 'lg:hidden')} />
+                    <Button className="ml-4 sm:ml-5" onClick={() => setJob(null)}>
+                      <ArrowLeft />
+                      {matches ? 'Back to For you' : 'Back to jobs'}
+                    </Button>
+                  </div>
+                ) : linkGone || linkedError ? (
                   <EmptyState
                     icon={<SearchX />}
                     title={linkGone ? 'This posting has closed or moved' : 'This posting did not load'}

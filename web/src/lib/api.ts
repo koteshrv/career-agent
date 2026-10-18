@@ -171,18 +171,23 @@ export class ApiError extends Error {
 }
 
 export const fetcher = async (url: string) => {
-  // The session cookie identifies a signed-in user to the daily quota. Needs the API
-  // build that sends Access-Control-Allow-Credentials (career-agent-api >= 866a43e).
-  const res = await indexFetch(API_BASE_URL + url, { credentials: 'include' });
-  if (!res.ok) {
+  for (let attempt = 0; ; attempt++) {
+    // The session cookie identifies a signed-in user to the daily quota. Needs the API
+    // build that sends Access-Control-Allow-Credentials (career-agent-api >= 866a43e).
+    const res = await indexFetch(API_BASE_URL + url, { credentials: 'include' });
+    if (res.ok) return res.json();
     const ra = Number(res.headers.get('retry-after'));
     const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
     const body: { error?: unknown; code?: unknown } = await res.json().catch(() => ({}));
     // The per-minute limiter says Retry-After: 60; the daily quota says code daily_quota and waits for midnight UTC.
     const daily = res.status === 429 && (body?.code === 'daily_quota' || (retryAfter ?? 0) > 120);
+    // The per-minute limit: wait as long as the API asks (a minute at most), once, before showing an error.
+    if (res.status === 429 && !daily && attempt === 0) {
+      await new Promise((r) => setTimeout(r, Math.min(retryAfter ?? 5, 60) * 1000));
+      continue;
+    }
     throw new ApiError(res.status, retryAfter, daily, typeof body?.error === 'string' ? body.error : '');
   }
-  return res.json();
 };
 
 export type ReportReason = 'dead_link' | 'already_closed' | 'spam_or_scam' | 'incorrect_metadata';
