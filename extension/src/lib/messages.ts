@@ -18,7 +18,6 @@ export type Msg =
   | { type: 'APPLICATION_SUBMITTED'; job: JobDetails }
   | { type: 'COMPANY_SIGNAL'; company: string }
   | { type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }
-  | { type: 'COMPILE_LATEX'; tex: string }
   | { type: 'SAVE_JOB'; job: JobDetails }
   | { type: 'GET_UPLOAD_RESUME' };
 
@@ -35,7 +34,7 @@ export type ErrCode =
   | 'BAD_PAYLOAD'
   | 'UNKNOWN_ACTION'
   | 'RATE_LIMITED'
-  | 'TIMEOUT' | 'NOT_SUPPORTED' | 'LATEX_FAILED';
+  | 'TIMEOUT' | 'NOT_SUPPORTED';
 
 export type Res<T> = { ok: true; data: T } | { ok: false; code: ErrCode; message: string };
 

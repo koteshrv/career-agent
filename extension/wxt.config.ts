@@ -23,9 +23,8 @@ export default defineConfig({
     // activeTab + scripting: on-demand injection of the autofill script into the tab the user clicked the toolbar
     // button or pressed Alt+Shift+F on (any other ATS: Keka, Darwinbox, Zoho Recruit, ...); also the active tab's
     // URL/title in the popup, so no `tabs`.
-    // unlimitedStorage: stored resume PDFs and LaTeX sources can pass chrome.storage.local's 10 MB default.
-    // offscreen: the LaTeX engine runs in a Web Worker, which a service worker cannot spawn.
-    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'offscreen'],
+    // unlimitedStorage: stored resume PDFs can pass chrome.storage.local's 10 MB default.
+    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage'],
     host_permissions: [
       '*://*.greenhouse.io/*',
       '*://*.lever.co/*',
@@ -67,11 +66,10 @@ export default defineConfig({
           },
         }
       : {}),
-    // 'wasm-unsafe-eval' is for the bundled pdfTeX engine; connect-src 'self' lets its worker read the bundled TeX Live
-    // files, and the API host is the only other origin extension pages talk to. Dev adds WXT's HMR origin.
+    // The API host is the only origin extension pages talk to. Dev adds WXT's HMR origin.
     content_security_policy: {
       extension_pages: [
-        `script-src 'self' 'wasm-unsafe-eval'${mode === 'development' ? ' http://localhost:3000' : ''}`,
+        `script-src 'self'${mode === 'development' ? ' http://localhost:3000' : ''}`,
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",

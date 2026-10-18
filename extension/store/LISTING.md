@@ -65,10 +65,9 @@ the disclosures below against what the extension actually does.
 | Permission | Justification |
 |---|---|
 | `storage` | Keeps the user's profile, saved answers, resumes, job pipeline, settings and CareerAgent sign-in token on the device in chrome.storage.local, so forms can be filled and applications tracked. |
-| `unlimitedStorage` | Resumes are stored as PDFs (up to 5 MB each, several allowed) together with LaTeX resume sources; a few of them pass the default 10 MB local storage quota. |
+| `unlimitedStorage` | Resumes are stored as PDFs (up to 5 MB each, several allowed) so autofill can attach them to application forms; a few of them pass the default 10 MB local storage quota. |
 | `activeTab` | When the user clicks the toolbar button or presses Alt+Shift+F on an application form outside the four listed ATS hosts (for example Keka, Zoho Recruit, SmartRecruiters, Freshteam, Workable or a company's own careers page), it gives temporary access to that one tab so the extension can read the posting's title and company and fill the form. The popup also reads that tab's URL and title to show which job is open. No access to any other tab or site. |
 | `scripting` | Injects the extension's own packaged autofill script (content-scripts/content.js) into the tab granted by activeTab, on that click only. No code is fetched or built at runtime. |
-| `offscreen` | The dashboard can ask the extension to typeset a tailored resume from LaTeX into a PDF. The bundled pdfTeX engine runs in a Web Worker, which an MV3 service worker cannot start, so it runs in an offscreen document. |
 | Host `*://*.greenhouse.io/*`, `*://*.lever.co/*`, `*://*.ashbyhq.com/*`, `*://*.myworkdayjobs.com/*` | The autofill content script runs on these applicant tracking systems' job pages (and in Greenhouse forms embedded as iframes on company career sites) to show the Autofill panel, fill the form, add the draft-answer button beside open questions, and mark the job Applied once the site confirms the submission. |
 | Host `https://api.careeragent.fyi/*` | The CareerAgent API, called only with the user's sign-in: AI matching of form questions to profile fields and AI answer drafts; and, only if the user turns on anonymous stats, the stats calls. |
 | Content script `https://www.linkedin.com/jobs/*`, `https://www.naukri.com/job-listings-*` | Adds the "Save to CareerAgent" button next to Apply/Save on a single job page and, when the user clicks it, reads that page's job title, company and description to save the job to the local pipeline. Nothing is clicked, scrolled or fetched on the user's behalf. |
@@ -81,9 +80,8 @@ profile and pipeline. The keyboard shortcut (`commands`) is Alt+Shift+F for auto
 
 **Are you using remote code?** No.
 
-All JavaScript and the pdfTeX WebAssembly engine (with its TeX Live files) are in the package. The extension does not
-load scripts, WebAssembly or configuration from the network, and uses no `eval`. The `wasm-unsafe-eval` CSP entry only
-lets the packaged pdfTeX `.wasm` run.
+All JavaScript is in the package. The extension does not load scripts or configuration from the network, uses no
+`eval`, and runs no WebAssembly.
 
 ### Data usage
 

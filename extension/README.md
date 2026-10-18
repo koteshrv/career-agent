@@ -1,6 +1,6 @@
 # CareerAgent Extension
 
-The browser half of [CareerAgent](https://careeragent.fyi): autofills ATS application forms from your profile, saves LinkedIn and Naukri jobs with a Queue button, and tracks what you applied to. Free, with no API keys and no payments: AI goes through your CareerAgent account (Pro is bought on the website). Autofill never clicks Submit. It also typesets LaTeX resumes locally with a bundled pdfTeX. Manifest V3, built with [WXT](https://wxt.dev).
+The browser half of [CareerAgent](https://careeragent.fyi): autofills ATS application forms from your profile, saves LinkedIn and Naukri jobs with a Queue button, and tracks what you applied to. Free, with no API keys and no payments: AI goes through your CareerAgent account (Pro is bought on the website). Autofill never clicks Submit. Manifest V3, built with [WXT](https://wxt.dev).
 
 Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](https://github.com/koteshrv/career-agent-web/blob/main/docs/ARCHITECTURE.md).
 
@@ -11,7 +11,6 @@ Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](http
 - **Sign in** (Settings → CareerAgent account): opens careeragent.fyi/extension/connect; the signed-in dashboard mints an extension token (`POST /v1/auth/extension-token`, `cae_…`, 7 days) and hands it over the bridge (`set_hosted_token`). The extension sends it as `Authorization: Bearer cae_…`; `ping` reports its expiry so the dashboard renews it. AI counts toward the account's allowance. Autofill and tracking work signed out.
 - **AI through your CareerAgent account, never a vendor key**: form field mapping and answer drafts (`src/lib/ai-client.ts`). Running into the plan's AI limit (429), a pause (503) or a missing AI route (404, the AI buttons hide) shows a plain message; autofill keeps working.
 - **Queue on LinkedIn and Naukri**: a button next to Apply/Save on a single job page (`/jobs/view/…`, `currentJobId=…`, Naukri `job-listings-…`). It reads the title, company and job description off the page you have open when you click it. It is saved to the pipeline as Saved, where the dashboard picks it up; nothing is sent. Nothing is clicked, scrolled, paged or fetched for you, and no logged-in session is automated.
-- **LaTeX**: resumes are compiled inside the extension by a WebAssembly pdfTeX with a static TeX Live subset, so no network is needed and nothing leaves the browser.
 - **Bridge** to the dashboard over `externally_connectable`, restricted to the exact origins `https://careeragent.fyi` and `https://jobs.careeragent.fyi`, origin-checked again in code, rate-limited and payload-clamped.
 
 Profile, pipeline, resumes and the sign-in token live in `chrome.storage.local`; the token is kept apart from settings and is never exported or sent over the dashboard bridge. Nothing is fetched at install or run time to change the extension's behaviour.
@@ -45,7 +44,6 @@ entrypoints/
   background.ts        service worker: badge, autofill shortcut, popup/content messages, dashboard bridge, API calls
   content.ts           injected on ATS pages (and their frames): extraction, autofill, submit watch, inline AI helper
   jobboards.content.ts LinkedIn /jobs/* and Naukri job-listings pages: the Queue button
-  offscreen/           hidden page hosting the pdfTeX Web Worker (service workers cannot spawn workers)
   popup/               React popup: This job, Pipeline, Profile, Settings
 src/
   lib/bridge.ts        actions the dashboard may call, with origin and payload checks
@@ -54,13 +52,10 @@ src/
   lib/ai-client.ts     mapLabelsWithAI / draftAnswer for content scripts (messages to the background)
   lib/backend.ts       sign-in token, AI routes and errors, Queue saves
   lib/jobboards.ts     LinkedIn / Naukri job id, page reading for the Queue button
-  lib/latex/           template, engine client, offscreen compile
   lib/autofill/        field matching, saved answers, resume attachment
   lib/storage.ts       chrome.storage.local access, several resumes with one upload PDF
   lib/telemetry.ts     the opt-in stats calls listed under Data sent
   lib/submit-watch.ts  marks Applied only after the ATS confirms the submission
-public/latex/          pdfTeX engine (SwiftLaTeX, EPL-2.0)
-public/texlive/        static TeX Live subset (see public/texlive/README.md)
 tests/                 node:test suites
 ```
 
@@ -81,14 +76,14 @@ Reload the extension at chrome://extensions after a build; Chrome caches the man
 
 Each one, with the feature that needs it, is justified in [store/LISTING.md](store/LISTING.md).
 
-- `storage`, `unlimitedStorage` (resume PDFs and LaTeX sources), `activeTab` + `scripting` (autofill on any other ATS, injected into the tab you click the toolbar button or press Alt+Shift+F on), `offscreen` (LaTeX worker).
+- `storage`, `unlimitedStorage` (resume PDFs), `activeTab` + `scripting` (autofill on any other ATS, injected into the tab you click the toolbar button or press Alt+Shift+F on).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, opt-in stats).
 - Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`, for the Queue button only.
 - No optional host permissions and no runtime permission prompts.
-- Content security policy: WebAssembly for pdfTeX; `connect-src` is `'self'` and the API host.
+- Content security policy: no WebAssembly; `connect-src` is `'self'` and the API host.
 
 Install warning: Chrome's "Read and change your data on a number of websites", whose details list greenhouse.io, lever.co, ashbyhq.com, myworkdayjobs.com, api.careeragent.fyi, www.linkedin.com and www.naukri.com.
 
 ## License
 
-MIT for this repository's code. Vendored components keep their own licenses: SwiftLaTeX pdfTeX (EPL-2.0), TeX Live files (their respective free licenses, listed upstream), career-ops prompts (see career-ops.org).
+MIT.

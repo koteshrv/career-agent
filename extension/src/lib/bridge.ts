@@ -19,8 +19,6 @@ import {
   importAll,
   type ExportBundle,
 } from './storage';
-import { resumeBodyFromModel, wrapResume, isFullDocument, sanitizeDocument } from './latex/template';
-import { compileLatexInOffscreen } from './latex/compile';
 import { sanitizeProfile, sanitizeApplication, str } from './sanitize';
 export { sanitizeProfile, sanitizeApplication } from './sanitize';
 import { BridgeError } from './messages';
@@ -49,8 +47,7 @@ export type ExternalRequest =
   | { action: 'set_upload_resume'; payload: { id?: unknown } }
   | { action: 'evaluate_jobs'; payload: { jobs?: unknown } }
   | { action: 'export_data' }
-  | { action: 'import_data'; payload: { bundle?: unknown; mode?: unknown } }
-  | { action: 'compile_latex'; payload: { tex?: unknown } };
+  | { action: 'import_data'; payload: { bundle?: unknown; mode?: unknown } };
 
 /** Exact origins of the dashboard; keep in sync with externally_connectable in wxt.config.ts. */
 export const DASHBOARD_ORIGINS = ['https://careeragent.fyi', 'https://jobs.careeragent.fyi'];
@@ -186,18 +183,12 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
       await deleteApplication(id);
       return { deleted: true };
     }
-    case 'compile_latex': {
-      const tex = str(msg.payload?.tex, 200_000);
-      if (!tex) throw new BridgeError('BAD_PAYLOAD', 'tex is required');
-      const compiled = await compileLatexInOffscreen(isFullDocument(tex) ? sanitizeDocument(tex) : wrapResume(resumeBodyFromModel(tex)));
-      return { pdf: compiled.pdf, log: compiled.pdf ? undefined : compiled.log };
-    }
     default:
       throw new BridgeError('UNKNOWN_ACTION', `Unknown action: ${String((msg as { action?: unknown })?.action)}`);
   }
 }
 
-/** Keeps the MV3 service worker alive during long awaits (backend AI calls and LaTeX compiles can take 30–60 s). */
+/** Keeps the MV3 service worker alive during long awaits (backend AI calls can take 30–60 s). */
 export function withKeepalive<T>(p: Promise<T>): Promise<T> {
   const timer = setInterval(() => {
     chrome.runtime.getPlatformInfo().catch(() => {});
