@@ -1,0 +1,40 @@
+---
+title: Resumes and documents
+description: Where your resumes are kept, how many you can store on Free and Pro, and how long generated documents last.
+date: 2026-10-18
+order: 7
+---
+
+There are three places a resume or document can live. Each one is your choice.
+
+## In your account: resume PDFs
+
+Under [Account](/account), **Resumes** keeps PDF copies of your resume in your CareerAgent account, so they follow you to any browser.
+
+- **Free keeps 1 resume. Pro keeps up to 4.**
+- PDF files only, up to 2 MB each.
+- Mark one as **primary** to use it by default.
+- Files are encrypted before they are stored. You can download or delete them at any time.
+
+If you use **Fill from resume with AI** (Pro) while signed in, the PDF you choose is also kept here when you apply the results, if it is 2 MB or smaller.
+
+If your Pro plan ends while you have more than one resume stored, nothing is deleted. You just cannot add another until you are down to one.
+
+## In your account: generated documents
+
+Tailored resume PDFs you save to your account from [Drafts](/drafts) appear under **Documents**.
+
+- **Free keeps your latest 5. Pro keeps your latest 30.** When you save a new one past the limit, the oldest is removed.
+- **Each document is kept for 90 days**, then deleted automatically. Download anything you want to keep for longer.
+
+## In the browser extension
+
+The resumes on your [Profile](/profile) page are stored inside the browser extension on your computer, not in your account. They can be PDF, LaTeX (`.tex`), Markdown or text files up to 5 MB. The PDF you mark for uploads is the one attached to application forms. A `.tex` resume becomes the template for tailored resumes, and text files add facts the AI can draw on.
+
+## Drafts
+
+Cover letters and cold emails written on [Drafts](/drafts) are saved in this browser. The 24 most recent are kept. Each AI draft uses one [AI credit](/help/ai-credits). A tailored resume needs the browser extension, which builds the PDF on your computer.
+
+## Deleting
+
+Delete any stored resume or document from Account. [Deleting your account](/help/privacy-and-deleting-your-account) removes every resume and document kept in it.

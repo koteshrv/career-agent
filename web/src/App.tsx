@@ -12,6 +12,7 @@ import { Logs } from './pages/Logs';
 import { About } from './pages/About';
 import { Privacy, Terms, Contact, Refund, Shipping } from './pages/Legal';
 import { Landing } from './pages/Landing';
+import { HelpIndex, HelpArticle, BlogIndex, BlogPost } from './pages/Content';
 import { BotCheck } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
 import { ThemeProvider } from './components/ThemeProvider';
@@ -28,6 +29,9 @@ import { Pricing } from './pages/billing/Pricing';
 import { Checkout } from './pages/billing/Checkout';
 import { Account } from './pages/account/Account';
 import { AccountBilling } from './pages/account/Billing';
+
+// Help and blog describe the hosted service (plans, credits, billing), so a self-hosted build leaves them out.
+const HOSTED = import.meta.env.VITE_APP_MODE !== 'selfhosted';
 
 function App() {
   // Pull the extension's copy of profile + tracker on load and whenever the tab regains focus.
@@ -72,6 +76,10 @@ function App() {
                         <Route path="/contact" element={<Contact />} />
                         <Route path="/refund" element={<Refund />} />
                         <Route path="/shipping" element={<Shipping />} />
+                        {HOSTED && <Route path="/help" element={<HelpIndex />} />}
+                        {HOSTED && <Route path="/help/:slug" element={<HelpArticle />} />}
+                        {HOSTED && <Route path="/blog" element={<BlogIndex />} />}
+                        {HOSTED && <Route path="/blog/:slug" element={<BlogPost />} />}
                         <Route path="/drafts" element={<Drafts />} />
                         <Route path="/quick-generate" element={<Navigate to="/drafts" replace />} />
 

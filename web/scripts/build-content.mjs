@@ -1,0 +1,98 @@
+// After `vite build`: one static HTML file per help article and blog post, so crawlers that run no JavaScript
+// still get the article, its title, description, canonical URL and JSON-LD. The SPA mounts on top and replaces #root.
+// Also writes dist/blog/rss.xml and adds every article to dist/sitemap-static.xml. No dependencies beyond the app's own.
+//
+// Files are dist/help/<slug>.html, not dist/help/<slug>/index.html: Cloudflare Pages serves x.html at /x but redirects
+// /x/index.html to /x/, and every canonical on the site (src/lib/canonical.ts) has no trailing slash.
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import Markdown from 'react-markdown';
+import { parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
+
+if (process.env.VITE_APP_MODE === 'selfhosted') {
+  console.log('build-content: self-hosted build, no help or blog pages');
+  process.exit(0);
+}
+
+const root = new URL('..', import.meta.url);
+const dist = new URL('dist/', root);
+const SITE = (process.env.VITE_SITE_URL || 'https://careeragent.fyi').replace(/\/+$/, '');
+const template = readFileSync(new URL('index.html', dist), 'utf8');
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Replace one piece of the built index.html, failing the build if index.html no longer has it. */
+function swap(html, pattern, replacement) {
+  if (!pattern.test(html)) throw new Error(`build-content: index.html has no ${pattern}`);
+  return html.replace(pattern, replacement);
+}
+
+function writePage(path, { title, description, body, type = 'website', jsonLd }) {
+  const url = `${SITE}${path}`;
+  let html = swap(template, /<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
+  for (const [attr, key, value] of [
+    ['name', 'description', description], ['property', 'og:title', title], ['property', 'og:description', description],
+    ['name', 'twitter:title', title], ['name', 'twitter:description', description], ['property', 'og:type', type],
+  ]) html = swap(html, new RegExp(`(<meta ${attr}="${key}" content=")[^"]*(")`), `$1${esc(value)}$2`);
+  const head = [
+    `<link rel="canonical" href="${url}" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<link rel="alternate" type="application/rss+xml" title="CareerAgent Blog" href="${SITE}/blog/rss.xml" />`,
+    // `<` escaped so no article text can close the script element.
+    jsonLd && `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`,
+  ].filter(Boolean).join('\n    ');
+  html = swap(html, /<\/head>/, `    ${head}\n  </head>`);
+  html = swap(html, /\s*<noscript>[\s\S]*?<\/noscript>/, ''); // the site-wide fallback; this page has its own content
+  html = swap(html, /<div id="root"><\/div>/, `<div id="root"><main style="max-width:800px;margin:0 auto;padding:32px 16px">${body}</main></div>`);
+  const file = new URL(`.${path}.html`, dist);
+  mkdirSync(new URL('.', file), { recursive: true });
+  writeFileSync(file, html);
+  return url;
+}
+
+const sitemap = [];
+const rssItems = [];
+for (const section of /** @type {const} */ (['help', 'blog'])) {
+  const { path, name, description } = SECTIONS[section];
+  const dir = new URL(`content/${section}/`, root);
+  const list = sortArticles(section, readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => parseArticle(f.slice(0, -3), readFileSync(new URL(f, dir), 'utf8'))));
+
+  const links = list.map((a) => `<li><a href="${path}/${a.slug}">${esc(a.title)}</a><p>${esc(a.description)}</p></li>`).join('');
+  sitemap.push({ loc: writePage(path, { title: `${name} | CareerAgent`, description, body: `<h1>${esc(name)}</h1><p>${esc(description)}</p><ul>${links}</ul>` }), lastmod: list.map((a) => a.updated).sort().at(-1) });
+
+  for (const a of list) {
+    const url = `${SITE}${path}/${a.slug}`;
+    const article = renderToStaticMarkup(createElement(Markdown, null, a.body));
+    const dated = section === 'blog' ? `<p><time datetime="${a.date}">${formatDate(a.date)}</time></p>` : `<p>Updated <time datetime="${a.updated}">${formatDate(a.updated)}</time></p>`;
+    const org = { '@type': 'Organization', name: 'CareerAgent', url: SITE };
+    writePage(`${path}/${a.slug}`, {
+      title: articleTitle(section, a.title), description: a.description, type: 'article',
+      body: `<p><a href="${path}">${esc(name)}</a></p><article><h1>${esc(a.title)}</h1>${dated}${article}</article>`,
+      jsonLd: {
+        '@context': 'https://schema.org', '@type': section === 'blog' ? 'BlogPosting' : 'Article',
+        headline: a.title, description: a.description, datePublished: a.date, dateModified: a.updated,
+        url, mainEntityOfPage: url, author: org, publisher: org, image: `${SITE}/social-preview.png`,
+      },
+    });
+    sitemap.push({ loc: url, lastmod: a.updated });
+    if (section === 'blog') rssItems.push(`    <item>\n      <title>${esc(a.title)}</title>\n      <link>${url}</link>\n      <guid isPermaLink="true">${url}</guid>\n      <pubDate>${new Date(`${a.date}T00:00:00Z`).toUTCString()}</pubDate>\n      <description>${esc(a.description)}</description>\n    </item>`);
+  }
+}
+
+writeFileSync(new URL('blog/rss.xml', dist), `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>CareerAgent Blog</title>
+    <link>${SITE}/blog</link>
+    <atom:link href="${SITE}/blog/rss.xml" rel="self" type="application/rss+xml" />
+    <description>${esc(SECTIONS.blog.description)}</description>
+    <language>en-in</language>
+${rssItems.join('\n')}
+  </channel>
+</rss>
+`);
+
+const sitemapFile = new URL('sitemap-static.xml', dist);
+const urls = sitemap.map((u) => `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n  </url>`).join('\n');
+writeFileSync(sitemapFile, swap(readFileSync(sitemapFile, 'utf8'), /<\/urlset>/, `${urls}\n</urlset>`));
+console.log(`build-content: ${sitemap.length} pages, ${rssItems.length} RSS items`);
