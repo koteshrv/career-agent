@@ -140,7 +140,7 @@ Response `200 Invoice[]`, newest first:
 [{ "id": "inv_…", "date": "…", "amount": 299, "currency": "INR", "status": "paid", "url": "https://…/invoice.pdf" }]
 ```
 
-`status` is `paid` or `refunded` (after a full refund); render any other value as is. `url` is a provider-hosted invoice/receipt link (Razorpay's `short_url`) or `null` until it is known. GST invoices for India: the server issues them (Razorpay Invoices or own PDF) with the business GSTIN.
+`status` is `paid` or `refunded` (after a full refund); render any other value as is. `url` is a provider-hosted invoice/receipt link (Razorpay's `short_url`) or `null` until it is known. The rows are payment receipts; no GST is charged, so there is no GST invoice.
 
 ### 3.11 `DELETE /v1/account` — auth: session
 
@@ -301,14 +301,17 @@ The client merges `profile` into the stored profile; nothing about the resume is
 
 | Plan | Entitlements | Credits / period | Price (display) |
 |---|---|---|---|
-| Free | none | 0 | ₹0 |
-| Pro | `ai_evaluate`, `ai_drafts`, `ai_resume_import`, `ai_tailor` | 500 a month (3-month plans grant 500 each month) | ₹299/month, ₹799/3 months, GST included; $9/month (Stripe, later) |
+| Free | all four below, while the plan has credits | 10 a calendar month (UTC) | ₹0 |
+| Basic | `ai_evaluate`, `ai_drafts`, `ai_resume_import`, `ai_tailor` | 400 a billing month | ₹149/month |
+| Pro | the same, plus background matching and match alerts | 1,000 a billing month (3-month and one-time periods reset monthly) | ₹299/month, ₹799/3 months; $9/month (Stripe, later) |
+
+Prices are the whole amount: no GST is charged. Credits are one weighted pool (`AI_CREDIT_WEIGHTS`); a call short of credits answers `402 out_of_credits { needed, left, resetsAt }`. The API's `openapi.yaml` is the reference for the session `usage.credits`, `GET /v1/billing/plans` (`plans[].plan`, `credits`, `weights`), checkout `mode: 'once'` and `POST /v1/billing/change-plan`.
 
 | Feature | What it gates in the web app | Credit cost |
 |---|---|---|
 | `ai_evaluate` | Evaluate with AI on For you (batch); the Evaluate CTA in the job reading pane | 1 per posting |
 | `ai_drafts` | Drafts: cover letter, cold email | 1 per draft |
-| `ai_tailor` | Drafts: tailored resume | 1 per resume (`POST /v1/ai/tailor`; the PDF from `POST /v1/resume/render` is free) |
+| `ai_tailor` | Drafts: tailored resume | 2 per resume (`POST /v1/ai/tailor`; the PDF from `POST /v1/resume/render` is free) |
 | `ai_resume_import` | Profile: Fill from resume with AI | 1 per import |
 
 Status to entitlement mapping: `active`, `trialing` → Pro entitlements. `past_due` → Pro entitlements until `currentPeriodEnd` + 3 days. `canceled` with `cancelAtPeriodEnd` → Pro until `currentPeriodEnd`. Otherwise Free. Credits do not roll over. Keep this table in the server as the single definition and mirror it in `src/lib/saas/plans.ts` / `types.ts`.
@@ -325,7 +328,7 @@ What the API stores per user: email, name, avatar URL, identities (provider + su
 | AI request content (profile, job text, resume PDF) | Not stored; held in memory for the request only. Use provider settings / endpoints that do not train on or retain inputs where available. |
 | `usage_events` | 13 months (billing disputes), content-free. |
 | Webhook events | 90 days. |
-| Payments, invoices | As long as tax law requires (India: 8 years for GST records), kept after account deletion in a detached form (no link to a live user beyond the invoice's own billing name/email). |
+| Payments, invoices | As long as tax law requires (India: 8 years for accounting records), kept after account deletion in a detached form (no link to a live user beyond the invoice's own billing name/email). |
 | Server logs | 14 days; IPs truncated; no request bodies on `/v1/ai/*`. |
 
 `DELETE /v1/account`: cancel the provider subscription immediately, delete user, identities, sessions, credit counters and `usage_events`, detach invoices as above, and ask Razorpay to delete the customer where its API allows. Complete within 30 days (immediately for the DB rows). A data export endpoint (`GET /v1/account/export`) is recommended for parity with the app's local Export.

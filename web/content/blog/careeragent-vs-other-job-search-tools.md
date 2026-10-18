@@ -45,8 +45,8 @@ For each tool: where its jobs come from, who presses Submit, India support, the 
 - **Jobs from:** employers' own career sites. 198,214 postings from 266 employers, on Indian ATSes (Darwinbox, Keka, Zoho Recruit, PeopleStrong) and on Workday, SuccessFactors and Oracle.
 - **Who submits:** you. The extension fills the form; you click Submit.
 - **India:** built for it. Salary as CTC in LPA, and notice period.
-- **Paid:** ₹299 a month, or ₹799 for 3 months, plus GST.
-- **Free:** up to 200 results per search, with 30 job match evaluations, 3 drafts, 10 AI answers and 2 resume imports a month.
+- **Paid:** Basic ₹149 a month; Pro ₹299 a month, or ₹799 for 3 months.
+- **Free:** up to 200 results per search, with 10 AI credits a month (Basic 400, Pro 1,000).
 
 ### Tsenta
 

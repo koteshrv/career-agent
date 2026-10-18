@@ -2,15 +2,17 @@
  * SaaS account model shared by every auth/billing screen.
  *
  * Free: everything that does not call an AI model (search, filters, pipeline,
- * follow-ups, profile, extension autofill without AI). The AI features have
- * per-feature monthly allowances on both plans (an older API: one pool of AI
- * credits). The server is the source of truth for plan and usage; the client
- * only reads them (see docs/SAAS_API_CONTRACT.md).
+ * follow-ups, profile, extension autofill without AI). Every plan (Free, Basic,
+ * Pro) has one monthly pool of AI credits; each AI call spends its weight. An
+ * older API sends per-feature allowances instead, or an unweighted pool. The
+ * server is the source of truth for plan and usage; the client only reads them
+ * (see docs/SAAS_API_CONTRACT.md).
  */
 import type { Allowance } from './limits';
 export type { Allowance };
 
-export type PlanId = 'free' | 'pro';
+export type PlanId = 'free' | 'basic' | 'pro';
+export type PaidPlan = Exclude<PlanId, 'free'>;
 /** The plans on sale. 'quarter' is billed every 3 months; the API lists what it sells at GET /v1/billing/plans. */
 export type BillingInterval = 'month' | 'quarter';
 export type Currency = 'INR' | 'USD';
@@ -43,17 +45,25 @@ export interface Subscription {
   cancelAtPeriodEnd: boolean;
   /** Payment provider that owns the subscription. */
   provider: 'razorpay' | 'stripe' | null;
+  /** A one-time payment: no auto-renew, the plan ends at currentPeriodEnd. Absent on an older API. */
+  once?: boolean;
+  /** A switch scheduled for currentPeriodEnd (Pro to Basic at renewal). Absent on an older API. */
+  nextPlan?: PlanId | null;
 }
 
-/** Units a month per allowance (GET /v1/billing/plans `allowances`). */
-export type Allowances = Record<Allowance, number>;
+
+/** What one call of each kind spends, in credits (GET /v1/billing/plans and the session's `weights`). */
+export type CreditWeights = Record<'evaluate' | 'draft' | 'tailor' | 'resume_import' | 'answer', number>;
 
 export interface Usage {
-  /** Each feature's monthly allowance; absent on an older API, which has only the credit pool below. */
+  /** This month's AI credits (may be fractional: an extension answer is 0.25). Absent on an older API. */
+  credits?: { used: number; limit: number };
+  weights?: CreditWeights;
+  /** An older API's per-feature monthly allowances. */
   features?: Partial<Record<Allowance, { used: number; limit: number }>>;
   period_start?: string;
   resets_at?: string;
-  /** The older API's AI credit pool. A newer API sends the sums over `features` here. */
+  /** The credit pool again, in the shape every API sends. */
   creditsIncluded: number;
   creditsUsed: number;
   resetsAt: string | null;

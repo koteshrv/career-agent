@@ -1,7 +1,7 @@
 import { ApiError, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
-import { planById, priceFor, withGst } from './plans';
-import { ALLOWANCE_OF, ALLOWANCES, DOCUMENT_DAYS, DOCUMENT_LIMITS, RESUME_LIMITS } from './limits';
-import type { Allowances, BillingInterval, Currency, Feature, PlanId, Session, Usage } from './types';
+import { planById, priceFor } from './plans';
+import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
+import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Session, Usage } from './types';
 import { profileResume } from '../tailoredResume';
 import { DEFAULT_PROFILE } from '../../types/profile';
 
@@ -9,7 +9,7 @@ import { DEFAULT_PROFILE } from '../../types/profile';
  * In-browser stand-in for the account API, installed only when VITE_SAAS_MOCK=1.
  * State lives in localStorage so it survives the OAuth "redirect" and reloads.
  * Email code is always 123456. Signing back in with the same email restores
- * the last account (plan, allowances, invoices); a different email starts fresh.
+ * the last account (plan, credits, invoices); a different email starts fresh.
  */
 const KEY = 'careeragent-saas-mock';
 export const MOCK_CODE = '123456';
@@ -18,7 +18,7 @@ interface MockState {
   account: Session | null;
   signedIn: boolean;
   invoices: Invoice[];
-  pending: { orderId: string; interval: BillingInterval; currency: Currency; amount: number } | null;
+  pending: { orderId: string; plan: PaidPlan; interval: BillingInterval; currency: Currency; amount: number; once: boolean; startsAt?: string } | null;
   profile?: ServerProfile | null;
   resumes?: StoredResume[];
   documents?: StoredDocument[];
@@ -33,17 +33,13 @@ interface MockState {
  * ponytail: files live in memory only (localStorage cannot hold several PDFs); after a reload a download is a stub PDF.
  */
 const AI_LIMITS = { pro: { today: { evaluate: 200, draft: 30, resume_import: 5 }, month_tokens: 2_000_000 }, free: { today: { evaluate: 10, draft: 5, resume_import: 3 }, month_tokens: 200_000 } };
-/** The API's default monthly allowances (career-agent-api src/saas/credits.ts). */
-const ALLOWANCE_LIMITS: Record<PlanId, Allowances> = {
-  free: { evaluate: 30, draft: 3, answer: 10, resume_import: 2 },
-  pro: { evaluate: 600, draft: 60, answer: 500, resume_import: 10 },
-};
+/** The API's default monthly credit pool (career-agent-api src/saas/credits.ts). */
 function freshUsage(plan: PlanId, resetsAt: string): Usage {
-  const a = ALLOWANCE_LIMITS[plan];
+  const limit = PLAN_CREDITS[plan];
   return {
-    features: Object.fromEntries(ALLOWANCES.map((f) => [f, { used: 0, limit: a[f] }])),
+    credits: { used: 0, limit }, weights: CREDIT_WEIGHTS,
     period_start: new Date().toISOString(), resets_at: resetsAt,
-    creditsIncluded: ALLOWANCES.reduce((n, f) => n + a[f], 0), creditsUsed: 0, resetsAt,
+    creditsIncluded: limit, creditsUsed: 0, resetsAt,
   };
 }
 const nextUtcMonth = () => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString();
@@ -51,7 +47,10 @@ const FEATURE_KEY: Record<Feature, keyof typeof AI_LIMITS.pro.today> = { ai_eval
 const files = new Map<string, Blob>();
 const STUB_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
 const fileOf = (fileId: string) => delay(files.get(fileId) ?? new Blob([STUB_PDF], { type: 'application/pdf' }), 150);
-const planOf = (s: MockState) => (s.account?.subscription.plan === 'pro' ? 'pro' : 'free');
+const planOf = (s: MockState): PlanId => s.account?.subscription.plan ?? 'free';
+/** Basic pays, so it gets the paid AI caps, as on the API. */
+const capsOf = (s: MockState) => AI_LIMITS[planOf(s) === 'free' ? 'free' : 'pro'];
+const RANK: Record<PlanId, number> = { free: 0, basic: 1, pro: 2 };
 const nextUtcMidnight = () => new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString();
 // A real P-256 public key, so PushManager.subscribe accepts it; nothing holds the private half.
 const MOCK_VAPID = 'BFHpi0MfqNE0fcoXqSYths41qkD0yDDqjZMaQQIb0aQ25NfHSRfHWZbUDtGu8KByl3a3TO3KydovVZrYpUPhx4c';
@@ -70,7 +69,7 @@ const id = (prefix: string) => `${prefix}_mock_${Math.random().toString(36).slic
 function freeSession(email: string, name: string | null): Session {
   return {
     user: { id: id('usr'), email, name, avatarUrl: null, emailVerified: true, createdAt: new Date().toISOString() },
-    subscription: { plan: 'free', status: 'none', interval: null, currency: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null },
+    subscription: { plan: 'free', status: 'none', interval: null, currency: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, provider: null, once: false, nextPlan: null },
     usage: freshUsage('free', nextUtcMonth()),
     entitlements: [...planById('pro').entitlements],
   };
@@ -97,10 +96,11 @@ async function withAccount(fn: (a: Session, s: MockState) => Session): Promise<S
 }
 
 /**
- * Mock AI metering: 401 signed out, 403 without the feature, 402 allowance_exhausted with none of that feature's
- * allowance left (402 out_of_credits for a stored pre-allowance account); otherwise spends min(n, remaining).
+ * Mock AI metering: 401 signed out, 403 without the feature, 402 out_of_credits {needed, left} when not even one call
+ * fits at its weight (a stored account from an older mock: allowance_exhausted per feature); otherwise spends what fits
+ * of `n` calls. `kind` overrides the weight (tailor spends 2).
  */
-function spend(feature: Feature, n: number): { spent: number; creditsLeft: number } {
+function spend(feature: Feature, n: number, kind = KIND_OF[feature]): { spent: number; creditsLeft: number } {
   const s = load();
   if (!s.signedIn || !s.account) throw new ApiError(401, 'Sign in to use AI features.');
   if (!s.account.entitlements.includes(feature)) throw new ApiError(403, 'AI features need CareerAgent Pro.');
@@ -108,10 +108,22 @@ function spend(feature: Feature, n: number): { spent: number; creditsLeft: numbe
   const day = new Date().toISOString().slice(0, 10);
   const u = s.usage?.day === day ? s.usage : { day, today: {}, month_tokens: s.usage?.month_tokens ?? 0 };
   const k = FEATURE_KEY[feature];
-  const cap = AI_LIMITS[planOf(s)];
+  const cap = capsOf(s);
   if ((u.today[k] ?? 0) + 1 > cap.today[k]) throw new ApiError(429, 'Daily AI limit reached.', { code: 'ai_limit', scope: 'daily', resets_at: nextUtcMidnight() });
   if (u.month_tokens >= cap.month_tokens) throw new ApiError(429, 'Monthly AI budget used.', { code: 'ai_limit', scope: 'monthly', resets_at: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString() });
-  const { creditsIncluded, creditsUsed, features } = s.account.usage;
+  const { creditsIncluded, creditsUsed, features, credits } = s.account.usage;
+  if (credits) {
+    const w = CREDIT_WEIGHTS[kind];
+    const left = credits.limit - credits.used;
+    const spent = Math.min(n, Math.floor(left / w + 1e-9));
+    const resetsAt = s.account.usage.resets_at ?? s.account.usage.resetsAt;
+    if (spent <= 0) throw new ApiError(402, `This needs ${w} AI credit${w === 1 ? '' : 's'} and you have ${left} left.`, { code: 'out_of_credits', needed: w, left, resetsAt });
+    const used = credits.used + spent * w;
+    s.account = { ...s.account, usage: { ...s.account.usage, credits: { ...credits, used }, creditsUsed: used } };
+    s.usage = { ...u, today: { ...u.today, [k]: (u.today[k] ?? 0) + spent }, month_tokens: u.month_tokens + spent * 1_800 };
+    save(s);
+    return { spent, creditsLeft: credits.limit - used };
+  }
   const allowance = ALLOWANCE_OF[feature];
   const f = features?.[allowance];
   if (f) {
@@ -171,48 +183,46 @@ export const mockClient: SaasClient = {
     return delay(undefined, 100);
   },
 
-  // The mock plays the current API: monthly and 3-month, in INR.
+  // The mock plays the current API: Pro monthly and 3-month, Basic monthly, in INR; prices are the whole amount.
   listPlans: () => delay({
-    plans: planById('pro').prices.filter((p) => p.currency === 'INR'),
-    allowances: ALLOWANCE_LIMITS,
-    free_credits: ALLOWANCES.reduce((n, f) => n + ALLOWANCE_LIMITS.free[f], 0),
+    plans: [
+      ...planById('pro').prices.filter((p) => p.currency === 'INR').map((p) => ({ ...p, plan: 'pro' as const })),
+      ...planById('basic').prices.map((p) => ({ ...p, plan: 'basic' as const })),
+    ],
+    credits: { ...PLAN_CREDITS },
+    weights: CREDIT_WEIGHTS,
+    free_credits: PLAN_CREDITS.free,
   }, 150),
 
-  createCheckout: ({ interval, currency }) => {
-    const s = load();
-    if (!s.signedIn) return Promise.reject(new ApiError(401, 'Sign in first.'));
-    const price = priceFor(planById('pro'), currency, interval);
-    if (!price) return Promise.reject(new ApiError(400, 'That price is not available.'));
-    // INR is charged with GST on top, like the real checkout.
-    const amount = currency === 'INR' ? withGst(price.amount) : price.amount;
-    const order: CheckoutOrder = { provider: 'razorpay', orderId: id('order'), keyId: 'rzp_test_mock', amount, currency };
-    s.pending = { orderId: order.orderId, interval, currency, amount };
-    save(s);
-    return delay(order);
-  },
+  createCheckout: (input) => mockCheckout(input, false),
+  changePlan: (input) => mockCheckout(input, true),
 
   confirmCheckout: ({ orderId }) =>
     withAccount((a, s) => {
       const p = s.pending;
       if (!p || p.orderId !== orderId) throw new ApiError(400, 'Unknown order.');
+      s.pending = null;
+      // A switch to Basic at renewal: authorised now, charged when Pro ends.
+      if (p.startsAt) return { ...a, subscription: { ...a.subscription, cancelAtPeriodEnd: true, nextPlan: p.plan } };
       const end = new Date();
       end.setMonth(end.getMonth() + (p.interval === 'quarter' ? 3 : 1));
-      const periodEnd = end.toISOString();
-      // Allowances reset monthly on either plan.
+      // Credits reset monthly on every plan, 3-month and one-time periods too.
       const resetsAt = new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString();
-      s.pending = null;
       s.invoices.unshift({ id: id('inv'), date: new Date().toISOString(), amount: p.amount, currency: p.currency, status: 'paid', url: null });
       return {
         ...a,
-        subscription: { plan: 'pro', status: 'active', interval: p.interval, currency: p.currency, currentPeriodEnd: periodEnd, cancelAtPeriodEnd: false, provider: 'razorpay' },
-        usage: freshUsage('pro', resetsAt),
-        entitlements: [...planById('pro').entitlements],
+        subscription: {
+          plan: p.plan, status: 'active', interval: p.interval, currency: p.currency, currentPeriodEnd: end.toISOString(),
+          cancelAtPeriodEnd: p.once, provider: 'razorpay', once: p.once, nextPlan: null,
+        },
+        usage: freshUsage(p.plan, resetsAt),
+        entitlements: [...planById(p.plan).entitlements],
       };
     }),
 
   cancelSubscription: () =>
     withAccount((a) => {
-      if (a.subscription.plan !== 'pro') throw new ApiError(400, 'No active subscription.');
+      if (a.subscription.plan === 'free' || a.subscription.once) throw new ApiError(400, 'No active subscription.');
       return { ...a, subscription: { ...a.subscription, cancelAtPeriodEnd: true } };
     }),
 
@@ -286,7 +296,7 @@ export const mockClient: SaasClient = {
     localStorage.getItem('careeragent-saas-mock-no-tailor') === '1'
       ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))
       : tryAsync(() => {
-        const { creditsLeft } = spend('ai_drafts', 1);
+        const { creditsLeft } = spend('ai_drafts', 1, 'tailor');
         const resume = profileResume({ ...DEFAULT_PROFILE, ...profile });
         return { resume: { ...resume, summary: resume.summary || `Mock summary aimed at ${job.title} at ${job.company}.` }, changes: ['Mock: led with the skills the posting names'], dropped: [], creditsLeft };
       }),
@@ -342,13 +352,35 @@ export const mockClient: SaasClient = {
   aiUsage: () =>
     withState((s) => {
       const day = new Date().toISOString().slice(0, 10);
-      const plan = planOf(s);
-      return { plan, usage: s.account?.usage, today: s.usage?.day === day ? s.usage.today : {}, month_tokens: s.usage?.month_tokens ?? 0, limits: AI_LIMITS[plan] };
+      return { plan: planOf(s), usage: s.account?.usage, today: s.usage?.day === day ? s.usage.today : {}, month_tokens: s.usage?.month_tokens ?? 0, limits: capsOf(s) };
     }),
   pushKey: () => withState(() => ({ publicKey: MOCK_VAPID })),
   pushSubscribe: ({ endpoint }) => withState((s) => { s.push = [...new Set([...(s.push ?? []), endpoint])]; return {}; }),
   pushUnsubscribe: (endpoint) => withState((s) => { s.push = (s.push ?? []).filter((e) => e !== endpoint); return {}; }),
 };
+
+/** The API's checkout and change-plan rules: Free buys any plan, a paid plan moves up through checkout, down only by change-plan. */
+function mockCheckout({ plan = 'pro', interval, currency, mode }: Parameters<SaasClient['createCheckout']>[0], change: boolean): Promise<CheckoutOrder> {
+  const s = load();
+  if (!s.signedIn || !s.account) return Promise.reject(new ApiError(401, 'Sign in first.'));
+  const price = priceFor(planById(plan), currency, interval);
+  if (!price) return Promise.reject(new ApiError(400, 'That plan is not available.'));
+  const sub = s.account.subscription;
+  const down = RANK[plan] < RANK[sub.plan];
+  if (sub.plan !== 'free' && !(RANK[plan] > RANK[sub.plan] || (change && down))) {
+    return Promise.reject(new ApiError(409, `You already have ${planById(sub.plan).name}.`, { code: 'already_subscribed' }));
+  }
+  if (change && sub.plan === 'free') return Promise.reject(new ApiError(400, 'There is no plan to change.', { code: 'no_subscription' }));
+  const once = mode === 'once';
+  const startsAt = down ? sub.currentPeriodEnd ?? undefined : undefined;
+  const order: CheckoutOrder = {
+    provider: 'razorpay', orderId: id(once ? 'order' : 'sub'), keyId: 'rzp_test_mock', amount: price.amount, currency, plan,
+    mode: once ? 'once' : 'subscription', ...(startsAt ? { startsAt } : {}),
+  };
+  s.pending = { orderId: order.orderId, plan, interval, currency, amount: price.amount, once, startsAt };
+  save(s);
+  return delay(order);
+}
 
 /** Runs `fn` on the signed-in mock state and saves it; 401 when signed out. */
 function withState<T>(fn: (s: MockState) => T): Promise<T> {

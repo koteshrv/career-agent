@@ -1,11 +1,35 @@
 /**
- * Friendly text for the API's limit and pause answers: 402 allowance_exhausted, 409 resume_limit, 429 ai_limit,
- * 503 ai_paused. No imports, so scripts/limits.test.ts runs it straight in node.
+ * Friendly text for the API's limit and pause answers: 402 out_of_credits (an older API: allowance_exhausted),
+ * 409 resume_limit, 429 ai_limit, 503 ai_paused. No imports, so scripts/limits.test.ts runs it straight in node.
  */
-export interface LimitBody { code?: unknown; limit?: unknown; scope?: unknown; resets_at?: unknown; feature?: unknown; resetsAt?: unknown }
+export interface LimitBody {
+  code?: unknown; limit?: unknown; scope?: unknown; resets_at?: unknown; feature?: unknown; resetsAt?: unknown; needed?: unknown; left?: unknown;
+}
+type Plan = 'free' | 'basic' | 'pro';
 export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused' | 'allowance'; message: string; upgrade: boolean }
 
-/** The monthly AI allowances (career-agent-api src/saas/credits.ts). */
+/** What one call of each kind spends (career-agent-api src/saas/credits.ts), when the API does not say. */
+export const CREDIT_WEIGHTS = { evaluate: 1, draft: 1, tailor: 2, resume_import: 1, answer: 0.25 };
+/** The credit weight an entitlement spends. */
+export const KIND_OF: Record<string, keyof typeof CREDIT_WEIGHTS> = {
+  ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'tailor', ai_resume_import: 'resume_import',
+};
+/** Credits, to the quarter: 0.25, 2, 12.5. */
+export const credits = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+/** "1 job evaluation · 1 draft · 2 per tailored resume · 4 extension answers": what one credit buys. */
+export function creditBuys(w: Partial<typeof CREDIT_WEIGHTS> = CREDIT_WEIGHTS): string {
+  const x = { ...CREDIT_WEIGHTS, ...w };
+  const per = (weight: number, one: string, many: string) =>
+    weight >= 1 ? `${credits(weight)} per ${one}` : `${credits(1 / weight)} ${many}`;
+  return [
+    x.evaluate === 1 ? '1 job evaluation' : per(x.evaluate, 'job evaluation', 'job evaluations'),
+    x.draft === 1 ? '1 draft' : per(x.draft, 'draft', 'drafts'),
+    per(x.tailor, 'tailored resume', 'tailored resumes'),
+    per(x.answer, 'extension answer', 'extension answers'),
+  ].join(' · ');
+}
+
+/** An older API's monthly AI allowances. */
 export type Allowance = 'evaluate' | 'draft' | 'answer' | 'resume_import';
 export const ALLOWANCES: Allowance[] = ['evaluate', 'draft', 'answer', 'resume_import'];
 export const ALLOWANCE_NAMES: Record<Allowance, { one: string; many: string }> = {
@@ -19,13 +43,31 @@ export const ALLOWANCE_OF: Record<string, Allowance> = {
   ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'draft', ai_resume_import: 'resume_import',
 };
 
-interface UsageLike { creditsIncluded: number; creditsUsed: number; features?: Partial<Record<Allowance, { used: number; limit: number }>> }
-/** What is left for a feature: its own allowance on an API that sends them, else the older API's shared credits. */
+interface UsageLike {
+  creditsIncluded: number; creditsUsed: number; credits?: { used: number; limit: number };
+  weights?: Partial<typeof CREDIT_WEIGHTS>; features?: Partial<Record<Allowance, { used: number; limit: number }>>;
+}
+/** AI credits left this month: the pool, or on an API with per-feature allowances their sums. */
+export const creditsLeft = (usage: UsageLike) =>
+  usage.credits ? Math.max(0, usage.credits.limit - usage.credits.used) : Math.max(0, usage.creditsIncluded - usage.creditsUsed);
+
+/**
+ * How many more calls of a feature fit: the credits left over its weight (a tailored resume needs 2); an older API's
+ * own allowance for it, or its unweighted pool.
+ */
 export function allowanceLeft(usage: UsageLike, feature: string): number {
+  if (usage.credits) {
+    const w = { ...CREDIT_WEIGHTS, ...usage.weights }[KIND_OF[feature] ?? (feature as keyof typeof CREDIT_WEIGHTS)] ?? 1;
+    return w > 0 ? Math.floor(creditsLeft(usage) / w + 1e-9) : Infinity;
+  }
   const f = usage.features?.[ALLOWANCE_OF[feature] ?? (feature as Allowance)];
   if (usage.features) return f ? Math.max(0, f.limit - f.used) : 0;
-  return Math.max(0, usage.creditsIncluded - usage.creditsUsed);
+  return creditsLeft(usage);
 }
+
+/** Razorpay's payment.failed for a card or UPI app that cannot hold a mandate ("This card is not eligible for recurring payments"). */
+export const cannotRecur = (r: { error?: { description?: string; reason?: string } }) =>
+  /recurring|auto.?renew|mandate|not eligible/i.test(`${r.error?.description ?? ''} ${r.error?.reason ?? ''}`);
 
 /** "1 November"; '' when the server sent no usable time. */
 export function resetDay(iso: unknown): string {
@@ -34,9 +76,11 @@ export function resetDay(iso: unknown): string {
 }
 
 /** Resumes an account keeps, by plan. The server enforces it; this is for copy only. */
-export const RESUME_LIMITS = { free: 1, pro: 4 } as const;
-/** Generated documents kept, by plan, each for DOCUMENT_DAYS. */
-export const DOCUMENT_LIMITS = { free: 5, pro: 30 } as const;
+export const RESUME_LIMITS = { free: 1, basic: 1, pro: 4 } as const;
+/** Generated documents kept, by plan, each for DOCUMENT_DAYS. Basic keeps Free's. */
+export const DOCUMENT_LIMITS = { free: 5, basic: 5, pro: 30 } as const;
+/** AI credits a month, by plan, when the API does not say (GET /v1/billing/plans `credits`). */
+export const PLAN_CREDITS = { free: 10, basic: 400, pro: 1000 } as const;
 export const DOCUMENT_DAYS = 90;
 /**
  * Results one search can show, by who is asking (career-agent-api src/quota.ts resultCaps). The server enforces it
@@ -81,7 +125,23 @@ export function resetPhrase(iso: unknown, now = new Date()): string {
   return d.toDateString() === now.toDateString() ? `at ${time}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} at ${time}`;
 }
 
-export function limitInfo(status: number, body: LimitBody, plan: 'free' | 'pro' = 'free', now = new Date()): LimitInfo | null {
+const upgradeHint = (plan: Plan) =>
+  plan === 'basic' ? ` Upgrade to Pro for ${PLAN_CREDITS.pro.toLocaleString('en-IN')} a month.` : ' Upgrade to Basic or Pro for more.';
+
+export function limitInfo(status: number, body: LimitBody, plan: Plan = 'free', now = new Date()): LimitInfo | null {
+  if (status === 402 && body.code === 'out_of_credits') {
+    const day = resetDay(body.resetsAt);
+    const resets = day ? ` Credits reset on ${day}.` : '';
+    const n = typeof body.needed === 'number' ? body.needed : null;
+    const left = typeof body.left === 'number' ? body.left : null;
+    // An older API's 402 out_of_credits says neither.
+    const what = n !== null && left !== null
+      ? `This needs ${credits(n)} AI credit${n === 1 ? '' : 's'} and you have ${credits(left)} left.`
+      : 'You have used this month’s AI credits.';
+    return plan === 'pro'
+      ? { kind: 'allowance', upgrade: false, message: `${what}${resets}` }
+      : { kind: 'allowance', upgrade: true, message: `${what}${resets}${upgradeHint(plan)}` };
+  }
   if (status === 402 && body.code === 'allowance_exhausted') {
     const names = ALLOWANCE_NAMES[body.feature as Allowance] ?? { one: 'AI action', many: 'AI actions' };
     const n = typeof body.limit === 'number' ? body.limit : null;
@@ -90,13 +150,13 @@ export function limitInfo(status: number, body: LimitBody, plan: 'free' | 'pro' 
     const resets = day ? ` ${n === 1 ? 'It resets' : 'They reset'} on ${day}.` : '';
     return plan === 'pro'
       ? { kind: 'allowance', upgrade: false, message: `${used}${resets}` }
-      : { kind: 'allowance', upgrade: true, message: `${used}${resets} Upgrade to Pro for more.` };
+      : { kind: 'allowance', upgrade: true, message: `${used}${resets}${upgradeHint(plan)}` };
   }
   if (status === 409 && body.code === 'resume_limit') {
     const n = typeof body.limit === 'number' ? body.limit : RESUME_LIMITS[plan];
     return plan === 'pro'
       ? { kind: 'resume_limit', upgrade: false, message: `Your account keeps up to ${n} resumes. Delete one to add another.` }
-      : { kind: 'resume_limit', upgrade: true, message: `The free plan keeps ${n} resume${n === 1 ? '' : 's'}. Delete it to add another, or upgrade to Pro to keep up to ${RESUME_LIMITS.pro}.` };
+      : { kind: 'resume_limit', upgrade: true, message: `The ${plan === 'basic' ? 'Basic' : 'free'} plan keeps ${n} resume${n === 1 ? '' : 's'}. Delete ${n === 1 ? 'it' : 'one'} to add another, or upgrade to Pro to keep up to ${RESUME_LIMITS.pro}.` };
   }
   if (status === 429 && body.code === 'ai_limit') {
     const resets = resetPhrase(body.resets_at, now);

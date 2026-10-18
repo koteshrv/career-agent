@@ -7,7 +7,7 @@ export interface Article extends ArticleMeta { slug: string; body: string }
 export type Section = 'help' | 'blog';
 
 export const SECTIONS: Record<Section, { path: string; name: string; description: string }> = {
-  help: { path: '/help', name: 'Help centre', description: 'How CareerAgent works: jobs, match scores, AI allowances, the browser extension, your pipeline, billing and privacy.' },
+  help: { path: '/help', name: 'Help centre', description: 'How CareerAgent works: jobs, match scores, AI credits, the browser extension, your pipeline, billing and privacy.' },
   blog: { path: '/blog', name: 'Blog', description: 'Notes from the people building CareerAgent on job searching in India and how hiring systems really work.' },
 };
 

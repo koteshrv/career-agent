@@ -2,7 +2,7 @@ import { API_BASE_URL, type Job } from '../api';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 import type { OpenTo } from '../jobQuery';
-import type { Allowances, BillingInterval, Currency, Session } from './types';
+import type { BillingInterval, CreditWeights, Currency, PaidPlan, PlanId, Session } from './types';
 import type { CataloguePlan } from './plans';
 import type { TailoredResume } from '../tailoredResume';
 
@@ -21,23 +21,26 @@ export interface SaasClient {
   oauthUrl(provider: 'google' | 'github', returnTo: string): string;
   signOut(): Promise<void>;
   /** Public. An older API answers 404: callers then offer monthly only (see offeredPrices). */
-  /** `allowances`: each plan's monthly allowances (absent on an older API, which sends only `free_credits`). */
-  listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number; allowances?: { free: Allowances; pro: Allowances } }>;
+  /** `credits`: each plan's AI credits a month and `weights` what a call spends (absent on an older API). */
+  listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number; credits?: Record<PlanId, number>; weights?: CreditWeights }>;
   /** A 7-day bearer for the extension (cae_…). An API without it answers 404; the page says connecting is coming soon. */
   extensionToken(): Promise<ExtensionToken>;
-  createCheckout(input: { interval: BillingInterval; currency: Currency }): Promise<CheckoutOrder>;
+  /** `plan` defaults to Pro on the API. `mode: 'once'`: one period, no auto-renew (a Razorpay order). A Basic account checking out Pro is the upgrade. */
+  createCheckout(input: CheckoutInput): Promise<CheckoutOrder>;
+  /** Basic to Pro now (as checkout), or Pro to Basic at renewal (a Basic subscription starting when Pro ends: `startsAt`). 404 on an older API. */
+  changePlan(input: CheckoutInput): Promise<CheckoutOrder>;
   confirmCheckout(input: { orderId: string; paymentId: string; signature: string }): Promise<Session>;
   cancelSubscription(): Promise<Session>;
   listInvoices(): Promise<Invoice[]>;
   deleteAccount(): Promise<void>;
-  // AI (contract 6.1). 403 = needs Pro, 402 = allowance used up (older API: out of credits), 502 = model failed (refunded).
-  // creditsLeft: what is left of that feature's monthly allowance (older API: of the credit pool).
+  // AI (contract 6.1). 403 = the plan has no AI, 402 = out of credits (an older API: allowance used up), 502 = model failed (refunded).
+  // creditsLeft: AI credits left this month (an older API: what is left of that feature's allowance).
   evaluate(input: { jobs: AiJob[]; profile: AiProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
   /** One application question, answered from the account's stored profile and primary resume. Counts against the AI answers allowance on APIs that have one. */
   draftAnswer(input: { question: string; job: { title: string; company: string; excerpt?: string } }): Promise<DraftAnswer>;
-  /** 1 credit. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon. */
+  /** 2 credits. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon. */
   tailor(input: { job: { title: string; company: string; description: string }; profile: AiProfile }): Promise<{ resume: TailoredResume; changes: string[]; dropped: string[]; creditsLeft: number }>;
   /** Not metered. The PDF of a resume; 404 on an API without it. */
   renderResume(resume: TailoredResume): Promise<Blob>;
@@ -127,14 +130,20 @@ export type ImportedProfile = Pick<CandidateProfile,
   'firstName' | 'lastName' | 'email' | 'phone' | 'location' | 'linkedinUrl' | 'githubUrl' | 'portfolioUrl' |
   'headline' | 'summary' | 'skills' | 'keyAccomplishments' | 'experiences' | 'education'>;
 
+export interface CheckoutInput { plan?: PaidPlan; interval: BillingInterval; currency: Currency; mode?: 'subscription' | 'once' }
 export interface CheckoutOrder {
   provider: 'razorpay' | 'stripe';
-  /** Razorpay: subscription_id or order_id for Checkout.js. Stripe: hosted checkout URL. */
+  /** Razorpay: subscription_id (sub_…) or, for mode once, order_id for Checkout.js. Stripe: hosted checkout URL. */
   orderId: string;
   keyId?: string;
   checkoutUrl?: string;
   amount: number;
   currency: Currency;
+  /** Absent on an older API (Pro, subscription). */
+  plan?: PaidPlan;
+  mode?: 'subscription' | 'once';
+  /** A switch to a lower plan: when its first charge falls (nothing is charged today). */
+  startsAt?: string;
 }
 
 /** `status` may be one this build does not know yet: render it, never assume the list is closed. */
@@ -194,6 +203,7 @@ const http: SaasClient = {
   listPlans: () => call('/v1/billing/plans'),
   extensionToken: () => call('/v1/auth/extension-token', { method: 'POST' }),
   createCheckout: (input) => call('/v1/billing/checkout', { method: 'POST', body: JSON.stringify(input) }),
+  changePlan: (input) => call('/v1/billing/change-plan', { method: 'POST', body: JSON.stringify(input) }),
   confirmCheckout: (input) => call('/v1/billing/confirm', { method: 'POST', body: JSON.stringify(input) }),
   cancelSubscription: () => call('/v1/billing/subscription/cancel', { method: 'POST' }),
   listInvoices: () => call('/v1/billing/invoices'),

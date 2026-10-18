@@ -326,7 +326,7 @@ function NotificationsSection() {
   // Self-hosted builds have no push and no help pages.
   if (import.meta.env.VITE_APP_MODE === 'selfhosted' || (!canPush && !installPrompt && !ios)) return null;
   const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
-  // The match cron only runs for Pro (src/saas/matching.ts in the API); a Free account's subscription never gets a push.
+  // The match cron only runs for Pro (src/saas/matching.ts in the API); a Free or Basic account never gets a push.
   const pro = session?.subscription?.plan === 'pro';
 
   const toggle = async () => {
@@ -364,7 +364,7 @@ function NotificationsSection() {
               className="mt-0.5 size-4 accent-primary"
             />
             <span>
-              <span className="block text-base font-medium text-foreground">New match alerts on this device</span>
+              <span className="block text-base font-medium text-foreground">New match alerts on this device <span className="ml-1 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-xs font-medium text-primary-text">Pro</span></span>
               <span className="block text-sm text-muted-foreground mt-1">
                 {blocked && !on
                   ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back.'
@@ -372,7 +372,7 @@ function NotificationsSection() {
               </span>
               {!pro && (
                 <span className="block text-sm text-muted-foreground mt-1">
-                  Alerts come from background matching, which is part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>. On Free you can turn this on, but nothing is sent.
+                  Alerts come from background matching, which is part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>. On Free and Basic you can turn this on, but nothing is sent.
                 </span>
               )}
             </span>

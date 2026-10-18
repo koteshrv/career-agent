@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Popover } from '../ui/popover';
 import { Button } from '../ui/button';
 import { PlanBadge } from '../billing/PlanBadge';
-import { allowanceLeft } from '../../lib/saas/limits';
+import { allowanceLeft, credits, creditsLeft } from '../../lib/saas/limits';
 import { UserAvatar } from './UserAvatar';
 
 const item = 'flex h-9 w-full items-center rounded-xs px-3 text-sm text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none';
@@ -37,11 +37,10 @@ export function AccountMenu() {
 
   const { user, subscription, usage } = session;
   const isPro = subscription.plan === 'pro';
-  const creditsLeft = Math.max(0, usage.creditsIncluded - usage.creditsUsed);
-  // A newer API: the two allowances people spend most. An older one: Pro's credit pool.
-  const left = usage.features
+  // The credit pool; an older API's two allowances people spend most, or its unweighted pool.
+  const left = usage.features && !usage.credits
     ? `${allowanceLeft(usage, 'ai_evaluate').toLocaleString()} evaluations · ${allowanceLeft(usage, 'ai_drafts').toLocaleString()} drafts left`
-    : isPro ? `${creditsLeft.toLocaleString()} AI credits left` : '';
+    : `${credits(creditsLeft(usage))} AI credits left`;
   const close = () => setOpen(false);
 
   return (
@@ -70,7 +69,7 @@ export function AccountMenu() {
         <nav aria-label="Account">
           <Link to="/account" onClick={close} className={item}>Account</Link>
           <Link to="/account/billing" onClick={close} className={item}>Billing</Link>
-          {!isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>Upgrade to Pro</Link>}
+          {!isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>{subscription.plan === 'basic' ? 'Upgrade to Pro' : 'Upgrade'}</Link>}
           <div className="my-1 h-px bg-border" aria-hidden="true" />
           <button
             type="button"

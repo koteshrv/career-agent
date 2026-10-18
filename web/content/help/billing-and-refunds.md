@@ -1,40 +1,49 @@
 ---
 title: Billing, refunds and cancelling
-description: How Pro is billed on the monthly and 3-month plans, how to cancel, the 7-day refund on your first payment, and what happens when Pro ends.
-date: 2026-10-18
+description: How Basic and Pro are billed, paying once when your card cannot auto-renew, switching plans, how to cancel, the 7-day refund on your first payment, and what happens when a plan ends.
+date: 2026-10-19
 order: 8
 ---
 
 ## Plans and payment
 
-Pro comes as a **monthly plan** or a **3-month plan**. Prices are shown excluding GST: 18% GST is added at checkout and appears on your invoice. Current prices are on the [Pricing](/pricing) page. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
+**Basic** is ₹149 a month. **Pro** is ₹299 a month or ₹799 for 3 months. The price you see is the whole amount you pay. Current prices are on the [Pricing](/pricing) page. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
 
-Pro **renews automatically** at the end of each period, monthly or every three months, until you cancel. Your Pro features start as soon as Razorpay confirms the payment.
+A plan **renews automatically** at the end of each period until you cancel. It starts as soon as Razorpay confirms the payment, and a receipt is emailed to you and listed in [Account › Billing](/account/billing).
+
+## Paying once (no auto-renew)
+
+Some cards and UPI apps cannot hold a recurring payment; Razorpay then says the card is not eligible for recurring payments. At checkout you can **pay once** instead: one month of Basic or Pro, or 3 months of Pro, with no auto-renew. Your credits still reset every month. When the period ends your account moves to Free, and you can pay again whenever you like. Billing shows it as **One-time** with its end date.
+
+## Switching between Basic and Pro
+
+- **Basic to Pro** starts as soon as you pay for Pro. Basic stops then, and the unused days of your Basic period are refunded to your payment method automatically.
+- **Pro to Basic** happens at your next renewal. Choose **Switch to Basic at renewal** in [Account › Billing](/account/billing) and authorise Basic with Razorpay; nothing is charged that day. Pro stays until its period ends, then Basic starts at ₹149 a month.
 
 ## Cancelling
 
 Cancel any time from [Account › Billing](/account/billing) with **Cancel subscription**. There is no fee.
 
 - You will not be charged again.
-- Pro keeps working until the end of the period you have paid for. Then your account moves to Free.
+- Your plan keeps working until the end of the period you have paid for. Then your account moves to Free.
 - Nothing is deleted when you cancel. Your profile, pipeline, drafts and saved AI results stay, and so does extension autofill.
-- What stops when Pro ends: new AI scores and drafts beyond Free's monthly allowances, and Pro's background scoring.
-- Changed your mind? Press **Resume subscription** any time before the period ends.
+- What stops when a plan ends: AI beyond Free's 10 credits a month and, from Pro, background scoring and match alerts.
+- A cancellation cannot be undone at Razorpay. To continue after the period ends, subscribe again.
 
 ## Refunds
 
-- **7-day full refund.** If Pro is not working for you, ask within 7 days of your first payment and we refund the full amount you paid, GST included.
+- **7-day full refund.** If your plan is not working for you, ask within 7 days of your first payment and we refund the full amount you paid.
 - **Renewals are not refunded.** Cancel before your renewal date to avoid the next charge.
 - **Charged in error**, for example twice for the same period or after you cancelled, is always refunded in full.
 
-To ask for a refund, contact us using the details on the [Contact](/contact) page. Write from the email address on your account and include the payment reference from your receipt. An approved refund goes back to your original payment method through Razorpay; how long it takes to reach you depends on your bank. A full refund ends Pro straight away.
+To ask for a refund, contact us using the details on the [Contact](/contact) page. Write from the email address on your account and include the payment reference from your receipt. An approved refund goes back to your original payment method through Razorpay; how long it takes to reach you depends on your bank. A full refund ends the plan straight away.
 
 The [refund policy](/refund) is the full, binding version of this page.
 
 ## If a renewal payment fails
 
-If a renewal payment does not go through, Pro keeps working for 3 more days while you sort it out. Use **Fix payment** in [Account › Billing](/account/billing) to try again.
+If a renewal payment does not go through, your plan keeps working for 3 more days while you sort it out. Razorpay emails you a link to retry or change the payment method.
 
-## When Pro ends
+## When a plan ends
 
-Your account moves to Free. Nothing that you stored is deleted at that moment, with two exceptions that follow the Free limits: background scoring of new jobs stops, and your saved documents are trimmed to the latest 5. If you have more than one resume stored, they stay, but you cannot add another until you are down to one. See [Resumes and documents](/help/resumes-and-documents).
+Your account moves to Free. Nothing that you stored is deleted at that moment, with two exceptions that follow the Free limits: background scoring of new jobs stops (Pro), and your saved documents are trimmed to the latest 5. If you have more than one resume stored, they stay, but you cannot add another until you are down to one. See [Resumes and documents](/help/resumes-and-documents).

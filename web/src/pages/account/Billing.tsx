@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { saas, type Invoice } from '../../lib/saas/client';
-import { PER, formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { PER, PERIOD, formatPrice, planById, planName, priceFor } from '../../lib/saas/plans';
+import { usePlanCredits } from '../../lib/saas/hooks';
 import type { Session } from '../../lib/saas/types';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
@@ -32,16 +33,23 @@ const invoiceStatus = (status: string) => INVOICE_STATUS[status] ?? { label: sta
 /** One line on where the subscription stands, in words. */
 function statusLine({ subscription: s }: Session): { label: string; tone: 'good' | 'warn' | 'neutral'; detail: string } {
   const end = formatDate(s.currentPeriodEnd);
+  const name = planName(s.plan);
   if (s.plan === 'free' || s.status === 'none') return { label: 'Free', tone: 'neutral', detail: 'No subscription. Everything that does not use AI stays free.' };
   if (s.status === 'past_due') return { label: 'Payment failed', tone: 'warn', detail: 'We could not charge your last renewal.' };
-  if (s.status === 'canceled') return { label: 'Canceled', tone: 'neutral', detail: end ? `Pro access until ${end}.` : 'Pro has ended.' };
-  if (s.cancelAtPeriodEnd) return { label: 'Ends soon', tone: 'warn', detail: `Pro ends on ${end}. You will not be charged again. To continue after that, subscribe again.` };
+  if (s.status === 'canceled') return { label: 'Canceled', tone: 'neutral', detail: end ? `${name} access until ${end}.` : `${name} has ended.` };
+  if (s.once) {
+    const what = s.interval === 'quarter' ? `3 months of ${name} end` : `month of ${name} ends`;
+    return { label: 'One-time', tone: 'neutral', detail: `Your ${what} on ${end}. Pay again to continue.` };
+  }
+  if (s.nextPlan) return { label: 'Switching', tone: 'neutral', detail: `${name} until ${end}, then ${planName(s.nextPlan)} starts and renews monthly.` };
+  if (s.cancelAtPeriodEnd) return { label: 'Ends soon', tone: 'warn', detail: `${name} ends on ${end}. You will not be charged again. To continue after that, subscribe again.` };
   if (s.status === 'trialing') return { label: 'Trial', tone: 'good', detail: `Trial ends on ${end}, then your plan renews.` };
   return { label: 'Active', tone: 'good', detail: end ? `Renews on ${end}.` : 'Active.' };
 }
 
 export function AccountBilling() {
   const { session, setSession } = useAuth();
+  const credits = usePlanCredits();
   const toast = useToast();
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
@@ -64,12 +72,14 @@ export function AccountBilling() {
 
   if (!session) return null; // RequireAuth in App.tsx handles loading and signed-out
   const sub = session.subscription;
-  const isPro = sub.plan === 'pro' && sub.status !== 'none';
+  const paid = sub.plan !== 'free' && sub.status !== 'none';
+  const name = planName(sub.plan);
   const status = statusLine(session);
   const currency = sub.currency ?? 'INR';
   // A yearly subscription (no longer sold) has no display price: it reads "Every year".
-  const current = sub.interval && sub.interval !== 'year' ? priceFor(planById('pro'), currency, sub.interval) : undefined;
-  const checkout = (interval: string) => `/checkout?interval=${interval}&currency=${currency}&next=${encodeURIComponent('/account/billing')}`;
+  const current = sub.interval && sub.interval !== 'year' ? priceFor(planById(sub.plan), currency, sub.interval) : undefined;
+  const checkout = (interval: string, plan = sub.plan === 'free' ? 'pro' : sub.plan) =>
+    `/checkout?plan=${plan}&interval=${interval}&currency=${currency}&next=${encodeURIComponent('/account/billing')}`;
   // The API cancels a past_due subscription now (its period was not paid), so the user can pay for a new one.
   const pastDue = sub.status === 'past_due';
 
@@ -82,7 +92,7 @@ export function AccountBilling() {
         navigate(checkout(sub.interval === 'quarter' ? 'quarter' : 'month'));
         return;
       }
-      toast('Subscription canceled. Pro stays on until the end of the period.', 'success');
+      toast(`Subscription canceled. ${name} stays on until the end of the period.`, 'success');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Something went wrong. Try again.', 'error');
     } finally {
@@ -101,7 +111,7 @@ export function AccountBilling() {
         }
       />
 
-      <Section id="plan" title="Current plan" panel actions={<PlanBadge plan={isPro ? 'pro' : 'free'} />}>
+      <Section id="plan" title="Current plan" panel actions={<PlanBadge plan={paid ? sub.plan : 'free'} />}>
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
           <Chip tone={status.tone} size="sm">{status.label}</Chip>
           <p className="text-sm text-foreground">{status.detail}</p>
@@ -111,7 +121,7 @@ export function AccountBilling() {
           <div role="alert" className="mt-4 flex gap-3 rounded-md border border-destructive/40 p-4">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground">Update your payment to keep Pro</p>
+              <p className="text-sm font-medium text-foreground">Update your payment to keep {name}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">
                 Razorpay has emailed you a link to retry the payment or change the payment method; it also retries the charge by itself. AI features pause if
                 the payment does not go through. Your local data and free features are not affected.
@@ -123,13 +133,15 @@ export function AccountBilling() {
           </div>
         )}
 
-        {isPro && (
+        {paid && (
           <>
             <dl className="mt-4 divide-y divide-border border-y border-border text-sm">
               <div className="flex justify-between gap-4 py-3">
                 <dt className="text-muted-foreground">Billed</dt>
                 <dd className="text-foreground text-right">
-                  {current && sub.interval ? `${formatPrice(current)} ${PER[sub.interval]}${current.currency === 'INR' ? ' + GST' : ''}` : sub.interval ? `Every ${sub.interval}` : 'Not set'}
+                  {sub.once
+                    ? `One-time, ends ${formatDate(sub.currentPeriodEnd)}${current && sub.interval ? ` (${formatPrice(current)} for ${sub.interval === 'quarter' ? '3 months' : `1 ${PERIOD[sub.interval]}`})` : ''}`
+                    : current && sub.interval ? `${formatPrice(current)} ${PER[sub.interval]}` : sub.interval ? `Every ${sub.interval}` : 'Not set'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-3">
@@ -148,16 +160,26 @@ export function AccountBilling() {
         )}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          {!isPro ? (
+          {!paid ? (
             <Button asChild variant="primary">
-              <Link to="/pricing">{sub.status === 'canceled' || sub.cancelAtPeriodEnd ? 'Subscribe again' : 'Upgrade to Pro'}</Link>
+              <Link to="/pricing">{sub.status === 'canceled' || sub.cancelAtPeriodEnd ? 'Subscribe again' : 'See plans'}</Link>
             </Button>
-          ) : sub.cancelAtPeriodEnd || sub.status === 'canceled' || pastDue ? null : (
-            // No resume (Razorpay cannot undo a cancellation) and no "switch plan": checkout refuses an account that still has Pro.
-            // To change, cancel, then subscribe again once the period ends.
-            <Button variant="danger" onClick={() => setConfirmCancel(true)} disabled={busy}>
-              Cancel subscription
-            </Button>
+          ) : pastDue || sub.status === 'canceled' ? null : (
+            <>
+              {/* Up now (Basic's unused days are refunded once Pro is paid); down at renewal. */}
+              {sub.plan === 'basic' && (
+                <Button asChild variant="primary"><Link to={checkout('month', 'pro')}>Upgrade to Pro</Link></Button>
+              )}
+              {sub.plan === 'pro' && !sub.nextPlan && (!sub.cancelAtPeriodEnd || sub.once) && (
+                <Button asChild><Link to={checkout('month', 'basic')}>{sub.once ? 'Continue on Basic when it ends' : 'Switch to Basic at renewal'}</Link></Button>
+              )}
+              {/* No resume: Razorpay cannot undo a cancellation. A one-time payment has nothing to cancel. */}
+              {!sub.once && !sub.cancelAtPeriodEnd && (
+                <Button variant="danger" onClick={() => setConfirmCancel(true)} disabled={busy}>
+                  Cancel subscription
+                </Button>
+              )}
+            </>
           )}
         </div>
       </Section>
@@ -204,9 +226,8 @@ export function AccountBilling() {
           </div>
         )}
         <p className="mt-4 text-sm text-muted-foreground max-w-prose">
-          Prices in INR exclude GST; 18% GST is added to each payment. Invoices use the name and address you gave at payment. To add a GSTIN or company name to
-          future invoices, email <a className="underline underline-offset-4" href={`mailto:${BILLING_EMAIL}`}>{BILLING_EMAIL}</a> from your account
-          email before your next renewal.
+          A receipt for each payment is listed here and emailed to you; the amount is the whole price you paid. Questions about a payment? Email{' '}
+          <a className="underline underline-offset-4" href={`mailto:${BILLING_EMAIL}`}>{BILLING_EMAIL}</a> from your account email.
         </p>
       </Section>
 
@@ -214,16 +235,16 @@ export function AccountBilling() {
         open={confirmCancel}
         onClose={() => !busy && setConfirmCancel(false)}
         dismissible={!busy}
-        title={pastDue ? 'Cancel and subscribe again?' : 'Cancel Pro?'}
+        title={pastDue ? 'Cancel and subscribe again?' : `Cancel ${name}?`}
         description={
           pastDue
             ? 'This subscription ends now and Razorpay stops retrying it. Then you pay for a new one at checkout.'
-            : `You will not be charged again. Pro stays on until ${formatDate(sub.currentPeriodEnd) || 'the end of this period'}.`
+            : `You will not be charged again. ${name} stays on until ${formatDate(sub.currentPeriodEnd) || 'the end of this period'}.`
         }
         size="sm"
         footer={
           <>
-            <Button onClick={() => setConfirmCancel(false)} disabled={busy}>{pastDue ? 'Keep it' : 'Keep Pro'}</Button>
+            <Button onClick={() => setConfirmCancel(false)} disabled={busy}>{pastDue ? 'Keep it' : `Keep ${name}`}</Button>
             <Button variant="danger" onClick={() => void cancel()} disabled={busy}>
               {busy ? 'Canceling' : pastDue ? 'Cancel and subscribe again' : 'Cancel subscription'}
             </Button>
@@ -242,13 +263,13 @@ export function AccountBilling() {
           <div>
             <p className="font-medium text-foreground">You lose</p>
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-              <li>New AI scores and drafts</li>
-              <li>Pro's larger AI allowances (Free's apply again)</li>
+              <li>{name}'s {credits[sub.plan].toLocaleString('en-IN')} AI credits a month (Free's {credits.free} apply again)</li>
+              {sub.plan === 'pro' && <li>Background matching and match alerts</li>}
             </ul>
           </div>
           {!pastDue && (
             <p className="text-muted-foreground">
-              You keep Pro until {formatDate(sub.currentPeriodEnd) || 'the end of this period'}. To continue after that, subscribe again.
+              You keep {name} until {formatDate(sub.currentPeriodEnd) || 'the end of this period'}. To continue after that, subscribe again.
             </p>
           )}
         </div>

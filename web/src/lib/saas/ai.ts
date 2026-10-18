@@ -39,9 +39,10 @@ async function meter<T extends { creditsLeft: number }>(feature: Allowance, call
       if (e.status === 401) throw new AiGateError('signin', 'Sign in to use AI features.');
       if (e.status === 403) throw new AiGateError('upgrade', e.message);
       if (e.status === 402) {
-        // A newer API names the allowance (allowance_exhausted); an older one has one pool (out_of_credits).
+        // out_of_credits carries what is left of the pool (a tailored resume can need more than is left); an older
+        // API's allowance_exhausted names the feature that ran out.
         const info = limitInfo(402, e.body, currentPlan());
-        setCreditsLeft(0, (e.body.feature as Allowance | undefined) ?? feature);
+        setCreditsLeft(typeof e.body.left === 'number' ? e.body.left : 0, (e.body.feature as Allowance | undefined) ?? feature);
         if (info && !info.upgrade) throw new AiGateError('limit', info.message);
         upgradeReason = info?.message ?? '';
         throw new AiGateError('credits', info?.message ?? e.message);
@@ -60,21 +61,21 @@ export const forPrompt = ({ resumeText: _t, resumeFileName: _f, gender: _g, vete
 /** The server scores 0–100; evaluations are stored on the extension's 0–5 (screens show 0–100, see score100). */
 const toFive = (r: JobEvaluation): JobEvaluation => ({ ...r, score: r.score / 20 });
 
-/** Up to 20 jobs, one evaluation per result returned. Jobs the model could not score come back missing. */
+/** Up to 20 jobs, 1 credit per result returned. Jobs the model could not score come back missing. */
 export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Promise<{ results: JobEvaluation[]; creditsLeft: number }> {
   const out = await meter('evaluate', () => saas().evaluate({ jobs, profile: forPrompt(profile) }));
   return { ...out, results: out.results.map(toFive) };
 }
 
-/** One cover letter, cold email or application answer. One draft. */
+/** One cover letter, cold email or application answer. 1 credit. */
 export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; company: string; description?: string }; profile: CandidateProfile; question?: string }) =>
   meter('draft', () => saas().draft({ ...input, profile: forPrompt(input.profile) }));
 
-/** A tailored resume as structured JSON, grounded in the profile. One draft. */
+/** A tailored resume as structured JSON, grounded in the profile. 2 credits (an older API: one draft). */
 export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile }) =>
   meter('draft', () => saas().tailor({ job: input.job, profile: forPrompt(input.profile) }));
 
-/** Profile fields from resume text extracted in this browser. One resume import. */
+/** Profile fields from resume text extracted in this browser. 1 credit. */
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
   meter('resume_import', () => saas().resumeImport({ resumeText }));
 

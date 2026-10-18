@@ -30,7 +30,8 @@ function Cta({ action }: { action: 'sign_in' | 'upgrade' }) {
  */
 export function QuotaNotice({ className }: { className?: string }) {
   const { session } = useAuth();
-  const plan = session ? session.subscription.plan : null;
+  // Basic browses as Free does.
+  const plan = session ? (session.subscription.plan === 'basic' ? 'free' : session.subscription.plan) : null;
 
   const title = plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
   const body =

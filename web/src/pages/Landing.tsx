@@ -12,12 +12,10 @@ import { useAuth } from '../context/AuthContext';
 import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
 import { formatPrice, planById, priceFor } from '../lib/saas/plans';
 import { RESUME_LIMITS } from '../lib/saas/limits';
-import { useFreeCredits } from '../lib/saas/hooks';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
-const pro = planById('pro');
-const monthly = priceFor(pro, 'INR', 'month');
+const basic = priceFor(planById('basic'), 'INR', 'month');
 
 // Shown until the bot check passes, and to crawlers: the index totals and six real rows, copied on 18 Oct 2026.
 // ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
@@ -243,7 +241,6 @@ function Points({ items, className }: { items: readonly (readonly [string, strin
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
-  const freeCredits = useFreeCredits();
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
@@ -254,10 +251,10 @@ export function Landing() {
 
       <Band
         id="plans"
-        title="Free and Pro"
-        intro={<>Everything that doesn’t need AI is free. Pro adds the AI{monthly ? ` for ${formatPrice(monthly)} a month + GST` : ''}. <Link to="/pricing" className={a}>See plans and prices</Link>.</>}
+        title="Free, Basic and Pro"
+        intro={<>Everything that doesn’t need AI is free. Basic and Pro add the AI{basic ? ` from ${formatPrice(basic)} a month` : ''}. <Link to="/pricing" className={a}>See plans and prices</Link>.</>}
       >
-        <PlanCompare freeCredits={freeCredits} className="max-w-[760px]" />
+        <PlanCompare className="max-w-[860px]" />
       </Band>
 
       <Band

@@ -6,7 +6,7 @@ import { UpgradeDialog } from './UpgradeDialog';
 import { useAuth } from '../../context/AuthContext';
 import { useAiGate } from '../../lib/saas/flags';
 import type { Feature } from '../../lib/saas/types';
-import { ALLOWANCE_NAMES, ALLOWANCE_OF, limitInfo } from '../../lib/saas/limits';
+import { ALLOWANCE_NAMES, ALLOWANCE_OF, CREDIT_WEIGHTS, KIND_OF, credits, creditsLeft, limitInfo } from '../../lib/saas/limits';
 
 interface UpgradeGateProps {
   feature: Feature;
@@ -17,9 +17,9 @@ interface UpgradeGateProps {
 }
 
 /**
- * Wraps an AI control. Signed out: "Sign in to use AI". Free: "Upgrade to Pro" (opens the upgrade dialog).
- * This feature's monthly allowance used up: on Pro a disabled "Drafts used up, resets 1 Nov"; on Free the same
- * words open the upgrade dialog. Otherwise the children.
+ * Wraps an AI control. Signed out: "Sign in to use AI". A plan without AI: "Upgrade" (opens the upgrade dialog).
+ * Not enough credits left for this feature: on Pro a disabled "Credits used up, resets 1 Nov"; on Free and Basic the
+ * same words open the upgrade dialog. Otherwise the children.
  * The server re-checks every AI call; this only keeps people from hitting a 402.
  */
 export function UpgradeGate({ feature, children, size = 'md', className }: UpgradeGateProps) {
@@ -49,7 +49,7 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
       <>
         <Button variant="primary" size={size} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Sparkles />
-          Upgrade to Pro
+          Upgrade
         </Button>
         <UpgradeDialog open={open} onClose={() => setOpen(false)} />
       </>
@@ -59,12 +59,19 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
   const usage = session?.usage;
   const resets = usage?.resets_at ?? usage?.resetsAt;
   const day = resets ? new Date(resets).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+  const plan = session?.subscription.plan ?? 'free';
   const allowance = ALLOWANCE_OF[feature];
-  // An older API has one pool of credits; a newer one an allowance per feature.
-  const what = usage?.features ? ALLOWANCE_NAMES[allowance].many.replace(/^./, (c) => c.toUpperCase()) : 'Credits';
-  const label = `${what} used up${day ? `, resets ${day}` : ''}`;
-  if (usage?.features && session?.subscription.plan === 'free') {
-    const reason = limitInfo(402, { code: 'allowance_exhausted', feature: allowance, limit: usage.features[allowance]?.limit, resetsAt: resets }, 'free')?.message;
+  // The credit pool (a tailored resume can need more than is left); an older API's per-feature allowance, or its unweighted pool.
+  const left = usage ? creditsLeft(usage) : 0;
+  const weight = { ...CREDIT_WEIGHTS, ...usage?.weights }[KIND_OF[feature]] ?? 1;
+  const what = usage?.credits ? 'Credits' : usage?.features ? ALLOWANCE_NAMES[allowance].many.replace(/^./, (c) => c.toUpperCase()) : 'Credits';
+  const label = usage?.credits && left > 0
+    ? `Needs ${credits(weight)} credits, ${credits(left)} left`
+    : `${what} used up${day ? `, resets ${day}` : ''}`;
+  if ((usage?.credits || usage?.features) && plan !== 'pro') {
+    const reason = usage?.credits
+      ? limitInfo(402, { code: 'out_of_credits', needed: weight, left, resetsAt: resets }, plan)?.message
+      : limitInfo(402, { code: 'allowance_exhausted', feature: allowance, limit: usage?.features?.[allowance]?.limit, resetsAt: resets }, plan)?.message;
     return (
       <>
         <Button size={size} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -76,7 +83,7 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
     );
   }
   return (
-    <Button size={size} className={className} disabled aria-disabled="true" title={`Your ${what.toLowerCase()} are used up for this period`}>
+    <Button size={size} className={className} disabled aria-disabled="true" title={`Not enough ${what.toLowerCase()} left this period`}>
       <Sparkles />
       {label}
     </Button>

@@ -140,8 +140,8 @@ export function Privacy() {
         </p>
         <h3>Resumes and generated documents — only if you upload or save them</h3>
         <p>
-          Resume PDFs you upload (one on Free, up to four on Pro) and the text your browser read from them, and
-          tailored resumes or cover letters you choose to save (the latest five on Free, thirty on Pro, each deleted
+          Resume PDFs you upload (one on Free and Basic, up to four on Pro) and the text your browser read from them, and
+          tailored resumes or cover letters you choose to save (the latest five on Free and Basic, thirty on Pro, each deleted
           after 90 days). The PDF files are encrypted (AES-256-GCM) and stored on our own server in India; the resume text is kept in
           our database beside them. Your stored resume's text is used for AI answers and tailored resumes, and is
           processed by our AI provider as described below. You can download or delete any of them at any time, and
@@ -161,9 +161,9 @@ export function Privacy() {
           numbers, UPI handles and bank details never reach our servers: Razorpay takes the payment on its own pages and
           tells us only whether it succeeded.
         </p>
-        <h3>Processing logs — to meter AI allowances and fix problems</h3>
+        <h3>Processing logs — to meter AI credits and fix problems</h3>
         <p>
-          Each AI request writes one row recording the feature used, the model, how much of its allowance it used, the token counts, an
+          Each AI request writes one row recording the feature used, the model, how much it used, the token counts, an
           estimated cost and whether it succeeded. That row holds no prompt, profile, resume text or generated output.
         </p>
       </section>
@@ -223,8 +223,8 @@ export function Privacy() {
         <h2>AI features</h2>
         <p>
           Job match evaluations, drafts (cover letters, cold emails and tailored resumes), AI answers to application
-          questions and resume import run on Google's Gemini API, in the United States. Each AI
-          feature has its own monthly allowance, listed on <Link to="/pricing" className={a}>Pricing</Link>. Each
+          questions and resume import run on Google's Gemini API, in the United States. Each plan has
+          a monthly pool of AI credits, listed on <Link to="/pricing" className={a}>Pricing</Link>. Each
           request carries what the feature needs: the job posting, your profile (without the equal-opportunity
           answers), the text of your stored resume for AI answers and tailored resumes, the text your browser extracted
           from a resume for resume import, or only a form's field labels when the extension asks which profile field
@@ -273,7 +273,7 @@ export function Privacy() {
           the public index and, if you record an outcome, an anonymous application outcome (company, a fingerprint of
           the posting, and whether you were interviewed, rejected or ghosted) that feeds public company response
           statistics. It identifies itself with a random id and a hashed IP, never your name or email. If you sign it in
-          to your account, its AI requests run as you, on your allowances, exactly as described above. Its source is
+          to your account, its AI requests run as you, on your AI credits, exactly as described above. Its source is
           public.
         </p>
       </section>
@@ -296,7 +296,7 @@ export function Privacy() {
         <ul>
           <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
           <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
-          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, deletes your stored resumes and documents, then removes your user record with its sign-in identities, sessions, profile and its embedding, match scores, push subscriptions, AI request log and AI allowance usage. Only invoices are kept, detached from you.</li>
+          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, deletes your stored resumes and documents, then removes your user record with its sign-in identities, sessions, profile and its embedding, match scores, push subscriptions, AI request log and AI credit usage. Only invoices are kept, detached from you.</li>
           <li><strong>Withdraw consent.</strong> Turn push alerts off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
           <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
           <li><strong>Grievances.</strong> Complain to <Grievance />.<If k={['grievanceResponseTime']}> We respond within <F k="grievanceResponseTime" />.</If></li>
@@ -338,34 +338,41 @@ export function Terms() {
         <h2>What CareerAgent is</h2>
         <p>
           A job search tool. It indexes postings published on company career sites and applicant tracking systems,
-          helps you track applications, and — on the Pro plan — scores postings against your profile and drafts
+          helps you track applications, and — on the Basic and Pro plans — scores postings against your profile and drafts
           application material with AI. We are not an employer, a recruiter or an agency. We do not submit applications
           for you, and we have no say in who gets hired.
         </p>
       </section>
 
       <section>
-        <h2>Free and Pro</h2>
+        <h2>Free, Basic and Pro</h2>
         <ul>
-          <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit. With an account, Free also includes a small monthly allowance for each AI feature.</li>
-          <li><strong>Pro.</strong> Everything in Free with larger monthly AI allowances. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by push notification.</li>
-          <li>Each AI feature has its own monthly allowance: job match evaluations (one per posting scored), drafts (one per cover letter, cold email or tailored resume), AI answers (one per application question answered by the AI) and resume imports. The <Link to="/pricing" className={a}>Pricing</Link> page lists the current allowances for each plan.</li>
-          <li>Allowances reset at the start of each monthly period (the 1st of the month on Free, the billing date on Pro) and do not roll over. 3-month subscriptions get the allowance each month, not three months' worth at once.</li>
-          <li>A failed AI request costs nothing: whatever it reserved from an allowance is returned automatically.</li>
-          <li>Pro is for one person. Do not share an account.</li>
+          <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit. With an account, Free also includes a few AI credits each month.</li>
+          <li><strong>Basic.</strong> Everything in Free with more AI credits each month, for the AI features you run yourself.</li>
+          <li><strong>Pro.</strong> Everything in Basic with more AI credits still and up to four stored resumes. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by push notification.</li>
+          <li>Every plan has one monthly pool of AI credits, and each AI action spends its share: one credit per job match evaluation, per cover letter or cold email and per resume import, two per tailored resume, and a quarter of a credit per application question the extension answers. The <Link to="/pricing" className={a}>Pricing</Link> page lists the current credits for each plan.</li>
+          <li>Credits reset at the start of each monthly period (the 1st of the month on Free, the billing date on Basic and Pro) and do not roll over. 3-month and one-time periods get the credits each month, not all at once.</li>
+          <li>A failed AI request costs nothing: whatever it reserved is returned automatically.</li>
+          <li>A paid plan is for one person. Do not share an account.</li>
         </ul>
       </section>
 
       <section>
         <h2>Payment, renewal and cancellation</h2>
         <p>
-          Pro is billed in advance through Razorpay at the price shown at checkout, and renews automatically each month
-          or every 3 months until you cancel. Cancelling from <Link to="/account/billing" className={a}>Billing</Link> stops the
-          next renewal and leaves Pro working until the end of the period you have paid for. <F k="taxWording" />.
-          <If k={['gstin']}> Invoices carry GSTIN <F k="gstin" />.</If>
+          Basic and Pro are billed in advance through Razorpay at the price shown at checkout, and renew automatically
+          each month (or every 3 months, for Pro) until you cancel. Cancelling from <Link to="/account/billing" className={a}>Billing</Link> stops
+          the next renewal and leaves your plan working until the end of the period you have paid for. If your card or
+          UPI app cannot hold a recurring payment, you can pay once instead: that covers one period, does not renew, and
+          ends with your account on Free. <F k="taxWording" />.
         </p>
         <p>
-          <strong>Refunds.</strong> A full refund of the amount you paid, GST included, if you ask within 7 days of your first payment. The{' '}
+          <strong>Changing plan.</strong> Moving from Basic to Pro starts once Pro is paid; Basic stops then, and the
+          unused part of its period is refunded to your payment method. Moving from Pro to Basic takes effect at your
+          next renewal: you authorise Basic now, Pro stays until its period ends, and Basic is charged from then.
+        </p>
+        <p>
+          <strong>Refunds.</strong> A full refund of the amount you paid if you ask within 7 days of your first payment. The{' '}
           <Link to="/refund" className={a}>cancellation and refund policy</Link> has the details.
         </p>
         <p>
@@ -401,7 +408,7 @@ export function Terms() {
         <h2>Using it fairly</h2>
         <ul>
           <li>Do not scrape, bulk-download or resell the index, or use it to build a competing database.</li>
-          <li>Do not try to get round the AI allowances, the rate limits or the bot check, or share credentials.</li>
+          <li>Do not try to get round the AI credits, the rate limits or the bot check, or share credentials.</li>
           <li>Do not use the AI features to impersonate someone, to produce false claims about qualifications, or for anything illegal.</li>
           <li>Do not attack, overload or probe the service, or interfere with anyone else's use of it.</li>
         </ul>
@@ -414,7 +421,7 @@ export function Terms() {
       <section>
         <h2>Suspension and ending the agreement</h2>
         <p>
-          You can stop at any time: cancel Pro, or delete your account from{' '}
+          You can stop at any time: cancel your plan, or delete your account from{' '}
           <Link to="/account" className={a}>Account</Link>. We may suspend or close an account that breaks these terms
           or puts the service at risk; if we close a paid account that did nothing wrong, we refund the unused part of
           the period.
@@ -448,13 +455,13 @@ export function Refund() {
   return (
     <Legal
       title="Cancellation and refunds"
-      description="How to cancel Pro, when you get your money back, and how long it takes."
+      description="How to cancel Basic or Pro, when you get your money back, and how long it takes."
     >
       <section>
         <h2>Cancelling</h2>
         <p>
           Cancel any time from <Link to="/account/billing" className={a}>Account › Billing</Link>. There is no fee.
-          Cancelling stops the next renewal; Pro keeps working until the end of the period you have paid for, and then
+          Cancelling stops the next renewal; your plan keeps working until the end of the period you have paid for, and then
           your account moves to Free. Nothing is deleted when you cancel.
         </p>
       </section>
@@ -462,7 +469,8 @@ export function Refund() {
       <section>
         <h2>Refunds</h2>
         <ul>
-          <li><strong>7-day full refund.</strong> If Pro is not working for you, ask within 7 days of your first payment and we refund the full amount you paid, GST included: ₹352.82 for monthly (₹299 + GST) or ₹942.82 for 3 months (₹799 + GST).</li>
+          <li><strong>7-day full refund.</strong> If your plan is not working for you, ask within 7 days of your first payment and we refund the full amount you paid: ₹149 for Basic, ₹299 for Pro monthly or ₹799 for Pro for 3 months.</li>
+          <li><strong>Moving from Basic to Pro</strong> refunds the unused part of your Basic period automatically, once Pro is paid.</li>
           <li><strong>Renewals</strong> are not refunded. Cancel before the renewal date to avoid the next charge.</li>
           <li><strong>Prepaid passes.</strong> A one-time payment that does not renew follows the same rule: a full refund if you ask within 7 days of paying, none after that. It stays active to the end of the period it covers.</li>
           <li><strong>Charged in error</strong> — twice for the same period, or after you cancelled — is always refunded in full.</li>
@@ -483,8 +491,8 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Pro costs ₹299 a month or ₹799 for 3 months, plus GST. <F k="taxWording" />. A refund returns the full amount paid, GST included.
-          <If k={['entityName']}> Billed by <F k="entityName" /><If k={['gstin']}>, GSTIN <F k="gstin" /></If>.</If>
+          Basic costs ₹149 a month. Pro costs ₹299 a month or ₹799 for 3 months. <F k="taxWording" />. A refund returns the full amount paid.
+          <If k={['entityName']}> Billed by <F k="entityName" />.</If>
         </p>
       </section>
     </Legal>
@@ -500,12 +508,12 @@ export function Shipping() {
       <section>
         <h2>Digital delivery only</h2>
         <p>
-          CareerAgent Pro is an online subscription. There are no physical goods and no shipping charges. Pro is
-          switched on for your account as soon as the payment is confirmed, usually within a minute, and a receipt is
+          CareerAgent Basic and Pro are online subscriptions. There are no physical goods and no shipping charges. Your
+          plan is switched on for your account as soon as the payment is confirmed, usually within a minute, and a receipt is
           emailed to the address on your account.
         </p>
         <p>
-          If Pro does not appear on your account within an hour of a successful payment, email{' '}
+          If your plan does not appear on your account within an hour of a successful payment, email{' '}
           <Email k="supportEmail" /> with the payment reference and we will switch it on or refund you.
         </p>
       </section>
@@ -518,7 +526,7 @@ export function Shipping() {
       <section>
         <h2>Who delivers it</h2>
         <p>
-          Pro is sold and delivered by <Operator />. Questions go to <Email k="supportEmail" />.
+          Basic and Pro are sold and delivered by <Operator />. Questions go to <Email k="supportEmail" />.
         </p>
       </section>
     </Legal>
@@ -536,7 +544,7 @@ export function Contact() {
         <p>
           Email <Email k="supportEmail" /><If k={['supportPhone']}> or call <F k="supportPhone" /></If>.
           <If k={['supportResponseTime']}> We aim to answer within <F k="supportResponseTime" />.</If> Include the email address on your account if your question is about billing or
-          AI allowances.
+          AI credits.
         </p>
       </section>
 
@@ -576,10 +584,9 @@ export function Contact() {
           {filled('entityName') ? (
             <>
               <Operator />.<If k={['registrationNumber']}> Registration <F k="registrationNumber" />.</If>
-              <If k={['gstin']}> GSTIN <F k="gstin" />.</If>
             </>
           ) : (
-            <>Our legal name, registered address, and registration and GST numbers are available on request at <Email k="supportEmail" />.</>
+            <>Our legal name, registered address and registration number are available on request at <Email k="supportEmail" />.</>
           )}
         </p>
       </section>

@@ -43,9 +43,9 @@ We never sell your data, never show ads, and never apply to jobs for you.
 
 Deletion is **immediate and cannot be undone**. It:
 
-- ends any Pro subscription at once, with no further charges;
+- ends any Basic or Pro subscription at once, with no further charges;
 - deletes your account, email and sign-in;
-- deletes your matching profile, match scores, AI usage history and AI allowance usage;
+- deletes your matching profile, match scores, AI usage history and AI credit usage;
 - deletes every resume and document stored in your account.
 
 We keep only **invoices**, because tax law requires it, and they are no longer linked to you.

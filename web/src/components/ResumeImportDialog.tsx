@@ -163,8 +163,8 @@ export function ResumeImportDialog() {
         result
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
           : storesPdf
-          ? 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. When you apply, a PDF up to 2 MB is also kept in your account, under Account, Resumes. Uses one resume import from your monthly AI allowance.'
-          : 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. The file itself is never uploaded. Uses one resume import from your monthly AI allowance.'
+          ? 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. When you apply, a PDF up to 2 MB is also kept in your account, under Account, Resumes. Uses 1 AI credit.'
+          : 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. The file itself is never uploaded. Uses 1 AI credit.'
       }
       size="lg"
       footer={

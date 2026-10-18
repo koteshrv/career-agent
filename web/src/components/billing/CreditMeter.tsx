@@ -1,5 +1,5 @@
 import { cn } from '../../lib/utils';
-import { ALLOWANCE_NAMES, ALLOWANCES } from '../../lib/saas/limits';
+import { ALLOWANCE_NAMES, ALLOWANCES, credits as fmt } from '../../lib/saas/limits';
 import type { Usage } from '../../lib/saas/types';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -14,7 +14,7 @@ function Bar({ used, total, label }: { used: number; total: number; label: strin
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={Math.min(used, total)}
-      aria-valuetext={`${used} of ${total} ${label.toLowerCase()} used, ${Math.max(0, total - used)} left`}
+      aria-valuetext={`${fmt(used)} of ${fmt(total)} ${label.toLowerCase()} used, ${fmt(Math.max(0, total - used))} left`}
       className="h-2 w-full overflow-hidden rounded-full bg-muted"
     >
       <div
@@ -26,12 +26,12 @@ function Bar({ used, total, label }: { used: number; total: number; label: strin
 }
 
 /**
- * This month's AI allowances: one bar per feature with its used / limit, and the reset date. An older API has one
- * pool of AI credits instead, shown as one bar.
+ * This month's AI credits as one bar, with what is left and the reset date. An older API's per-feature allowances show
+ * one bar each; the oldest API's unweighted pool shows as the one bar too.
  */
 export function CreditMeter({ usage, className }: { usage: Usage; className?: string }) {
   const resetsAt = usage.resets_at ?? usage.resetsAt;
-  if (usage.features) {
+  if (usage.features && !usage.credits) {
     const rows = ALLOWANCES.flatMap((f) => (usage.features?.[f]?.limit ? [{ f, ...usage.features[f]! }] : []));
     return (
       <div className={cn('flex flex-col gap-3', className)}>
@@ -56,19 +56,19 @@ export function CreditMeter({ usage, className }: { usage: Usage; className?: st
       </div>
     );
   }
-  const { creditsIncluded: total, creditsUsed: used } = usage;
+  const { limit: total, used } = usage.credits ?? { limit: usage.creditsIncluded, used: usage.creditsUsed };
   const left = Math.max(0, total - used);
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="font-medium text-foreground">AI credits</span>
         <span className="tabular-nums text-muted-foreground">
-          {used.toLocaleString()} of {total.toLocaleString()} used
+          {fmt(used)} of {fmt(total)} used
         </span>
       </div>
       <Bar used={used} total={total} label="AI credits" />
       <p className="text-xs text-muted-foreground">
-        {left.toLocaleString()} left{resetsAt ? ` · resets ${fmtDate(resetsAt)}` : ''}
+        {fmt(left)} left{resetsAt ? ` · resets ${fmtDate(resetsAt)}` : ''}
       </p>
     </div>
   );
