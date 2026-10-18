@@ -5,7 +5,8 @@ import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '.
 import { evaluateJobs, geminiClient, type Job, type ModelClient } from './ai';
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
-import { DEFAULT_MIN_SCORE, type Profile } from './profile';
+import { profileHash, runEmbedding, vectorReady } from './embed';
+import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 import { matchesUrl, matchPushText, pushToUser } from './push';
 import { requireUser, SaasError } from './session';
 import { pruneDocuments } from './storage';
@@ -18,8 +19,14 @@ import { pruneDocuments } from './storage';
  * jobs per UTC day, counted from user_job_scores itself, so a job only counts
  * once its score is stored.
  *
+ * Two stages per user: stage1() ranks jobs without AI (embedding similarity
+ * after hard filters, or keywords without pgvector), then the LLM scores the
+ * best few of them. GET /v1/matches/candidates shows stage 1 directly.
+ *
  * Env (read here, like src/saas/ai.ts): MATCH_MAX_PER_USER (per run, default
- * 50), MATCH_DAILY_PER_USER (per UTC day, default 40).
+ * 50), MATCH_DAILY_PER_USER (per UTC day, default 40), MATCH_STAGE1_K (jobs
+ * stage 1 returns, default 200), MATCH_STAGE2_N (of those, how many the model
+ * scores per run, default 30).
  */
 const envInt = (name: string, fallback: number) => {
   const n = parseInt(process.env[name] ?? '', 10);
@@ -27,11 +34,14 @@ const envInt = (name: string, fallback: number) => {
 };
 const maxPerUser = () => envInt('MATCH_MAX_PER_USER', 50);
 const dailyPerUser = () => envInt('MATCH_DAILY_PER_USER', 40);
+const stage1K = () => Math.min(envInt('MATCH_STAGE1_K', 200), 1000);
+const stage2N = () => envInt('MATCH_STAGE2_N', 30);
 const SCORE_RETENTION = '90 days';
 const LOOKBACK = '3 days';
 const BATCH = 20; // POST /v1/ai/evaluate's per-call maximum
 const CONCURRENCY = 3;
 const MATCH_LOCK = 727275; // migrate.ts holds 727274
+const EMBED_LOCK = 727276;
 
 /** The card fields GET /v1/jobs returns, for `jobs j`. */
 export const JOB_ITEM_COLUMNS = `j.id, j.company, j.title, j.location, j.workplace_type, j.country_code, j.employment_type,
@@ -63,19 +73,21 @@ export function cronAuthorized(request: FastifyRequest, reply: FastifyReply): bo
 
 const patterns = (terms: string[]) => terms.map((t) => `%${escapeLike(t)}%`);
 
+/** A JSONB number at `path`, else NULL (the seeder writes metadata straight to Postgres, unvalidated). */
+const jsonNum = (path: string) => `CASE WHEN jsonb_typeof(${path}) = 'number' THEN (${path})::text::numeric END`;
+/** Years of experience a job asks for: the AI's field, else the seeder's rule-based one (structured_metadata.rules). */
+const yoeSql = (k: 'yoe_min' | 'yoe_max') =>
+  `COALESCE(${jsonNum(`j.structured_metadata->'${k}'`)}, ${jsonNum(`j.structured_metadata->'rules'->'${k}'`)})`;
+const YOE_SLACK = 2;
+
 /**
- * Active jobs from the last LOOKBACK this user has no score for, newest
- * first: title matches a target role, neither title nor company matches an
- * exclude, and in the profile's country (same rule as GET /v1/jobs?country=).
- * The NOT EXISTS, not a "since the last run" bound, is what makes a re-run
- * safe, and it lets jobs left over by a cap be picked up on the next run.
+ * Stage 1's hard filters on `jobs j`, shared by both retrieval paths: active and not flagged, no exclude in the title or
+ * company, the work mode, where the user would work (open_to, else preferred_cities and country), and the experience
+ * band: a job is kept unless it asks for more than total_yoe + 2 years or tops out below total_yoe - 2. A job or a
+ * profile without years passes.
  */
-async function candidates(userId: string, p: Profile, limit: number): Promise<Job[]> {
-  const params: unknown[] = [userId, patterns(p.target_roles)];
-  const next = (v: unknown) => `$${params.push(v)}`;
-  let where = `j.status = 'active' AND j.is_flagged = false AND j.created_at > now() - INTERVAL '${LOOKBACK}'
-    AND j.title ILIKE ANY($2::text[])
-    AND NOT EXISTS (SELECT 1 FROM user_job_scores s WHERE s.user_id = $1 AND s.job_id = j.id)`;
+function hardFilters(p: Profile, next: (v: unknown) => string): string {
+  let where = `j.status = 'active' AND j.is_flagged = false`;
   if (p.excludes.length) {
     const ex = next(patterns(p.excludes));
     where += ` AND NOT (j.title ILIKE ANY(${ex}::text[]) OR j.company ILIKE ANY(${ex}::text[]))`;
@@ -98,13 +110,82 @@ async function candidates(userId: string, p: Profile, limit: number): Promise<Jo
   } else if (p.country) {
     where += ` AND (j.country_code = ${next(p.country)} OR (j.workplace_type = 'remote' AND j.country_code IS NULL))`;
   }
+  const yoe = p.total_yoe ?? (p.fresher ? 0 : undefined);
+  if (yoe !== undefined) {
+    const y = next(yoe);
+    where += ` AND (${yoeSql('yoe_min')} IS NULL OR ${yoeSql('yoe_min')} <= ${y}::numeric + ${YOE_SLACK})
+      AND (${yoeSql('yoe_max')} IS NULL OR ${yoeSql('yoe_max')} >= ${y}::numeric - ${YOE_SLACK})`;
+  }
+  return where;
+}
+
+export interface Candidate extends Job { similarity: number | null; score: number | null; item: Record<string, unknown> }
+
+/**
+ * Stage 1: up to `limit` jobs for this user, best first, without any model call.
+ *   - 'vector': the hard filters, then cosine similarity between the job's and the profile's embeddings (pgvector,
+ *     HNSW with an iterative scan so the filters do not starve the index). Needs a profile embedding made from the
+ *     current profile (POST /v1/cron/embed); jobs not embedded yet wait for the next embedding run.
+ *   - 'keyword', when pgvector, the profile's embedding or the vector query is missing: the matcher's original path,
+ *     the hard filters plus a title that matches a target role, from the last LOOKBACK, ranked by ts_rank_cd of the
+ *     skills over the posting, then newest first.
+ * `unscored`: leave out jobs this user already has a score for (the NOT EXISTS, not a "since the last run" bound, is
+ * what makes a re-run safe and lets jobs left over by a cap be picked up next time).
+ */
+export async function stage1(
+  userId: string, p: Profile, limit: number, unscored: boolean, log: FastifyBaseLogger
+): Promise<{ mode: 'vector' | 'keyword'; jobs: Candidate[] }> {
+  const params: unknown[] = [userId];
+  const next = (v: unknown) => `$${params.push(v)}`;
+  let where = hardFilters(p, next);
+  if (unscored) where += ` AND s.job_id IS NULL`;
+  const select = `SELECT ${JOB_ITEM_COLUMNS}, s.score,
+      left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description`;
+  const from = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
+  const shape = (rows: any[]): Candidate[] => rows.map(({ description, score, similarity, ...item }) => ({
+    id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
+    similarity: similarity ?? null, score: score ?? null, item,
+  }));
+
+  if (await vectorReady()) {
+    const { rows } = await pool.query('SELECT embedding::text, profile_hash FROM profile_embeddings WHERE user_id = $1', [userId]);
+    if (rows[0] && rows[0].profile_hash === profileHash(p)) {
+      const vp = [...params, rows[0].embedding, limit];
+      const q = `$${vp.length - 1}`;
+      // A transaction of its own for the SET LOCALs; any error (an old pgvector without iterative scans) falls back.
+      const client = await pool.connect();
+      let broken = false;
+      try {
+        await client.query('BEGIN');
+        await client.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
+        await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(limit, 200), 1000)}`);
+        const res = await client.query(
+          `${select}, 1 - (e.embedding <=> ${q}::vector) AS similarity
+           ${from} JOIN job_embeddings e ON e.job_id = j.id
+           WHERE ${where} ORDER BY e.embedding <=> ${q}::vector LIMIT $${vp.length}`,
+          vp
+        );
+        await client.query('COMMIT');
+        // relaxed_order may return a near neighbour slightly out of place.
+        return { mode: 'vector', jobs: shape(res.rows).sort((a, b) => b.similarity! - a.similarity!) };
+      } catch (err) {
+        broken = true;
+        log.warn({ err, userId }, 'Vector retrieval failed; using the keyword path');
+      } finally {
+        client.release(broken);
+      }
+    }
+  }
+
+  if (!p.target_roles.length) return { mode: 'keyword', jobs: [] };
+  where += ` AND j.created_at > now() - INTERVAL '${LOOKBACK}' AND j.title ILIKE ANY(${next(patterns(p.target_roles))}::text[])`;
+  const skills = p.skills.length ? next(p.skills.join(' or ')) : null;
+  const rank = skills ? `ts_rank_cd(j.search_tsv, websearch_to_tsquery('english', ${skills}), 33) DESC, ` : '';
   const { rows } = await pool.query(
-    `SELECT j.id::text, j.title, j.company, j.location,
-            left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
-     FROM jobs j WHERE ${where} ORDER BY j.created_at DESC LIMIT ${next(limit)}`,
+    `${select} ${from} WHERE ${where} ORDER BY ${rank}j.created_at DESC LIMIT ${next(limit)}`,
     params
   );
-  return rows;
+  return { mode: 'keyword', jobs: shape(rows) };
 }
 
 /** Remote regions (structured_metadata.remote_region, set by the seeder) each `open_to.remote` setting accepts. */
@@ -173,10 +254,12 @@ async function scoredToday(userId: string): Promise<number> {
 async function matchUser(
   model: ModelClient, userId: string, account: Account, profile: Profile, log: FastifyBaseLogger
 ): Promise<number> {
-  if (!entitlementsFor(account.plan).includes('ai_evaluate') || profile.target_roles.length === 0) return 0;
-  const budget = Math.min(maxPerUser(), dailyPerUser() - (await scoredToday(userId)));
+  if (!entitlementsFor(account.plan).includes('ai_evaluate')) return 0;
+  // Stage 2 scores the best stage2N() of stage 1's stage1K(), within the run and daily allowances.
+  const budget = Math.min(maxPerUser(), stage2N(), dailyPerUser() - (await scoredToday(userId)));
   if (budget <= 0) return 0;
-  const jobs = await candidates(userId, profile, budget);
+  const jobs: Job[] = (await stage1(userId, profile, stage1K(), true, log)).jobs.slice(0, budget)
+    .map(({ id, title, company, location, description }) => ({ id, title, company, location, description }));
   // The model sees what describes the candidate: not the digest, push and location settings, and not pay, which it cannot score.
   const {
     min_score: _m, digest_enabled: _d, push_enabled: _p, open_to: _o, current_ctc_lpa: _c, expected_ctc_lpa: _e, ...candidate
@@ -198,7 +281,10 @@ async function matchUser(
   return stored.length;
 }
 
-/** Drops scores past SCORE_RETENTION: candidates() only looks back days, so an old score is never needed again. */
+/**
+ * Drops scores past SCORE_RETENTION. The keyword path only looks back days; the vector path has no lookback, so a job
+ * still open after SCORE_RETENTION is scored once more.
+ */
 async function pruneScores(log: FastifyBaseLogger): Promise<void> {
   const { rowCount } = await pool.query(`DELETE FROM user_job_scores WHERE scored_at < now() - INTERVAL '${SCORE_RETENTION}'`);
   if (rowCount) log.info({ pruned: rowCount }, 'Old match scores pruned');
@@ -263,6 +349,20 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     };
   });
 
+  // Stage 1 alone, no AI: the UI's "likely matches" while stage 2 has not scored them. score is set once it has.
+  app.get('/v1/matches/candidates', async (request, reply) => {
+    const user = await requireUser(request);
+    const q = request.query as { limit?: string };
+    const limit = Math.min(Math.max(parseInt(q.limit ?? '', 10) || 50, 1), 200);
+    const profile = await getProfile(user.id);
+    const { mode, jobs } = profile ? await stage1(user.id, profile, limit, false, request.log) : { mode: 'keyword', jobs: [] };
+    reply.header('Cache-Control', 'no-store');
+    return {
+      mode,
+      candidates: jobs.map((c) => ({ job: c.item, similarity: c.similarity, score: c.score })),
+    };
+  });
+
   // Cron, not a browser: any content-type, no CSRF check (src/saas/index.ts).
   app.register(async (cron) => {
     cron.removeAllContentTypeParsers();
@@ -271,6 +371,13 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
       if (!cronAuthorized(request, reply)) return reply;
       const result = await withRunLock(MATCH_LOCK, () => runMatching(model, request.log));
       if (!result) return reply.code(409).send({ error: 'A matching run is already in progress.', code: 'conflict' });
+      return result;
+    });
+    // Run before /v1/cron/match: stage 1 only ranks jobs and profiles that have embeddings.
+    cron.post('/v1/cron/embed', async (request, reply) => {
+      if (!cronAuthorized(request, reply)) return reply;
+      const result = await withRunLock(EMBED_LOCK, () => runEmbedding(request.log));
+      if (!result) return reply.code(409).send({ error: 'An embedding run is already in progress.', code: 'conflict' });
       return result;
     });
   });

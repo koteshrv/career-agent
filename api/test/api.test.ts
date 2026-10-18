@@ -188,6 +188,7 @@ describe('POST /v1/jobs - Community & Scout Submissions (Staging Queue)', () => 
           tech_stack: ['Go', 'Postgres'],
           arbitrary_injection: 'malicious_content',
           admin_override: true,
+          rules: { v: 1, yoe_min: 2.5, skills: ['Go', 7], workplace: 'remote', visa_sponsorship: false, evil: 'x', salary_min: -1 },
         },
       },
     });
@@ -201,6 +202,7 @@ describe('POST /v1/jobs - Community & Scout Submissions (Staging Queue)', () => 
     expect(saved.structured_metadata.tech_stack).toEqual(['Go', 'Postgres']);
     expect(saved.structured_metadata.arbitrary_injection).toBeUndefined();
     expect(saved.structured_metadata.admin_override).toBeUndefined();
+    expect(saved.structured_metadata.rules).toEqual({ v: 1, yoe_min: 2.5, skills: ['Go'], workplace: 'remote', visa_sponsorship: false });
   });
 
   it('increments submission_count when identical job is submitted multiple times', async () => {

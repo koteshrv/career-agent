@@ -80,6 +80,8 @@ export async function migrate(): Promise<string[]> {
       }
       ran.push(name);
     }
+    // Creates pgvector and the embedding tables once the server has the extension (0018); a no-op otherwise.
+    await client.query('SELECT ensure_vector_schema()');
     return ran;
   } finally {
     await client.end();

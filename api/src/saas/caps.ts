@@ -15,6 +15,8 @@ import type { PlanId } from './session';
  *   4. per user per UTC month: AI_MONTHLY_TOKENS_FREE / AI_MONTHLY_TOKENS_PAID, tokens in + out from ai_requests
  *      (the background matcher has its own allowance and is not counted here, only in the global budget).
  * 2-4 answer 429 { code: 'ai_limit', scope: 'minute' | 'day' | 'month', resets_at }.
+ * Embeddings (src/saas/embed.ts) are logged as feature 'embed' with no user: they count toward 1 only, and the
+ * embedding cron has its own daily cap, embedDailyMax() jobs (EMBED_DAILY_MAX, default 50,000).
  * Env is read at call time, like src/saas/ai.ts.
  */
 export type CapFeature = 'score' | 'draft' | 'tailor' | 'resume_import' | 'autofill_map';
@@ -67,13 +69,18 @@ const PRICES: Record<string, [number, number]> = {
   'gemini-2.0-flash-lite': [0.075, 0.3],
   'gemini-2.0-flash': [0.1, 0.4],
   'gemini-2.5-flash': [0.3, 2.5],
+  // Embeddings: input only (paid tier, text, standard; batch mode would be half).
+  'gemini-embedding-2': [0.2, 0],
+  'gemini-embedding-001': [0.15, 0],
 };
 export function costUsd(model: string | null | undefined, tokensIn: number, tokensOut: number): number {
   const [i, o] = PRICES[model ?? ''] ?? [0.3, 2.5];
   return (tokensIn * i + tokensOut * o) / 1e6;
 }
 
-const DAY_START = `date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`;
+export const embedDailyMax = () => num('EMBED_DAILY_MAX', 50_000);
+
+export const DAY_START = `date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`;
 const MONTH_START = `date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`;
 
 export async function spendToday(): Promise<number> {

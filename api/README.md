@@ -100,6 +100,8 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit); also seeds the matching profile |
 | `GET`/`PUT /v1/profile` | The matching profile background matching and the digest use. Optional India fields: `current_ctc_lpa`, `expected_ctc_lpa`, `notice_days`, `serving_notice`, `last_working_day`, `preferred_cities`, `work_mode` (`remote`/`hybrid`/`onsite`), `total_yoe`, `relevant_yoe`, `fresher`, `grad_year`; the matcher filters on `preferred_cities` and `work_mode` |
 | `GET /v1/matches` | Stored background scores at or above the profile's `min_score` (`limit`, `before`) |
+| `GET /v1/matches/candidates` | Stage 1 alone, no AI: up to `limit` (default 50, max 200) likely matches, best first, `{ mode: 'vector' \| 'keyword', candidates: [{ job, similarity, score }] }`; `score` is set once stage 2 scored the job |
+| `POST /v1/cron/embed` | Cron: embed new or changed active jobs and changed profiles (pgvector only) |
 | `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (daily allowance, no credits) |
 | `POST /v1/cron/digest` | Cron: email each user their unemailed matches |
 | `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
@@ -126,9 +128,13 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. |
 | `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
-| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/match`, `/v1/cron/digest`, see below). Unset leaves them at 404. |
+| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/match`, `/v1/cron/digest`, see below). Unset leaves them at 404. |
 | `MATCH_MAX_PER_USER` | no | Jobs scored per user per `POST /v1/cron/match` run (default 50). |
 | `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the 500 monthly AI credits (default 40). |
+| `MATCH_STAGE1_K` | no | Stage 1: jobs ranked per user without AI, of which stage 2 takes the best (default 200, max 1,000). |
+| `MATCH_STAGE2_N` | no | Stage 2: of those, how many the model scores per user per run, also bounded by `MATCH_MAX_PER_USER` and what is left of `MATCH_DAILY_PER_USER` (default 30). |
+| `EMBED_DAILY_MAX` | no | Jobs `POST /v1/cron/embed` embeds per UTC day (default 50,000). Profiles are not counted. |
+| `GEMINI_EMBED_MODEL` | no | Embedding model (default `gemini-embedding-2`, 768 dimensions). Changing it re-embeds every job and profile, within `EMBED_DAILY_MAX`. |
 | `DIGEST_FROM` | no | Sender of the daily match digest (default `EMAIL_FROM`). |
 | `DIGEST_DAILY_LIMIT` | no | Digest emails per UTC day (default half of `EMAIL_DAILY_LIMIT`). |
 | `DIGEST_SECRET` | no | Signs the digest's unsubscribe links (default `JWT_SECRET`). Setting or changing it voids the links in emails already sent. |
@@ -176,13 +182,49 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconc
 ```
 
 ### Background matching and the daily digest (cron)
-Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the active jobs from the last 3 days they have no score for yet (title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI credits: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days and generated documents past `DOCS_TTL_DAYS` or their plan's `DOCS_KEEP_*`, and sends each user with `push_enabled` one web push listing the run's new scores at or above `min_score`. The match calls count toward `AI_DAILY_BUDGET_USD`, and a run stops scoring once it is spent. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches at or above `min_score`, and marks them emailed. Users emailed longest ago go first, so a run that stops at its cap defers the most recently emailed, and their matches wait for the next run. Digests send at most `DIGEST_DAILY_LIMIT` a day (default half of `EMAIL_DAILY_LIMIT`), so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
+Hosted users get matches without an open browser tab. `POST /v1/cron/match` scores, for each Pro user with a `/v1/profile`, the best-ranked active jobs they have no score for yet (see [Two-stage ranking](#two-stage-ranking-pgvector) below; without pgvector: the jobs from the last 3 days whose title matches a target role, no exclude in title or company, in their country if set). It uses the same prompt as `POST /v1/ai/evaluate` but not the monthly AI credits: each user gets `MATCH_DAILY_PER_USER` (default 40) scored jobs per UTC day, counted from the stored scores, and at most `MATCH_MAX_PER_USER` (default 50) per run. Re-running it is safe: a scored job is never scored again, and a run that overlaps another answers `409`. Each run also deletes scores older than 90 days and generated documents past `DOCS_TTL_DAYS` or their plan's `DOCS_KEEP_*`, and sends each user with `push_enabled` one web push listing the run's new scores at or above `min_score`. The match calls count toward `AI_DAILY_BUDGET_USD`, and a run stops scoring once it is spent. `POST /v1/cron/digest` sends each user with `digest_enabled` one email listing their unemailed matches at or above `min_score`, and marks them emailed. Users emailed longest ago go first, so a run that stops at its cap defers the most recently emailed, and their matches wait for the next run. Digests send at most `DIGEST_DAILY_LIMIT` a day (default half of `EMAIL_DAILY_LIMIT`), so sign-in codes always have the rest. Run the match every 4–6 hours (more often only spends the daily allowance earlier in the day) and the digest once a day:
 ```bash
+curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/embed   # first: see below
+# -> {"vector":true,"profiles":2,"jobs":1840,"pruned":310}
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/match
 # -> {"users":3,"scored":41,"skipped":1}
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/digest
 # -> {"users":2,"sent":2,"failed":0,"deferred":0}
 ```
+
+### Two-stage ranking (pgvector)
+Scoring every job for every user with the model would cost a call per pair, so matching runs in two stages:
+
+1. **Stage 1, no AI.** SQL hard filters first: active and not flagged, no exclude in the title or company, `work_mode`, `open_to` (else `preferred_cities` and `country`), and the experience band: a job is dropped when it asks for more than the profile's `total_yoe` + 2 years (`fresher` counts as 0) or tops out below `total_yoe` − 2; a job or profile without years passes. The years are the AI's `structured_metadata.yoe_min`/`yoe_max`, or the seeder's rule-based `structured_metadata.rules` when the AI gave none. The jobs left are ordered by cosine similarity (`<=>`) between the job's embedding and the profile's, through an HNSW index with pgvector's iterative scan, and the best `MATCH_STAGE1_K` (default 200) are kept. Every active job is eligible, not just the last 3 days.
+2. **Stage 2.** The existing LLM score (`POST /v1/ai/evaluate`'s prompt) for the best `MATCH_STAGE2_N` (default 30) of them the user has no score for yet, within `MATCH_MAX_PER_USER` and the daily `MATCH_DAILY_PER_USER`. `GET /v1/matches` is unchanged; `GET /v1/matches/candidates` serves stage 1 directly so the UI can show likely matches before any score exists.
+
+**Embeddings.** `POST /v1/cron/embed` embeds, with `gemini-embedding-2` at 768 dimensions (`outputDimensionality`), 100 texts per `batchEmbedContents` call: first every profile whose text (target roles, headline, skills, summary) changed since its embedding, then active jobs that have none or whose title, company, location or `content_hash` changed, newest first, up to `EMBED_DAILY_MAX` a UTC day. A job is embedded as its title, company, location and the first 1,500 characters of its description (just the title and company when it has none). It also deletes the embeddings of jobs that are no longer active. Each call is logged in `ai_requests` as feature `embed` (no user, tokens estimated at 4 characters each, priced at $0.20 per 1M input tokens) so it counts toward `AI_DAILY_BUDGET_USD`, and the run stops once that is spent. Run it before each match run (same schedule). A user whose profile has no embedding yet, or changed since, and every user on a server without pgvector, gets the keyword path instead: title matches a target role, from the last 3 days, ranked by `ts_rank_cd` of their skills over the posting, then newest first.
+
+**Costs** (Gemini API price list as of October 2026: `gemini-embedding-2` text input $0.20 per 1M tokens, $0.10 in batch mode; free tier available). A job is at most about 1,600 characters, so about 400 tokens, and a profile about 600:
+
+| What | Tokens | Cost |
+|---|---|---|
+| 500,000 jobs, embedded once | about 200M | about $40 (about $20 if moved to the batch API) |
+| New or changed jobs after that | about 400 per job | $0.08 per 1,000 jobs; 25,000 a day is about $2 a day |
+| 10,000 profiles, once | about 6M | about $1.20, then only when a profile changes |
+| The `EMBED_DAILY_MAX` ceiling (50,000 jobs) | about 20M a day | about $4 a day |
+
+At the default cap a 500,000-job backfill takes 10 days and spends about $4 of the $10 default `AI_DAILY_BUDGET_USD` each day; past the budget, background matching pauses as well, so raise the budget (or the cap) deliberately for a faster backfill.
+
+**Storage**, measured on pgvector 0.8 with 20,000 768-dimension rows: about 4.2 KB per job in the table (the vector is stored out of line in TOAST) and 4.1 KB in the HNSW index, so about 8.4 KB per job: **about 4.2 GB for 500,000 jobs** (about 2.1 GB table, 2.05 GB index), plus about 45 MB for 10,000 profiles. Expired jobs are pruned, so this follows the active index, not its history. `halfvec(768)` would roughly halve both if it is ever needed.
+
+**Without pgvector** nothing breaks. Migration `0018` creates the extension and the two tables only when the server has pgvector (`ensure_vector_schema()`, called again on every boot), `POST /v1/cron/embed` answers `{"vector":false,...}` and does nothing, and matching stays on the keyword path.
+
+**Moving the database to pgvector.** `postgres:16-alpine` has no pgvector. Swap the `postgres` service's image for `pgvector/pgvector:pg16`: the same PostgreSQL major version and the same data directory (`/var/lib/postgresql/data`), so it starts on the existing volume with no dump or restore. One step is not optional: the alpine image sorts text with musl and the pgvector image (Debian) with glibc, and they order strings differently (`Stripe` and `stripe` swap places, as does `_x` against letters), so every index on a text column built under alpine is out of order under glibc. Rebuild them once, right after the first boot on the new image and before traffic:
+```bash
+docker compose stop api                      # nothing writes while the indexes are rebuilt
+# docker-compose.yml: image: postgres:16-alpine  ->  image: pgvector/pgvector:pg16
+docker compose up -d postgres
+docker compose exec postgres psql -U careeragent -d careeragent -c 'REINDEX DATABASE careeragent'
+docker compose exec postgres psql -U careeragent -d careeragent -c 'ALTER DATABASE careeragent REFRESH COLLATION VERSION'
+docker compose up -d api                     # the boot creates the vector extension and tables
+```
+`CREATE EXTENSION vector` needs a superuser or the database owner (the compose file's `careeragent` user owns the database). If the API's role cannot create it, run `CREATE EXTENSION vector;` once as a superuser; the next boot creates the tables. The first `POST /v1/cron/embed` runs then start the backfill.
 
 ### Admin alerts and moderation
 Set `DISCORD_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or all three. When a job reaches three distinct reporters it is hidden from search and one message is sent to each configured channel with the job, its id, and each report's reason. Use a private channel: the messages contain reporter-written text, and the webhook URL lets anyone who has it post. Restoring or expiring the job is a one-line SQL statement — see [DATABASE_QUERIES.md](DATABASE_QUERIES.md).

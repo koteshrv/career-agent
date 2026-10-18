@@ -3,6 +3,7 @@ import { pool } from '../src/db';
 import { migrate } from '../src/migrate';
 
 // test/setup.ts has already built the schema through migrate()'s fresh-install path.
+const HAS_VECTOR = (await pool.query(`SELECT 1 FROM pg_available_extensions WHERE name = 'vector'`)).rowCount === 1;
 
 describe('migration runner', () => {
   it('records every migration on a fresh install and does nothing on the next boot', async () => {
@@ -46,5 +47,13 @@ describe('migration runner', () => {
     const telemetry = await pool.query('SELECT COUNT(*)::int AS n FROM hiring_telemetry');
     expect(telemetry.rows[0].n).toBe(1);
     expect(await migrate()).toEqual([]);
+  });
+
+  it.runIf(HAS_VECTOR)('creates the embedding tables on a later boot once pgvector is there', async () => {
+    // A database migrated while the server had no pgvector: 0018 is recorded, the tables are missing.
+    await pool.query('DROP TABLE job_embeddings, profile_embeddings; DROP EXTENSION vector');
+    expect(await migrate()).toEqual([]);
+    const { rows } = await pool.query(`SELECT to_regclass('job_embeddings') AS j, to_regclass('profile_embeddings') AS p`);
+    expect(rows[0]).toEqual({ j: 'job_embeddings', p: 'profile_embeddings' });
   });
 });

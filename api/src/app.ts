@@ -425,6 +425,26 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
     }
   }
 
+  // rules: the seeder's rule-based extraction (its extractor/rules_extract.py), which the matcher's experience filter
+  // reads when the AI gave no years. Same shape, no other keys.
+  if (raw.rules && typeof raw.rules === 'object' && !Array.isArray(raw.rules)) {
+    const r = raw.rules as Record<string, any>;
+    const rules: Record<string, any> = {};
+    if (Number.isInteger(r.v)) rules.v = r.v;
+    for (const k of ['yoe_min', 'yoe_max', 'salary_min', 'salary_max']) {
+      if (typeof r[k] === 'number' && Number.isFinite(r[k]) && r[k] >= 0) rules[k] = r[k];
+    }
+    for (const k of ['seniority', 'currency', 'salary_period', 'workplace', 'education', 'employment_type']) {
+      if (typeof r[k] === 'string' && r[k].trim()) rules[k] = sanitizeText(r[k]).slice(0, 32);
+    }
+    if (typeof r.visa_sponsorship === 'boolean') rules.visa_sponsorship = r.visa_sponsorship;
+    if (Array.isArray(r.skills)) {
+      rules.skills = r.skills.filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0)
+        .map((s: string) => sanitizeText(s).slice(0, 64)).slice(0, 50);
+    }
+    if (Object.keys(rules).length) clean.rules = rules;
+  }
+
   const jsonStr = JSON.stringify(clean);
   if (jsonStr.length > MAX_METADATA_LENGTH) return null;
   return clean;
@@ -1028,9 +1048,10 @@ export function resetCompanyIndex(): void {
 function loadCompanyIndex(): Promise<CompanyIndex> {
   if (companyIndex && Date.now() - companyIndex.loadedAt < COMPANIES_CACHE_MS) return companyIndex.value;
   // The same employer appears with varying case and spacing; they are one
-  // company, shown under its most common spelling.
+  // company, shown under its most common spelling. COLLATE "C" breaks a tie the same way under any server locale
+  // (postgres:16-alpine's musl and pgvector/pgvector:pg16's glibc sort case differently): the capitalised spelling.
   const value = DB.prepare(
-    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company)) AS name, COUNT(*)::int AS job_count
+    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, COUNT(*)::int AS job_count
      FROM jobs
      WHERE is_flagged = false AND status = 'active'
      GROUP BY LOWER(TRIM(company))

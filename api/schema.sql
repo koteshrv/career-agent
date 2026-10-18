@@ -338,7 +338,7 @@ CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger(user_id, crea
 -- Metadata only: never the prompt, profile, resume or model output.
 CREATE TABLE IF NOT EXISTS ai_requests (
     id UUID PRIMARY KEY,                              -- the request id used in credit_ledger
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE, -- NULL: the embedding cron (0018)
     feature VARCHAR(32) NOT NULL,
     model TEXT,
     credits INT NOT NULL DEFAULT 0,                   -- credits actually billed
@@ -441,3 +441,45 @@ CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(use
 
 -- Today's estimated spend across every user (src/saas/caps.ts).
 CREATE INDEX IF NOT EXISTS idx_ai_requests_created ON ai_requests(created_at);
+
+-- 0018_two_stage_ranking: job and profile embeddings for stage-1 ranking, only where pgvector is available.
+CREATE OR REPLACE FUNCTION ensure_vector_schema() RETURNS boolean LANGUAGE plpgsql AS $fn$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') THEN
+            RETURN false;  -- e.g. postgres:16-alpine
+        END IF;
+        BEGIN
+            CREATE EXTENSION IF NOT EXISTS vector;
+        EXCEPTION WHEN OTHERS THEN
+            RAISE WARNING 'pgvector is installed but CREATE EXTENSION vector failed (%); ranking stays on keywords', SQLERRM;
+            RETURN false;
+        END;
+    END IF;
+
+    -- input_hash: what the embedding was made from (see EMBED_INPUT_HASH in src/saas/embed.ts), so a changed job is
+    -- embedded again.
+    CREATE TABLE IF NOT EXISTS job_embeddings (
+        job_id UUID PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+        model TEXT NOT NULL,
+        dims INT NOT NULL,
+        embedding vector(768) NOT NULL,
+        input_hash TEXT NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_job_embeddings_hnsw ON job_embeddings USING hnsw (embedding vector_cosine_ops);
+    -- EMBED_DAILY_MAX counts today's rows.
+    CREATE INDEX IF NOT EXISTS idx_job_embeddings_created ON job_embeddings(created_at);
+
+    CREATE TABLE IF NOT EXISTS profile_embeddings (
+        user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        model TEXT NOT NULL,
+        embedding vector(768) NOT NULL,
+        profile_hash TEXT NOT NULL,          -- sha256 of the embedded profile text
+        created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    RETURN true;
+END
+$fn$;
+
+SELECT ensure_vector_schema();

@@ -8,6 +8,8 @@ import { requireUser, SaasError } from './session';
  */
 export interface Profile {
   headline?: string;
+  /** From the resume (POST /v1/ai/resume-import); part of what the profile embedding is made from (src/saas/embed.ts). */
+  summary?: string;
   skills: string[];
   target_roles: string[];
   locations: string[];
@@ -54,6 +56,7 @@ const profileSchema = {
   additionalProperties: false,
   properties: {
     headline: { type: 'string', maxLength: 300 },
+    summary: { type: 'string', maxLength: 3000 },
     skills: list(100),
     target_roles: list(20),
     locations: list(20),
@@ -93,10 +96,12 @@ export function normalizeProfile(p: Profile): Profile {
     throw new SaasError(400, 'invalid_input', 'Relevant experience cannot be more than total experience.');
   }
   const headline = p.headline?.trim();
+  const summary = p.summary?.trim();
   const country = p.country?.trim().toUpperCase();
   const cities = clean(p.preferred_cities ?? []);
   return {
     ...(headline ? { headline } : {}),
+    ...(summary ? { summary } : {}),
     skills: clean(p.skills),
     target_roles: clean(p.target_roles),
     locations: clean(p.locations),
@@ -129,11 +134,11 @@ export async function saveProfile(userId: string, profile: Profile): Promise<Pro
 
 /**
  * POST /v1/ai/resume-import: keeps what the user set (roles, excludes,
- * threshold) and takes the headline and skills from the resume. The resume's
+ * threshold) and takes the headline, summary and skills from the resume. The resume's
  * location seeds `locations` only when there are none yet.
  */
 export async function saveImportedProfile(
-  userId: string, imported: { headline?: string; skills?: string[]; location?: string }
+  userId: string, imported: { headline?: string; summary?: string; skills?: string[]; location?: string }
 ): Promise<void> {
   if (!imported.headline && !imported.skills?.length) return;
   const current = (await getProfile(userId)) ?? {
@@ -142,6 +147,7 @@ export async function saveImportedProfile(
   await saveProfile(userId, {
     ...current,
     ...(imported.headline ? { headline: imported.headline } : {}),
+    ...(imported.summary ? { summary: imported.summary } : {}),
     ...(imported.skills?.length ? { skills: imported.skills } : {}),
     locations: current.locations.length || !imported.location ? current.locations : [imported.location],
   });
