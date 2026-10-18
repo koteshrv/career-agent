@@ -19,7 +19,7 @@ const fakeModel: ModelClient = {
 const app = Fastify();
 app.register(aiRoutes, { model: fakeModel });
 
-const profile = { firstName: 'Asha', skills: ['TypeScript', 'Postgres'] };
+const profile = { firstName: 'Asha', headline: 'Backend engineer', skills: ['TypeScript', 'Postgres'] };
 const draftBody = { kind: 'cover_letter', job: { title: 'Engineer', company: 'Acme' }, profile };
 const resume = 'Asha Rao. Software engineer at Acme 2020-2024. TypeScript, Postgres, Kubernetes. B.Tech IIT Madras 2020.';
 
@@ -101,6 +101,16 @@ describe('/v1/ai gate', () => {
 });
 
 describe('/v1/ai metering', () => {
+  it('evaluate and draft refuse an empty profile before spending a credit', async () => {
+    const u = await signIn('pro');
+    const empty = { firstName: 'Asha', experiences: [{ role: '', company: '' }], skills: ['Go'] };
+    const ev = await post('/v1/ai/evaluate', u.cookie, { jobs: [{ id: 'a', title: 'T', company: 'C', description: 'D' }], profile: empty });
+    expect([ev.statusCode, ev.json().code]).toEqual([400, 'no_source']);
+    const dr = await post('/v1/ai/draft', u.cookie, { ...draftBody, profile: empty });
+    expect([dr.statusCode, dr.json().code]).toEqual([400, 'no_source']);
+    expect(await used(u.id)).toBe(0);
+  });
+
   it('Pro draft succeeds and costs 1 of its 1,000 credits', async () => {
     const u = await signIn('pro');
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
@@ -351,7 +361,7 @@ describe('untrusted text', () => {
           : JSON.stringify({ text: 'ok' });
     };
     const job = { id: 'a', title: evil, company: evil, description: evil };
-    expect((await post('/v1/ai/evaluate', u.cookie, { jobs: [job], profile: { headline: evil } })).statusCode).toBe(200);
+    expect((await post('/v1/ai/evaluate', u.cookie, { jobs: [job], profile: { headline: evil, skills: ['Go'] } })).statusCode).toBe(200);
     expect((await post('/v1/ai/draft', u.cookie, { kind: 'answer', job: { title: evil, company: 'C', description: evil }, profile, question: evil })).statusCode).toBe(200);
     expect((await post('/v1/ai/resume-import', u.cookie, { resumeText: `${evil} ${resume}` })).statusCode).toBe(200);
     expect(prompts).toHaveLength(3);

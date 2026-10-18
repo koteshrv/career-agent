@@ -185,6 +185,16 @@ const jobSchema = {
 };
 
 export interface Job { id: string; title?: string; company?: string; location?: string; description?: string }
+
+/** Whether a profile has anything to score or write from: the web's profileReadyForAi, checked before credits are spent. */
+export function profileHasSource(profile: unknown): boolean {
+  const p = (profile ?? {}) as { experiences?: { role?: string; company?: string }[]; summary?: string; skills?: unknown[]; headline?: string };
+  const filled = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+  return (Array.isArray(p.experiences) && p.experiences.some((e) => filled(e?.role) || filled(e?.company))) ||
+    filled(p.summary) || (Array.isArray(p.skills) && p.skills.length > 0 && filled(p.headline));
+}
+const NO_SOURCE = 'Add your resume or your experience to your profile first: it is what the AI scores and writes from.';
+
 type DraftKind = 'cover_letter' | 'cold_email' | 'answer';
 interface DraftBody {
   kind: DraftKind;
@@ -482,6 +492,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (!g) return reply;
     const body = request.body as { jobs: Job[]; profile: object };
     if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
+    if (!profileHasSource(body.profile)) return fail(reply, 400, 'no_source', NO_SOURCE);
     const jobs = await resolveJobs(body.jobs);
     if (jobs.length === 0) return fail(reply, 404, 'not_found', 'None of those jobs could be found.');
 
@@ -527,6 +538,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const body = request.body as DraftBody;
     if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
     if (body.kind === 'answer' && !body.question?.trim()) return fail(reply, 400, 'invalid_input', 'Add the question to answer.');
+    if (!profileHasSource(body.profile)) return fail(reply, 400, 'no_source', NO_SOURCE);
     const job = { title: body.job.title, company: body.job.company, description: body.job.description };
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'draft')) return reply;
     const out = await metered(reply, g,
