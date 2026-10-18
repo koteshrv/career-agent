@@ -24,7 +24,6 @@ export function Settings() {
   const [extensionId, setExtensionId] = useState(getExtensionId);
   const [checking, setChecking] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const [confirmTelemetryOff, setConfirmTelemetryOff] = useState(false);
   const [pendingImport, setPendingImport] = useState<Backup | null>(null);
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
   const exportData = async () => {
@@ -60,7 +59,8 @@ export function Settings() {
       setBusy(null);
     }
   };
-  const [telemetry, setTelemetry] = useState(() => localStorage.getItem('careeragent_telemetry') !== 'false');
+  // Opt-in: off until the user turns it on.
+  const [telemetry, setTelemetry] = useState(() => localStorage.getItem('careeragent_telemetry') === 'true');
   const profile = getStoredProfile();
   const applications = getStoredApplications();
 
@@ -180,7 +180,16 @@ export function Settings() {
         </div>
       </Section>
 
-      <Section id="data" title="Your data" description="Everything lives in this browser and in the extension. Nothing identifying is sent to our servers.">
+      <Section
+        id="data"
+        title="Your data"
+        description={
+          <>
+            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, digest setting), match scores, node tokens and billing records; AI requests go to Google Gemini in the US.{' '}
+            <Link to="/privacy" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Privacy policy</Link>
+          </>
+        }
+      >
         <dl className="grid grid-cols-2 gap-4 rounded-md border border-border bg-card p-4 text-sm">
           <div>
             <dt className="text-muted-foreground">Profile</dt>
@@ -198,18 +207,14 @@ export function Settings() {
             type="checkbox"
             checked={telemetry}
             onChange={(e) => {
-              if (!e.target.checked) {
-                setConfirmTelemetryOff(true);
-              } else {
-                setTelemetry(true);
-                localStorage.setItem('careeragent_telemetry', 'true');
-              }
+              setTelemetry(e.target.checked);
+              localStorage.setItem('careeragent_telemetry', String(e.target.checked));
             }}
             className="mt-0.5 size-4 accent-primary"
           />
           <span>
-            <span className="block text-base font-medium text-foreground">Contribute anonymous crowdsourced data</span>
-            <span className="block text-sm text-muted-foreground mt-1">Allow the extension to silently share clean job descriptions when you browse job boards, basic hiring timelines for Ghost Scores, and AI autofill success rates to power the community index. Absolutely zero personal info, resumes, or AI keys are ever shared.</span>
+            <span className="block text-base font-medium text-foreground">Contribute to the community index</span>
+            <span className="block text-sm text-muted-foreground mt-1">Off unless you turn it on. When on, the extension shares the job descriptions it sees on supported job boards, anonymous application outcomes (company and stage) for company response statistics, and autofill success counts. It never sends your name, email, resume or AI keys.</span>
           </span>
         </label>
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -279,29 +284,6 @@ export function Settings() {
       >
       </Dialog>
 
-      <Dialog
-        open={confirmTelemetryOff}
-        onClose={() => setConfirmTelemetryOff(false)}
-        title="Stop contributing data?"
-        description="CareerAgent relies on community data to calculate Ghost Scores and keep the job index clean. Without this, the community features you rely on won't work."
-        size="sm"
-        footer={
-          <>
-            <Button onClick={() => setConfirmTelemetryOff(false)}>Keep contributing</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setTelemetry(false);
-                localStorage.setItem('careeragent_telemetry', 'false');
-                setConfirmTelemetryOff(false);
-              }}
-            >
-              Stop contributing
-            </Button>
-          </>
-        }
-      >
-      </Dialog>
     </Page>
   );
 }

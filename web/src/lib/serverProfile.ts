@@ -7,7 +7,8 @@ import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from './profileStorag
  * postings against and digests by email. This browser keeps its own copy (profile + search
  * defaults in localStorage); these two functions move it across.
  */
-export const DIGEST_DEFAULTS = { min_score: 70, digest_enabled: true };
+// The digest is opt-in: off until the user ticks it at sign-in or in their profile.
+export const DIGEST_DEFAULTS = { min_score: 70, digest_enabled: false };
 
 /**
  * Server values win where they are set; an error leaves the local copy alone. A null profile (first
@@ -53,4 +54,28 @@ export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Pro
     ...extra,
   };
   return (await saas().putProfile(body)).profile;
+}
+
+const DIGEST_OPT_IN = 'careeragent_digest_optin';
+
+/** The sign-in page's digest checkbox, kept in localStorage so it survives the OAuth round trip. */
+export function rememberDigestOptIn(on: boolean) {
+  try {
+    if (on) localStorage.setItem(DIGEST_OPT_IN, '1');
+    else localStorage.removeItem(DIGEST_OPT_IN);
+  } catch {
+    /* storage blocked: the digest stays off, which is the safe default */
+  }
+}
+
+/** Once per sign-in: fold the server profile into this browser, then switch the digest on if the user ticked it. */
+export async function syncAfterSignIn() {
+  await pullServerProfile();
+  if (localStorage.getItem(DIGEST_OPT_IN) !== '1') return;
+  try {
+    await pushServerProfile({ digest_enabled: true });
+    localStorage.removeItem(DIGEST_OPT_IN);
+  } catch {
+    /* kept for the next sign-in */
+  }
 }

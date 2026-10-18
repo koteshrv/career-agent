@@ -54,7 +54,8 @@ export async function detectCountryFromIP(): Promise<{ currency: Currency; count
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2000);
 
-    const res = await fetch('https://api.country.is/', {
+    // First-party: functions/api/geo.ts answers with Cloudflare's cf-ipcountry, so no IP goes to a third party.
+    const res = await fetch('/api/geo', {
       signal: controller.signal,
     });
     clearTimeout(timeout);

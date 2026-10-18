@@ -7,6 +7,7 @@ import { Field, Input } from '../../components/ui/field';
 import { useAuth } from '../../context/AuthContext';
 import { saas, SAAS_MOCK, ApiError } from '../../lib/saas/client';
 import { safeNext } from '../../components/auth/next';
+import { rememberDigestOptIn } from '../../lib/serverProfile';
 
 const RESEND_SECONDS = 30;
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -44,6 +45,7 @@ export function SignIn() {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState<'google' | 'github' | 'send' | 'verify' | null>(null);
   const [resendIn, setResendIn] = useState(0);
+  const [digest, setDigest] = useState(false);
   const codeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -63,6 +65,7 @@ export function SignIn() {
   const oauth = (provider: 'google' | 'github') => {
     setBusy(provider);
     setError(null);
+    rememberDigestOptIn(digest);
     const returnTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
     window.location.assign(saas().oauthUrl(provider, returnTo));
   };
@@ -73,6 +76,7 @@ export function SignIn() {
     if (!addr) return setError('Enter your email address.');
     setBusy('send');
     setError(null);
+    rememberDigestOptIn(digest);
     try {
       await saas().signInWithEmail(addr);
       setEmail(addr);
@@ -169,6 +173,18 @@ export function SignIn() {
                 Email me a code
               </Button>
             </form>
+
+            <label className="mt-6 flex items-start gap-3 text-sm text-foreground cursor-pointer">
+              <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+              <span>
+                Email me a daily digest of my best new matches.{' '}
+                <span className="text-muted-foreground">Optional; turn it off any time in your profile or from any digest.</span>
+              </span>
+            </label>
+            <p className="mt-4 text-sm text-muted-foreground">
+              By continuing you agree to the <Link to="/terms" className={a}>Terms</Link> and{' '}
+              <Link to="/privacy" className={a}>Privacy Policy</Link>, and confirm you are 18 or older.
+            </p>
           </div>
         ) : (
           <form onSubmit={verify} noValidate className="mt-8 flex flex-col gap-4">

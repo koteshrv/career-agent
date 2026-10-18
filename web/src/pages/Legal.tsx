@@ -1,33 +1,42 @@
 import { Link } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
+import { LEGAL, isUnfilled, type LegalField } from '../config/legal';
 
 /**
- * Privacy, Terms and Contact. Everything here is written from what the code actually does
- * (career-agent-api: src/saas/{auth,session,billing,credits,ai}.ts and schema.sql) — if a
- * behaviour changes there, change the matching sentence here.
- *
- * <Todo> marks the business and legal details only the owner can supply. Fill every one of
- * them in before taking money or submitting the privacy URL for Google OAuth verification.
+ * Privacy, Terms, Refunds, Shipping and Contact. Everything here is written from what the hosted
+ * service actually does (career-agent-api: src/saas/* and schema.sql) — if a behaviour changes
+ * there, change the matching sentence here. Business details come from src/config/legal.ts.
  */
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
+const SELF_HOST_URL = 'https://github.com/koteshrv/career-agent';
 
-/** A detail only the owner can fill in. Deliberately loud so none of them ship by accident. */
-function Todo({ children }: { children: React.ReactNode }) {
+/** One business detail from src/config/legal.ts. Unfilled values are highlighted so none ship by accident. */
+function F({ k }: { k: LegalField }) {
+  const v = LEGAL[k];
+  if (!isUnfilled(v)) return <>{v}</>;
+  return <mark className="rounded-xs bg-warning-soft px-1.5 py-0.5 text-foreground ring-1 ring-warning/40">{v}</mark>;
+}
+
+/** An email address from the config: a mailto link once filled. */
+function Email({ k }: { k: 'supportEmail' | 'privacyEmail' | 'securityEmail' | 'grievanceOfficerEmail' }) {
+  const v = LEGAL[k];
+  return isUnfilled(v) ? <F k={k} /> : <a className={a} href={`mailto:${v}`}>{v}</a>;
+}
+
+function Grievance() {
   return (
-    <mark className="rounded-xs bg-warning-soft px-1.5 py-0.5 text-foreground ring-1 ring-warning/40">
-      TO FILL: {children}
-    </mark>
+    <>
+      our grievance officer, <F k="grievanceOfficerName" />, at <Email k="grievanceOfficerEmail" />
+    </>
   );
 }
 
 function Updated() {
-  // ponytail: the date the owner publishes these, kept by hand. A build-time constant is overkill
-  // for a page that changes a handful of times a year.
   return (
     <p className="mt-8 text-xs text-muted-foreground">
-      Last updated <Todo>date these take effect</Todo>. We will say so on this page when they change,
-      and email account holders before any change that affects them.
+      Effective <F k="effectiveDate" />. We will say so on this page when it changes, and email account holders before
+      any change that affects them.
     </p>
   );
 }
@@ -48,153 +57,189 @@ export function Privacy() {
   return (
     <Legal
       title="Privacy"
-      description="What CareerAgent stores, what it never stores, and how to delete all of it."
+      description="What the hosted CareerAgent stores, who processes it and where, for how long, and your rights over it."
     >
       <section>
         <h2>The short version</h2>
         <ul>
-          <li>Browsing jobs needs no account. Your profile, pipeline, drafts and match scores live in your browser, not on our servers.</li>
-          <li>With an account we store your email address, how you signed in, your subscription and invoices, and a content-free log of each AI request.</li>
-          <li>Your resume is never uploaded. Its text is read in your browser, sent with the one AI request that needs it, and not kept afterwards.</li>
-          <li>No advertising, no analytics scripts, no third-party trackers, and we never sell or share your data for marketing.</li>
-          <li>Deleting your account removes it all except the invoices tax law requires us to keep.</li>
+          <li>You can browse jobs without an account. Your pipeline, drafts and evaluations stay in your browser.</li>
+          <li>An account stores your email address, your matching profile, the match scores we compute for you, any node tokens you create, and your billing records.</li>
+          <li>AI features run on Google Gemini (paid API tier) in the United States. Your resume file is never uploaded.</li>
+          <li>We never sell your data, show ads, or apply to jobs for you.</li>
+          <li>You can see, correct and delete your data. Deleting your account removes everything except invoices, which tax law makes us keep.</li>
+          <li>Self-hosting CareerAgent from <a className={a} href={SELF_HOST_URL} target="_blank" rel="noreferrer">GitHub</a> keeps all of it on your own machine; none of the services below are involved.</li>
         </ul>
       </section>
 
       <section>
         <h2>Who we are</h2>
         <p>
-          CareerAgent is operated by <Todo>registered legal entity name</Todo>, <Todo>registered address</Todo>.
-          For anything in this policy, write to <Todo>privacy contact email</Todo>. Indian users may also contact
-          our grievance officer, <Todo>grievance officer name and email (India DPDP Act)</Todo>.
+          The hosted CareerAgent at this domain is run by <F k="entityName" /> (<F k="entityType" />),{' '}
+          <F k="registeredAddress" />. We decide why and how your personal data is processed, which makes us the data
+          fiduciary under India's Digital Personal Data Protection Act, 2023. For anything in this policy, write to{' '}
+          <Email k="privacyEmail" />, or to <Grievance />.
         </p>
       </section>
 
       <section>
-        <h2>Using CareerAgent without an account</h2>
+        <h2>Who can use CareerAgent</h2>
+        <p>
+          CareerAgent is for adults looking for work. You must be 18 or older to create an account. We do not knowingly
+          process the personal data of anyone under 18; if you believe a child has an account, write to{' '}
+          <Email k="privacyEmail" /> and we will delete it.
+        </p>
+      </section>
+
+      <section>
+        <h2>Without an account</h2>
         <p>
           Job search, filters, your pipeline, follow-ups and your profile work without signing in. That data is held in
           your browser's local storage, and in the companion extension's storage if you install it. We cannot read it,
           and you can export or erase it from <Link to="/settings#data" className={a}>Settings</Link>.
         </p>
         <p>
-          Our job index answers search requests without identifying you. Client IP addresses are never stored as
-          addresses: when one is needed — to tell reporters of a bad posting apart, or to rate-limit abuse — it is first
-          hashed with HMAC-SHA256 under a secret only the server holds. Before the job index answers a browser we run a
-          Cloudflare Turnstile check, which is a bot check, not a tracker.
+          Before the job index answers a browser, Cloudflare Turnstile checks that it is not a bot. Passing gives this
+          tab a short-lived token, kept in session storage, that the index accepts. Client IP addresses are never stored
+          as addresses: when one is needed — to tell reporters of a bad posting apart, or to rate-limit abuse — it is
+          first hashed with HMAC-SHA256 under a secret only the server holds.
         </p>
       </section>
 
       <section>
-        <h2>What an account stores</h2>
-        <h3>Identity</h3>
+        <h2>What an account stores, and why</h2>
+        <h3>Identity — to sign you in</h3>
         <p>
           Your email address, whether it is verified, and how you signed in (email code, Google or GitHub). Signing in
-          with Google or GitHub also stores that provider's user id for you, and the display name and avatar URL the
-          provider returns. We ask those providers for your basic profile and email address, nothing else, and we never
-          post anything or read anything else in your account there.
+          with Google or GitHub also stores that provider's user id for you, and the display name and avatar URL it
+          returns. We ask those providers for your basic profile and email address, nothing else.
         </p>
-        <h3>Sessions</h3>
+        <h3>Sessions — to keep you signed in safely</h3>
         <p>
           One httpOnly cookie, good for 30 days and refreshed while you use the site. The server stores a SHA-256 hash
-          of the cookie's value — never the value itself — with the session's expiry, your browser's user-agent string
-          and an HMAC hash of the IP address it was created from, so you can tell your own sessions apart and we can
-          spot stolen ones. Sign-in codes sent by email are stored only as an HMAC, expire in ten minutes, and are
-          deleted the moment they are used.
+          of the cookie's value, never the value itself, with the session's expiry, your browser's user-agent string and
+          an HMAC hash of the IP address it was created from, so you can tell your sessions apart and we can spot stolen
+          ones. Sign-in codes sent by email are stored only as an HMAC, expire in ten minutes, and are deleted once used.
         </p>
-        <h3>Billing</h3>
+        <h3>Matching profile — to find and score jobs for you</h3>
+        <p>
+          Your headline, skills, target roles, locations, excluded terms, country, minimum match score and whether the
+          daily digest is on. The server scores new postings against it and keeps the resulting match scores, which is
+          what For you shows when you are signed in. Your contact details, work history, resume text and voluntary
+          equal-opportunity answers are not part of it and stay in your browser.
+        </p>
+        <h3>Daily digest — only if you turn it on</h3>
+        <p>
+          The digest is off unless you opt in, at sign-in or in your profile. When it is on, we email you the best new
+          matches once a day. Every digest carries a one-click unsubscribe link, and your profile has the same switch.
+        </p>
+        <h3>Node tokens — to connect a self-hosted copy</h3>
+        <p>
+          If you create a token so your self-hosted CareerAgent can reach the hosted index, we store its label, when it
+          was made and last used, and a hash of the secret. The secret itself is shown to you once and never stored.
+        </p>
+        <h3>Billing — to take payment and meet tax law</h3>
         <p>
           If you subscribe: the subscription's status, plan, interval, currency, amount and period dates, and one row
           per invoice (the payment provider's invoice id, amount, currency, status and a link to their receipt). Card
-          numbers, UPI handles and bank details never reach our servers — the payment is taken by Razorpay on their own
-          pages, and they tell us only whether it succeeded.
+          numbers, UPI handles and bank details never reach our servers: Razorpay takes the payment on its own pages and
+          tells us only whether it succeeded.
         </p>
-        <h3>AI usage</h3>
+        <h3>Processing logs — to meter credits and fix problems</h3>
         <p>
-          Each AI request writes one row recording the feature used, the model, the credits billed, the number of input
-          and output tokens, an estimated cost and whether it succeeded. That row holds no prompt, no profile, no resume
-          text and no generated output. Separate counters track credits used in the current period so the 500 included
-          credits can be enforced.
+          Each AI request writes one row recording the feature used, the model, the credits billed, the token counts, an
+          estimated cost and whether it succeeded. That row holds no prompt, profile, resume text or generated output.
         </p>
       </section>
 
       <section>
-        <h2>What we do not store</h2>
-        <ul>
-          <li><strong>Your resume.</strong> The text is extracted in your browser and sent only with the import request. The file itself is never uploaded, and neither the text nor the extracted fields are kept on the server once the request is answered.</li>
-          <li><strong>Your profile.</strong> It is sent with each evaluation or draft request so the model can use it, then discarded. We strip the voluntary EEO answers (gender, veteran and disability status) before sending; they never leave your browser.</li>
-          <li><strong>What the AI wrote.</strong> Scores, cover letters and emails are returned to your browser and saved there, not on our servers.</li>
-          <li><strong>Your IP address,</strong> in readable form, anywhere.</li>
-        </ul>
+        <h2>AI features</h2>
+        <p>
+          Evaluations, drafts and resume import run on Google's Gemini API, on the paid tier, in the United States. Each
+          request carries what the feature needs: the job posting, your profile (without the equal-opportunity answers),
+          or, for resume import, the text your browser extracted from your resume. The resume file itself is never
+          uploaded, and neither its text nor what the AI writes is kept on our servers once the request is answered.
+          Under Google's paid-tier terms, Google does not use this content to improve its products.
+        </p>
+        <p>
+          AI output is a suggestion. CareerAgent never sends an application, an email or a message for you.
+        </p>
       </section>
 
       <section>
-        <h2>Who else processes your data</h2>
+        <h2>Who else processes your data, and where</h2>
         <ul>
+          <li><strong>Google (Gemini API)</strong> — runs the AI features. United States.</li>
+          <li><strong>Cloudflare</strong> — hosts this site and the API, runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
+          <li><strong>Resend</strong> — delivers sign-in codes and, if you opt in, the daily digest. It sees your email address and the message. United States.</li>
+          <li><strong>Razorpay</strong> — takes payments and issues receipts, under its own privacy policy. India.</li>
           <li><strong>Google and GitHub</strong> — only if you choose to sign in with them, to confirm who you are.</li>
-          <li><strong>Razorpay</strong> — subscription payments and invoices, under their own privacy policy.</li>
-          <li><strong>Resend</strong> — delivers sign-in code emails; it sees your email address and the code.</li>
-          {/* ponytail: whether that content can be used to improve Google's models depends on the API tier
-              the owner pays for. Add the sentence here once that is settled, don't guess at it. */}
-          <li><strong>Google (Gemini API)</strong> — runs the AI features. Your profile, the job posting, or your resume text go to it with the request that needs them, under Google's API terms, and it returns the score or the draft.</li>
-          <li><strong>Cloudflare</strong> — serves this site and runs the bot check in front of the job index.</li>
         </ul>
         <p>
-          We never sell your data, and we do not share it with anyone else except where the law requires it.
+          Each processes your data only to provide its service to us. We never sell your data, and we do not share it
+          with anyone else except where the law requires it.
+        </p>
+        <h3>Transfers outside India</h3>
+        <p>
+          Using the hosted service means some of your data is processed outside India, mainly in the United States, by
+          the processors above. The DPDP Act allows this except to countries the Government of India restricts, and we
+          will stop any transfer to a restricted country.
         </p>
       </section>
 
       <section>
         <h2>The companion extension</h2>
         <p>
-          The Chrome extension is optional and separate. When you use it on a supported job board it sends the job
-          posting itself to the public index, and, if you record an outcome, an anonymous application outcome (company,
-          a fingerprint of the posting, and whether you were interviewed, rejected or ghosted) that feeds the public
-          company response statistics. It identifies itself with a random id and a hashed IP, never your name or email.
-          <Link to="/about#privacy" className={a}> The About page</Link> describes this in more detail, and its source is public.
+          The Chrome extension is optional and separate. On a supported job board it can send the job posting itself to
+          the public index and, if you record an outcome, an anonymous application outcome (company, a fingerprint of
+          the posting, and whether you were interviewed, rejected or ghosted) that feeds public company response
+          statistics. It identifies itself with a random id and a hashed IP, never your name or email. Its source is
+          public.
         </p>
       </section>
 
       <section>
         <h2>How long we keep it</h2>
         <ul>
-          <li>Account, subscription and AI usage rows: for as long as your account exists.</li>
+          <li>Account, matching profile, match scores, node tokens and subscription: for as long as your account exists.</li>
+          <li>Processing logs (the AI request log): one year, then deleted.</li>
           <li>Sessions: until they expire or you sign out, 30 days at most.</li>
           <li>Sign-in codes: ten minutes.</li>
-          <li>Invoices: kept after deletion, detached from your account, for <Todo>statutory retention period for tax records, e.g. 8 years</Todo>.</li>
+          <li>Invoices: kept after deletion, detached from your account, for <F k="invoiceRetention" />, as tax law requires.</li>
         </ul>
       </section>
 
-      <section>
-        <h2>Deleting your account</h2>
+      <section id="rights">
+        <h2>Your rights</h2>
+        <ul>
+          <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
+          <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
+          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, then removes your user record with its sign-in identities, sessions, profile, match scores, node tokens, AI request log and credit history. Only invoices are kept, detached from you.</li>
+          <li><strong>Withdraw consent.</strong> Turn the digest off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
+          <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
+          <li><strong>Grievances.</strong> Complain to <Grievance />. We respond within <F k="grievanceResponseTime" />.</li>
+          <li><strong>The Data Protection Board.</strong> If we do not resolve your grievance, you can complain to the Data Protection Board of India.</li>
+        </ul>
         <p>
-          <Link to="/account" className={a}>Account</Link> has a delete button, and it is immediate. It cancels any
-          active subscription with the payment provider first, then deletes your user record, which takes your sign-in
-          identities, sessions, AI request log and credit history with it, and clears any pending sign-in code. Your
-          invoices are kept but detached from your account, because tax law requires the record of a payment to survive
-          it. Nothing in your browser is touched by this: erase that from{' '}
+          Write to <Email k="privacyEmail" /> from the address on your account for any of these. We honour them for
+          everyone, wherever you live. Account deletion does not touch your browser: erase that from{' '}
           <Link to="/settings#data" className={a}>Settings</Link>.
-        </p>
-        <p>
-          You can also ask us for a copy of what we hold, or for a correction, at <Todo>privacy contact email</Todo>.
-          Depending on where you live you may have further rights over your data; we honour them for everyone.
         </p>
       </section>
 
       <section>
         <h2>Cookies</h2>
         <p>
-          One cookie, set only after you sign in, which keeps you signed in. No advertising or analytics cookies, so
-          there is no consent banner to click away. Everything else the app remembers lives in your browser's local
-          storage and never leaves it.
+          One cookie, set only after you sign in, which keeps you signed in. No advertising or tracking cookies, so there
+          is no consent banner. Everything else the app remembers lives in your browser's local storage.
         </p>
       </section>
 
       <section>
-        <h2>Children</h2>
+        <h2>Self-hosting</h2>
         <p>
-          CareerAgent is not meant for anyone under <Todo>minimum age, e.g. 18, or 16 under GDPR</Todo>, and we do not
-          knowingly create accounts for them.
+          The <a className={a} href={SELF_HOST_URL} target="_blank" rel="noreferrer">self-hosted CareerAgent</a> runs on
+          your own computer. Your resume, profile, scores and drafts stay there, and AI requests go from your machine to
+          the provider you configure. This policy covers only the hosted service at this domain.
         </p>
       </section>
     </Legal>
@@ -210,8 +255,9 @@ export function Terms() {
       <section>
         <h2>Who these are with</h2>
         <p>
-          These terms are between you and <Todo>registered legal entity name</Todo>, <Todo>registered address</Todo>,
-          which operates CareerAgent. Using the site means you accept them. If you do not, do not use it.
+          These terms are between you and <F k="entityName" />, <F k="registeredAddress" />, which operates
+          CareerAgent. Using the site means you accept them. If you do not, do not use it. You must be 18 or older to
+          create an account.
         </p>
       </section>
 
@@ -241,12 +287,12 @@ export function Terms() {
         <p>
           Pro is billed in advance through Razorpay at the price shown at checkout, and renews automatically each month
           or year until you cancel. Cancelling from <Link to="/account/billing" className={a}>Billing</Link> stops the
-          next renewal and leaves Pro working until the end of the period you have paid for. Prices include{' '}
-          <Todo>tax wording, e.g. "GST at 18%, included in the price", and the GSTIN to print on invoices</Todo>.
+          next renewal and leaves Pro working until the end of the period you have paid for. <F k="taxWording" />.
+          Invoices carry GSTIN <F k="gstin" />.
         </p>
         <p>
-          <strong>Refunds.</strong> <Todo>refund policy: what is refundable, within how long, and how to ask. Indian
-          payment rules require this to be stated plainly before checkout.</Todo>
+          <strong>Refunds.</strong> A full refund if you ask within 7 days of your first payment. The{' '}
+          <Link to="/refund" className={a}>cancellation and refund policy</Link> has the details.
         </p>
         <p>
           If we change the price, we will tell you by email before it applies to you, and you can cancel before the
@@ -317,7 +363,87 @@ export function Terms() {
         <p>
           We may update these terms; the date at the bottom of this page says when they last changed, and we will email
           account holders before a change that materially affects them. These terms are governed by{' '}
-          <Todo>governing law</Todo>, and disputes go to the courts of <Todo>jurisdiction / seat of arbitration</Todo>.
+          <F k="governingLaw" />, and disputes go to <F k="jurisdiction" />.
+        </p>
+      </section>
+    </Legal>
+  );
+}
+
+export function Refund() {
+  return (
+    <Legal
+      title="Cancellation and refunds"
+      description="How to cancel Pro, when you get your money back, and how long it takes."
+    >
+      <section>
+        <h2>Cancelling</h2>
+        <p>
+          Cancel any time from <Link to="/account/billing" className={a}>Account › Billing</Link>. There is no fee.
+          Cancelling stops the next renewal; Pro keeps working until the end of the period you have paid for, and then
+          your account moves to Free. Nothing is deleted when you cancel.
+        </p>
+      </section>
+
+      <section>
+        <h2>Refunds</h2>
+        <ul>
+          <li><strong>7-day full refund.</strong> If Pro is not working for you, ask within 7 days of your first payment and we refund it in full, monthly (₹299) or yearly (₹2,990).</li>
+          <li><strong>Renewals</strong> are not refunded. Cancel before the renewal date to avoid the next charge.</li>
+          <li><strong>Prepaid passes.</strong> A one-time payment that does not renew follows the same rule: a full refund if you ask within 7 days of paying, none after that. It stays active to the end of the period it covers.</li>
+          <li><strong>Charged in error</strong> — twice for the same period, or after you cancelled — is always refunded in full.</li>
+          <li>If we close a paid account that did nothing wrong, we refund the unused part of the period.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>How to ask</h2>
+        <p>
+          Email <Email k="supportEmail" /> from the address on your account, with the payment reference from your
+          receipt. We reply within <F k="supportResponseTime" />. An approved refund goes back to the original payment
+          method through Razorpay and reaches you within <F k="refundTimeline" />, depending on your bank.
+        </p>
+      </section>
+
+      <section>
+        <h2>Prices and tax</h2>
+        <p>
+          Pro costs ₹299 a month or ₹2,990 a year. <F k="taxWording" />. Billed by <F k="entityName" />, GSTIN{' '}
+          <F k="gstin" />.
+        </p>
+      </section>
+    </Legal>
+  );
+}
+
+export function Shipping() {
+  return (
+    <Legal
+      title="Shipping and delivery"
+      description="CareerAgent is software. Nothing physical is shipped."
+    >
+      <section>
+        <h2>Digital delivery only</h2>
+        <p>
+          CareerAgent Pro is an online subscription. There are no physical goods and no shipping charges. Pro is
+          switched on for your account as soon as the payment is confirmed, usually within a minute, and a receipt is
+          emailed to the address on your account.
+        </p>
+        <p>
+          If Pro does not appear on your account within an hour of a successful payment, email{' '}
+          <Email k="supportEmail" /> with the payment reference and we will switch it on or refund you.
+        </p>
+      </section>
+
+      <section>
+        <h2>Where it works</h2>
+        <p>Anywhere you can open this site. Prices are charged in Indian rupees.</p>
+      </section>
+
+      <section>
+        <h2>Who delivers it</h2>
+        <p>
+          <F k="entityName" />, <F k="registeredAddress" />. Questions go to <Email k="supportEmail" />.
         </p>
       </section>
     </Legal>
@@ -333,9 +459,9 @@ export function Contact() {
       <section>
         <h2>Support</h2>
         <p>
-          Email <Todo>support email address</Todo>. We aim to answer within{' '}
-          <Todo>response time you are willing to commit to, e.g. two working days</Todo>. Include the email address on
-          your account if your question is about billing or AI credits.
+          Email <Email k="supportEmail" /> or call <F k="supportPhone" />. We aim to answer within{' '}
+          <F k="supportResponseTime" />. Include the email address on your account if your question is about billing or
+          AI credits.
         </p>
       </section>
 
@@ -352,28 +478,28 @@ export function Contact() {
       </section>
 
       <section>
-        <h2>Privacy, data and deletion</h2>
+        <h2>Privacy, data and grievances</h2>
         <p>
-          Write to <Todo>privacy contact email</Todo> for a copy of your data or a correction. You can delete the whole
-          account yourself from <Link to="/account" className={a}>Account</Link>; what that removes is set out in the{' '}
-          <Link to="/privacy" className={a}>privacy policy</Link>. Indian users may also contact our grievance officer,{' '}
-          <Todo>grievance officer name and email</Todo>.
+          Write to <Email k="privacyEmail" /> for a copy of your data or a correction. You can delete the whole account
+          yourself from <Link to="/account" className={a}>Account</Link>; what that removes is set out in the{' '}
+          <Link to="/privacy" className={a}>privacy policy</Link>. Complaints go to <Grievance />, and if we do not
+          resolve yours you can take it to the Data Protection Board of India.
         </p>
       </section>
 
       <section>
         <h2>Security</h2>
         <p>
-          Report a vulnerability privately to <Todo>security contact email</Todo> rather than opening a public issue.
-          We will confirm within <Todo>disclosure response time, e.g. three working days</Todo>.
+          Report a vulnerability privately to <Email k="securityEmail" /> rather than opening a public issue. We will
+          confirm within <F k="securityResponseTime" />.
         </p>
       </section>
 
       <section>
         <h2>Business details</h2>
         <p>
-          <Todo>registered legal entity name</Todo>, <Todo>registered address</Todo>
-          {', '}<Todo>company or registration number, and GSTIN if registered</Todo>.
+          <F k="entityName" /> (<F k="entityType" />), <F k="registeredAddress" />. Registration{' '}
+          <F k="registrationNumber" />, GSTIN <F k="gstin" />.
         </p>
       </section>
     </Legal>

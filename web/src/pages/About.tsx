@@ -19,7 +19,7 @@ export function About() {
     <Page>
       <PageHeader
         title="About CareerAgent"
-        description="Discover verified jobs straight from company career sites. Batch evaluate hundreds of roles against your profile with AI, instantly compile tailored LaTeX resumes, and track your application pipeline. Free, open-source, and private: your data and AI keys never leave your device."
+        description="Jobs straight from company career sites, scored against your profile, with your application pipeline in one place. Open source: use the hosted service here, or self-host it and keep everything on your own machine."
       />
 
             <section aria-labelledby="index-title" className="scroll-mt-6">
@@ -41,27 +41,31 @@ export function About() {
         </p>
         <ul className="mt-3 space-y-3 text-sm text-muted-foreground">
           <li>
-            <span className="text-foreground">It stays on your device.</span> Your profile, pipeline, resumes, drafts and evaluations live in this browser and in the
-            extension’s storage. You can export all of it, or delete it, from <Link to="/settings#data" className={a}>Settings</Link>.
+            <span className="text-foreground">In your browser.</span> Your pipeline, drafts, evaluations and profile live in this browser and in the
+            extension’s storage. Export or delete them from <Link to="/settings#data" className={a}>Settings</Link>.
           </li>
           <li>
-            <span className="text-foreground">Your AI key never reaches us.</span> It is stored only in the extension, and every AI request goes from the extension
-            straight to the provider you chose: Gemini, OpenAI, Anthropic or Groq. The exact prompts are listed in your{' '}
-            <Link to="/settings/activity" className={a}>AI activity log</Link>.
+            <span className="text-foreground">With an account.</span> Our servers keep your email, your matching profile (headline, skills, target roles,
+            locations, exclusions, country, minimum score, digest setting), the match scores computed for you, any node tokens you create, and billing
+            records. Deleting your account from <Link to="/account" className={a}>Account</Link> removes all of it except invoices.
           </li>
           <li>
-            <span className="text-foreground">What our server sees (The Transparent Data Engine).</span> We collect absolutely zero personally identifiable information (PII). The extension only shares three types of anonymous data to power the open-source community:
-            <ul className="mt-2 list-inside list-disc space-y-1 pl-2 text-muted-foreground">
-              <li><strong>Job Discovery:</strong> When you browse supported job boards (currently LinkedIn, Naukri, and Indeed), we extract the raw job description (stripping all tracking links and profiles) to add to the global search index. You can verify this sanitization in our <a className={a} href="https://github.com/koteshrv/career-agent-extension" target="_blank" rel="noreferrer">open-source extension code</a>.</li>
-              <li><strong>Company Outcomes:</strong> When you update a job's status to Interviewing or Rejected, we use that to calculate public "Ghost Scores" and company response times.</li>
-              <li><strong>Autofill Reliability:</strong> Simple success counts (e.g., "12/15 fields autofilled") to help us fix broken selectors and maintain our job board configurations.</li>
-            </ul>
+            <span className="text-foreground">Who processes it.</span> AI features run on Google Gemini (paid API tier) in the United States; email goes
+            through Resend; payments through Razorpay; the site, the API and the bot check run on Cloudflare. Your resume file is never uploaded.
           </li>
           <li>
-            <span className="text-foreground">Dead Link Detection.</span> If you click a job and the page returns a 404 or "Position Closed", the extension pings the server to hide it from the search index for everyone else.
+            <span className="text-foreground">The extension, if you opt in.</span> With community sharing turned on in Settings, it shares job descriptions
+            it sees on supported job boards (stripped of tracking links), anonymous application outcomes for company response times, and autofill success
+            counts. It never sends your name, email, resume or AI keys; you can check in the{' '}
+            <a className={a} href="https://github.com/koteshrv/career-agent-extension" target="_blank" rel="noreferrer">open-source extension code</a>.
           </li>
           <li>
-            <span className="text-foreground">No tracking.</span> No analytics or advertising scripts, and company logos are served from this site rather than a third party.
+            <span className="text-foreground">Self-hosted.</span> The{' '}
+            <a className={a} href="https://github.com/koteshrv/career-agent" target="_blank" rel="noreferrer">self-hosted CareerAgent</a> keeps everything
+            on your machine and calls the AI provider you choose with your own key.
+          </li>
+          <li>
+            <span className="text-foreground">Never.</span> No ads, no selling your data, and no applying to jobs for you.
           </li>
         </ul>
       </section>

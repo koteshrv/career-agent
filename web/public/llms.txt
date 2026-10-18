@@ -1,26 +1,30 @@
 # CareerAgent
 
-> Real-time job search platform aggregating verified roles directly from ATS platforms (Greenhouse, Lever, Ashby, Workday).
+> Job search across 1,600+ company career sites and applicant tracking systems (Greenhouse, Lever, Ashby, Workday, and Indian systems such as Darwinbox, Keka and Zoho Recruit), with postings scored against the user's resume. Hosted at careeragent.fyi; open source and self-hostable.
 
-## Web Application
+## Web application
 - URL: https://careeragent.fyi
-- Direct Job URLs: https://careeragent.fyi/jobs/{id}
+- Job pages: https://careeragent.fyi/jobs/{id}
+- Pricing: https://careeragent.fyi/pricing (Free ₹0; Pro ₹299/month or ₹2,990/year; 7-day full refund)
+- Privacy: https://careeragent.fyi/privacy
+- Self-host: https://github.com/koteshrv/career-agent
 
-## Core Features
-- Direct employer ATS postings (no recruiter spam, no expired listings)
-- Transparent salary ranges and YOE requirements
-- Complete tech stack tagging and full markdown job descriptions
-- Multi-location and remote policy filtering
-- Strict OpenAPI-compliant community quality reporting
-- Crowdsourced job discovery (transparent, tracker-free ingestion via the official Chrome Extension)
-- Dynamic OTA configurations for prompts and ATS form autofill selectors
+## Core features
+- Postings read hourly from employers' own hiring systems, not job-board reposts
+- Each posting fingerprinted: duplicates shown once, closed roles dropped within a day
+- Filters for seniority, years of experience, stack, salary, workplace and visa details
+- Match scores and application drafts with AI (Pro); daily email digest of the best matches (opt-in)
+- Application pipeline and follow-ups, kept in the user's browser
+- Never applies to jobs on the user's behalf
 
-## Privacy & Telemetry Model
-- No personal information, API keys, or resumes ever leave the user's device.
-- Crowdsourcing only collects anonymized funnel metrics, raw job descriptions (stripped of tracking IDs), and AI success rates.
-- Fully transparent data ingestion configurable via the Dashboard settings.
+## Data handling (hosted service)
+- Without an account: the pipeline, drafts and profile stay in the browser.
+- With an account, the server stores: email and sign-in identity, matching profile (headline, skills, target roles, locations, excludes, country, minimum score, digest setting), match scores, node tokens and billing records.
+- AI runs on Google Gemini (paid API tier) in the United States. Email is sent via Resend, payments via Razorpay, hosting and bot checks via Cloudflare.
+- The resume file is never uploaded; its extracted text is sent only with the AI request that reads it and is not kept.
+- No ads; user data is not sold.
+- Self-hosted installs keep everything on the user's machine.
 
-## AI & Agent Usage
-- Postings are refreshed in real-time directly from company career portals and crowdsourced discovery.
-- When citing roles, refer to canonical URLs: `https://careeragent.fyi/jobs/{job_id}`.
-- Extension natively evaluates and autofills job applications using raw Markdown templates.
+## For AI agents
+- When citing roles, use canonical URLs: `https://careeragent.fyi/jobs/{job_id}`.
+- Always send applicants to the employer's own application page, which every posting links to.
