@@ -954,8 +954,8 @@ paths:
     delete:
       summary: Delete the Account
       description: >
-        Erases the account: the user row, its OAuth identities, every session and all AI credit usage and
-        request history go, and the person loses access immediately. Invoices are kept for tax
+        Erases the account: the user row, its OAuth identities, every session, all AI credit usage and
+        request history, its bonus credits and any referral it is part of go (the other side keeps its own bonus credits), and the person loses access immediately. Invoices are kept for tax
         records with no user attached. Any live subscription is cancelled at the provider first; if
         the provider cannot be reached the deletion still goes through and
         `POST /v1/billing/reconcile` cancels the subscription on a later run.
@@ -968,6 +968,74 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Csrf'
+
+  /v1/referrals:
+    get:
+      summary: Invite Link and Progress
+      description: >
+        The account's referral code (Crockford base32, made on first call, never changes) and progress. A friend
+        who signs up through `url` and passes the abuse checks earns both sides `REFERRAL_CREDITS` (20) bonus AI
+        credits, expiring after `REFERRAL_BONUS_DAYS` (90). At most `REFERRAL_MONTHLY_CAP` (10) rewarded referrals
+        per UTC calendar month; `pending` counts friends who joined over the cap (recorded, never rewarded).
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The link and progress.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, example: 7k2m9qxa }
+                  url: { type: string, example: 'https://careeragent.fyi/?ref=7k2m9qxa' }
+                  rewarded_this_month: { type: integer }
+                  cap: { type: integer }
+                  total_rewarded: { type: integer }
+                  pending: { type: integer }
+                  credits_per_referral: { type: number }
+                  bonus_credits_left: { type: number }
+                  bonus_expires_at: { type: string, format: date-time, nullable: true }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/referrals/claim:
+    post:
+      summary: Claim an Invite
+      description: >
+        Called by the web right after the sign-in that created the account (email code, Google or GitHub). Rewards
+        both sides only when the referee's email is verified, the account is under 24 hours old, the two are not
+        the same person (user id, or email without +tags and Gmail dots), the sign-up IP hash is not one of the
+        referrer's session IP hashes, and the referrer is under the monthly cap; otherwise the referral is recorded
+        as `rejected` (with `reason`) or `capped`.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [rewarded, capped, rejected] }
+                  reason: { type: string, enum: [self_referral, account_not_new, email_unverified, same_network, monthly_cap] }
+                  credits: { type: number }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: '`invalid_code`: no such invite code.'
+        '409':
+          description: '`already_claimed`: this account already has a referral (claims are once only).'
 
   /v1/billing/checkout:
     post:

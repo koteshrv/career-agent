@@ -242,7 +242,7 @@ describe('monthly credits', () => {
     const u = await signIn('free');
     expect(await getUsage(u.id)).toEqual({
       period_start: monthStart.toISOString(), resets_at: nextMonth,
-      credits: { used: 0, limit: 10 }, weights: WEIGHTS,
+      credits: { used: 0, limit: 10, bonus: 0, bonus_expires_at: null }, weights: WEIGHTS,
       creditsIncluded: 10, creditsUsed: 0, resetsAt: nextMonth,
     });
     expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('pro'));
@@ -312,11 +312,11 @@ describe('monthly credits', () => {
   it('Pro: 1,000 and Basic: 400 on the subscription period, not the calendar month', async () => {
     const pro = await signIn('pro');
     const usage = await getUsage(pro.id);
-    expect(usage.credits).toEqual({ used: 0, limit: 1000 });
+    expect(usage.credits).toMatchObject({ used: 0, limit: 1000 });
     expect(usage.creditsIncluded).toBe(1000);
     expect(usage.resets_at).not.toBe(nextMonth);
     const basic = await signIn('basic');
-    expect((await getUsage(basic.id)).credits).toEqual({ used: 0, limit: 400 });
+    expect((await getUsage(basic.id)).credits).toMatchObject({ used: 0, limit: 400 });
     expect((await getSessionPayload(basic.id)).entitlements).toEqual(entitlementsFor('pro'));
     expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().creditsLeft).toBe(399);
     await setUsed(basic.id, 400);
@@ -333,7 +333,7 @@ describe('monthly credits', () => {
     await setUsed(u.id, 1000);
     // The next month of the same 3-month period starts with a full pool.
     await pool.query("UPDATE subscriptions SET current_period_end = now() + interval '45 days' WHERE user_id = $1", [u.id]);
-    expect((await getUsage(u.id)).credits).toEqual({ used: 0, limit: 1000 });
+    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0, limit: 1000 });
   });
 });
 
@@ -385,13 +385,16 @@ describe('credits', () => {
   it('reserve and refund work in quarter-credits and never pass the limit', async () => {
     const u = await signIn('free');
     const a = await accountFor(u.id); // 10 credits = 40 quarters
-    expect(await reserve(u.id, 1, a)).toBe(1); // one 0.25 answer
-    expect(await reserve(u.id, 8, a)).toBe(9); // a tailored resume
+    const r1 = await reserve(u.id, 1, a); // one 0.25 answer
+    expect(r1).toEqual({ monthlyQ: 1, bonus: [] });
+    const r2 = (await reserve(u.id, 8, a))!; // a tailored resume
     expect(await reserve(u.id, 32, a)).toBeNull(); // 41 > 40: nothing taken
-    expect(await reserve(u.id, 31, a)).toBe(40);
-    expect((await getUsage(u.id, a)).credits).toEqual({ used: 10, limit: 10 });
-    expect(await refund(u.id, 8, a)).toBe(32);
-    expect(await refund(u.id, 50, a)).toBe(0); // never below 0
+    expect(await reserve(u.id, 31, a)).toEqual({ monthlyQ: 31, bonus: [] });
+    expect((await getUsage(u.id, a)).credits).toMatchObject({ used: 10, limit: 10 });
+    await refund(u.id, 8, a, r2);
+    expect((await getUsage(u.id, a)).credits.used).toBe(8);
+    await refund(u.id, 50, a, r2); // never more than the reservation took
+    expect((await getUsage(u.id, a)).credits.used).toBe(8);
     const v = await signIn('free');
     expect(await reserve(v.id, 41, await accountFor(v.id))).toBeNull(); // over the limit on a first reserve, no row at all
     expect((await pool.query('SELECT 1 FROM ai_credits_used WHERE user_id = $1', [v.id])).rowCount).toBe(0);

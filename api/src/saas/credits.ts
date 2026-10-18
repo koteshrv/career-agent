@@ -53,6 +53,8 @@ const PLAN_FEATURES: Feature[] = ['ai_evaluate', 'ai_drafts', 'ai_resume_import'
  * the metered features while it has a pool, so AI_CREDITS_FREE=0 takes AI off Free (403 upgrade_required). Without,
  * the plan alone: background matching passes none, so it stays Pro-only (not Basic).
  */
+// ponytail: bonus credits do not count here, so with AI_CREDITS_FREE=0 a Free account cannot spend referral credits;
+// pass included + bonus if Free ever goes to 0.
 export const entitlementsFor = (plan: PlanId, credits?: number): Feature[] =>
   (credits === undefined ? plan === 'pro' : credits > 0) ? [...PLAN_FEATURES] : [];
 
@@ -104,40 +106,110 @@ export async function usedQuarters(userId: string, a: Account): Promise<number> 
   return rows[0]?.quarters ?? 0;
 }
 
-/** The session's usage. creditsIncluded / creditsUsed / resetsAt are the shape older web builds read. */
+/** Unexpired bonus quarter-credits left (referrals, src/saas/referrals.ts) and the earliest expiry among them. */
+export async function bonusLeft(userId: string): Promise<{ q: number; expiresAt: string | null }> {
+  const { rows } = await pool.query(
+    `SELECT COALESCE(SUM(quarters - used_quarters), 0)::int AS q, MIN(expires_at) AS exp FROM ai_bonus_credits
+     WHERE user_id = $1 AND expires_at > NOW() AND used_quarters < quarters`, [userId]
+  );
+  return { q: rows[0].q, expiresAt: rows[0].exp ? new Date(rows[0].exp).toISOString() : null };
+}
+
+/** Quarter-credits that can still be spent: what is left of this period's pool plus the bonus. */
+export async function leftQuarters(userId: string, a: Account): Promise<number> {
+  const [used, bonus] = await Promise.all([usedQuarters(userId, a), bonusLeft(userId)]);
+  return Math.max(0, a.included * 4 - used) + bonus.q;
+}
+
+/**
+ * The session's usage. creditsIncluded / creditsUsed / resetsAt are the shape older web builds read. credits.bonus:
+ * bonus credits left on top of the pool (they do not reset), expiring from credits.bonus_expires_at.
+ */
 export async function getUsage(userId: string, account?: Account): Promise<Usage> {
   const a = account ?? (await accountFor(userId));
-  const used = (await usedQuarters(userId, a)) / 4;
+  const [usedQ, bonus] = await Promise.all([usedQuarters(userId, a), bonusLeft(userId)]);
+  const used = usedQ / 4;
   return {
     period_start: a.periodStart.toISOString(), resets_at: a.resetsAt,
-    credits: { used, limit: a.included }, weights: creditWeights(),
+    credits: { used, limit: a.included, bonus: bonus.q / 4, bonus_expires_at: bonus.expiresAt }, weights: creditWeights(),
     creditsIncluded: a.included, creditsUsed: used, resetsAt: a.resetsAt,
   };
 }
 
+/** Where a reserve() took its quarters from, so a refund can put them back. */
+export interface Reservation { monthlyQ: number; bonus: { id: string; q: number }[] }
+
 /**
- * Takes `q` quarter-credits, or nothing: returns the quarters used after, or null when it would pass the limit.
- * One statement: the upsert's WHERE is re-checked against the locked row, so concurrent reserves never overspend.
+ * Takes `q` quarter-credits, or nothing: this period's pool first, then bonus credits, earliest expiry first.
+ * Returns where they came from, or null when the pool and the bonus together fall short. The period row is locked
+ * for the transaction, so concurrent reserves of one account queue and never overspend.
  */
-export async function reserve(userId: string, q: number, a: Account): Promise<number | null> {
+export async function reserve(userId: string, q: number, a: Account): Promise<Reservation | null> {
   if (q <= 0) return null;
-  const { rows } = await pool.query(
-    `INSERT INTO ai_credits_used AS u (user_id, period_start, quarters)
-     SELECT $1::uuid, $2::timestamptz, $3::int WHERE $3::int <= $4::int
-     ON CONFLICT (user_id, period_start) DO UPDATE
-       SET quarters = u.quarters + EXCLUDED.quarters WHERE u.quarters + EXCLUDED.quarters <= $4::int
-     RETURNING quarters`,
-    [userId, a.periodStart, q, a.included * 4]
-  );
-  return rows[0]?.quarters ?? null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO ai_credits_used AS u (user_id, period_start, quarters) VALUES ($1, $2, 0)
+       ON CONFLICT (user_id, period_start) DO UPDATE SET quarters = u.quarters RETURNING quarters`,
+      [userId, a.periodStart]
+    );
+    const monthlyQ = Math.min(q, Math.max(0, a.included * 4 - rows[0].quarters));
+    let need = q - monthlyQ;
+    const bonus: Reservation['bonus'] = [];
+    if (need > 0) {
+      const left = await client.query(
+        `SELECT id, quarters - used_quarters AS left FROM ai_bonus_credits
+         WHERE user_id = $1 AND expires_at > NOW() AND used_quarters < quarters ORDER BY expires_at, id FOR UPDATE`,
+        [userId]
+      );
+      for (const b of left.rows) {
+        if (need === 0) break;
+        const take = Math.min(need, b.left);
+        bonus.push({ id: b.id, q: take });
+        need -= take;
+      }
+      if (need > 0) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      for (const b of bonus) {
+        await client.query('UPDATE ai_bonus_credits SET used_quarters = used_quarters + $2 WHERE id = $1', [b.id, b.q]);
+      }
+    }
+    await client.query(
+      'UPDATE ai_credits_used SET quarters = quarters + $3 WHERE user_id = $1 AND period_start = $2',
+      [userId, a.periodStart, monthlyQ]
+    );
+    await client.query('COMMIT');
+    return { monthlyQ, bonus };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
-/** Gives back `q` quarters of a reserve() in the same period. Returns the quarters used after. Callers refund at most once. */
-export async function refund(userId: string, q: number, a: Account): Promise<number> {
-  const { rows } = await pool.query(
-    `UPDATE ai_credits_used SET quarters = GREATEST(quarters - $3::int, 0)
-     WHERE user_id = $1 AND period_start = $2 RETURNING quarters`,
-    [userId, a.periodStart, Math.max(0, q)]
-  );
-  return rows[0]?.quarters ?? 0;
+/**
+ * Gives back up to `q` quarters of reservation `r` to where they came from: the bonus first (the last taken), then
+ * the pool. Shrinks `r`, so refunding it twice never returns more than it took.
+ */
+export async function refund(userId: string, q: number, a: Account, r: Reservation): Promise<void> {
+  let left = Math.max(0, q);
+  for (const b of [...r.bonus].reverse()) {
+    const back = Math.min(left, b.q);
+    if (back === 0) continue;
+    await pool.query('UPDATE ai_bonus_credits SET used_quarters = GREATEST(used_quarters - $2, 0) WHERE id = $1', [b.id, back]);
+    b.q -= back;
+    left -= back;
+  }
+  const back = Math.min(left, r.monthlyQ);
+  if (back > 0) {
+    await pool.query(
+      `UPDATE ai_credits_used SET quarters = GREATEST(quarters - $3::int, 0) WHERE user_id = $1 AND period_start = $2`,
+      [userId, a.periodStart, back]
+    );
+    r.monthlyQ -= back;
+  }
 }

@@ -43,7 +43,8 @@ export interface Subscription {
 export interface Usage {
   period_start: string;
   resets_at: string;
-  credits: { used: number; limit: number };
+  /** bonus: referral credits left on top of the pool (no monthly reset), the earliest expiring at bonus_expires_at. */
+  credits: { used: number; limit: number; bonus: number; bonus_expires_at: string | null };
   weights: Record<CreditKind, number>;
   creditsIncluded: number;
   creditsUsed: number;
