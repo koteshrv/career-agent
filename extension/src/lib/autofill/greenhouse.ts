@@ -2,7 +2,7 @@ import { CandidateProfile, AutofillResult } from '../../types';
 import { setNativeValue } from './helpers';
 import { fillWorkAuth } from './profile-fields';
 
-export function autofillGreenhouse(profile: CandidateProfile, doc: Document = document): AutofillResult {
+export function autofillGreenhouse(profile: CandidateProfile, doc: Document = document, jobCountry?: string | null): AutofillResult {
   let fieldsFilled = 0;
   const details: Record<string, string> = {};
 
@@ -59,7 +59,7 @@ export function autofillGreenhouse(profile: CandidateProfile, doc: Document = do
   // 6. Custom Questions & Links (LinkedIn, GitHub, Portfolio)
   const allFieldDivs = doc.querySelectorAll('.field, .custom-question, [class*="field-"]');
   allFieldDivs.forEach((field) => {
-    const label = field.querySelector('label')?.textContent?.toLowerCase() || '';
+    const label = field.querySelector('label')?.textContent || '';
     const textInput = field.querySelector<HTMLInputElement>('input[type="text"], input[type="url"]');
 
     if (textInput) {
@@ -79,7 +79,7 @@ export function autofillGreenhouse(profile: CandidateProfile, doc: Document = do
     }
 
     // Work authorization and sponsorship (native select or radios)
-    const wa = fillWorkAuth(field, label, profile);
+    const wa = fillWorkAuth(field, label, profile, jobCountry);
     if (wa) {
       fieldsFilled++;
       details[wa.field] = wa.yes ? 'Yes' : 'No';

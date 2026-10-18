@@ -1,6 +1,7 @@
 import { CandidateProfile, AutofillResult, ATSType } from '../../types';
 import { setNativeValue } from './helpers';
 import { fillWorkAuth } from './profile-fields';
+import { parseLocation } from './geo';
 
 /**
  * Finds an input or textarea element by analyzing human-readable labels,
@@ -16,7 +17,7 @@ function findInputByLabelPattern(
     const tag = el.tagName.toLowerCase();
     if (tag !== 'input' && tag !== 'textarea') return false;
     const input = el as HTMLInputElement;
-    if (input.disabled || input.type === 'hidden' || input.type === 'submit' || input.type === 'button') {
+    if (input.disabled || /^(hidden|submit|button|radio|checkbox|file)$/.test(input.type) || input.getAttribute('role') === 'combobox') {
       return false;
     }
     if (typeFilter === 'input' && tag !== 'input') return false;
@@ -75,7 +76,8 @@ function findInputByLabelPattern(
  */
 export function autofillGeneric(
   profile: CandidateProfile,
-  doc: Document = document
+  doc: Document = document,
+  jobCountry?: string | null
 ): AutofillResult {
   let fieldsFilled = 0;
   const fullName = `${profile.firstName} ${profile.lastName}`.trim();
@@ -93,7 +95,8 @@ export function autofillGeneric(
     if (!value) return false;
     for (const selector of selectors) {
       const el = doc.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
-      if (el && !el.value && !el.disabled && el.type !== 'hidden') {
+      // Comboboxes are picked from their options by the shared question pass, never typed into here.
+      if (el && !el.value && !el.disabled && !/^(hidden|file|radio|checkbox|submit|button)$/.test(el.type) && el.getAttribute('role') !== 'combobox') {
         setNativeValue(el, value);
         fieldsFilled++;
         return true;
@@ -209,27 +212,16 @@ export function autofillGeneric(
       profile.phone
     );
 
-  // 6. Location / City / Address
+  // 6. City gets the city; a location field the whole location.
   if (profile.location) {
+    const city = parseLocation(profile.location).city || profile.location;
     fillFirstSelector(
-      [
-        'input[autocomplete="address-level2"]',
-        'input[data-automation-id*="city" i]',
-        'input[data-ph-id*="city" i]',
-        'input[name*="city" i]',
-        'input[id*="city" i]',
-        'input[name*="location" i]',
-        'input[id*="location" i]',
-        'input[placeholder*="city" i]',
-        'input[placeholder*="location" i]',
-        'input[aria-label*="city" i]',
-      ],
-      profile.location
+      ['input[autocomplete="address-level2"]', 'input[data-automation-id*="city" i]', 'input[data-ph-id*="city" i]', 'input[name*="city" i]', 'input[id*="city" i]', 'input[placeholder*="city" i]', 'input[aria-label*="city" i]'],
+      city
     ) ||
-      fillIfEmpty(
-        findInputByLabelPattern(doc, /\b(city|current\s*city|location|address)\b/i, 'input'),
-        profile.location
-      );
+      fillIfEmpty(findInputByLabelPattern(doc, /^\s*(current\s*)?city\b/i, 'input'), city);
+    fillFirstSelector(['input[name*="location" i]', 'input[id*="location" i]', 'input[placeholder*="location" i]'], profile.location) ||
+      fillIfEmpty(findInputByLabelPattern(doc, /\b(current\s*location|^location)\b/i, 'input'), profile.location);
   }
 
   // 7. LinkedIn URL
@@ -301,7 +293,7 @@ export function autofillGeneric(
     const names = new Set(Array.from(g.querySelectorAll<HTMLInputElement>('input[type="radio"]')).map((r) => r.name));
     if (names.size !== 1) continue; // one question per group, or the label below could mix two
     const label = `${g.querySelector('legend')?.textContent || g.getAttribute('aria-label') || g.textContent || ''} ${[...names][0]}`;
-    if (fillWorkAuth(g, label, profile)) fieldsFilled++;
+    if (fillWorkAuth(g, label, profile, jobCountry)) fieldsFilled++;
   }
 
   return {

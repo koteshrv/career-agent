@@ -28,7 +28,11 @@ export function isConfirmed(p: Pending, href: string, text: string): boolean {
   return CONFIRM_TEXT.test(text) && (moved || !p.textBefore);
 }
 
-export function initSubmitWatch(getJob: () => JobDetails | null, onConfirmed: (job: JobDetails) => void, win: Window = window): void {
+/**
+ * `onAttempt` runs on every submit attempt inside an application form, before the page can navigate away: the answer
+ * bank reads what the user entered there.
+ */
+export function initSubmitWatch(getJob: () => JobDetails | null, onConfirmed: (job: JobDetails) => void, win: Window = window, onAttempt?: () => void): void {
   const doc = win.document;
   let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -57,6 +61,7 @@ export function initSubmitWatch(getJob: () => JobDetails | null, onConfirmed: (j
     if (!timer) timer = setInterval(check, 1000);
   };
   const arm = () => {
+    try { onAttempt?.(); } catch {}
     const job = getJob();
     if (!job) return;
     const p: Pending = { job, at: Date.now(), url: win.location.href, textBefore: CONFIRM_TEXT.test(bodyText(doc)) };

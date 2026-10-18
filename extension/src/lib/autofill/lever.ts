@@ -2,7 +2,7 @@ import { CandidateProfile, AutofillResult } from '../../types';
 import { setNativeValue } from './helpers';
 import { fillWorkAuth } from './profile-fields';
 
-export function autofillLever(profile: CandidateProfile, doc: Document = document): AutofillResult {
+export function autofillLever(profile: CandidateProfile, doc: Document = document, jobCountry?: string | null): AutofillResult {
   let fieldsFilled = 0;
   const details: Record<string, string> = {};
 
@@ -65,10 +65,10 @@ export function autofillLever(profile: CandidateProfile, doc: Document = documen
   // 7. Lever Custom Questions (.application-question)
   const questionDivs = doc.querySelectorAll('.application-question, .custom-question, li[class*="application-question"]');
   questionDivs.forEach((qDiv) => {
-    const label = qDiv.querySelector('.application-label, label')?.textContent?.toLowerCase() || '';
+    const label = qDiv.querySelector('.application-label, label')?.textContent || '';
 
     // Work authorization and sponsorship
-    const wa = fillWorkAuth(qDiv, label, profile);
+    const wa = fillWorkAuth(qDiv, label, profile, jobCountry);
     if (wa) {
       fieldsFilled++;
       details[wa.field] = wa.yes ? 'Yes' : 'No';

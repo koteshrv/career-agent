@@ -33,6 +33,8 @@ export function setNativeValue(
   element: HTMLInputElement | HTMLTextAreaElement,
   value: string
 ): void {
+  // A file, checkbox or radio input takes no typed value (a file input throws, which aborted the whole run).
+  if (element.tagName === 'INPUT' && /^(file|checkbox|radio|submit|button|image|reset)$/.test((element as HTMLInputElement).type)) return;
   const prototype = Object.getPrototypeOf(element);
   const descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
   const valueSetter = descriptor?.set;

@@ -1,48 +1,65 @@
-import type { CandidateProfile } from '../../types';
-import { setNativeSelect, checkMatchingRadio, setNativeValue } from './helpers';
-import { detectQuestionText } from './questions';
+import type { CandidateProfile, SavedAnswer } from '../../types';
+import { setNativeSelect, checkMatchingRadio } from './helpers';
+import { canonicalKey, isConsentOptions, isEeoKey, PROFILE_KEYS } from './canonical';
+import { countryOf, cityAliases, COUNTRY_NAMES, parseLocation } from './geo';
+import { collectQuestions, isEmptyQuestion, applyAnswer, type Answer, type Question, type Kind } from './fields';
 import { markFilled } from './report';
+import { findByKey, findByLabel } from '../answers';
 
 /**
- * Answers that come straight from the profile and are shared by every ATS: work authorization, sponsorship, and the
- * fields Indian forms ask for (CTC, expected CTC, notice period, total experience, current company).
+ * Answers that come from the profile and are shared by every ATS (contact, location, work authorization, CTC, notice
+ * period, experience, current employer), plus the answer bank, applied to every control type.
  */
 
 const AUTHORIZED = new Set(['US_CITIZEN', 'GREEN_CARD', 'PERMANENT_RESIDENT']);
-const AUTH_Q = /authori[sz]ed to work|legal(ly)?\b.*\bauthori[sz]|right to work|eligible to work/i;
-const SPONSOR_Q = /sponsor/i;
+/** "Authorized to work … without sponsorship?" asks both questions at once. */
+const WITHOUT_SPONSORSHIP = /without (the need for |needing |requiring )?(any |a )?(visa |employer |company )?sponsor/i;
 
 export type WorkAuthAnswer = { field: 'Work Authorized' | 'Requires Sponsorship'; yes: boolean };
 
 /**
- * Yes/No for a work-authorization or sponsorship question, or null to leave it to the user. Nothing is answered until
- * the profile's work authorization is set, and the two questions stay separate: needing sponsorship never answers
- * "authorized to work: No".
+ * Yes/No for a work-authorization or sponsorship question, or null to leave it to the user. With a per-country profile
+ * the answer is for the country the question names, else the job's country; with neither known, nothing is answered.
+ * Needing sponsorship never answers "authorized to work: No"; "authorized without sponsorship?" asks both at once.
  */
-export function workAuthAnswer(label: string, p: CandidateProfile): WorkAuthAnswer | null {
-  if (!p.workAuthorization) return null;
-  const sponsorship = p.requiresSponsorship || p.workAuthorization === 'NEED_SPONSORSHIP';
-  const authorized = AUTHORIZED.has(p.workAuthorization);
-  if (AUTH_Q.test(label)) {
-    // "Authorized to work ... without sponsorship?" asks both at once.
-    if (SPONSOR_Q.test(label)) return sponsorship ? { field: 'Work Authorized', yes: false } : authorized ? { field: 'Work Authorized', yes: true } : null;
-    return authorized ? { field: 'Work Authorized', yes: true } : null;
+export function workAuthAnswer(label: string, p: CandidateProfile, jobCountry?: string | null): WorkAuthAnswer | null {
+  const key = canonicalKey(label);
+  if (key !== 'workAuthorization' && key !== 'requiresSponsorship') return null;
+  let authorized: boolean;
+  let sponsorship: boolean;
+  const byCountry = p.workAuthByCountry && Object.keys(p.workAuthByCountry).length ? p.workAuthByCountry : null;
+  if (byCountry) {
+    const country = countryOf(label) ?? jobCountry ?? null;
+    const status = country ? byCountry[country] : undefined;
+    if (!status) return null;
+    sponsorship = status === 'needs_sponsorship';
+    authorized = !sponsorship;
+  } else {
+    if (!p.workAuthorization) return null;
+    sponsorship = p.requiresSponsorship || p.workAuthorization === 'NEED_SPONSORSHIP';
+    authorized = AUTHORIZED.has(p.workAuthorization);
   }
-  if (SPONSOR_Q.test(label)) return { field: 'Requires Sponsorship', yes: sponsorship };
-  return null;
+  if (WITHOUT_SPONSORSHIP.test(label)) return sponsorship ? { field: 'Work Authorized', yes: false } : authorized ? { field: 'Work Authorized', yes: true } : null;
+  if (key === 'workAuthorization') return authorized ? { field: 'Work Authorized', yes: true } : null;
+  return { field: 'Requires Sponsorship', yes: sponsorship };
 }
 
-/** Picks Yes or No in a native select or radio group inside `field`. */
+/** Picks Yes or No in a native select, radio group or Yes/No button row inside `field`. */
 export function chooseYesNo(field: Element, yes: boolean): boolean {
   const re = yes ? /^\s*yes\b/i : /^\s*no\b/i;
   const select = field.querySelector<HTMLSelectElement>('select');
   if (select && setNativeSelect(select, (t, v) => re.test(t) || re.test(v))) return true;
-  return checkMatchingRadio(field, re);
+  if (checkMatchingRadio(field, re)) return true;
+  const button = Array.from(field.querySelectorAll<HTMLButtonElement>('button')).find((b) => re.test(b.textContent || '') && /^\s*(yes|no)\s*$/i.test(b.textContent || ''));
+  if (!button) return false;
+  button.click();
+  markFilled(button);
+  return true;
 }
 
 /** Work-auth / sponsorship for one ATS question block; returns the detail to report, if any. */
-export function fillWorkAuth(field: Element, label: string, p: CandidateProfile): WorkAuthAnswer | null {
-  const a = workAuthAnswer(label, p);
+export function fillWorkAuth(field: Element, label: string, p: CandidateProfile, jobCountry?: string | null): WorkAuthAnswer | null {
+  const a = workAuthAnswer(label, p, jobCountry);
   return a && chooseYesNo(field, a.yes) ? a : null;
 }
 
@@ -51,105 +68,179 @@ const num = (s: string | undefined) => {
   return String(s ?? '').trim() && Number.isFinite(n) ? n : null;
 };
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export interface FillContext {
+  /** ISO code of the job's country (from the posting or the job record). */
+  jobCountry?: string | null;
+  /** The hiring company's name, for "Have you worked for <Company>?". */
+  company?: string;
+  answers?: Record<string, SavedAnswer>;
+}
+
+/** The current role from the profile's experiences. */
+const currentJob = (p: CandidateProfile) => p.experiences?.find((e) => e.current) ?? null;
 
 /**
- * The value for an India-style profile question, shaped to what the field asks for (lakhs, rupees, days or months),
- * or null when the label is something else or the profile has no value.
+ * The profile's answer for a canonical key, shaped to what the label asks for (lakhs, rupees, days or months), or null
+ * when the profile has no value.
  */
-export function profileFieldValue(label: string, p: CandidateProfile, numeric = false): { field: string; value: string } | null {
+export function profileAnswer(key: string, label: string, p: CandidateProfile, ctx: FillContext = {}, kind: Kind = 'text'): (Answer & { field: string }) | null {
   const l = label.toLowerCase();
+  const text = (field: string, v: string | undefined | null, extra: Partial<Answer> = {}) => (v && v.trim() ? { field, text: v.trim(), ...extra } : null);
+  const loc = parseLocation(p.location || '');
+  const typeahead = kind === 'combobox';
   const money = (lpa: number | null, field: string) => {
     if (lpa === null) return null;
-    if (/lpa|lakh|lac\b|lacs/.test(l)) return { field, value: fmt(lpa) };
-    if (/\binr\b|₹|rupees|in rs\b|per annum|annual|p\.a\./.test(l)) return { field, value: String(Math.round(lpa * 100_000)) };
-    return { field, value: numeric ? fmt(lpa) : `${fmt(lpa)} LPA` };
+    if (/lpa|lakh|lac\b|lacs|\bl\)/.test(l)) return { field, text: fmt(lpa), num: lpa };
+    if (/\binr\b|₹|rupees|in rs\b|per annum|annual|p\.a\./.test(l)) return { field, text: String(Math.round(lpa * 100_000)), num: lpa };
+    return { field, text: kind === 'number' ? fmt(lpa) : `${fmt(lpa)} LPA`, num: lpa };
   };
-  if (/expected (ctc|salary|compensation|pay)|salary expectation|desired (salary|ctc|compensation)|expected annual/.test(l)) return money(num(p.expectedCtcLpa), 'Expected CTC');
-  if (/current (ctc|salary|compensation|annual (ctc|salary|compensation)|fixed)|present (ctc|salary)|\bctc\b|current package/.test(l)) return money(num(p.currentCtcLpa), 'Current CTC');
-  if (/notice period|notice \(?in|how soon can you join|joining time/.test(l)) {
-    const days = num(p.noticeDays);
-    if (days === null) return null;
-    if (/month/.test(l)) return { field: 'Notice period', value: fmt(days / 30) };
-    return { field: 'Notice period', value: numeric || /days/.test(l) ? fmt(days) : `${fmt(days)} days` };
-  }
-  // Total experience only; "years of experience with Python" is a skill question.
-  const exp = l.replace(/\(?in (years|yrs)\)?/g, '');
-  if (/\b(total|overall)\b.*\bexperience\b|years of (professional |work |industry |relevant )?experience|^\s*(work |total )?experience\b|\byoe\b/.test(exp) && !/\bexperience (with|in|using|on)\b|\b(with|using)\b/.test(exp)) {
-    const yoe = num(p.totalYoe);
-    return yoe === null ? null : { field: 'Total experience', value: fmt(yoe) };
-  }
-  if (/current (company|employer|organi[sz]ation)|present (company|employer|organi[sz]ation)|currently (working|employed) (at|with)|current workplace/.test(l)) {
-    return p.currentCompany?.trim() ? { field: 'Current company', value: p.currentCompany.trim() } : null;
+  const edu = p.education?.[0];
+  switch (key) {
+    case 'firstName': return text(/preferred|nick|known as|go by/.test(l) ? 'Preferred name' : 'First name', p.firstName);
+    case 'lastName': return text('Last name', p.lastName);
+    case 'fullName': return text('Full name', `${p.firstName ?? ''} ${p.lastName ?? ''}`);
+    case 'email': return text('Email', p.email);
+    case 'phone': return text('Phone', p.phone);
+    case 'linkedinUrl': return text('LinkedIn', p.linkedinUrl);
+    case 'githubUrl': return text('GitHub', p.githubUrl);
+    case 'portfolioUrl':
+    case 'website': return text('Portfolio', p.portfolioUrl);
+    case 'headline': return text('Headline', p.headline);
+    case 'summary': return text('Summary', p.summary);
+    case 'skills': return text('Skills', p.skills?.join(', '));
+    case 'degree': return text('Degree', edu?.degree);
+    case 'institution': return text('Institution', edu?.institution);
+    case 'fieldOfStudy': return text('Field of study', edu?.fieldOfStudy);
+    case 'gradYear': return text('Graduation year', edu?.graduationYear);
+    // Location in the shape the label asks for; a typeahead gets the city typed and the first option starting with it.
+    case 'city':
+    case 'location':
+      if (typeahead || key === 'city') return text('City', loc.city, { alts: cityAliases(loc.city), prefix: typeahead });
+      if (/city and state|city, state|city\/state/.test(l)) return text('City and state', loc.state ? `${loc.city}, ${loc.state}` : null);
+      if (/^\s*(state|province)\b|state\/province|state of residence/.test(l)) return text('State', loc.state);
+      return text('Location', p.location);
+    case 'country':
+      // "Countries you anticipate working in" is about the job, not where the candidate lives.
+      if (/anticipate|plan to work|intend to work|expect to work/.test(l)) return ctx.jobCountry ? text('Country', COUNTRY_NAMES[ctx.jobCountry]?.[0], { alts: COUNTRY_NAMES[ctx.jobCountry] }) : null;
+      return text('Country', loc.country, { alts: loc.code ? COUNTRY_NAMES[loc.code] : [] });
+    case 'currentCompany': return text('Current company', p.currentCompany || currentJob(p)?.company);
+    case 'currentTitle': return text('Current title', currentJob(p)?.role);
+    case 'expectedCtcLpa': return money(num(p.expectedCtcLpa), 'Expected CTC');
+    case 'currentCtcLpa': return money(num(p.currentCtcLpa), 'Current CTC');
+    case 'noticeDays': {
+      const days = num(p.noticeDays);
+      if (days === null) return null;
+      if (/immediate/.test(l)) return { field: 'Available immediately', text: days === 0 ? 'Yes' : 'No', yes: days === 0 };
+      if (/month/.test(l)) return { field: 'Notice period', text: fmt(days / 30), num: days / 30 };
+      return { field: 'Notice period', text: kind === 'number' || /days/.test(l) ? fmt(days) : `${fmt(days)} days`, num: days };
+    }
+    case 'totalYoe': {
+      const yoe = num(p.totalYoe);
+      if (yoe === null) return null;
+      return /month/.test(l) ? { field: 'Total experience', text: fmt(Math.round(yoe * 12)), num: Math.round(yoe * 12) } : { field: 'Total experience', text: fmt(yoe), num: yoe };
+    }
+    case 'workAuthorization':
+    case 'requiresSponsorship': {
+      const wa = workAuthAnswer(label, p, ctx.jobCountry);
+      return wa ? { field: wa.field, text: wa.yes ? 'Yes' : 'No', yes: wa.yes } : null;
+    }
+    case 'saved:worked_here_before': {
+      // "No" only when the label names this company (or "this company") and none of the candidate's jobs was there.
+      const company = (ctx.company || '').trim();
+      if (!company) return null;
+      const first = company.split(/\s+/)[0].toLowerCase();
+      const names = new RegExp(`\\b${esc(first)}`, 'i').test(label) || /this (company|organi[sz]ation|firm)|\bus\b|our (company|organi[sz]ation)/i.test(label);
+      if (!names) return null;
+      const past = [p.currentCompany, ...(p.experiences ?? []).map((e) => e.company)].filter((c): c is string => !!c?.trim());
+      const worked = past.some((c) => c.toLowerCase().includes(first) || company.toLowerCase().includes(c.toLowerCase().split(/\s+/)[0]));
+      return worked ? null : { field: 'Worked here before', text: 'No', yes: false };
+    }
   }
   return null;
 }
 
-/** Fills empty text/number inputs whose question matches a profile field above. Returns what it set. */
-export function fillProfileFields(doc: Document, p: CandidateProfile): Record<string, string> {
-  const out: Record<string, string> = {};
-  const inputs = Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="text"], input[type="number"], input:not([type])'));
-  for (const input of inputs) {
-    if (input.disabled || input.readOnly || input.value.trim() || input.getAttribute('role') === 'combobox') continue;
-    const label = detectQuestionText(input);
-    const hit = label && profileFieldValue(label, p, input.type === 'number');
-    if (!hit) continue;
-    setNativeValue(input, hit.value);
-    out[hit.field] = hit.value;
-  }
-  return out;
+/** A saved answer as something every control type can take. */
+export function bankAnswer(saved: SavedAnswer, key: string | null): Answer {
+  const t = saved.answer.trim();
+  const yn = t.match(/^(yes|no)\b/i);
+  const n = t.match(/^\s*(\d+(?:\.\d+)?)\s*(years?|yrs?|days?|months?|lpa|l|lakhs?)?\s*$/i);
+  return { text: t, yes: yn ? yn[1].toLowerCase() === 'yes' : undefined, num: n ? +n[1] : undefined, exact: isEeoKey(key) };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** react-select and similar comboboxes (Greenhouse's new job boards): type, then click the option that matches. */
-export async function pickComboboxOption(input: HTMLInputElement, typed: string, match: RegExp, waitMs = 300): Promise<string | null> {
-  const doc = input.ownerDocument;
-  const win = doc.defaultView as (Window & typeof globalThis) | null;
-  if (!win) return null;
-  input.focus();
-  // Greenhouse opens its menu on a click, not on typing alone; then the typed text filters the options.
-  if (input.getAttribute('aria-expanded') !== 'true') {
-    for (const type of ['mousedown', 'mouseup', 'click']) input.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
-  }
-  Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set?.call(input, typed);
-  input.dispatchEvent(new win.Event('input', { bubbles: true }));
-  await sleep(waitMs);
-  const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
-  const scope: ParentNode = (listId && doc.getElementById(listId)) || input.closest('[class*="container"], .select-shell') || doc;
-  const option = Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => match.test((o.textContent || '').trim()));
-  if (!option) {
-    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set?.call(input, '');
-    input.dispatchEvent(new win.Event('input', { bubbles: true }));
-    input.blur();
-    return null;
-  }
-  const text = (option.textContent || '').trim();
-  option.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
-  option.click();
-  markFilled(input);
-  return text;
+export interface Filled {
+  question: Question;
+  key: string | null;
+  field: string;
+  value: string;
+  source: 'profile' | 'bank';
 }
 
-/** The value a combobox shows once picked (react-select renders it beside the input). */
-export function comboboxValue(input: Element): string {
-  return input.closest('[class*="control"]')?.querySelector('[class*="singleValue"], [class*="multiValue"]')?.textContent?.trim() || '';
+/** The answer for one question: profile first, then the bank by key, then the bank by exact question. */
+export function answerFor(q: Question, key: string | null, p: CandidateProfile, ctx: FillContext): { a: Answer; field: string; source: 'profile' | 'bank' } | null {
+  if (key === 'consent' || isConsentOptions(q.options)) return null;
+  if (key && PROFILE_KEYS.has(key)) {
+    const a = profileAnswer(key, q.label, p, ctx, q.kind);
+    if (a) return { a, field: a.field, source: 'profile' };
+  }
+  const answers = ctx.answers;
+  if (!answers) return null;
+  const byKey = findByKey(answers, key);
+  if (byKey) return { a: bankAnswer(byKey, key), field: q.label.slice(0, 60), source: 'bank' };
+  if (isEeoKey(key)) return null;
+  const byLabel = findByLabel(answers, q.label);
+  return byLabel ? { a: bankAnswer(byLabel, null), field: q.label.slice(0, 60), source: 'bank' } : null;
 }
 
-/** Yes/No comboboxes for work authorization and sponsorship, and Country from the profile location. */
-export async function fillComboboxes(doc: Document, p: CandidateProfile): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  const country = p.location.split(',').pop()?.trim() || '';
-  for (const input of Array.from(doc.querySelectorAll<HTMLInputElement>('input[role="combobox"]'))) {
-    if (input.disabled || comboboxValue(input) || input.type === 'search') continue;
-    const label = detectQuestionText(input);
-    const wa = label ? workAuthAnswer(label, p) : null;
-    if (wa) {
-      const picked = await pickComboboxOption(input, wa.yes ? 'Yes' : 'No', wa.yes ? /^yes\b/i : /^no\b/i);
-      if (picked) out[wa.field] = picked;
-    } else if (/^country\b/i.test(label) && country) {
-      const picked = await pickComboboxOption(input, country, new RegExp(`^${country.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'));
-      if (picked) out['Country'] = picked;
+/**
+ * Fills every empty question a rule or the bank can answer. Returns what it set, and the questions no rule knows
+ * (candidates for the AI mapping: never EEO, consent or free text).
+ */
+export async function fillQuestions(doc: Document, p: CandidateProfile, ctx: FillContext = {}, kinds?: Kind[]): Promise<{ filled: Filled[]; unmapped: Question[] }> {
+  const filled: Filled[] = [];
+  const unmapped: Question[] = [];
+  for (const q of collectQuestions(doc)) {
+    if ((kinds && !kinds.includes(q.kind)) || !q.label || !isEmptyQuestion(q)) continue;
+    const key = canonicalKey(q.label);
+    const hit = answerFor(q, key, p, ctx);
+    if (hit) {
+      const set = applyAnswer(q, hit.a);
+      const value = set instanceof Promise ? await set : set;
+      if (value) {
+        filled.push({ question: q, key, field: hit.field, value, source: hit.source });
+        continue;
+      }
     }
+    if (!key && q.kind !== 'textarea' && !isConsentOptions(q.options)) unmapped.push(q);
+  }
+  return { filled, unmapped };
+}
+
+/** Text answers only, from the profile (CTC, notice period, experience, current company, …). Returns what it set. */
+export function fillProfileFields(doc: Document, p: CandidateProfile, ctx: FillContext = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const q of collectQuestions(doc)) {
+    if ((q.kind !== 'text' && q.kind !== 'number') || !q.label || !isEmptyQuestion(q)) continue;
+    const hit = answerFor(q, canonicalKey(q.label), p, { ...ctx, answers: undefined });
+    const value = hit && (applyAnswer(q, hit.a) as string | null);
+    if (value) out[hit.field] = value;
   }
   return out;
 }
+
+/** Comboboxes only (react-select): work authorization, sponsorship, country, location. Returns what it picked. */
+export async function fillComboboxes(doc: Document, p: CandidateProfile, ctx: FillContext = {}): Promise<Record<string, string>> {
+  const { filled } = await fillQuestions(doc, p, { ...ctx, answers: undefined }, ['combobox']);
+  return Object.fromEntries(filled.map((f) => [f.field, f.value]));
+}
+
+/** The value for an India-style profile question (CTC, notice, total experience, current company), or null. */
+export function profileFieldValue(label: string, p: CandidateProfile, numeric = false): { field: string; value: string } | null {
+  const key = canonicalKey(label);
+  if (!key || !['expectedCtcLpa', 'currentCtcLpa', 'noticeDays', 'totalYoe', 'currentCompany'].includes(key)) return null;
+  const a = profileAnswer(key, label, p, {}, numeric ? 'number' : 'text');
+  return a ? { field: a.field, value: a.text } : null;
+}
+
+export { comboboxValue } from './fields';

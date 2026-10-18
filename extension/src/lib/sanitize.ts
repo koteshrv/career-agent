@@ -1,5 +1,5 @@
 import { BridgeError } from './messages';
-import type { ApplicationStatus, CandidateProfile, Education, TrackedApplication, WorkAuthorizationStatus, WorkExperience } from '../types';
+import type { ApplicationStatus, CandidateProfile, CountryWorkAuth, Education, TrackedApplication, WorkAuthorizationStatus, WorkExperience } from '../types';
 
 const MAX_STR = 20_000; // resumeText / summary
 
@@ -68,6 +68,18 @@ function education(v: unknown, i: number): Education | null {
 const objArr = <T>(v: unknown, fn: (x: unknown, i: number) => T | null, max: number): T[] | undefined =>
   Array.isArray(v) ? v.slice(0, max).map(fn).filter((x): x is T => x !== null) : undefined;
 
+const COUNTRY_AUTH = new Set<CountryWorkAuth>(['citizen', 'permanent_resident', 'authorized', 'needs_sponsorship']);
+/** { IN: 'citizen', US: 'needs_sponsorship' }: ISO-2 codes and known statuses only. */
+function workAuthByCountry(v: unknown): CandidateProfile['workAuthByCountry'] {
+  if (!v || typeof v !== 'object') return undefined;
+  const out = Object.fromEntries(
+    Object.entries(v as Record<string, unknown>)
+      .slice(0, 50)
+      .filter(([k, s]) => /^[A-Z]{2}$/.test(k) && COUNTRY_AUTH.has(s as CountryWorkAuth)),
+  ) as Record<string, CountryWorkAuth>;
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function sanitizeProfile(input: unknown): CandidateProfile {
   const p = clamp(input) as Record<string, unknown> | undefined;
   if (!p || typeof p !== 'object') throw new BridgeError('BAD_PAYLOAD', 'profile must be an object');
@@ -83,6 +95,7 @@ export function sanitizeProfile(input: unknown): CandidateProfile {
     portfolioUrl: str(p.portfolioUrl, 2048),
     workAuthorization: WORK_AUTH.has(auth) ? (auth as WorkAuthorizationStatus) : '',
     requiresSponsorship: p.requiresSponsorship === true,
+    workAuthByCountry: workAuthByCountry(p.workAuthByCountry),
     currentCtcLpa: numStr(p.currentCtcLpa) || undefined,
     expectedCtcLpa: numStr(p.expectedCtcLpa) || undefined,
     noticeDays: numStr(p.noticeDays) || undefined,

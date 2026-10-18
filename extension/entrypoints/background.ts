@@ -5,6 +5,9 @@ import {
   getSettings,
   getAnswers,
   saveAnswer,
+  saveAnswers,
+  getLabelKeys,
+  saveLabelKeys,
   findSavedAnswer,
   getResume,
   addApplication,
@@ -22,10 +25,12 @@ void _request;
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) throw new BridgeError('BAD_PAYLOAD', 'No active tab');
-  const [profile, answers, resume, settings] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings()]);
-  const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume });
+  const [profile, answers, resume, settings, labelKeys] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys()]);
+  const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume, labelKeys });
   if (!res) throw new BridgeError('PROVIDER_ERROR', 'This page did not respond. Reload it and try again.');
   if (!res.ok) throw new BridgeError(res.code, res.message);
+  // Labels the AI mapping placed on this form, so the next form with the same question skips the AI call.
+  if (res.data.learnedLabelKeys) await saveLabelKeys(res.data.learnedLabelKeys).catch(() => {});
 
   let tracked = false;
   if (res.data.success && settings.autoTrackOnAutofill) {
@@ -90,6 +95,15 @@ export default defineBackground(() => {
     SAVE_ANSWER: async ({ question, answer }) => {
       await saveAnswer(String(question ?? ''), String(answer ?? ''));
       return { saved: true };
+    },
+    // What the user entered on a form, read at submit by the content script (answer bank).
+    SAVE_ANSWERS: async ({ items }) => {
+      const clean = (Array.isArray(items) ? items : [])
+        .slice(0, 100)
+        .filter((i) => i && typeof i.question === 'string' && typeof i.answer === 'string')
+        .map((i) => ({ question: i.question, answer: i.answer, key: typeof i.key === 'string' ? i.key : null }));
+      await saveAnswers(clean);
+      return { saved: clean.length };
     },
     APPLICATION_SUBMITTED: async ({ job }) => {
       await sendFunnel(job, 'APPLIED');

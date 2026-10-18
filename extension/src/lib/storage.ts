@@ -8,7 +8,8 @@ import {
   ResumeMeta,
   Connection,
 } from '../types';
-import { normalizeQuestion } from './answers';
+import { normalizeQuestion, bankKeyFor } from './answers';
+import { canonicalKey, isBankKey } from './autofill/canonical';
 export { normalizeQuestion, findSavedAnswer } from './answers';
 
 export const DEFAULT_PROFILE: CandidateProfile = {
@@ -45,6 +46,7 @@ const KEYS = {
   resumes: 'careeragent_resumes',
   connection: 'careeragent_connection',
   sent: 'careeragent_sent_jobs',
+  labelKeys: 'careeragent_label_keys',
 } as const;
 const LEGACY_SYNCED_PROFILE_KEY = 'careeragent_synced_profile';
 
@@ -326,18 +328,43 @@ export async function getAnswers(): Promise<Record<string, SavedAnswer>> {
   return await getStorageItem<Record<string, SavedAnswer>>(KEYS.answers, {});
 }
 
-export async function saveAnswer(question: string, answer: string): Promise<void> {
-  const key = normalizeQuestion(question);
-  if (!key || !answer.trim()) return;
+/** Saves one answer, under its canonical key when the bank reuses it by key, else under the exact question. */
+export async function saveAnswer(question: string, answer: string, key: string | null = canonicalKey(question)): Promise<void> {
+  await saveAnswers([{ question, answer, key }]);
+}
+
+/** Saves several answers at once (what the user entered on a form, at submit). */
+export async function saveAnswers(items: Array<{ question: string; answer: string; key?: string | null }>): Promise<void> {
   const all = await getAnswers();
-  all[key] = { question: question.trim().slice(0, 300), answer: answer.trim().slice(0, 5000), updatedAt: new Date().toISOString() };
-  // ponytail: cap at 200 answers, oldest dropped; a UI to manage them can come later
-  const entries = Object.entries(all).sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt)).slice(0, 200);
+  const now = new Date().toISOString();
+  let changed = false;
+  for (const { question, answer, key = canonicalKey(question) } of items) {
+    const recordKey = bankKeyFor(question, key ?? null);
+    if (!recordKey || recordKey === 'key:' || !answer.trim()) continue;
+    if (all[recordKey]?.answer === answer.trim().slice(0, 5000)) continue;
+    all[recordKey] = { question: question.trim().slice(0, 300), answer: answer.trim().slice(0, 5000), updatedAt: now, ...(key && isBankKey(key) ? { key } : {}) };
+    changed = true;
+  }
+  if (!changed) return;
+  // ponytail: cap at 300 answers, oldest dropped; a UI to manage them can come later
+  const entries = Object.entries(all).sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt)).slice(0, 300);
   await setStorageItem(KEYS.answers, Object.fromEntries(entries));
+}
+
+/** Canonical keys the AI mapping named for labels no rule knew ("" = AI found none), by normalized label. */
+export async function getLabelKeys(): Promise<Record<string, string>> {
+  return await getStorageItem<Record<string, string>>(KEYS.labelKeys, {});
+}
+
+export async function saveLabelKeys(add: Record<string, string>): Promise<void> {
+  if (!Object.keys(add).length) return;
+  // ponytail: unbounded but tiny (label → key); prune when it ever matters
+  await setStorageItem(KEYS.labelKeys, { ...(await getLabelKeys()), ...add });
 }
 
 export async function deleteAnswer(question: string): Promise<void> {
   const all = await getAnswers();
+  delete all[bankKeyFor(question)];
   delete all[normalizeQuestion(question)];
   await setStorageItem(KEYS.answers, all);
 }

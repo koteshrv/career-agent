@@ -1,116 +1,60 @@
 import { CandidateProfile, AutofillResult } from '../../types';
 import { setNativeValue } from './helpers';
 import { fillWorkAuth } from './profile-fields';
+import { canonicalKey } from './canonical';
 
-export function autofillAshby(profile: CandidateProfile, doc: Document = document): AutofillResult {
+/** One Ashby question block (jobs.ashbyhq.com renders `_fieldEntry_<hash> ashby-application-form-field-entry`). */
+const ENTRY = '.ashby-application-form-field-entry, [class*="_fieldEntry_"], div[class*="FormEntry"], div[class*="FormField"], [data-qa*="custom-question"]';
+
+export function autofillAshby(profile: CandidateProfile, doc: Document = document, jobCountry?: string | null): AutofillResult {
   let fieldsFilled = 0;
   const details: Record<string, string> = {};
+  const fill = (el: HTMLInputElement | HTMLTextAreaElement | null, value: string | undefined, field: string) => {
+    if (!el || !value || el.value) return false;
+    setNativeValue(el, value);
+    fieldsFilled++;
+    details[field] = value;
+    return true;
+  };
+  const q = (sel: string) => doc.querySelector<HTMLInputElement>(sel);
 
   const fullName = `${profile.firstName} ${profile.lastName}`.trim();
+  const first = q('input[name="firstName"], input[data-qa="first-name-field"]');
+  const last = q('input[name="lastName"], input[data-qa="last-name-field"]');
+  fill(first, profile.firstName, 'First Name');
+  fill(last, profile.lastName, 'Last Name');
+  // Ashby's system name field is one "Name" input.
+  if (!first && !last) fill(q('input[name="_systemfield_name"], input[name="name"], input[data-qa="name-field"]'), fullName, 'Full Name');
+  fill(q('input[name="_systemfield_email"], input[name="email"], input[data-qa="email-field"], input[type="email"]'), profile.email, 'Email');
+  fill(q('input[name="phoneNumber"], input[name="phone"], input[data-qa="phone-field"], input[type="tel"]'), profile.phone, 'Phone');
+  // The location combobox (no name) is picked from its options by the shared question pass.
+  fill(q('input[name="location"]:not([role="combobox"]), input[data-qa="location-field"]'), profile.location, 'Location');
 
-  // 1. Name: Check separate first/last or single full name
-  const firstNameInput = doc.querySelector<HTMLInputElement>(
-    'input[name="firstName"], input[data-qa="first-name-field"]'
-  );
-  const lastNameInput = doc.querySelector<HTMLInputElement>(
-    'input[name="lastName"], input[data-qa="last-name-field"]'
-  );
-
-  if (firstNameInput && profile.firstName) {
-    setNativeValue(firstNameInput, profile.firstName);
-    fieldsFilled++;
-    details['First Name'] = profile.firstName;
-  }
-  if (lastNameInput && profile.lastName) {
-    setNativeValue(lastNameInput, profile.lastName);
-    fieldsFilled++;
-    details['Last Name'] = profile.lastName;
-  }
-
-  // If single Name field
-  if (!firstNameInput && !lastNameInput) {
-    const nameInput = doc.querySelector<HTMLInputElement>(
-      'input[name="name"], input[data-qa="name-field"], input[placeholder*="Name" i]'
-    );
-    if (nameInput && fullName) {
-      setNativeValue(nameInput, fullName);
-      fieldsFilled++;
-      details['Full Name'] = fullName;
-    }
-  }
-
-  // 2. Email
-  const emailInput = doc.querySelector<HTMLInputElement>(
-    'input[name="email"], input[data-qa="email-field"], input[type="email"]'
-  );
-  if (emailInput && profile.email) {
-    setNativeValue(emailInput, profile.email);
-    fieldsFilled++;
-    details['Email'] = profile.email;
-  }
-
-  // 3. Phone
-  const phoneInput = doc.querySelector<HTMLInputElement>(
-    'input[name="phoneNumber"], input[name="phone"], input[data-qa="phone-field"], input[type="tel"]'
-  );
-  if (phoneInput && profile.phone) {
-    setNativeValue(phoneInput, profile.phone);
-    fieldsFilled++;
-    details['Phone'] = profile.phone;
-  }
-
-  // 4. Location
-  const locationInput = doc.querySelector<HTMLInputElement>(
-    'input[name="location"], input[data-qa="location-field"], input[placeholder*="Location" i]'
-  );
-  if (locationInput && profile.location) {
-    setNativeValue(locationInput, profile.location);
-    fieldsFilled++;
-    details['Location'] = profile.location;
-  }
-
-  // 5. LinkedIn
-  const linkedinInput = doc.querySelector<HTMLInputElement>(
-    'input[name*="linkedin" i], input[data-qa*="linkedin" i], input[placeholder*="linkedin.com" i]'
-  );
-  if (linkedinInput && profile.linkedinUrl) {
-    setNativeValue(linkedinInput, profile.linkedinUrl);
-    fieldsFilled++;
-    details['LinkedIn'] = profile.linkedinUrl;
-  }
-
-  // 6. GitHub
-  const githubInput = doc.querySelector<HTMLInputElement>(
-    'input[name*="github" i], input[data-qa*="github" i], input[placeholder*="github.com" i]'
-  );
-  if (githubInput && profile.githubUrl) {
-    setNativeValue(githubInput, profile.githubUrl);
-    fieldsFilled++;
-    details['GitHub'] = profile.githubUrl;
-  }
-
-  // 7. Portfolio / Website
-  const websiteInput = doc.querySelector<HTMLInputElement>(
-    'input[name*="website" i], input[name*="portfolio" i], input[data-qa*="website" i], input[data-qa*="portfolio" i]'
-  );
-  if (websiteInput && profile.portfolioUrl) {
-    setNativeValue(websiteInput, profile.portfolioUrl);
-    fieldsFilled++;
-    details['Portfolio'] = profile.portfolioUrl;
-  }
-
-  // 8. Custom questions & Work authorization
-  const formGroups = doc.querySelectorAll('div[class*="FormEntry"], div[class*="FormField"], [data-qa*="custom-question"]');
-  formGroups.forEach((group) => {
-    const label = group.querySelector('label, [class*="label"]')?.textContent?.toLowerCase() || '';
-
-    // Work authorization and sponsorship
-    const wa = fillWorkAuth(group, label, profile);
+  // Links and work authorization by each block's own label (custom fields are named by UUID).
+  const entries = Array.from(doc.querySelectorAll(ENTRY));
+  const links: Record<string, [string | undefined, string]> = {
+    linkedin_url: [profile.linkedinUrl, 'LinkedIn'],
+    github_url: [profile.githubUrl, 'GitHub'],
+    portfolio_url: [profile.portfolioUrl, 'Portfolio'],
+  };
+  for (const entry of entries) {
+    const labelEl = entry.querySelector('label[for], label, [class*="question-title"], [class*="label"]');
+    const label = labelEl?.textContent?.trim() || '';
+    const forId = labelEl?.getAttribute('for');
+    const input = (forId ? doc.getElementById(forId) : null) as HTMLInputElement | null;
+    const link = links[canonicalKey(label) ?? ''];
+    if (link && input && (input.tagName === 'INPUT' || input.tagName === 'TEXTAREA')) fill(input, link[0], link[1]);
+    const wa = fillWorkAuth(entry, label, profile, jobCountry);
     if (wa) {
       fieldsFilled++;
       details[wa.field] = wa.yes ? 'Yes' : 'No';
     }
-  });
+  }
+  if (!entries.length) {
+    fill(q('input[name*="linkedin" i], input[data-qa*="linkedin" i], input[placeholder*="linkedin.com" i]'), profile.linkedinUrl, 'LinkedIn');
+    fill(q('input[name*="github" i], input[data-qa*="github" i], input[placeholder*="github.com" i]'), profile.githubUrl, 'GitHub');
+    fill(q('input[name*="website" i], input[name*="portfolio" i], input[data-qa*="website" i], input[data-qa*="portfolio" i]'), profile.portfolioUrl, 'Portfolio');
+  }
 
   return {
     success: fieldsFilled > 0,
