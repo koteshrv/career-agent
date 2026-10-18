@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { limitInfo, resetPhrase } from '../src/lib/saas/limits.ts';
+import { aiFailureText, limitInfo, resetPhrase } from '../src/lib/saas/limits.ts';
 
 test('resume_limit: free gets the upgrade path, Pro is told to delete one', () => {
   const free = limitInfo(409, { code: 'resume_limit', limit: 1 }, 'free');
@@ -38,4 +38,12 @@ test('ai_paused is a plain notice; anything else is not a limit', () => {
   assert.equal(limitInfo(503, {}), null);
   assert.equal(limitInfo(409, { code: 'other' }), null);
   assert.equal(resetPhrase('not a date'), '');
+});
+
+test('a failed AI answer shows the server message and when it resets', () => {
+  const now = new Date('2026-10-18T10:00:00');
+  assert.equal(aiFailureText(401, {}, 'Sign in to use AI features.'), 'Sign in to use AI.');
+  assert.equal(aiFailureText(503, { code: 'ai_paused' }, 'AI is paused.', now), 'AI is paused.');
+  const out = aiFailureText(402, { resetsAt: '2026-10-18T23:30:00' }, 'You have used today’s answers.', now);
+  assert.match(out, /^You have used today’s answers\. It resets at 11:30/);
 });

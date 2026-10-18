@@ -9,6 +9,7 @@ import { getStoredProfile, SYNC_EVENT } from '../lib/profileStorage';
 import { draftKey, useDrafts } from '../lib/drafts';
 import { useToast } from './ui/toast';
 import { cn } from '../lib/utils';
+import { AskAi } from './AskAi';
 
 function useProfile(): CandidateProfile {
   const [profile, setProfile] = useState(getStoredProfile);
@@ -29,7 +30,7 @@ function useProfile(): CandidateProfile {
  * no extension to fill the form; folded on desktop, where the extension does it. Read only from this browser's
  * profile, so a shared or public job link shows a visitor nothing but their own details (or a link to Profile).
  */
-export function ApplyAnswers({ job }: { job: Job }) {
+export function ApplyAnswers({ job, description }: { job: Job; description: string }) {
   const profile = useProfile();
   const drafts = useDrafts();
   const toast = useToast();
@@ -91,6 +92,7 @@ export function ApplyAnswers({ job }: { job: Job }) {
             )}
           </>
         )}
+        <AskAi job={job} description={description} />
       </div>
     </details>
   );

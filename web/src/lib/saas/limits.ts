@@ -38,3 +38,10 @@ export function limitInfo(status: number, body: LimitBody, plan: 'free' | 'pro' 
   }
   return null;
 }
+
+/** A failed AI call as one line: the server's own message, and when the allowance resets if it said. */
+export function aiFailureText(status: number, body: LimitBody & { resetsAt?: unknown }, message: string, now = new Date()): string {
+  if (status === 401) return 'Sign in to use AI.';
+  const resets = resetPhrase(body.resetsAt ?? body.resets_at, now);
+  return `${message || 'The AI could not answer just now. Try again.'}${resets ? ` It resets ${resets}.` : ''}`;
+}

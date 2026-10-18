@@ -236,7 +236,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
             </Button>
             )}
           </div>
-          <ApplyAnswers job={current} />
+          <ApplyAnswers job={current} description={description} />
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
           <div className="2xl:col-start-2 2xl:row-start-1 2xl:row-span-5 2xl:sticky 2xl:top-0 2xl:self-start 2xl:[&>*:first-child]:mt-0">

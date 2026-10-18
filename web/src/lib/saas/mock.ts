@@ -228,6 +228,12 @@ export const mockClient: SaasClient = {
       return { kind, text, creditsLeft };
     }),
 
+  draftAnswer: ({ question, job }) =>
+    tryAsync(() => {
+      if (!load().signedIn) throw new ApiError(401, 'Sign in to use AI features.');
+      return { answer: `Mock answer to "${question}" for ${job.title} at ${job.company}: I led a payments migration that cut checkout errors by a third, and this role builds on exactly that.`, grounded: true, notes: '' };
+    }),
+
   resumeImport: ({ resumeText }) =>
     tryAsync(() => {
       const { creditsLeft } = spend('ai_resume_import', 1);

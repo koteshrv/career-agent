@@ -32,6 +32,8 @@ export interface SaasClient {
   evaluate(input: { jobs: AiJob[]; profile: AiProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
+  /** One application question, answered from the account's stored profile and primary resume. No credits. */
+  draftAnswer(input: { question: string; job: { title: string; company: string; excerpt?: string } }): Promise<DraftAnswer>;
   // Server-side profile and matches (career-agent-api autopilot).
   getProfile(): Promise<{ profile: ServerProfile | null }>;
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
@@ -53,6 +55,8 @@ export interface SaasClient {
   pushUnsubscribe(endpoint: string): Promise<unknown>;
 }
 
+/** `answer` is '' with `notes` saying why when the account has no profile or resume to answer from. */
+export interface DraftAnswer { answer: string; grounded: boolean; notes: string }
 export interface ExtensionToken { token: string; expiresAt: string }
 export interface StoredResume { id: string; filename: string; size: number; is_primary: boolean; created_at: string }
 /** A generated file kept for the plan's retention (5 free / 30 Pro, 90 days). */
@@ -187,6 +191,7 @@ const http: SaasClient = {
   evaluate: (input) => call('/v1/ai/evaluate', { method: 'POST', body: JSON.stringify(input) }),
   draft: (input) => call('/v1/ai/draft', { method: 'POST', body: JSON.stringify(input) }),
   resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),
+  draftAnswer: (input) => call('/v1/ai/draft-answer', { method: 'POST', body: JSON.stringify(input) }),
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
