@@ -4,7 +4,9 @@ import { ShieldCheck } from 'lucide-react';
 import { Button } from './ui/button';
 import { botCheck, exchangeTurnstile, type BotCheckWaiting } from '../lib/api';
 
-const SITE_KEY = '0x4AAAAAAFMlzAzHo74-FsaR';
+// Local runs set VITE_TURNSTILE_SITE_KEY to Cloudflare's always-pass test key (1x00000000000000000000AA): the real key only
+// works on careeragent.fyi.
+const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAFMlzAzHo74-FsaR';
 const TIMEOUT_MS = 20_000;
 
 /**
