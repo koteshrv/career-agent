@@ -229,10 +229,10 @@ The same rule is implemented in career-agent-api and career-agent;
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests/ -q                                    # 87 tests: fingerprint, closures, push
+python -m pytest tests/ -q                                    # 172 tests: fingerprint, closures, push
                                                               # queue, tiering, fetcher, enricher,
                                                               # JD quality, discovery scripts
-node --test tests/providers/*.test.mjs tests/detail/*.test.mjs # 467 tests: provider + detail modules
+node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # 631 tests: provider + detail modules
 # Postgres write path too (empty DB with career-agent-api's schema):
 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db python tests/test_seeder.py
 ```
