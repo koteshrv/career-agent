@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Copy for the Developer Dashboard, version 1.0.3 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
+Copy for the Developer Dashboard (rejected once on 2026-10-19 for "excessive keywords": a list of ATS names in the description; name only the four supported sites, once), version 1.0.3 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
 the disclosures below against what the extension actually does.
 
 ## Store listing
@@ -19,12 +19,12 @@ the disclosures below against what the extension actually does.
 
 **Description**
 
-    CareerAgent fills in job application forms from a profile you keep in the extension, saves jobs from LinkedIn and Naukri, and tracks the applications you send.
+    CareerAgent fills in job application forms from a profile you keep in the extension, saves the jobs you find, and tracks the applications you send.
 
     AUTOFILL
-    • Greenhouse (including Greenhouse forms embedded on company career sites), Lever, Ashby and Workday: an Autofill panel appears on the application page.
-    • Other application forms, such as Keka, Zoho Recruit, SmartRecruiters, Freshteam and Workable: click the CareerAgent toolbar button and choose Autofill, or press Alt+Shift+F.
-    • Fills your name, email, phone, location, LinkedIn, GitHub and portfolio links, work authorization, current company and total experience, and attaches your resume PDF.
+    • On Greenhouse, Lever, Ashby and Workday application pages, an Autofill panel fills the form in one click.
+    • On other application forms and company career pages, click the CareerAgent toolbar button or press Alt+Shift+F.
+    • Fills your name, contact details, profile links, work authorization, current company and experience, and attaches your resume PDF.
     • Fills the fields Indian employers ask for: current and expected CTC in LPA and notice period in days.
     • Remembers the answers you type on one form and offers them for the same question on the next.
     • Shows what it filled and which required fields are still empty, so you can check the form.
@@ -32,7 +32,7 @@ the disclosures below against what the extension actually does.
 
     SAVE AND TRACK
     • A "Save to CareerAgent" button on LinkedIn and Naukri job pages adds the posting to your pipeline.
-    • When Greenhouse, Lever, Ashby or Workday confirms your application, the job is marked Applied, and the toolbar badge reminds you when a follow-up is due.
+    • When a supported application site confirms your application, the job is marked Applied, and the toolbar badge reminds you when a follow-up is due.
     • Your pipeline and profile sync with the careeragent.fyi dashboard open in the same browser.
 
     AI HELP
