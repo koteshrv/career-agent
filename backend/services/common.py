@@ -142,6 +142,7 @@ def record_job(
     location = kwargs.get("location") or (pos_args.pop(0) if pos_args else "")
     description = kwargs.get("description") or (pos_args.pop(0) if pos_args else None)
     fingerprint = kwargs.get("fingerprint") or (pos_args.pop(0) if pos_args else None)
+    ats_provider = kwargs.get("ats_provider")
 
     existing = db.query(models.Job).filter(models.Job.url == url).first()
     if existing:
@@ -149,6 +150,8 @@ def record_job(
             existing.description = description
         if fingerprint and not existing.fingerprint:
             existing.fingerprint = fingerprint
+        if ats_provider and not existing.ats_provider:
+            existing.ats_provider = ats_provider
         if existing.status in ["REJECTED", "TRASH", "IGNORED"]:
             existing.status = "NEW"
             existing.match_score = None
@@ -161,6 +164,7 @@ def record_job(
         location=location,
         description=description,
         fingerprint=fingerprint,
+        ats_provider=ats_provider,
         country_code=_country_code_for(location, db),
     )
     db.add(job)
@@ -417,7 +421,8 @@ def commit_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = None) -> 
             url,
             job.get("location", ""),
             job.get("description"),
-            job.get("fingerprint")
+            job.get("fingerprint"),
+            ats_provider=job.get("ats_provider"),
         )
 
     try:

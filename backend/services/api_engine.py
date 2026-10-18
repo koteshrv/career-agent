@@ -114,48 +114,29 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
 
         ai_payload = []
 
-        # For a job whose description is already populated (e.g. by the Chrome
-        # Extension, or a universal provider that returned it for free — see
-        # backend/universal/providers), pass the known text through so
-        # process-jobs.mjs fingerprints/classifies it without re-fetching;
-        # `None` means "fetch this URL".
-        items = {
-            db_job.url: db_job.description if db_job.description and len(db_job.description) > 200 else None
-            for db_job in db_jobs
-        }
-
+        # A job whose description is already populated (Chrome extension, or a
+        # provider that returned it inline) keeps it. Everything else goes through
+        # the same detail -> HTTP -> browser tiers as fetch-description, and only
+        # text that passes clean_jd_text + jd_quality.assess is kept: plain HTTP
+        # used to store SuccessFactors cookie banners and nav as the JD.
         # Always invoked from a synchronous context (scheduler job or background
         # task thread), so a fresh event loop via asyncio.run is safe and correct.
-        processed = asyncio.run(process_jobs(items, content_filter=content_filter))
+        to_fetch = [j for j in db_jobs if not (j.description and len(j.description) > 200)]
+        fetched = asyncio.run(_fetch_jds_two_tier(to_fetch)) if to_fetch else {}
+        items = {j.url: j.description for j in db_jobs if j not in to_fetch}
+        items.update({u: text for u, (text, _) in fetched.items() if text})
 
-        # Check for any client-side SPA jobs where fast fetch returned < 60 chars
-        spa_urls = [
-            db_job.url for db_job in db_jobs
-            if not db_job.description
-            and len(processed.get(db_job.url, {}).get("text", "")) < 60
-            and processed.get(db_job.url, {}).get("liveness") != "expired"
-        ]
-        if spa_urls:
-            logger.info(f"Launching single headless Playwright session to fetch {len(spa_urls)} SPA job descriptions...")
-            from backend.services.browser_fetcher import fetch_jds_with_playwright
-            pw_results = asyncio.run(fetch_jds_with_playwright(spa_urls))
-            for u, text in pw_results.items():
-                if text and len(text) >= 60:
-                    c_passed, c_term = check_jd_content(text, content_negatives)
-                    live = "content_rejected" if not c_passed else "alive"
-                    if u in processed:
-                        processed[u]["text"] = text
-                        processed[u]["liveness"] = live
-                        processed[u]["content_passed"] = c_passed
-                        processed[u]["dealbreaker"] = c_term
-                    else:
-                        processed[u] = {
-                            "text": text,
-                            "fingerprint": "",
-                            "liveness": live,
-                            "content_passed": c_passed,
-                            "dealbreaker": c_term,
-                        }
+        # process-jobs.mjs only fingerprints / classifies / content-filters known
+        # text here; it never fetches (no None values are passed).
+        processed = asyncio.run(process_jobs(items, content_filter=content_filter)) if items else {}
+        for u, (text, status) in fetched.items():
+            if not text:
+                processed[u] = {"text": "", "fingerprint": "", "content_passed": True,
+                                "liveness": "expired" if status == "expired" else "uncertain"}
+            elif processed.get(u, {}).get("liveness") == "expired":
+                # jd_quality already judged this text a live JD; a short JD without
+                # an "apply now" line is not a dead posting.
+                processed[u]["liveness"] = "active"
 
         for db_job in db_jobs:
             result = processed.get(db_job.url, {"text": "", "fingerprint": "", "liveness": "uncertain", "content_passed": True})
@@ -265,12 +246,12 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
                 if yoe:
                     db_job.yoe = yoe
 
-                # Save the cleaned JD
-                cleaned_jd = res.get("cleaned_job_description")
-                if cleaned_jd:
-                    db_job.description = cleaned_jd
-                else:
-                    db_job.description = next((p["description"] for p in ai_payload if p["id"] == job_id), None)
+                # Save the cleaned JD, but never the "Role: X at Y" placeholder
+                # sent for a job whose page gave no usable JD.
+                if db_job.description:
+                    cleaned_jd = res.get("cleaned_job_description")
+                    if cleaned_jd:
+                        db_job.description = cleaned_jd
         db.commit()
 
     if task_manager.is_cancelled(task_id):
@@ -280,6 +261,23 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
         task_manager.complete_task(task_id, success=True)
 
     notifications.notify_matches(db, evaluated_ids)
+
+
+async def _fetch_jds_two_tier(jobs: list, concurrency: int = 8) -> dict:
+    """{url: (text | None, status)} via jd_fetcher.fetch_jd_two_tier, `concurrency` at a time."""
+    from backend.services import jd_fetcher
+    sem = asyncio.Semaphore(concurrency)
+
+    async def one(job):
+        async with sem:
+            try:
+                return job.url, await jd_fetcher.fetch_jd_two_tier(
+                    job.url, company=job.company, title=job.title or "", ats_provider=job.ats_provider)
+            except Exception as e:
+                logger.warning(f"JD fetch failed for {job.url}: {e}")
+                return job.url, (None, "uncertain")
+
+    return dict(await asyncio.gather(*(one(j) for j in jobs)))
 
 
 def evaluate_new_jobs(db: Session, new_jobs: list) -> None:

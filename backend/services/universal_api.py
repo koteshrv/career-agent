@@ -135,6 +135,8 @@ def process_universal_api(
                         "url": job_url,
                         "location": location,
                         "description": job.get("description", ""),
+                        # lets the detail tier pick the platform fetcher (sources/detail/)
+                        "ats_provider": provider if provider != "unknown" else None,
                     })
                     jobs_found_count += 1
 
