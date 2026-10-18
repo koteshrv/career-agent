@@ -8,7 +8,7 @@ import { SaasError, clientIp, requireUser } from './session';
 
 /**
  * "Give 20, get 20": a friend who signs up through your link and passes the abuse checks gets REFERRAL_CREDITS (20)
- * bonus AI credits, and so do you, each expiring after REFERRAL_BONUS_DAYS (90) and spent after the monthly pool
+ * bonus AI credits, and so do you, each expiring after REFERRAL_BONUS_DAYS (60) and spent after the monthly pool
  * (src/saas/credits.ts). At most REFERRAL_MONTHLY_CAP (10) rewarded referrals per referrer per UTC calendar month;
  * later ones are recorded as 'capped' and never rewarded. Env is read at call time.
  *
@@ -20,7 +20,7 @@ const envInt = (name: string, fallback: number) => {
   return process.env[name] && Number.isInteger(n) && n >= 0 ? n : fallback;
 };
 export const referralCredits = () => envInt('REFERRAL_CREDITS', 20);
-export const referralBonusDays = () => envInt('REFERRAL_BONUS_DAYS', 90);
+export const referralBonusDays = () => envInt('REFERRAL_BONUS_DAYS', 60);
 export const referralCap = () => envInt('REFERRAL_MONTHLY_CAP', 10);
 
 // Crockford base32: no i, l, o or u, so a code read aloud or retyped survives.

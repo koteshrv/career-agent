@@ -975,7 +975,7 @@ paths:
       description: >
         The account's referral code (Crockford base32, made on first call, never changes) and progress. A friend
         who signs up through `url` and passes the abuse checks earns both sides `REFERRAL_CREDITS` (20) bonus AI
-        credits, expiring after `REFERRAL_BONUS_DAYS` (90). At most `REFERRAL_MONTHLY_CAP` (10) rewarded referrals
+        credits, expiring after `REFERRAL_BONUS_DAYS` (60). At most `REFERRAL_MONTHLY_CAP` (10) rewarded referrals
         per UTC calendar month; `pending` counts friends who joined over the cap (recorded, never rewarded).
       security:
         - sessionCookie: []

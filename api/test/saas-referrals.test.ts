@@ -111,7 +111,7 @@ describe('claiming', () => {
     const mine = (await summary(referrer)).json();
     expect(mine).toMatchObject({ rewarded_this_month: 1, total_rewarded: 1, pending: 0, bonus_credits_left: 20 });
     const expires = new Date(mine.bonus_expires_at).getTime();
-    expect(Math.abs(expires - (Date.now() + 90 * DAY))).toBeLessThan(60_000);
+    expect(Math.abs(expires - (Date.now() + 60 * DAY))).toBeLessThan(60_000);
 
     // Only once, whatever the code.
     expect((await claim(referee, code)).statusCode).toBe(409);
