@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { canonicalUrl } from '../lib/canonical';
 
-const DEFAULT_DESCRIPTION = 'Jobs from 1,600+ company career sites, including Indian hiring systems, scored against your resume. Free to browse; open source; self-host on GitHub.';
+const DEFAULT_DESCRIPTION = 'Jobs straight from company career sites, including Indian hiring systems, scored against your resume. Free to browse; open source; self-host on GitHub.';
 const routeConfig: Record<string, { title: string; description?: string }> = {
-  '/': { title: 'CareerAgent: jobs from 1,600+ career sites, scored against your resume', description: DEFAULT_DESCRIPTION },
+  '/': { title: 'CareerAgent: jobs straight from company career sites, scored against your resume', description: DEFAULT_DESCRIPTION },
   '/jobs': { title: 'Jobs | CareerAgent', description: 'Search open roles straight from employers’ own career sites, refreshed every hour. Free, no account needed.' },
   '/matches': { title: 'Matched Jobs | CareerAgent' },
   '/portals': { title: 'Company Portals | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-role counts.' },

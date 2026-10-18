@@ -1,6 +1,6 @@
 # CareerAgent
 
-> Job search across 1,600+ company career sites and applicant tracking systems (Greenhouse, Lever, Ashby, Workday, and Indian systems such as Darwinbox, Keka and Zoho Recruit), with postings scored against the user's resume. Hosted at careeragent.fyi; open source and self-hostable.
+> Job search across company career sites and applicant tracking systems (Greenhouse, Lever, Ashby, Workday, and Indian systems such as Darwinbox, Keka and Zoho Recruit), with postings scored against the user's resume. Hosted at careeragent.fyi; open source and self-hostable.
 
 ## Web application
 - URL: https://careeragent.fyi

@@ -13,7 +13,6 @@ const yearly = formatPrice(priceFor(pro, 'INR', 'year')!);
 
 // Static on purpose: the live count needs the bot check, and this page must stay instant and crawlable.
 // ponytail: bump by hand when the index grows past the next round number.
-const COMPANY_COUNT = '1,600+';
 const INDIA_ATS = 'Darwinbox, Keka, Zoho Recruit, PeopleStrong, RippleHire, TurboHire and Zwayam';
 
 const STEPS = [
@@ -23,7 +22,7 @@ const STEPS = [
 ] as const;
 
 const PROOF = [
-  [`${COMPANY_COUNT} career sites`, 'Read every hour, straight from each employer’s own hiring system: Greenhouse, Lever, Ashby, Workday and dozens more. No job-board reposts, no recruiter spam.'],
+  ['Straight from career sites', 'Read straight from each employer’s own hiring system: Greenhouse, Lever, Ashby, Workday and dozens more. No job-board reposts, no recruiter spam.'],
   ['Indian hiring systems too', `Not just the global ATSs: ${INDIA_ATS}, plus company portals and government recruitment.`],
   ['Duplicates and evergreens filtered', 'Every posting is fingerprinted, so a role listed twice shows once, and “always hiring” reposts that never close don’t pass as new. Closed roles drop out within a day.'],
 ] as const;
@@ -81,7 +80,7 @@ export function Landing() {
       <div className="mx-auto max-w-[960px]">
         <section aria-labelledby="hero" className="pt-4 sm:pt-12">
           <h1 id="hero" className="max-w-[22ch] text-[32px] font-semibold leading-[1.1] tracking-tight text-foreground sm:text-5xl">
-            Jobs from {COMPANY_COUNT} company career sites, scored against your resume.
+            Jobs straight from company career sites, scored against your resume.
           </h1>
           <p className="mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
             Straight from employers’ own hiring systems, refreshed every hour, with the best matches sent to you. Alerts by
