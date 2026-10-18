@@ -1,0 +1,53 @@
+{
+  "id": "epam",
+  "description": "EPAM (careers.epam.com/<lang>/vacancy/<slug>_<locale>): Next.js page whose __NEXT_DATA__ props.pageProps.job is the search API's record. `description` is only the intro; duties and requirements are `category` lists (providers/epam.mjs builds its inline JD with the same text). A withdrawn vacancy redirects (308) to /<lang>/jobs.",
+  "match": {
+    "url": [["^https://careers\\.epam\\.com/[a-z]{2}(?:-[a-z]{2})?/vacancy/[^/?#]+/?(?:[?#]|$)", "i"]],
+    "hosts": ["careers.epam.com"]
+  },
+  "steps": [
+    {
+      "url": "{url_nohash}",
+      "as": "text",
+      "headers": {"user-agent": "{ua_browser}", "accept": "text/html"},
+      "redirect": "manual",
+      "timeout_ms": 20000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "closed_on_redirect": true,
+  "final": true,
+  "extract": {
+    "sources": {
+      "next": {
+        "regex": "<script id=\"__NEXT_DATA__\"[^>]*>([\\s\\S]*?)</script>",
+        "json": true,
+        "path": "props.pageProps.job"
+      }
+    },
+    "record": "@next",
+    "checks": [
+      {"null_unless": {"path": "."}},
+      {"closed_if": {"any": [{"path": "is_expired", "eq": true}, {"path": "is_hidden", "eq": true}]}}
+    ],
+    "text": {
+      "title": "name",
+      "body": [
+        "description",
+        {"path": "category.about_the_project", "list": "bullets", "heading": "About the project"},
+        {"path": "category.about_the_customer", "list": "bullets", "heading": "About the customer"},
+        {"path": "category.responsibilities", "list": "bullets", "heading": "Responsibilities"},
+        {"path": "category.requirements", "list": "bullets", "heading": "Requirements"},
+        {"path": "category.nice_to_have", "list": "bullets", "heading": "Nice to have"},
+        {"path": "category.technologies", "list": "bullets", "heading": "Technologies"}
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://careers.epam.com/en/vacancy/senior-software-engineer-java-with-cloud-aws-bltznmh5fon4ul9jlev_en",
+    "expect_min_chars": 1000,
+    "fixture": "tests/fixtures/detail/epam-job.html",
+    "fixture_min_chars": 2360
+  }
+}

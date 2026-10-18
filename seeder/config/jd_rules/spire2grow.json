@@ -1,0 +1,75 @@
+{
+  "id": "spire2grow",
+  "description": "Spire.AI (spire2grow) portals are Flutter canvas apps (no DOM text). The portal resolves its workspace id from its host, then GETs io.spire2grow.com/ies/v1/p/requisition/displayId/<id> with a workspaceid header. The payload also carries recruiter contact data: only the JD fields are read.",
+  "match": {
+    "scheme": "https",
+    "path": "^/jobs/(?<id>[^/]+)/?$",
+    "hosts": ["jobs.myntra.com"],
+    "gate": "host_or_provider"
+  },
+  "vars": {"id": {"from": "id", "decode": true}},
+  "steps": [
+    {
+      "url": "https://io.spire2grow.com/ies/v1/p/workspaceId?domain={hostname|uri}",
+      "as": "text",
+      "redirect": "error",
+      "timeout_ms": 12000,
+      "retries": 1,
+      "save": {"ws": "."},
+      "require": {"ws": "^[\\w-]{1,100}$"}
+    },
+    {
+      "url": "https://io.spire2grow.com/ies/v1/p/requisition/displayId/{id|uri}",
+      "headers": {"workspaceid": "{ws}", "accept": "application/json"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "extract": {
+    "checks": [{"null_unless": {"path": ".", "type": "object"}}],
+    "closed_flag": {
+      "any": [
+        {
+          "path": "jobStatus.statusCode",
+          "re": ["^(closed|filled|cancell?ed|inactive|expired|archived|on_?hold)$", "i"]
+        },
+        {
+          "path": "jobPosting.status",
+          "re": ["^(closed|filled|cancell?ed|inactive|expired|archived|on_?hold)$", "i"]
+        }
+      ]
+    },
+    "text": {
+      "title": "jobTitle",
+      "head": [
+        {
+          "facts": [
+            {"path": "employmentType", "post_replace": [["_", " "]], "case": "lower"},
+            {"path": "jobType", "case": "lower"},
+            {
+              "template": "Experience: {requiredExperienceInMonths.from}-{requiredExperienceInMonths.to} years",
+              "when": "not_null",
+              "number": {"div": 12, "digits": 1}
+            },
+            {
+              "path": "jobLocation",
+              "each": {"first": ["fqLocationName", {"paths": ["city", "state", "country"], "join": ", "}]},
+              "join": " | ",
+              "format": "Location: {}"
+            }
+          ]
+        }
+      ],
+      "body": ["jobDescription"],
+      "tail": [{"path": "skills.*.skill", "join": ", ", "format": "Skills: {}"}]
+    }
+  },
+  "canary": {
+    "url": "https://jobs.myntra.com/jobs/4524734408",
+    "expect_min_chars": 300,
+    "fixture": "tests/fixtures/detail/spire2grow-job.json",
+    "fixture_min_chars": 216
+  }
+}

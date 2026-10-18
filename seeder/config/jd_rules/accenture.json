@@ -1,0 +1,30 @@
+{
+  "id": "accenture",
+  "description": "Accenture (www.accenture.com/<ll-cc>/careers/jobdetails?id=...): the server-rendered page carries a JobPosting JSON-LD whose description is the listing API's jobDescription HTML (qualifications is skipped: education line + fraud/EEO boilerplate). An unknown/withdrawn id answers 301 to /careers/jobsearch.",
+  "match": {
+    "scheme": "https",
+    "host": "^www\\.accenture\\.com$",
+    "path": ["^/[a-z]{2}-[a-z]{2}/careers/jobdetails/?$", "i"],
+    "query": {"id": "."},
+    "hosts": ["www.accenture.com"]
+  },
+  "steps": [
+    {
+      "url": "{url_nohash}",
+      "as": "text",
+      "headers": {"user-agent": "{ua_browser}", "accept": "text/html"},
+      "redirect": "manual",
+      "timeout_ms": 20000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "closed_on_redirect": true,
+  "extract": {"sources": {"ld": {"jsonld": true}}, "text": {"title": "@ld.title", "body": ["@ld.description"]}},
+  "canary": {
+    "url": "https://www.accenture.com/in-en/careers/jobdetails?id=ATCI-5816189-S2072200_en&title=Packaged%2FSaaS+Application+Engineer",
+    "expect_min_chars": 800,
+    "fixture": "tests/fixtures/detail/accenture-job.html",
+    "fixture_min_chars": 2446
+  }
+}

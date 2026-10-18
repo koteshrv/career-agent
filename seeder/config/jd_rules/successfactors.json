@@ -1,0 +1,49 @@
+{
+  "id": "successfactors",
+  "description": "SAP SuccessFactors Career Site Builder (careers.<co>.com/[<site>/]job/<slug>/<id>[-en_US]/): HCLTech, Wipro, Capgemini, Deloitte South Asia, EY, NTT DATA, SAP, ... Server-rendered page, no JSON API and no JobPosting JSON-LD: the 'unify' layout's jobColumnOne (Wipro keeps the real JD outside itemprop=description), else the itemprop=description spans. A filled posting still answers 200 with a notice.",
+  "match": {
+    "url": ["^https://[^/?#]+/(?:[^/?#]+/)?job/[^/?#]+/\\d+(?:-[a-z]{2}_[A-Z]{2})?/?(?:[?#]|$)"],
+    "hosts": ["careers.capgemini.com"],
+    "hosts_from_providers": ["successfactors"],
+    "gate": "host_or_provider"
+  },
+  "steps": [
+    {
+      "url": "{url}",
+      "as": "text",
+      "headers": {"user-agent": "{ua_browser}", "accept": "text/html,application/xhtml+xml"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "extract": {
+    "sources": {
+      "column": {"elements": "class=\"[^\"]*\\bjobColumnOne\\b", "drop": ["class=\"[^\"]*\\bunify-button-container\\b"]},
+      "desc": {"elements": "itemprop=\"description\"", "drop": ["class=\"[^\"]*\\bunify-button-container\\b"]},
+      "title": {"elements": "itemprop=\"title\""},
+      "page": {"page_text": true}
+    },
+    "text": [
+      {"body": ["@column.0"]},
+      {"title": {"first": ["@title.0", "@job.title"]}, "body": [{"path": "@desc", "dedupe": true}]}
+    ],
+    "closed_if_empty": [
+      {
+        "path": "@page",
+        "re": [
+          "position has been filled|can(?:'|’)?t view this job|not available at this time|no longer (?:available|accepting)",
+          "i"
+        ]
+      }
+    ]
+  },
+  "canary": {
+    "url": "https://careers.hcltech.com/job/SME-DynaTrace%2C-Windows-PowerShell/167544-en_US",
+    "expect_min_chars": 1500,
+    "fixture": "tests/fixtures/detail/successfactors-unify.html",
+    "title": "SME-DynaTrace, Windows PowerShell",
+    "fixture_min_chars": 5242
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "lever",
+  "description": "Lever (jobs[.eu].lever.co/<site>/<uuid>): api.lever.co/v0/postings/<site>/<id> carries description + lists[] (responsibilities / requirements) + additional.",
+  "match": {
+    "url": [["^https://jobs\\.(?<eu>eu\\.)?lever\\.co/(?<site>[^/?#]+)/(?<id>[0-9a-f-]{36})", "i"]],
+    "hosts": ["jobs.lever.co", "jobs.eu.lever.co"]
+  },
+  "steps": [{"url": "https://api.{eu}lever.co/v0/postings/{site}/{id}", "timeout_ms": 15000}],
+  "closed_status": [404, 410],
+  "extract": {
+    "text": {
+      "body": [
+        {"first": ["description", "descriptionBody", {"path": "descriptionPlain", "html": false}]},
+        {"path": "lists", "each": ["text", "content"]},
+        {"first": ["additional", {"path": "additionalPlain", "html": false}]}
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://jobs.lever.co/spotify/5992c673-e493-48b1-bb63-9b82a4c31876",
+    "expect_min_chars": 300,
+    "fixture": "tests/fixtures/detail/lever-posting.json",
+    "fixture_min_chars": 190
+  }
+}

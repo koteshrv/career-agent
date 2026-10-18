@@ -1,0 +1,44 @@
+{
+  "id": "oraclecloud",
+  "description": "Oracle HCM Candidate Experience (*.oraclecloud.com): the job page is an SPA shell; the recruitingCEJobRequisitionDetails REST resource returns the posting sections. Requisition ids are not always numeric (Hexaware BPL_004, EXL EXL-LAM-1486325). Title-only requisitions (Kotak) are final: the page renders the same record.",
+  "match": {
+    "url": [
+      [
+        "^https://(?<host>[^/]+\\.oraclecloud\\.com)/hcmUI/CandidateExperience/(?:[^/]+/)?sites/(?<site>[^/]+)/(?:job|requisitions/preview)/(?<id>[\\w.-]+)",
+        "i"
+      ]
+    ],
+    "hosts": ["oraclecloud.com"]
+  },
+  "vars": {"finder": {"template": "ById;Id=\"{id}\",siteNumber={site}"}},
+  "steps": [
+    {
+      "url": "https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder={finder|uri}",
+      "headers": {"accept": "application/json"},
+      "timeout_ms": 15000
+    }
+  ],
+  "closed_status": [404, 410],
+  "final": true,
+  "extract": {
+    "record": "items.0",
+    "checks": [{"closed_if": {"not": {"path": "."}}}],
+    "text": {
+      "title": "Title",
+      "body": [
+        {"path": "ShortDescriptionStr", "unless_in": {"path": "ExternalDescriptionStr", "chars": 80}},
+        "ExternalDescriptionStr",
+        "OrganizationDescriptionStr",
+        {"path": "ExternalResponsibilitiesStr", "heading": "Responsibilities", "heading_unless_present": true},
+        {"path": "ExternalQualificationsStr", "heading": "Qualifications", "heading_unless_present": true},
+        "CorporateDescriptionStr"
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://fa-ewjt-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_2/job/11286",
+    "expect_min_chars": 300,
+    "fixture": "tests/fixtures/detail/oracle-details.json",
+    "fixture_min_chars": 247
+  }
+}

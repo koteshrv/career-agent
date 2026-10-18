@@ -1,0 +1,31 @@
+{
+  "id": "smartrecruiters",
+  "description": "SmartRecruiters (jobs.smartrecruiters.com/<slug>/<id>): api.smartrecruiters.com/v1/companies/<slug>/postings/<id> returns the whole JD. Sections in a fixed order (job description first, company blurb last), unknown ones kept after. `active: false` is the only closure signal for an unpublished posting.",
+  "match": {
+    "url": [["^https://jobs\\.smartrecruiters\\.com/(?<slug>[^/?#]+)/(?<id>\\d+)", "i"]],
+    "hosts": ["jobs.smartrecruiters.com"]
+  },
+  "steps": [{"url": "https://api.smartrecruiters.com/v1/companies/{slug}/postings/{id}", "timeout_ms": 15000}],
+  "closed_status": [404, 410],
+  "extract": {
+    "checks": [{"closed_if": {"path": "active", "eq": false}}],
+    "text": {
+      "title": "name",
+      "body": [
+        {
+          "path": "jobAd.sections",
+          "entries": {
+            "order": ["jobDescription", "qualifications", "additionalInformation", "companyDescription"],
+            "part": {"path": "text", "heading_path": "title"}
+          }
+        }
+      ]
+    }
+  },
+  "canary": {
+    "url": "https://jobs.smartrecruiters.com/ServiceNow/744000151340779-client-director",
+    "expect_min_chars": 1500,
+    "fixture": "tests/fixtures/detail/smartrecruiters-posting.json",
+    "fixture_min_chars": 173
+  }
+}
