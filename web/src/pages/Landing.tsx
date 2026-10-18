@@ -178,10 +178,10 @@ const DIFFERENCES = [
 ] as const;
 
 const FORMS = [
-  ['Salary in the units the form asks for', 'Current and expected CTC in LPA, the way Indian forms ask, is in your profile today; salary in other currencies is coming. Notice period, serving notice and last working day are profile fields too. The next extension release fills them in.'],
+  ['Salary in the units the form asks for', 'Current and expected CTC in LPA, the way Indian forms ask, is in your profile today; salary in other currencies is coming. Notice period, serving notice and last working day are profile fields too, and the extension fills them in.'],
   ['Work authorization and sponsorship', 'Whether you can work in a country, and whether you will need a visa, are set once in your profile and used to answer the eligibility and sponsorship questions forms ask.'],
   ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, for you to edit before you submit.'],
-  ['Strong in India', 'Jobs from employers’ own career sites, including Indian hiring systems. Darwinbox and Keka autofill comes with the extension’s next release.'],
+  ['Strong in India', 'Jobs from employers’ own career sites, including Indian hiring systems. On forms like Keka, the extension’s toolbar button or Alt+Shift+F fills the usual fields.'],
   ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles at employers like Deutsche Bank, Barclays, Deloitte, EY and Kotak sit beside the engineering ones, for new graduates and mid-career alike.'],
 ] as const;
 
