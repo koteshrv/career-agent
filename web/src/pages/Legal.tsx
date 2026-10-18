@@ -142,7 +142,7 @@ export function Privacy() {
         <p>
           Resume PDFs you upload (one on Free, up to four on Pro) and the text your browser read from them, and
           tailored resumes or cover letters you choose to save (the latest five on Free, thirty on Pro, each deleted
-          after 90 days). The PDF files are encrypted (AES-256-GCM) before they are stored; the resume text is kept in
+          after 90 days). The PDF files are encrypted (AES-256-GCM) and stored on our own server in India; the resume text is kept in
           our database beside them. Your stored resume's text is used for AI answers and tailored resumes, and is
           processed by our AI provider as described below. You can download or delete any of them at any time, and
           deleting your account deletes them all.
@@ -246,7 +246,7 @@ export function Privacy() {
         <h2>Who else processes your data, and where</h2>
         <ul>
           <li><strong>Google (Gemini API)</strong> — runs the AI features. United States.</li>
-          <li><strong>Cloudflare</strong> — hosts this site and the API, stores the encrypted resume and document files (R2), runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
+          <li><strong>Cloudflare</strong> — hosts this site and carries traffic to the API, runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
           <li><strong>Resend</strong> — delivers sign-in codes and, if you opt in, the daily digest. It sees your email address and the message. Every email comes from notifications@careeragent.fyi, and replies go to <Email k="supportEmail" />. United States.</li>
           <li><strong>Razorpay</strong> — takes payments and issues receipts, under its own privacy policy. India.</li>
           <li><strong>Google and GitHub</strong> — only if you choose to sign in with them, to confirm who you are.</li>
