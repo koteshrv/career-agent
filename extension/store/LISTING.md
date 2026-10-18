@@ -44,9 +44,21 @@ the disclosures below against what the extension actually does.
     PRIVACY
     Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching: only the form's question labels and options are. Anonymous stats are off unless you turn them on in Settings.
 
-**Screenshots** (1280×800): `screenshot-1-before-fill-1280x800.png`, `screenshot-2-fill-report-1280x800.png`
+**Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a captured screen of the 1.0.2 build on fixture
+pages with fictional employers and a fictional profile (Alex Rivera, alex@example.com, +1 555 010 0142):
 
-**Small promo tile** (440×280): `promo-small-440x280.png`
+1. `screenshot-1-one-click-autofill-1280x800.png`: Fill job applications in one click (Greenhouse-style form, filled, panel with "11 filled")
+2. `screenshot-2-india-fields-1280x800.png`: Fills the fields Indian employers ask for (profile CTC and notice beside the filled form fields)
+3. `screenshot-3-ai-draft-answers-1280x800.png`: Draft answers to open questions with AI (draft dialog, Draft with AI button)
+4. `screenshot-4-other-forms-1280x800.png`: Works on other application forms too (a careers page filled from the toolbar popup)
+5. `screenshot-5-track-applications-1280x800.png`: Track every job you save and apply to (careeragent.fyi pipeline and the popup)
+
+**Small promo tile** (440×280, no alpha): `promo-small-440x280.png`
+
+**Marquee promo tile** (1400×560, no alpha): `promo-marquee-1400x560.png`
+
+**Promo video:** a YouTube URL of the autofill demo (29.5 s, 1920×1080 H.264). The Web Store takes only a YouTube link,
+so the MP4 is uploaded there first.
 
 **Store icon** (128×128): `public/icon-128.png`, built to `.output/chrome-mv3/icon-128.png`
 
