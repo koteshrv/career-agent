@@ -17,7 +17,7 @@ function findInputByLabelPattern(
     const tag = el.tagName.toLowerCase();
     if (tag !== 'input' && tag !== 'textarea') return false;
     const input = el as HTMLInputElement;
-    if (input.disabled || input.type === 'hidden' || input.type === 'submit' || input.type === 'button' || input.type === 'radio' || input.type === 'checkbox' || input.getAttribute('role') === 'combobox') {
+    if (input.disabled || /^(hidden|submit|button|radio|checkbox|file)$/.test(input.type) || input.getAttribute('role') === 'combobox') {
       return false;
     }
     if (typeFilter === 'input' && tag !== 'input') return false;
@@ -96,7 +96,7 @@ export function autofillGeneric(
     for (const selector of selectors) {
       const el = doc.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
       // Comboboxes are picked from their options by the shared question pass, never typed into here.
-      if (el && !el.value && !el.disabled && el.type !== 'hidden' && el.getAttribute('role') !== 'combobox') {
+      if (el && !el.value && !el.disabled && !/^(hidden|file|radio|checkbox|submit|button)$/.test(el.type) && el.getAttribute('role') !== 'combobox') {
         setNativeValue(el, value);
         fieldsFilled++;
         return true;

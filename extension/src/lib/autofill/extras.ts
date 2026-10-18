@@ -1,6 +1,7 @@
 import { markFilled } from './report';
 import { setNativeValue } from './helpers';
 import { detectQuestionText } from './questions';
+import { deepQueryAll } from './fields';
 import { findSavedAnswer } from '../answers';
 import type { SavedAnswer, StoredResume } from '../../types';
 
@@ -48,7 +49,7 @@ async function resumeBytes(win: Window & typeof globalThis, r: ResumeSource): Pr
 /** Attaches the resume to the form's resume input (not a resume-parser box). */
 export async function attachResume(doc: Document, resume: ResumeSource | null | undefined): Promise<boolean> {
   if (!resume || !(('data' in resume && resume.data) || ('blob' in resume && resume.blob) || ('url' in resume && resume.url))) return false;
-  const inputs = Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="file"]')).filter((i) => !i.disabled);
+  const inputs = deepQueryAll<HTMLInputElement>(doc, 'input[type="file"]').filter((i) => !i.disabled);
   if (inputs.length === 0) return false;
   const describe = (i: HTMLInputElement) =>
     [i.name, i.id, i.accept, i.getAttribute('aria-label'), i.getAttribute('data-automation-id'), detectQuestionText(i), i.closest('label')?.textContent, i.parentElement?.textContent?.slice(0, 200)]

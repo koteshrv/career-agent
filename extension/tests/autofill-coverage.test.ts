@@ -300,3 +300,50 @@ describe('AI mapping hook', () => {
     assert.equal(res2.learnedLabelKeys, undefined);
   });
 });
+
+describe('Companies\' own ATSes (captured live markup, trimmed)', () => {
+  it('Keka: salary amounts beside an INR currency box are rupees; Freshteam: experience in months', async () => {
+    const doc = page(`<form id="jobApplicationForm">
+      <label for="expectedSalary">Expected Salary <span>*</span></label><div class="input-group-custom"><div class="row"><div class="col-3"><input id="expectedSalary.currency" value="INR" readonly></div><div class="col"><input type="text" name="expectedSalary.amount" id="expectedSalary" required></div></div></div>
+      <label for="currentSalary">Current Salary</label><div class="row input-group-custom"><div class="col-3"><select id="currentSalary.currency" aria-hidden="true" tabindex="-1"><option></option><option value="AFN">AFN</option><option value="INR">INR</option></select></div><div class="col"><input type="text" id="currentSalary"></div></div>
+      <label for="exp">Total Experience (in months)*</label><input type="number" id="exp">
+      <input type="file" id="avatar" name="email_photo">
+    </form>`, 'https://signzy.keka.com/careers/applyjob/1');
+    await executeAutofill(p, doc.location.href, doc, {});
+    assert.equal(val(doc, '#expectedSalary'), '2600000');
+    assert.equal(val(doc, '#currentSalary'), '1800000');
+    assert.equal(val(doc, '#exp'), '54');
+  });
+  it('Zoho Recruit: the row label, not the salutation picklist\'s "-None-"', async () => {
+    const doc = page(`<form><div class="crc-form-row"><label class="crm-from-label"><span>First Name</span><span>*</span></label><div class="crc-form-field"><crux-picklist-component><span>-None-</span></crux-picklist-component><input type="text" name="rec-form_1"></div></div>
+      <div class="crc-form-row"><label class="crm-from-label"><span>Current Job Title.</span><span>*</span></label><div class="crc-form-field"><input type="text" name="rec-form_2"></div></div></form>`, 'https://skyroot.zohorecruit.in/jobs/Careers/1/x');
+    await executeAutofill(p, doc.location.href, doc, {});
+    assert.equal(val(doc, '[name="rec-form_1"]'), 'Arjun');
+    assert.equal(val(doc, '[name="rec-form_2"]'), 'Senior Software Engineer');
+  });
+  it('SmartRecruiters: inputs inside open shadow roots, labelled by their host', async () => {
+    const doc = page(`<form><spl-input id="h1" label="First name"></spl-input><spl-input id="h2" label="Confirm your email"></spl-input><spl-dropzone id="h3"></spl-dropzone></form>`, 'https://jobs.smartrecruiters.com/oneclick-ui/company/X/publication/1');
+    for (const id of ['h1', 'h2']) doc.getElementById(id)!.attachShadow({ mode: 'open' }).innerHTML = `<div class="c-spl-form-field"><slot name="label"></slot><input id="false" type="text" class="c-spl-input"></div>`;
+    doc.getElementById('h3')!.attachShadow({ mode: 'open' }).innerHTML = `<label for="f">Resume</label><input type="file" id="f">`;
+    await executeAutofill(p, doc.location.href, doc, { resume: { name: 'cv.pdf', type: 'application/pdf', size: 4, data: Buffer.from('%PDF').toString('base64'), updatedAt: '' } });
+    const inner = (id: string) => doc.getElementById(id)!.shadowRoot!.querySelector('input') as HTMLInputElement & { files: Array<{ name: string }> };
+    assert.equal(inner('h1').value, 'Arjun');
+    assert.equal(inner('h2').value, p.email);
+    assert.equal(inner('h3').files[0]?.name, 'cv.pdf');
+  });
+  it('a combobox only picks from its own listbox, never another list left in the page', async () => {
+    const doc = page(`<form><div class="field-wrapper"><label for="c">Please select the country where you currently reside.</label><input id="c" role="combobox"></div>
+      <div id="phone-countries"><div role="option">Afghanistan+93</div><div role="option">India+91</div></div></form>`, 'https://job-boards.greenhouse.io/x/jobs/1');
+    let clicked = false;
+    doc.querySelectorAll('#phone-countries [role=option]').forEach((o) => o.addEventListener('click', () => (clicked = true)));
+    await executeAutofill(p, doc.location.href, doc, {});
+    assert.equal(clicked, false);
+    assert.equal(val(doc, '#c'), '');
+  });
+  it('a date the form wants is not the notice period', () => {
+    assert.equal(canonicalKey('*Earliest Start Date / 最短の入社可能日'), 'availableFrom');
+    assert.equal(canonicalKey('Last Working Date*'), 'lastWorkingDay');
+    assert.equal(canonicalKey('Experience in Years *'), 'totalYoe');
+    assert.equal(canonicalKey('Source of Candidate *'), 'saved:source_how_heard');
+  });
+});

@@ -138,7 +138,8 @@ export function profileAnswer(key: string, label: string, p: CandidateProfile, c
     }
     case 'totalYoe': {
       const yoe = num(p.totalYoe);
-      return yoe === null ? null : { field: 'Total experience', text: fmt(yoe), num: yoe };
+      if (yoe === null) return null;
+      return /month/.test(l) ? { field: 'Total experience', text: fmt(Math.round(yoe * 12)), num: Math.round(yoe * 12) } : { field: 'Total experience', text: fmt(yoe), num: yoe };
     }
     case 'workAuthorization':
     case 'requiresSponsorship': {

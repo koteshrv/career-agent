@@ -33,6 +33,16 @@ export interface Answer {
   prefix?: boolean;
 }
 
+/**
+ * querySelectorAll that also looks inside open shadow roots (SmartRecruiters renders every input in web components).
+ * Light DOM matches first, then each shadow tree's, in host order.
+ */
+export function deepQueryAll<T extends Element = HTMLElement>(root: Document | ShadowRoot | Element, selector: string): T[] {
+  const out = Array.from(root.querySelectorAll<T>(selector));
+  for (const el of Array.from(root.querySelectorAll('*'))) if (el.shadowRoot) out.push(...deepQueryAll<T>(el.shadowRoot, selector));
+  return out;
+}
+
 const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'file', 'password', 'search']);
 const PLACEHOLDER_OPTION = /^(select|choose|pick|please select|--|—|-)\b|^\s*$|^select\.\.\.$/i;
 const optText = (s: string | null | undefined) => (s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
@@ -45,7 +55,7 @@ export function comboboxValue(input: Element): string {
 }
 
 function labelOfChoice(input: HTMLInputElement): string {
-  const doc = input.ownerDocument;
+  const doc = input.getRootNode() as Document | ShadowRoot;
   const l = input.closest('label') || (input.id ? doc.querySelector(`label[for="${cssEscape(input.id)}"]`) : null);
   return optText(l?.textContent) || optText(input.getAttribute('aria-label')) || optText(input.value);
 }
@@ -82,6 +92,23 @@ export function groupQuestionText(controls: HTMLElement[]): string {
   return '';
 }
 
+/** "Expected Salary" next to a read-only "INR" box or an INR currency picker (Keka) asks for rupees: say so in the label. */
+function withCurrency(input: HTMLInputElement, label: string): string {
+  if (!label || /\b(inr|usd|eur|lpa|lakhs?|rupees)\b|₹|\$/i.test(label)) return label;
+  // Only the input's own group: a box holding just this input and its currency.
+  let box: Element | null = input.parentElement;
+  for (let i = 0; box && i < 3; i++, box = box.parentElement) {
+    const inputs = box.querySelectorAll('input');
+    const selects = box.querySelectorAll('select');
+    if (inputs.length + selects.length > 2) break;
+    const cur = Array.from(inputs).find((r) => r !== input && r.readOnly && /^(INR|USD|EUR|GBP|SGD|AED|₹|\$)$/.test(r.value.trim()))?.value.trim() ||
+      // A currency picker beside the amount: rupees when it offers INR and nothing else is picked yet.
+      (selects[0] && (!selects[0].value || selects[0].value === 'INR') && Array.from(selects[0].options).some((o) => o.value === 'INR') ? 'INR' : '');
+    if (cur) return `${label} (${cur})`;
+  }
+  return label;
+}
+
 const visible = (el: HTMLElement) => !el.hidden && el.getAttribute('aria-hidden') !== 'true';
 
 /** Every answerable question on the page, in document order. File inputs are left to the resume step. */
@@ -89,14 +116,14 @@ export function collectQuestions(doc: Document): Question[] {
   const out: Question[] = [];
   const grouped = new Set<Element>();
   // Yes/No button rows (Ashby Boolean questions), and any hidden checkbox they drive.
-  for (const row of Array.from(doc.querySelectorAll<HTMLElement>('div, span, fieldset'))) {
+  for (const row of deepQueryAll<HTMLElement>(doc, 'div, span, fieldset')) {
     const buttons = Array.from(row.children).filter((c): c is HTMLButtonElement => c.tagName === 'BUTTON');
     if (buttons.length !== 2 || !buttons.every((b) => isYesNo(optText(b.textContent)))) continue;
     const entry = row.closest('[class*="fieldEntry"], .ashby-application-form-field-entry, .field, [class*="field"]') || row.parentElement;
     entry?.querySelectorAll('input[type="checkbox"]').forEach((c) => grouped.add(c));
     out.push({ label: groupQuestionText(buttons), kind: 'buttons', el: buttons[0], controls: buttons, options: buttons.map((b) => optText(b.textContent)), required: !!entry?.querySelector('[required], [aria-required="true"], [class*="required"]') });
   }
-  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('input, textarea, select'))) {
+  for (const el of deepQueryAll<HTMLElement>(doc, 'input, textarea, select')) {
     if (grouped.has(el)) continue;
     const input = el as HTMLInputElement;
     if (input.disabled || (el.tagName === 'INPUT' && SKIP_TYPES.has(input.type))) continue;
@@ -105,7 +132,7 @@ export function collectQuestions(doc: Document): Question[] {
     const required = el.hasAttribute('required') || el.getAttribute('aria-required') === 'true';
     if (input.type === 'radio' || input.type === 'checkbox') {
       const group = input.name
-        ? Array.from(doc.querySelectorAll<HTMLInputElement>(`input[type="${input.type}"][name="${cssEscape(input.name)}"]`))
+        ? Array.from((input.getRootNode() as Document | ShadowRoot).querySelectorAll<HTMLInputElement>(`input[type="${input.type}"][name="${cssEscape(input.name)}"]`))
         : [input];
       group.forEach((g) => grouped.add(g));
       const options = group.map(labelOfChoice);
@@ -119,9 +146,9 @@ export function collectQuestions(doc: Document): Question[] {
       out.push({ label: detectQuestionText(s as unknown as HTMLInputElement), kind: 'select', el, controls: [el], options: Array.from(s.options).map((o) => optText(o.text)), required });
       continue;
     }
-    if (!visible(el) && !el.closest('[class*="select"]')) continue;
+    if (input.readOnly || (!visible(el) && !el.closest('[class*="select"]'))) continue;
     const kind: Kind = el.tagName === 'TEXTAREA' ? 'textarea' : input.getAttribute('role') === 'combobox' ? 'combobox' : input.type === 'number' ? 'number' : 'text';
-    out.push({ label: detectQuestionText(input), kind, el, controls: [el], options: [], required });
+    out.push({ label: withCurrency(input, detectQuestionText(input)), kind, el, controls: [el], options: [], required });
   }
   return out;
 }
@@ -248,9 +275,10 @@ export async function pickCombobox(input: HTMLInputElement, typed: string, a: An
   for (let t = 0; t < (a.prefix ? 4 : 1) && !opts.length; t++) {
     await sleep(t ? waitMs * 2 : waitMs);
     const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
-    const scope: ParentNode = (listId && doc.getElementById(listId)) || input.closest('[class*="container"], .select-shell, [class*="fieldEntry"]') || doc;
-    opts = Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]'));
-    if (!opts.length && scope !== doc) opts = Array.from(doc.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'));
+    // Only this input's own listbox: pages keep other option lists in the DOM (Greenhouse's 245 phone countries).
+    const root = input.getRootNode() as Document | ShadowRoot;
+    const scope: ParentNode | null = (listId && (root.getElementById(listId) || doc.getElementById(listId))) || input.closest('.select-shell, [class*="fieldEntry"], .field-wrapper, [role="group"]');
+    opts = scope ? Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]')) : [];
   }
   const i = pickOption(opts.map((o) => optText(o.textContent)), a);
   if (i < 0) {

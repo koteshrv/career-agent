@@ -42,7 +42,7 @@ export const isAIMappableKey = (k: string | null | undefined) => !!k && (API_KEY
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, '_').replace(/^_+|_+$/g, '');
 
 export const cleanLabel = (label: string) =>
-  label.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/\s*\*+\s*$/, '').replace(/\s*\((optional|required)\)\s*$/i, '').trim().toLowerCase();
+  label.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/[\s*.:]+$/, '').replace(/\s*\((optional|required)\)\s*$/i, '').trim().toLowerCase();
 
 const detail = (s: string) =>
   s.replace(/\(.*?\)/g, ' ').replace(/[?:.!]+/g, ' ').replace(/^\s*(the|a|an)\s+/, '').replace(/[^a-z0-9+#./ -]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -75,7 +75,7 @@ const RULES: Rule[] = [
   [/(requir|need)\w*\b.*\b(visa|permit|sponsor)|\bsponsor/, 'requiresSponsorship'],
   [/authori[sz]ed to work|legal(ly)? (right|authori[sz]|eligible|able|permitted|entitled)|right to work|eligib\w* to work|work authori[sz]ation|permitted to work|entitled to work/, 'workAuthorization'],
   // Where the candidate heard of the job.
-  [/how did you (hear|learn|come to know|come across|find|get to know|discover)|where did you (hear|find|learn|see|come across)|how (did )?(you )?(got|get|came|come) to know|source of (this )?(application|hire)|referral source|^source$|^how did you hear/, 'saved:source_how_heard'],
+  [/how did you (hear|learn|come to know|come across|find|get to know|discover)|where did you (hear|find|learn|see|come across)|how (did )?(you )?(got|get|came|come) to know|source of (this )?(application|hire|candidate)|referral source|^source$|^how did you hear/, 'saved:source_how_heard'],
   // Contact.
   [/preferred (first )?name|nick ?name|known as|name you go by/, 'firstName'],
   [/^(legal )?first name|given name|forename|^first$/, 'firstName'],
@@ -91,6 +91,9 @@ const RULES: Rule[] = [
   [/(expect|desired|expectation|asking)\w*.*\b(ctc|salary|compensation|pay|package|remuneration|lpa|ote)\b|\b(ctc|salary|compensation|package|remuneration)\b.*\b(expect|desired)/, 'expectedCtcLpa'],
   [/(current|present|existing|last drawn|latest|annual)\w*.*\b(ctc|salary|compensation|package|remuneration|fixed pay|ote)\b|\bctc\b/, 'currentCtcLpa'],
   // Notice period and availability.
+  // A date the form wants ("Earliest start date", "Last working day"): not the notice period in days.
+  [/last working (day|date)/, 'lastWorkingDay'],
+  [/(start|joining|availability|available from) date|date (of joining|you can (start|join))|^available from/, 'availableFrom'],
   [/(available|able|ready) to join immediately|join immediately|immediate joiner|immediately available|can you join immediately/, 'noticeDays'],
   [/current availability|availability to (start|join)/, 'saved:start_availability'],
   [/notice period|notice \(?in|how soon can you (join|start)|joining time|available to join|days to join|serving notice|earliest (start|joining)|when can you (join|start)|^notice$/, 'noticeDays'],
@@ -101,7 +104,7 @@ const RULES: Rule[] = [
     const d = detail(m[1] ?? m[2] ?? m[3] ?? '');
     return GENERIC_EXPERIENCE.test(d) ? undefined : `saved:skill_years_${slug(d)}`;
   }],
-  [/\b(total|overall)\b.*\bexperi|years of (professional |work |industry |full[- ]time )?experience|^(work |total |professional )?experience( \(.*\))?$|\byoe\b|experinece/, 'totalYoe'],
+  [/\b(total|overall)\b.*\bexperi|years of (professional |work |industry |full[- ]time )?experience|^(work |total |professional )?experience( \(.*\))?$|\byoe\b|experinece|^experience (in )?(years|yrs)\b/, 'totalYoe'],
   // Current employer and title.
   [/current (company|employer|organi[sz]ation|firm|workplace)|present (company|employer|organi[sz]ation)|currently (working|employed) (at|with|for)|most recent (employer|company)|current or (previous|most recent|last) (employer|company)|(previous|last) employer|firm you'?re (part of|with)|employer name|company name|name of (your )?(current )?(company|employer|organi[sz]ation)/, 'currentCompany'],
   [/^(what is |what's |please (share|enter|mention|provide) )?(your )?(current|present) (job )?(title|designation|role|position)\b\s*\??$|current or (previous|most recent|last) (job )?title|most recent (job )?title|^(job )?title$|^designation$/, 'currentTitle'],
