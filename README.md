@@ -99,19 +99,19 @@ the login is `admin` / `admin`, so change it before exposing the app beyond loca
 
 ---
 
-### Chrome Extension (for LinkedIn & Naukri)
+### Browser extension
 
-The extension in `chrome-extension/` lets you save job postings directly as you browse platforms that restrict automated scraping, queueing them into your local pipeline:
+Use the unified **CareerAgent extension** ([career-agent-extension](https://github.com/koteshrv/career-agent-extension)):
+free, no API keys. In its Settings choose **Connect to → My self-hosted CareerAgent**, enter this backend's address
+(e.g. `http://localhost:8000`) and your login. It then:
 
-1. Open `chrome://extensions/` in Chrome or Brave.
-2. Enable **Developer mode** (top-right toggle).
-3. Click **Load unpacked** and select the `chrome-extension/` directory from this repository.
-4. Pin the CareerAgent extension and click **Queue** on any posting, then **Process queue** in the popup to send the batch to your local pipeline.
+- adds a **Queue** button on LinkedIn and Naukri job pages that sends the posting to `/api/jobs/extension/batch`;
+- autofills Greenhouse, Lever, Ashby and Workday forms, with AI field mapping and answer drafts from
+  `/api/ai/autofill-map` and `/api/ai/draft-answer`, which run on the AI provider configured here and are grounded in
+  your uploaded resume and knowledge base.
 
-A separate, richer extension — ATS form autofill for Greenhouse/Lever/Ashby/Workday, local
-LaTeX compilation, bring-your-own-key AI — lives in its own repository
-([career-agent-extension](https://github.com/koteshrv/career-agent-extension)). It talks to the
-hosted dashboard rather than to a self-hosted backend, so the two do not replace each other.
+> **Deprecated:** the vanilla extension in `chrome-extension/` is superseded by the unified extension and kept only
+> for existing installs. It still works (Load unpacked → `chrome-extension/`) but gets no new features.
 
 ---
 
