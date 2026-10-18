@@ -360,8 +360,9 @@ async def call_gemma_api(
 # JDs contain no "year"/"yr" token at all, while 68% of rows carried a currency
 # with no salary figure anywhere (Stripe Dublin -> USD).
 _FIELD_RULES = """FIELD RULES (null is the correct answer when the posting does not say it — a guess is worse than null):
-- yoe_min / yoe_max: integers taken ONLY from an explicit statement of years of experience ("3+ years", "5-8 yrs"). If the posting states no number of years, BOTH MUST be null. Never infer years from the job title or from seniority.
-- salary_min / salary_max / currency: ONLY from an explicit pay figure in the text. No figure in the text means all three are null; never guess a currency from the company, the country or the location.
+- yoe_min / yoe_max: integers taken ONLY from an explicit statement of years of experience ("3+ years", "5-8 yrs"), copying the posting's own numbers: "3+ years" is yoe_min 3, yoe_max null; "7.5 years" is yoe_min 7, yoe_max null. Never widen, round into or invent a range. If the posting states no number of years, BOTH MUST be null. Never infer years from the job title or from seniority.
+- salary_min / salary_max / currency: ONLY from an explicit pay figure in the text. No figure in the text means all three are null; never guess a currency from the company, the country or the location. A figure in rupees (₹, INR, Rs, LPA, lakh, crore) is currency "INR".
+- benefits / has_equity: ONLY what the posting itself lists. Never invent compensation or benefits ("Competitive salary", "Standard benefits", "Health insurance") the text does not state; nothing stated means [] / null.
 - seniority: exactly one of "intern", "junior", "mid", "senior", "staff", "principal", "executive", or null.
 - remote_policy: exactly one of "remote", "hybrid", "onsite", or null when the posting does not say. Never any other word (not "unknown", "no", "flexible", "office", "on-site", "not specified").
 - employment_type: one of "full_time", "part_time", "contract", "internship", "temporary", or null.
@@ -376,6 +377,7 @@ CRITICAL CONSTRAINTS:
 - Output MUST be a single, valid JSON object starting with '{{' and ending with '}}'.
 - Do NOT output any analysis, notes, thinking steps, checklists, self-corrections, or text before or after the JSON.
 - Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
+- cleaned_description restates ONLY what the posting says. Never invent compensation or benefits ("Competitive salary", "Standard benefits") and never add a section the posting has no content for: omit unknown sections entirely instead of filling them.
 - "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false). IMPORTANT: Do NOT set to true if the text merely states "technical difficulties", "access denied", "page not found", or indicates a scraper block.
 - Do NOT output markdown code blocks (like ```json). Start directly with '{{'.
 
@@ -402,8 +404,8 @@ Example JSON output structure (its yoe_min, salary and currency are filled ONLY 
   "currency": "USD",
   "employment_type": "full_time",
   "degree_required": "bachelors",
-  "has_equity": true,
-  "benefits": ["Unlimited PTO", "401k Match", "Health Insurance"],
+  "has_equity": null,
+  "benefits": [],
   "travel_percentage": 0,
   "certifications_required": []
 }}
@@ -472,9 +474,9 @@ Required schema for each item in the array (null here means "the posting did not
   "currency": null,
   "employment_type": "full_time",
   "degree_required": "bachelors",
-  "has_equity": true,
-  "benefits": ["Unlimited PTO", "401k Match", "Health Insurance"],
-  "travel_percentage": 0,
+  "has_equity": null,
+  "benefits": [],
+  "travel_percentage": null,
   "certifications_required": []
 }}
 

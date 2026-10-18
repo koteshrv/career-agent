@@ -15,9 +15,9 @@ from sqlalchemy import Column, Integer, LargeBinary, String, Text, DateTime, cre
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 try:
-    from .geo import infer_country
+    from .geo import infer_country, normalize_location, remote_region
 except ImportError:
-    from database.geo import infer_country
+    from database.geo import infer_country, normalize_location, remote_region
 
 Base = declarative_base()
 
@@ -69,6 +69,66 @@ def normalize_workplace(value) -> Optional[str]:
         return None
     key = " ".join(str(value).lower().replace("-", " ").replace("_", " ").split())
     return _WORKPLACE_ALIASES.get(key)
+
+
+# Explicit hybrid wording in a JD. Not a bare "hybrid": "hybrid cloud", "hybrid
+# app", "hybrid mode/setup/model" are tech, not a work arrangement. "3 days a week
+# in the office" / "2 days from office" count; five days a week does not.
+_JD_HYBRID = re.compile(
+    r"\bhybrid[- ](?:work(?:ing)?|role|position|arrangement|schedule|policy|opportunity|basis|job|office|employee)\b"
+    r"|\(hybrid\)"
+    r"|\b(?:[1-4]|one|two|three|four)\s*(?:(?:-|–|to|or)\s*(?:[1-4]|two|three|four)\s*)?days?\s+"
+    r"(?:a\s+|per\s+|each\s+|of\s+the\s+)?(?:week\s+)?(?:in|at|from)\s+(?:the\s+|our\s+)?(?:office|site|campus)\b"
+    r"|\bwork(?:ing)?\s+from\s+(?:the\s+)?office\s+(?:for\s+)?(?:[1-4]|one|two|three|four)\s*(?:(?:-|–|to)\s*[1-4]\s*)?days\b",
+    re.I,
+)
+
+
+def resolve_workplace(location_workplace: Optional[str], text: Optional[str], ai_policy=None,
+                      stored: Optional[str] = None) -> str:
+    """
+    One workplace for the central store. The listing's own label (in the location
+    string, e.g. IBM's "Bangalore, IN · Hybrid") wins; then explicit hybrid wording
+    in the JD, which beats an AI "onsite" (or none) - every India job used to come
+    out onsite; then the AI's remote_policy, then the stored value, then onsite.
+    """
+    if location_workplace in ("remote", "hybrid", "onsite"):
+        return location_workplace
+    ai = normalize_workplace(ai_policy)
+    if ai != "remote" and _JD_HYBRID.search((text or "")[:30000]):
+        return "hybrid"
+    return ai or normalize_workplace(stored) or "onsite"
+
+
+# The AI put USD/EUR on Indian jobs (9 of 20 audited) whose JDs quote rupees or
+# no pay at all. A foreign symbol in the text leaves the AI's answer alone.
+_INR_MARK = re.compile(r"₹|\bINR\b|\bLPA\b|\blakhs?\b|\bcrores?\b|\bRs\.?\s*\d", re.I)
+_FOREIGN_MARK = re.compile(r"[$€£]|\b(?:USD|EUR|GBP|CAD|AUD|SGD|AED)\b")
+
+
+def fix_currency(meta: Dict, country_code: Optional[str], text: Optional[str]) -> bool:
+    """Sets meta["currency"] = "INR" for an Indian job the AI gave another currency; True if changed."""
+    cur = meta.get("currency")
+    if country_code != "IN" or not cur or str(cur).upper() == "INR":
+        return False
+    text = text or ""
+    if _INR_MARK.search(text) or not _FOREIGN_MARK.search(text):
+        meta["currency"] = "INR"
+        return True
+    return False
+
+
+# Pipeline postings, not jobs: nothing to apply to, and they flood search results.
+_NOT_A_JOB = re.compile(
+    r"talent\s+(?:community|network|pool)|(?:spontaneous|unsolicited|open|general)\s+applications?"
+    r"|future\s+opportunit(?:y|ies)|expression\s+of\s+interest|register\s+your\s+interest"
+    r"|initiativbewerbung|candidature\s+spontan",
+    re.I,
+)
+
+
+def is_not_a_job(title: Optional[str]) -> bool:
+    return bool(_NOT_A_JOB.search(title or ""))
 
 
 class SeededJob(Base):
@@ -415,6 +475,21 @@ def count_jobs_for_enrichment(session_factory) -> int:
         return session.query(SeededJob).filter(*_enrichment_filter()).count()
 
 
+def _enrichment_row(r) -> Dict:
+    return {
+        "id": r.id,
+        "fingerprint": r.fingerprint,
+        "company": r.company,
+        "title": r.title,
+        "url": r.url,
+        "location": r.location,
+        "workplace": r.workplace,
+        "ats_provider": r.ats_provider,
+        "raw_description": r.raw_description,
+        "status": r.status
+    }
+
+
 def get_jobs_for_enrichment(session_factory, limit: int = 500, after_id: int = 0) -> List[Dict]:
     """
     One chunk (ordered by id, ids > after_id) of rows waiting for AI enrichment.
@@ -424,21 +499,30 @@ def get_jobs_for_enrichment(session_factory, limit: int = 500, after_id: int = 0
     with session_factory() as session:
         rows = session.query(SeededJob).filter(*_enrichment_filter(), SeededJob.id > after_id) \
             .order_by(SeededJob.id.asc()).limit(limit).all()
-        return [
-            {
-                "id": r.id,
-                "fingerprint": r.fingerprint,
-                "company": r.company,
-                "title": r.title,
-                "url": r.url,
-                "location": r.location,
-                "workplace": r.workplace,
-                "ats_provider": r.ats_provider,
-                "raw_description": r.raw_description,
-                "status": r.status
-            }
-            for r in rows
-        ]
+        return [_enrichment_row(r) for r in rows]
+
+
+def iter_jobs_for_enrichment(session_factory, chunk: int = 500):
+    """
+    The enrichment queue in priority order, one chunk at a time: India rows first,
+    newest (highest id) first within each half. Only enriched rows are pushed, and
+    the old oldest-first order left the 20,087 city-level Accenture rows (found
+    after the 10,000 country-only ones) behind a 160k-row backlog for good.
+    """
+    for india in (True, False):
+        before = None
+        while True:
+            with session_factory() as session:
+                q = session.query(SeededJob).filter(*_enrichment_filter())
+                q = q.filter(SeededJob.country_code == "IN") if india else \
+                    q.filter(or_(SeededJob.country_code.is_(None), SeededJob.country_code != "IN"))
+                if before is not None:
+                    q = q.filter(SeededJob.id < before)
+                rows = [_enrichment_row(r) for r in q.order_by(SeededJob.id.desc()).limit(chunk).all()]
+            if not rows:
+                break
+            before = rows[-1]["id"]
+            yield rows
 
 
 def get_jobs_to_refetch(session_factory, companies: Optional[List[str]] = None, limit: Optional[int] = None,
@@ -468,23 +552,47 @@ def get_jobs_to_refetch(session_factory, companies: Optional[List[str]] = None, 
 
 
 def _row_for_sync(r) -> Dict:
+    """
+    One row as both central-store writers (API and Postgres) send it. seeded_jobs keeps
+    the board's own strings; this is where they are normalised, once: the location
+    (original kept as location_raw), its country (or remote_region for a remote job
+    limited to another region), the workplace, and an AI currency that contradicts
+    an Indian JD. raw_description is the employer's JD; cleaned_description is the
+    AI's (optional) summary, and both go out.
+    """
     try:
         meta = json.loads(r.structured_metadata) if r.structured_metadata else {}
     except Exception:
         meta = {}
+    meta = meta if isinstance(meta, dict) else {}
+    text = r.raw_description or ""
+    location, cc, location_wp = normalize_location(r.location)
+    if cc is None:
+        region = remote_region(location, text)
+        if region in ("US", "CA", "GB"):
+            cc = region
+        elif region:
+            meta["remote_region"] = region
+    workplace = resolve_workplace(location_wp, text, meta.get("remote_policy"), r.workplace)
+    if meta:
+        meta["remote_policy"] = workplace
+    if r.location and r.location != location:
+        meta["location_raw"] = r.location
+    fix_currency(meta, cc, text)
     return {
         "id": r.id,  # the key callers page on (see get_unpushed_jobs)
         "fingerprint": r.fingerprint,
         "company": r.company,
         "title": r.title,
         "url": r.url,
-        "location": r.location,
-        "country_code": r.country_code,
-        "workplace": r.workplace,
+        "location": location,
+        "location_raw": r.location,
+        "country_code": cc,
+        "workplace": workplace,
         "ats_provider": r.ats_provider,
         "raw_description": r.raw_description,
         "cleaned_description": r.cleaned_description,
-        "structured_metadata": meta if isinstance(meta, dict) else {},
+        "structured_metadata": meta,
     }
 
 
@@ -505,6 +613,24 @@ def get_unpushed_jobs(session_factory, limit: Optional[int] = None, after_id: in
         if limit:
             query = query.limit(limit)
         return [_row_for_sync(r) for r in query.all()]
+
+
+def flag_not_a_job(session_factory) -> int:
+    """
+    Marks open rows whose title is a talent community / spontaneous application /
+    future-opportunities posting status 'not_a_job' and closes them, which takes
+    them out of every queue and expires any copy already in Postgres (see
+    get_unsynced_closures). Returns how many rows were flagged.
+    """
+    now = datetime.now(timezone.utc)
+    with session_factory() as session:
+        ids = [i for i, t in session.query(SeededJob.id, SeededJob.title).filter(
+            SeededJob.status != "not_a_job", SeededJob.closed_at.is_(None)).yield_per(5000) if is_not_a_job(t)]
+        for i in range(0, len(ids), 500):
+            session.query(SeededJob).filter(SeededJob.id.in_(ids[i:i + 500])).update(
+                {SeededJob.status: "not_a_job", SeededJob.closed_at: now}, synchronize_session=False)
+        session.commit()
+    return len(ids)
 
 
 def get_unsynced_closures(session_factory) -> List[str]:
@@ -561,15 +687,20 @@ def _as_utc(dt):
 def record_company_sightings(
     session_factory,
     company: str,
-    seen_fingerprints: Set[str],
+    seen_fingerprints,
     close_after_runs: int = 2,
     close_after_hours: float = 24.0,
 ) -> Dict[str, int]:
     """
     Compares one company's freshly discovered board with what is stored for it.
+    `seen_fingerprints` is a set, or a {fingerprint: listing location} dict.
 
     A stored job the board lists gets last_seen_at = now (and is reopened if it
-    had been closed). A job the board no longer lists gets missed_runs + 1 and is
+    had been closed). With a dict, a stored location the board now states
+    differently is replaced (and the row re-pushed): the location is otherwise
+    only written when a row is first discovered, so Accenture's 10,000 rows from
+    the old country-only listing would say "India" forever, and Cognizant's
+    "Unknown" ones would never get a city. A job the board no longer lists gets missed_runs + 1 and is
     closed once it has been missing for at least `close_after_runs` runs AND at
     least `close_after_hours` since it was last seen. Both conditions: an hourly
     schedule would otherwise close jobs after two hours, and some large boards
@@ -583,8 +714,14 @@ def record_company_sightings(
         rows = session.query(SeededJob).filter(SeededJob.company == company).all()
         for r in rows:
             if r.fingerprint in seen_fingerprints:
-                # A posting whose own page says it is closed stays closed even while the board lists it.
-                if r.closed_at is not None and r.status != "expired":
+                new_loc = seen_fingerprints.get(r.fingerprint) if isinstance(seen_fingerprints, dict) else None
+                new_loc = (new_loc or "").strip()
+                if new_loc and new_loc.lower() != "unknown" and new_loc != r.location:
+                    r.location = new_loc[:255]
+                    r.country_code, r.country, _ = infer_country(new_loc)
+                    r.pushed_at = None
+                # A posting whose own page says it is closed (or is not a job) stays closed even while the board lists it.
+                if r.closed_at is not None and r.status not in ("expired", "not_a_job"):
                     r.closed_at = None
                     r.pushed_at = None  # write it back to Postgres as active
                     reopened += 1

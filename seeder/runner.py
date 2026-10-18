@@ -39,6 +39,8 @@ from database.db import (
     get_jobs_to_refetch,
     get_company_runs,
     get_unpushed_jobs,
+    iter_jobs_for_enrichment,
+    flag_not_a_job,
     get_unsynced_closures,
     get_unsynced_sightings,
     init_db,
@@ -863,6 +865,7 @@ def posted_at_or_now(date_posted, now_iso):
 def _push_via_api(rows: List[Dict], api_url: str) -> bool:
     records = []
     for row in rows:
+        # location / country_code / workplace arrive normalised (database.db._row_for_sync).
         location = row.get("location")
         metadata = row.get("structured_metadata") or {}
         cleaned = row.get("cleaned_description") or ""
@@ -872,7 +875,6 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
         # lands with a description.
         safe_jd = _cap_utf8(row.get("raw_description") or cleaned)
         safe_cleaned = _cap_utf8(cleaned)
-        inferred_cc, inferred_country, inferred_wp = infer_country(location)
         now_iso = datetime.now(timezone.utc).isoformat()
         records.append({
             "job_fingerprint": row["fingerprint"],
@@ -880,13 +882,10 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
             "title": row["title"],
             "url": row["url"],
             "location": location,
-            "country_code": row.get("country_code") or inferred_cc,
-            "country": inferred_country,
+            "country_code": row.get("country_code"),
+            "country": infer_country(location)[1] if row.get("country_code") else None,
             "ats_provider": row.get("ats_provider"),
-            # row["workplace"] is normalised by database.db.upsert_job (which already
-            # folds in the location's own 'remote' hint); the AI's free-text
-            # remote_policy is not used here.
-            "workplace_type": row.get("workplace") or inferred_wp or "onsite",
+            "workplace_type": row.get("workplace") or "onsite",
             "raw_description": safe_jd,
             "cleaned_description": safe_cleaned or None,
             "structured_metadata": metadata,
@@ -894,7 +893,7 @@ def _push_via_api(rows: List[Dict], api_url: str) -> bool:
             "canonical_url": row["url"],
             "company_name": row["company"],
             "job_title": row["title"],
-            "location_raw": location,
+            "location_raw": row.get("location_raw") or location,
             "description_raw": safe_jd,
             "discovered_at": now_iso,
         })
@@ -914,6 +913,9 @@ def push_pending_jobs(session_factory, api_url: str, batch_size: int = 50) -> Di
     only covers new jobs.
     """
     result = {"pushed": 0, "failed": 0, "expired": 0, "verified": 0}
+    flagged = flag_not_a_job(session_factory)  # closes them; the Postgres path below expires any pushed copy
+    if flagged:
+        logger.info(f"{flagged} talent-community / open-application postings marked not_a_job.")
 
     def pending_batches():
         """One batch of unpushed rows at a time, keyed on id: the queue grows every
@@ -1551,7 +1553,7 @@ async def run_enumerated_batches(
         if out:
             delta = await asyncio.to_thread(
                 record_company_sightings, session_factory, company,
-                {j["fingerprint"] for j in out}, close_after, close_after_hours,
+                {j["fingerprint"]: j.get("location") for j in out}, close_after, close_after_hours,
             )
             totals["closed"] += delta["closed"]
             totals["reopened"] += delta["reopened"]
@@ -1737,13 +1739,11 @@ async def run_seeder_async(
         skipped = {"bad": 0}
 
         async def produce():
-            queued, after_id = 0, 0
+            queued = 0
             try:
-                while not stop["quota"] and (not max_jobs or queued < max_jobs):
-                    rows = get_jobs_for_enrichment(session_factory, limit=500, after_id=after_id)
-                    if not rows:
+                for rows in iter_jobs_for_enrichment(session_factory):  # India first, newest first
+                    if stop["quota"] or (max_jobs and queued >= max_jobs):
                         break
-                    after_id = rows[-1]["id"]
                     good = []
                     for r in rows:
                         q = assess(r["raw_description"] or "", r["title"], r["company"])
@@ -1953,7 +1953,7 @@ async def run_seeder_async(
                         # Closure detection: only when the board answered with jobs, so an
                         # outage or a blocked run never closes anything.
                         if out_jobs:
-                            seen_fps = {j["fingerprint"] for j in out_jobs}
+                            seen_fps = {j["fingerprint"]: j.get("location") for j in out_jobs}
                             delta = await asyncio.to_thread(
                                 record_company_sightings, session_factory, company, seen_fps, close_after, close_after_hours
                             )

@@ -152,7 +152,9 @@ def infer_country(location: Optional[str]) -> Tuple[Optional[str], Optional[str]
     Infers (country_code, country_name, workplace_override) from raw location string.
     """
     if not location:
-        return None, None, 'remote'
+        # No location says nothing about the workplace: calling it 'remote' put every
+        # location-less job in the API's country=IN results (NULL country + remote).
+        return None, None, None
 
     loc = location.strip()
     if not loc or loc.lower() in ('unknown', 'n/a', 'none', 'null', 'multiple locations'):
@@ -170,12 +172,138 @@ def infer_country(location: Optional[str]) -> Tuple[Optional[str], Optional[str]
         st = state_match.group(1)
         if st in US_STATE_CODES:
             if st == 'IN':
+                # An Indian city has already matched the IN rules above; a bare
+                # "<town>, IN" is far more often Indiana ("Fishers, IN"), and a
+                # wrong IN puts a US job in India results. Unknown is safer.
                 if 'indiana' in loc.lower():
                     return 'US', 'United States', workplace
-                return 'IN', 'India', workplace
+                return None, None, workplace
             return 'US', 'United States', workplace
 
     if is_remote:
         return None, None, 'remote'
 
     return None, None, workplace
+
+
+# ---------------------------------------------------------------------------
+# Push-time location normalization (database.db._row_for_sync). The stored
+# seeded_jobs.location stays exactly what the board said; this is what the
+# central store shows, with the original kept as location_raw.
+# ---------------------------------------------------------------------------
+_CITY_ALIASES = [
+    (re.compile(r"\bchennai\s*\(\s*ex\.?\s*madras\s*\)", re.I), "Chennai"),
+    (re.compile(r"\bbangalore\b", re.I), "Bengaluru"),
+    (re.compile(r"\bgurgaon\b", re.I), "Gurugram"),
+    (re.compile(r"\bbombay\b", re.I), "Mumbai"),
+    (re.compile(r"\bmadras\b", re.I), "Chennai"),
+]
+# Region acronyms that are legitimately all caps (everything else of 4+ capitals is a shouted name).
+_KEEP_CAPS = {"EMEA", "EMEIA", "APAC", "AMER", "LATAM", "DACH", "MENA", "STPI"}
+_ALL_CAPS_WORD = re.compile(r"\b[A-Z]{4,}\b")
+_MULTI = re.compile(r"^(?:\d+\s+locations?|multiple\s+(?:locations?|cities|sites|countries))$", re.I)
+# A "·"-separated segment that is only a workplace label (EXL, IBM: "Noida, Uttar Pradesh, India · Hybrid").
+_WORKPLACE_SEGMENT = {
+    "hybrid": "hybrid", "remote": "remote", "on-site": "onsite", "onsite": "onsite", "on site": "onsite",
+    "in office": "onsite", "in-office": "onsite", "work from office": "onsite", "work from home": "remote",
+}
+_HYBRID_WORD = re.compile(r"\bhybrid\b", re.I)
+_INDIA_JUNK_PART = re.compile(r"^(?:IND-\d{1,2}|IN-[A-Z]{2}|\d{6})$")  # state codes and PIN codes
+
+
+def _india_place(text: str) -> bool:
+    """A real Indian place name (not the bare 'IN'/'IND' codes, which are what is being decided)."""
+    return bool(COMPILED_RULES[0][2].search(re.sub(r"\bIND\b", "", text)))
+
+
+def normalize_location(raw: Optional[str]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    """
+    A listing's location string -> (display location, country_code, workplace from the string).
+    Trims, title-cases shouted names, maps old city names (Bangalore -> Bengaluru), turns
+    "IND" / "IND-29" / PIN codes / a trailing "IN" into ", India" when the place is clearly
+    Indian (a bare "Fishers, IN" stays as is: that is Indiana), collapses "3 Locations" /
+    "Multiple Cities" to "Multiple locations", and lifts a "· Hybrid" label into the third value.
+    """
+    s = " ".join((raw or "").split())
+    if not s or s.lower() in ("unknown", "n/a", "none", "null"):
+        return None, None, None
+
+    workplace = None
+    segments = []
+    for seg in (p.strip() for p in s.split("·")):
+        wp = _WORKPLACE_SEGMENT.get(seg.lower())
+        if wp:
+            workplace = workplace or wp
+        elif seg:
+            segments.append(seg)
+    if not segments:  # "Remote · Remote"
+        segments = [s.split("·")[0].strip()]
+    if workplace is None and _HYBRID_WORD.search(s):
+        workplace = "hybrid"  # "Hybrid - San Francisco", "Pune (Hybrid)"
+
+    out_segments = []
+    for seg in segments:
+        seg = _ALL_CAPS_WORD.sub(lambda m: m.group(0) if m.group(0) in _KEEP_CAPS else m.group(0).title(), seg)
+        for pat, name in _CITY_ALIASES:
+            seg = pat.sub(name, seg)
+        parts = [p.strip() for p in seg.split(",")]
+        india = _india_place(seg)
+        kept: List[str] = []
+        for i, p in enumerate(parts):
+            if not p:
+                continue
+            if _MULTI.match(p):
+                p = "Multiple locations"
+            elif india and _INDIA_JUNK_PART.match(p):
+                continue
+            elif india and (p == "IND" or (p == "IN" and i == len(parts) - 1)):
+                p = "India"
+            if p.lower() not in (k.lower() for k in kept):
+                kept.append(p)
+        if kept:
+            out_segments.append(", ".join(kept))
+    display = " · ".join(dict.fromkeys(out_segments)) or None
+    cc = infer_country(display)[0] if display else None
+    return display, cc, workplace or infer_country(s)[2]
+
+
+# Remote postings limited to another region. Matched on the location first, then
+# (only when the location names no country) on the JD. Values: an ISO country,
+# or a region code for remote_region.
+_REGION_NAMES = [
+    (r"united states|u\.s\.a?\.?|usa|us", "US"), (r"canada", "CA"), (r"united kingdom|uk", "GB"),
+    (r"europe|european union|eu", "EU"), (r"emea", "EMEA"), (r"north america|americas|amer", "AMER"),
+    (r"latam|latin america", "LATAM"), (r"apac|asia[- ]pacific", "APAC"),
+]
+_REGION_ALT = "|".join(f"(?:{p})" for p, _ in _REGION_NAMES)
+_LOCATION_REGION = re.compile(rf"(?<![\w.])({_REGION_ALT})(?![\w])", re.I)
+_JD_REGION = [
+    re.compile(rf"\b(?:must|need to|needs to|required to|should)\s+(?:be\s+)?(?:based|located|living|reside|residing)\s+(?:with)?in\s+(?:the\s+)?({_REGION_ALT})\b", re.I),
+    re.compile(rf"\bremote\b[^.\n]{{0,25}}?\(?\b({_REGION_ALT})\b[- ]only\b", re.I),
+    re.compile(rf"\b({_REGION_ALT})[- ]only\b", re.I),
+    re.compile(r"\b(?:legally\s+)?authori[sz]ed\s+to\s+work\s+in\s+(?:the\s+)?(united states|us|usa|canada|united kingdom|uk)\b", re.I),
+]
+
+
+def _region_code(name: str) -> Optional[str]:
+    for pat, code in _REGION_NAMES:
+        if re.fullmatch(pat, name, re.I):
+            return code
+    return None
+
+
+def remote_region(location: Optional[str], text: Optional[str]) -> Optional[str]:
+    """
+    Where a posting whose location names no country is restricted to: "US", "CA", "GB"
+    (countries) or "EU", "EMEA", "AMER", "LATAM", "APAC" (regions), else None.
+    "Remote (North America)" -> AMER; a JD saying "must be based in the US" -> US.
+    """
+    m = _LOCATION_REGION.search(location or "")
+    if m:
+        return _region_code(m.group(1))
+    head = (text or "")[:20000]
+    for pat in _JD_REGION:
+        m = pat.search(head)
+        if m:
+            return _region_code(m.group(1))
+    return None

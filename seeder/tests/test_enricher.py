@@ -363,14 +363,15 @@ def test_enrich_only_quality_gate_and_quota_stop():
         return [{"batch_id": i, "seniority": "mid"} for i in range(len(batch))]
     with _patch([(runner, "assess", fake_assess), (runner, "extract_batch_metadata_async", enrich)], env={"GEMINI_MODELS": "m1"}):
         _cli(path, enrich_only=True, api_keys=["fake-key-123456"], max_jobs=2)
-    assert [_row(sf, fp).status for fp in ("a", "junk", "b", "c")] == ["enriched", "discovered", "enriched", "fetched"]
+    # Newest first (iter_jobs_for_enrichment): c and b fill max_jobs=2, the oldest row waits.
+    assert [_row(sf, fp).status for fp in ("a", "junk", "b", "c")] == ["fetched", "discovered", "enriched", "enriched"]
     assert _row(sf, "junk").fetch_error == "bad:nav_only" and _row(sf, "junk").raw_description == GOOD
 
     async def quota(batch, **kw):
         raise ax.QuotaExhausted("none left")
     with _patch([(runner, "extract_batch_metadata_async", quota)], env={"GEMINI_MODELS": "m1"}):
         _cli(path, enrich_only=True, api_keys=["fake-key-123456"])  # returns, does not hang
-    assert _row(sf, "c").status == "fetched"
+    assert _row(sf, "a").status == "fetched"
 
     with _patch():  # no keys at all: exits cleanly
         _cli(path, enrich_only=True)
