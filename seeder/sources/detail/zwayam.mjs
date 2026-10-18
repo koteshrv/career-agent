@@ -3,6 +3,8 @@
 // and renders the JSON. We call that same public endpoint. (companyId is optional;
 // the job slug is globally unique.)
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from '../providers/_http.mjs';
+import { hostMatches } from './_registry.mjs';
+import { providerEntries } from './_platform.mjs';
 import { htmlToTextFull, joinParts } from './_text.mjs';
 
 const API = 'https://public.zwayam.com/jobs-service/v1/jobs/careersite';
@@ -10,6 +12,10 @@ export const hosts = [
   'persistent.com', 'coforge.com', 'cyient.com', 'happiestminds.com', 'itcinfotech.com',
   'cult.fit', 'practo.com', 'infoedge.com', 'livspace.com',
 ];
+// Every tenant's career-site host, so a row stored without ats_provider (or as
+// "generic") still gets the API: on careers.persistent.com that was 476 of 676
+// rows, whose page tiers only ever saw the Angular shell or the site's nav menu.
+const tenantHosts = [...new Set([...hosts, ...providerEntries('zwayam').map(e => e.zwayam_domain).filter(Boolean)])];
 
 const slugOf = url => {
   try {
@@ -31,8 +37,9 @@ export function parseZwayamJob(j) {
 
 export default {
   id: 'zwayam',
-  hosts,
-  matches: job => job.ats_provider === 'zwayam' && !!slugOf(job.url),
+  hosts: tenantHosts,
+  matches: job => !!slugOf(job.url) && (job.ats_provider === 'zwayam'
+    || ((!job.ats_provider || job.ats_provider === 'generic') && hostMatches(job.url, tenantHosts))),
   async fetch(job, ctx) {
     const slug = slugOf(job.url);
     if (!slug) return null;

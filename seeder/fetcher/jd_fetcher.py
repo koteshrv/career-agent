@@ -37,8 +37,13 @@ _SOURCES = _ROOT / "sources"
 from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint  # noqa: E402,F401
 
 try:
-    from fetcher.jd_quality import assess as _quality_assess
+    from fetcher.jd_quality import CAP, assess as _quality_assess, signals as _signals
 except ImportError:  # quality module not present: accept any non-empty text
+    CAP = 4000
+
+    def _signals(text, stop=99):
+        return 0
+
     def _quality_assess(text, title="", company=""):
         ok = bool(text and text.strip())
         return {"ok": ok, "reason": None if ok else "empty", "closed": False, "chars": len(text or "")}
@@ -166,15 +171,84 @@ _RELATED_JOBS_RE = re.compile(
 )
 
 
+# Broken Word HTML that reached the text as words (TCS iBegin descriptions):
+# `p listparagraphcxsplast="" style="text-indent:-18.0pt;mso-list:l3 level1 lfo4">`,
+# `< span style="font-family:"Calibri",sans-serif;...">`, and stray `/p` tokens.
+# A lowercase tag name followed by an attribute (`name="` or `name"=""`) up to its `>`.
+_MARKUP_FRAGMENT_RE = re.compile(
+    r"(?:<\s*)?/?\b(?:p|li|span|div|ul|ol|tr|td|table|font|b|strong|em|h[1-6]|o:p|a|button)\s+"
+    r"(?=[\w:-]+\"?=\")[^<>]{0,3000}?>"
+    r"|<\s+/?\s*(?:p|li|span|div|ul|ol|br|b|strong|em|font)\s*/?>"
+    r"|(?<![\w/.:<])/(?:p|li|span|div|ul|ol)\b>?(?![\w/.])"
+)
+
+# Page chrome around the JD in stored page text (final_seeder.db, 161k passing rows):
+# a site's search bar / saved-jobs nav / job-alert widget / skip link at the start,
+# a footer, cookie-consent manager or "leaving this site" notice at the end.
+# ponytail: a hand list of the blocks the affix counts surfaced; add a site's block when it shows up.
+_LEAD_CHROME = [re.compile(p, re.I) for p in (
+    r"^\s*careers job search saved jobs(?: access application)?",  # Accenture, 26k rows
+    r"^\s*search jobs job description (?:job alerts link )?apply now",  # Wipro, BMW
+    r"^\s*stellen suchen stellenbeschreibung link zu stellenbenachrichtigungen jetzt bewerben",
+    # SuccessFactors search bar + "Select how often (in days) to receive an alert: Create Alert"
+    r"^[\s\S]{0,5000}(?:to receive an alert|de réception d[’']une alerte|para recibir una alerta)\s*:\s*"
+    r"(?:create alert|créer une alerte|crear alerta)?(?:\s*(?:×|apply now\s*»?|start applying with linkedin|start|please wait\.\.\.|postuler|enviar candidatura ahora))*",
+    r"^[\s\S]{0,2500}?skip to main content",  # page dump: <title>, cookie banner, then the skip link
+    r"^\s*back to jobs search",  # Infosys
+    r"^\s*powered by ripplehire",
+)]
+# Case-sensitive: these are headings and buttons, not prose.
+_TAIL_CHROME_RE = re.compile(
+    r"(?:Qualification Locations Additional Information About Accenture Important Notice )?Discover where this job fits at"
+    r"|(?:Job alert )?Select how often \(in days\) to receive an alert:? ?Create Alert ?×?\s*$"  # the widget at the very end
+    r"|×? ?Cookie Consent Manager|Disclaimer Privacy Statement Terms of use"
+    r"|By clicking the link above or any third-party link within this posting"
+    r"|(?:View more )?Wish to submit your profile for future opportunities\?"
+    r"|< Back to search results|View all role\(s\)\s*$"
+    r"|JOIN US ON DOWNLOAD OUR APP|Intel’s official careers website\."
+)
+
+
+def _strip_chrome(text: str, title: str, company: str) -> str:
+    """
+    Cuts known chrome blocks: a leading one only when it carries no JD signal, a
+    trailing one past 25%. Only a text that already passes is trimmed, and only
+    while the rest still passes: cutting must never turn a page that fails (a
+    listing behind "Back to jobs search", a closed notice inside a cookie-banner
+    dump) into one that passes. A 4,000-char provider cap is left for the refetch.
+    """
+    if len(text) == CAP:
+        return text
+    out = text
+    for _ in range(4):  # blocks can stack: a skip link, then the alert widget
+        cut = out
+        for r in _LEAD_CHROME:
+            m = r.search(cut)
+            if m and _signals(m.group(0).lower(), 2) < 2:
+                cut = cut[m.end():].lstrip(" \t\n|:-»")
+        m = _TAIL_CHROME_RE.search(cut, int(len(cut) * 0.25))  # a consent manager can be half the page
+        if m:  # footer prose trips JD signals, so the markers themselves must only ever be page footers
+            cut = cut[: m.start()].rstrip()
+        if cut == out:
+            break
+        out = cut
+    if out == text or not out or not _assess(out, title, company)["ok"] or not _assess(text, title, company)["ok"]:
+        return text
+    return out
+
+
 def clean_jd_text(text: Optional[str], title: str = "", company: str = "") -> Optional[str]:
     """
     Normalises a candidate JD before it is judged or stored:
     - entity-escaped markup (Greenhouse `content`, phenom) is decoded and stripped,
       so a complete inline JD is not thrown away as `escaped_html` and refetched;
     - leftover text entities (`&amp;`, 22.8k accepted rows) are decoded;
+    - broken Word-HTML attribute fragments and stray `/p` tokens (TCS) are removed;
     - a trailing "Similar jobs / 相关职位" block of other postings is cut, but only
       when it starts past 40% of the text and what is left still passes the quality
-      gate on its own (otherwise the text is returned unchanged).
+      gate on its own (otherwise the text is returned unchanged);
+    - known page chrome at the start/end (search bar, job-alert widget, cookie
+      consent manager, footer) is cut, also only while the rest passes (_strip_chrome).
     """
     if not text:
         return text
@@ -182,12 +256,14 @@ def clean_jd_text(text: Optional[str], title: str = "", company: str = "") -> Op
         text = html_fragment_to_text(text)
     elif _ENTITY_RE.search(text):
         text = html_lib.unescape(text)
+    if ('="' in text or "/" in text or "< " in text) and _MARKUP_FRAGMENT_RE.search(text):
+        text = re.sub(r"[ \t]{2,}", " ", _MARKUP_FRAGMENT_RE.sub(" ", text)).strip()
     m = _RELATED_JOBS_RE.search(text, int(len(text) * 0.4))
     if m:
         head = text[: m.start()].rstrip()
         if head and _assess(head, title, company)["ok"]:
             text = head
-    return text
+    return _strip_chrome(text, title, company)
 
 
 def jsonld_postings(soup: BeautifulSoup) -> List[dict]:
