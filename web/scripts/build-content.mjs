@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { build } from 'vite';
 import { parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
 
@@ -77,7 +78,7 @@ for (const section of /** @type {const} */ (['help', 'blog'])) {
 
   for (const a of list) {
     const url = `${SITE}${path}/${a.slug}`;
-    const article = renderToStaticMarkup(createElement(Markdown, null, a.body));
+    const article = renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm] }, a.body));
     const dated = section === 'blog' ? `<p><time datetime="${a.date}">${formatDate(a.date)}</time></p>` : `<p>Updated <time datetime="${a.updated}">${formatDate(a.updated)}</time></p>`;
     const org = { '@type': 'Organization', name: 'CareerAgent', url: SITE };
     writePage(`${path}/${a.slug}`, {
