@@ -97,8 +97,10 @@ export function parseFeishuJobsResponse(json, companyName, origin) {
     const title = p?.title;
     const id = p?.id;
     if (!title || id == null) continue;
+    // English city names ("Shenzhen", "Singapore"), so the seeder can place the
+    // posting in a country (JD tiers); the Chinese name only when none is given.
     const cities = Array.isArray(p.city_list)
-      ? p.city_list.map((c) => c?.name).filter(Boolean).join('/')
+      ? p.city_list.map((c) => c?.en_name || c?.i18n_name || c?.name).filter(Boolean).join('/')
       : '';
     const category = p?.job_category?.name || '';
     const recruitType = p?.recruit_type?.name || '';

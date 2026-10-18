@@ -1,0 +1,4 @@
+{
+  "_comment": "JD tier 2: onsite jobs in these countries (ISO codes; regions EU/EMEA/AMER/LATAM also match remote-limited roles) get their JD fetched and enriched at discovery. SEEDER_TARGET_COUNTRIES overrides this file; the hosted API's GET /v1/internal/target-countries (users' open_to.relocate_countries) will replace it.",
+  "countries": ["US", "GB", "CA", "DE", "NL", "IE", "SG", "AE", "AU"]
+}

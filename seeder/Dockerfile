@@ -40,6 +40,7 @@ COPY fetcher/ ./fetcher/
 COPY extractor/ ./extractor/
 COPY database/ ./database/
 COPY scripts/ ./scripts/
+COPY config/ ./config/
 COPY runner.py .
 
 # Prepare data storage directories and set ownership to unprivileged user

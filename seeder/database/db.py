@@ -15,9 +15,9 @@ from sqlalchemy import Column, Integer, LargeBinary, String, Text, DateTime, cre
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 try:
-    from .geo import infer_country, normalize_location, remote_region
+    from .geo import infer_country, jd_tier, normalize_location, remote_region
 except ImportError:
-    from database.geo import infer_country, normalize_location, remote_region
+    from database.geo import infer_country, jd_tier, normalize_location, remote_region
 
 Base = declarative_base()
 
@@ -173,6 +173,11 @@ class SeededJob(Base):
     # Evergreen-slot sampling (SEEDER_SLOT_SAMPLE=1): id of the row whose JD was copied
     # here instead of fetching. Revert: see runner.SlotSampler.
     inferred_from = Column(Integer, nullable=True)
+    # JD fetch / AI priority (database.geo.jd_tier): 1 India or remote open to
+    # India, 2 a target country (or a location we cannot place), 3 the rest. A
+    # new tier-3 listing is stored with status 'listed' and never fetched until
+    # it is requested (jd_requests) or its tier changes.
+    jd_tier = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -185,6 +190,30 @@ class CompanyRun(Base):
     jobs_found = Column(Integer, default=0)   # from the last successful run
     seconds = Column(Integer, default=0)      # wall-clock of the last run
     ok = Column(Integer, default=1)           # 0 when the last run failed or returned nothing
+
+class CrawlRun(Base):
+    """One company's board discovery in one run: what was fetched against what the source reported."""
+    __tablename__ = "crawl_runs"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    run_at = Column(DateTime, nullable=False, index=True)
+    company = Column(String(255), index=True, nullable=False)
+    provider = Column(String(32), nullable=True)
+    fetched = Column(Integer, default=0)          # postings the bridge returned (before title filtering)
+    reported = Column(Integer, nullable=True)     # the source's own total; NULL when it exposes none
+    truncated = Column(Integer, default=0)        # provider flag, or fetched < 95% of reported
+    slices = Column(Integer, nullable=True)       # queries the board was split into (providers/_slicing.mjs)
+    seconds = Column(Integer, default=0)
+    ok = Column(Integer, default=1)
+
+
+class JdRequest(Base):
+    """An on-demand JD fetch for a listing outside the proactive tiers (e.g. a user opened a tier-3 job)."""
+    __tablename__ = "jd_requests"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    fingerprint = Column(String(64), index=True, nullable=False)
+    requested_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    fulfilled_at = Column(DateTime, nullable=True)  # set once the row was requeued for fetching
+
 
 class JobRaw(Base):
     """
@@ -293,6 +322,7 @@ def init_db(db_path: str = ".data/seeder.db"):
         "ALTER TABLE seeded_jobs ADD COLUMN date_posted VARCHAR(32)",
         "ALTER TABLE seeded_jobs ADD COLUMN valid_through VARCHAR(32)",
         "ALTER TABLE seeded_jobs ADD COLUMN inferred_from INTEGER",
+        "ALTER TABLE seeded_jobs ADD COLUMN jd_tier INTEGER",
         "CREATE INDEX IF NOT EXISTS ix_seeded_jobs_company ON seeded_jobs (company)",
         # Every run filters on status ~8x (count_jobs_for_enrichment, get_db_stats,
         # the enrichment and push queries), which was ~8 scans of a 1 GB table.
@@ -404,6 +434,8 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     existing.workplace = workplace
                 if job_data.get("ats_provider"):
                     existing.ats_provider = job_data["ats_provider"]
+                if job_data.get("jd_tier"):
+                    existing.jd_tier = job_data["jd_tier"]
                 existing.updated_at = datetime.now(timezone.utc)
             else:
                 new_job = SeededJob(
@@ -425,6 +457,7 @@ def upsert_job(session_factory, job_data: Dict) -> bool:
                     last_seen_at=datetime.now(timezone.utc),
                     closed_at=datetime.now(timezone.utc) if job_data.get("status") == "expired" else None,
                     inferred_from=job_data.get("inferred_from"),
+                    jd_tier=job_data.get("jd_tier"),
                 )
                 session.add(new_job)
             row = existing or new_job
@@ -504,8 +537,8 @@ def get_jobs_for_enrichment(session_factory, limit: int = 500, after_id: int = 0
 
 def iter_jobs_for_enrichment(session_factory, chunk: int = 500):
     """
-    The enrichment queue in priority order, one chunk at a time: India rows first,
-    newest (highest id) first within each half. Only enriched rows are pushed, and
+    The enrichment queue in priority order, one chunk at a time: tier-1 rows (India,
+    or remote open to India) first, newest (highest id) first within each half. Only enriched rows are pushed, and
     the old oldest-first order left the 20,087 city-level Accenture rows (found
     after the 10,000 country-only ones) behind a 160k-row backlog for good.
     """
@@ -514,8 +547,9 @@ def iter_jobs_for_enrichment(session_factory, chunk: int = 500):
         while True:
             with session_factory() as session:
                 q = session.query(SeededJob).filter(*_enrichment_filter())
-                q = q.filter(SeededJob.country_code == "IN") if india else \
-                    q.filter(or_(SeededJob.country_code.is_(None), SeededJob.country_code != "IN"))
+                q = q.filter(or_(SeededJob.country_code == "IN", SeededJob.jd_tier == 1)) if india else q.filter(
+                    or_(SeededJob.country_code.is_(None), SeededJob.country_code != "IN"),
+                    or_(SeededJob.jd_tier.is_(None), SeededJob.jd_tier != 1))
                 if before is not None:
                     q = q.filter(SeededJob.id < before)
                 rows = [_enrichment_row(r) for r in q.order_by(SeededJob.id.desc()).limit(chunk).all()]
@@ -833,5 +867,113 @@ def get_db_stats(session_factory) -> Dict[str, int]:
         enriched = session.query(SeededJob).filter(SeededJob.status == "enriched").count()
         pushed = session.query(SeededJob).filter(SeededJob.pushed_at.isnot(None)).count()
         closed = session.query(SeededJob).filter(SeededJob.closed_at.isnot(None)).count()
-        return {"total": total, "fetched": fetched, "enriched": enriched, "pushed": pushed, "closed": closed}
+        listed = session.query(SeededJob).filter(SeededJob.status == "listed").count()
+        return {"total": total, "fetched": fetched, "enriched": enriched, "pushed": pushed, "closed": closed, "listed": listed}
 
+
+
+def get_known_fingerprints(session_factory, fingerprints: List[str]) -> Set[str]:
+    """The fingerprints stored in any status (get_existing_fingerprints skips 'discovered')."""
+    known: Set[str] = set()
+    with session_factory() as session:
+        for i in range(0, len(fingerprints), 500):
+            chunk = fingerprints[i:i + 500]
+            known.update(r[0] for r in session.query(SeededJob.fingerprint).filter(SeededJob.fingerprint.in_(chunk)))
+    return known
+
+
+def save_listed_jobs(session_factory, jobs: List[Dict]) -> int:
+    """
+    Stores new tier-3 listings (title, url, location, date) as status 'listed': no
+    JD fetch, no AI, never pushed, but closure detection and on-demand requests
+    (jd_requests) see them. Fingerprints already stored are skipped.
+    """
+    if not jobs:
+        return 0
+    known = get_known_fingerprints(session_factory, [j["fingerprint"] for j in jobs])
+    now = datetime.now(timezone.utc)
+    added = 0
+    with session_factory() as session:
+        for j in jobs:
+            if j["fingerprint"] in known:
+                continue
+            known.add(j["fingerprint"])
+            cc, cname, wp = infer_country(j.get("location"))
+            posted = j.get("date_posted")
+            session.add(SeededJob(
+                fingerprint=j["fingerprint"], company=j.get("company", "Unknown"), title=(j.get("title") or "Unknown")[:255],
+                url=j.get("url", ""), location=(j.get("location") or None) and j["location"][:255],
+                country_code=cc, country=cname, workplace=wp or "onsite", status="listed",
+                ats_provider=j.get("provider"), jd_tier=j.get("jd_tier", 3), last_seen_at=now,
+                date_posted=posted[:32] if isinstance(posted, str) else None,
+            ))
+            added += 1
+        session.commit()
+    return added
+
+
+def record_crawl_run(session_factory, company: str, provider: Optional[str], fetched: int,
+                     reported: Optional[int], truncated: bool, slices: Optional[int], seconds: float, ok: bool) -> None:
+    with session_factory() as session:
+        session.add(CrawlRun(
+            run_at=datetime.now(timezone.utc), company=company, provider=provider, fetched=fetched,
+            reported=reported, truncated=1 if truncated else 0, slices=slices, seconds=int(round(seconds)), ok=1 if ok else 0,
+        ))
+        session.commit()
+
+
+def add_jd_requests(session_factory, fingerprints: List[str]) -> int:
+    """Queues on-demand JD fetches (the hosted API will call this through the seeder later)."""
+    with session_factory() as session:
+        for fp in fingerprints:
+            session.add(JdRequest(fingerprint=fp))
+        session.commit()
+    return len(fingerprints)
+
+
+def apply_jd_requests(session_factory, extra_fingerprints=()) -> int:
+    """
+    Requeues every requested listing: pending jd_requests rows plus `extra_fingerprints`
+    (from the hosted API). A 'listed' row becomes 'discovered', which the next
+    discovery or --refetch fetches and enriches. A request whose row is not stored
+    yet stays pending. Returns how many rows were requeued.
+    """
+    now = datetime.now(timezone.utc)
+    with session_factory() as session:
+        pending = session.query(JdRequest).filter(JdRequest.fulfilled_at.is_(None)).all()
+        fps = {r.fingerprint for r in pending} | set(extra_fingerprints)
+        if not fps:
+            return 0
+        rows = session.query(SeededJob).filter(SeededJob.fingerprint.in_(list(fps))).all()
+        found = {r.fingerprint for r in rows}
+        requeued = 0
+        for r in rows:
+            if r.status == "listed":
+                r.status = "discovered"
+                r.fetch_attempts = 0
+                requeued += 1
+        for req in pending:
+            if req.fingerprint in found:
+                req.fulfilled_at = now
+        session.commit()
+    return requeued
+
+
+def promote_listed(session_factory, company: str, tier_of) -> int:
+    """
+    Re-tiers a company's 'listed' rows with `tier_of(location)` and requeues
+    ('discovered') those now in tier 1 or 2, e.g. after the target countries
+    changed. Returns how many were requeued.
+    """
+    n = 0
+    with session_factory() as session:
+        for r in session.query(SeededJob).filter(SeededJob.company == company, SeededJob.status == "listed",
+                                                 SeededJob.closed_at.is_(None)).all():
+            tier = tier_of(r.location)
+            if tier != r.jd_tier:
+                r.jd_tier = tier
+            if tier <= 2:
+                r.status = "discovered"
+                n += 1
+        session.commit()
+    return n

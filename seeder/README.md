@@ -97,6 +97,9 @@ between them.
 | `SEEDER_CLOSE_AFTER_HOURS` | `24` | …and at least this many hours since its board last listed it |
 | `SEEDER_HEAVY_JOBS` / `SEEDER_HEAVY_SECONDS` / `SEEDER_HEAVY_EVERY_HOURS` | `2000` / `60` / `4` | `--scheduled` tiering |
 | `SEEDER_BROWSER_DISCOVERY_CONCURRENCY` | `3` | `transport: browser` boards discovered at once (each launches Chromium) |
+| `SEEDER_TARGET_COUNTRIES` | `config/target_countries.json` | JD tier 2: comma-separated country/region codes whose onsite jobs get their JD fetched at discovery |
+| `SEEDER_LISTING_BUDGET_MS` / `SEEDER_BRIDGE_TIMEOUT` | providers' own (240 s) / `900` | wall-clock budget of one board pull / the bridge subprocess timeout (s) |
+| `NODE_API_KEY` | `CAREERAGENT_API_KEY` | `x-api-key` for `GET /v1/internal/target-countries` and `/v1/internal/jd-requests` (404 until the API ships them) |
 
 ## 📬 Where a push lands (and the missing promotion step)
 
@@ -164,6 +167,24 @@ covers both the inserted and the conflicting rows), so a batch is never
 promoted twice and a failed batch stays `pending`. Rows that keep failing the
 `length(raw_description)` or trust predicate should be aged out to
 `status = 'rejected'` by the same task rather than sitting pending forever.
+
+## 📏 Complete boards and JD tiers
+
+Every listing provider reports the source's own total where its API exposes one;
+the bridge prints `{jobs, total_reported, truncated, slices}` and each company's
+crawl lands in `crawl_runs`. A board under 95% of its reported total logs a WARN
+and the run ends with a `Coverage:` summary line;
+`python -m scripts.coverage_report [--db PATH] [--all]` lists the latest
+incomplete boards. Workday (2,000 per query), Oracle HCM and Feishu/ByteDance
+(10,000 offsets), Phenom and Eightfold PCSX split a capped query by their own
+facets (`sources/providers/_slicing.mjs`) until every slice is complete.
+
+Listings are always crawled completely; JD fetch and AI follow `jd_tier`
+(`database/geo.py`): 1 India or remote open to India, 2 onsite in a target
+country (or a location that cannot be placed), 3 the rest. A new tier-3 listing
+is stored as status `listed` (no fetch, no AI, no push) until a `jd_requests` row
+(or the hosted API's `GET /v1/internal/jd-requests`) asks for it or its country
+becomes a target.
 
 ## 🌐 Enumerated boards (25k-company tier)
 

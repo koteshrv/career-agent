@@ -307,3 +307,25 @@ def remote_region(location: Optional[str], text: Optional[str]) -> Optional[str]
         if m:
             return _region_code(m.group(1))
     return None
+
+
+def jd_tier(location: Optional[str], target_countries=()) -> int:
+    """
+    JD fetch / AI priority of a listing. 1: India, or remote and open to India
+    (worldwide, APAC or no region named). 2: onsite (or remote limited to) a
+    country or region users target, or a location we cannot place at all, so an
+    unparsed Indian city is never starved. 3: everything else, fetched only on
+    request.
+    """
+    cc, _, workplace = infer_country(location)
+    if cc == "IN":
+        return 1
+    targets = {t.upper() for t in target_countries}
+    if cc is None and workplace == "remote":
+        region = remote_region(location, None)
+        if region in (None, "APAC"):
+            return 1
+        return 2 if region in targets else 3
+    if cc is None:
+        return 2
+    return 2 if cc in targets else 3

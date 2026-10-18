@@ -29,6 +29,7 @@ from urllib.parse import urlparse
 import httpx
 
 from database.db import (
+    apply_jd_requests,
     bump_enrich_attempts,
     count_jobs_for_enrichment,
     get_db_stats,
@@ -38,6 +39,7 @@ from database.db import (
     get_job_text,
     get_jobs_to_refetch,
     get_company_runs,
+    get_known_fingerprints,
     get_unpushed_jobs,
     iter_jobs_for_enrichment,
     flag_not_a_job,
@@ -48,13 +50,16 @@ from database.db import (
     mark_pushed,
     mark_verified_synced,
     normalize_title,
+    promote_listed,
     prune_raw,
     record_company_run,
     record_company_sightings,
+    record_crawl_run,
+    save_listed_jobs,
     upsert_job,
 )
 from database import pg
-from database.geo import infer_country
+from database.geo import infer_country, jd_tier
 from extractor.ai_extractor import (
     QuotaExhausted,
     SlotPool,
@@ -228,21 +233,122 @@ def _as_dt(value) -> Optional[datetime]:
 def fetch_priority(job: Dict, now: Optional[datetime] = None) -> float:
     """
     Higher is fetched sooner. recency 0-2 (posted <= 3 d: 2, <= 14 d: 1, unknown: 1),
-    India +2, tech title +1, aging + days since the row was last touched /
-    PRIORITY_AGING_DAYS (capped at 3; new discoveries have none).
+    JD tier 1 (India, remote open to India) +2, tier 2 (target country, or a
+    location we cannot place) +1, tech title +1, aging + days since the row was
+    last touched / PRIORITY_AGING_DAYS (capped at 3; new discoveries have none).
     """
     now = now or datetime.now(timezone.utc)
     posted = _as_dt(job.get("postedAt") or job.get("date_posted") or job.get("created_at"))
     age = (now - posted).total_seconds() / 86400 if posted else None
     score = 1.0 if age is None else 2.0 if age <= 3 else 1.0 if age <= 14 else 0.0
-    if infer_country(job.get("location"))[0] == "IN":
-        score += 2
+    tier = job.get("jd_tier") or jd_tier(job.get("location"), target_countries())
+    score += {1: 2, 2: 1}.get(tier, 0)
     if _TECH_TITLE_RE.search(job.get("title") or ""):
         score += 1
     touched = _as_dt(job.get("updated_at"))
     if touched and PRIORITY_AGING_DAYS > 0:
         score += min(max(0.0, (now - touched).total_seconds() / 86400) / PRIORITY_AGING_DAYS, 3.0)
     return score
+
+
+# ---------------------------------------------------------------------------
+# JD tiers. Listings are always crawled completely; JD fetch + AI follow
+# database.geo.jd_tier: tier 1 (India, remote open to India) and tier 2 (the
+# countries users target) at discovery, tier 3 only on request.
+# ---------------------------------------------------------------------------
+_TARGET_FILE = Path(__file__).resolve().parent / "config" / "target_countries.json"
+_target_countries: Optional[Set[str]] = None
+
+
+def _internal_get(path: str, api_url: Optional[str]):
+    """
+    GET {api_url}{path} with the node key, or None when the endpoint does not exist
+    yet (404), is unreachable, or no api_url/NODE_API_KEY is configured. The seeder
+    must keep working before the hosted API ships these endpoints.
+    """
+    key = (os.environ.get("NODE_API_KEY") or os.environ.get("CAREERAGENT_API_KEY") or "").strip()
+    if not api_url or not key:
+        return None
+    try:
+        r = httpx.get(f"{api_url.rstrip('/')}{path}", headers={"x-api-key": key}, timeout=10)
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:
+        logger.debug(f"{path} unavailable: {e}")
+        return None
+
+
+def target_countries(api_url: Optional[str] = None, refresh: bool = False) -> Set[str]:
+    """
+    ISO country (or region: EU, EMEA, ...) codes users target, for JD tier 2:
+    SEEDER_TARGET_COUNTRIES (comma-separated) wins; else the hosted API's
+    GET /v1/internal/target-countries (the users' open_to.relocate_countries);
+    else config/target_countries.json. Cached for the process.
+    """
+    global _target_countries
+    if _target_countries is not None and not refresh:
+        return _target_countries
+    env = os.environ.get("SEEDER_TARGET_COUNTRIES", "").strip()
+    codes = None
+    if env:
+        codes = env.split(",")
+    else:
+        # TODO(hosted API): ship GET /v1/internal/target-countries -> {"countries": ["US", ...]}
+        # aggregated from users' open_to.relocate_countries. Until then it 404s and the file is used.
+        data = _internal_get("/v1/internal/target-countries", api_url)
+        if isinstance(data, dict):
+            data = data.get("countries")
+        if isinstance(data, list) and data:
+            codes = data
+    if codes is None:
+        try:
+            codes = json.loads(_TARGET_FILE.read_text())
+            codes = codes.get("countries", []) if isinstance(codes, dict) else codes
+        except Exception:
+            codes = []
+    _target_countries = {str(c).strip().upper() for c in codes if str(c).strip()}
+    return _target_countries
+
+
+def remote_jd_requests(api_url: Optional[str]) -> List[str]:
+    """
+    Fingerprints the hosted API wants fetched now (a user opened a tier-3 listing).
+    TODO(hosted API): ship GET /v1/internal/jd-requests -> {"requests": [{"fingerprint"|"url": ...}]};
+    it 404s until then. Local requests go in the jd_requests table (database.db.add_jd_requests).
+    """
+    data = _internal_get("/v1/internal/jd-requests", api_url)
+    if isinstance(data, dict):
+        data = data.get("requests")
+    out = []
+    for r in data if isinstance(data, list) else []:
+        if isinstance(r, str):
+            out.append(r)
+        elif isinstance(r, dict) and (r.get("fingerprint") or r.get("url")):
+            out.append(r.get("fingerprint") or compute_job_fingerprint(r["url"]))
+    return out
+
+
+def split_by_tier(session_factory, jobs: List[Dict]) -> List[Dict]:
+    """
+    Sets each job's jd_tier and returns the ones to fetch. A tier-3 job never seen
+    before is stored as a 'listed' row instead (no fetch, no AI); one already
+    stored (requeued by a request, or a legacy row) is fetched as before.
+    """
+    targets = target_countries()
+    for j in jobs:
+        j["jd_tier"] = jd_tier(j.get("location"), targets)
+    tier3 = [j for j in jobs if j["jd_tier"] == 3]
+    if not tier3:
+        return jobs
+    known = get_known_fingerprints(session_factory, [j["fingerprint"] for j in tier3])
+    listed = [j for j in tier3 if j["fingerprint"] not in known]
+    if listed:
+        save_listed_jobs(session_factory, listed)
+        logger.info(f"JD tiers: {len(listed)} new tier-3 listings stored as 'listed' (fetched only on request).")
+    skip = {j["fingerprint"] for j in listed}
+    return [j for j in jobs if j["fingerprint"] not in skip]
 
 
 def order_fetch_queue(jobs: List[Dict], now: Optional[datetime] = None) -> List[Dict]:
@@ -765,6 +871,14 @@ def select_scheduled_targets(targets: List[Dict], runs: Dict[str, Dict], now: Op
     return chosen
 
 
+class BoardJobs(list):
+    """A board's listings plus what the source said it holds (bridge.mjs completeness)."""
+    fetched: int = 0
+    total_reported: Optional[int] = None
+    truncated: bool = False
+    slices: Optional[int] = None
+
+
 def scrape_provider_unfiltered(provider_target: Dict) -> List[Dict]:
     """Calls bridge.mjs to perform raw unfiltered job discovery for a provider."""
     import subprocess
@@ -773,25 +887,65 @@ def scrape_provider_unfiltered(provider_target: Dict) -> List[Dict]:
         cmd,
         capture_output=True,
         text=True,
-        timeout=900  # 15 min: headroom over the 240 s time budgets inside the large providers
+        # 15 min default: headroom over the 240 s time budgets inside the large
+        # providers; raise with SEEDER_LISTING_BUDGET_MS for sliced giants.
+        timeout=_env_int("SEEDER_BRIDGE_TIMEOUT", 900),
     )
     if result.returncode != 0:
         logger.warning(f"Discovery script error for {provider_target.get('company')}: {result.stderr.strip()}")
-        return []
-    
+        return BoardJobs()
+
     stdout = result.stdout.strip()
     if not stdout:
-        return []
-    
+        return BoardJobs()
+
     try:
         data = json.loads(stdout)
         if isinstance(data, list):
-            return data
+            return BoardJobs(data)
         elif isinstance(data, dict):
-            return data.get("jobs", [])
+            out = BoardJobs(data.get("jobs", []))
+            out.fetched = data.get("raw_network_count", len(out))
+            out.total_reported = data.get("total_reported")
+            out.truncated = bool(data.get("truncated"))
+            out.slices = data.get("slices")
+            return out
     except Exception as e:
         logger.warning(f"Failed to parse bridge output for {provider_target.get('company')}: {e}")
-    return []
+    return BoardJobs()
+
+
+COVERAGE_ALERT = 0.95
+
+
+def account_crawl(session_factory, target: Dict, raw_jobs, seconds: float, ok: bool) -> Optional[str]:
+    """
+    Stores one company's crawl in crawl_runs and returns a WARN line when the board
+    came back incomplete (fetched < 95% of the source's own total, or the provider
+    said it stopped short), else None.
+    """
+    company = target.get("company", "Unknown")
+    fetched = getattr(raw_jobs, "fetched", 0) or len(raw_jobs or [])
+    reported = getattr(raw_jobs, "total_reported", None)
+    truncated = bool(getattr(raw_jobs, "truncated", False)) or (
+        reported is not None and fetched < COVERAGE_ALERT * reported)
+    slices = getattr(raw_jobs, "slices", None)
+    try:
+        record_crawl_run(session_factory, company, target.get("provider"), fetched, reported, truncated, slices, seconds, ok)
+    except Exception as e:
+        logger.debug(f"crawl_runs write failed for {company}: {e}")
+    if not truncated:
+        return None
+    pct = f" ({fetched / reported:.0%})" if reported else ""
+    line = f"{company}: fetched {fetched} of {reported if reported is not None else '?'} reported{pct}"
+    logger.warning(f"Incomplete board: {line}")
+    return line
+
+
+def log_coverage_summary(lines: List[str]) -> None:
+    if lines:
+        _report(f"Coverage: {len(lines)} boards incomplete (python -m scripts.coverage_report): " + "; ".join(lines[:10])
+                + (" ..." if len(lines) > 10 else ""))
 
 
 def _api_headers() -> Dict[str, str]:
@@ -1502,6 +1656,7 @@ async def run_enumerated_batches(
     slot_sampler = make_slot_sampler(session_factory)
 
     totals = {"companies": 0, "new": 0, "seen": 0, "discovery_failures": 0, "closed": 0, "reopened": 0}
+    coverage_lines: List[str] = []
     num_batches = (len(enum_targets) + batch_size - 1) // batch_size
     logger.info(f"=== Enumerated tier: {len(enum_targets)} boards in {num_batches} batches of {batch_size} ===")
 
@@ -1547,6 +1702,9 @@ async def run_enumerated_batches(
             totals["discovery_failures"] += 1
         await metrics.record_discovery(company, len(out))
         await asyncio.to_thread(record_company_run, session_factory, company, len(out), time.perf_counter() - t0, bool(out))
+        warn = await asyncio.to_thread(account_crawl, session_factory, target, raw_jobs, time.perf_counter() - t0, bool(out))
+        if warn:
+            coverage_lines.append(warn)
         return out
 
     processed = 0
@@ -1561,6 +1719,7 @@ async def run_enumerated_batches(
             delta_jobs = [j for j in batch_jobs if j["fingerprint"] not in existing]
             seen_count = len(batch_jobs) - len(delta_jobs)
             batch_jobs = None  # release discovery payloads before fetching
+            delta_jobs = split_by_tier(session_factory, delta_jobs)
             delta_jobs = order_fetch_queue(delta_jobs)
             if max_jobs:
                 delta_jobs = delta_jobs[: max(0, max_jobs - processed)]
@@ -1616,6 +1775,7 @@ async def run_enumerated_batches(
                 logger.info(f"[enumerated] --max-jobs {max_jobs} reached; stopping.")
                 break
 
+    log_coverage_summary(coverage_lines)
     if totals["closed"] or totals["reopened"]:
         logger.info(f"[enumerated] closure check: {totals['closed']} jobs closed, {totals['reopened']} reopened.")
     return totals
@@ -1799,6 +1959,11 @@ async def run_seeder_async(
     # -------------------------------------------------------------
     # STAGE 1 / FULL PIPELINE: DISCOVERY & FETCHING
     # -------------------------------------------------------------
+    # JD tiers for this run: the target countries (tier 2), and tier-3 listings
+    # someone asked for (jd_requests table + the hosted API), requeued to fetch.
+    targets = target_countries(api_url, refresh=True)
+    requeued = apply_jd_requests(session_factory, remote_jd_requests(api_url))
+    logger.info(f"JD tiers: target countries {sorted(targets) or 'none'}; {requeued} requested listings requeued.")
     default_conc = int(os.environ.get("SEEDER_CONCURRENCY", "20"))
     effective_concurrency = concurrency or default_conc
 
@@ -1901,6 +2066,7 @@ async def run_seeder_async(
             close_after = int(os.environ.get("SEEDER_CLOSE_AFTER_MISSES", "2"))
             close_after_hours = float(os.environ.get("SEEDER_CLOSE_AFTER_HOURS", "24"))
             closure_totals = {"closed": 0, "reopened": 0}
+            coverage_lines: List[str] = []
 
             async def discovery_worker(worker_id: int):
                 while True:
@@ -1948,9 +2114,16 @@ async def run_seeder_async(
                         async with discovery_lock:
                             discovered_jobs.extend(out_jobs)
                         await asyncio.to_thread(record_company_run, session_factory, company, len(out_jobs), co_duration, bool(out_jobs))
+                        warn = await asyncio.to_thread(account_crawl, session_factory, target, raw_jobs, co_duration, bool(out_jobs))
+                        if warn:
+                            coverage_lines.append(warn)
+                        if out_jobs:
+                            await asyncio.to_thread(promote_listed, session_factory, company,
+                                                    lambda loc: jd_tier(loc, target_countries()))
                         discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
                     except Exception as e:
                         await asyncio.to_thread(record_company_run, session_factory, company, 0, time.perf_counter() - t_co_start, False)
+                        await asyncio.to_thread(account_crawl, session_factory, target, [], time.perf_counter() - t_co_start, False)
                         discovery_db.update_worker(worker_id, f"❌ {company[:20]}: error ({str(e)[:20]})")
                     finally:
                         discovery_db.increment_done()
@@ -1966,6 +2139,7 @@ async def run_seeder_async(
             discovery_db.finish()
 
             total_disc_time = time.perf_counter() - t_discovery_start
+            log_coverage_summary(coverage_lines)
             if closure_totals["closed"] or closure_totals["reopened"]:
                 logger.info(
                     f"Closure check: {closure_totals['closed']} jobs marked closed "
@@ -2007,6 +2181,7 @@ async def run_seeder_async(
             logger.info(f"Central registry returned {len(indexed_remote_fps)} pre-indexed jobs.")
             delta_jobs = [j for j in delta_jobs if j["fingerprint"] not in indexed_remote_fps]
 
+        delta_jobs = split_by_tier(session_factory, delta_jobs)
         if max_jobs and delta_jobs:
             delta_jobs = order_fetch_queue(delta_jobs)[:max_jobs]
 
