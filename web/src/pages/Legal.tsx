@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
 import { LEGAL, isUnfilled, type LegalField } from '../config/legal';
+import { LINKS } from '../config/links';
 
 /**
  * Privacy, Terms, Refunds, Shipping and Contact. Everything here is written from what the hosted
@@ -9,7 +10,6 @@ import { LEGAL, isUnfilled, type LegalField } from '../config/legal';
  */
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
-const SELF_HOST_URL = 'https://github.com/koteshrv/career-agent';
 
 /** One business detail from src/config/legal.ts. Unfilled values are highlighted so none ship by accident. */
 function F({ k }: { k: LegalField }) {
@@ -67,7 +67,7 @@ export function Privacy() {
           <li>AI features run on Google Gemini (paid API tier) in the United States. Your resume file is never uploaded.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
           <li>You can see, correct and delete your data. Deleting your account removes everything except invoices, which tax law makes us keep.</li>
-          <li>Self-hosting CareerAgent from <a className={a} href={SELF_HOST_URL} target="_blank" rel="noreferrer">GitHub</a> keeps all of it on your own machine; none of the services below are involved.</li>
+          <li>Self-hosting CareerAgent keeps all of it on your own machine; none of the services below are involved.</li>
         </ul>
       </section>
 
@@ -252,7 +252,7 @@ export function Privacy() {
       <section>
         <h2>Self-hosting</h2>
         <p>
-          The <a className={a} href={SELF_HOST_URL} target="_blank" rel="noreferrer">self-hosted CareerAgent</a> runs on
+          The self-hosted CareerAgent (linked as "Self-host on GitHub" at the foot of this page) runs on
           your own computer. Your resume, profile, scores and drafts stay there, and AI requests go from your machine to
           the provider you configure. This policy covers only the hosted service at this domain.
         </p>
@@ -484,7 +484,7 @@ export function Contact() {
         <h2>Bugs and feature requests</h2>
         <p>
           The fastest route is{' '}
-          <a className={a} href="https://github.com/koteshrv/career-agent-web/issues" target="_blank" rel="noreferrer">
+          <a className={a} href={LINKS.issues} target="_blank" rel="noreferrer">
             an issue on GitHub
           </a>
           , where development happens in the open. For a posting that is dead, closed or wrong, use the flag on the

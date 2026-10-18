@@ -15,6 +15,7 @@ import { getStoredProfile, getStoredApplications, hydrateFromExtension } from '.
 import { pingExtension, getExtensionId, setExtensionIdOverride } from '../lib/extensionBridge';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
+import { LINKS } from '../config/links';
 import { usePushKey } from '../lib/saas/hooks';
 import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
 
@@ -132,7 +133,7 @@ export function Settings() {
             </Button>
             {!detected && (
               <Button asChild variant="link">
-                <a href="https://github.com/koteshrv/career-agent-extension/releases/latest" target="_blank" rel="noreferrer">
+                <a href={LINKS.extensionDownload} target="_blank" rel="noreferrer">
                   Get the extension
                   <ExternalLink />
                 </a>

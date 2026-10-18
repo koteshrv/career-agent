@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { version as APP_VERSION } from '../../package.json';
+import { LINKS } from '../config/links';
 
-const DISCORD_URL = import.meta.env.VITE_DISCORD_URL || '';
 const item = 'hover:text-foreground transition-colors';
 const LEGAL = [
   { to: '/privacy', label: 'Privacy' },
@@ -13,7 +13,7 @@ const LEGAL = [
 
 /**
  * One quiet row of site links at the bottom of scrolling pages, at the
- * header's width on every page. The full-height workspaces get the compact
+ * header's width on every page. The only place the repo and community links appear. The full-height workspaces get the compact
  * strip (WorkspaceFooter) instead.
  */
 export function SiteFooter() {
@@ -25,8 +25,9 @@ export function SiteFooter() {
         <Link to="/pricing" className={item}>Pricing</Link>
         {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
         <Link to="/portals" className={item}>Companies we index</Link>
-        <a href="https://github.com/koteshrv/career-agent-web" target="_blank" rel="noreferrer" className={item}>GitHub</a>
-        {DISCORD_URL && <a href={DISCORD_URL} target="_blank" rel="noreferrer" className={item}>Discord</a>}
+        <a href={LINKS.webRepo} target="_blank" rel="noreferrer" className={item}>GitHub</a>
+        <a href={LINKS.selfHostRepo} target="_blank" rel="noreferrer" className={item}>Self-host on GitHub</a>
+        <a href={LINKS.discord} target="_blank" rel="noreferrer" className={item}>Discord</a>
         <span className="sm:ml-auto">v{APP_VERSION} &middot; Open source, MIT license</span>
       </div>
     </footer>

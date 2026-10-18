@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useSWRInfinite from 'swr/infinite';
-import { Search, Building2, ArrowRight, MessageCircle, CircleDot } from 'lucide-react';
+import { Search, Building2, ArrowRight, CircleDot } from 'lucide-react';
 import { CompanyLogo } from '../components/CompanyLogo';
-import { IndexStory } from '../components/IndexStory';
 import { Input } from '../components/ui/field';
 import { Button } from '../components/ui/button';
 import { SegmentedControl } from '../components/ui/segmented';
@@ -11,10 +10,9 @@ import { EmptyState } from '../components/ui/empty-state';
 import { Page, PageHeader } from '../components/ui/page';
 import { fetcher } from '../lib/api';
 import type { CompaniesResponse, CompanySummary } from '../lib/api';
+import { LINKS } from '../config/links';
 
 const PAGE = 50;
-const DISCORD_URL = import.meta.env.VITE_DISCORD_URL || '';
-const ISSUES_URL = 'https://github.com/koteshrv/career-agent-web/issues/new?title=Add%20employer%3A%20';
 type Sort = 'roles' | 'name';
 
 /** The employers in the index, from /v1/companies: live open-role counts, search, sort, and a straight path to their postings. */
@@ -122,26 +120,16 @@ export function Portals() {
               </Button>
             </div>
           )}
-          <section aria-labelledby="how-built" className="mt-10 grid gap-6 border-t border-border pt-8 lg:grid-cols-[3fr_2fr]">
-            <div>
-              <IndexStory />
-            </div>
-            <div id="request-employer" className="scroll-mt-24 self-start rounded-md border border-border bg-card p-5">
-              <h2 className="text-base font-medium text-foreground">Missing an employer?</h2>
+          <section aria-labelledby="request-employer-title" className="mt-10 border-t border-border pt-8">
+            <div id="request-employer" className="scroll-mt-24 max-w-md rounded-md border border-border bg-card p-5">
+              <h2 id="request-employer-title" className="text-base font-medium text-foreground">Missing an employer?</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Send us the company name and its careers page. We add it once we can read its job listings reliably.
+                Send us the company name and its careers page. We add it once we can read its job listings reliably.{' '}
+                <Link to="/about" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">How the index is built</Link>.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                {DISCORD_URL && (
-                  <Button asChild variant="primary" size="sm">
-                    <a href={DISCORD_URL} target="_blank" rel="noreferrer">
-                      <MessageCircle />
-                      Ask in Discord
-                    </a>
-                  </Button>
-                )}
-                <Button asChild size="sm" variant={DISCORD_URL ? 'secondary' : 'primary'}>
-                  <a href={ISSUES_URL} target="_blank" rel="noreferrer">
+                <Button asChild size="sm" variant="primary">
+                  <a href={LINKS.addEmployerIssue} target="_blank" rel="noreferrer">
                     <CircleDot />
                     Open an issue
                   </a>

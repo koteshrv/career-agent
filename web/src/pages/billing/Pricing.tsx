@@ -243,8 +243,7 @@ export function Pricing() {
           ))}
         </div>
         <p className="mt-4 text-sm text-muted-foreground">
-          Something else? Read <Link to="/about#privacy" className={a}>how your data is handled</Link> or ask on{' '}
-          <a href="https://discord.gg/ckafJ5wTKK" target="_blank" rel="noreferrer" className={a}>Discord</a>.
+          Something else? Read <Link to="/privacy" className={a}>how your data is handled</Link> or <Link to="/contact" className={a}>get in touch</Link>.
         </p>
       </Section>
     </Page>
