@@ -11,7 +11,7 @@ async function viaResend(payload: object): Promise<void> {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${config.resendApiKey}`, 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(config.emailReplyTo ? { reply_to: config.emailReplyTo, ...payload } : payload),
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`Resend responded ${res.status}`);

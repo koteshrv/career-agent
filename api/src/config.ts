@@ -60,7 +60,9 @@ export const config = {
   githubClientSecret: process.env.GITHUB_CLIENT_SECRET || '',
   emailProvider: process.env.EMAIL_PROVIDER || 'log',
   resendApiKey: process.env.RESEND_API_KEY || '',
-  emailFrom: process.env.EMAIL_FROM || 'CareerAgent <login@careeragent.fyi>',
+  emailFrom: process.env.EMAIL_FROM || 'CareerAgent <notifications@careeragent.fyi>',
+  // Every email the API sends answers to this, so a reply reaches a person. Empty sends none.
+  emailReplyTo: process.env.EMAIL_REPLY_TO ?? 'support@careeragent.fyi',
   // Circuit breaker on the mail provider's quota (Resend free tier: 100/day).
   emailDailyLimit: int('EMAIL_DAILY_LIMIT', 100),
   // Pro prices in rupees before 18% GST, as checkout and the pricing page show
