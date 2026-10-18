@@ -41,7 +41,7 @@ export function WorkspaceFooter() {
   const { pathname } = useLocation();
   if (!WORKSPACES.some((w) => pathname === w || pathname.startsWith(`${w}/`))) return null;
   return (
-    <footer className="shrink-0 mb-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-border text-xs text-muted-foreground md:mb-0">
+    <footer className="shrink-0 mb-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-border text-xs text-muted-foreground lg:mb-0">
       <nav aria-label="Legal" className="no-scrollbar mx-auto flex w-full max-w-[1360px] items-center gap-x-4 overflow-x-auto whitespace-nowrap px-4 py-2 sm:px-8">
         {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
         <Link to="/pricing" className={item}>Pricing</Link>

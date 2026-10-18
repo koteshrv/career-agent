@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock, ArrowLeft, SearchX } from 'lucide-react';
@@ -25,12 +25,15 @@ import { saas, type ServerMatch } from '../lib/saas/client';
 import { AppliedButton } from '../components/AppliedButton';
 
 const PAGE_SIZE = 50;
+/** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
+const feedScroll = new Map<string, number>();
 
 
 /** Jobs (`all`) is the whole feed with the user's own filters. For you (`matches`) searches with the profile's defaults and can triage with AI. */
 export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const { id: pathId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const matches = mode === 'matches';
   const defaults = useMemo(() => readSearchDefaults(), []);
@@ -98,8 +101,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     const qs = nextParams.toString() ? '?' + nextParams.toString() : '';
     const basePath = mode === 'matches' ? '/matches' : '/jobs';
     
+    // Opening a posting from the list is a history entry, so a phone's back gesture returns to the list; switching
+    // postings replaces it. Closing one that was opened that way goes back instead of stacking another list entry.
     if (id) {
-      navigate(basePath + '/' + id + qs, { replace: true });
+      navigate(basePath + '/' + id + qs, { replace: Boolean(selectedJobId), state: selectedJobId ? location.state : { fromList: true } });
+    } else if ((location.state as { fromList?: boolean } | null)?.fromList) {
+      navigate(-1);
     } else {
       navigate(basePath + qs, { replace: true });
     }
@@ -177,6 +184,24 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     io.observe(target);
     return () => io.disconnect();
   }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length, fromServer, setServerSize, jobs.length]);
+
+  // Put the list back where this feed was left once enough pages have loaded to reach it, on mount, on a filter change
+  // (a different feed, so usually the top) and when a phone closes a posting and the list shows again.
+  const scrollKey = `${mode}?${baseKey}`;
+  const restoreTo = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    restoreTo.current = feedScroll.get(scrollKey) ?? 0;
+  }, [scrollKey, selectedJobId]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const want = restoreTo.current;
+    if (!el || want === null || el.offsetParent === null) return;
+    el.scrollTop = want;
+    if (el.scrollTop >= want - 1 || isReachingEnd) restoreTo.current = null;
+  }, [scrollKey, selectedJobId, jobs.length, isReachingEnd]);
+  const rememberScroll = (e: { currentTarget: HTMLDivElement }) => {
+    if (restoreTo.current === null) feedScroll.set(scrollKey, e.currentTarget.scrollTop);
+  };
 
   // Desktop keeps a posting open at all times; phones open one only on tap. A deep link (/jobs/:id, ?job=) to a
   // posting outside the loaded list is fetched by id; the key matches ReadingPane's, so SWR asks only once.
@@ -360,7 +385,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
           <div className="flex flex-1 min-h-0 gap-4">
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[420px] xl:w-[460px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
-              <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
+              <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
                 {isLoadingInitialData && (
                   <ul aria-busy="true" aria-label="Loading postings">
                     {Array.from({ length: 8 }).map((_, i) => (

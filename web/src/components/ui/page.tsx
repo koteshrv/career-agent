@@ -21,19 +21,21 @@ const measure = (width: 'narrow' | 'wide') => (width === 'narrow' ? 'max-w-[800p
  * bottom of the viewport on short pages, so it looks the same on every page.
  */
 export function Page({ width = 'narrow', className, footer = true, bottomBar = false, children }: PageProps) {
+  // `relative`: an absolutely positioned descendant (every sr-only input, caption and label) is otherwise placed against
+  // the document, at its offset deep inside this scroller, and the document grows a second scrollbar.
   if (!footer) {
     return (
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="relative flex-1 min-h-0 overflow-y-auto">
         <div className={cn('mx-auto w-full px-4 sm:px-8 py-8 pb-6 md:pb-12', measure(width), className)}>{children}</div>
       </div>
     );
   }
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto">
+    <div className="relative flex-1 min-h-0 overflow-y-auto">
       <div className="flex min-h-full flex-col">
         <div className={cn('mx-auto w-full flex-1 px-4 sm:px-8 pt-8 pb-12', measure(width), className)}>{children}</div>
-        {/* Clearance below the footer: the mobile tab bar (3.5rem), plus the page's own fixed bar if it has one. */}
-        <div className={cn(bottomBar ? 'pb-28 md:pb-14' : 'pb-14 md:pb-0')}>
+        {/* Clearance below the footer: the tab bar (3.5rem + safe area) below lg, plus the page's own fixed bar if it has one. */}
+        <div className={cn(bottomBar ? 'pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-14' : 'pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0')}>
           <SiteFooter />
         </div>
       </div>

@@ -201,7 +201,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
         {STATUS_ORDER.map((status) => {
           const col = apps.filter((a) => a.status === status);
           return (
-            <section key={status} aria-labelledby={`col-${status}`} className="flex min-w-[240px] flex-1 flex-col rounded-md bg-muted/50">
+            <section key={status} aria-labelledby={`col-${status}`} className="flex min-w-[220px] flex-1 flex-col rounded-md bg-muted/50">
               <h2 id={`col-${status}`} className="flex items-center gap-2 px-4 pt-3.5 pb-2 text-sm font-medium text-foreground">
                 <StatusDot status={status} />
                 {STATUS_CONFIG[status].label}

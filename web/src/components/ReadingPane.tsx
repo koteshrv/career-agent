@@ -196,7 +196,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
           <header className="flex items-start gap-3.5">
             <CompanyLogo name={current.company} className="size-12 shrink-0 rounded-md border border-border" />
             <div className="min-w-0 flex-1">
@@ -210,9 +210,9 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
           </header>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button asChild variant="primary" size="lg">
+            <Button asChild variant="primary" size="lg" className="max-w-full">
               <a href={destinationUrl} target="_blank" rel="noopener noreferrer">
-                Apply on {current.company}'s site
+                <span className="truncate">Apply on {current.company}'s site</span>
                 <ExternalLink />
               </a>
             </Button>

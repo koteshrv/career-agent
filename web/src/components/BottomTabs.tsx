@@ -13,12 +13,12 @@ const TABS = [
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
 ] as const;
 
-/** Phone navigation. Replaces the header nav under 768px. */
+/** Phone and tablet navigation. Replaces the header nav under 1024px, where the header has no room for it. */
 export function BottomTabs() {
   const [apps] = useStoredApplications();
   const dueCount = groupFollowUps(apps).actionable;
   return (
-    <nav aria-label="Primary" className="md:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="Primary" className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]">
       <ul className="grid grid-cols-6">
         {TABS.map((t) => (
           <li key={t.to}>

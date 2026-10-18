@@ -28,7 +28,7 @@ export function Header() {
           <Link to="/jobs" className="flex items-center" aria-label="CareerAgent home">
             <Logo />
           </Link>
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
+          <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
             {NAV.map((item) => (
               <NavLink
                 key={item.to}
@@ -36,7 +36,7 @@ export function Header() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    'inline-flex h-8 items-center gap-2 rounded-xs px-3 text-sm font-medium transition-colors',
+                    'inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-xs px-3 text-sm font-medium transition-colors',
                     isActive ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
                   )
                 }
@@ -55,7 +55,7 @@ export function Header() {
         <div className="flex items-center gap-1">
           <Link
             to="/about"
-            className="hidden sm:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             About
           </Link>
@@ -63,7 +63,7 @@ export function Header() {
             href={LINKS.newIssue}
             target="_blank"
             rel="noreferrer"
-            className="hidden sm:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             Report issue
           </a>
@@ -78,7 +78,7 @@ export function Header() {
             aria-label={extension === null ? 'Checking extension' : extension ? 'Extension connected. Open settings' : 'Extension not connected. Open settings'}
           >
             <span aria-hidden="true" className={cn('size-2 rounded-full', extension ? 'bg-dot-green' : extension === null ? 'bg-border-strong' : 'bg-muted-foreground/60')} />
-            <span className="hidden sm:inline">{extension === null ? 'Extension' : extension ? 'Extension connected' : 'Install extension'}</span>
+            <span className="hidden whitespace-nowrap sm:max-lg:inline xl:inline">{extension === null ? 'Extension' : extension ? 'Extension connected' : 'Install extension'}</span>
           </Link>
           <AccountMenu />
         </div>
