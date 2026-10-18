@@ -62,7 +62,7 @@ describe('email code sign-in', () => {
       user: { email, name: null, avatarUrl: null, emailVerified: true, signInMethod: 'email' },
       subscription: { plan: 'free', status: 'none', interval: null, currency: null, provider: null },
       usage: { creditsIncluded: 10, creditsUsed: 0 }, // FREE_MONTHLY_CREDITS default
-      entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import'],
+      entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor'],
     });
 
     // Only the token's hash is stored, and the code is single use.

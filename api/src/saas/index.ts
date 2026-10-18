@@ -11,6 +11,7 @@ import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
 import { SaasError, applySessionRefresh, extensionBearer } from './session';
 import { storageRoutes } from './storage';
+import { resumeRoutes } from './resume';
 
 const DEFAULT_CODES: Record<number, string> = {
   400: 'invalid_input', 401: 'unauthenticated', 403: 'csrf', 404: 'not_found',
@@ -94,4 +95,5 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(feedRoutes);
   await app.register(storageRoutes);
   await app.register(pushRoutes);
+  await app.register(resumeRoutes);
 }

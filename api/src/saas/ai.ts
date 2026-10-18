@@ -5,6 +5,7 @@ import { isValidUuid } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
 import { accountFor, entitlementsFor, getUsage, refund, reserve, type Account } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
+import { groundResume, normalizeResume, type Resume } from './resume';
 import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
 /**
@@ -67,6 +68,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
   scorePerJob: 250, draft: 1200, resumeImport: 4000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 250,
+  tailor: 3000,
 } as const;
 
 // ---------------------------------------------------------------- output validation
@@ -420,6 +422,48 @@ function parseAnswer(text: string) {
 
 const RESUME_CHARS = 12_000;
 
+// ---------------------------------------------------------------- tailored resume
+
+export const tailorPrompt = (q: { job: object; profile: unknown; resume: string }) => `Tailor the candidate's resume to the job below.
+${DATA_NOTE}
+Only reorder, select and reword what the profile and resume text already say. Never invent or change employers, job titles, dates, degrees, schools, numbers or metrics, and never add a skill they do not list. Copy employers, titles, schools, degrees and dates exactly as written. Lead with the experience and skills most relevant to the job, and rewrite bullets to use the job's wording where it is true to the source.
+Candidate profile:
+${data(q.profile)}
+Resume text:
+${data(q.resume)}
+Job:
+${data(q.job)}
+Return JSON only: {"resume":{"name":"","headline":"","contact":["email, phone, city or profile link, as written"],"summary":"2-3 sentences","skills":["most relevant first"],"experience":[{"company":"","title":"","location":"","start":"","end":"","bullets":["at most 6"]}],"education":[{"institution":"","degree":"","field":"","year":""}]},"changes":["at most 6 short notes on what you changed and why"]}.`;
+
+/** Every string and number in a value, one per line: the profile's facts without its JSON keys. */
+const leafText = (v: unknown): string =>
+  typeof v === 'string' || typeof v === 'number' ? String(v) : v && typeof v === 'object' ? Object.values(v).map(leafText).join('\n') : '';
+
+/** The fields the profile states itself win over the model's copy of them: name, contact lines and education. */
+function fromProfile(p: any): Partial<Resume> {
+  if (!p || typeof p !== 'object') return {};
+  const name = [p.firstName, p.lastName].filter((x) => typeof x === 'string' && x.trim()).join(' ');
+  const contact = [p.email, p.phone, p.location, p.linkedinUrl, p.githubUrl, p.portfolioUrl].filter((x) => typeof x === 'string' && x.trim());
+  const education = Array.isArray(p.education)
+    ? p.education.filter((e: any) => e?.institution).map((e: any) => ({
+      institution: e.institution, degree: e.degree ?? '', field: e.fieldOfStudy ?? '', year: e.graduationYear ?? '',
+    }))
+    : [];
+  return { ...(name ? { name } : {}), ...(contact.length ? { contact } : {}), ...(education.length ? { education } : {}) };
+}
+
+function parseTailored(text: string, source: string, profile: unknown) {
+  const out = parseJson(text);
+  if (!out?.resume || typeof out.resume !== 'object') throw new BadOutput('no resume');
+  const { resume, dropped } = groundResume(normalizeResume(out.resume), source);
+  if (!resume.experience.length && !resume.summary) throw new BadOutput('nothing grounded');
+  return {
+    resume: normalizeResume({ ...resume, ...fromProfile(profile) }),
+    dropped: dropped.slice(0, 30),
+    changes: (Array.isArray(out.changes) ? out.changes : []).map(cleanReason).filter(Boolean).slice(0, 6),
+  };
+}
+
 // ---------------------------------------------------------------- routes
 
 export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
@@ -642,6 +686,65 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       meter(g, 'draft_answer', 0, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer), parseAnswer, undefined, reply.log));
     if (!out) return reply;
     return out.parsed;
+  });
+
+  // A tailored resume as structured JSON (rendered by POST /v1/resume/render). 1 credit, the `tailor` daily cap.
+  app.post('/v1/ai/tailor', {
+    bodyLimit: 128 * 1024,
+    attachValidation: true,
+    schema: {
+      body: {
+        type: 'object',
+        properties: {
+          job_id: { type: 'string', maxLength: 64 },
+          job: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', maxLength: 300 },
+              company: { type: 'string', maxLength: 200 },
+              description: { type: 'string', maxLength: 8000 },
+            },
+          },
+          profile: profileSchema,
+          resumeText: { type: 'string', maxLength: 50_000 },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const g = await gate(request, reply, 'ai_tailor');
+    if (!g) return reply;
+    const body = request.body as { job_id?: string; job?: { title?: string; company?: string; description?: string }; profile?: object; resumeText?: string };
+    if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
+    let job: Job | undefined;
+    if (body.job?.description?.trim()) {
+      job = { id: body.job_id ?? 'job', title: body.job.title, company: body.job.company, description: body.job.description };
+    } else if (body.job_id) {
+      if (!isValidUuid(body.job_id)) return fail(reply, 400, 'invalid_input', 'job_id must be a CareerAgent job id.');
+      [job] = await resolveJobs([{ id: body.job_id }]);
+      if (!job) return fail(reply, 404, 'not_found', 'That job could not be found.');
+    } else {
+      return fail(reply, 400, 'invalid_input', 'Send the job id or the job description.');
+    }
+
+    const [stored, storedResume] = await Promise.all([
+      body.profile ? null : getProfile(g.userId),
+      body.resumeText?.trim() ? null : pool.query(
+        'SELECT text FROM resumes WHERE user_id = $1 AND text IS NOT NULL ORDER BY is_primary DESC, created_at DESC LIMIT 1', [g.userId]
+      ).then((r) => String(r.rows[0]?.text ?? '')),
+    ]);
+    const profile = body.profile ?? (stored ? Object.fromEntries(Object.entries(stored).filter(([k]) => !SETTINGS_KEYS.includes(k))) : null);
+    const resume = (body.resumeText?.trim() || storedResume || '').slice(0, RESUME_CHARS);
+    const p = profile as any;
+    if (!resume && !(p?.experiences?.length || p?.summary)) {
+      return fail(reply, 400, 'no_source', 'Add your experience to your profile or upload a resume first, so the resume comes from your own facts.');
+    }
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'tailor')) return reply;
+    const source = `${leafText(profile)}\n${resume}`;
+    const prompt = tailorPrompt({ job: { title: job.title, company: job.company, description: job.description }, profile, resume });
+    const out = await metered(reply, g, meter(g, 'ai_tailor', 1,
+      () => model.generateJson(prompt, MAX_OUTPUT.tailor), (text) => parseTailored(text, source, profile), undefined, reply.log));
+    if (!out) return reply;
+    return { ...out.parsed, creditsLeft: out.creditsLeft };
   });
 
   app.get('/v1/ai/usage', async (request, reply) => {

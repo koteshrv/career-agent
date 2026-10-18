@@ -1385,6 +1385,105 @@ paths:
         '502':
           $ref: '#/components/responses/AiUpstream'
 
+  /v1/ai/tailor:
+    post:
+      summary: Tailor the Resume to a Job
+      description: >
+        One credit, the `tailor` daily cap (Free accounts spend their monthly credits here too). The model only
+        reorders and rewords the source: the `profile` and `resumeText` sent, or else the stored profile and primary
+        resume's text. An employer, title, school, date, contact line or skill the source does not contain is dropped,
+        and so is a bullet carrying a number the source never states; `dropped` lists each. Name, contact lines and
+        education come from the profile when it has them. Render the result with `POST /v1/resume/render`.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Send `job_id` or `job.description`.
+              properties:
+                job_id:
+                  type: string
+                  format: uuid
+                job:
+                  type: object
+                  properties:
+                    title: { type: string, maxLength: 300 }
+                    company: { type: string, maxLength: 200 }
+                    description: { type: string, maxLength: 8000 }
+                profile:
+                  $ref: '#/components/schemas/CandidateProfile'
+                resumeText:
+                  type: string
+                  maxLength: 50000
+      responses:
+        '200':
+          description: The tailored resume.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resume:
+                    $ref: '#/components/schemas/Resume'
+                  changes:
+                    type: array
+                    items: { type: string }
+                    description: The model's own notes on what it changed, without links.
+                  dropped:
+                    type: array
+                    items: { type: string }
+                    description: What validation removed because the source does not contain it.
+                  creditsLeft:
+                    type: integer
+        '400':
+          description: "`invalid_input`, or `no_source` when there is no profile experience or resume to work from."
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/OutOfCredits'
+        '403':
+          $ref: '#/components/responses/UpgradeRequired'
+        '404':
+          description: The `job_id` is not in the index.
+        '429':
+          $ref: '#/components/responses/SaasRateLimited'
+        '502':
+          $ref: '#/components/responses/AiUpstream'
+
+  /v1/resume/render:
+    post:
+      summary: Typeset a Resume as PDF
+      description: >
+        Not metered. Typst fills one fixed single-column template from the JSON as data, so the text is never read
+        as markup. 64 KB body; 10 renders a minute per user (`RENDER_RPM_USER`).
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Resume'
+      responses:
+        '200':
+          description: The PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Not valid, a field over its limit, or empty.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          description: "`rate_limited`"
+        '503':
+          description: "`busy` (too many renders at once) or `render_unavailable` (no Typst on this server)."
+
 components:
   securitySchemes:
     readerJwt:
@@ -1483,6 +1582,39 @@ components:
             $ref: '#/components/schemas/SaasError'
 
   schemas:
+    Resume:
+      type: object
+      description: Every field optional on input; responses always carry all of them.
+      properties:
+        name: { type: string, maxLength: 120 }
+        headline: { type: string, maxLength: 200 }
+        contact: { type: array, maxItems: 8, items: { type: string, maxLength: 200 } }
+        summary: { type: string, maxLength: 1500 }
+        skills: { type: array, maxItems: 60, items: { type: string, maxLength: 80 } }
+        experience:
+          type: array
+          maxItems: 15
+          items:
+            type: object
+            properties:
+              company: { type: string, maxLength: 200 }
+              title: { type: string, maxLength: 200 }
+              location: { type: string, maxLength: 120 }
+              start: { type: string, maxLength: 40 }
+              end: { type: string, maxLength: 40 }
+              bullets: { type: array, maxItems: 10, items: { type: string, maxLength: 400 } }
+        education:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            properties:
+              institution: { type: string, maxLength: 200 }
+              degree: { type: string, maxLength: 200 }
+              field: { type: string, maxLength: 200 }
+              year: { type: string, maxLength: 20 }
+        paper: { type: string, enum: [a4, us-letter], default: a4 }
+
     StructuredMetadata:
       type: object
       description: Factual pre-processed AI metadata extracted from job postings (max 16 KB).
@@ -1816,7 +1948,7 @@ components:
             (`usage.creditsIncluded` > 0), none otherwise. Background matching stays Pro-only.
           items:
             type: string
-            enum: [ai_evaluate, ai_drafts, ai_resume_import]
+            enum: [ai_evaluate, ai_drafts, ai_resume_import, ai_tailor]
 
     Invoice:
       type: object

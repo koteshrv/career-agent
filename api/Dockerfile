@@ -16,6 +16,22 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
+# Typst typesets tailored resumes (POST /v1/resume/render, src/saas/resume.ts): one static musl binary with its
+# fonts built in. Pinned release, checksum-verified, for the platform being built (amd64, or arm64 for the Pi).
+# A version bump updates both checksums (GitHub lists them as each asset's digest).
+ARG TARGETARCH
+RUN set -eu; \
+    case "${TARGETARCH:-$(uname -m)}" in \
+      amd64|x86_64) t=x86_64; sum=a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c ;; \
+      arm64|aarch64) t=aarch64; sum=5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee ;; \
+      *) echo "no Typst build for ${TARGETARCH:-$(uname -m)}" >&2; exit 1 ;; \
+    esac; \
+    wget -qO /tmp/typst.tar.xz "https://github.com/typst/typst/releases/download/v0.15.1/typst-$t-unknown-linux-musl.tar.xz"; \
+    echo "$sum  /tmp/typst.tar.xz" | sha256sum -c -; \
+    tar -xJf /tmp/typst.tar.xz -C /tmp; \
+    install -m 0755 "/tmp/typst-$t-unknown-linux-musl/typst" /usr/local/bin/typst; \
+    rm -rf /tmp/typst*; \
+    typst --version
 # Applied by dist/migrate.js on boot: schema.sql to an empty database,
 # migrations/ to an existing one.
 COPY schema.sql ./
