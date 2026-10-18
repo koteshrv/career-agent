@@ -1,7 +1,7 @@
 import type * as React from 'react';
 
 /** How the job index is built: shown on the Companies page and on About. Facts here must match the crawler. */
-export function IndexStory({ headingId = 'how-built', lead = 'Every hour, for every employer above:' }: { headingId?: string; lead?: React.ReactNode }) {
+export function IndexStory({ headingId, lead }: { headingId: string; lead: React.ReactNode }) {
   return (
     <>
       <h2 id={headingId} className="text-lg font-medium text-foreground">How this index is built</h2>

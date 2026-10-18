@@ -10,7 +10,7 @@
 - Self-host: https://github.com/koteshrv/career-agent
 
 ## Core features
-- Postings read hourly from employers' own hiring systems, not job-board reposts
+- Postings read from employers' own hiring systems, not job-board reposts
 - Each posting fingerprinted: duplicates shown once, closed roles dropped within a day
 - Filters for seniority, years of experience, stack, salary, workplace and visa details
 - Match scores and application drafts with AI (Pro); daily email digest of the best matches (opt-in)

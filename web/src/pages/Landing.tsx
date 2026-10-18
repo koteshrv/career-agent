@@ -6,7 +6,6 @@ import { useAuth } from '../context/AuthContext';
 import { formatPrice, planById, priceFor } from '../lib/saas/plans';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
-const SELF_HOST_URL = 'https://github.com/koteshrv/career-agent';
 const pro = planById('pro');
 const monthly = formatPrice(priceFor(pro, 'INR', 'month')!);
 const yearly = formatPrice(priceFor(pro, 'INR', 'year')!);
@@ -56,7 +55,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Can I run it myself?',
-    a: <>Yes. <a className={a} href={SELF_HOST_URL} target="_blank" rel="noreferrer">CareerAgent is open source</a>: run it on your own machine with your own AI key, and your resume, scores and drafts never leave it.</>,
+    a: 'Yes. CareerAgent is open source under the MIT license (the self-host link is at the foot of the page): run it on your own machine with your own AI key, get alerts on Telegram, and your resume, scores and drafts never leave it.',
   },
 ];
 
@@ -83,8 +82,7 @@ export function Landing() {
             Jobs straight from company career sites, scored against your resume.
           </h1>
           <p className="mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
-            Straight from employers’ own hiring systems, with the best matches sent to you. Alerts by
-            email, or on Telegram when you self-host.
+            The best matches are sent to you by email.
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
             <Cta />
@@ -155,16 +153,6 @@ export function Landing() {
           </div>
           <p className="mt-4 text-sm text-muted-foreground">
             Full comparison on the <Link to="/pricing" className={a}>pricing page</Link>.
-          </p>
-        </section>
-
-        <section aria-labelledby="selfhost" className="mt-16">
-          <h2 id="selfhost" className="text-xl font-semibold text-foreground">Prefer to run it yourself?</h2>
-          <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted-foreground">
-            CareerAgent is open source under the MIT license. The{' '}
-            <a className={a} href={SELF_HOST_URL} target="_blank" rel="noreferrer">self-hosted version on GitHub</a>{' '}
-            runs on your own machine with your own AI key, sends alerts to Telegram, and keeps your resume, scores and
-            drafts there. Nothing reaches our servers.
           </p>
         </section>
 
