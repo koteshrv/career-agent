@@ -82,7 +82,8 @@ export function Header() {
           <Link
             to="/settings"
             className={cn(
-              'inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
+              // Phones get the bottom tabs and no room for a status pill; Settings shows the extension state there.
+              'hidden sm:inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
               extension ? 'border-border bg-card text-foreground hover:bg-muted' : 'border-border-strong bg-card text-foreground hover:bg-muted'
             )}
             aria-label={extension === null ? 'Checking extension' : extension ? 'Extension connected. Open settings' : 'Extension not connected. Open settings'}

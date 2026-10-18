@@ -39,10 +39,10 @@ async function meter<T extends { creditsLeft: number }>(call: () => Promise<T>):
 }
 
 /** Drops the fields the AI routes must not see (see AiProfile). */
-export const forPrompt = ({ resumeText: _t, resumeFileName: _f, gender: _g, veteranStatus: _v, disabilityStatus: _d, updatedAt: _u, ...profile }: CandidateProfile): AiProfile => profile;
+export const forPrompt = ({ resumeText: _t, resumeFileName: _f, gender: _g, veteranStatus: _v, disabilityStatus: _d, updatedAt: _u, currentCtcFixedLpa: _cf, currentCtcVariableLpa: _cv, expectedCtcLpa: _ce, ...profile }: CandidateProfile): AiProfile => profile;
 
-/** The server scores 0–100; every screen here shows the extension's 0–5. */
-const toFive = (r: JobEvaluation): JobEvaluation => ({ ...r, score: Math.round(r.score / 2) / 10 });
+/** The server scores 0–100; evaluations are stored on the extension's 0–5 (screens show 0–100, see score100). */
+const toFive = (r: JobEvaluation): JobEvaluation => ({ ...r, score: r.score / 20 });
 
 /** Up to 20 jobs, 1 credit per result returned. Jobs the model could not score come back missing. */
 export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Promise<{ results: JobEvaluation[]; creditsLeft: number }> {

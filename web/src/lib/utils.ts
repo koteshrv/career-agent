@@ -67,3 +67,31 @@ export function formatFullDate(dateString?: string | null): string {
   });
 }
 
+
+const CURRENCY_SYMBOL_CODE: Record<string, string> = { $: 'USD', '₹': 'INR', Rs: 'INR', 'Rs.': 'INR', '€': 'EUR', '£': 'GBP' };
+const lakhs = (n: number) => String(Math.round(n / 1e4) / 10);
+
+/**
+ * A pay range as people read it where the job is: "₹12–18 LPA" for rupees, "$120,000–$150,000" elsewhere.
+ * `currency` is an ISO code or a symbol; with none, an Indian posting is assumed to be in rupees.
+ */
+export function formatSalary(min?: number | null, max?: number | null, currency?: string | null, country?: string | null): string | null {
+  const lo = min || max;
+  if (!lo) return null;
+  const hi = min && max && max > min ? max : null;
+  const raw = (currency || '').trim();
+  const code = (CURRENCY_SYMBOL_CODE[raw] || raw || (country?.toUpperCase() === 'IN' ? 'INR' : '')).toUpperCase();
+  // Annual rupees (12,00,000) or figures already in lakhs (12); monthly rupee amounts fall through to plain ₹.
+  if (code === 'INR' && (lo >= 100_000 || lo < 1000)) {
+    const l = (n: number) => (lo >= 100_000 ? lakhs(n) : String(n));
+    return `₹${l(lo)}${hi ? `–${l(hi)}` : ''} LPA`;
+  }
+  let fmt: (n: number) => string;
+  try {
+    const nf = new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en', { style: 'currency', currency: code, maximumFractionDigits: 0 });
+    fmt = (n) => nf.format(n);
+  } catch {
+    fmt = (n) => `${raw ? `${raw} ` : ''}${n.toLocaleString()}`;
+  }
+  return hi ? `${fmt(lo)}–${fmt(hi)}` : fmt(lo);
+}

@@ -53,11 +53,11 @@ export interface ServerMatch { job: Job; score: number; reason: string; scored_a
 export interface NodeToken { id: string; label: string | null; created_at: string; last_used_at: string | null }
 
 /**
- * The profile the AI routes see. No resume text (it duplicates the structured fields and would blow
+ * The profile the AI routes see. No CTC figures (salary history is nobody's prompt input), no resume text (it duplicates the structured fields and would blow
  * the server's 20,000-character profile cap) and no voluntary EEO answers, which have no business in
  * a scoring or drafting prompt. src/lib/saas/ai.ts does the trimming.
  */
-export type AiProfile = Omit<CandidateProfile, 'resumeText' | 'resumeFileName' | 'gender' | 'veteranStatus' | 'disabilityStatus' | 'updatedAt'>;
+export type AiProfile = Omit<CandidateProfile, 'resumeText' | 'resumeFileName' | 'gender' | 'veteranStatus' | 'disabilityStatus' | 'updatedAt' | 'currentCtcFixedLpa' | 'currentCtcVariableLpa' | 'expectedCtcLpa'>;
 
 /** A job to score: full text, or just an id from the jobs index (the server fills it in). */
 export interface AiJob { id: string; title?: string; company?: string; location?: string; description?: string }

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
+import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
-import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock } from 'lucide-react';
+import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock, ArrowLeft, SearchX } from 'lucide-react';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
-import { jobsParams, readSearchDefaults, excludeTerms } from '../lib/jobQuery';
+import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank } from '../lib/jobQuery';
+import { getStoredProfile } from '../lib/profileStorage';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning, BATCH } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { fetcher, ApiError } from '../lib/api';
@@ -33,6 +35,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const matches = mode === 'matches';
   const defaults = useMemo(() => readSearchDefaults(), []);
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
+  // For you looks where the profile says the user works (cities, country, remote) and lists abroad last.
+  const place = useMemo(() => profilePlace(getStoredProfile(), defaults), [defaults]);
   const evaluations = useEvaluations();
   const run = useEvaluationRun();
   const { creditsLeft } = useEntitlement('ai_evaluate');
@@ -84,7 +88,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   };
   const selectedJobId = pathId || searchParams.get('job') || '';
   const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace);
-  const baseParams = jobsParams(mode, filters, defaults);
+  const baseParams = jobsParams(mode, filters, defaults, place);
   const baseKey = baseParams.toString();
 
   const setJob = (id: string | null) => {
@@ -134,11 +138,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (fromServer) return serverMatches.map((m) => m.job);
     const list = excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
     if (!matches) return list;
-    // Hand-picked postings join the search results; evaluated postings float to the top by score.
+    // Hand-picked postings join the search results; evaluated postings float to the top by score, then the
+    // user's own cities, then the rest of their country, abroad last.
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
-    return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1));
-  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches]);
+    return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1) || placeRank(b, place) - placeRank(a, place));
+  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches, place]);
 
   const total = fromServer ? undefined : data?.[0]?.total;
   const last = data?.[data.length - 1];
@@ -168,8 +173,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return () => io.disconnect();
   }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length, fromServer, setServerSize, jobs.length]);
 
-  // Desktop keeps a posting open at all times; phones open one only on tap.
-  const selectedJob = useMemo(() => (selectedJobId ? jobs.find((j) => j.id === selectedJobId) || null : jobs[0] ?? null), [jobs, selectedJobId]);
+  // Desktop keeps a posting open at all times; phones open one only on tap. A deep link (/jobs/:id, ?job=) to a
+  // posting outside the loaded list is fetched by id; the key matches ReadingPane's, so SWR asks only once.
+  const listed = useMemo(() => (selectedJobId ? jobs.find((j) => j.id === selectedJobId) : undefined), [jobs, selectedJobId]);
+  const { data: linkedData, error: linkedError } = useSWR<JobDetailResponse>(selectedJobId ? `/v1/jobs/${selectedJobId}` : null, fetcher, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  const selectedJob = selectedJobId ? listed || linkedData?.job || null : jobs[0] ?? null;
+  const linkGone = !selectedJob && linkedError instanceof ApiError && (linkedError.status === 404 || linkedError.status === 400);
   const detailOpen = Boolean(selectedJobId);
 
   const scoredHere = useMemo(() => jobs.filter((j) => evaluationOf(j)).length, [jobs, evaluationOf]);
@@ -179,8 +191,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const evalBtnRef = useRef<HTMLButtonElement>(null);
   const [evalOpen, setEvalOpen] = useState(false);
   const [custom, setCustom] = useState('');
-  const presets = [50, 100, 500].filter((n) => n < available);
-  const [picked, setChoice] = useState<number | 'all' | 'custom'>(100);
+  const presets = [20, 50, 100].filter((n) => n < available);
+  const [picked, setChoice] = useState<number | 'all' | 'custom'>(20);
   // A preset that no longer fits (fewer unscored postings than it) falls back to the largest that does, or All.
   const choice: number | 'all' | 'custom' =
     picked === 'custom' || picked === 'all' || presets.includes(picked) ? picked : presets.length ? presets[presets.length - 1] : 'all';
@@ -285,7 +297,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               )}
               <p className="mt-3 text-xs text-muted-foreground">
                 {chosen > 0 && !BYOK_ENABLED
-                  ? `Uses ${chosen.toLocaleString()} AI ${chosen === 1 ? 'credit' : 'credits'} of your ${creditsLeft.toLocaleString()} left. Scores save as they arrive; you can stop any time.`
+                  ? `${chosen.toLocaleString()} ${chosen === 1 ? 'posting costs 1 AI credit' : `postings cost up to ${chosen.toLocaleString()} AI credits`}, one per posting scored. You have ${creditsLeft.toLocaleString()} left${chosen > creditsLeft ? ', so the run stops when they run out' : ''}. Postings the AI cannot score are free. You can stop any time.`
                   : chosen > 0
                   ? `${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'} to your own AI key, ${BATCH} postings each. Scores save as they arrive; you can stop any time.`
                   : 'Pick how many to score.'}
@@ -314,7 +326,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             note={
               matches ? (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'} and postings you pin from Jobs`} (
+                  {fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'}${place.cities.length ? ` in ${place.cities.slice(0, 3).join(', ')} first` : place.country === 'IN' ? ' in India' : ''} and postings you pin from Jobs`} (
                   <Link to="/profile#search-defaults" className="text-primary-text underline-offset-2 hover:underline">edit</Link>).
                   {runStatus && <span className={cn('ml-2', run.failure ? 'text-destructive' : 'text-foreground')}>{runStatus}</span>}
                 </p>
@@ -405,11 +417,29 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             </section>
 
             {/* Reading pane */}
-            {selectedJob && (
+            {selectedJob ? (
               <section aria-label="Job details" className={cn('min-h-0 min-w-0 flex-1', detailOpen ? 'block' : 'hidden lg:block')}>
                 <ReadingPane forYou={matches} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
               </section>
-            )}
+            ) : selectedJobId ? (
+              <section aria-label="Job details" className="min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card">
+                {linkGone || linkedError ? (
+                  <EmptyState
+                    icon={<SearchX />}
+                    title={linkGone ? 'This posting has closed or moved' : 'This posting did not load'}
+                    body={linkGone ? 'The employer took it down or changed its link. Search for the role to find it again.' : linkedError.message}
+                    action={
+                      <Button onClick={() => setJob(null)}>
+                        <ArrowLeft />
+                        {matches ? 'Back to For you' : 'Back to jobs'}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <p className="p-6 text-sm text-muted-foreground" aria-busy="true">Loading the posting</p>
+                )}
+              </section>
+            ) : null}
           </div>
         )}
       </div>
