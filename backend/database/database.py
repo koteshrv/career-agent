@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
@@ -5,6 +7,9 @@ from sqlalchemy.orm import sessionmaker
 from backend.core.config import config
 
 SQLALCHEMY_DATABASE_URL = config["database_url"]
+if SQLALCHEMY_DATABASE_URL.startswith("sqlite:///"):
+    # SQLite creates the file but not its directory (.data/ on a fresh checkout).
+    Path(SQLALCHEMY_DATABASE_URL[len("sqlite:///"):]).parent.mkdir(parents=True, exist_ok=True)
 
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}

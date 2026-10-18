@@ -15,6 +15,7 @@ def _get_or_create_key() -> bytes:
             return f.read()
     else:
         key = Fernet.generate_key()
+        KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(KEY_FILE, "wb") as f:
             f.write(key)
         return key

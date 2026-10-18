@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-CareerAgent is an open-source, single-user job search automation platform: it runs locally on your machine, scrapes ~120+ company career sites and ATS platforms, scores each posting against your resume with an LLM, and generates ATS-friendly application materials (cover letter, cold email, tailored LaTeX resume PDF) grounded in your local knowledge base. A companion Chrome extension saves jobs from sites that block server-side syncing (LinkedIn, Naukri, Indeed).
+CareerAgent is an open-source, single-user job search automation platform: it runs locally on your machine, scrapes 1,645 curated, India-heavy company career sites and ATS platforms (`providers.json`), scores each posting against your resume with an LLM, and generates ATS-friendly application materials (cover letter, cold email, tailored LaTeX resume PDF) grounded in your local knowledge base. A companion Chrome extension saves jobs from sites that block server-side syncing (LinkedIn, Naukri, Indeed).
 
 **Before making non-trivial changes, read the fuller docs — this file is deliberately a summary:**
 - `CAREERAGENT_MANUAL.md` — full system manual (architecture, every module, DB schema, settings reference). Auto-generated from source; treat source as ground truth if they diverge.
@@ -32,7 +32,7 @@ npm run lint                             # oxlint
 
 **Both at once:** `./scripts/run.sh` from repo root.
 
-**Docker:** `docker compose up -d` (pulls prebuilt GHCR images; see `docker-compose.yml`). Backend build context uses `.dockerignore` to keep secrets/`backend/config.json`/`*.db` out of published image layers.
+**Docker:** `docker compose up -d` (pulls prebuilt GHCR images; see `docker-compose.yml`). Backend build context uses `.dockerignore` to keep secrets/`backend/core/config.json`/`*.db` out of published image layers.
 
 **DB schema changes:** There is no Alembic — SQLAlchemy models in `backend/database/models.py` are the source of truth for new installs (`Base.metadata.create_all` on startup), but existing SQLite databases need a hand-written migration script performing raw `ALTER TABLE`. Always update `backend/database/schemas.py` to match new model columns.
 
@@ -42,16 +42,24 @@ npm run lint                             # oxlint
 
 **Serving the UI:** `web/` is built with `VITE_APP_MODE=selfhosted` into `backend/static/` (the `webbuild` stage of `backend/Dockerfile`) and FastAPI serves it with an SPA fallback at the bottom of `backend/main.py`, so a Docker install gets UI and API on `:8000` from one origin. `AuthMiddleware` only guards `/api/*`, so the static pages are public and the SPA handles its own sign-in. Without `backend/static/index.html` (a plain dev checkout) the mount is a no-op and the UI runs on the Vite dev server instead.
 
+**Crowdsourcing** is opt-in: `Settings.crowdsourcing_enabled` defaults to False and every push path is gated by `crowdsourcing.sharing_enabled()` (only an explicit True counts).
+
 **Single-user model:** CareerAgent runs as a dedicated single-user local application. All multi-tenant user models, tables, and foreign keys have been eliminated. State is managed locally through singleton `Settings`, and authentication is streamlined for the local instance administrator.
 
 **Request flow:** Feature routers live in `backend/routers/*.py` and are mounted onto the shared `app` in `backend/main.py`.
 
 **ATS API Engine (`backend/services/api_engine.py`):** `run_api_sync(db, ...)` reads `providers.json`, filters to active companies, and dispatches targets through `process_universal_api()` (`backend/services/universal_api.py`). It shells out to `node sources/bridge.mjs '<entry JSON>'`, which routes the entry to native ATS modules in `sources/providers/`. For dynamic SPAs (e.g. TCS), it falls back seamlessly to headless Playwright in `sources/fetch-playwright.mjs`.
 
-**Content Processing:** Everything that touches scraped ATS content lives in `sources/`, not Python: full job-description fetch/strip and SimHash fingerprint/liveness classification run through `node sources/process-jobs.mjs` and `fetcher/jd_fetcher.py`. Python orchestrates and writes to SQLite (`.data/jobs.db`).
+**Content Processing:** Full job descriptions (the sync's `bulk_evaluate_jobs` and `/api/jobs/{id}/fetch-description`) come from `backend/services/jd_fetcher.py:fetch_jd_two_tier`: platform detail fetcher (`node sources/fetch-detail.mjs`, `sources/detail/*`) → plain HTTP → browser (`sources/fetch-playwright.mjs`), each candidate run through `clean_jd_text` and `backend/services/jd_quality.assess` (same flow as the seeder). `node sources/process-jobs.mjs` then only fingerprints (SimHash), classifies liveness and content-filters the accepted text. Python orchestrates and writes to SQLite (`.data/jobs.db`).
+
+**Sync scope:** with no companies selected, a sync walks `default_sync_companies()` (`backend/services/common.py`): up to 60 companies fitting the saved location prefs/target roles, topped up with `DEFAULT_SYNC_COMPANIES` (India GCCs + product companies). `/api/portals` (list/toggle/bulk/presets) edits the explicit selection.
+
+**Excludes** match whole words/phrases (`common.exclude_matches`; `word:`-prefixed for the Node filters), and an excluded job's `match_reason` is `Excluded: <term>`.
 
 **AI pipeline (`backend/services/ai_agent.py`):**
-- `_route_generation()` dispatches by `Settings.ai_mode`: `"cloud_free"` (Gemini, fully implemented), `"cerebras"` (high-speed Llama 3.1 70B/8B), `"local_cli"` (`claude -p`, `gemini -p`, `agy -p`), and `"ollama"` (local, fully implemented).
+- `_route_generation()` is the only router; every caller (generation, scoring, resume intake, metadata/URL extraction, playbooks) reaches it through `_generate(prompt, settings)` with `Settings.ai_mode`: `"gemini"` (alias `"cloud_free"`, needs `gemini_api_key`), `"cerebras"` (needs `cerebras_api_key`), `"cli_<name>"` (`claude`, `gemini`, `codex`, `agy`, `copilot`, `opencode`, `qwen`, `grok`, `kimi` — must be on PATH), and `"ollama"` (HTTP `POST {ollama_url}/api/generate` with `ollama_model`). There is no fallback between providers: `ai_config_problem()` names the mode and what is missing, and an unusable mode returns `"Error: ..."`.
+- AI logs: INFO carries provider, sizes and timing only; full prompts/outputs are DEBUG with emails/phones redacted (`ai_agent.redact`).
+- Tailored resumes are always LaTeX: a `.tex` base keeps its preamble, any other base (`.pdf`/`.md`/`.txt`) fills `prompts/resume_template.tex`.
 - Gemini calls go through a model fallback chain with rate limiting (`backend/services/rate_limiter.py`) plus a DB-persisted cooldown (`Settings.model_telemetry`).
 - `generate_application_materials()` is an async generator streaming NDJSON (`{"status": ..., "message"|"data": ...}` lines) through `StreamingResponse` — Actor drafts → Critic reviews (must end in `[APPROVED]`/`[REVISION_REQUIRED]`) → Fixer only runs on revision-required.
 - RAG grounding (`backend/services/rag_engine.py`) is a local ChromaDB `PersistentClient` at `.data/vector_store/`, queried by `retrieve_relevant_experience()` for top-k chunks used in generation prompts.
@@ -61,8 +69,8 @@ npm run lint                             # oxlint
 **Chrome extension sync:** `chrome-extension/` (vanilla MV3) injects Queue buttons on LinkedIn and Naukri; jobs queue in `chrome.storage.local` (`jobQueue`), then POST to `/api/jobs/extension/batch`, which processes them in background chunks through the AI extraction path (`backend/routers/extension.py`). The separate career-agent-extension repo (WXT, ATS autofill, hosted-dashboard bridge) is a different product and has no self-hosted endpoint — it does not replace this folder.
 
 **Config & secrets — two tiers, do not conflate them:**
-1. *Bootstrap config* (`backend/config.json`, loaded by `backend/config.py`; copy `backend/config.example.json` to start) — login credentials, token signing secret, DB URL, log level. File-based, not env vars.
-2. *Everything else* — API keys/tokens (`gemini_api_key`, `openai_api_key`, `telegram_bot_token`, etc.) are Settings fields, Fernet-encrypted in the DB (`backend/crypto.py`) and transparently decrypted/encrypted by `crud.get_settings()`/`update_settings()`.
+1. *Bootstrap config* (`backend/core/config.json`, or `/app/data/config.json` in Docker, loaded by `backend/core/config.py`; copy `backend/core/config.example.json` to start) — login credentials (default `admin`/`admin` when the file has none), token signing secret, DB URL, log level. File-based, not env vars.
+2. *Everything else* — API keys/tokens (`gemini_api_key`, `openai_api_key`, `telegram_bot_token`, etc.) are Settings fields, Fernet-encrypted in the DB (`backend/core/crypto.py`) and transparently decrypted/encrypted by `crud.get_settings()`/`update_settings()`.
 
 <!-- code-review-graph MCP tools -->
 ## MCP Tools: code-review-graph

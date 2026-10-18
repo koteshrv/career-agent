@@ -27,6 +27,8 @@ console_handler = logging.StreamHandler()
 console_handler.setFormatter(formatter)
 root_logger.addHandler(console_handler)
 
+import os
+os.makedirs(".data", exist_ok=True)  # a fresh checkout has no .data/ yet
 file_handler = logging.handlers.RotatingFileHandler('.data/backend.log', maxBytes=10*1024*1024, backupCount=5)
 file_handler.setFormatter(formatter)
 root_logger.addHandler(file_handler)
