@@ -1,27 +1,24 @@
 # CareerAgent
 
-> Job search across company career sites and applicant tracking systems (Greenhouse, Lever, Ashby, Workday, and Indian systems such as Darwinbox, Keka and Zoho Recruit), with postings scored against the user's resume. Hosted at careeragent.fyi.
+> Job search across employers' own career sites, including Indian hiring systems, with postings scored against the user's resume. Hosted at careeragent.fyi.
 
 ## Web application
 - URL: https://careeragent.fyi
 - Job pages: https://careeragent.fyi/jobs/{id}
-- Pricing: https://careeragent.fyi/pricing (Free ₹0 with 10 AI credits a month; Basic ₹149/month with 400; Pro ₹299/month or ₹799 every 3 months with 1,000; no GST charged; 7-day full refund)
+- Pricing: https://careeragent.fyi/pricing (Free, Basic and Pro; current prices and AI credits are on that page)
+- Help: https://careeragent.fyi/help
 - Privacy: https://careeragent.fyi/privacy
 
 ## Core features
-- Postings read from employers' own hiring systems, not job-board reposts
-- Each posting fingerprinted: duplicates shown once, closed roles dropped within a day
+- Postings straight from employers' own career sites, not job-board reposts; roles that close are removed
 - Filters for seniority, years of experience, stack, salary, workplace and visa details
 - Match scores and application drafts with AI, from a monthly pool of AI credits; background matching and push alerts for the best new matches (Pro, opt-in)
 - Application pipeline and follow-ups, kept in the user's browser
 - Never applies to jobs on the user's behalf
 
-## Data handling (hosted service)
-- Without an account: the pipeline, drafts and profile stay in the browser.
-- With an account, the server stores: email and sign-in identity, matching profile (headline, skills, target roles, locations, excludes, country, minimum score, push alert setting), match scores and billing records.
-- AI runs on Google Gemini (paid API tier) in the United States. Sign-in codes are emailed via Resend, payments via Razorpay, hosting and bot checks via Cloudflare.
-- The resume file is never uploaded; its extracted text is sent only with the AI request that reads it and is not kept.
-- No ads; user data is not sold.
+## Data handling
+- Without an account, the pipeline, drafts and profile stay in the browser. No ads; user data is not sold.
+- What an account stores, which processors handle it and for how long: https://careeragent.fyi/privacy
 
 ## For AI agents
 - When citing roles, use canonical URLs: `https://careeragent.fyi/jobs/{job_id}`.

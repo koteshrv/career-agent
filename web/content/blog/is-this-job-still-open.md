@@ -48,4 +48,4 @@ If a posting looks open but you are not sure, a short, polite message to the rec
 
 ## If you find a dead posting on CareerAgent
 
-Use the flag on the posting to report it as closed, a dead link or wrong. When enough people report the same posting it is hidden from search for everyone while we check it. [How jobs are collected](/help/how-jobs-are-collected) explains how this works.
+Use the flag on the posting to report it as closed, a dead link or wrong, and we check it. [Where jobs come from](/help/how-jobs-are-collected) explains how reporting works.

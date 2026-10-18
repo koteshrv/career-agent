@@ -24,8 +24,8 @@ LinkedIn's help centre page on [prohibited software and extensions](https://www.
 
 Recruiters still read applications that are on time and relevant. So CareerAgent spends its effort on those two things.
 
-1. **First.** Jobs come from employers' own career sites, so you can see a role soon after it opens rather than days later on a repost. [How jobs are collected](/help/how-jobs-are-collected) explains where they come from.
-2. **Better.** With Pro, an AI match score reads the full posting against your profile and tells you where you fit and where you don't, before you spend an evening on it. [How match scores work](/help/match-scores) has the details.
+1. **First.** Jobs come from employers' own career sites, so you can see a role soon after it opens rather than days later on a repost. [Where jobs come from](/help/how-jobs-are-collected) has more.
+2. **Better.** An AI match score reads the full posting against your profile and tells you where you fit and where you don't, before you spend an evening on it. [How match scores work](/help/match-scores) has the details.
 3. **Fewer.** When you do apply, the browser extension fills the form from your profile so that the typing is quick, but you read every field and you press submit. It never submits an application and never signs in to a site for you. See [the browser extension](/help/browser-extension).
 
 Ten applications that a recruiter opens are worth more than five hundred that a filter discards. That is the bet we are making, and we would rather tell you about it than hide it behind a counter of jobs applied to.

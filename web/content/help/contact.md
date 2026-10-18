@@ -2,6 +2,7 @@
 title: Contact and support
 description: How to reach a person about your account, billing, a wrong job posting, privacy or a bug.
 date: 2026-10-18
+updated: 2026-10-19
 order: 10
 ---
 
@@ -18,7 +19,7 @@ Before you write, these pages answer the most common questions:
 
 ## A job posting that is closed, broken or wrong
 
-Use the flag on the posting itself (**Report this posting**). It is faster than writing to us: when three people report the same posting, it is hidden for everyone while we check it. See [How jobs are collected](/help/how-jobs-are-collected).
+Use the flag on the posting itself (**Report this posting**). It is faster than writing to us. See [Where jobs come from](/help/how-jobs-are-collected).
 
 ## An employer you would like us to add
 
@@ -35,4 +36,4 @@ If you have found a security problem, report it privately using the security con
 ## Community and bug reports
 
 - Chat with other users and the team on [Discord](https://discord.gg/ckafJ5wTKK).
-- If you are comfortable with GitHub, you can report a bug or suggest a feature as [an issue on GitHub](https://github.com/koteshrv/career-agent-web/issues), where CareerAgent is developed in the open.
+- Report a bug or suggest a feature by email to [support@careeragent.fyi](mailto:support@careeragent.fyi?subject=Bug%20report%20or%20idea).
