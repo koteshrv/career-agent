@@ -1,11 +1,11 @@
 /**
- * The only calls to CareerAgent's servers, all opt-in through Settings → "Share anonymous stats" (off by default).
+ * Anonymous stats, opt-in through Settings → "Share anonymous stats" (off by default). The other calls to a CareerAgent
+ * server are the ones the user's Connect to choice makes (src/lib/backend.ts).
  * What each one sends is listed in the README under "Data sent". Background worker only.
  */
 import { getSettings } from './storage';
 import type { CompanySignal, JobDetails } from '../types';
-
-export const API = 'https://api.careeragent.fyi';
+import { HOSTED_API as API } from './api';
 const signalCache = new Map<string, { at: number; value: CompanySignal | null }>();
 
 export const statsEnabled = async () => (await getSettings()).shareAnonymousStats === true;

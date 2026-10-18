@@ -121,24 +121,25 @@ export interface AutofillResult {
   report?: FillReport;
 }
 
-export type AIProvider = 'gemini' | 'openai' | 'anthropic' | 'groq';
-
-export interface AIModelOption {
-  id: string;
-  name: string;
-  description?: string;
+/**
+ * Where AI and job sends go. Kept in its own storage key (never exported, never sent over the bridge).
+ * hosted: the careeragent.fyi session cookie on api.careeragent.fyi. selfhost: a bearer token from <baseUrl>/api/login.
+ */
+export interface Connection {
+  mode: 'none' | 'hosted' | 'selfhost';
+  /** selfhost: origin + path, no trailing slash. */
+  baseUrl?: string;
+  token?: string;
+  username?: string;
+  /** hosted: the signed-in account. */
+  email?: string;
+  /** The backend answered 404 for an AI route (an older server): AI buttons are hidden until the next connect. */
+  aiMissing?: boolean;
 }
-
-export type AIOperation = 'parse' | 'draft' | 'evaluate' | 'answer';
 
 export interface ExtensionSettings {
   /** Opt-in, default off: share anonymous usage stats (see README "Data sent"). */
   shareAnonymousStats: boolean;
-  aiProvider: AIProvider;
-  aiApiKey: string;
-  aiModel: string;
-  /** Optional model per operation; empty or missing means use aiModel. */
-  aiModels?: Partial<Record<AIOperation, string>>;
   autoTrackOnAutofill: boolean;
   /** Add the job to the pipeline as Applied when an application form is submitted on a known ATS. */
   autoTrackOnSubmit: boolean;

@@ -1,22 +1,17 @@
 import { defineConfig } from 'wxt';
 import pkg from './package.json';
 
-const AI_HOSTS = [
-  'https://generativelanguage.googleapis.com',
-  'https://api.openai.com',
-  'https://api.anthropic.com',
-  'https://api.groq.com',
-];
-// Only used when the user opts in to anonymous stats (src/lib/telemetry.ts).
+// The hosted API: AI when connected to CareerAgent (hosted), and opt-in anonymous stats. No AI vendor is ever called.
 const API_HOST = 'https://api.careeragent.fyi';
+const DESCRIPTION = 'Autofill Greenhouse, Lever, Ashby and Workday applications, save LinkedIn and Naukri jobs, track it all. Free, no API keys.';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser, mode }) => ({
     name: 'CareerAgent - 1-Click ATS Autofill & Tracker',
-    // Store copy: what it does, no more. Chrome caps this at 132 characters.
-    description: 'Autofill job applications on Greenhouse, Lever, Ashby and Workday, and track them in a pipeline stored on your device.',
+    // Store copy: what it does, no more. Chrome caps this at 132 characters (tests/connect.test.ts checks).
+    description: DESCRIPTION,
     // The Web Store listing links its privacy policy field to PRIVACY_URL (src/lib/api.ts) as well.
     homepage_url: 'https://careeragent.fyi',
     version: pkg.version,
@@ -33,8 +28,10 @@ export default defineConfig({
       '*://*.ashbyhq.com/*',
       '*://*.myworkdayjobs.com/*',
       `${API_HOST}/*`,
-      ...AI_HOSTS.map((h) => `${h}/*`),
     ],
+    // A self-hosted CareerAgent lives at an address only the user knows; Settings requests just that origin at login.
+    // LinkedIn job pages and Naukri job listings come from the Queue content script's matches, nothing wider.
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
     commands: {
       autofill: {
         suggested_key: { default: 'Alt+Shift+F' },
@@ -67,15 +64,17 @@ export default defineConfig({
           },
         }
       : {}),
-    // Lock extension pages to known hosts. 'wasm-unsafe-eval' is for the pdfTeX engine; connect-src 'self' lets its
-    // worker read the bundled TeX Live files. Dev adds WXT's HMR origin.
+    // 'wasm-unsafe-eval' is for the pdfTeX engine; connect-src 'self' lets its worker read the bundled TeX Live files.
+    // connect-src also allows http(s): because a self-hosted backend can be at any address the user types; which
+    // origins are reachable with the user's login is still gated by the per-origin permission granted at login.
+    // Dev adds WXT's HMR origin.
     content_security_policy: {
       extension_pages: [
         `script-src 'self' 'wasm-unsafe-eval'${mode === 'development' ? ' http://localhost:3000' : ''}`,
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        `connect-src 'self' ${[API_HOST, ...AI_HOSTS].join(' ')}${mode === 'development' ? ' ws://localhost:3000 http://localhost:3000' : ''}`,
+        `connect-src 'self' ${API_HOST} https: http:${mode === 'development' ? ' ws://localhost:3000' : ''}`,
       ].join('; '),
     },
     browser_specific_settings: {

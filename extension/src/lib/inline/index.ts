@@ -1,6 +1,7 @@
 import { setNativeValue } from '../autofill/helpers';
 import { JobDetails } from '../../types';
 import { request, BridgeError } from '../messages';
+import { draftAnswer, aiStatus } from '../ai-client';
 import { detectQuestionText } from '../autofill/questions';
 import type { SavedAnswer } from '../../types';
 
@@ -368,29 +369,21 @@ function openAIModal(
     }
 
     try {
-      const { answer } = await request<{ answer: string }>(
-        {
-          type: 'GENERATE_AI_ANSWER',
-          question,
-          job: job || {
-            title: 'Position',
-            company: document.title || 'Company',
-            location: 'Remote',
-            url: window.location.href,
-            atsType: 'generic',
-          },
-        },
-        90_000
-      );
+      const { answer, notes } = await draftAnswer(question, {
+        title: job?.title || 'Position',
+        company: job?.company || document.title || 'Company',
+        excerpt: job?.description || '',
+      });
 
       if (answer) {
-        showDraft(answer);
+        showDraft(answer, notes || undefined);
         regenBtn.textContent = 'Regenerate';
       } else {
-        throw new Error('The AI returned an empty answer. Try regenerating.');
+        throw new Error(notes || 'The AI returned an empty answer. Try regenerating.');
       }
     } catch (err: unknown) {
-      const title = err instanceof BridgeError && err.code === 'NO_API_KEY' ? 'Setup needed' : 'Error';
+      const code = err instanceof BridgeError ? err.code : '';
+      const title = code === 'NOT_CONNECTED' || code === 'UNAUTHENTICATED' ? 'Setup needed' : code === 'AI_LIMIT' ? 'AI limit reached' : code === 'AI_PAUSED' ? 'AI paused' : 'Error';
       const message = err instanceof Error ? err.message : 'Connection failed';
       contentArea.innerHTML = `
         <div class="error-box">
@@ -429,7 +422,10 @@ function escapeHtml(str: string): string {
 /**
  * Initializes inline Orbit triggers on all application textareas across the page
  */
-export function initInlineAIHelper(getJobDetails: () => JobDetails | null): void {
+export async function initInlineAIHelper(getJobDetails: () => JobDetails | null): Promise<void> {
+  // No backend connected, or one without the AI routes (404): no Draft buttons at all.
+  const status = await aiStatus().catch(() => null);
+  if (!status?.ai) return;
   const scanAndAttach = () => {
     const textareas = Array.from(document.querySelectorAll('textarea'));
     for (const ta of textareas) {

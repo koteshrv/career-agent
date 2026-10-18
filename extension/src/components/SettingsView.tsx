@@ -1,481 +1,221 @@
 import React, { useEffect, useState } from 'react';
-import { ExtensionSettings, AIProvider, AIOperation } from '../types';
+import { CheckCircle2, AlertTriangle, ExternalLink, Cloud, Server } from 'lucide-react';
+import { ExtensionSettings, Connection } from '../types';
 import { saveSettings } from '../lib/storage';
 import { PRIVACY_URL } from '../lib/api';
-import { AI_MODELS, AI_KEY_LINKS, testAIConnection, fetchAvailableModels } from '../lib/ai';
-import {
-  Sparkles,
-  CheckCircle2,
-  AlertTriangle,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Save,
-  KeyRound,
-  Cpu,
-} from 'lucide-react';
+import { HOSTED_SIGNIN_URL, connectHosted, loginSelfHost, parseBackendUrl, disconnect } from '../lib/backend';
+import { BridgeError } from '../lib/messages';
+import { Button, Field, Toggle, inputClass } from './ui';
 
 interface SettingsViewProps {
   settings: ExtensionSettings;
+  connection: Connection;
   onSettingsSaved: (settings: ExtensionSettings) => void;
+  onConnectionChanged: (c: Connection) => void;
   onBack: () => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({
-  settings,
-  onSettingsSaved,
-  onBack,
-}) => {
-  // Ensure we don't start with deprecated model
-  const initialSettings = {
-    ...settings,
-    aiModel:
-      settings.aiProvider === 'gemini' &&
-      (settings.aiModel === 'gemini-1.5-flash' ||
-        settings.aiModel === 'gemini-2.5-flash' ||
-        !settings.aiModel)
-        ? 'gemini-3.5-flash-lite'
-        : settings.aiModel || 'gemini-3.5-flash-lite',
+type Feedback = { tone: 'success' | 'error'; message: string } | null;
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged, onBack }) => {
+  const [mode, setMode] = useState<'hosted' | 'selfhost'>(connection.mode === 'selfhost' ? 'selfhost' : 'hosted');
+  const [baseUrl, setBaseUrl] = useState(connection.baseUrl ?? 'http://localhost:8000');
+  const [username, setUsername] = useState(connection.username ?? '');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+
+  let insecure = false;
+  try {
+    insecure = parseBackendUrl(baseUrl).insecure;
+  } catch {
+    // reported on login
+  }
+
+  const checkHosted = async () => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const email = await connectHosted();
+      onConnectionChanged({ mode: 'hosted', email: email ?? undefined });
+      setFeedback(email ? { tone: 'success', message: `Signed in as ${email}.` } : { tone: 'error', message: 'Not signed in yet. Sign in on careeragent.fyi, then check again.' });
+    } catch (e) {
+      setFeedback({ tone: 'error', message: errText(e) });
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const [formData, setFormData] = useState<ExtensionSettings>(initialSettings);
-  const [showKey, setShowKey] = useState(false);
-  const [isTesting, setIsTesting] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [modelState, setModelState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
-  const [dynamicModels, setDynamicModels] = useState<Record<AIProvider, any[]>>({
-    gemini: AI_MODELS.gemini,
-    openai: AI_MODELS.openai,
-    anthropic: AI_MODELS.anthropic,
-    groq: AI_MODELS.groq,
-  });
-  const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error' | null;
-    message: string | null;
-  }>({ type: null, message: null });
-
-  const handleProviderChange = (provider: AIProvider) => {
-    const models = dynamicModels[provider] || AI_MODELS[provider];
-    setFormData((prev) => ({
-      ...prev,
-      aiProvider: provider,
-      aiModel: models[0]?.id || '',
-    }));
-    setFeedback({ type: null, message: null });
-  };
-
-  // Instant preference saving: checkboxes save immediately so preferences always persist
-  const handleToggleAutoTrack = async (checked: boolean) => {
-    const updated = { ...formData, autoTrackOnAutofill: checked };
-    setFormData(updated);
-    await saveSettings(updated);
-    onSettingsSaved(updated);
-    setFeedback({
-      type: 'success',
-      message: checked ? 'Auto-log on autofill enabled.' : 'Auto-log on autofill disabled.',
-    });
-  };
-
-  const handleToggleAutoSubmit = async (checked: boolean) => {
-    const updated = { ...formData, autoTrackOnSubmit: checked };
-    setFormData(updated);
-    await saveSettings(updated);
-    onSettingsSaved(updated);
-    setFeedback({ type: 'success', message: checked ? 'Submitted applications will be added to your pipeline.' : 'Submitted applications are no longer tracked automatically.' });
-  };
-
-  const handleToggleNotifications = async (checked: boolean) => {
-    const updated = { ...formData, notificationsEnabled: checked };
-    setFormData(updated);
-    await saveSettings(updated);
-    onSettingsSaved(updated);
-    setFeedback({
-      type: 'success',
-      message: checked ? 'Follow-up badge reminders enabled.' : 'Badge reminders disabled.',
-    });
-  };
-
-  const handleToggleStats = async (checked: boolean) => {
-    const updated = { ...formData, shareAnonymousStats: checked };
-    setFormData(updated);
-    await saveSettings(updated);
-    onSettingsSaved(updated);
-    setFeedback({ type: 'success', message: checked ? 'Anonymous stats sharing on.' : 'Anonymous stats sharing off. Nothing is sent to CareerAgent.' });
-  };
-
-  // Models list themselves: once a key looks complete, ask the provider what it can run.
-  const hasKey = formData.aiApiKey.trim().length >= 20;
+  // Re-read the hosted session whenever Settings opens on it: signing in happens in a careeragent.fyi tab.
   useEffect(() => {
-    if (!hasKey) { setModelState('idle'); return; }
-    const provider = formData.aiProvider;
-    const key = formData.aiApiKey.trim();
-    let cancelled = false;
-    setModelState('loading');
-    const t = setTimeout(async () => {
-      try {
-        const fetched = await fetchAvailableModels(provider, key);
-        if (cancelled) return;
-        const live = fetched.length > 0 && fetched !== AI_MODELS[provider];
-        setDynamicModels((prev) => ({ ...prev, [provider]: fetched.length > 0 ? fetched : AI_MODELS[provider] }));
-        setFormData((prev) => (fetched.some((m) => m.id === prev.aiModel) ? prev : { ...prev, aiModel: fetched[0]?.id || prev.aiModel }));
-        setModelState(live ? 'ready' : 'failed');
-      } catch {
-        if (!cancelled) setModelState('failed');
-      }
-    }, 500);
-    return () => { cancelled = true; clearTimeout(t); };
+    if (connection.mode === 'hosted') checkHosted();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.aiProvider, formData.aiApiKey]);
+  }, []);
 
-  // Direct save without requiring a network call
-  const handleDirectSave = async () => {
-    setIsSaving(true);
+  const chooseHosted = () => {
+    setMode('hosted');
+    checkHosted();
+  };
+
+  const loginSelf = () => {
+    let parsed: ReturnType<typeof parseBackendUrl>;
     try {
-      await saveSettings(formData);
-      onSettingsSaved(formData);
-      setFeedback({
-        type: 'success',
-        message: 'Settings saved successfully!',
-      });
-    } catch (err: any) {
-      setFeedback({
-        type: 'error',
-        message: err?.message || 'Failed to save settings.',
-      });
-    } finally {
-      setIsSaving(false);
+      parsed = parseBackendUrl(baseUrl);
+    } catch (e) {
+      return setFeedback({ tone: 'error', message: errText(e) });
     }
+    if (!username.trim() || !password) return setFeedback({ tone: 'error', message: 'Enter your CareerAgent username and password.' });
+    // permissions.request must run before any await to keep the click's user gesture.
+    const granted = chrome.permissions.request({ origins: [parsed.permission] });
+    setBusy(true);
+    setFeedback(null);
+    granted
+      .then((ok) => {
+        if (!ok) throw new BridgeError('BAD_PAYLOAD', `CareerAgent needs permission to reach ${parsed.base}.`);
+        return loginSelfHost(parsed.base, username, password);
+      })
+      .then((c) => {
+        setPassword('');
+        onConnectionChanged(c);
+        setFeedback({ tone: 'success', message: `Connected to ${c.baseUrl} as ${c.username}.` });
+      })
+      .catch((e) => setFeedback({ tone: 'error', message: errText(e) }))
+      .finally(() => setBusy(false));
   };
 
-  // Test API key and save on success
-  const handleTestAndSave = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setIsTesting(true);
-    setFeedback({ type: null, message: null });
-
-    try {
-      if (formData.aiApiKey.trim()) {
-        const testRes = await testAIConnection(
-          formData.aiProvider,
-          formData.aiApiKey,
-          formData.aiModel
-        );
-
-        if (testRes.success) {
-          await saveSettings(formData);
-          onSettingsSaved(formData);
-          setFeedback({
-            type: 'success',
-            message: `Key verified and saved! Connected to ${formData.aiModel}.`,
-          });
-        } else {
-          setFeedback({
-            type: 'error',
-            message: testRes.message,
-          });
-        }
-      } else {
-        await saveSettings(formData);
-        onSettingsSaved(formData);
-        setFeedback({
-          type: 'success',
-          message: 'Settings saved. Enter an API key to enable AI assistant.',
-        });
-      }
-    } catch (err: any) {
-      setFeedback({
-        type: 'error',
-        message: err?.message || 'Error verifying connection.',
-      });
-    } finally {
-      setIsTesting(false);
-    }
+  const signOut = async () => {
+    await disconnect();
+    onConnectionChanged({ mode: 'none' });
+    setFeedback({ tone: 'success', message: 'Disconnected. AI buttons are hidden until you connect again.' });
   };
 
-  const providerNames: Record<AIProvider, string> = {
-    gemini: 'Google Gemini',
-    openai: 'OpenAI',
-    anthropic: 'Claude (Anthropic)',
-    groq: 'Groq',
+  const toggle = async (patch: Partial<ExtensionSettings>, message: string) => {
+    const updated = { ...settings, ...patch };
+    await saveSettings(updated);
+    onSettingsSaved(updated);
+    setFeedback({ tone: 'success', message });
   };
 
-  const availableModels =
-    dynamicModels[formData.aiProvider] || AI_MODELS[formData.aiProvider] || [];
-  const keyLink = AI_KEY_LINKS[formData.aiProvider];
+  const selfConnected = connection.mode === 'selfhost' && !!connection.token;
+  const hostedConnected = connection.mode === 'hosted' && !!connection.email;
 
   return (
     <div className="space-y-3">
-      {/* Title */}
       <div className="pb-1">
-        <h2 className="text-sm font-medium text-foreground flex items-center gap-1.5">
-          <Sparkles className="w-4 h-4 text-primary" />
-          <span>AI and tracking</span>
-        </h2>
-        <p className="text-[11px] text-muted-foreground mt-0.5">
-          Your key stays in this browser. It is only used to draft answers to application questions and read your resume.
-        </p>
+        <h2 className="text-sm font-medium text-foreground">Settings</h2>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">Free, no API keys. AI answers come from the CareerAgent you connect.</p>
       </div>
 
-      {feedback.message && (
-        <div
-          className={`flex items-center gap-2 p-2.5 rounded-lg text-xs border animate-in fade-in ${
-            feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-              : 'bg-destructive/10 border-destructive/20 text-destructive'
-          }`}
-        >
-          {feedback.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
-          )}
+      {feedback && (
+        <div role="status" className={`flex items-center gap-2 rounded-lg border p-2.5 text-xs ${feedback.tone === 'success' ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-destructive/20 bg-destructive/10 text-destructive'}`}>
+          {feedback.tone === 'success' ? <CheckCircle2 className="size-4 shrink-0" /> : <AlertTriangle className="size-4 shrink-0" />}
           <span className="font-medium leading-tight">{feedback.message}</span>
         </div>
       )}
 
-      {/* Main Settings Form */}
-      <form onSubmit={handleTestAndSave} className="space-y-3.5 p-3.5 rounded-lg border border-border bg-card">
-        {/* 1. AI Provider Selection */}
-        <div>
-          <label className="block text-xs font-medium text-foreground mb-1.5">
-            AI Provider
-          </label>
-          <div className="grid grid-cols-2 gap-1.5">
-            {(['gemini', 'openai', 'anthropic', 'groq'] as AIProvider[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => handleProviderChange(p)}
-                className={`py-1.5 px-2.5 rounded-lg text-xs font-medium border text-left transition-all cursor-pointer  select-none ${
-                  formData.aiProvider === p
-                    ? 'border-primary/50 bg-primary/10 text-primary font-medium ring-1 ring-primary/40'
-                    : 'border-border/80 bg-secondary hover:bg-secondary/80 text-foreground'
-                }`}
-              >
-                {providerNames[p]}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 2. API Key Input */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-medium text-foreground flex items-center gap-1">
-              <KeyRound className="w-3.5 h-3.5 text-primary" />
-              <span>{providerNames[formData.aiProvider]} API Key</span>
-            </label>
-            {keyLink && (
-              <a
-                href={keyLink.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline cursor-pointer"
-              >
-                <span>Get Key</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-          </div>
-
-          <div className="relative">
-            <input
-              type={showKey ? 'text' : 'password'}
-              value={formData.aiApiKey}
-              onChange={(e) => setFormData({ ...formData, aiApiKey: e.target.value })}
-              placeholder={
-                formData.aiProvider === 'gemini'
-                  ? 'AIzaSy...'
-                  : formData.aiProvider === 'openai'
-                  ? 'sk-...'
-                  : 'sk-ant-...'
-              }
-              className="w-full pl-3 pr-8 py-2 rounded-lg text-xs font-mono border border-border/80 bg-background text-foreground  focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary"
-            />
+      <section className="space-y-3 rounded-lg border border-border bg-card p-3.5" aria-labelledby="connect-to">
+        <h3 id="connect-to" className="text-xs font-medium text-foreground">Connect to</h3>
+        <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-labelledby="connect-to">
+          {([
+            ['hosted', 'CareerAgent', <Cloud key="c" />],
+            ['selfhost', 'My self-hosted', <Server key="s" />],
+          ] as const).map(([m, label, icon]) => (
             <button
+              key={m}
               type="button"
-              onClick={() => setShowKey(!showKey)}
-              className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
+              role="radio"
+              aria-checked={mode === m}
+              onClick={() => (m === 'hosted' ? chooseHosted() : setMode('selfhost'))}
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer [&_svg]:size-3.5 ${mode === m ? 'border-primary/50 bg-primary/10 text-primary ring-1 ring-primary/40' : 'border-border/80 bg-secondary text-foreground hover:bg-secondary/80'}`}
             >
-              {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {icon}
+              {label}
             </button>
-          </div>
-          <p className="text-[11px] text-muted-foreground pt-1 leading-tight">
-            Stored only in this browser. Never sent to a CareerAgent server.
-          </p>
+          ))}
         </div>
 
-        {/* 3. Model: fills in from the provider once a key is present */}
-        <div className={hasKey ? '' : 'opacity-40 pointer-events-none select-none'} aria-disabled={!hasKey}>
-          <div className="flex items-center justify-between text-xs font-medium text-foreground mb-1">
-            <span className="flex items-center gap-1">
-              <Cpu className="w-3.5 h-3.5 text-primary" />
-              <span>Model</span>
-            </span>
-            <span className="text-[11px] font-normal text-muted-foreground">
-              {!hasKey ? 'Add a key to choose' : modelState === 'loading' ? 'Loading models…' : modelState === 'ready' ? `${availableModels.length} available for this key` : modelState === 'failed' ? 'Showing defaults' : ''}
-            </span>
+        {mode === 'hosted' ? (
+          <div className="space-y-2">
+            <p className="text-[11px] text-muted-foreground">
+              {hostedConnected ? `Signed in as ${connection.email}. ` : 'Uses your careeragent.fyi account: sign in there, then check again here. '}
+              AI requests count toward your account's AI allowance.
+            </p>
+            <div className="flex gap-2">
+              {!hostedConnected && (
+                <Button size="sm" variant="primary" onClick={() => chrome.tabs.create({ url: HOSTED_SIGNIN_URL })}>
+                  Sign in <ExternalLink />
+                </Button>
+              )}
+              <Button size="sm" onClick={checkHosted} disabled={busy}>
+                {busy ? 'Checking…' : 'Check sign-in'}
+              </Button>
+              {connection.mode === 'hosted' && (
+                <Button size="sm" variant="ghost" onClick={signOut}>
+                  Disconnect
+                </Button>
+              )}
+            </div>
           </div>
-
-          <select
-            value={formData.aiModel}
-            onChange={(e) => setFormData({ ...formData, aiModel: e.target.value })}
-            disabled={!hasKey || modelState === 'loading'}
-            className="w-full px-2.5 py-1.5 rounded-lg text-xs border border-border/80 bg-background text-foreground  focus:outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary cursor-pointer disabled:cursor-default"
+        ) : selfConnected ? (
+          <div className="space-y-2">
+            <p className="text-[11px] text-muted-foreground">
+              Connected to <span className="font-medium text-foreground">{connection.baseUrl}</span> as {connection.username}. AI uses the provider configured in your CareerAgent.
+            </p>
+            <Button size="sm" variant="ghost" onClick={signOut}>
+              Log out
+            </Button>
+          </div>
+        ) : (
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              loginSelf();
+            }}
           >
-            {availableModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+            <Field label="CareerAgent address" hint={insecure ? 'Plain http to another machine sends your password unencrypted. Prefer https.' : 'The address your CareerAgent container answers on.'}>
+              <input className={inputClass} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:8000" autoComplete="url" />
+            </Field>
+            <Field label="Username">
+              <input className={inputClass} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+            </Field>
+            <Field label="Password">
+              <input className={inputClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            </Field>
+            <Button type="submit" size="sm" variant="primary" disabled={busy}>
+              {busy ? 'Logging in…' : 'Log in'}
+            </Button>
+          </form>
+        )}
+      </section>
 
-          <p className="text-[11px] text-muted-foreground pt-1">
-            {availableModels.find((m) => m.id === formData.aiModel)?.description || ''}
-          </p>
+      <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5">
+        <Toggle
+          label="Add to pipeline when I submit an application"
+          hint="On Greenhouse, Lever, Ashby and Workday, once the site confirms your application, the job is marked Applied."
+          checked={settings.autoTrackOnSubmit}
+          onChange={(v) => toggle({ autoTrackOnSubmit: v }, v ? 'Submitted applications will be added to your pipeline.' : 'Submitted applications are no longer tracked automatically.')}
+        />
+        <Toggle label="Mark Applied when I autofill" hint="Treats a successful autofill as an application." checked={settings.autoTrackOnAutofill} onChange={(v) => toggle({ autoTrackOnAutofill: v }, v ? 'Auto-log on autofill enabled.' : 'Auto-log on autofill disabled.')} />
+        <Toggle label="Follow-up badge reminder (3 days)" hint="Shows a count on the icon when a follow-up is due." checked={settings.notificationsEnabled} onChange={(v) => toggle({ notificationsEnabled: v }, v ? 'Follow-up badge reminders enabled.' : 'Badge reminders disabled.')} />
+        <div className="border-t border-border/60 pt-2.5">
+          <Toggle
+            label="Share anonymous stats with CareerAgent"
+            hint="Off by default. When on, sends the URL of a posting when you save it or a submit is confirmed, and the company name when you open a job, to show community response times. Never your profile, resume or answers."
+            checked={settings.shareAnonymousStats}
+            onChange={(v) => toggle({ shareAnonymousStats: v }, v ? 'Anonymous stats sharing on.' : 'Anonymous stats sharing off.')}
+          />
+          <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-primary hover:underline">
+            What is sent where (privacy policy)
+          </a>
         </div>
+        <p className="text-[11px] text-muted-foreground">Keyboard: Alt+Shift+F autofills the current page. Change it at chrome://extensions/shortcuts.</p>
+      </section>
 
-        {/* 3b. Advanced: a different model per operation, e.g. a cheap one for triage and a strong one for drafts */}
-        <details className={hasKey ? '' : 'opacity-40 pointer-events-none select-none'}>
-          <summary className="cursor-pointer text-xs font-medium text-foreground select-none">Advanced: model per operation</summary>
-          <p className="mt-1 text-[11px] text-muted-foreground">Leave a row on “Default” to use the model above. Picking a cheaper model for evaluation and a stronger one for drafts is the usual split.</p>
-          <div className="mt-2 grid grid-cols-1 gap-2">
-            {(
-              [
-                ['parse', 'Resume import'],
-                ['draft', 'Resume, cover letter, email'],
-                ['evaluate', 'Job evaluation (For you)'],
-                ['answer', 'Form answers on ATS pages'],
-              ] as Array<[AIOperation, string]>
-            ).map(([op, label]) => (
-              <label key={op} className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-foreground">{label}</span>
-                <select
-                  value={formData.aiModels?.[op] ?? ''}
-                  onChange={(e) => setFormData({ ...formData, aiModels: { ...(formData.aiModels ?? {}), [op]: e.target.value } })}
-                  className="w-[55%] rounded-lg border border-border/80 bg-background px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40"
-                >
-                  <option value="">Default</option>
-                  {availableModels.map((m) => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-        </details>
-
-        {/* 4. Tracking Preferences */}
-        <div className="pt-2 border-t border-border/60 space-y-2">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-foreground">
-                Add to pipeline when I submit an application
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                On Greenhouse, Lever, Ashby and Workday, once the site confirms your application, the job is marked Applied.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={formData.autoTrackOnSubmit}
-              onChange={(e) => handleToggleAutoSubmit(e.target.checked)}
-              className="rounded border-border text-primary focus:ring-primary h-4 w-4 cursor-pointer accent-primary"
-            />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-foreground">
-                Mark Applied when I autofill
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Treats a successful autofill as an application.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={formData.autoTrackOnAutofill}
-              onChange={(e) => handleToggleAutoTrack(e.target.checked)}
-              className="rounded border-border text-primary focus:ring-primary h-4 w-4 cursor-pointer accent-primary"
-            />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-foreground">
-                Follow-up badge reminder (3 days)
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Shows notification count when follow-up is due.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={formData.notificationsEnabled}
-              onChange={(e) => handleToggleNotifications(e.target.checked)}
-              className="rounded border-border text-primary focus:ring-primary h-4 w-4 cursor-pointer accent-primary"
-            />
-          </div>
-        </div>
-
-        {/* 5. Privacy: the only calls to CareerAgent's servers, opt-in */}
-        <div className="pt-2 border-t border-border/60 space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium text-foreground">Share anonymous stats with CareerAgent</p>
-              <p className="text-[11px] text-muted-foreground">
-                Off by default. When on, the extension sends the URL of a posting when you save it or a submit is
-                confirmed, and the company name when you open a job, to show community response times. Never your
-                profile, resume, answers or API key.{' '}
-                <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="text-primary hover:underline">Privacy policy</a>
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={formData.shareAnonymousStats}
-              onChange={(e) => handleToggleStats(e.target.checked)}
-              aria-label="Share anonymous stats with CareerAgent"
-              className="mt-0.5 rounded border-border text-primary focus:ring-primary h-4 w-4 cursor-pointer accent-primary"
-            />
-          </div>
-        </div>
-
-        <p className="text-[11px] text-muted-foreground">
-          Keyboard: Alt+Shift+F autofills the current page. Change it at chrome://extensions/shortcuts.
-        </p>
-
-        {/* Action Buttons */}
-        <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={onBack}
-            className="h-8 px-3 rounded-lg text-xs font-medium border border-border/60 bg-secondary hover:bg-secondary/80 text-foreground transition-all cursor-pointer select-none "
-          >
-            Back
-          </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleDirectSave}
-              disabled={isSaving || isTesting}
-              className="h-8 px-3 rounded-lg text-xs font-medium border border-border/80 bg-card hover:bg-muted/50 text-foreground transition-all disabled:opacity-50 cursor-pointer select-none "
-            >
-              {isSaving ? 'Saving...' : 'Save'}
-            </button>
-
-            <button
-              type="submit"
-              disabled={isTesting || isSaving}
-              className="h-8 flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-medium bg-primary hover:bg-primary/90 text-primary-foreground  transition-all disabled:opacity-50 cursor-pointer select-none"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{isTesting ? 'Verifying...' : 'Verify & Save'}</span>
-            </button>
-          </div>
-        </div>
-      </form>
+      <Button size="sm" onClick={onBack}>
+        Back
+      </Button>
     </div>
   );
 };

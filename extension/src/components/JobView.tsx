@@ -1,6 +1,6 @@
 import React from 'react';
 import { RefreshCw, ExternalLink, Bookmark, Zap, Sparkles, Keyboard } from 'lucide-react';
-import { JobDetails, TrackedApplication, ApplicationStatus, ExtensionSettings, CompanySignal, FillReport } from '../types';
+import { JobDetails, TrackedApplication, ApplicationStatus, CompanySignal, FillReport } from '../types';
 import { CompanyLogo } from './CompanyLogo';
 import { Button, Chip, Empty, IconButton } from './ui';
 import { STATUS_LABELS } from '../lib/status';
@@ -16,13 +16,14 @@ interface JobViewProps {
   autofill: { busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport };
   skills: { matched: string[]; missing: string[] } | null;
   signal: CompanySignal | null;
-  settings: ExtensionSettings;
+  /** A backend is connected and offers AI (no 404). */
+  aiReady: boolean;
   onOpenSettings: () => void;
 }
 
-export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, settings, onOpenSettings }) => {
+export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, onOpenSettings }) => {
   const [saving, setSaving] = React.useState(false);
-  const hasKey = Boolean(settings.aiApiKey.trim());
+  const hasKey = aiReady;
 
   if (loading) {
     return (
@@ -175,7 +176,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
               </>
             ) : (
               <button type="button" onClick={onOpenSettings} className="font-medium text-primary hover:underline cursor-pointer">
-                Add an AI key to draft answers.
+                Connect CareerAgent to draft answers.
               </button>
             )}
           </span>

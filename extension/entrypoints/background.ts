@@ -7,11 +7,10 @@ import {
   saveAnswer,
   findSavedAnswer,
   getResume,
-  modelFor,
   addApplication,
   migrateLegacyData,
 } from '../src/lib/storage';
-import { generateAnswerForATSQuestion } from '../src/lib/ai';
+import { autofillMap, draftAnswer, aiStatus, queueJob, queueState } from '../src/lib/backend';
 import { listen, request as _request, requestTab, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
@@ -78,16 +77,15 @@ export default defineBackground(() => {
 
   // Messages from our own popup and content scripts
   listen({
-    GENERATE_AI_ANSWER: async ({ question, job }) => {
-      const [settings, profile] = await Promise.all([getSettings(), getProfile()]);
-      if (!settings.aiApiKey.trim()) {
-        throw new BridgeError('NO_API_KEY', 'AI API Key not configured. Click the CareerAgent extension icon → Settings to add your key.');
-      }
-      const answer = await withKeepalive(
-        generateAnswerForATSQuestion(String(question ?? '').slice(0, 2000), job, profile, settings.aiProvider, settings.aiApiKey, modelFor(settings, 'answer'))
-      );
-      return { answer };
+    // AI goes to the connected backend only (src/lib/backend.ts); there are no vendor keys in the extension.
+    AI_AUTOFILL_MAP: ({ fields }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 60) : [])),
+    AI_DRAFT_ANSWER: ({ question, job }) => withKeepalive(draftAnswer(String(question ?? '').slice(0, 2000), job)),
+    AI_STATUS: () => aiStatus(),
+    QUEUE_JOB: async ({ job }) => {
+      if (!job?.url || !job.description) throw new BridgeError('BAD_PAYLOAD', 'No posting details on this page');
+      return queueJob(job);
     },
+    QUEUE_STATE: ({ url }) => queueState(String(url ?? '')),
     GET_SAVED_ANSWER: async ({ question }) => findSavedAnswer(await getAnswers(), String(question ?? '')),
     SAVE_ANSWER: async ({ question, answer }) => {
       await saveAnswer(String(question ?? ''), String(answer ?? ''));

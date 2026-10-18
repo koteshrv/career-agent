@@ -6,7 +6,7 @@ import {
   SavedAnswer,
   StoredResume,
   ResumeMeta,
-  AIOperation,
+  Connection,
 } from '../types';
 import { normalizeQuestion } from './answers';
 export { normalizeQuestion, findSavedAnswer } from './answers';
@@ -28,9 +28,6 @@ export const DEFAULT_PROFILE: CandidateProfile = {
 };
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  aiProvider: 'gemini',
-  aiApiKey: '',
-  aiModel: 'gemini-3.5-flash-lite',
   autoTrackOnAutofill: false,
   autoTrackOnSubmit: true,
   notificationsEnabled: true,
@@ -46,6 +43,8 @@ const KEYS = {
   answers: 'careeragent_answers',
   resume: 'careeragent_resume',
   resumes: 'careeragent_resumes',
+  connection: 'careeragent_connection',
+  sent: 'careeragent_sent_jobs',
 } as const;
 const LEGACY_SYNCED_PROFILE_KEY = 'careeragent_synced_profile';
 
@@ -106,22 +105,32 @@ async function setStorageItem<T>(key: string, value: T): Promise<void> {
 // Settings Storage
 // ==========================================
 export async function getSettings(): Promise<ExtensionSettings> {
-  const settings = await getStorageItem<ExtensionSettings>(KEYS.settings, DEFAULT_SETTINGS);
-  const resolved = { ...DEFAULT_SETTINGS, ...settings };
-  if (
-    resolved.aiProvider === 'gemini' &&
-    (resolved.aiModel === 'gemini-1.5-flash' ||
-      resolved.aiModel === 'gemini-2.5-flash' ||
-      !resolved.aiModel)
-  ) {
-    resolved.aiModel = 'gemini-3.5-flash-lite';
-  }
-  return resolved;
+  const stored = await getStorageItem<Record<string, unknown>>(KEYS.settings, {});
+  // Pre-1.0 builds kept a BYOK provider key here; it is never read, exported or written back.
+  const { aiProvider: _p, aiApiKey: _k, aiModel: _m, aiModels: _ms, ...rest } = stored;
+  void [_p, _k, _m, _ms];
+  return { ...DEFAULT_SETTINGS, ...(rest as Partial<ExtensionSettings>) };
 }
 
-/** The model to use for one operation: its override when set, else the default. */
-export function modelFor(settings: ExtensionSettings, op: AIOperation): string {
-  return settings.aiModels?.[op]?.trim() || settings.aiModel;
+// ==========================================
+// Backend connection (token lives here, not in settings, so exports and the bridge never carry it)
+// ==========================================
+export async function getConnection(): Promise<Connection> {
+  return await getStorageItem<Connection>(KEYS.connection, { mode: 'none' });
+}
+
+export async function saveConnection(c: Connection): Promise<void> {
+  await setStorageItem(KEYS.connection, c);
+}
+
+/** URLs of jobs already sent to a self-hosted backend, newest first. */
+export async function getSentJobs(): Promise<string[]> {
+  return await getStorageItem<string[]>(KEYS.sent, []);
+}
+
+export async function markJobSent(url: string): Promise<void> {
+  // ponytail: capped at 500 URLs; older sends just show "Send" again and the backend dedupes by URL
+  await setStorageItem(KEYS.sent, [url, ...(await getSentJobs()).filter((u) => u !== url)].slice(0, 500));
 }
 
 export interface ExportBundle {
@@ -132,15 +141,13 @@ export interface ExportBundle {
   applications: TrackedApplication[];
   answers: Record<string, SavedAnswer>;
   resumes: StoredResume[];
-  /** API key is never exported. */
-  settings: Omit<ExtensionSettings, 'aiApiKey'>;
+  /** The backend connection (and its token) is never exported. */
+  settings: ExtensionSettings;
 }
 
 export async function exportAll(): Promise<ExportBundle> {
   const [profile, applications, answers, resumes, settings] = await Promise.all([getProfile(), getApplications(), getAnswers(), listResumes(), getSettings()]);
-  const { aiApiKey: _omit, ...rest } = settings;
-  void _omit;
-  return { format: 'careeragent-export', version: 1, exportedAt: new Date().toISOString(), profile, applications, answers, resumes, settings: rest };
+  return { format: 'careeragent-export', version: 1, exportedAt: new Date().toISOString(), profile, applications, answers, resumes, settings };
 }
 
 /** Replace mode overwrites each section the bundle carries; merge mode keeps local records and adds the bundle's. */
@@ -178,8 +185,8 @@ export async function importAll(bundle: ExportBundle, mode: 'replace' | 'merge')
   }
   if (bundle.settings) {
     const current = await getSettings();
-    // The key never comes from a file, and only the user's own toggle turns on stats sharing.
-    await saveSettings({ ...current, ...bundle.settings, aiApiKey: current.aiApiKey, shareAnonymousStats: current.shareAnonymousStats });
+    // Only the user's own toggle turns on stats sharing; getSettings drops any legacy key fields a file carries.
+    await saveSettings({ ...current, ...bundle.settings, shareAnonymousStats: current.shareAnonymousStats });
   }
   return { applications, resumes, answers };
 }
@@ -308,6 +315,8 @@ export async function migrateLegacyData(): Promise<void> {
     );
   }
   getStorageAPI()?.remove(LEGACY_SYNCED_PROFILE_KEY, () => void chrome.runtime?.lastError);
+  // Rewrites settings without the retired BYOK fields, so an old provider key does not linger on disk.
+  await saveSettings(await getSettings());
 }
 
 // ==========================================

@@ -1,6 +1,6 @@
 /**
  * External bridge: messages from careeragent.fyi via chrome.runtime.sendMessage(extensionId, ...)
- * (externally_connectable). Background worker only. Never returns settings or API keys.
+ * (externally_connectable). Background worker only. Never returns settings or the backend login.
  */
 import {
   getProfile,
@@ -8,7 +8,6 @@ import {
   getApplications,
   upsertApplication,
   deleteApplication,
-  getSettings,
   saveResume,
   getResume,
   listResumes,
@@ -16,12 +15,10 @@ import {
   addResume,
   removeResume,
   setUploadResume,
-  modelFor,
   exportAll,
   importAll,
   type ExportBundle,
 } from './storage';
-import { parseResume, generateMaterial, evaluateJobs, materialSystemPrompt, triageSystemPrompt, type MaterialKind } from './ai';
 import { resumeBodyFromModel, wrapResume, isFullDocument, sanitizeDocument } from './latex/template';
 import { compileLatexInOffscreen } from './latex/compile';
 import { sanitizeProfile, sanitizeApplication, str } from './sanitize';
@@ -150,21 +147,13 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
       if (!id) throw new BridgeError('BAD_PAYLOAD', 'id is required');
       return setUploadResume(id);
     }
-    case 'evaluate_jobs': {
-      const raw = Array.isArray(msg.payload?.jobs) ? (msg.payload.jobs as unknown[]).slice(0, 20) : [];
-      const jobs = raw
-        .map((j) => {
-          const o = (j ?? {}) as Record<string, unknown>;
-          return { id: str(o.id, 64), title: str(o.title, 200), company: str(o.company, 200), location: str(o.location, 120) || undefined, description: str(o.description, 4000) };
-        })
-        .filter((j) => j.id && j.title && j.description);
-      if (jobs.length === 0) throw new BridgeError('BAD_PAYLOAD', 'jobs must list 1-20 postings with id, title and description');
-      const settings = await getSettings();
-      if (!settings.aiApiKey.trim()) throw new BridgeError('NO_API_KEY', 'AI API Key not configured. Open the CareerAgent extension → Settings to add your key.');
-      const started = Date.now();
-      const results = await evaluateJobs(jobs, await getProfile(), settings.aiProvider, settings.aiApiKey, modelFor(settings, 'evaluate'));
-      return { results, meta: { provider: settings.aiProvider, model: modelFor(settings, 'evaluate'), durationMs: Date.now() - started, systemPrompt: await triageSystemPrompt() } };
-    }
+    // AI runs on the user's CareerAgent account or self-hosted server now, never in the extension with a vendor key.
+    // The dashboard calls the hosted /v1/ai/* routes itself.
+    case 'evaluate_jobs':
+    case 'parse_resume_for_filters':
+    case 'parse_resume':
+    case 'generate_material':
+      throw new BridgeError('NOT_SUPPORTED', 'AI is no longer run inside the extension. Use AI from your CareerAgent account (or your self-hosted CareerAgent).');
     case 'export_data':
       return exportAll();
     case 'import_data': {
@@ -187,50 +176,6 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
       await deleteApplication(id);
       return { deleted: true };
     }
-    case 'parse_resume_for_filters':
-    case 'parse_resume': {
-      const fileName = str(msg.payload?.fileName, 256) || 'resume.pdf';
-      const fileData = msg.payload?.fileData;
-      if (
-        typeof fileData !== 'string' ||
-        !fileData ||
-        fileData.length > MAX_PDF_B64 ||
-        !/^[A-Za-z0-9+/=\s]+$/.test(fileData.slice(0, 2048))
-      ) {
-        throw new BridgeError('BAD_PAYLOAD', 'fileData must be a base64 PDF under 5 MB');
-      }
-      const settings = await getSettings();
-      if (!settings.aiApiKey.trim()) {
-        throw new BridgeError(
-          'NO_API_KEY',
-          'AI API Key not configured. Open the CareerAgent extension → Settings to add your key.'
-        );
-      }
-      const started = Date.now();
-      const parsed = await parseResume(fileName, fileData, settings.aiProvider, settings.aiApiKey, modelFor(settings, 'parse'));
-      const meta = { provider: settings.aiProvider, model: modelFor(settings, 'parse'), durationMs: Date.now() - started };
-      return msg.action === 'parse_resume' ? { ...parsed, meta } : { filters: parsed.filters, meta };
-    }
-    case 'generate_material': {
-      const kind = str(msg.payload?.kind, 20) as MaterialKind;
-      if (!['resume', 'cover_letter', 'cold_email'].includes(kind)) throw new BridgeError('BAD_PAYLOAD', 'kind must be resume, cover_letter or cold_email');
-      const job = { title: str(msg.payload?.job?.title, 200), company: str(msg.payload?.job?.company, 200), description: str(msg.payload?.job?.description, 12_000) };
-      if (!job.description) throw new BridgeError('BAD_PAYLOAD', 'job.description is required');
-      const settings = await getSettings();
-      if (!settings.aiApiKey.trim()) throw new BridgeError('NO_API_KEY', 'AI API Key not configured. Open the CareerAgent extension → Settings to add your key.');
-      const started = Date.now();
-      const baseId = str(msg.payload?.baseResumeId, 64);
-      const baseStored = baseId ? (await listResumes()).find((r) => r.id === baseId && r.text) : undefined;
-      const base = baseStored && baseStored.kind && baseStored.kind !== 'pdf' ? { kind: baseStored.kind, name: baseStored.name, text: baseStored.text! } : undefined;
-      const out = await generateMaterial(kind, job, await getProfile(), settings.aiProvider, settings.aiApiKey, modelFor(settings, 'draft'), base);
-      const raw = out.text;
-      const meta = { provider: settings.aiProvider, model: modelFor(settings, 'draft'), durationMs: Date.now() - started, systemPrompt: await materialSystemPrompt(kind, base?.kind === 'tex') };
-      if (kind !== 'resume') return { text: raw, meta };
-      // Our template: the model writes the body and the preamble is ours. The user's own .tex: the model returns the whole document.
-      const tex = base?.kind === 'tex' ? sanitizeDocument(raw) : wrapResume(resumeBodyFromModel(raw));
-      const compiled = await compileLatexInOffscreen(tex);
-      return { text: tex, pdf: compiled.pdf, log: compiled.pdf ? undefined : compiled.log, changes: out.changes, meta: { ...meta, durationMs: Date.now() - started } };
-    }
     case 'compile_latex': {
       const tex = str(msg.payload?.tex, 200_000);
       if (!tex) throw new BridgeError('BAD_PAYLOAD', 'tex is required');
@@ -242,7 +187,7 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
   }
 }
 
-/** Keeps the MV3 service worker alive during long awaits (AI calls can take 30–60 s). */
+/** Keeps the MV3 service worker alive during long awaits (backend AI calls and LaTeX compiles can take 30–60 s). */
 export function withKeepalive<T>(p: Promise<T>): Promise<T> {
   const timer = setInterval(() => {
     chrome.runtime.getPlatformInfo().catch(() => {});

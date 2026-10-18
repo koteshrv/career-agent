@@ -51,7 +51,7 @@ export default defineContentScript({
     const helpers = !isDashboard && (window === window.top || !!document.querySelector('form'));
     try {
       if (helpers) {
-        initInlineAIHelper(getJob);
+        initInlineAIHelper(getJob).catch(() => {});
         initSubmitWatch(getJob, (job) => {
           request<{ tracked: boolean }>({ type: 'APPLICATION_SUBMITTED', job })
             .then((r) => r.tracked && showToast(`${job.title} at ${job.company}`))

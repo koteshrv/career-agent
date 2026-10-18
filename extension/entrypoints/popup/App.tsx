@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, ApplicationStatus, CandidateProfile, StoredResume, CompanySignal, AutofillResult, FillReport } from '../../src/types';
-import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
+import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, ApplicationStatus, CandidateProfile, StoredResume, CompanySignal, AutofillResult, FillReport, Connection } from '../../src/types';
+import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
 import { request, requestTab, BridgeError } from '../../src/lib/messages';
 import { dueFollowUps } from '../../src/lib/followups';
 import { Header } from '../../src/components/Header';
@@ -13,6 +13,7 @@ import { SettingsView } from '../../src/components/SettingsView';
 export const App: React.FC = () => {
   const [view, setView] = useState<ExtensionView>('job');
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
+  const [connection, setConnection] = useState<Connection>({ mode: 'none' });
   const [profile, setProfile] = useState<CandidateProfile>(DEFAULT_PROFILE);
   const [resume, setResume] = useState<StoredResume | null>(null);
   const [apps, setApps] = useState<TrackedApplication[]>([]);
@@ -37,14 +38,16 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     (async () => {
-      const [s, p, a, r] = await Promise.all([getSettings(), getProfile(), getApplications(), getResume()]);
+      const [s, p, a, r, c] = await Promise.all([getSettings(), getProfile(), getApplications(), getResume(), getConnection()]);
       setSettings(s);
+      setConnection(c);
       setProfile(p);
       setApps(a);
       setResume(r);
     })();
     const onChange = (changes: Record<string, unknown>, area: string) => {
       if (area === 'local' && 'careeragent_applications' in changes) refreshApps();
+      if (area === 'local' && 'careeragent_connection' in changes) getConnection().then(setConnection);
     };
     chrome.storage.onChanged.addListener(onChange);
     return () => chrome.storage.onChanged.removeListener(onChange);
@@ -127,7 +130,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-[560px] w-[380px] flex-col bg-background text-foreground">
-      <Header settings={settings} onOpenSettings={() => setView('settings')} />
+      <Header connection={connection} onOpenSettings={() => setView('settings')} />
       <main className="flex-1 overflow-y-auto overscroll-contain p-3.5">
         {view === 'job' && (
           <JobView
@@ -141,13 +144,13 @@ export const App: React.FC = () => {
             autofill={autofill}
             skills={skills}
             signal={signal}
-            settings={settings}
+            aiReady={(connection.mode === 'hosted' || (connection.mode === 'selfhost' && !!connection.token)) && !connection.aiMissing}
             onOpenSettings={() => setView('settings')}
           />
         )}
         {view === 'pipeline' && <PipelineView apps={apps} profile={profile} onStatusChange={setStatus} onFollowedUp={followedUp} onDelete={remove} />}
         {view === 'profile' && <ProfileView profile={profile} resume={resume} onChanged={setProfile} onResumeChanged={setResume} />}
-        {view === 'settings' && <SettingsView settings={settings} onSettingsSaved={setSettings} onBack={() => setView('job')} />}
+        {view === 'settings' && <SettingsView settings={settings} connection={connection} onSettingsSaved={setSettings} onConnectionChanged={setConnection} onBack={() => setView('job')} />}
       </main>
       <BottomTabs view={view} onChange={setView} pipelineCount={dueCount} />
     </div>

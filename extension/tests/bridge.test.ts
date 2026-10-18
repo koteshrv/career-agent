@@ -3,7 +3,6 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 
 import { isAllowedOrigin, sanitizeApplication, sanitizeProfile, handleExternal, DASHBOARD_ORIGINS } from '../src/lib/bridge';
-import { parseFilters, parseResumeJson } from '../src/lib/ai';
 
 describe('External bridge', () => {
   it('only accepts the exact dashboard origins', () => {
@@ -44,7 +43,7 @@ describe('External bridge', () => {
 
   it('rejects unknown actions and malformed payloads', async () => {
     await assert.rejects(handleExternal({ action: 'dump_settings' } as any), /Unknown action/);
-    await assert.rejects(handleExternal({ action: 'parse_resume_for_filters', payload: { fileData: 'not base64 !!' } }), /base64/);
+    await assert.rejects(handleExternal({ action: 'parse_resume_for_filters', payload: { fileData: 'not base64 !!' } }), /no longer run inside the extension/);
     await assert.rejects(handleExternal({ action: 'delete_application', payload: {} }), /id is required/);
   });
 
@@ -77,44 +76,11 @@ describe('External bridge', () => {
   });
 });
 
-describe('Resume filter parsing', () => {
-  it('accepts fenced JSON and array values', () => {
-    const f = parseFilters('```json\n{"roles": ["SRE", "Platform Engineer"], "keywords": "Go, k8s", "excludes": "", "location": "Remote"}\n```');
-    assert.strictEqual(f.roles, 'SRE, Platform Engineer');
-    assert.strictEqual(f.location, 'Remote');
-  });
-
-  it('throws instead of inventing defaults', () => {
-    assert.throws(() => parseFilters('Sorry, I cannot help with that.'), /JSON/);
-    assert.throws(() => parseFilters('{"foo": "bar"}'), /roles or keywords/);
-  });
-
-  it('parses a full profile and gives list entries ids', () => {
-    const raw = JSON.stringify({
-      profile: {
-        firstName: 'Sarah', lastName: 'Connor', email: 's@example.com', skills: ['Go', 'Rust'],
-        experiences: [{ company: 'Cyberdyne', role: 'Engineer', startDate: '2021-03', current: true, description: 'Built things' }, { company: '' }],
-        education: [{ institution: 'MIT', degree: 'BS', fieldOfStudy: 'CS', graduationYear: '2015' }],
-        workAuthorization: 'MARTIAN',
-      },
-      filters: { roles: 'SRE', keywords: 'Go', excludes: 'Intern', location: 'Remote' },
-    });
-    const r = parseResumeJson(raw);
-    assert.strictEqual(r.profile.firstName, 'Sarah');
-    assert.strictEqual(r.profile.experiences!.length, 1);
-    assert.ok(r.profile.experiences![0].id.startsWith('exp_'));
-    assert.strictEqual(r.profile.education![0].institution, 'MIT');
-    assert.strictEqual(r.profile.workAuthorization, '');
-    assert.strictEqual(r.filters.roles, 'SRE');
-    assert.throws(() => parseResumeJson('{"filters": {"roles": "x"}}'), /profile object/);
-  });
-});
-
 describe('Content scripts stay out of storage', () => {
-  it('never import storage.ts (API keys live only in background/popup contexts)', () => {
-    for (const file of ['entrypoints/content.ts', 'src/lib/inline/index.ts', 'src/lib/autofill/index.ts', 'src/lib/extractors/index.ts']) {
+  it('never import storage.ts or backend.ts (the backend login lives only in background/popup contexts)', () => {
+    for (const file of ['entrypoints/content.ts', 'entrypoints/jobboards.content.ts', 'src/lib/inline/index.ts', 'src/lib/autofill/index.ts', 'src/lib/extractors/index.ts', 'src/lib/ai-client.ts', 'src/lib/jobboards.ts']) {
       const src = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-      assert.ok(!/from ['"][^'"]*storage['"]/.test(src), `${file} imports storage`);
+      assert.ok(!/from ['"][^'"]*(storage|backend)['"]/.test(src), `${file} imports storage or backend`);
     }
   });
 });

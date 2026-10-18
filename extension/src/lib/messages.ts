@@ -1,4 +1,5 @@
 import type { CandidateProfile, JobDetails, SavedAnswer, StoredResume, CompanySignal } from '../types';
+import type { FormField, DraftJob, BoardJob } from './ai-client';
 
 /** Every message exchanged between popup, content scripts and the background worker. */
 export type Msg =
@@ -6,7 +7,11 @@ export type Msg =
   | { type: 'EXTRACT_JOB_DETAILS' }
   | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null }
   | { type: 'MATCH_SKILLS'; skills: string[] }
-  | { type: 'GENERATE_AI_ANSWER'; question: string; job: JobDetails }
+  | { type: 'AI_AUTOFILL_MAP'; fields: FormField[] }
+  | { type: 'AI_DRAFT_ANSWER'; question: string; job: DraftJob }
+  | { type: 'AI_STATUS' }
+  | { type: 'QUEUE_JOB'; job: BoardJob }
+  | { type: 'QUEUE_STATE'; url: string }
   | { type: 'GET_SAVED_ANSWER'; question: string }
   | { type: 'SAVE_ANSWER'; question: string; answer: string }
   | { type: 'APPLICATION_SUBMITTED'; job: JobDetails }
@@ -19,7 +24,12 @@ export type Msg =
 export type CompanySignalResult = CompanySignal | null;
 
 export type ErrCode =
-  | 'NO_API_KEY'
+  | 'NOT_CONNECTED'
+  | 'UNAUTHENTICATED'
+  | 'UNREACHABLE'
+  | 'AI_LIMIT'
+  | 'AI_PAUSED'
+  | 'AI_UNAVAILABLE'
   | 'PROVIDER_ERROR'
   | 'BAD_PAYLOAD'
   | 'UNKNOWN_ACTION'
