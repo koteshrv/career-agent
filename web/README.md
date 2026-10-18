@@ -62,6 +62,9 @@ The dev server proxies `/v1` and `/api` to the job index API. To pair an unpacke
 | `npm run build` | Type-check and production build to `dist/` |
 | `npm run lint` | oxlint |
 | `npm run preview` | Serve the production build locally |
+| `node scripts/check-overflow.mjs` | Walks the main routes at 390px and 1280px, signed out and in, and fails on horizontal overflow |
+
+The overflow check needs Playwright with Chromium, which is not a dependency: `PLAYWRIGHT=/path/to/node_modules/playwright node scripts/check-overflow.mjs` (or have `playwright` resolvable). It starts its own mock dev server on port 5299; set `BASE_URL` to check a running one.
 
 ### Configuration
 
