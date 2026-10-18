@@ -10,9 +10,16 @@ The CareerAgent extension fills job application forms from your profile, saves j
 
 ## Installing it
 
-The extension works in **Google Chrome**. Install it from the Chrome Web Store (coming soon).
+The extension works in **Google Chrome**. It will be on the Chrome Web Store (coming soon); until then, [Settings](/settings#extension) shows **Coming soon to the Chrome Web Store** where the install button will be.
 
-Once it is installed, come back to CareerAgent. The header should say **Extension connected**. If it does not, open [Settings](/settings) and press **Check connection**.
+## Connecting it to your account
+
+Connecting is optional: autofill and saving jobs work without it. It adds the AI help described below.
+
+1. In the extension, press **Sign in**. It opens [careeragent.fyi/extension/connect](/extension/connect).
+2. Sign in to CareerAgent if you are not already. The page connects the extension to your account and says so.
+
+To see where it stands, open [Settings](/settings#extension) › **Browser extension**. The status reads **Not installed**, **Not connected** or **Connected to CareerAgent**. **Check connection** (or **Sync now** once it is found) syncs your profile and pipeline with the extension, and **Connect extension** opens the same connect page.
 
 ## Filling application forms
 
@@ -43,7 +50,7 @@ When an employer's site confirms that your application went through, the extensi
 
 ## AI help in forms
 
-Connecting the extension to your CareerAgent account is coming soon. Once connected, it can ask the AI which profile field an unusual question wants, and draft an answer to an open question for you to edit. Only the form's question labels and options are sent to work out which field is which, never your profile values. Answering a question uses one of your monthly [AI answers](/help/ai-credits); working out an unusual field uses one only when the AI has to be asked, and the usual fields never do. Without a connection, autofill still works from your profile, without AI.
+Once the extension is connected to your account (see above), it can ask the AI which profile field an unusual question wants, and draft an answer to an open question for you to edit. Only the form's question labels and options are sent to work out which field is which, never your profile values. Answering a question uses one of your monthly [AI answers](/help/ai-credits); working out an unusual field uses one only when the AI has to be asked, and the usual fields never do. Without a connection, autofill still works from your profile, without AI.
 
 ## What it stores
 

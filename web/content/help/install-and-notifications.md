@@ -1,7 +1,8 @@
 ---
 title: Install CareerAgent on your phone and get match alerts
-description: Add CareerAgent to your home screen on Android or iPhone, share jobs to it from LinkedIn or Naukri, turn on notifications for new matches, and who gets them.
+description: Add CareerAgent to your home screen on Android or iPhone, share jobs to it from LinkedIn or Naukri, turn on notifications for new matches, Telegram alerts and the email digest on Pro, and who gets them.
 date: 2026-10-18
+updated: 2026-10-19
 order: 11
 ---
 
@@ -46,6 +47,21 @@ Each phone or browser is switched on separately, and you can have alerts on in u
 Alerts come from background matching, which is part of **Pro**. You can turn the switch on with a Free or Basic account, but nothing is sent until you're on Pro.
 
 Every few hours, CareerAgent scores new postings against your [profile](/profile): your target roles, skills, locations and exclusions. If a run finds postings at or above your **Minimum score for match alerts** (70 unless you change it in your profile), you get one notification listing them, best first. A run that finds nothing new above your minimum score sends nothing, so quiet days are normal. The more complete your profile, especially your target roles, the better the matches.
+
+## Telegram alerts and the email digest (Pro)
+
+Two more ways to hear about new matches, both on **Pro** only and both off until you turn them on. They list the same matches as the notifications, at or above your minimum score.
+
+**Telegram alerts**
+
+1. Open [Settings](/settings#notifications) › **Notifications** and press **Connect** next to **Telegram alerts**. It opens the CareerAgent bot in Telegram.
+2. Tap **Start** in Telegram. Back in Settings, the row changes to **Connected** on its own.
+
+After each match run that finds something new, the bot sends you a message with your new matches. To stop them, press **Disconnect** in Settings any time, or send **/stop** to the bot.
+
+**Email digest**
+
+In [Settings](/settings#notifications) › **Notifications**, set **Email digest** to **Off**, **Weekly** (on Mondays) or **Daily**. It is off by default. The digest goes to your account's email address, and every email has a one-click unsubscribe link that turns it off without signing in.
 
 ## Turn alerts off
 
