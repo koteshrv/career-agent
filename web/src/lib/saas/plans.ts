@@ -24,7 +24,7 @@ export const PLANS: Plan[] = [
     credits: 0,
     entitlements: [],
     features: [
-      'Search every indexed job, refreshed hourly',
+      'Search every indexed job',
       'Filters for role, keywords, location and remote work',
       'Application pipeline and follow-up reminders',
       'Profile and one-click autofill in the extension',

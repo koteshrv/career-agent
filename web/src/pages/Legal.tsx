@@ -64,7 +64,7 @@ export function Privacy() {
         <ul>
           <li>You can browse jobs without an account. Your pipeline, drafts and evaluations stay in your browser.</li>
           <li>An account stores your email address, your matching profile, the match scores we compute for you, any node tokens you create, and your billing records.</li>
-          <li>AI features run on Google Gemini (paid API tier) in the United States. Your resume file is never uploaded.</li>
+          <li>AI features run on Google Gemini (paid API tier) in the United States. The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
           <li>You can see, correct and delete your data. Deleting your account removes everything except invoices, which tax law makes us keep.</li>
           <li>Self-hosting CareerAgent keeps all of it on your own machine; none of the services below are involved.</li>

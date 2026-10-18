@@ -35,7 +35,7 @@ export function About() {
       <section id="privacy" aria-labelledby="privacy-title" className="mt-10 scroll-mt-6">
         <h2 id="privacy-title" className="text-lg font-medium text-foreground">How your data is handled</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your resume file is never uploaded, and we never sell your data, show ads or apply to jobs for you. The extension’s community
+          Your resume PDF is stored, encrypted, only if you keep it in your account, and we never sell your data, show ads or apply to jobs for you. The extension’s community
           sharing is off until you turn it on; you can check what it sends in the{' '}
           <a className={a} href={LINKS.extensionRepo} target="_blank" rel="noreferrer">open-source extension code</a>. The{' '}
           <Link to="/privacy" className={a}>privacy policy</Link> has the full detail, including what an account stores and how to delete it,

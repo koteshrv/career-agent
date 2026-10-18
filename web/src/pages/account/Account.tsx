@@ -133,8 +133,8 @@ export function Account() {
       <Section id="danger" title="Delete account" description="Permanently delete your CareerAgent account.">
         <div className="rounded-md border border-destructive/40 p-5">
           <p className="text-sm text-foreground max-w-prose">
-            This deletes your account, sign-in and billing record on our servers
-            {isPro ? ' and ends your Pro subscription now, with no further charges' : ''}. Your profile, pipeline, drafts and resumes live
+            This deletes your account and sign-in on our servers
+            {isPro ? ' and ends your Pro subscription now, with no further charges' : ''}. Invoices are kept, detached from your account, as tax law requires. Your profile, pipeline, drafts and resumes live
             in this browser and in the extension, so they stay until you clear them in Settings{keepsFiles ? '; resumes and documents kept in your account are deleted with it' : ''}.
           </p>
           <Button variant="danger" className="mt-4" onClick={() => setConfirmOpen(true)}>
