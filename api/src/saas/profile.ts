@@ -27,11 +27,21 @@ export interface Profile {
   relevant_yoe?: number;
   fresher?: boolean;
   grad_year?: number;
+  /** Web push for new matches (src/saas/push.ts); off unless the user opts in. */
+  push_enabled?: boolean;
+  /** Where the user would work. Unset: the matcher uses `country` alone, as before. */
+  open_to?: OpenTo;
+}
+
+export interface OpenTo {
+  india: boolean;
+  remote: 'none' | 'india' | 'apac' | 'worldwide';
+  relocate_countries: string[]; // ISO 3166-1 alpha-2
 }
 
 const OPTIONAL = [
   'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
-  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year',
+  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled',
 ] as const;
 
 export const DEFAULT_MIN_SCORE = 70;
@@ -62,6 +72,16 @@ const profileSchema = {
     relevant_yoe: { type: 'number', minimum: 0, maximum: 60 },
     fresher: { type: 'boolean' },
     grad_year: { type: 'integer', minimum: 1950, maximum: 2100 },
+    push_enabled: { type: 'boolean' },
+    open_to: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        india: { type: 'boolean', default: true },
+        remote: { type: 'string', enum: ['none', 'india', 'apac', 'worldwide'], default: 'india' },
+        relocate_countries: { type: 'array', maxItems: 20, items: { type: 'string', pattern: '^[A-Za-z]{2}$' }, default: [] },
+      },
+    },
   },
 };
 
@@ -86,6 +106,9 @@ export function normalizeProfile(p: Profile): Profile {
     digest_enabled: p.digest_enabled,
     ...Object.fromEntries(OPTIONAL.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])),
     ...(cities.length ? { preferred_cities: cities } : {}),
+    ...(p.open_to
+      ? { open_to: { ...p.open_to, relocate_countries: clean(p.open_to.relocate_countries.map((c) => c.toUpperCase())) } }
+      : {}),
   };
 }
 

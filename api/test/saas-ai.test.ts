@@ -204,11 +204,13 @@ describe('/v1/ai metering', () => {
   it('concurrent requests never overspend', async () => {
     const u = await signIn('pro');
     await setUsed(u.id, 495);
+    process.env.AI_RPM_USER = '100'; // credits, not the per-minute cap, are under test here
     const results = await Promise.all(Array.from({ length: 20 }, () => post('/v1/ai/draft', u.cookie, draftBody)));
     const codes = results.map((r) => r.statusCode);
     expect(codes.filter((c) => c === 200)).toHaveLength(5);
     expect(codes.filter((c) => c === 402)).toHaveLength(15);
     expect((await getUsage(u.id)).creditsUsed).toBe(500);
+    delete process.env.AI_RPM_USER;
   });
 });
 
@@ -276,8 +278,12 @@ describe('credits', () => {
       .printRoutes({ commonPrefix: false })
       .split('\n')
       .flatMap((line) => line.match(/\/v1\/ai\/[a-z-]+/) ?? []);
-    expect(routed.length).toBeGreaterThan(0);
-    expect(entitlementsFor('pro').length).toBe(routed.length);
+    // On every plan, bounded by the caps rather than an entitlement.
+    const everyPlan = [['POST', '/v1/ai/autofill-map'], ['POST', '/v1/ai/draft-answer'], ['GET', '/v1/ai/usage']] as const;
+    expect(everyPlan.every(([method, url]) => app.hasRoute({ method, url }))).toBe(true);
+    const gated = routed.filter((r) => !everyPlan.some(([, url]) => url === r));
+    expect(gated.length).toBeGreaterThan(0);
+    expect(entitlementsFor('pro').length).toBe(gated.length);
   });
 
   it('credit periods are monthly, anchored on the subscription end', () => {

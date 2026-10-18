@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
-import { checkRateLimit } from '../redis';
 import { isValidUuid } from '../app';
-import { requireUser, SaasError, type Feature } from './session';
+import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
 import { accountFor, entitlementsFor, getUsage, refund, reserve, type Account } from './credits';
-import { saveImportedProfile } from './profile';
+import { getProfile, saveImportedProfile } from './profile';
+import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
 /**
  * /v1/ai/* (contract section 6). Every route: session, entitlement (403
@@ -14,8 +14,11 @@ import { saveImportedProfile } from './profile';
  * content-free row in ai_requests. Profile, job and resume text live only for
  * the request.
  *
+ * Every model call also passes the layered caps of src/saas/caps.ts first. POST /v1/ai/autofill-map and
+ * /v1/ai/draft-answer (for the extension) are on every plan and spend no credits: the caps alone bound them.
+ *
  * Env (read here; the lead moves them into config.ts): GEMINI_API_KEY,
- * GEMINI_MODEL (default gemini-2.5-flash-lite), AI_RATE_LIMIT_PER_MIN (default 30).
+ * GEMINI_MODEL (default gemini-2.5-flash-lite). Thinking is off (thinkingBudget 0) on every model that allows it.
  */
 const env = (name: string, fallback = '') => process.env[name] || fallback;
 
@@ -38,7 +41,11 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
           headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', maxOutputTokens, temperature: 0.3 },
+            generationConfig: {
+              responseMimeType: 'application/json', maxOutputTokens, temperature: 0.3,
+              // 2.5 Pro cannot turn thinking off; every Flash and Flash-Lite model can.
+              ...(/-pro\b/.test(model) ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+            },
           }),
           signal: AbortSignal.timeout(45_000),
         }
@@ -57,9 +64,10 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
   };
 }
 
-// ponytail: Flash-Lite list prices hardcoded (USD per 1M tokens); make per-model when the model is switched.
-const COST_IN_PER_M = 0.1;
-const COST_OUT_PER_M = 0.4;
+/** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
+export const MAX_OUTPUT = {
+  scorePerJob: 250, draft: 1200, resumeImport: 4000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 250,
+} as const;
 
 // ---------------------------------------------------------------- output validation
 
@@ -208,13 +216,13 @@ const fail = (reply: FastifyReply, status: number, code: string, error: string, 
   reply.code(status).send({ error, code, ...extra });
 
 /** 'background_match': the cron's scoring calls, which use their own daily allowance instead of credits. */
-type LoggedFeature = Feature | 'background_match';
+type LoggedFeature = Feature | 'background_match' | 'autofill_map' | 'draft_answer';
 
 async function logRequest(row: {
   id: string; userId: string; feature: LoggedFeature; credits: number; status: string; result?: ModelResult;
 }) {
   const r = row.result;
-  const cost = r ? (r.tokensIn * COST_IN_PER_M + r.tokensOut * COST_OUT_PER_M) / 1e6 : null;
+  const cost = r ? costUsd(r.model, r.tokensIn, r.tokensOut) : null;
   await pool
     .query(
       `INSERT INTO ai_requests (id, user_id, feature, model, credits, tokens_in, tokens_out, cost_usd, status)
@@ -225,12 +233,14 @@ async function logRequest(row: {
 }
 
 /**
- * The shared gate. Returns the user and account, or null after replying.
+ * The shared gate: session (or the extension's bearer), a valid body, and the plan's entitlement when `feature` is
+ * set. Returns the user and account, or null after replying. The rate limits live in src/saas/caps.ts and are
+ * checked by each route right before its model call.
  */
-async function gate(request: FastifyRequest, reply: FastifyReply, feature: Feature) {
+async function gate(request: FastifyRequest, reply: FastifyReply, feature: Feature | null) {
   let user: { id: string };
   try {
-    user = await requireUser(request);
+    user = await requireUserOrExtension(request);
   } catch (err: any) {
     if (err?.statusCode !== 401) throw err;
     fail(reply, 401, 'unauthenticated', 'Sign in to use AI features.');
@@ -240,15 +250,8 @@ async function gate(request: FastifyRequest, reply: FastifyReply, feature: Featu
     fail(reply, 400, 'invalid_input', 'The request is not valid.');
     return null;
   }
-  const limit = parseInt(env('AI_RATE_LIMIT_PER_MIN', '30'), 10) || 30;
-  const allowed = await checkRateLimit(user.id, limit, 60, 'ai').catch(() => true);
-  if (!allowed) {
-    reply.header('Retry-After', '60');
-    fail(reply, 429, 'rate_limited', 'Too many AI requests. Wait a minute and try again.');
-    return null;
-  }
   const account = await accountFor(user.id);
-  if (!entitlementsFor(account.plan).includes(feature)) {
+  if (feature && !entitlementsFor(account.plan).includes(feature)) {
     fail(reply, 403, 'upgrade_required', 'AI features need CareerAgent Pro.');
     return null;
   }
@@ -301,7 +304,7 @@ export const evaluateJobs = (
   bill = true
 ) =>
   meter(g, bill ? 'ai_evaluate' : 'background_match', bill ? jobs.length : 0,
-    () => model.generateJson(evaluatePrompt(profile, jobs), 250 * jobs.length + 200),
+    () => model.generateJson(evaluatePrompt(profile, jobs), MAX_OUTPUT.scorePerJob * jobs.length + 200),
     (text) => parseEvaluations(text, jobs.map((j) => j.id)),
     (results) => results.length, log);
 
@@ -334,6 +337,87 @@ async function resolveJobs(jobs: Job[]): Promise<Job[]> {
     .filter((j): j is Job => j !== null);
 }
 
+// ---------------------------------------------------------------- extension: autofill map and drafted answers
+
+/** The canonical profile keys an autofill mapping may name, besides `saved:<slug>`, `unknown` and `eeo`. */
+export const PROFILE_KEYS = [
+  'firstName', 'lastName', 'fullName', 'email', 'phone', 'location', 'city', 'country', 'address', 'postalCode',
+  'linkedinUrl', 'githubUrl', 'portfolioUrl', 'website', 'headline', 'summary', 'currentCompany', 'currentTitle',
+  'totalYoe', 'relevantYoe', 'skills', 'workAuthorization', 'requiresSponsorship', 'willingToRelocate',
+  'noticeDays', 'servingNotice', 'lastWorkingDay', 'availableFrom', 'currentCtcLpa', 'expectedCtcLpa',
+  'expectedSalary', 'degree', 'institution', 'fieldOfStudy', 'gradYear', 'resume', 'coverLetter',
+] as const;
+const PROFILE_KEY_SET = new Set<string>(PROFILE_KEYS);
+export const FIELD_SHAPES = ['text', 'number', 'yes_no', 'date', 'option', 'file'] as const;
+const SAVED_RE = /^saved:[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Lowercase, punctuation and symbols to spaces, whitespace collapsed: "First-Name *" and "first name" are one label. */
+export const normalizeLabel = (s: string) =>
+  s.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+
+/** Demographic and consent questions: answered by the user, never sent to the model. */
+export const EEO_RE =
+  /\b(gender|sex|race|racial|ethnic|ethnicity|hispanic|latin[aox]|latinx|veteran|veterans|disability|disabilities|disabled|sexual orientation|transgender|consent|consents|agree|agreement)\b/;
+
+export interface FormField { label: string; type: string; options?: string[] }
+export interface FieldMapping { label: string; key: string; shape?: (typeof FIELD_SHAPES)[number] }
+
+/** The shared cache key: the normalized label and its normalized options, sorted. */
+export function autofillCacheKey(f: FormField): string {
+  const options = (f.options ?? []).map(normalizeLabel).filter(Boolean).sort();
+  return sha256(`${normalizeLabel(f.label)}\n${options.join('\n')}`);
+}
+
+const autofillPrompt = (fields: FormField[]) => `You map job application form fields to the profile keys an autofill tool fills them from. You only name the key; you never write a value.
+${DATA_NOTE}
+Profile keys: ${PROFILE_KEYS.join(', ')}.
+Use "saved:<slug>" (a short lowercase kebab-case slug of the question, e.g. saved:why-this-company) for a question the candidate answers in their own words and reuses, and "unknown" when nothing fits.
+Shapes (how the value is entered): ${FIELD_SHAPES.join(', ')}.
+Fields (index i, label, input type, options):
+${data(fields.map((f, i) => ({ i, label: f.label, type: f.type, ...(f.options?.length ? { options: f.options } : {}) })))}
+Return JSON only: {"mappings":[{"i":0,"key":"...","shape":"..."}]} with one entry per field.`;
+
+export function parseMappings(text: string, n: number): ({ key: string; shape?: FieldMapping['shape'] } | undefined)[] {
+  const out = parseJson(text);
+  if (!Array.isArray(out?.mappings)) throw new BadOutput('no mappings');
+  const result: ({ key: string; shape?: FieldMapping['shape'] } | undefined)[] = new Array(n).fill(undefined);
+  for (const m of out.mappings) {
+    const i = Number(m?.i);
+    const key = typeof m?.key === 'string' ? m.key.trim() : '';
+    if (!Number.isInteger(i) || i < 0 || i >= n || result[i]) continue;
+    const valid = PROFILE_KEY_SET.has(key) || key === 'unknown' || (key.length <= 66 && SAVED_RE.test(key));
+    const shape = FIELD_SHAPES.includes(m?.shape) ? (m.shape as FieldMapping['shape']) : undefined;
+    result[i] = { key: valid ? key : 'unknown', ...(shape ? { shape } : {}) };
+  }
+  return result;
+}
+
+/** What the candidate is, for the answer prompt: not the matcher and notification settings. */
+const SETTINGS_KEYS = ['min_score', 'digest_enabled', 'push_enabled', 'open_to'];
+
+export const draftAnswerPrompt = (q: { question: string; job: object; maxWords: number; profile: unknown; resume: string }) =>
+  `Answer a job application question for the candidate, in the first person, in at most ${q.maxWords} words.
+${DATA_NOTE}
+Use only facts stated in the candidate's profile and resume below. Never invent experience, employers, titles, dates, numbers, skills or education. If they do not contain what the question asks for, set "grounded" to false and say so plainly in the answer instead of guessing.
+Candidate profile:
+${data(q.profile)}
+Resume text:
+${data(q.resume)}
+Job:
+${data(q.job)}
+Question:
+${data(q.question)}
+Return JSON only: {"answer":"...","grounded":true|false,"notes":"at most 20 words: which facts you used, or what is missing"}.`;
+
+function parseAnswer(text: string) {
+  const out = parseJson(text);
+  const answer = str(out?.answer, 2000);
+  if (!answer) throw new BadOutput('empty answer');
+  return { answer, grounded: out.grounded === true, notes: str(out?.notes, 300) };
+}
+
+const RESUME_CHARS = 12_000;
+
 // ---------------------------------------------------------------- routes
 
 export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
@@ -361,6 +445,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const usage = await getUsage(g.userId, g.account);
     const batch = jobs.slice(0, Math.max(0, usage.creditsIncluded - usage.creditsUsed));
     if (batch.length === 0) return outOfCredits(reply, g.account);
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
 
     const out = await metered(reply, g, evaluateJobs(model, g, body.profile, batch, reply.log));
     if (!out) return reply;
@@ -398,8 +483,9 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
     if (body.kind === 'answer' && !body.question?.trim()) return fail(reply, 400, 'invalid_input', 'Add the question to answer.');
     const job = { title: body.job.title, company: body.job.company, description: body.job.description };
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'draft')) return reply;
     const out = await metered(reply, g,
-      meter(g, 'ai_drafts', 1, () => model.generateJson(draftPrompt({ ...body, job }), 2000), parseDraft, undefined, reply.log));
+      meter(g, 'ai_drafts', 1, () => model.generateJson(draftPrompt({ ...body, job }), MAX_OUTPUT.draft), parseDraft, undefined, reply.log));
     if (!out) return reply;
     return { kind: body.kind, text: out.parsed, creditsLeft: out.creditsLeft };
   });
@@ -418,11 +504,152 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const g = await gate(request, reply, 'ai_resume_import');
     if (!g) return reply;
     const { resumeText } = request.body as { resumeText: string };
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'resume_import')) return reply;
     const out = await metered(reply, g,
-      meter(g, 'ai_resume_import', 1, () => model.generateJson(importPrompt(resumeText), 4000), parseProfile, undefined, reply.log));
+      meter(g, 'ai_resume_import', 1, () => model.generateJson(importPrompt(resumeText), MAX_OUTPUT.resumeImport), parseProfile, undefined, reply.log));
     if (!out) return reply;
     // Seeds the server-side matching profile; the import itself has already succeeded.
     await saveImportedProfile(g.userId, out.parsed).catch((err) => reply.log.warn({ err }, 'Could not save the imported profile'));
     return { profile: out.parsed, creditsLeft: out.creditsLeft };
+  });
+
+  // The extension's form-filling step: names the profile key behind each field. Cached per label for everyone;
+  // only uncached labels reach the model, in one call.
+  app.post('/v1/ai/autofill-map', {
+    bodyLimit: 128 * 1024,
+    attachValidation: true,
+    schema: {
+      body: {
+        type: 'object',
+        required: ['fields'],
+        properties: {
+          fields: {
+            type: 'array', minItems: 1, maxItems: 100,
+            items: {
+              type: 'object',
+              required: ['label', 'type'],
+              properties: {
+                label: { type: 'string', maxLength: 300 },
+                type: { type: 'string', maxLength: 40 },
+                options: { type: 'array', maxItems: 60, items: { type: 'string', maxLength: 200 } },
+              },
+            },
+          },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const g = await gate(request, reply, null);
+    if (!g) return reply;
+    const { fields } = request.body as { fields: FormField[] };
+    const mappings: FieldMapping[] = fields.map((f) => ({ label: f.label, key: 'unknown' }));
+    const pending = new Map<string, { field: FormField; label: string; at: number[] }>();
+    fields.forEach((f, i) => {
+      const label = normalizeLabel(f.label);
+      if (!label) return;
+      if (EEO_RE.test(label)) {
+        mappings[i].key = 'eeo';
+        return;
+      }
+      const key = autofillCacheKey(f);
+      const entry = pending.get(key) ?? { field: { label: f.label.trim(), type: f.type, options: f.options }, label, at: [] };
+      entry.at.push(i);
+      pending.set(key, entry);
+    });
+    const fill = (at: number[], key: string, shape?: string | null) => {
+      for (const i of at) mappings[i] = { label: fields[i].label, key, ...(shape ? { shape: shape as FieldMapping['shape'] } : {}) };
+    };
+
+    if (pending.size) {
+      const { rows } = await pool.query(
+        'SELECT cache_key, field_key, shape FROM autofill_label_cache WHERE cache_key = ANY($1)', [[...pending.keys()]]
+      );
+      for (const r of rows) {
+        fill(pending.get(r.cache_key)!.at, r.field_key, r.shape);
+        pending.delete(r.cache_key);
+      }
+    }
+    if (pending.size) {
+      if (await blockedByCaps(reply, g.userId, g.account.plan, 'autofill_map')) return reply;
+      const keys = [...pending.keys()];
+      const list = keys.map((k) => pending.get(k)!);
+      const maxOut = Math.min(MAX_OUTPUT.autofillMax, MAX_OUTPUT.autofillPerField * list.length + 100);
+      const out = await metered(reply, g, meter(g, 'autofill_map', 0,
+        () => model.generateJson(autofillPrompt(list.map((e) => e.field)), maxOut),
+        (text) => parseMappings(text, list.length), undefined, reply.log));
+      if (!out) return reply;
+      // ponytail: one request's fields share a prompt, so an injected label could skew its neighbours' cached
+      // mappings (never values). Cache only after two users agree if that is ever seen.
+      const named = keys.flatMap((k, j) => (out.parsed[j] ? [{ k, j, m: out.parsed[j]! }] : []));
+      await pool.query(
+        `INSERT INTO autofill_label_cache (cache_key, label, field_key, shape)
+         SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) ON CONFLICT (cache_key) DO NOTHING`,
+        [named.map((x) => x.k), named.map((x) => list[x.j].label), named.map((x) => x.m.key), named.map((x) => x.m.shape ?? null)]
+      ).catch((err) => reply.log.warn({ err }, 'Could not cache autofill labels'));
+      list.forEach((e, j) => fill(e.at, out.parsed[j]?.key ?? 'unknown', out.parsed[j]?.shape));
+    }
+    return { mappings };
+  });
+
+  // One application question, answered from the user's stored profile and primary resume only.
+  app.post('/v1/ai/draft-answer', {
+    bodyLimit: 32 * 1024,
+    attachValidation: true,
+    schema: {
+      body: {
+        type: 'object',
+        required: ['question', 'job'],
+        properties: {
+          question: { type: 'string', minLength: 1, maxLength: 2000 },
+          job: {
+            type: 'object',
+            required: ['title', 'company'],
+            properties: {
+              title: { type: 'string', maxLength: 300 },
+              company: { type: 'string', maxLength: 200 },
+              excerpt: { type: 'string', maxLength: 1500 },
+            },
+          },
+          max_words: { type: 'integer', minimum: 10, maximum: 1000 },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const g = await gate(request, reply, null);
+    if (!g) return reply;
+    const body = request.body as { question: string; job: { title: string; company: string; excerpt?: string }; max_words?: number };
+    if (!body.question.trim()) return fail(reply, 400, 'invalid_input', 'Add the question to answer.');
+    const [profile, resume] = await Promise.all([
+      getProfile(g.userId),
+      pool.query('SELECT text FROM resumes WHERE user_id = $1 AND text IS NOT NULL ORDER BY is_primary DESC, created_at DESC LIMIT 1', [g.userId])
+        .then((r) => String(r.rows[0]?.text ?? '').slice(0, RESUME_CHARS)),
+    ]);
+    if (!profile && !resume) {
+      return { answer: '', grounded: false, notes: 'Add your profile or upload a resume first, so answers come from your own experience.' };
+    }
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'draft')) return reply;
+    const candidate = profile ? Object.fromEntries(Object.entries(profile).filter(([k]) => !SETTINGS_KEYS.includes(k))) : null;
+    const prompt = draftAnswerPrompt({
+      question: body.question.trim(),
+      job: { title: body.job.title, company: body.job.company, excerpt: body.job.excerpt ?? '' },
+      maxWords: Math.min(Math.max(body.max_words ?? 120, 10), 150),
+      profile: candidate,
+      resume,
+    });
+    const out = await metered(reply, g,
+      meter(g, 'draft_answer', 0, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer), parseAnswer, undefined, reply.log));
+    if (!out) return reply;
+    return out.parsed;
+  });
+
+  app.get('/v1/ai/usage', async (request, reply) => {
+    const user = await requireUserOrExtension(request);
+    const account = await accountFor(user.id);
+    const [today, month_tokens] = await Promise.all([usageToday(user.id), monthTokens(user.id)]);
+    reply.header('Cache-Control', 'no-store');
+    return {
+      plan: account.plan, today, month_tokens, limits: limitsFor(account.plan),
+      resets_at: { day: nextUtcDay(), month: nextUtcMonth() },
+    };
   });
 }

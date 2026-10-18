@@ -8,3 +8,4 @@ dist/
 *.db
 data.sql
 .vscode/
+.data/

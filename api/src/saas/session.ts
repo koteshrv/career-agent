@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
 import { DB } from '../db';
-import { hashClientIp, getTrustedClientIp } from '../app';
+import { hashClientIp, getTrustedClientIp, isValidUuid, secretEquals } from '../app';
 import { getSubscription } from './billing';
 import { entitlementsFor, getUsage } from './credits';
 
@@ -131,6 +131,57 @@ export async function requireUser(request: FastifyRequest): Promise<{ id: string
   const user = { id: row.user_id, email: row.email };
   resolved.set(request, user);
   return user;
+}
+
+// ---------------------------------------------------------------- signed tokens
+
+/** HMAC over `parts`, scoped by `purpose` so a token minted for one use never verifies for another. */
+const signParts = (purpose: string, ...parts: string[]) =>
+  crypto.createHmac('sha256', config.jwtSecret).update([purpose, ...parts].join(':')).digest('base64url');
+
+/** `<userId>.<exp>.<sig>`, valid for `ttlSecs`. `scope` names what it grants (e.g. 'ext', 'file:resume:<id>'). */
+export function mintToken(scope: string, userId: string, ttlSecs: number, now = Date.now()): { token: string; expiresAt: string } {
+  const exp = String(Math.floor(now / 1000) + ttlSecs);
+  return { token: `${userId}.${exp}.${signParts(scope, userId, exp)}`, expiresAt: new Date(Number(exp) * 1000).toISOString() };
+}
+
+/** The user id a mintToken() token was issued to for `scope`, or null when forged or expired. */
+export function verifyToken(scope: string, token: unknown, now = Date.now()): string | null {
+  if (typeof token !== 'string' || token.length > 300) return null;
+  const [userId, exp, sig, extra] = token.split('.');
+  if (extra !== undefined || !isValidUuid(userId) || !(Number(exp) * 1000 > now)) return null;
+  return secretEquals(sig, signParts(scope, userId, exp)) ? userId.toLowerCase() : null;
+}
+
+/**
+ * The extension's credential: `Authorization: Bearer cae_<token>`, minted by POST /v1/auth/extension-token for the
+ * signed-in web app, which hands it to the extension over the externally_connectable bridge. ponytail: stateless, so
+ * signing out does not revoke it (deleting the account does); keep a revocation list if that matters.
+ */
+export const EXT_TOKEN_PREFIX = 'cae_';
+export const EXT_TOKEN_SECS = 7 * DAY_SECS;
+
+export function extensionBearer(request: FastifyRequest): string | undefined {
+  const h = request.headers.authorization;
+  return typeof h === 'string' && h.startsWith(`Bearer ${EXT_TOKEN_PREFIX}`) ? h.slice(7 + EXT_TOKEN_PREFIX.length) : undefined;
+}
+
+/**
+ * requireUser, or the extension's bearer token when the request carries one. With a bearer the cookie is ignored,
+ * which is why the CSRF hook may skip the Origin check for these requests.
+ */
+export async function requireUserOrExtension(request: FastifyRequest): Promise<{ id: string; email: string }> {
+  const bearer = extensionBearer(request);
+  if (bearer === undefined) return requireUser(request);
+  const cached = resolved.get(request);
+  if (cached) return cached;
+  const userId = verifyToken('ext', bearer);
+  const row = userId
+    ? await DB.prepare('SELECT id, email FROM users WHERE id = ? AND deleted_at IS NULL').bind(userId).first<{ id: string; email: string }>()
+    : null;
+  if (!row) throw new SaasError(401, 'unauthenticated', 'The extension is signed out. Open CareerAgent to reconnect it.');
+  resolved.set(request, row);
+  return row;
 }
 
 /** onSend: re-sets the cookie when requireUser slid the session's expiry. */

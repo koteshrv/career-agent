@@ -385,6 +385,12 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
     }
   }
 
+  // remote_region: where a remote posting is restricted to, when that is a region rather than a country
+  // (the seeder's geo.remote_region: EU, EMEA, AMER, LATAM, APAC). The matcher's open_to reads it.
+  if (typeof raw.remote_region === 'string' && /^[A-Z]{2,5}$/.test(raw.remote_region.trim().toUpperCase())) {
+    clean.remote_region = raw.remote_region.trim().toUpperCase();
+  }
+
   // location_restrictions (array of strings, max 20 items)
   if (Array.isArray(raw.location_restrictions)) {
     clean.location_restrictions = raw.location_restrictions
@@ -726,7 +732,13 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     .slice(0, 5); // cap at 5 terms to prevent query explosion
   const company = sanitizeText(query.company);
   const workplaceType = sanitizeText(query.workplace_type).toLowerCase();
-  const country = sanitizeText(query.country || query.country_code).toUpperCase();
+  // country=IN,US or country=IN&country=US: any of them (at most 10).
+  const countryParam = query.country ?? query.country_code;
+  const countries = [...new Set((Array.isArray(countryParam) ? countryParam : [countryParam])
+    .flatMap((v) => sanitizeText(v).toUpperCase().split(','))
+    .map((c) => c.trim())
+    .filter(Boolean))];
+  const country = countries.join(',');
   const rawLocation = sanitizeText(query.location);
   const atsProvider = sanitizeText(query.ats_provider).toLowerCase();
   const postedWithinDays = parseInt(String(query.posted_within_days ?? ''), 10);
@@ -743,11 +755,11 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const sortParam = String(query.sort ?? '');
   const sort = sortParam === 'recent' || sortParam === 'diverse' ? sortParam : qTerms.length > 0 ? 'relevance' : 'diverse';
 
-  if (country && !/^[A-Z]{2}$/.test(country)) {
-    return reply.status(400).send({ error: 'Invalid country (expected a two-letter ISO 3166-1 code, e.g. IN)' });
+  if (countries.length > 10 || countries.some((c) => !/^[A-Z]{2}$/.test(c))) {
+    return reply.status(400).send({ error: 'Invalid country (expected two-letter ISO 3166-1 codes, e.g. IN or IN,US)' });
   }
 
-  const isIndia = country === 'IN' || (!country && (/\bindia\b/i.test(rawLocation) || rawLocation.toUpperCase() === 'IN'));
+  const isIndia = countries.includes('IN') || (!country && (/\bindia\b/i.test(rawLocation) || rawLocation.toUpperCase() === 'IN'));
   const hasWorkplaceType = VALID_WORKPLACE_TYPES.has(workplaceType);
   const hasPostedWithin = Number.isInteger(postedWithinDays) && postedWithinDays >= 1;
 
@@ -841,16 +853,19 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // A job with no country_code is matched by its location text (India) or
   // treated as available everywhere when remote. A job that does have a
   // country_code is only ever matched on it.
+  // Several countries: a job matching any of them.
+  const others = countries.filter((c) => c !== 'IN');
+  const countryOrs: string[] = [];
   if (isIndia) {
-    where += ` AND (
-      country_code = 'IN'
-      OR (country_code IS NULL AND (location ~* ? OR workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%'))
-    )`;
+    countryOrs.push(`country_code = 'IN'
+      OR (country_code IS NULL AND (location ~* ? OR workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%'))`);
     params.push(INDIA_PLACE_SQL_RE);
-  } else if (country) {
-    where += ` AND (country_code = ? OR (workplace_type = 'remote' AND country_code IS NULL))`;
-    params.push(country);
   }
+  if (others.length) {
+    countryOrs.push(`country_code IN (${others.map(() => '?').join(', ')}) OR (workplace_type = 'remote' AND country_code IS NULL)`);
+    params.push(...others);
+  }
+  if (countryOrs.length) where += ` AND (${countryOrs.map((c) => `(${c})`).join(' OR ')})`;
 
   // The city matches as whole words, so "IN" or "Indiana" never match inside "Indianapolis" or "Berlin".
   if (hasCity) {

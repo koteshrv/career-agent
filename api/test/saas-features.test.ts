@@ -1,0 +1,659 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import webpush from 'web-push';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import app, { computeJobFingerprint } from '../src/app';
+import { config } from '../src/config';
+import { pool } from '../src/db';
+import { redis } from '../src/redis';
+import { autofillCacheKey, normalizeLabel } from '../src/saas/ai';
+import { decrypt, encrypt, pruneDocuments, signV4 } from '../src/saas/storage';
+
+const ORIGIN = 'http://localhost:5173';
+const CRON = { 'x-cron-token': 'cron-secret' };
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const storageDir = mkdtempSync(path.join(tmpdir(), 'ca-storage-'));
+const PDF = Buffer.from('%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << >>\n%%EOF\n');
+
+// ---------------------------------------------------------------- fakes
+
+// Gemini answers with `geminiReply(prompt, body)`; every request body is kept. Discord alerts are recorded.
+let geminiBodies: any[] = [];
+let geminiReply: (prompt: string) => object;
+let alerts: string[] = [];
+
+function stubFetch() {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init: any) => {
+    const body = JSON.parse(init.body);
+    if (String(url).startsWith('https://discord.test/')) {
+      alerts.push(body.content);
+      return new Response('', { status: 204 });
+    }
+    geminiBodies.push(body);
+    const prompt: string = body.contents[0].parts[0].text;
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(geminiReply(prompt)) }] } }],
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 },
+    });
+  });
+}
+
+// ---------------------------------------------------------------- helpers
+
+async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
+  const { rows } = await pool.query('INSERT INTO users (email, email_verified) VALUES ($1, TRUE) RETURNING id', [
+    `u${randomBytes(6).toString('hex')}@example.com`,
+  ]);
+  const id = rows[0].id;
+  const token = randomBytes(32).toString('base64url');
+  await pool.query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')", [sha(token), id]);
+  if (plan === 'pro') {
+    await pool.query(
+      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
+       VALUES ($1, 'razorpay', $2, 'pro', 'active', 'month', 'INR', 299, NOW() + INTERVAL '20 days')`,
+      [id, `sub_${id}`]
+    );
+  }
+  return { id, cookie: `ca_session=${token}` };
+}
+
+async function seedJob(fields: Record<string, unknown> = {}): Promise<string> {
+  const id = crypto.randomUUID();
+  const row: Record<string, unknown> = {
+    id,
+    job_fingerprint: computeJobFingerprint(`https://boards.greenhouse.io/seed/${id}`),
+    company: 'Seed Co',
+    title: 'Software Engineer',
+    url: `https://boards.greenhouse.io/seed/${id}`,
+    ...fields,
+  };
+  const cols = Object.keys(row);
+  await pool.query(`INSERT INTO jobs (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')})`, Object.values(row));
+  return id;
+}
+
+const json = (method: string, url: string, cookie: string | null, payload?: object, headers: Record<string, string> = {}) =>
+  app.inject({
+    method: method as any, url, payload: payload === undefined ? undefined : JSON.stringify(payload),
+    headers: { 'content-type': 'application/json', origin: ORIGIN, ...(cookie ? { cookie } : {}), ...headers },
+  });
+const get = (url: string, cookie?: string | null, headers: Record<string, string> = {}) =>
+  app.inject({ method: 'GET', url, headers: { ...(cookie ? { cookie } : {}), ...headers } });
+
+/** A multipart upload built by the platform's own FormData. */
+async function upload(url: string, cookie: string | null, file: Buffer | null, fields: Record<string, string> = {}, type = 'application/pdf', headers: Record<string, string> = { origin: ORIGIN }) {
+  const form = new FormData();
+  if (file) form.set('file', new Blob([new Uint8Array(file)], { type }), 'My Resume.pdf');
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  const req = new Request('http://x/', { method: 'POST', body: form });
+  return app.inject({
+    method: 'POST', url, payload: Buffer.from(await req.arrayBuffer()),
+    headers: { 'content-type': req.headers.get('content-type')!, ...(cookie ? { cookie } : {}), ...headers },
+  });
+}
+
+const storedFiles = () => (existsSync(storageDir) ? readdirSync(storageDir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()) : []);
+const putProfile = (cookie: string, profile: object) => json('PUT', '/v1/profile', cookie, profile);
+
+beforeAll(async () => {
+  await app.ready();
+  config.cronToken = 'cron-secret';
+  process.env.GEMINI_API_KEY = 'test-only-not-a-key';
+  process.env.STORAGE_DIR = storageDir;
+});
+
+afterAll(() => {
+  rmSync(storageDir, { recursive: true, force: true });
+});
+
+beforeEach(async () => {
+  await pool.query('TRUNCATE users, subscriptions, jobs, autofill_label_cache, push_subscriptions CASCADE');
+  const counters = await redis.keys('ratelimit:*');
+  const alertsSent = await redis.keys('ai-paused-alert:*');
+  if (counters.length + alertsSent.length > 0) await redis.del(...counters, ...alertsSent);
+  for (const k of ['AI_RPM_USER', 'AI_DAILY_FREE', 'AI_DAILY_PAID', 'AI_MONTHLY_TOKENS_FREE', 'AI_DAILY_BUDGET_USD', 'RESUME_MAX_BYTES',
+    'RESUME_LIMIT_FREE', 'RESUME_LIMIT_PAID', 'DOCS_KEEP_FREE', 'DISCORD_WEBHOOK_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY']) delete process.env[k];
+  rmSync(storageDir, { recursive: true, force: true });
+  geminiBodies = [];
+  alerts = [];
+  geminiReply = () => ({});
+  stubFetch();
+});
+
+// ---------------------------------------------------------------- storage
+
+describe('encryption and the object store', () => {
+  it('round-trips through AES-256-GCM, bound to the storage key', () => {
+    const blob = encrypt(PDF, 'resumes/u/1');
+    expect(blob.includes(Buffer.from('%PDF'))).toBe(false);
+    expect(blob.length).toBe(PDF.length + 28);
+    expect(decrypt(blob, 'resumes/u/1')).toEqual(PDF);
+    expect(() => decrypt(blob, 'resumes/u/2')).toThrow();
+    const tampered = Buffer.from(blob);
+    tampered[40] ^= 1;
+    expect(() => decrypt(tampered, 'resumes/u/1')).toThrow();
+  });
+
+  it('signs S3 requests with SigV4 (the AWS documentation example)', () => {
+    const headers = signV4({
+      method: 'GET', url: new URL('https://examplebucket.s3.amazonaws.com/test.txt'), region: 'us-east-1',
+      accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+      payloadHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      headers: { Range: 'bytes=0-9' }, now: new Date('2013-05-24T00:00:00Z'),
+    });
+    expect(headers.authorization).toBe(
+      'AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request, ' +
+      'SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41'
+    );
+  });
+});
+
+describe('/v1/resumes', () => {
+  it('stores an encrypted PDF on the local driver and streams it back decrypted', async () => {
+    const u = await signIn('free');
+    const res = await upload('/v1/resumes', u.cookie, PDF, { text: 'Asha Rao, backend engineer' });
+    expect(res.statusCode).toBe(200);
+    const { resume } = res.json();
+    expect(resume).toMatchObject({ id: expect.any(String), filename: 'My Resume.pdf', size: PDF.length, is_primary: true });
+
+    const files = storedFiles();
+    expect(files).toHaveLength(1);
+    expect(readFileSync(path.join(files[0].parentPath, files[0].name)).includes(Buffer.from('%PDF'))).toBe(false);
+    const row = (await pool.query('SELECT text, sha256, storage_key FROM resumes WHERE id = $1', [resume.id])).rows[0];
+    expect(row).toEqual({ text: 'Asha Rao, backend engineer', sha256: createHash('sha256').update(PDF).digest('hex'), storage_key: `resumes/${u.id}/${resume.id}` });
+
+    const file = await get(`/v1/resumes/${resume.id}/file`, u.cookie);
+    expect(file.statusCode).toBe(200);
+    expect(file.headers['content-type']).toBe('application/pdf');
+    expect(file.headers['content-disposition']).toContain('attachment; filename="My Resume.pdf"');
+    expect(file.rawPayload).toEqual(PDF);
+
+    expect((await get('/v1/resumes', u.cookie)).json()).toEqual({ resumes: [{ ...resume }] });
+    // Someone else's resume is not found, and nothing works signed out.
+    const other = await signIn('free');
+    expect((await get(`/v1/resumes/${resume.id}/file`, other.cookie)).statusCode).toBe(404);
+    expect((await get('/v1/resumes')).statusCode).toBe(401);
+  });
+
+  it('accepts a missing text field, and only real PDFs within the size limit', async () => {
+    const u = await signIn('pro');
+    const ok = await upload('/v1/resumes', u.cookie, PDF);
+    expect(ok.statusCode).toBe(200);
+    expect((await pool.query('SELECT text FROM resumes WHERE user_id = $1', [u.id])).rows).toEqual([{ text: null }]);
+
+    // A PDF content-type does not make it a PDF: the magic bytes decide.
+    const fake = await upload('/v1/resumes', u.cookie, Buffer.from('<html>not a pdf</html>'));
+    expect(fake.statusCode).toBe(415);
+    expect(fake.json().code).toBe('not_pdf');
+    expect((await upload('/v1/resumes', u.cookie, PDF, {}, 'text/html')).json().code).toBe('not_pdf');
+    expect((await upload('/v1/resumes', u.cookie, null, { text: 'x' })).statusCode).toBe(400);
+
+    process.env.RESUME_MAX_BYTES = '50';
+    const big = await upload('/v1/resumes', u.cookie, PDF);
+    expect(big.statusCode).toBe(413);
+    expect(big.json().code).toBe('file_too_large');
+    expect(storedFiles()).toHaveLength(1);
+  });
+
+  it('is CSRF-checked: uploads need an allowed Origin', async () => {
+    const u = await signIn('free');
+    expect((await upload('/v1/resumes', u.cookie, PDF, {}, 'application/pdf', {})).statusCode).toBe(403);
+    expect((await upload('/v1/resumes', u.cookie, PDF, {}, 'application/pdf', { origin: 'https://evil.example' })).statusCode).toBe(403);
+  });
+
+  it('enforces the per-plan limit with 409 resume_limit', async () => {
+    const free = await signIn('free');
+    expect((await upload('/v1/resumes', free.cookie, PDF)).statusCode).toBe(200);
+    const over = await upload('/v1/resumes', free.cookie, PDF);
+    expect(over.statusCode).toBe(409);
+    expect(over.json()).toMatchObject({ code: 'resume_limit', limit: 1 });
+
+    const pro = await signIn('pro');
+    for (let i = 0; i < 4; i++) expect((await upload('/v1/resumes', pro.cookie, PDF)).statusCode).toBe(200);
+    expect((await upload('/v1/resumes', pro.cookie, PDF)).json()).toMatchObject({ code: 'resume_limit', limit: 4 });
+    // The refused uploads leave no object behind.
+    expect(storedFiles()).toHaveLength(5);
+  });
+
+  it('switches the primary, and deleting removes the object and promotes another', async () => {
+    const u = await signIn('pro');
+    const a = (await upload('/v1/resumes', u.cookie, PDF)).json().resume;
+    const b = (await upload('/v1/resumes', u.cookie, PDF)).json().resume;
+    expect(b.is_primary).toBe(false);
+    const set = await json('PUT', `/v1/resumes/${b.id}/primary`, u.cookie);
+    expect(set.statusCode).toBe(200);
+    expect(set.json().resume).toMatchObject({ id: b.id, is_primary: true });
+    expect((await get('/v1/resumes', u.cookie)).json().resumes.map((r: any) => [r.id, r.is_primary])).toEqual([[b.id, true], [a.id, false]]);
+
+    expect((await json('DELETE', `/v1/resumes/${b.id}`, u.cookie)).statusCode).toBe(204);
+    expect(storedFiles()).toHaveLength(1);
+    expect((await get('/v1/resumes', u.cookie)).json().resumes).toEqual([{ ...a, is_primary: true }]);
+    expect((await json('DELETE', `/v1/resumes/${b.id}`, u.cookie)).statusCode).toBe(404);
+    expect((await json('PUT', '/v1/resumes/not-a-uuid/primary', u.cookie)).statusCode).toBe(404);
+  });
+
+  it('a short-lived signed link fetches the file without a cookie', async () => {
+    const u = await signIn('free');
+    const { resume } = (await upload('/v1/resumes', u.cookie, PDF)).json();
+    const link = await json('POST', `/v1/resumes/${resume.id}/file-token`, u.cookie);
+    expect(link.statusCode).toBe(200);
+    const { url, expiresAt } = link.json();
+    expect(Date.parse(expiresAt) - Date.now()).toBeLessThanOrEqual(300_000);
+    const pathOnly = url.replace(config.publicApiUrl, '');
+    const file = await get(pathOnly);
+    expect(file.statusCode).toBe(200);
+    expect(file.rawPayload).toEqual(PDF);
+    expect((await get(`${pathOnly}x`)).statusCode).toBe(401);
+    // A link for one resume does not open another.
+    const other = (await upload('/v1/resumes', (await signIn('free')).cookie, PDF)).json().resume;
+    expect((await get(pathOnly.replace(resume.id, other.id))).statusCode).toBe(401);
+  });
+
+  it('export carries the resumes, and account deletion removes their objects', async () => {
+    const u = await signIn('pro');
+    await upload('/v1/resumes', u.cookie, PDF, { text: 'resume text' });
+    await upload('/v1/documents', u.cookie, PDF, { kind: 'cover_letter' });
+    const exp = await get('/v1/account/export', u.cookie);
+    expect(exp.statusCode).toBe(200);
+    expect(exp.headers['content-disposition']).toContain('careeragent-export.json');
+    const body = exp.json();
+    expect(body.resumes).toHaveLength(1);
+    expect(body.resumes[0]).toMatchObject({ filename: 'My Resume.pdf', text: 'resume text', is_primary: true });
+    expect(Buffer.from(body.resumes[0].data_base64, 'base64')).toEqual(PDF);
+    expect(body.resumes[0].storage_key).toBeUndefined();
+    expect(body.documents[0]).toMatchObject({ kind: 'cover_letter' });
+    expect(body.account.id).toBe(u.id);
+
+    expect(storedFiles()).toHaveLength(2);
+    expect((await json('DELETE', '/v1/account', u.cookie)).statusCode).toBe(204);
+    expect(storedFiles()).toHaveLength(0);
+    expect((await pool.query('SELECT COUNT(*)::int AS n FROM resumes')).rows[0].n).toBe(0);
+  });
+});
+
+describe('/v1/documents', () => {
+  it('keeps the newest DOCS_KEEP_* per user and expires old ones', async () => {
+    const u = await signIn('free');
+    const jobId = await seedJob();
+    process.env.DOCS_KEEP_FREE = '2';
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await upload('/v1/documents', u.cookie, PDF, { kind: 'tailored_resume', job_id: jobId });
+      expect(res.statusCode).toBe(200);
+      ids.push(res.json().document.id);
+    }
+    const list = (await get('/v1/documents', u.cookie)).json().documents;
+    expect(list.map((d: any) => d.id)).toEqual([ids[2], ids[1]]);
+    expect(list[0]).toMatchObject({ kind: 'tailored_resume', job_id: jobId, expires_at: expect.any(String) });
+    expect(storedFiles()).toHaveLength(2);
+    expect((await get(`/v1/documents/${ids[2]}/file`, u.cookie)).rawPayload).toEqual(PDF);
+    expect((await upload('/v1/documents', u.cookie, PDF, { kind: 'poem' })).statusCode).toBe(400);
+
+    await pool.query("UPDATE documents SET created_at = now() - INTERVAL '91 days' WHERE id = $1", [ids[1]]);
+    expect(await pruneDocuments(app.log)).toBe(1);
+    expect((await get('/v1/documents', u.cookie)).json().documents.map((d: any) => d.id)).toEqual([ids[2]]);
+    expect((await json('DELETE', `/v1/documents/${ids[2]}`, u.cookie)).statusCode).toBe(204);
+    expect(storedFiles()).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------- AI caps
+
+const autofill = (cookie: string | null, fields: object[], headers: Record<string, string> = {}) =>
+  json('POST', '/v1/ai/autofill-map', cookie, { fields }, headers);
+const answerBody = { question: 'Why do you want to work here?', job: { title: 'SDE-2', company: 'Razorpay', excerpt: 'Payments infra' } };
+const answer = (cookie: string, body: object = answerBody) => json('POST', '/v1/ai/draft-answer', cookie, body);
+const logRow = (userId: string, feature: string, tokens: number, cost: number, status = 'ok') =>
+  pool.query(
+    `INSERT INTO ai_requests (id, user_id, feature, model, tokens_in, tokens_out, cost_usd, status) VALUES (gen_random_uuid(), $1, $2, 'm', $3, 0, $4, $5)`,
+    [userId, feature, tokens, cost, status]
+  );
+
+describe('AI caps', () => {
+  beforeEach(() => {
+    geminiReply = (prompt) => (prompt.startsWith('Answer a job application question')
+      ? { answer: 'I build payment systems.', grounded: true, notes: 'From the resume' }
+      : { mappings: [] });
+  });
+
+  it('per minute: 429 ai_limit scope minute with resets_at', async () => {
+    process.env.AI_RPM_USER = '2';
+    const u = await signIn('free');
+    await putProfile(u.cookie, { headline: 'Backend engineer' });
+    expect((await answer(u.cookie)).statusCode).toBe(200);
+    expect((await answer(u.cookie)).statusCode).toBe(200);
+    const res = await answer(u.cookie);
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'minute' });
+    expect(Date.parse(res.json().resets_at) - Date.now()).toBeLessThanOrEqual(60_000);
+    expect(res.headers['retry-after']).toBeDefined();
+    expect(geminiBodies).toHaveLength(2);
+  });
+
+  it('per day, per feature: counted from successful requests', async () => {
+    process.env.AI_DAILY_FREE = JSON.stringify({ draft: 1 });
+    const u = await signIn('free');
+    await putProfile(u.cookie, { headline: 'Backend engineer' });
+    await logRow(u.id, 'draft_answer', 10, 0, 'upstream_error'); // failures do not count
+    expect((await answer(u.cookie)).statusCode).toBe(200);
+    const res = await answer(u.cookie);
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'day' });
+    expect(new Date(res.json().resets_at).getUTCHours()).toBe(0);
+    // Another feature still has its own allowance.
+    expect((await autofill(u.cookie, [{ label: 'Favourite colour', type: 'text' }])).statusCode).toBe(200);
+  });
+
+  it('per month: the token budget from ai_requests, excluding background matching', async () => {
+    const u = await signIn('free');
+    await putProfile(u.cookie, { headline: 'Backend engineer' });
+    await logRow(u.id, 'background_match', 500_000, 0);
+    expect((await answer(u.cookie)).statusCode).toBe(200);
+    await logRow(u.id, 'ai_drafts', 200_000, 0);
+    const res = await answer(u.cookie);
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'month' });
+    expect(new Date(res.json().resets_at).getUTCDate()).toBe(1);
+  });
+
+  it('the global budget pauses Free and the cron, then everyone at twice it, alerting once per level', async () => {
+    process.env.DISCORD_WEBHOOK_URL = 'https://discord.test/hook';
+    process.env.AI_DAILY_BUDGET_USD = '10';
+    const someone = await signIn('free');
+    const free = await signIn('free');
+    const pro = await signIn('pro');
+    for (const u of [free, pro]) await putProfile(u.cookie, { headline: 'Backend engineer' });
+    await logRow(someone.id, 'background_match', 0, 10.5);
+
+    const paused = await answer(free.cookie);
+    expect(paused.statusCode).toBe(503);
+    expect(paused.json().code).toBe('ai_paused');
+    expect((await answer(pro.cookie)).statusCode).toBe(200);
+    expect((await answer(free.cookie)).statusCode).toBe(503);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain('Free users and background matching');
+
+    // The cron is not a paid manual action: it scores nothing.
+    await putProfile(pro.cookie, { target_roles: ['Engineer'] });
+    await seedJob({ title: 'Backend Engineer' });
+    const calls = geminiBodies.length;
+    expect((await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON })).json().scored).toBe(0);
+    expect(geminiBodies.length).toBe(calls);
+
+    await logRow(someone.id, 'background_match', 0, 10);
+    expect((await answer(pro.cookie)).statusCode).toBe(503);
+    expect(alerts).toHaveLength(2);
+    expect(alerts[1]).toContain('paused for everyone');
+    await answer(pro.cookie);
+    expect(alerts).toHaveLength(2);
+  });
+
+  it('GET /v1/ai/usage reports today, the month and the limits', async () => {
+    const u = await signIn('pro');
+    await logRow(u.id, 'ai_evaluate', 300, 0);
+    await logRow(u.id, 'draft_answer', 200, 0);
+    await logRow(u.id, 'ai_drafts', 100, 0);
+    const res = await get('/v1/ai/usage', u.cookie);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      plan: 'pro',
+      today: { score: 1, draft: 2, tailor: 0, resume_import: 0, autofill_map: 0 },
+      month_tokens: 600,
+      limits: { rpm: 10, daily: { score: 200, draft: 50, tailor: 20, resume_import: 10, autofill_map: 300 }, month_tokens: 3_000_000 },
+    });
+  });
+});
+
+// ---------------------------------------------------------------- autofill map
+
+describe('POST /v1/ai/autofill-map', () => {
+  it('answers EEO and consent labels itself, without the model', async () => {
+    const u = await signIn('free');
+    const res = await autofill(u.cookie, [
+      { label: 'Gender', type: 'select', options: ['Male', 'Female', 'Decline'] },
+      { label: 'Are you a protected veteran?', type: 'radio' },
+      { label: 'Race / Ethnicity', type: 'select' },
+      { label: 'Do you have a disability?', type: 'radio' },
+      { label: 'Sexual orientation', type: 'select' },
+      { label: 'I agree to the privacy policy', type: 'checkbox' },
+    ]);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mappings.map((m: any) => m.key)).toEqual(['eeo', 'eeo', 'eeo', 'eeo', 'eeo', 'eeo']);
+    expect(geminiBodies).toHaveLength(0);
+  });
+
+  it('sends only uncached labels, in one call, and caches them for everyone', async () => {
+    geminiReply = () => ({
+      mappings: [
+        { i: 0, key: 'firstName', shape: 'text' },
+        { i: 1, key: 'noticeDays', shape: 'number' },
+        { i: 2, key: 'saved:why-this-company', shape: 'text' },
+        { i: 3, key: 'password', shape: 'weird' },
+      ],
+    });
+    const u = await signIn('free');
+    const fields = [
+      { label: 'First Name *', type: 'text' },
+      { label: 'Notice period (days)', type: 'number' },
+      { label: 'first   name', type: 'text' },
+      { label: 'Why do you want to join us?', type: 'textarea' },
+      { label: 'Secret field', type: 'text' },
+      { label: 'Gender', type: 'select' },
+    ];
+    const res = await autofill(u.cookie, fields);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mappings).toEqual([
+      { label: 'First Name *', key: 'firstName', shape: 'text' },
+      { label: 'Notice period (days)', key: 'noticeDays', shape: 'number' },
+      { label: 'first   name', key: 'firstName', shape: 'text' },
+      { label: 'Why do you want to join us?', key: 'saved:why-this-company', shape: 'text' },
+      { label: 'Secret field', key: 'unknown' },
+      { label: 'Gender', key: 'eeo' },
+    ]);
+    // One call with the four distinct, non-EEO labels; JSON-only, thinking off, output capped.
+    expect(geminiBodies).toHaveLength(1);
+    const prompt: string = geminiBodies[0].contents[0].parts[0].text;
+    const sent = JSON.parse(prompt.match(/<data>(.*)<\/data>/)![1]);
+    expect(sent.map((f: any) => f.label)).toEqual(['First Name *', 'Notice period (days)', 'Why do you want to join us?', 'Secret field']);
+    expect(prompt).not.toContain('Gender');
+    expect(geminiBodies[0].generationConfig).toMatchObject({ thinkingConfig: { thinkingBudget: 0 }, maxOutputTokens: 4 * 40 + 100 });
+    expect((await pool.query('SELECT COUNT(*)::int AS n FROM autofill_label_cache')).rows[0].n).toBe(4);
+    expect((await pool.query("SELECT field_key FROM autofill_label_cache WHERE label = 'first name'")).rows).toEqual([{ field_key: 'firstName' }]);
+
+    // Another user, same labels in other spellings: all cache hits, free even with the minute cap at zero.
+    process.env.AI_RPM_USER = '0';
+    const other = await signIn('free');
+    const again = await autofill(other.cookie, [{ label: 'first name', type: 'text' }, { label: 'NOTICE PERIOD (DAYS)', type: 'number' }]);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().mappings.map((m: any) => m.key)).toEqual(['firstName', 'noticeDays']);
+    expect(geminiBodies).toHaveLength(1);
+    expect((await pool.query('SELECT COUNT(*)::int AS n FROM ai_requests WHERE user_id = $1', [other.id])).rows[0].n).toBe(0);
+    // An uncached label for that user does hit the cap.
+    expect((await autofill(other.cookie, [{ label: 'Middle name', type: 'text' }])).json()).toMatchObject({ code: 'ai_limit', scope: 'minute' });
+  });
+
+  it('keys the cache on the normalized label and the sorted options', () => {
+    expect(normalizeLabel('  Work-Authorization?  (US) ')).toBe('work authorization us');
+    const a = autofillCacheKey({ label: 'Country', type: 'select', options: ['India', 'United States'] });
+    expect(autofillCacheKey({ label: 'country:', type: 'radio', options: ['united states', 'INDIA'] })).toBe(a);
+    expect(autofillCacheKey({ label: 'Country', type: 'select', options: ['India'] })).not.toBe(a);
+  });
+
+  it('accepts the extension bearer token, without an Origin', async () => {
+    const u = await signIn('free');
+    const minted = await json('POST', '/v1/auth/extension-token', u.cookie);
+    expect(minted.statusCode).toBe(200);
+    const { token } = minted.json();
+    expect(token).toMatch(/^cae_/);
+    const bearer = { authorization: `Bearer ${token}` };
+    const res = await app.inject({
+      method: 'POST', url: '/v1/ai/autofill-map', payload: JSON.stringify({ fields: [{ label: 'Gender', type: 'select' }] }),
+      headers: { 'content-type': 'application/json', origin: 'chrome-extension://abc', ...bearer },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((await get('/v1/ai/usage', null, bearer)).json().plan).toBe('free');
+    const forged = await app.inject({
+      method: 'POST', url: '/v1/ai/autofill-map', payload: JSON.stringify({ fields: [{ label: 'Gender', type: 'select' }] }),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}x`, cookie: u.cookie },
+    });
+    expect(forged.statusCode).toBe(401);
+    // A bearer does not unlock cookie-only routes.
+    expect((await json('PUT', '/v1/profile', null, {}, { origin: '', ...bearer })).statusCode).toBe(401);
+  });
+});
+
+// ---------------------------------------------------------------- draft answer
+
+describe('POST /v1/ai/draft-answer', () => {
+  it('grounds the prompt in the stored profile and primary resume, with 250 output tokens', async () => {
+    geminiReply = () => ({ answer: 'I have not worked on payments.', grounded: false, notes: 'No payments experience listed' });
+    const u = await signIn('free');
+    await putProfile(u.cookie, { headline: 'Backend engineer at Zeta', skills: ['Go'], min_score: 80 });
+    await upload('/v1/resumes', u.cookie, PDF, { text: 'Built ledger services in Go at Zeta, 2021-2025.' });
+    const res = await answer(u.cookie, { ...answerBody, max_words: 400 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ answer: 'I have not worked on payments.', grounded: false, notes: 'No payments experience listed' });
+    const body = geminiBodies[0];
+    const prompt: string = body.contents[0].parts[0].text;
+    expect(prompt).toContain('Backend engineer at Zeta');
+    expect(prompt).toContain('Built ledger services in Go at Zeta');
+    expect(prompt).toContain('Never invent experience');
+    expect(prompt).toContain('at most 150 words');
+    expect(prompt).not.toContain('min_score');
+    expect(body.generationConfig).toMatchObject({ maxOutputTokens: 250, thinkingConfig: { thinkingBudget: 0 } });
+    const log = (await pool.query('SELECT feature, credits, status FROM ai_requests WHERE user_id = $1', [u.id])).rows;
+    expect(log).toEqual([{ feature: 'draft_answer', credits: 0, status: 'ok' }]);
+  });
+
+  it('without a profile or resume says so, without the model', async () => {
+    const u = await signIn('free');
+    const res = await answer(u.cookie);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ answer: '', grounded: false });
+    expect(geminiBodies).toHaveLength(0);
+    expect((await answer(u.cookie, { question: 'x', job: { title: 'T', company: 'C', excerpt: 'x'.repeat(1501) } })).statusCode).toBe(400);
+  });
+});
+
+// ---------------------------------------------------------------- push
+
+describe('web push', () => {
+  const sub = (n: number) => ({ endpoint: `https://push.example/sub/${n}`, keys: { p256dh: 'BPx'.padEnd(40, 'a'), auth: 'authauthauth' } });
+
+  it('serves the public key, and subscribes and unsubscribes', async () => {
+    expect((await get('/v1/push/key')).json()).toEqual({ publicKey: null });
+    process.env.VAPID_PUBLIC_KEY = 'BPublicKey';
+    expect((await get('/v1/push/key')).json()).toEqual({ publicKey: null }); // not without the private key
+    process.env.VAPID_PRIVATE_KEY = 'private';
+    expect((await get('/v1/push/key')).json()).toEqual({ publicKey: 'BPublicKey' });
+
+    const u = await signIn('free');
+    expect((await json('POST', '/v1/push/subscribe', null, sub(1))).statusCode).toBe(401);
+    expect((await json('POST', '/v1/push/subscribe', u.cookie, sub(1))).statusCode).toBe(204);
+    expect((await json('POST', '/v1/push/subscribe', u.cookie, sub(1))).statusCode).toBe(204);
+    expect((await json('POST', '/v1/push/subscribe', u.cookie, { endpoint: 'http://insecure', keys: {} })).statusCode).toBe(400);
+    expect((await pool.query('SELECT user_id, endpoint FROM push_subscriptions')).rows).toEqual([{ user_id: u.id, endpoint: sub(1).endpoint }]);
+    expect((await json('DELETE', '/v1/push/subscribe', u.cookie, { endpoint: sub(1).endpoint })).statusCode).toBe(204);
+    expect((await pool.query('SELECT COUNT(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(0);
+  });
+
+  it('the match cron sends one push per user with the new matches, and drops gone subscriptions', async () => {
+    process.env.VAPID_PUBLIC_KEY = 'BPublicKey';
+    process.env.VAPID_PRIVATE_KEY = 'private';
+    const sent: { endpoint: string; payload: any }[] = [];
+    vi.spyOn(webpush, 'sendNotification').mockImplementation(async (s: any, payload: any) => {
+      sent.push({ endpoint: s.endpoint, payload: JSON.parse(payload) });
+      if (s.endpoint.endsWith('/2')) throw Object.assign(new Error('gone'), { statusCode: 410 });
+      return { statusCode: 201, body: '', headers: {} };
+    });
+    geminiReply = (prompt) => {
+      const jobs = JSON.parse(prompt.match(/Jobs:\n<data>(.*?)<\/data>/s)![1]);
+      return { results: jobs.map((j: any) => ({ id: j.id, score: j.title.includes('SDE-2') ? 88 : j.title.includes('Backend') ? 81 : 40, verdict: 'PASS', reason: 'r' })) };
+    };
+    const u = await signIn('pro');
+    const quiet = await signIn('pro');
+    await putProfile(u.cookie, { target_roles: ['SDE', 'Backend', 'Engineer'], min_score: 75, push_enabled: true });
+    await putProfile(quiet.cookie, { target_roles: ['SDE', 'Backend', 'Engineer'], min_score: 75 });
+    await json('POST', '/v1/push/subscribe', u.cookie, sub(1));
+    await json('POST', '/v1/push/subscribe', u.cookie, sub(2));
+    await json('POST', '/v1/push/subscribe', quiet.cookie, sub(3));
+    await seedJob({ company: 'Razorpay', title: 'SDE-2' });
+    await seedJob({ company: 'Zeta', title: 'Backend Developer' });
+    await seedJob({ company: 'Acme', title: 'QA Engineer' });
+
+    const res = await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+    expect(res.json()).toMatchObject({ users: 2, scored: 6 });
+    // One notification per subscription of the opted-in user, none for the other.
+    expect(sent.map((s) => s.endpoint).sort()).toEqual([sub(1).endpoint, sub(2).endpoint]);
+    expect(sent[0].payload).toEqual({
+      title: 'CareerAgent', body: '2 new matches ≥ 75: Razorpay SDE-2 (88), Zeta Backend Developer (81)', url: `${config.webAppUrl}/matches`,
+    });
+    const left = (await pool.query('SELECT endpoint, last_ok_at IS NOT NULL AS ok FROM push_subscriptions ORDER BY endpoint')).rows;
+    expect(left).toEqual([{ endpoint: sub(1).endpoint, ok: true }, { endpoint: sub(3).endpoint, ok: false }]);
+
+    // Nothing new on the next run: no push.
+    sent.length = 0;
+    await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+    expect(sent).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------- open_to
+
+describe('profile open_to', () => {
+  it('validates, fills defaults and normalizes', async () => {
+    const u = await signIn('free');
+    const res = await putProfile(u.cookie, { open_to: { relocate_countries: ['de', 'DE', 'sg'] } });
+    expect(res.json().profile.open_to).toEqual({ india: true, remote: 'india', relocate_countries: ['DE', 'SG'] });
+    for (const bad of [{ open_to: { remote: 'mars' } }, { open_to: { relocate_countries: ['DEU'] } }, { open_to: { relocate_countries: Array(21).fill('DE') } }]) {
+      expect((await putProfile(u.cookie, bad)).statusCode).toBe(400);
+    }
+  });
+
+  it('the matcher scores jobs in India, remote jobs open to the region, and onsite jobs in relocation countries', async () => {
+    geminiReply = (prompt) => {
+      const jobs = JSON.parse(prompt.match(/Jobs:\n<data>(.*?)<\/data>/s)![1]);
+      return { results: jobs.map((j: any) => ({ id: j.id, score: 80, verdict: 'PASS', reason: 'r' })) };
+    };
+    const jobs = {
+      inOnsite: await seedJob({ title: 'Engineer IN', country_code: 'IN', workplace_type: 'onsite', location: 'Pune' }),
+      inByCity: await seedJob({ title: 'Engineer Bengaluru', location: 'Bengaluru', workplace_type: 'hybrid' }),
+      usOnsite: await seedJob({ title: 'Engineer US', country_code: 'US', workplace_type: 'onsite' }),
+      deOnsite: await seedJob({ title: 'Engineer DE', country_code: 'DE', workplace_type: 'onsite' }),
+      deRemote: await seedJob({ title: 'Engineer DE remote', country_code: 'DE', workplace_type: 'remote' }),
+      remoteAny: await seedJob({ title: 'Engineer anywhere', workplace_type: 'remote' }),
+      remoteEu: await seedJob({ title: 'Engineer EU', workplace_type: 'remote', structured_metadata: { remote_region: 'EU' } }),
+      remoteApac: await seedJob({ title: 'Engineer APAC', workplace_type: 'remote', structured_metadata: { remote_region: 'APAC' } }),
+      remoteIn: await seedJob({ title: 'Engineer IN remote', workplace_type: 'remote', country_code: 'IN' }),
+    };
+    const scored = async (open_to: object) => {
+      await pool.query('DELETE FROM user_job_scores');
+      const u = await signIn('pro');
+      await putProfile(u.cookie, { target_roles: ['Engineer'], open_to });
+      await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+      const { rows } = await pool.query('SELECT job_id FROM user_job_scores WHERE user_id = $1', [u.id]);
+      const ids = new Set(rows.map((r) => r.job_id));
+      await pool.query('DELETE FROM users WHERE id = $1', [u.id]);
+      return Object.entries(jobs).filter(([, id]) => ids.has(id)).map(([k]) => k).sort();
+    };
+    expect(await scored({ relocate_countries: ['DE'] })).toEqual(['deOnsite', 'inByCity', 'inOnsite', 'remoteAny', 'remoteIn'].sort());
+    expect(await scored({ remote: 'apac' })).toEqual(['inByCity', 'inOnsite', 'remoteAny', 'remoteApac', 'remoteIn'].sort());
+    expect(await scored({ india: false, remote: 'worldwide' })).toEqual(['deRemote', 'remoteAny', 'remoteApac', 'remoteEu', 'remoteIn'].sort());
+    expect(await scored({ india: false, remote: 'none' })).toEqual([]);
+  });
+
+  it('GET /v1/jobs takes several countries', async () => {
+    await seedJob({ title: 'A', country_code: 'IN' });
+    await seedJob({ title: 'B', country_code: 'DE' });
+    await seedJob({ title: 'C', country_code: 'US' });
+    const testJwt = (app as any).jwt.sign({ human: true }, { expiresIn: '1h' });
+    const titles = async (qs: string) =>
+      (await get(`/v1/jobs?${qs}`, null, { authorization: `Bearer ${testJwt}` })).json().jobs.map((j: any) => j.title).sort();
+    expect(await titles('country=IN,DE')).toEqual(['A', 'B']);
+    expect(await titles('country=US&country=de')).toEqual(['B', 'C']);
+    expect(await titles('country=US')).toEqual(['C']);
+    expect((await get('/v1/jobs?country=IN,USA', null, { authorization: `Bearer ${testJwt}` })).statusCode).toBe(400);
+  });
+});

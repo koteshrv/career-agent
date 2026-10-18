@@ -6,12 +6,16 @@ import { checkRateLimit, incrementCounter, redis } from '../redis';
 import { ipKey, isPrivateIp, getTrustedClientIp } from '../app';
 import { cancelAllForUser } from './billing';
 import { maskEmail, sendSignInCode } from './email';
+import { deleteUserFiles } from './storage';
 import {
+  EXT_TOKEN_PREFIX,
+  EXT_TOKEN_SECS,
   SaasError,
   clearSessionCookie,
   createSession,
   endSession,
   getSessionPayload,
+  mintToken,
   randomToken,
   readCookie,
   requireUser,
@@ -349,6 +353,14 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.redirect(returnTo);
   });
 
+  // The extension's bearer token (see requireUserOrExtension): the web app asks for one and passes it over the bridge.
+  app.post('/v1/auth/extension-token', async (request, reply) => {
+    const user = await requireUser(request);
+    reply.header('Cache-Control', 'no-store');
+    const { token, expiresAt } = mintToken('ext', user.id, EXT_TOKEN_SECS);
+    return { token: EXT_TOKEN_PREFIX + token, expiresAt };
+  });
+
   app.post('/v1/auth/signout', async (request, reply) => {
     await endSession(request, reply);
     return reply.status(204).send();
@@ -365,6 +377,8 @@ export async function authRoutes(app: FastifyInstance) {
       // the provider on its next run (cron: POST /v1/billing/reconcile).
       request.log.error({ err, userId: user.id }, 'Account deleted before its subscription could be cancelled');
     }
+    // Stored resumes and documents: the objects first, while their keys can still be read.
+    await deleteUserFiles(user.id, request.log);
     // Identities, sessions and credit rows go with the user (ON DELETE
     // CASCADE); payment records are detached by their own foreign keys
     // (ON DELETE SET NULL).

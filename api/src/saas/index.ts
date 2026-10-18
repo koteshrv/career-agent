@@ -7,16 +7,18 @@ import { digestRoutes } from './digest';
 import { matchingRoutes } from './matching';
 import { nodeTokenRoutes } from './nodeTokens';
 import { profileRoutes } from './profile';
-import { SaasError, applySessionRefresh } from './session';
+import { pushRoutes } from './push';
+import { SaasError, applySessionRefresh, extensionBearer } from './session';
+import { storageRoutes } from './storage';
 
 const DEFAULT_CODES: Record<number, string> = {
   400: 'invalid_input', 401: 'unauthenticated', 403: 'csrf', 404: 'not_found',
-  409: 'conflict', 415: 'invalid_input', 429: 'rate_limited',
+  409: 'conflict', 413: 'too_large', 415: 'invalid_input', 429: 'rate_limited',
 };
 
 /**
  * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai, /v1/profile,
- * /v1/matches, /v1/cron, /v1/digest), as one
+ * /v1/matches, /v1/cron, /v1/digest, /v1/resumes, /v1/documents, /v1/push), as one
  * encapsulated plugin: its CSRF check, JSON parser and `{ error, code }`
  * error shape apply to these routes only.
  */
@@ -45,12 +47,18 @@ export async function saasPlugin(app: FastifyInstance) {
       request.url.startsWith('/v1/billing/webhooks/') || request.url === '/v1/billing/reconcile' ||
       request.url.startsWith('/v1/cron/') || request.url.startsWith('/v1/digest/unsubscribe?')
     ) return;
+    // The extension's bearer token (requireUserOrExtension) is never sent by a browser on its own, and a route that
+    // accepts it then ignores the cookie: there is nothing to forge. The extension's origin is chrome-extension://.
     const origin = request.headers.origin;
-    if (!origin || !config.allowedOrigins.includes(origin)) {
+    if (extensionBearer(request) === undefined && (!origin || !config.allowedOrigins.includes(origin))) {
       throw new SaasError(403, 'csrf', 'This request was blocked for your security. Please reload the page and try again.');
     }
     const type = (request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    if (type !== 'application/json') throw new SaasError(415, 'invalid_input', 'Requests must be sent as JSON.');
+    // File uploads are multipart; the Origin check above is what guards them.
+    const upload = request.method === 'POST' && (request.url === '/v1/resumes' || request.url === '/v1/documents');
+    if (type !== 'application/json' && !(upload && type === 'multipart/form-data')) {
+      throw new SaasError(415, 'invalid_input', upload ? 'Upload the file as multipart/form-data.' : 'Requests must be sent as JSON.');
+    }
   });
 
   app.addHook('onSend', async (request, reply, payload) => {
@@ -82,4 +90,6 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(matchingRoutes);
   await app.register(digestRoutes);
   await app.register(nodeTokenRoutes);
+  await app.register(storageRoutes);
+  await app.register(pushRoutes);
 }
