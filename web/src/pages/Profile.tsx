@@ -287,9 +287,9 @@ export function Profile() {
       </Section>
 
       {signedIn && (
-        <Section id="match-alerts" title="Match alerts" description="On Pro, your account scores new postings against these defaults in the background. For you and push alerts (Settings › Notifications) show the ones that score at least this.">
+        <Section id="match-alerts" title="Match alerts" description="On Pro, your account scores new postings against these defaults in the background. For you and the alerts in Settings › Notifications (push, email digest, Telegram) show the ones that score at least this.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Minimum score for match alerts" hint="0 to 100. Postings below it are left out of For you and push alerts.">
+            <Field label="Minimum score for match alerts" hint="0 to 100. Postings below it are left out of For you and every alert.">
               <Input
                 type="number"
                 inputMode="numeric"

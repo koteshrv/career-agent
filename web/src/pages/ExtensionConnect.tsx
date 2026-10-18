@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
-import { EXTENSION_INSTALL_URL, getHostedState, sendHostedToken } from '../lib/extensionBridge';
+import { getHostedState, sendHostedToken } from '../lib/extensionBridge';
+import { InstallExtension } from '../components/InstallExtension';
+import { usePublicConfig } from '../lib/saas/hooks';
 
 type Step = 'working' | 'signin' | 'missing' | 'soon' | 'connected' | 'selfhost' | { error: string };
 
@@ -18,9 +20,12 @@ export function ExtensionConnect() {
   const [step, setStep] = useState<Step>('working');
   const [attempt, setAttempt] = useState(0);
   const email = session?.user.email;
+  // GET /v1/config names the extension id; wait for it (or its failure) before the first ping.
+  const config = usePublicConfig();
+  const configSettled = config.data !== undefined || config.error !== undefined;
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || !configSettled) return;
     let live = true;
     const show = (s: Step) => live && setStep(s);
     (async () => {
@@ -44,7 +49,7 @@ export function ExtensionConnect() {
       }
     })();
     return () => { live = false; };
-  }, [loading, email, attempt]);
+  }, [loading, configSettled, email, attempt]);
 
   if (step === 'signin') return <Navigate to="/signin?next=%2Fextension%2Fconnect" replace />;
 
@@ -58,9 +63,7 @@ export function ExtensionConnect() {
         body: 'Install the CareerAgent extension in this browser, then come back to this page.',
         actions: (
           <>
-            <Button asChild variant="primary">
-              <a href={EXTENSION_INSTALL_URL} target="_blank" rel="noreferrer">Get the extension<ExternalLink /></a>
-            </Button>
+            <InstallExtension variant="primary" />
             <Button variant="ghost" onClick={() => { setStep('working'); setAttempt((n) => n + 1); }}>I installed it</Button>
           </>
         ),

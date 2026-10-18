@@ -25,6 +25,7 @@ interface MockState {
   /** AI calls per feature on `day` (YYYY-MM-DD, UTC), and tokens this month. */
   usage?: { day: string; today: Record<string, number>; month_tokens: number };
   push?: string[];
+  telegram?: { username: string | null; linked_at: string } | null;
 }
 
 /**
@@ -357,6 +358,19 @@ export const mockClient: SaasClient = {
   pushKey: () => withState(() => ({ publicKey: MOCK_VAPID })),
   pushSubscribe: ({ endpoint }) => withState((s) => { s.push = [...new Set([...(s.push ?? []), endpoint])]; return {}; }),
   pushUnsubscribe: (endpoint) => withState((s) => { s.push = (s.push ?? []).filter((e) => e !== endpoint); return {}; }),
+  // Set localStorage `careeragent-saas-mock-store-url` to a URL to mock a published extension.
+  publicConfig: () => withState(() => {
+    const storeUrl = localStorage.getItem('careeragent-saas-mock-store-url');
+    return { extension: { id: 'plkniphjimejobodnkckdjndalimcicp', ...(storeUrl ? { storeUrl } : {}) } };
+  }),
+  telegramStatus: () => withState((s) => ({ available: true, linked: Boolean(s.telegram), username: s.telegram?.username ?? null, linked_at: s.telegram?.linked_at ?? null })),
+  // ponytail: no bot to tap Start in, so the mock links at once and the link goes nowhere useful.
+  telegramLink: () => withState((s) => {
+    if (planOf(s) !== 'pro') throw new ApiError(403, 'Telegram alerts need CareerAgent Pro.', { code: 'upgrade_required' });
+    s.telegram = { username: 'mock_user', linked_at: new Date().toISOString() };
+    return { url: 'https://t.me/CareerAgentAlertsBot?start=mock' };
+  }),
+  telegramUnlink: () => withState((s) => { s.telegram = null; }),
 };
 
 /** The API's checkout and change-plan rules: Free buys any plan, a paid plan moves up through checkout, down only by change-plan. */
