@@ -181,35 +181,25 @@ This document provides focused instructions for AI agents modifying the `career-
 See `CAREERAGENT_MANUAL.md` for a complete system overview.
 
 ## 1. Extension Architecture
-The extension is built using Chrome Manifest V3.
-- `manifest.json`: Contains permissions (`storage`, `activeTab`, `scripting`) and host permissions (`*://*.linkedin.com/*`, `*://*.naukri.com/*`).
-- `background.js`: Service worker handling cross-tab messaging (`START_AUTO_SCRAPE`, `STOP_AUTO_SCRAPE`).
-- `popup.html` / `popup.js`: The extension popup UI which manages the queue, batch submission, API token authentication, and auto-scrape configuration.
-- `content_script.js`: Injected into LinkedIn and Naukri pages to append the "Save" buttons and extract job data.
+The extension is built using Chrome Manifest V3 and has no service worker.
+- `manifest.json`: `storage` only; host permissions are `http://localhost/*` and `http://127.0.0.1/*`. Any other backend URL is requested at login through `optional_host_permissions` (`chrome.permissions.request`). The content script runs only on `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`.
+- `lib.js`: pure helpers (`jobKey`, `parseBackendUrl`) shared by the content script and popup, tested by `tests/chrome-extension.test.mjs`.
+- `popup.html` / `popup.js`: login, the queue, and batch submission to `POST /api/jobs/extension/batch`.
+- `content_script.js`: adds one "Queue" button next to the native Apply/Save button of the job being viewed, and reads its title, company and description from the JD container.
 
-## 2. Content Script Injection Strategy
-The content script (`content_script.js`) polls every 2 seconds via `setInterval` to handle Single Page Application (SPA) DOM changes.
-Instead of relying on fragile CSS classes for action bars, the injection logic looks for native buttons containing specific text (e.g., "apply", "save") and then navigates up the DOM tree to find the parent flex container action bar.
+## 2. Content Script Rules
+- The user drives everything. Never click, paginate, scroll or fetch other pages on the user's behalf (that is what got Auto-Scrape removed: account-ban risk and against LinkedIn's user agreement).
+- SPA re-renders are caught with a debounced `MutationObserver`, not polling.
+- A job is queued only when `jobKey()` finds a stable id in the URL; otherwise nothing is queued.
+- The description comes from the site's JD container, never `document.body`. If it is not found, the user is told and nothing is queued.
+- Toasts use `textContent` and system fonts; never load remote fonts or styles into the host page.
 
-### Custom Job Boards
-If adding support for a new job board (e.g., Indeed, Glassdoor):
-1. Create an `injectNewSiteJobPage()` and/or `injectNewSiteListCards()` function.
-2. Search for the native apply/save button.
-3. Call `createSaveButton('Save to CareerAgent', getJobDataFn)`.
-4. Append it to the native button's parent container.
-5. Add the domain to `manifest.json` `host_permissions`.
-6. Update the main `injectCareerAgentButton()` if/else block.
+To add a job board: add its selectors to `SITES` in `content_script.js`, its id rule to `jobKey()` in `lib.js` (with a test), and a narrow `content_scripts.matches` pattern.
 
 ## 3. Chrome Storage & Queueing
-The extension operates completely statelessly relative to the backend until the user explicitly hits "Submit Batch".
-- Queued jobs are stored in `chrome.storage.local` under the `jobQueue` array.
-- Processed URLs are stored in the `processedJobs` array to persist the green "Evaluated" state.
-- If modifying the queue payload, ensure you update both `content_script.js` (where the object is pushed) and `popup.js` (where it is read and sent to the backend endpoint `POST /api/jobs/extension/batch`).
-
-## 4. UI/UX Rules
-- **Do not use `alert()`**. Use the custom `showToast(message, duration)` function in `content_script.js`.
-- Always inherit native styling classes when injecting buttons into lists/feeds to match the host site's exact padding and fonts.
-- Ensure buttons visually reflect their queue state (`Orange` for Queued, `Green` for Evaluated). 
+Nothing reaches the backend until the user presses "Process Queue".
+- Queued jobs live in `chrome.storage.local.jobQueue` as `{id, url, title, company, page_title, description}`.
+- Sent URLs are kept in `processedJobs` so the button shows "Sent".
 
 # Troubleshooting Guide
 

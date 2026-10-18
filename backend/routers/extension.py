@@ -25,6 +25,13 @@ def _extension_location_tag(url: str) -> str:
         site_name = "Extension"
     return f"Manual - Extension ({site_name})"
 
+def _company_and_title(payload: schemas.ExtensionPayload) -> tuple:
+    """Use the title/company the extension read off the job page; blank or missing
+    falls back to "Unknown Company" and the browser tab title."""
+    company = (payload.company or "").strip() or "Unknown Company"
+    title = (payload.title or "").strip() or payload.page_title
+    return company, title
+
 def process_batch_background(payloads: List[schemas.ExtensionPayload], settings: schemas.Settings = None):
     db_gen = get_db()
     db = next(db_gen)
@@ -33,8 +40,7 @@ def process_batch_background(payloads: List[schemas.ExtensionPayload], settings:
     for payload in payloads:
         try:
             location_tag = _extension_location_tag(payload.url)
-            company = payload.company.strip() if payload.company else "Unknown Company"
-            title = payload.title.strip() if payload.title else payload.page_title
+            company, title = _company_and_title(payload)
             
             job = record_job(db, company, title, payload.url, location_tag)
             db.commit()
@@ -76,8 +82,7 @@ def parse_title_endpoint(page_title: str, db: Session = Depends(get_db), current
 @router.post("", response_model=schemas.Job)
 def save_from_extension(payload: schemas.ExtensionPayload, db: Session = Depends(get_db), current_user = Depends(auth.get_current_user)):
     location_tag = _extension_location_tag(payload.url)
-    company = payload.company.strip() if payload.company else "Unknown Company"
-    title = payload.title.strip() if payload.title else payload.page_title
+    company, title = _company_and_title(payload)
 
     job = record_job(db, company, title, payload.url, location_tag)
     db.commit()

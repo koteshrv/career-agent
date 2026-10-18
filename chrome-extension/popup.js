@@ -1,336 +1,171 @@
+// parseBackendUrl() comes from lib.js.
 document.addEventListener('DOMContentLoaded', () => {
-  const apiUrlInput = document.getElementById('apiUrl');
-  const usernameInput = document.getElementById('username');
-  const passwordInput = document.getElementById('password');
-  
-  const loginBtn = document.getElementById('loginBtn');
-  const logoutBtn = document.getElementById('logoutBtn');
-  const backBtn = document.getElementById('backBtn');
-  const profileBtn = document.getElementById('profileBtn');
-  
-  const loginView = document.getElementById('loginView');
-  const actionView = document.getElementById('actionView');
-  const settingsView = document.getElementById('settingsView');
-  const whitelistInput = document.getElementById('whitelistInput');
-  
-  const activeUserSpan = document.getElementById('activeUser');
-  const statusDiv = document.getElementById('status');
-
-  const queueList = document.getElementById('queueList');
-  const queueCount = document.getElementById('queueCount');
-  const processBtn = document.getElementById('processBtn');
+  const $ = (id) => document.getElementById(id);
+  const apiUrlInput = $('apiUrl');
+  const loginBtn = $('loginBtn');
+  const processBtn = $('processBtn');
+  const queueList = $('queueList');
+  const statusDiv = $('status');
 
   let jobQueue = [];
-  let allowedSites = ['linkedin.com', 'naukri.com', 'indeed.com'];
 
-  // Check auth status on load
-  chrome.storage.local.get(['token', 'apiUrl', 'username', 'jobQueue', 'allowedSites'], (result) => {
+  const unreachable = (base) => new Error(`Can't reach your CareerAgent at ${base} — is it running?`);
+
+  // fetch() rejects with a TypeError only when the server can't be reached at all.
+  async function call(base, path, init) {
+    try {
+      return await fetch(`${base}${path}`, init);
+    } catch (err) {
+      if (err instanceof TypeError) throw unreachable(base);
+      throw err;
+    }
+  }
+
+  function showStatus(message, className) {
+    statusDiv.className = className;
+    statusDiv.textContent = message;
+  }
+
+  function showView(name, username) {
+    $('loginView').classList.toggle('hidden', name !== 'login');
+    $('actionView').classList.toggle('hidden', name !== 'action');
+    $('settingsView').classList.toggle('hidden', name !== 'settings');
+    $('profileBtn').classList.toggle('hidden', name === 'login');
+    if (username) $('activeUser').textContent = username;
+    showStatus('', '');
+    if (name === 'action') renderQueue();
+  }
+
+  function checkUrlWarning() {
+    let insecure = false;
+    try { insecure = parseBackendUrl(apiUrlInput.value).insecure; } catch { /* reported on login */ }
+    $('urlWarning').classList.toggle('hidden', !insecure);
+  }
+
+  chrome.storage.local.get(['token', 'apiUrl', 'username', 'jobQueue'], (result) => {
     if (result.apiUrl) apiUrlInput.value = result.apiUrl;
     jobQueue = result.jobQueue || [];
-    if (result.allowedSites) allowedSites = result.allowedSites;
-    whitelistInput.value = allowedSites.join(', ');
-    
-    if (result.token) {
-      showActionView(result.username || 'admin');
-    } else {
-      showLoginView();
-    }
+    checkUrlWarning();
+    showView(result.token ? 'action' : 'login', result.username || 'admin');
   });
 
-  function showLoginView() {
-    loginView.classList.remove('hidden');
-    actionView.classList.add('hidden');
-    settingsView.classList.add('hidden');
-    profileBtn.classList.add('hidden');
-    statusDiv.className = "";
-    statusDiv.innerText = "";
-  }
-
-  function showActionView(username) {
-    loginView.classList.add('hidden');
-    settingsView.classList.add('hidden');
-    actionView.classList.remove('hidden');
-    profileBtn.classList.remove('hidden');
-    
-    activeUserSpan.innerText = `Connected as ${username}`;
-    statusDiv.className = "";
-    statusDiv.innerText = "";
-    
-    renderQueue();
-  }
-  
-  function showSettingsView() {
-    actionView.classList.add('hidden');
-    settingsView.classList.remove('hidden');
-    statusDiv.className = "";
-    statusDiv.innerText = "";
-  }
-
-  profileBtn.addEventListener('click', showSettingsView);
-  backBtn.addEventListener('click', () => {
-    chrome.storage.local.get(['username'], (result) => {
-      showActionView(result.username || 'admin');
-    });
-  });
-
-  whitelistInput.addEventListener('change', (e) => {
-    const raw = e.target.value;
-    allowedSites = raw.split(',').map(s => s.trim().toLowerCase()).filter(s => s);
-    chrome.storage.local.set({ allowedSites });
-  });
+  apiUrlInput.addEventListener('input', checkUrlWarning);
+  $('profileBtn').addEventListener('click', () => showView('settings'));
+  $('backBtn').addEventListener('click', () => showView('action'));
 
   function renderQueue() {
-    queueList.innerHTML = '';
-    queueCount.innerText = jobQueue.length;
-    
-    if (jobQueue.length > 0) {
-      processBtn.disabled = false;
-    } else {
-      processBtn.disabled = true;
-    }
+    queueList.replaceChildren();
+    $('queueCount').textContent = jobQueue.length;
+    processBtn.disabled = jobQueue.length === 0;
 
     jobQueue.forEach((job, index) => {
       const li = document.createElement('li');
       li.className = 'queue-item';
-      
+
       const span = document.createElement('span');
-      span.innerText = job.page_title;
-      span.title = job.page_title;
-      span.style.cursor = "pointer";
-      
-      // Make it clickable to open the job URL in a new tab
-      span.addEventListener('click', () => {
-        chrome.tabs.create({ url: job.url });
-      });
-      
-      // Add a subtle hover effect
-      span.addEventListener('mouseenter', () => span.style.textDecoration = 'underline');
-      span.addEventListener('mouseleave', () => span.style.textDecoration = 'none');
-      
+      const label = job.title ? `${job.title}${job.company ? ` · ${job.company}` : ''}` : job.page_title;
+      span.textContent = label;
+      span.title = label;
+      span.style.cursor = 'pointer';
+      span.addEventListener('click', () => chrome.tabs.create({ url: job.url }));
+      span.addEventListener('mouseenter', () => { span.style.textDecoration = 'underline'; });
+      span.addEventListener('mouseleave', () => { span.style.textDecoration = 'none'; });
+
       const rmBtn = document.createElement('button');
       rmBtn.className = 'remove-btn';
-      rmBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      `;
+      rmBtn.title = 'Remove';
+      rmBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
       rmBtn.onclick = () => {
         jobQueue.splice(index, 1);
         chrome.storage.local.set({ jobQueue }, renderQueue);
       };
 
-      li.appendChild(span);
-      li.appendChild(rmBtn);
+      li.append(span, rmBtn);
       queueList.appendChild(li);
     });
   }
 
-  // Handle Login
   loginBtn.addEventListener('click', async () => {
-    const apiUrl = apiUrlInput.value.replace(/\/$/, "");
-    const username = usernameInput.value.trim();
-    const password = passwordInput.value;
-
-    if (!username || !password) {
-      showStatus("Please enter credentials", "error");
-      return;
+    const username = $('username').value.trim();
+    const password = $('password').value;
+    let backend;
+    try {
+      backend = parseBackendUrl(apiUrlInput.value);
+    } catch (err) {
+      return showStatus(err.message.startsWith('Backend') ? err.message : 'Enter a valid backend URL, e.g. http://127.0.0.1:8000', 'error');
     }
+    if (!username || !password) return showStatus('Please enter credentials', 'error');
 
     loginBtn.disabled = true;
-    loginBtn.innerText = "Authenticating...";
-    statusDiv.className = "";
-    statusDiv.innerText = "";
-
+    loginBtn.textContent = 'Authenticating...';
+    showStatus('', '');
     try {
-      const response = await fetch(`${apiUrl}/api/login`, {
+      // localhost/127.0.0.1 are granted at install; any other backend needs the user's OK.
+      // permissions.request must run before the first await to keep the click's user gesture.
+      // Remember the URL first: on some platforms the prompt closes the popup.
+      chrome.storage.local.set({ apiUrl: backend.base });
+      if (!backend.local && !(await chrome.permissions.request({ origins: [backend.permission] }))) {
+        throw new Error(`CareerAgent needs permission to reach ${backend.base}.`);
+      }
+      const response = await call(backend.base, '/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username, password }),
       });
-
-      if (!response.ok) {
-        throw new Error("Invalid username or password");
-      }
-
+      if (!response.ok) throw new Error('Invalid username or password');
       const data = await response.json();
-      
-      chrome.storage.local.set({ 
-        token: data.token, 
-        apiUrl: apiUrl,
-        username: username
-      }, () => {
-        showActionView(username);
-      });
+      await chrome.storage.local.set({ token: data.token, apiUrl: backend.base, username });
+      showView('action', username);
     } catch (err) {
-      showStatus(err.message || "Failed to log in", "error");
+      showStatus(err.message || 'Failed to log in', 'error');
     } finally {
       loginBtn.disabled = false;
-      loginBtn.innerText = "Log In & Sync";
+      loginBtn.textContent = 'Log In & Sync';
     }
   });
 
-
-
-  // Handle Process Queue
   processBtn.addEventListener('click', async () => {
-    chrome.storage.local.get(['token', 'apiUrl'], async (stored) => {
-      const { token, apiUrl } = stored;
-      
-      if (!token) {
-        showStatus("Session expired. Please log in again.", "error");
-        showLoginView();
-        return;
+    const { token, apiUrl } = await chrome.storage.local.get(['token', 'apiUrl']);
+    if (!token) {
+      showView('login');
+      return showStatus('Session expired. Please log in again.', 'error');
+    }
+    if (jobQueue.length === 0) return;
+
+    const batch = [...jobQueue];
+    processBtn.disabled = true;
+    try {
+      const response = await call(apiUrl, '/api/jobs/extension/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          jobs: batch.map(({ url, page_title, title, company, description }) => ({ url, page_title, title, company, description })),
+        }),
+      });
+      if (response.status === 401) {
+        await chrome.storage.local.remove(['token']);
+        showView('login');
+        throw new Error('Session expired. Please log in again.');
       }
+      if (!response.ok) throw new Error(`CareerAgent at ${apiUrl} returned an error (${response.status}).`);
 
-      if (jobQueue.length === 0) return;
-
-      processBtn.disabled = true;
-      
-      let successCount = 0;
-      let failCount = 0;
-
-      // Copy queue to iterate, we will modify the real queue as we go
-      const queueCopy = [...jobQueue];
-
-      processBtn.innerHTML = `
-        <svg class="pulse" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-          <polyline points="17 6 23 6 23 12"></polyline>
-        </svg>
-        Processing Batch...
-      `;
-      
-      try {
-        const payload = {
-          jobs: queueCopy.map(job => ({
-            url: job.url,
-            page_title: job.page_title,
-            description: job.description
-          }))
-        };
-
-        const response = await fetch(`${apiUrl}/api/jobs/extension/batch`, {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify(payload)
-        });
-
-        if (!response.ok) {
-          if (response.status === 401) {
-            chrome.storage.local.remove(['token']);
-            showLoginView();
-            throw new Error("Session expired.");
-          }
-          throw new Error("Server error");
-        }
-
-        successCount = queueCopy.length;
-        // Save processed URLs so the content script knows they are evaluated
-        const processedUrls = queueCopy.map(j => j.url);
-        chrome.storage.local.get(['processedJobs'], (res) => {
-          const oldProcessed = res.processedJobs || [];
-          const newProcessed = [...new Set([...oldProcessed, ...processedUrls])];
-          // Clear queue and save processed list
-          jobQueue = [];
-          chrome.storage.local.set({ jobQueue, processedJobs: newProcessed }, () => {
-            renderQueue();
-          });
-        });
-        
-      } catch (err) {
-        failCount = queueCopy.length;
-        console.error("Failed to process batch:", err);
-      }
-
-      processBtn.innerHTML = `
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-        Process Queue
-      `;
+      const { processedJobs = [] } = await chrome.storage.local.get('processedJobs');
+      const sentIds = new Set(batch.map((j) => j.id));
+      jobQueue = jobQueue.filter((j) => !sentIds.has(j.id));
+      await chrome.storage.local.set({ jobQueue, processedJobs: [...new Set([...processedJobs, ...batch.map((j) => j.url)])] });
+      renderQueue();
+      showStatus(`Sent ${batch.length} job(s) to CareerAgent. They'll appear on your board once scored.`, 'success');
+    } catch (err) {
+      console.error('CareerAgent: failed to send batch', err);
       processBtn.disabled = jobQueue.length === 0;
-      
-      if (failCount === 0) {
-        showStatus(`Successfully processed ${successCount} job(s)`, "success");
-      } else {
-        showStatus(`Processed ${successCount}, Failed ${failCount}`, "error");
-      }
-    });
+      showStatus(err.message, 'error');
+    }
   });
 
-  // Handle Logout
-  logoutBtn.addEventListener('click', () => {
+  $('logoutBtn').addEventListener('click', () => {
     chrome.storage.local.remove(['token', 'username', 'jobQueue'], () => {
       jobQueue = [];
-      showLoginView();
+      showView('login');
     });
   });
-
-  function showStatus(message, className) {
-    statusDiv.className = className;
-    statusDiv.innerText = message;
-  }
-
-  // Handle Auto-Scrape
-  const autoScrapeBtn = document.getElementById('autoScrapeBtn');
-  const stopScrapeBtn = document.getElementById('stopScrapeBtn');
-  
-  if (autoScrapeBtn && stopScrapeBtn) {
-    // Check initial state when popup opens
-    chrome.storage.local.get(['isSyncing'], (res) => {
-      if (res.isSyncing) {
-        autoScrapeBtn.style.display = 'none';
-        stopScrapeBtn.style.display = 'flex';
-      }
-    });
-
-    autoScrapeBtn.addEventListener('click', () => {
-      chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
-        if (tabs.length === 0) return;
-        const tab = tabs[0];
-        
-        if (!tab.url.includes('linkedin.com') && !tab.url.includes('naukri.com')) {
-          showStatus("Auto-scrape only works on LinkedIn or Naukri.", "error");
-          return;
-        }
-        
-        const pagesToScrape = parseInt(document.getElementById('scrapePages').value) || 5;
-        
-        autoScrapeBtn.style.display = 'none';
-        stopScrapeBtn.style.display = 'flex';
-        chrome.storage.local.set({ 
-          isSyncing: true,
-          targetPages: pagesToScrape,
-          pagesScraped: 0
-        });
-        
-        chrome.tabs.sendMessage(tab.id, { action: 'START_AUTO_SCRAPE' }, (response) => {
-          if (chrome.runtime.lastError) {
-            showStatus("Please refresh the page before syncing.", "error");
-            autoScrapeBtn.style.display = 'flex';
-            stopScrapeBtn.style.display = 'none';
-            chrome.storage.local.set({ isSyncing: false });
-            return;
-          }
-        });
-      });
-    });
-
-    stopScrapeBtn.addEventListener('click', () => {
-      chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
-        if (tabs.length === 0) return;
-        
-        chrome.tabs.sendMessage(tabs[0].id, { action: 'STOP_AUTO_SCRAPE' });
-        
-        autoScrapeBtn.style.display = 'flex';
-        stopScrapeBtn.style.display = 'none';
-        chrome.storage.local.set({ isSyncing: false });
-        showStatus("Auto-scrape stopped.", "success");
-      });
-    });
-  }
 });
