@@ -186,8 +186,8 @@ const DIFFERENCES = [
 ] as const;
 
 const INDIA = [
-  ['CTC in lakhs, notice in days', 'Current and expected CTC in LPA, notice period, serving notice and last working day are profile fields, filled in the way Indian application forms ask for them.'],
-  ['Indian hiring systems', `The index reads ${INDIA_ATS}, plus company portals the global job sites skip. The extension fills Darwinbox and Keka forms as well as Workday and Greenhouse.`],
+  ['CTC in lakhs, notice in days', 'Current and expected CTC in LPA, notice period, serving notice and last working day are profile fields, kept in the units Indian application forms ask for. The next extension release fills them in.'],
+  ['Indian hiring systems', `The index reads ${INDIA_ATS}, plus company portals the global job sites skip. The extension fills Greenhouse, Lever and Ashby forms today; Darwinbox and Keka come with its next release.`],
   ['Not only software jobs', 'Banking, sales, operations, HR and support roles from Kotak, Bajaj Finserv, Cars24 and others sit beside the engineering ones, for freshers and mid-career alike.'],
 ] as const;
 
@@ -311,7 +311,7 @@ export function Landing() {
               ))}
             </dl>
             <figcaption className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
-              An example: the CTC and notice questions on a Keka form, filled from a profile. You check them and click Submit.
+              An example: the CTC and notice questions on a Keka form, filled from a profile by the next extension release. You check them and click Submit.
             </figcaption>
           </figure>
         </div>
