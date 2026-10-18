@@ -15,6 +15,11 @@ const ready = import.meta.env.VITE_SAAS_MOCK === '1'
   ? import('./lib/saas/mock').then((m) => setSaasClient(m.mockClient))
   : Promise.resolve()
 
+// Web push (public/sw.js) for the hosted app, in production and dev; a self-hosted build has no push and skips it.
+if (import.meta.env.VITE_APP_MODE !== 'selfhosted' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}))
+}
+
 void ready.then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
