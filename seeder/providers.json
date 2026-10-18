@@ -660,6 +660,8 @@
     "domain": "it-services",
     "provider": "cognizant",
     "careers_url": "https://careers.cognizant.com",
+    "browser_url": "https://careers.cognizant.com/global-en/jobs/",
+    "transport": "browser",
     "retriever": "playwright"
   },
   {
