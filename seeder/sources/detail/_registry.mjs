@@ -21,10 +21,11 @@ export const hostMatches = (url, hosts) => {
 /** @returns {Promise<Map<string, object>>} id -> detailer */
 export async function loadDetailers(dir = DIR) {
   const out = new Map();
+  const failed = new Map();  // module id -> load error, for a plugin rule whose module broke
   for (const file of readdirSync(dir).filter(f => f.endsWith('.mjs') && !f.startsWith('_')).sort()) {
     let mod;
     try { mod = await import(pathToFileURL(path.join(dir, file)).href); }
-    catch (err) { console.error(`detail ${file}: failed to load - ${err.message}`); continue; }
+    catch (err) { console.error(`detail ${file}: failed to load - ${err.message}`); failed.set(file.slice(0, -4), err.message); continue; }
     const d = mod.default;
     if (!d || !d.id || typeof d.fetch !== 'function' || typeof d.matches !== 'function') {
       console.error(`detail ${file}: skipped - default export must be { id, matches, fetch }`);
@@ -39,7 +40,7 @@ export async function loadDetailers(dir = DIR) {
     const { loadRules, ruleDetailer } = await import('./_rules.mjs');
     for (const r of loadRules().values()) {
       if (out.has(r.id)) continue;
-      if (r.plugin) throw new Error(`jd_rules/${r.id}.json: "plugin": true but sources/detail/${r.id}.mjs did not load`);
+      if (r.plugin) throw new Error(`jd_rules/${r.id}.json: "plugin": true but sources/detail/${r.id}.mjs did not load: ${failed.get(r.id) || 'no such module'}`);
       out.set(r.id, ruleDetailer(r.id));
     }
   }

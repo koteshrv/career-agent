@@ -15,7 +15,7 @@ Each run stores the per provider/host pass rates in --state (default
 jd_report_state.json next to the DB) and flags a group whose pass rate fell more
 than DROP_POINTS (15) points since the previous run (groups with at least
 MIN_OPEN open rows in both); flagged groups are listed and sent like the canary's
-alerts (scripts/alerts.py: Telegram and/or Discord, nothing when none dropped).
+alerts (scripts/alerts.py: Telegram and/or Discord, nothing when none dropped); exit 1 when one dropped.
 
 Cron (not installed; daily after the canary):
     45 3 * * * cd /path/to/career-agent-seeder && set -a && . ./.env && set +a && python -m scripts.jd_report --since 24h >> .data/logs/jd_report.log 2>&1

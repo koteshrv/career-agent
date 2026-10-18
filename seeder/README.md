@@ -8,7 +8,7 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
 
 1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 307 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,138 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
 2. **3-Stage Quality-Gated Content Retriever** (`fetcher/jd_fetcher.py`):
-   - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints (`sources/detail/*.mjs`: Greenhouse, Lever, Darwinbox, Oracle Cloud, TCS, Amazon, Turbohire, Zwayam, Cars24, Spire2Grow) return the real JD without rendering a page.
+   - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints return the real JD without rendering a page. Each site is a rule file in `config/jd_rules/` (24 today: SuccessFactors, Phenom, Radancy, Eightfold, Oracle Cloud, Greenhouse, Lever, SmartRecruiters, Darwinbox, TCS, Infosys, Google, ...) run by `sources/detail/_rules.mjs` — see [JD rules](#-jd-rules-adding-or-fixing-a-site).
    - **Stage 2 (Fast HTTP)**: Fetches static job postings in < 150ms.
    - **Stage 3 (Playwright fallback)**: Launches headless Chromium for client-side SPAs (e.g. TCS iBegin, Oracle Cloud) to render dynamic DOM and extract hydrated descriptions.
 
@@ -100,6 +100,9 @@ between them.
 | `SEEDER_TARGET_COUNTRIES` | `config/target_countries.json` | JD tier 2: comma-separated country/region codes whose onsite jobs get their JD fetched at discovery |
 | `SEEDER_LISTING_BUDGET_MS` / `SEEDER_BRIDGE_TIMEOUT` | providers' own (240 s) / `900` | wall-clock budget of one board pull / the bridge subprocess timeout (s) |
 | `NODE_API_KEY` | `CAREERAGENT_API_KEY` | `x-api-key` for `GET /v1/internal/target-countries` and `/v1/internal/jd-requests` (404 until the API ships them) |
+| `SEEDER_CONFIG_DIR` | unset | a directory whose files override `config/` file by file (JD rules, cleaning, quality, timeouts, slicing); read at the next run |
+| `CANARY_TELEGRAM_BOT_TOKEN` / `CANARY_TELEGRAM_CHAT_ID` / `CANARY_DISCORD_WEBHOOK` | unset | where `scripts/jd_canary.py` and `scripts/jd_report.py` send failures |
+| `DETAIL_FETCH_TIMEOUT` / `PLAYWRIGHT_GIVE_UP` / `PLAYWRIGHT_CONCURRENCY` / `SEEDER_DOMAIN_TRIP` | `config/jd_fetch.json` | override the file's timeouts and breaker thresholds |
 
 ## 📬 Where a push lands (and the missing promotion step)
 
@@ -204,6 +207,119 @@ Each step appends to the gitignored `.data/discovery/` (`candidates-<platform>.j
 `probed.jsonl`, `cdx_state.json`), so a rerun resumes from the harvest and probe results
 already there instead of crawling again — keep that directory to avoid a re-harvest.
 
+## 🧩 JD rules: adding or fixing a site
+
+Everything site-specific in the JD pipeline is config, not code:
+
+| File | Holds | Read by |
+| :--- | :--- | :--- |
+| `config/jd_rules/<id>.json` | one detail fetcher: URL match, request steps, extraction, closed signals, `final`, limits, a canary job | `sources/detail/_rules.mjs` |
+| `config/jd_cleaning.json` | page-chrome blocks cut at the start / end of a JD, Word-markup fragments, "Similar jobs" headings | `fetcher/jd_fetcher.clean_jd_text` |
+| `config/jd_quality.json` | JD cue words, junk markers (closed / placeholder / listing / nav ...), every threshold | `fetcher/jd_quality.assess` |
+| `config/jd_fetch.json` | detail / HTTP / Playwright timeouts, `PLAYWRIGHT_GIVE_UP`, the per-domain breaker (env vars still win) | `fetcher/jd_fetcher.py`, `runner.py` |
+| `config/slicing.json` | per-provider result caps and facet order for cap-beating slicing | `sources/providers/_slicing.mjs` |
+
+Each file is read once per process. Set `SEEDER_CONFIG_DIR=/some/dir` and a file there
+(same relative path, e.g. `jd_rules/phenom.json`) overrides the repo's copy — so a
+broken site can be fixed on the Pi without a code deploy; the next run picks it up.
+`config/schema.json` describes every file; keys starting with `_` are comments.
+
+### A rule file
+
+```json
+{
+  "id": "phenom",
+  "match": {
+    "url": [["^https://[^/?#]+(?:/[^/?#]+)*/[a-z]{2,8}/[a-z]{2}(?:[-_][a-z]{2})?/job/[\\w-]+(?:[/?#]|$)", "i"]],
+    "hosts_from_providers": ["phenom"],
+    "gate": "host_or_provider"
+  },
+  "steps": [{"url": "{url}", "as": "text", "headers": {"user-agent": "{ua_browser}"}, "redirect": "error", "timeout_ms": 15000, "retries": 1}],
+  "closed_status": [404, 410],
+  "final": true,
+  "extract": {
+    "sources": {"ddo": {"after": "phApp.ddo = ", "path": "jobDetail"}},
+    "record": "@ddo",
+    "checks": [
+      {"null_unless": {"path": "."}},
+      {"closed_if": {"any": [{"not": {"path": "data.job"}}, {"path": "hits", "eq": 0}]}}
+    ],
+    "text": {"title": "data.job.title", "body": [{"first": ["data.job.description", "data.job.ml_Description"]}]}
+  },
+  "canary": {"url": "https://careers.allianz.com/global/en/job/100029/Customer-Care-Advisor", "expect_min_chars": 1000,
+             "fixture": "tests/fixtures/detail/phenom-job.html", "fixture_min_chars": 5012}
+}
+```
+
+- **`match`** — `url` regexes on the whole URL, or `scheme` / `host` / `path` / `hash` regexes and
+  required `query` params; named groups (`(?<id>\d+)`) and query params become vars. `hosts`
+  (plus `hosts_from_providers`, read from `providers.json`) is what `jd_fetcher.py` routes on;
+  `gate` adds a host check: `host`, `host_or_provider` (or the row's `ats_provider` is this id),
+  `provider_or_unclaimed_host`. A regex is `"pattern"` or `["pattern", "flags"]` (JavaScript syntax).
+- **`vars`** — derived vars: `{"from": "code", "decode": true, "replace": [["/", "_"]], "encode": true}`,
+  `{"template": "ById;Id=\"{id}\",siteNumber={site}"}`, or a `provider_lookup` into `providers.json`.
+  Built in: `{url}`, `{origin}`, `{host}`, `{hostname}`, `{url_nohash}`, `{url_noquery}`, `{ua_browser}`, `{ua_macos}`.
+- **`steps`** — requests in order: `url` (`{var}`, `{var|uri}` to percent-encode), `query` (empty values
+  dropped), `method`, `headers`, `body` (`"string"`, `{"json": {...}}` or `{"form": {...}}`), `redirect`,
+  `timeout_ms`, `retries`, `as` (`json` default, `text`). `save` copies a value from a response into a
+  var and `require` stops (no answer) when it is missing — e.g. a token step before the API call.
+- **`closed_status`** / **`closed_on_redirect`** — HTTP answers that mean the posting is gone.
+- **`extract`** — `sources` read the last response: `jsonld`, `after` (JSON object after a marker,
+  e.g. `phApp.ddo = `), `regex` (+ `decode_entities`, `json`: `__NEXT_DATA__`, `data-react-props`),
+  `elements` (inner HTML of matching elements, `drop` nested ones), `between` two markers, `page_text`.
+  `record` picks the object paths are relative to (`@name` = a source, `@body`, `@job`, `@vars`).
+  `checks` run in order: `null_unless` (not the shape we know: let the page tiers try), `closed_if`,
+  `error_unless`. `text` (or a list of fallbacks) = `title` + `head` + `body` + `tail`, built only when
+  the body is non-empty; a part is a path, or `{path, html, heading, heading_path, format: "Label: {}",
+  template, first: [...], facts: [...], each, entries, list: "bullets", join, required, ...}`.
+  `closed_flag` marks a text as closed; `closed_if_empty` is checked when no text came out.
+- **`final`** — the response is everything the platform publishes for the posting, so an empty JD
+  is an answer (`bad:source_empty`), not a reason to render the page in Playwright.
+- **`limits`** — `timeout_ms` / `browser_timeout_ms` / `max_chars` for this site's whole detail call.
+- **`canary`** — one known-good live job, and the saved response the offline canary parses.
+
+`"plugin": true` keeps a site's flow in `sources/detail/<id>.mjs` for what a recipe cannot say
+(Tech Mahindra's WebForms session postback, TCS's 401 CSRF handshake, Darwinbox's paging until the id
+appears, Google's batchexecute envelope, Greenhouse's board lookup by company). Plugins read every id
+and string from their rule's `params` and build text with the rule's `extract.text`.
+
+### Add or fix a site
+
+1. Save a real response (the API JSON or page HTML) under `tests/fixtures/detail/`, contact data removed.
+2. Write or edit `config/jd_rules/<id>.json` (copy the closest existing rule); a new id needs no code.
+3. Validate, then parse the fixture offline:
+   ```bash
+   python -m scripts.validate_rules                     # schema + JS compile; exit 1 on any problem
+   node sources/fetch-detail.mjs --fixtures | python -m json.tool | less
+   node sources/fetch-detail.mjs '{"url": "<a job url>"}'   # one live fetch through the rule
+   ```
+4. Run the canary for it, offline and live:
+   ```bash
+   python -m scripts.jd_canary --offline --provider <id>
+   python -m scripts.jd_canary --provider <id> --no-alert
+   ```
+
+`runner.py` validates all of config/ at startup and exits on any error, so a broken file fails
+loudly instead of mis-extracting a night's postings.
+
+### Canary and alerts
+
+`python -m scripts.jd_canary` checks every rule's canary job live (it must answer via that rule
+with a JD that passes the quality gate and reaches `expect_min_chars`; shorter is `DEGRADED`) plus
+the page-tier entries in `scripts/jd_canary.json`. On any FAIL / DEGRADED it exits 1 and sends the
+failing lines to Telegram (`CANARY_TELEGRAM_BOT_TOKEN`, `CANARY_TELEGRAM_CHAT_ID`) and/or a Discord
+webhook (`CANARY_DISCORD_WEBHOOK`); when everything passes nothing is sent. `--offline` parses the
+saved fixtures instead (CI; `tests/` is not in the image). A canary that shows `expired` needs a new
+`canary.url`. `python -m scripts.jd_report` flags (and alerts on) a provider/host whose pass rate fell
+more than 15 points since its previous run.
+
+Cron lines (not installed):
+
+```cron
+30 3 * * * cd /path/to/career-agent-seeder && set -a && . ./.env && set +a && python -m scripts.jd_canary >> .data/logs/jd_canary.log 2>&1
+45 3 * * * cd /path/to/career-agent-seeder && set -a && . ./.env && set +a && python -m scripts.jd_report --since 24h >> .data/logs/jd_report.log 2>&1
+```
+
 ## 🧹 JD quality gate
 
 `fetcher/jd_quality.assess(text)` decides whether a stored or freshly fetched text is
@@ -229,10 +345,10 @@ The same rule is implemented in career-agent-api and career-agent;
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests/ -q                                    # 172 tests: fingerprint, closures, push
+python -m pytest tests/ -q                                    # 185 tests: fingerprint, closures, push
                                                               # queue, tiering, fetcher, enricher,
-                                                              # JD quality, discovery scripts
-node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # 631 tests: provider + detail modules
+                                                              # JD quality, config, canary, discovery scripts
+node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # 652 tests: provider + detail rules
 # Postgres write path too (empty DB with career-agent-api's schema):
 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db python tests/test_seeder.py
 ```
