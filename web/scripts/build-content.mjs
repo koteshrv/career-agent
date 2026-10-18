@@ -2,12 +2,18 @@
 // still get the article, its title, description, canonical URL and JSON-LD. The SPA mounts on top and replaces #root.
 // Also writes dist/blog/rss.xml and adds every article to dist/sitemap-static.xml. No dependencies beyond the app's own.
 //
+// The legal pages (/privacy, /terms, /refund, /shipping, /contact) are TSX, so they are built for Node first with
+// Vite's SSR mode (src/ssr/legal.tsx -> dist-ssr/), rendered into dist/<page>.html the same way, and dist-ssr is
+// deleted so it is never deployed. public/sitemap-static.xml already lists them.
+//
 // Files are dist/help/<slug>.html, not dist/help/<slug>/index.html: Cloudflare Pages serves x.html at /x but redirects
 // /x/index.html to /x/, and every canonical on the site (src/lib/canonical.ts) has no trailing slash.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
+import { build } from 'vite';
 import { parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
 
 if (process.env.VITE_APP_MODE === 'selfhosted') {
@@ -48,6 +54,15 @@ function writePage(path, { title, description, body, type = 'website', jsonLd })
   mkdirSync(new URL('.', file), { recursive: true });
   writeFileSync(file, html);
   return url;
+}
+
+const ssrDir = new URL('dist-ssr/', root);
+await build({ root: fileURLToPath(root), logLevel: 'warn', build: { ssr: 'src/ssr/legal.tsx', outDir: fileURLToPath(ssrDir), emptyOutDir: true } });
+try {
+  const legal = await import(new URL('legal.js', ssrDir).href);
+  for (const path of legal.LEGAL_PATHS) writePage(path, legal.render(path));
+} finally {
+  rmSync(ssrDir, { recursive: true, force: true });
 }
 
 const sitemap = [];
@@ -95,4 +110,4 @@ ${rssItems.join('\n')}
 const sitemapFile = new URL('sitemap-static.xml', dist);
 const urls = sitemap.map((u) => `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n  </url>`).join('\n');
 writeFileSync(sitemapFile, swap(readFileSync(sitemapFile, 'utf8'), /<\/urlset>/, `${urls}\n</urlset>`));
-console.log(`build-content: ${sitemap.length} pages, ${rssItems.length} RSS items`);
+console.log(`build-content: ${sitemap.length} pages, ${rssItems.length} RSS items, 5 legal pages`);

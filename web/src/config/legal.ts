@@ -1,7 +1,7 @@
 /**
  * Every business and legal detail the policy pages print, in one place. Replace each
- * "[Owner to fill: …]" string with the real value before taking payments or submitting
- * the site to Razorpay or Google OAuth verification. Unfilled values render highlighted.
+ * "[Owner to fill: …]" string with the real value. Until then the pages leave out the
+ * sentence that would print it (src/pages/Legal.tsx `If`), so no placeholder ever renders.
  */
 const fill = (what: string) => `[Owner to fill: ${what}]`;
 
@@ -17,16 +17,17 @@ export const LEGAL = {
   /** Printed on Terms and the Refund policy. Prices are shown excluding GST (plans.ts `withGst`). */
   taxWording: 'Prices exclude GST; GST at 18% is added at checkout and shown on your invoice',
 
-  supportEmail: fill('support email address'),
+  // One public address for everything; replies to every email the API sends also go here.
+  supportEmail: 'support@careeragent.fyi',
   supportPhone: fill('support phone number'),
   supportResponseTime: fill('support response time, e.g. two working days'),
-  privacyEmail: fill('privacy contact email'),
-  securityEmail: fill('security contact email'),
+  privacyEmail: 'support@careeragent.fyi',
+  securityEmail: 'support@careeragent.fyi',
   securityResponseTime: fill('security report acknowledgement time, e.g. three working days'),
 
   /** DPDP Act s.8(9)/s.13: someone who answers data-protection questions and grievances. */
   grievanceOfficerName: fill('grievance officer name'),
-  grievanceOfficerEmail: fill('grievance officer email'),
+  grievanceOfficerEmail: 'support@careeragent.fyi',
   grievanceResponseTime: fill('grievance response time, e.g. acknowledge in 48 hours, resolve within 30 days'),
 
   /** How long an approved refund takes to reach the customer after we issue it. */

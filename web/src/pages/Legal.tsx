@@ -11,32 +11,38 @@ import { LINKS } from '../config/links';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-/** One business detail from src/config/legal.ts. Unfilled values are highlighted so none ship by accident. */
+const filled = (k: LegalField) => !isUnfilled(LEGAL[k]);
+
+/** One business detail from src/config/legal.ts. An unfilled one renders nothing, so wrap it in <If> or a `filled()` check. */
 function F({ k }: { k: LegalField }) {
-  const v = LEGAL[k];
-  if (!isUnfilled(v)) return <>{v}</>;
-  return <mark className="rounded-xs bg-warning-soft px-1.5 py-0.5 text-foreground ring-1 ring-warning/40">{v}</mark>;
+  return filled(k) ? <>{LEGAL[k]}</> : null;
 }
 
-/** An email address from the config: a mailto link once filled. */
+/** Its children only once every named detail is filled in: a missing detail drops its sentence instead of printing a placeholder. */
+function If({ k, children }: { k: LegalField[]; children: React.ReactNode }) {
+  return k.every(filled) ? <>{children}</> : null;
+}
+
+/** An email address from the config, as a mailto link. */
 function Email({ k }: { k: 'supportEmail' | 'privacyEmail' | 'securityEmail' | 'grievanceOfficerEmail' }) {
-  const v = LEGAL[k];
-  return isUnfilled(v) ? <F k={k} /> : <a className={a} href={`mailto:${v}`}>{v}</a>;
+  return <a className={a} href={`mailto:${LEGAL[k]}`}>{LEGAL[k]}</a>;
+}
+
+/** The business that runs CareerAgent, as far as legal.ts names it. */
+function Operator() {
+  if (!filled('entityName')) return <>the CareerAgent team (business details on request at <Email k="supportEmail" />)</>;
+  return <><F k="entityName" /><If k={['entityType']}> (<F k="entityType" />)</If><If k={['registeredAddress']}>, <F k="registeredAddress" /></If></>;
 }
 
 function Grievance() {
-  return (
-    <>
-      our grievance officer, <F k="grievanceOfficerName" />, at <Email k="grievanceOfficerEmail" />
-    </>
-  );
+  return <>our grievance officer<If k={['grievanceOfficerName']}>, <F k="grievanceOfficerName" />,</If> at <Email k="grievanceOfficerEmail" /></>;
 }
 
 function Updated() {
   return (
     <p className="mt-8 text-xs text-muted-foreground">
-      Effective <F k="effectiveDate" />. We will say so on this page when it changes, and email account holders before
-      any change that affects them.
+      <If k={['effectiveDate']}>Effective <F k="effectiveDate" />. </If>We will say so on this page when it changes, and
+      email account holders before any change that affects them.
     </p>
   );
 }
@@ -63,7 +69,8 @@ export function Privacy() {
         <h2>The short version</h2>
         <ul>
           <li>You can browse jobs without an account. Your pipeline, drafts and evaluations stay in your browser.</li>
-          <li>An account stores your email address, your matching profile, the match scores we compute for you, and your billing records.</li>
+          <li>An account stores your email address, your matching profile, the match scores we compute for you, any resumes or documents you choose to keep, and your billing records.</li>
+          <li>Signing in with Google gives us only your name, email address, profile picture and Google account ID, and we use them only for your account.</li>
           <li>AI features run on Google Gemini (paid API tier) in the United States. The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
           <li>You can see, correct and delete your data. Deleting your account removes everything except invoices, which tax law makes us keep.</li>
@@ -73,8 +80,7 @@ export function Privacy() {
       <section>
         <h2>Who we are</h2>
         <p>
-          The hosted CareerAgent at this domain is run by <F k="entityName" /> (<F k="entityType" />),{' '}
-          <F k="registeredAddress" />. We decide why and how your personal data is processed, which makes us the data
+          The hosted CareerAgent at this domain is run by <Operator />. We decide why and how your personal data is processed, which makes us the data
           fiduciary under India's Digital Personal Data Protection Act, 2023. For anything in this policy, write to{' '}
           <Email k="privacyEmail" />, or to <Grievance />.
         </p>
@@ -110,7 +116,8 @@ export function Privacy() {
         <p>
           Your email address, whether it is verified, and how you signed in (email code, Google or GitHub). Signing in
           with Google or GitHub also stores that provider's user id for you, and the display name and avatar URL it
-          returns. We ask those providers for your basic profile and email address, nothing else.
+          returns. We ask those providers for your basic profile and email address, nothing else; see{' '}
+          <a className={a} href="#google">Signing in with Google or GitHub</a>.
         </p>
         <h3>Sessions — to keep you signed in safely</h3>
         <p>
@@ -121,25 +128,31 @@ export function Privacy() {
         </p>
         <h3>Matching profile — to find and score jobs for you</h3>
         <p>
-          Your headline, skills, target roles, locations, excluded terms, country, minimum match score and whether the
-          daily digest is on. The server scores new postings against it and keeps the resulting match scores, which is
-          what For you shows when you are signed in. If you fill them in, it also holds your job-search details: current
-          and expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to
-          working. CTC is never sent to the AI. Voluntary equal-opportunity answers are not part of it and stay in your
-          browser.
+          Your headline, summary, skills, target roles, locations, excluded terms, country, minimum match score and
+          whether the daily digest and push alerts are on. The server scores new postings against it and keeps the
+          resulting match scores for 90 days, which is what For you shows when you are signed in. To rank postings it
+          also keeps an embedding (a list of numbers) of your headline, summary, target roles and skills, made by
+          Google's Gemini embedding API. If you fill them in, the profile also holds your job-search details: current and
+          expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to working.
+          CTC is left out of match scoring, but it is part of the profile sent with AI answers and tailored resumes, so
+          an answer to "What is your expected CTC?" can use it. Voluntary equal-opportunity answers are not part of the
+          profile and stay in your browser.
         </p>
         <h3>Resumes and generated documents — only if you upload or save them</h3>
         <p>
-          Resume PDFs you upload (one on Free, up to four on Pro) and the text read from them, and tailored resumes or
-          cover letters you choose to save (the latest five on Free, thirty on Pro, each deleted after 90 days). Files
-          are encrypted before they are stored. Your resume text is used to score jobs and draft answers for you, and
-          is processed by our AI provider as described below. You can download or delete any of them at any time, and
+          Resume PDFs you upload (one on Free, up to four on Pro) and the text your browser read from them, and
+          tailored resumes or cover letters you choose to save (the latest five on Free, thirty on Pro, each deleted
+          after 90 days). The PDF files are encrypted (AES-256-GCM) before they are stored; the resume text is kept in
+          our database beside them. Your stored resume's text is used for AI answers and tailored resumes, and is
+          processed by our AI provider as described below. You can download or delete any of them at any time, and
           deleting your account deletes them all.
         </p>
         <h3>Push notifications — only if you turn them on</h3>
         <p>
           If you allow notifications, your browser gives us a push address and keys, which we store to send you match
-          alerts. Turning notifications off, or your browser revoking them, deletes that subscription.
+          alerts. Each alert lists the company, title and score of your best new matches, and reaches you encrypted
+          through your browser's own push service (Google's, for Chrome). Turning notifications off, or your browser
+          revoking them, deletes that subscription.
         </p>
         <h3>Daily digest — only if you turn it on</h3>
         <p>
@@ -160,26 +173,81 @@ export function Privacy() {
         </p>
       </section>
 
+      <section id="google">
+        <h2>Signing in with Google or GitHub</h2>
+        <p>
+          Signing in with Google or GitHub is optional: a code sent to your email address works just as well.
+        </p>
+        <h3>What we receive from Google</h3>
+        <p>
+          We ask Google for three scopes only: <strong>openid</strong>, <strong>email</strong> and{' '}
+          <strong>profile</strong>. From them CareerAgent receives your name, your email address, your profile picture
+          URL and your Google account ID. We use the email address only if Google says it is verified. We do not ask
+          for access to Gmail, Drive, Calendar, Contacts or any other Google data, and we do not keep Google's access
+          token: it is used once, to read those four details, and then discarded.
+        </p>
+        <h3>What we receive from GitHub</h3>
+        <p>
+          We ask GitHub for the <strong>read:user</strong> and <strong>user:email</strong> scopes, and read your GitHub
+          user ID, your name (or username), your avatar URL and your primary verified email address. Nothing from your
+          repositories.
+        </p>
+        <h3>What it is used for</h3>
+        <p>
+          Only to create your CareerAgent account and sign you in to it. The account ID links your Google or GitHub
+          sign-in to your account, the email address becomes your account's address, and the name and picture are shown
+          in the account menu.
+        </p>
+        <h3>What we never do with it</h3>
+        <ul>
+          <li>We do not sell it.</li>
+          <li>We do not use it for advertising, and we show no ads.</li>
+          <li>We do not use it to train AI models, ours or anyone else's, and we do not send it to our AI provider.</li>
+          <li>We do not share it with anyone except the processors listed under <a className={a} href="#processors">Who else processes your data</a>, only so they can provide their service to us, or where the law requires it.</li>
+        </ul>
+        <p>
+          CareerAgent's use and transfer of information received from Google APIs to any other app will adhere to the{' '}
+          <a className={a} href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements.
+        </p>
+        <h3>Revoking access and deleting your account</h3>
+        <p>
+          You can remove CareerAgent's access at any time in your Google Account, under Security › Third-party access
+          (<a className={a} href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">myaccount.google.com/connections</a>),
+          or on GitHub under Settings › Applications › Authorized OAuth Apps. Revoking access stops future sign-ins with
+          that provider but does not delete your CareerAgent account or what it holds: delete the account from{' '}
+          <Link to="/account" className={a}>Account</Link>, which is immediate, or ask us at <Email k="supportEmail" />.
+          Deleting the account removes the name, email address, picture URL and account ID we received, as set out
+          under <a className={a} href="#rights">Your rights</a>.
+        </p>
+      </section>
+
       <section>
         <h2>AI features</h2>
         <p>
-          Evaluations, drafts and resume import run on Google's Gemini API, on the paid tier, in the United States. Each
-          request carries what the feature needs: the job posting, your profile (without the equal-opportunity answers),
-          or, for resume import, the text your browser extracted from your resume. The resume file itself is never
-          uploaded, and neither its text nor what the AI writes is kept on our servers once the request is answered.
-          Under Google's paid-tier terms, Google does not use this content to improve its products.
+          Job match evaluations, drafts (cover letters, cold emails and tailored resumes), AI answers to application
+          questions and resume import run on Google's Gemini API, on the paid tier, in the United States. Each AI
+          feature has its own monthly allowance, listed on <Link to="/pricing" className={a}>Pricing</Link>. Each
+          request carries what the feature needs: the job posting, your profile (without the equal-opportunity
+          answers), the text of your stored resume for AI answers and tailored resumes, the text your browser extracted
+          from a resume for resume import, or only a form's field labels when the extension asks which profile field
+          fills which box. The resume file itself is never sent to the AI. Prompts and what the AI writes are not
+          logged: the server keeps only what you choose to save, such as a stored resume or a saved document. Under
+          Google's paid-tier terms, Google does not use this content to improve its products.
         </p>
         <p>
           AI output is a suggestion. CareerAgent never sends an application, an email or a message for you.
         </p>
       </section>
 
-      <section>
+      <section id="processors">
         <h2>Who else processes your data, and where</h2>
         <ul>
           <li><strong>Google (Gemini API)</strong> — runs the AI features. United States.</li>
-          <li><strong>Cloudflare</strong> — hosts this site and the API, runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
-          <li><strong>Resend</strong> — delivers sign-in codes and, if you opt in, the daily digest. It sees your email address and the message. United States.</li>
+          <li><strong>Cloudflare</strong> — hosts this site and the API, stores the encrypted resume and document files (R2), runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
+          <li><strong>Resend</strong> — delivers sign-in codes and, if you opt in, the daily digest. It sees your email address and the message. Every email comes from notifications@careeragent.fyi, and replies go to <Email k="supportEmail" />. United States.</li>
           <li><strong>Razorpay</strong> — takes payments and issues receipts, under its own privacy policy. India.</li>
           <li><strong>Google and GitHub</strong> — only if you choose to sign in with them, to confirm who you are.</li>
         </ul>
@@ -201,7 +269,8 @@ export function Privacy() {
           The Chrome extension is optional and separate. On a supported job board it can send the job posting itself to
           the public index and, if you record an outcome, an anonymous application outcome (company, a fingerprint of
           the posting, and whether you were interviewed, rejected or ghosted) that feeds public company response
-          statistics. It identifies itself with a random id and a hashed IP, never your name or email. Its source is
+          statistics. It identifies itself with a random id and a hashed IP, never your name or email. If you sign it in
+          to your account, its AI requests run as you, on your allowances, exactly as described above. Its source is
           public.
         </p>
       </section>
@@ -209,11 +278,13 @@ export function Privacy() {
       <section>
         <h2>How long we keep it</h2>
         <ul>
-          <li>Account, matching profile, match scores and subscription: for as long as your account exists.</li>
-          <li>Processing logs (the AI request log): one year, then deleted.</li>
+          <li>Account, matching profile and subscription: for as long as your account exists.</li>
+          <li>Match scores: 90 days.</li>
+          <li>Stored resumes: until you delete them or your account. Saved documents: 90 days at most.</li>
+          <li>Processing logs (the AI request log): for as long as your account exists.</li>
           <li>Sessions: until they expire or you sign out, 30 days at most.</li>
           <li>Sign-in codes: ten minutes.</li>
-          <li>Invoices: kept after deletion, detached from your account, for <F k="invoiceRetention" />, as tax law requires.</li>
+          <li>Invoices: kept after deletion, detached from your account, {filled('invoiceRetention') ? <>for <F k="invoiceRetention" />, as tax law requires</> : <>for as long as tax law requires</>}.</li>
         </ul>
       </section>
 
@@ -222,10 +293,10 @@ export function Privacy() {
         <ul>
           <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
           <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
-          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, then removes your user record with its sign-in identities, sessions, profile, match scores, AI request log and AI allowance usage. Only invoices are kept, detached from you.</li>
+          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, deletes your stored resumes and documents, then removes your user record with its sign-in identities, sessions, profile and its embedding, match scores, push subscriptions, AI request log and AI allowance usage. Only invoices are kept, detached from you.</li>
           <li><strong>Withdraw consent.</strong> Turn the digest off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
           <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
-          <li><strong>Grievances.</strong> Complain to <Grievance />. We respond within <F k="grievanceResponseTime" />.</li>
+          <li><strong>Grievances.</strong> Complain to <Grievance />.<If k={['grievanceResponseTime']}> We respond within <F k="grievanceResponseTime" />.</If></li>
           <li><strong>The Data Protection Board.</strong> If we do not resolve your grievance, you can complain to the Data Protection Board of India.</li>
         </ul>
         <p>
@@ -255,8 +326,7 @@ export function Terms() {
       <section>
         <h2>Who these are with</h2>
         <p>
-          These terms are between you and <F k="entityName" />, <F k="registeredAddress" />, which operates
-          CareerAgent. Using the site means you accept them. If you do not, do not use it. You must be 18 or older to
+          These terms are between you and <Operator />, which operates CareerAgent. Using the site means you accept them. If you do not, do not use it. You must be 18 or older to
           create an account.
         </p>
       </section>
@@ -289,7 +359,7 @@ export function Terms() {
           Pro is billed in advance through Razorpay at the price shown at checkout, and renews automatically each month
           or every 3 months until you cancel. Cancelling from <Link to="/account/billing" className={a}>Billing</Link> stops the
           next renewal and leaves Pro working until the end of the period you have paid for. <F k="taxWording" />.
-          Invoices carry GSTIN <F k="gstin" />.
+          <If k={['gstin']}> Invoices carry GSTIN <F k="gstin" />.</If>
         </p>
         <p>
           <strong>Refunds.</strong> A full refund of the amount you paid, GST included, if you ask within 7 days of your first payment. The{' '}
@@ -363,8 +433,8 @@ export function Terms() {
         <h2>Changes and governing law</h2>
         <p>
           We may update these terms; the date at the bottom of this page says when they last changed, and we will email
-          account holders before a change that materially affects them. These terms are governed by{' '}
-          <F k="governingLaw" />, and disputes go to <F k="jurisdiction" />.
+          account holders before a change that materially affects them.
+          <If k={['governingLaw', 'jurisdiction']}> These terms are governed by <F k="governingLaw" />, and disputes go to <F k="jurisdiction" />.</If>
         </p>
       </section>
     </Legal>
@@ -401,16 +471,17 @@ export function Refund() {
         <h2>How to ask</h2>
         <p>
           Email <Email k="supportEmail" /> from the address on your account, with the payment reference from your
-          receipt. We reply within <F k="supportResponseTime" />. An approved refund goes back to the original payment
-          method through Razorpay and reaches you within <F k="refundTimeline" />, depending on your bank.
+          receipt.<If k={['supportResponseTime']}> We reply within <F k="supportResponseTime" />.</If> An approved refund
+          goes back to the original payment method through Razorpay
+          {filled('refundTimeline') ? <> and reaches you within <F k="refundTimeline" />, depending on your bank.</> : <>; how soon it reaches you depends on your bank.</>}
         </p>
       </section>
 
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Pro costs ₹299 a month or ₹799 for 3 months, plus GST. <F k="taxWording" />. A refund returns the full amount paid, GST included. Billed by <F k="entityName" />, GSTIN{' '}
-          <F k="gstin" />.
+          Pro costs ₹299 a month or ₹799 for 3 months, plus GST. <F k="taxWording" />. A refund returns the full amount paid, GST included.
+          <If k={['entityName']}> Billed by <F k="entityName" /><If k={['gstin']}>, GSTIN <F k="gstin" /></If>.</If>
         </p>
       </section>
     </Legal>
@@ -444,7 +515,7 @@ export function Shipping() {
       <section>
         <h2>Who delivers it</h2>
         <p>
-          <F k="entityName" />, <F k="registeredAddress" />. Questions go to <Email k="supportEmail" />.
+          Pro is sold and delivered by <Operator />. Questions go to <Email k="supportEmail" />.
         </p>
       </section>
     </Legal>
@@ -460,8 +531,8 @@ export function Contact() {
       <section>
         <h2>Support</h2>
         <p>
-          Email <Email k="supportEmail" /> or call <F k="supportPhone" />. We aim to answer within{' '}
-          <F k="supportResponseTime" />. Include the email address on your account if your question is about billing or
+          Email <Email k="supportEmail" /><If k={['supportPhone']}> or call <F k="supportPhone" /></If>.
+          <If k={['supportResponseTime']}> We aim to answer within <F k="supportResponseTime" />.</If> Include the email address on your account if your question is about billing or
           AI allowances.
         </p>
       </section>
@@ -491,16 +562,22 @@ export function Contact() {
       <section>
         <h2>Security</h2>
         <p>
-          Report a vulnerability privately to <Email k="securityEmail" /> rather than opening a public issue. We will
-          confirm within <F k="securityResponseTime" />.
+          Report a vulnerability privately to <Email k="securityEmail" /> rather than opening a public issue.
+          <If k={['securityResponseTime']}> We will confirm within <F k="securityResponseTime" />.</If>
         </p>
       </section>
 
       <section>
         <h2>Business details</h2>
         <p>
-          <F k="entityName" /> (<F k="entityType" />), <F k="registeredAddress" />. Registration{' '}
-          <F k="registrationNumber" />, GSTIN <F k="gstin" />.
+          {filled('entityName') ? (
+            <>
+              <Operator />.<If k={['registrationNumber']}> Registration <F k="registrationNumber" />.</If>
+              <If k={['gstin']}> GSTIN <F k="gstin" />.</If>
+            </>
+          ) : (
+            <>Our legal name, registered address, and registration and GST numbers are available on request at <Email k="supportEmail" />.</>
+          )}
         </p>
       </section>
     </Legal>
