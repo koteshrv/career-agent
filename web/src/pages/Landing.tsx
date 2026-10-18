@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { Check, CircleCheck, Minus, Search } from 'lucide-react';
+import { CircleCheck, Search } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { CompanyLogo } from '../components/CompanyLogo';
+import { PlanCompare } from '../components/billing/PlanCompare';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
 import { fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
@@ -158,25 +159,6 @@ function LatestPostings() {
   );
 }
 
-type Cell = boolean | string;
-// Real limits only (plans.ts, limits.ts). Free has no saved searches or alerts, so they are not listed.
-const planRows = (freeCredits: number): [string, Cell, Cell][] => [
-  ['Search and filter every posting', true, true],
-  ['Application pipeline and follow-up reminders', true, true],
-  ['Autofill in the browser extension (you click Submit)', true, true],
-  ['Export your data any time', true, true],
-  ['Resumes kept in your account', String(RESUME_LIMITS.free), String(RESUME_LIMITS.pro)],
-  ['AI credits a month (one per score or draft)', freeCredits > 0 ? String(freeCredits) : false, pro.credits.toLocaleString()],
-  ['Match score with the reasons, for any posting', freeCredits > 0, true],
-  ['Cover letters, answers and outreach drafts', freeCredits > 0, true],
-  ['Fill your profile from your resume', freeCredits > 0, true],
-];
-
-function Mark({ v, plan }: { v: Cell; plan: string }) {
-  if (typeof v === 'string') return <span className="tabular-nums text-foreground">{v}</span>;
-  return v ? <Check aria-label={`In ${plan}`} className="inline size-4 text-success" /> : <Minus aria-label={`Not in ${plan}`} className="inline size-4 text-muted-foreground" />;
-}
-
 const DIFFERENCES = [
   ['You press Submit', 'The extension fills the form from your profile and stops there. Nothing goes to an employer in your name without you.'],
   ['Fewer, better, first', 'Each score comes with the skills you bring and the ones they also want, so your evening goes on the ten postings worth it, while they are new.'],
@@ -265,25 +247,7 @@ export function Landing() {
         title="Free and Pro"
         intro={<>Everything that doesn’t need AI is free. Pro adds the AI{monthly ? ` for ${formatPrice(monthly)} a month + GST` : ''}. <Link to="/pricing" className={a}>See plans and prices</Link>.</>}
       >
-        <table className="w-full max-w-[760px] text-left text-base">
-          <caption className="sr-only">What Free and Pro include</caption>
-          <thead>
-            <tr className="border-b border-border-strong text-sm text-muted-foreground">
-              <th scope="col" className="py-2 pr-4 font-normal">Feature</th>
-              <th scope="col" className="w-16 py-2 text-center font-medium text-foreground sm:w-24">Free</th>
-              <th scope="col" className="w-16 py-2 text-center font-medium text-foreground sm:w-24">Pro</th>
-            </tr>
-          </thead>
-          <tbody>
-            {planRows(freeCredits).map(([label, free, paid]) => (
-              <tr key={label} className="border-b border-border">
-                <th scope="row" className="py-3 pr-4 font-normal text-foreground">{label}</th>
-                <td className="py-3 text-center"><Mark v={free} plan="Free" /></td>
-                <td className="py-3 text-center"><Mark v={paid} plan="Pro" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PlanCompare freeCredits={freeCredits} className="max-w-[760px]" />
       </Band>
 
       <Band

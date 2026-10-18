@@ -1,32 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Minus } from 'lucide-react';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
 import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
-import { PLANS, USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving, withGst } from '../../lib/saas/plans';
+import { USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving, withGst } from '../../lib/saas/plans';
 import { useFreeCredits, usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
+import { PlanCompare } from '../../components/billing/PlanCompare';
 import { cn } from '../../lib/utils';
 
 const pro = planById('pro');
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
-
-const compareRows = (freeCredits: number): { label: string; free: boolean | string; pro: boolean | string }[] => [
-  { label: 'Job search across every indexed employer', free: true, pro: true },
-  { label: 'Search filters', free: true, pro: true },
-  { label: 'Application pipeline and follow-ups', free: true, pro: true },
-  { label: 'Profile and extension autofill', free: true, pro: true },
-  { label: 'Export your data', free: true, pro: true },
-  { label: 'AI credits each month', free: freeCredits > 0 ? String(freeCredits) : false, pro: String(pro.credits) },
-  { label: 'AI match score and fit summary', free: freeCredits > 0, pro: true },
-  { label: 'Cover letters, answers and outreach drafts', free: freeCredits > 0, pro: true },
-  { label: 'Fill your profile from your resume', free: freeCredits > 0, pro: true },
-  { label: 'Alerts for new matches (daily email or push)', free: false, pro: true },
-];
 
 // ponytail: the refund window is product copy, confirm with the owner before launch.
 const FAQ: { q: string; a: string }[] = [
@@ -56,14 +43,20 @@ const FAQ: { q: string; a: string }[] = [
   },
 ];
 
-function Cell({ v }: { v: boolean | string }) {
-  if (typeof v === 'string') return <span className="tabular-nums font-medium text-foreground">{v}</span>;
-  const Icon = v ? Check : Minus;
+/** A plan's column head: name, price and the GST total. */
+function PlanHead({ name, tagline, current, price, unit, total, note }: { name: string; tagline: string; current: boolean; price: string; unit: string; total?: string; note: string }) {
   return (
-    <>
-      <Icon aria-hidden="true" className={cn('mx-auto size-4', v ? 'text-success' : 'text-muted-foreground/60')} />
-      <span className="sr-only">{v ? 'Included' : 'Not included'}</span>
-    </>
+    <div className="text-left">
+      <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold text-foreground">
+        {name}
+        {current && <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium text-muted-foreground', name === 'Pro' ? 'bg-card' : 'bg-muted')}>Current plan</span>}
+      </h2>
+      <p className="mt-0.5 hidden text-sm text-muted-foreground sm:block">{tagline}</p>
+      <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums text-foreground sm:text-4xl">{price}</p>
+      <p className="mt-1 text-xs text-muted-foreground sm:text-sm">{unit}</p>
+      {total && <p className="mt-1 text-xs font-medium tabular-nums text-foreground sm:text-sm">{total}</p>}
+      <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{note}</p>
+    </div>
   );
 }
 
@@ -97,6 +90,39 @@ export function Pricing() {
   const monthly = offered.find((p) => p.interval === 'month');
   const checkout = `/checkout?interval=${billing}&currency=${currency}`;
   const proHref = session ? checkout : `/signin?next=${encodeURIComponent(checkout)}`;
+  const proCta = isPro ? (
+    <Button asChild className="w-full"><Link to="/account/billing">Manage billing</Link></Button>
+  ) : (
+    <Button asChild variant="primary" className="w-full"><Link to={proHref}>{session ? 'Upgrade to Pro' : 'Sign in to get Pro'}</Link></Button>
+  );
+  const controls = (
+    <>
+      {hasQuarter && (
+        <SegmentedControl<BillingInterval>
+          ariaLabel="Billing period"
+          value={billing}
+          onChange={setBilling}
+          options={[
+            { value: 'month', label: 'Monthly' },
+            { value: 'quarter', label: <>3 months{saving > 0 && <span className="text-xs font-semibold text-success">Save {saving}%</span>}</> },
+          ]}
+        />
+      )}
+      {USD_BILLING_ENABLED ? (
+        <SegmentedControl<Currency>
+          ariaLabel="Currency"
+          value={currency}
+          onChange={pickCurrency}
+          options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Priced in rupees for everyone. Cards from outside India work; billing in your own currency is coming soon.
+        </p>
+      )}
+    </>
+  );
+  const freeCta = <Button asChild className="w-full"><Link to={session ? '/jobs' : '/signin'}>{session ? 'Go to jobs' : 'Create a free account'}</Link></Button>;
 
   return (
     <Page>
@@ -105,94 +131,34 @@ export function Pricing() {
         description="Finding and tracking jobs is free. Pro adds the AI that reads each posting, scores your fit and drafts your applications."
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        {hasQuarter && (
-          <SegmentedControl<BillingInterval>
-            ariaLabel="Billing period"
-            value={billing}
-            onChange={setBilling}
-            options={[
-              { value: 'month', label: 'Monthly' },
-              { value: 'quarter', label: <>3 months{saving > 0 && <span className="text-xs font-semibold text-success">Save {saving}%</span>}</> },
-            ]}
-          />
-        )}
-        {USD_BILLING_ENABLED ? (
-          <SegmentedControl<Currency>
-            ariaLabel="Currency"
-            value={currency}
-            onChange={pickCurrency}
-            options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]}
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Priced in rupees for everyone. Cards from outside India work; billing in your own currency is coming soon.
-          </p>
-        )}
-      </div>
+      {/* Phones: the toggle sits above the table; wider screens put it in the table's empty corner. */}
+      <div className="mb-6 flex flex-wrap items-center gap-3 sm:hidden">{controls}</div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {PLANS.map((plan) => {
-          const isCurrent = currentPlan === plan.id;
-          const isProCard = plan.id === 'pro';
-          return (
-            <section
-              key={plan.id}
-              aria-labelledby={`plan-${plan.id}`}
-              className={cn('flex flex-col rounded-md border bg-card p-6', isProCard ? 'border-primary' : 'border-border')}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 id={`plan-${plan.id}`} className="text-lg font-semibold text-foreground">{plan.name}</h2>
-                {isCurrent && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Current plan</span>}
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">{plan.tagline}</p>
-
-              <div className="mt-5 min-h-[6rem]">
-                <p className="flex items-baseline gap-1">
-                  <span className="text-4xl font-semibold tracking-tight tabular-nums text-foreground">
-                    {isProCard && price ? formatPrice(price) : formatPrice({ amount: 0, currency, interval: 'month' })}
-                  </span>
-                  <span className="text-sm text-muted-foreground">
-                    {isProCard ? `${billing === 'quarter' ? 'every 3 months' : 'a month'}${currency === 'INR' ? ' + 18% GST' : ''}` : 'forever'}
-                  </span>
-                </p>
-                {isProCard && price && currency === 'INR' && (
-                  <p className="mt-1 text-sm font-medium tabular-nums text-foreground">{formatPrice({ ...price, amount: withGst(price.amount) })} incl. GST</p>
-                )}
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {!isProCard
-                    ? 'No card needed.'
-                    : billing === 'quarter' && monthly
-                      ? `Billed every 3 months, instead of ${formatPrice({ ...monthly, amount: monthly.amount * 3 })} paid monthly.`
-                      : 'Billed monthly. Cancel any time.'}
-                </p>
-              </div>
-
-              <ul className="mt-5 flex-1 space-y-2.5 text-sm">
-                {(plan.id === 'free' && freeCredits > 0 ? [...plan.features, `${freeCredits} AI credits a month to try match scores and drafts`] : plan.features).map((f) => (
-                  <li key={f} className="flex gap-2.5 text-foreground">
-                    <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
-
-              <div className="mt-6">
-                {isProCard ? (
-                  isPro ? (
-                    <Button asChild className="w-full"><Link to="/account/billing">Manage billing</Link></Button>
-                  ) : (
-                    <Button asChild variant="primary" className="w-full">
-                      <Link to={proHref}>{session ? 'Upgrade to Pro' : 'Sign in to get Pro'}</Link>
-                    </Button>
-                  )
-                ) : (
-                  <Button asChild className="w-full"><Link to={session ? '/jobs' : '/signin'}>{session ? 'Go to jobs' : 'Create a free account'}</Link></Button>
-                )}
-              </div>
-            </section>
-          );
-        })}
+      <PlanCompare
+        freeCredits={freeCredits}
+        corner={<div className="hidden flex-col items-start gap-3 sm:flex">{controls}</div>}
+        head={{
+          free: (
+            <PlanHead name="Free" tagline="Search, track and autofill." current={currentPlan === 'free'} price={formatPrice({ amount: 0, currency, interval: 'month' })} unit="forever" note="No card needed." />
+          ),
+          pro: (
+            <PlanHead
+              name="Pro"
+              tagline="AI that reads every posting for you."
+              current={isPro}
+              price={price ? formatPrice(price) : '–'}
+              unit={`${billing === 'quarter' ? 'every 3 months' : 'a month'}${currency === 'INR' ? ' + GST' : ''}`}
+              total={price && currency === 'INR' ? `${formatPrice({ ...price, amount: withGst(price.amount) })} incl. 18% GST` : undefined}
+              note={billing === 'quarter' && monthly ? `Instead of ${formatPrice({ ...monthly, amount: monthly.amount * 3 })} paid monthly.` : 'Cancel any time.'}
+            />
+          ),
+          ctas: { free: freeCta, pro: proCta },
+        }}
+      />
+      {/* Phones: the column heads are too narrow for buttons. */}
+      <div className="mt-6 flex flex-col gap-2 sm:hidden">
+        {proCta}
+        {freeCta}
       </div>
       {session && (
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -217,30 +183,6 @@ export function Pricing() {
           </div>
         </Section>
       </div>
-
-      <Section title="Compare plans" id="compare">
-        <div className="overflow-x-auto rounded-md border border-border bg-card">
-          <table className="w-full text-sm">
-            <caption className="sr-only">Features included in Free and Pro</caption>
-            <thead>
-              <tr className="border-b border-border text-left">
-                <th scope="col" className="px-4 py-3 font-medium text-muted-foreground">Feature</th>
-                <th scope="col" className="w-16 px-3 py-3 text-center font-medium text-foreground sm:w-24">Free</th>
-                <th scope="col" className="w-16 px-3 py-3 text-center font-medium text-foreground sm:w-24">Pro</th>
-              </tr>
-            </thead>
-            <tbody>
-              {compareRows(freeCredits).map((row) => (
-                <tr key={row.label} className="border-b border-border last:border-0">
-                  <th scope="row" className="px-4 py-3 text-left font-normal text-foreground">{row.label}</th>
-                  <td className="px-3 py-3 text-center"><Cell v={row.free} /></td>
-                  <td className="px-3 py-3 text-center"><Cell v={row.pro} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Section>
 
       <Section title="Questions" id="faq">
         <div className="divide-y divide-border rounded-md border border-border bg-card">
