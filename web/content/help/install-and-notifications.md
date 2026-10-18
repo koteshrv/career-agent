@@ -43,7 +43,7 @@ Each phone or browser is switched on separately, and you can have alerts on in u
 
 ## Who gets alerts, and when
 
-Alerts come from background matching, which is part of **Pro**. You can turn the switch on with a Free account, but nothing is sent until you're on Pro.
+Alerts come from background matching, which is part of **Pro**. You can turn the switch on with a Free or Basic account, but nothing is sent until you're on Pro.
 
 Every few hours, CareerAgent scores new postings against your [profile](/profile): your target roles, skills, locations and exclusions. If a run finds postings at or above your **Minimum score for match alerts** (70 unless you change it in your profile), you get one notification listing them, best first. A run that finds nothing new above your minimum score sends nothing, so quiet days are normal. The more complete your profile, especially your target roles, the better the matches.
 

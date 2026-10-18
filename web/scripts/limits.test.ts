@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiFailureText, allowanceLeft, limitInfo, resetDay, resetPhrase } from '../src/lib/saas/limits.ts';
+import { aiFailureText, allowanceLeft, cannotRecur, limitInfo, resetDay, resetPhrase } from '../src/lib/saas/limits.ts';
 
 test('resume_limit: free gets the upgrade path, Pro is told to delete one', () => {
   const free = limitInfo(409, { code: 'resume_limit', limit: 1 }, 'free');
@@ -55,14 +55,38 @@ test('402 allowance_exhausted names the allowance and its reset; only Free gets 
   assert.equal(free?.upgrade, true);
   assert.match(free!.message, /^You have used this month’s 3 drafts\. They reset on /);
   assert.ok(free!.message.includes(resetDay(body.resetsAt)));
-  assert.match(free!.message, /Upgrade to Pro/);
+  assert.match(free!.message, /Upgrade to Basic or Pro/);
   const pro = limitInfo(402, { ...body, feature: 'evaluate', limit: 600 }, 'pro');
   assert.equal(pro?.upgrade, false);
   assert.match(pro!.message, /this billing month’s 600 job match evaluations/);
   assert.doesNotMatch(pro!.message, /Upgrade/);
   assert.match(limitInfo(402, { code: 'allowance_exhausted', feature: 'resume_import', limit: 1 }, 'free')!.message, /1 resume import\./);
-  // An older API's 402 out_of_credits is not this.
-  assert.equal(limitInfo(402, { code: 'out_of_credits' }), null);
+});
+
+test('402 out_of_credits says what was needed and what is left; Free and Basic get an upgrade path', () => {
+  const body = { code: 'out_of_credits', needed: 2, left: 0.5, resetsAt: '2026-11-01T00:00:00Z' };
+  const free = limitInfo(402, body, 'free');
+  assert.equal(free?.upgrade, true);
+  assert.match(free!.message, /^This needs 2 AI credits and you have 0\.5 left\. Credits reset on /);
+  assert.match(free!.message, /Upgrade to Basic or Pro for more\.$/);
+  assert.match(limitInfo(402, body, 'basic')!.message, /Upgrade to Pro for 1,000 a month\.$/);
+  const pro = limitInfo(402, { ...body, needed: 1 }, 'pro');
+  assert.equal(pro?.upgrade, false);
+  assert.match(pro!.message, /^This needs 1 AI credit and/);
+  // The oldest API's out_of_credits carries neither number.
+  assert.match(limitInfo(402, { code: 'out_of_credits' })!.message, /^You have used this month’s AI credits\. Upgrade/);
+});
+
+test('resume_limit names Basic', () => {
+  assert.match(limitInfo(409, { code: 'resume_limit', limit: 1 }, 'basic')!.message, /^The Basic plan keeps 1 resume\./);
+});
+
+test('allowanceLeft on the credit pool: calls that still fit at their weight', () => {
+  const usage = { creditsIncluded: 10, creditsUsed: 8.5, credits: { used: 8.5, limit: 10 } };
+  assert.equal(allowanceLeft(usage, 'ai_drafts'), 1);
+  assert.equal(allowanceLeft(usage, 'ai_tailor'), 0); // needs 2
+  assert.equal(allowanceLeft(usage, 'answer'), 6);
+  assert.equal(allowanceLeft({ ...usage, weights: { tailor: 1 } }, 'ai_tailor'), 1);
 });
 
 test("allowanceLeft: the feature's own allowance, or the older API's shared credits", () => {
@@ -71,4 +95,11 @@ test("allowanceLeft: the feature's own allowance, or the older API's shared cred
   assert.equal(allowanceLeft({ creditsIncluded: 45, creditsUsed: 8, features }, 'ai_drafts'), 0);
   assert.equal(allowanceLeft({ creditsIncluded: 45, creditsUsed: 8, features }, 'ai_resume_import'), 0); // not sent: none
   assert.equal(allowanceLeft({ creditsIncluded: 500, creditsUsed: 13 }, 'ai_drafts'), 487);
+});
+
+test('cannotRecur spots a card that cannot hold a recurring mandate', () => {
+  assert.equal(cannotRecur({ error: { description: 'This card is not eligible for recurring payments' } }), true);
+  assert.equal(cannotRecur({ error: { description: 'Payment failed', reason: 'recurring_not_supported' } }), true);
+  assert.equal(cannotRecur({ error: { description: 'Your payment was declined by the bank' } }), false);
+  assert.equal(cannotRecur({}), false);
 });

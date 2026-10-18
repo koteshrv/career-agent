@@ -1,6 +1,8 @@
 import useSWR from 'swr';
 import { useAuth } from '../../context/AuthContext';
 import { saas } from './client';
+import { CREDIT_WEIGHTS, PLAN_CREDITS } from './limits';
+import type { PlanId } from './types';
 
 const once = { shouldRetryOnError: false, revalidateOnFocus: false } as const;
 
@@ -16,10 +18,16 @@ export const usePlanCatalogue = () => {
   const r = usePlansResponse();
   return { ...r, data: r.data?.plans };
 };
-/** Free accounts' monthly AI credits, as an older API reports them; 0 from an API without the allowance (or none listed). */
-export const useFreeCredits = () => usePlansResponse().data?.free_credits ?? 0;
-/** Each plan's monthly AI allowances; undefined on an older API, which has only credits (useFreeCredits). */
-export const useAllowances = () => usePlansResponse().data?.allowances;
+/**
+ * Each plan's AI credits a month, from the API; while it loads, or from an older API without them, the plan defaults
+ * (Free from its `free_credits` when it sends that).
+ */
+export const usePlanCredits = (): Record<PlanId, number> => {
+  const d = usePlansResponse().data;
+  return d?.credits ?? { ...PLAN_CREDITS, free: d?.free_credits ?? PLAN_CREDITS.free };
+};
+/** What one call of each kind spends. */
+export const useCreditWeights = () => usePlansResponse().data?.weights ?? CREDIT_WEIGHTS;
 
 export const useResumes = () => useAccount('v1/resumes', () => saas().listResumes());
 export const useDocuments = () => useAccount('v1/documents', () => saas().listDocuments());

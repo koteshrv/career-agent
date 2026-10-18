@@ -6,7 +6,7 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/matches': { title: 'Matched Jobs | CareerAgent' },
   '/portals': { title: 'Company Portals | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-role counts.' },
   '/about': { title: 'About | CareerAgent', description: 'Who builds CareerAgent, how the job index is made, and how your data is handled.' },
-  '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse. Pro adds AI match scores, drafts and match alerts from ₹299 a month + GST, with a 7-day full refund.' },
+  '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse. Basic adds AI match scores and drafts for ₹149 a month; Pro adds more AI and match alerts for ₹299, with a 7-day full refund.' },
   '/privacy': { title: 'Privacy | CareerAgent', description: 'What the hosted CareerAgent stores, who processes it and where, how long it is kept, and your rights under India’s DPDP Act.' },
   '/terms': { title: 'Terms of service | CareerAgent', description: 'The agreement between you and CareerAgent, in plain words.' },
   '/refund': { title: 'Cancellation and refunds | CareerAgent', description: 'Cancel Pro any time. Full refund within 7 days of your first payment.' },

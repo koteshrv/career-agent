@@ -13,9 +13,10 @@ export const LEGAL = {
   entityType: fill('entity type, e.g. sole proprietorship, LLP or private limited company'),
   registeredAddress: fill('registered postal address'),
   registrationNumber: fill('CIN, LLPIN or Udyam registration number'),
+  /** Not registered for GST: leave unfilled, and no page prints it. */
   gstin: fill('GSTIN'),
-  /** Printed on Terms and the Refund policy. Prices are shown excluding GST (plans.ts `withGst`). */
-  taxWording: 'Prices exclude GST; GST at 18% is added at checkout and shown on your invoice',
+  /** Printed on Terms and the Refund policy. The prices are the whole amount charged. */
+  taxWording: 'CareerAgent is not registered for GST, so no GST is charged on these prices. If we register in future, we’ll update the prices and tell you before any change applies to you',
 
   // One public address for everything; replies to every email the API sends also go here.
   supportEmail: 'support@careeragent.fyi',

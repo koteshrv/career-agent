@@ -1,16 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatPrice, gstOn, quarterlySaving, withGst } from '../src/lib/saas/plans.ts';
+import { formatPrice, offeredPrices, planFeatures, planById, quarterlySaving } from '../src/lib/saas/plans.ts';
+import { creditBuys } from '../src/lib/saas/limits.ts';
 
-test('GST is 18% on top of the base price, to the paise', () => {
-  assert.equal(gstOn(299), 53.82);
-  assert.equal(withGst(299), 352.82);
-  assert.equal(gstOn(799), 143.82);
-  assert.equal(withGst(799), 942.82);
-  assert.equal(formatPrice({ amount: withGst(299), currency: 'INR', interval: 'month' }), '₹352.82');
+test('prices are the whole amount: no tax added', () => {
+  assert.equal(formatPrice({ amount: 299, currency: 'INR', interval: 'month' }), '₹299');
   assert.equal(formatPrice({ amount: 799, currency: 'INR', interval: 'quarter' }), '₹799');
+  assert.equal(formatPrice({ amount: 149, currency: 'INR', interval: 'month' }), '₹149');
 });
 
-test('the 3-month saving is on base prices', () => {
+test('the 3-month saving: 799 against 3 x 299 = 897', () => {
   assert.equal(quarterlySaving([{ amount: 299, currency: 'INR', interval: 'month' }, { amount: 799, currency: 'INR', interval: 'quarter' }]), 11);
+});
+
+test('offered prices per plan; an API from before Basic lists Pro only', () => {
+  const catalogue = [
+    { plan: 'pro' as const, interval: 'month' as const, currency: 'INR' as const, amount: 299 },
+    { plan: 'pro' as const, interval: 'quarter' as const, currency: 'INR' as const, amount: 799 },
+    { plan: 'basic' as const, interval: 'month' as const, currency: 'INR' as const, amount: 149 },
+  ];
+  assert.deepEqual(offeredPrices(catalogue, 'INR', 'basic'), [{ amount: 149, currency: 'INR', interval: 'month' }]);
+  assert.equal(offeredPrices(catalogue, 'INR').length, 2);
+  const old = [{ interval: 'month' as const, currency: 'INR' as const, amount: 299 }];
+  assert.deepEqual(offeredPrices(old, 'INR'), [{ amount: 299, currency: 'INR', interval: 'month' }]);
+  assert.deepEqual(offeredPrices(old, 'INR', 'basic'), []);
+  assert.equal(offeredPrices(undefined, 'INR')[0].amount, 299); // no catalogue (404): Pro monthly
+});
+
+test('credit copy: the API number replaces the plan default; what a credit buys', () => {
+  assert.ok(planFeatures(planById('pro'), 1200).includes('1,200 AI credits a month'));
+  assert.ok(planFeatures(planById('basic')).includes('400 AI credits a month'));
+  assert.equal(creditBuys(), '1 job evaluation · 1 draft · 2 per tailored resume · 4 extension answers');
+  assert.equal(creditBuys({ answer: 0.5, tailor: 3 }), '1 job evaluation · 1 draft · 3 per tailored resume · 2 extension answers');
 });

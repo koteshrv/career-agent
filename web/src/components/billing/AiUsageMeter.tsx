@@ -28,8 +28,8 @@ function Bar({ used, max, name }: { used: number; max: number; name: string }) {
 
 /**
  * Today's AI calls per feature against the daily caps, and this month's token budget (GET /v1/ai/usage). Nothing on an
- * API without the route. An API with monthly allowances (shown by <CreditMeter>) keeps the tokens as a safety cap
- * only, so they are not shown next to the allowances.
+ * API without the route. An API with monthly credits (shown by <CreditMeter>) keeps the tokens as a safety cap
+ * only, so they are not shown next to the credits.
  */
 export function AiUsageMeter({ className }: { className?: string }) {
   const { data } = useAiUsage();
@@ -38,7 +38,8 @@ export function AiUsageMeter({ className }: { className?: string }) {
   const caps = data.limits?.daily ?? data.limits?.today ?? {};
   // A feature the plan does not include (cap 0) and that was not used shows nothing, so Free shows no meter at all.
   const features = [...new Set([...Object.keys(caps), ...Object.keys(data.today ?? {})])].filter((k) => (caps[k] ?? 0) > 0 || (data.today?.[k] ?? 0) > 0);
-  const budget = data.usage?.features ? 0 : data.limits?.month_tokens ?? 0;
+  const monthly = !!(data.usage?.credits || data.usage?.features);
+  const budget = monthly ? 0 : data.limits?.month_tokens ?? 0;
   const tokens = data.month_tokens ?? 0;
   if (budget <= 0 && features.length === 0) return null;
   return (
@@ -54,7 +55,7 @@ export function AiUsageMeter({ className }: { className?: string }) {
       )}
       {features.length > 0 && (
         <div>
-          <p className="text-sm font-medium text-foreground">{data.usage?.features ? 'Daily limits' : 'Today'}</p>
+          <p className="text-sm font-medium text-foreground">{monthly ? 'Daily limits' : 'Today'}</p>
           <dl className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-3">
             {features.map((k) => {
               const used = data.today?.[k] ?? 0;

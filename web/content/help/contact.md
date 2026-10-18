@@ -7,12 +7,12 @@ order: 10
 
 ## Questions about your account or billing
 
-Our [Contact](/contact) page has the email address and other ways to reach us. If your question is about billing or AI allowances, write from the email address on your account, and include the payment reference from your receipt for anything about a payment.
+Our [Contact](/contact) page has the email address and other ways to reach us. If your question is about billing or AI credits, write from the email address on your account, and include the payment reference from your receipt for anything about a payment.
 
 Before you write, these pages answer the most common questions:
 
 - [Billing, refunds and cancelling](/help/billing-and-refunds)
-- [AI allowances and limits](/help/ai-credits)
+- [AI credits and limits](/help/ai-credits)
 - [Resumes and documents](/help/resumes-and-documents)
 
 ## A job posting that is closed, broken or wrong

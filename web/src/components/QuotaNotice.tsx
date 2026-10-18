@@ -1,9 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
-import { useAllowances, useFreeCredits } from '../lib/saas/hooks';
+import { usePlanCredits } from '../lib/saas/hooks';
 import { FEED_LIMITS, resetPhrase } from '../lib/saas/limits';
-import { planById } from '../lib/saas/plans';
 import { cn } from '../lib/utils';
 
 const n = (v: number) => v.toLocaleString('en-US');
@@ -21,18 +20,17 @@ function resetLine(now = new Date()) {
 export function QuotaNotice({ className }: { className?: string }) {
   const { session } = useAuth();
   const location = useLocation();
-  const freeCredits = useFreeCredits();
-  const allowances = useAllowances();
+  const credits = usePlanCredits();
   const plan = session ? session.subscription.plan : null;
-  const pro = planById('pro');
 
-  const title = plan ? `You’ve browsed today’s ${n(FEED_LIMITS[plan])} postings.` : 'You’ve browsed today’s free limit.';
+  // Basic browses as Free does.
+  const title = plan ? `You’ve browsed today’s ${n(FEED_LIMITS[plan === 'basic' ? 'free' : plan])} postings.` : 'You’ve browsed today’s free limit.';
   const body =
     plan === 'pro'
       ? null
-      : plan === 'free'
-        ? `Pro raises it to ${n(FEED_LIMITS.pro)} postings a day${allowances ? `, with ${n(allowances.pro.evaluate)} job match evaluations and ${n(allowances.pro.draft)} drafts a month` : ` and adds ${n(pro.credits)} AI credits a month`}.`
-        : `Create a free account to keep going: ${n(FEED_LIMITS.free)} postings a day${allowances ? `, with ${n(allowances.free.evaluate)} job match evaluations and ${n(allowances.free.draft)} drafts a month` : freeCredits > 0 ? ` and ${n(freeCredits)} AI credits a month` : ''}.`;
+      : plan
+        ? `Pro raises it to ${n(FEED_LIMITS.pro)} postings a day and adds ${n(credits.pro)} AI credits a month.`
+        : `Create a free account to keep going: ${n(FEED_LIMITS.free)} postings a day and ${n(credits.free)} AI credits a month.`;
 
   return (
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>

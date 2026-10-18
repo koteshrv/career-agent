@@ -17,8 +17,8 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 /**
- * Every AI response carries what is left after it: of that feature's monthly allowance, or of the older API's
- * credit pool. The AI helpers (src/lib/saas/ai.ts) run outside React too, so they announce that number as an event
+ * Every AI response carries what is left after it: of the monthly credit pool, or on an older API of that
+ * feature's allowance. The AI helpers (src/lib/saas/ai.ts) run outside React too, so they announce that number as an event
  * and the provider folds it into the live session; <CreditMeter> and the gates then update without refetching.
  */
 /** Once per page load: an extension on hosted whose token is missing or ends within a day gets a fresh one. */
@@ -42,7 +42,11 @@ let knownPlan: PlanId = 'free';
 export const currentPlan = () => knownPlan;
 
 function withLeft(s: Session, left: number, feature?: Allowance): Session {
-  const features = s.usage.features;
+  const { credits, features } = s.usage;
+  if (credits) {
+    const used = Math.max(0, credits.limit - left);
+    return { ...s, usage: { ...s.usage, credits: { ...credits, used }, creditsUsed: used } };
+  }
   if (!features) return { ...s, usage: { ...s.usage, creditsUsed: Math.max(0, s.usage.creditsIncluded - left) } };
   const f = feature && features[feature];
   return f ? { ...s, usage: { ...s.usage, features: { ...features, [feature]: { ...f, used: Math.max(0, f.limit - left) } } } } : s;
@@ -90,7 +94,7 @@ export function useAuth(): AuthState {
   return ctx;
 }
 
-/** Whether the signed-in user's plan includes a feature, plus what is left of its monthly allowance. */
+/** Whether the signed-in user's plan includes a feature, plus how many more calls of it this month's credits cover. */
 export function useEntitlement(feature: Feature) {
   const { session, loading } = useAuth();
   const allowed = !!session?.entitlements.includes(feature);
