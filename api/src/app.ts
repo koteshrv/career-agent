@@ -1,4 +1,4 @@
-import Fastify, { FastifyRequest, FastifyError } from 'fastify';
+import Fastify, { FastifyRequest, FastifyError, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
@@ -9,7 +9,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
-import { chargeQuota, principalFor, quotaExhausted, secondsToUtcMidnight } from './quota';
+import { cacheControlFor, chargeQuota, principalFor, quotaExhausted, secondsToUtcMidnight, seoPrincipalFor, type Principal } from './quota';
 import { verifyNodeToken } from './saas/nodeTokens';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
@@ -676,6 +676,14 @@ app.post('/v1/jobs/check', { preValidation: [(app as any).authenticate] }, async
   });
 });
 
+/** 429 for a principal that has used its whole daily quota (src/quota.ts). */
+function quotaReached(reply: FastifyReply, principal: Principal) {
+  return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
+    error: `Daily search limit reached (${principal.limit.toLocaleString('en-US')} postings a day). It resets at midnight UTC.`,
+    code: 'daily_quota',
+  });
+}
+
 /**
  * GET /v1/jobs
  * Search and feeds across active jobs. At most 20 per page unfiltered (50 filtered); offset + limit at most
@@ -740,12 +748,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   }
 
   const principal = await principalFor(request);
-  if (await quotaExhausted(principal, request.log)) {
-    return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
-      error: `Daily search limit reached (${principal!.limit.toLocaleString('en-US')} postings a day). It resets at midnight UTC.`,
-      code: 'daily_quota',
-    });
-  }
+  if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
 
   // Predefined Curated Diverse Feed (Max 1 job per company) when no filters are passed
   // Returns lightweight card fields to minimize traffic and latency
@@ -771,7 +774,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     await chargeQuota(principal, toReturn.length, request.log);
 
     // Set only once the query has succeeded, so an error response is never cacheable.
-    reply.header('Cache-Control', 'public, max-age=300');
+    reply.header('Cache-Control', cacheControlFor(principal));
     return reply.send({
       success: true,
       jobs: toReturn,
@@ -890,8 +893,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const total = counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : undefined;
 
   // Searches repeat a lot (same defaults, same pages). Five minutes at the edge and in the browser absorbs that; the
-  // index itself only changes hourly. Set only after the query succeeded, so errors are never cached.
-  reply.header('Cache-Control', 'public, max-age=300');
+  // index itself only changes hourly. Set only after the query succeeded, so errors are never cached. A signed-in
+  // search is counted against the account, so it stays out of shared caches.
+  reply.header('Cache-Control', cacheControlFor(principal));
   return reply.send({
     success: true,
     jobs: toReturn,
@@ -914,8 +918,16 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
     return reply.status(400).send({ error: 'Missing job id' });
   }
 
+  const isFingerprint = /^[0-9a-f]{64}$/i.test(idParam);
+  if (!isValidUuid(idParam) && !isFingerprint) {
+    return reply.status(400).send({ error: 'Invalid job id format (expected UUID or 64-char fingerprint)' });
+  }
+  // One row against the same daily quota as search: otherwise the detail route is the cheap way to copy the index.
+  const principal = await principalFor(request);
+  if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
+
   let job: any = null;
-  if (isValidUuid(idParam)) {
+  if (!isFingerprint) {
     job = await DB.prepare(`
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
@@ -925,7 +937,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
       FROM jobs
       WHERE id = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam).first();
-  } else if (/^[0-9a-f]{64}$/i.test(idParam)) {
+  } else {
     job = await DB.prepare(`
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
@@ -935,17 +947,16 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
       FROM jobs
       WHERE job_fingerprint = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam.toLowerCase()).first();
-  } else {
-    return reply.status(400).send({ error: 'Invalid job id format (expected UUID or 64-char fingerprint)' });
   }
 
   if (!job) {
     return reply.status(404).send({ error: 'Job not found or no longer active' });
   }
+  await chargeQuota(principal, 1, request.log);
 
   // Only a found job is cacheable. A job hidden by reports can therefore
   // still be served from a browser or edge cache for up to five minutes.
-  reply.header('Cache-Control', 'public, max-age=300');
+  reply.header('Cache-Control', cacheControlFor(principal));
   return reply.send({
     success: true,
     job,
@@ -1507,14 +1518,20 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
 pool.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
 redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connection error'));
 
+// The SEO page carries an excerpt and a link, never the whole posting: it is public, crawled and edge-cached.
+const SEO_EXCERPT_CHARS = 600;
+
 app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const id = (request.params as any)?.id;
   if (!isValidUuid(id)) {
     return reply.status(400).send({ error: 'Invalid job ID' });
   }
+  const principal = seoPrincipalFor(request);
+  if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
 
   const job = await DB.prepare(
-    `SELECT id, company, title, url, apply_url, country_code, raw_description, cleaned_description, structured_metadata, posted_at, created_at
+    `SELECT id, company, title, country_code, posted_at, created_at,
+            LEFT(COALESCE(cleaned_description, raw_description, ''), ${SEO_EXCERPT_CHARS + 1}) AS description
      FROM jobs
      WHERE id = ? AND status = 'active' AND is_flagged = false`
   ).bind(id).first<any>();
@@ -1522,29 +1539,35 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   if (!job) {
     return reply.status(404).send({ error: 'Job not found' });
   }
+  await chargeQuota(principal, 1, request.log);
 
   const title = sanitizeText(job.title);
   const company = sanitizeText(job.company);
-  const desc = job.cleaned_description || job.raw_description || '';
+  const desc: string = job.description;
+  const excerpt = desc.length > SEO_EXCERPT_CHARS ? `${desc.slice(0, SEO_EXCERPT_CHARS).trimEnd()}…` : desc;
   const jobUrl = `https://careeragent.fyi/jobs/${job.id}`;
 
   const jsonLd = {
     "@context": "https://schema.org/",
     "@type": "JobPosting",
     "title": title,
-    "description": desc,
+    "description": excerpt,
     "datePosted": job.posted_at || job.created_at,
+    "url": jobUrl,
     "hiringOrganization": {
       "@type": "Organization",
       "name": company
     },
-    "jobLocation": {
-      "@type": "Place",
-      "address": {
-        "@type": "PostalAddress",
-        "addressCountry": job.country_code || "US"
+    // Only a country the job really has: a guessed one tells search engines the wrong place.
+    ...(job.country_code ? {
+      "jobLocation": {
+        "@type": "Place",
+        "address": {
+          "@type": "PostalAddress",
+          "addressCountry": job.country_code
+        }
       }
-    }
+    } : {}),
   };
 
   // Every interpolated value is scraped text: escape it, and keep the JSON-LD
@@ -1560,13 +1583,15 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   <meta property="og:description" content="${t} job opening at ${c}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${jobUrl}">
+  <link rel="canonical" href="${jobUrl}">
   <script type="application/ld+json">
     ${ld}
   </script>
 </head>
 <body>
   <h1>${t} at ${c}</h1>
-  <div style="white-space:pre-wrap">${escapeHtml(desc)}</div>
+  <div style="white-space:pre-wrap">${escapeHtml(excerpt)}</div>
+  <p><a href="${jobUrl}">View on CareerAgent</a></p>
 </body>
 </html>`;
 

@@ -131,7 +131,8 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the 500 monthly AI credits (default 40). |
 | `DIGEST_FROM` | no | Sender of the daily match digest (default `EMAIL_FROM`). |
 | `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_SECS` | no | Blanket per-client limit (default 100 per 60 s). |
-| `QUOTA_ROWS_ANON`, `QUOTA_ROWS_FREE`, `QUOTA_ROWS_PAID` | no | Postings `GET /v1/jobs` serves per UTC day to an anonymous client IP, a signed-in Free account and a Pro account (defaults 1,500 / 5,000 / 20,000); over it answers `429` with `Retry-After`. `NODE_API_KEY` callers are not counted. |
+| `QUOTA_ROWS_ANON`, `QUOTA_ROWS_FREE`, `QUOTA_ROWS_PAID` | no | Postings `GET /v1/jobs` serves per UTC day to an anonymous client IP, a signed-in Free account and a Pro account (defaults 1,500 / 5,000 / 20,000); each `GET /v1/jobs/:id` counts as one. Over it answers `429` with `Retry-After`. `NODE_API_KEY` callers are not counted. Responses counted against an account are `Cache-Control: private`. |
+| `QUOTA_SEO_ANON` | no | `GET /v1/seo/jobs/:id` pages per UTC day per client IP, a separate counter (default 3,000). The page carries a 600-character excerpt and a link, not the full posting. |
 | `DB_POOL_MAX` | no | Postgres connections (default 20). |
 | `TURNSTILE_SECRET` | for browsers | Cloudflare Turnstile secret `POST /v1/auth/session` verifies tokens against. Unset, that route answers `500` and no browser can get a reader token. |
 

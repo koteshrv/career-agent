@@ -1113,6 +1113,31 @@ describe('service endpoints', () => {
   });
 });
 
+describe('GET /v1/seo/jobs/:id', () => {
+  it('serves an excerpt and a link, not the whole posting', async () => {
+    const description = `Start ${'word '.repeat(400)}SECRET_TAIL`;
+    const id = await seedJob({ title: 'Engineer', company: 'Acme', cleaned_description: description });
+    const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).not.toContain('SECRET_TAIL');
+    expect(res.body).toContain(`<a href="https://careeragent.fyi/jobs/${id}">View on CareerAgent</a>`);
+    const ld = JSON.parse(res.body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
+    expect(ld.description.length).toBeLessThanOrEqual(601);
+    expect(ld.description.startsWith('Start word')).toBe(true);
+    // No country on the job: no guessed one in the markup.
+    expect(ld.jobLocation).toBeUndefined();
+    expect(res.body).not.toContain('"US"');
+  });
+
+  it("uses the job's own country", async () => {
+    const id = await seedJob({ title: 'Engineer', country_code: 'IN', cleaned_description: 'Short' });
+    const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
+    const ld = JSON.parse(res.body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
+    expect(ld.jobLocation.address.addressCountry).toBe('IN');
+    expect(ld.description).toBe('Short');
+  });
+});
+
 describe('CORS', () => {
   it('lets a browser send the reader JWT', async () => {
     const res = await app.inject({
@@ -1221,8 +1246,46 @@ describe('GET /v1/jobs - daily row quota', () => {
     for (let i = 0; i < 5; i++) await seedJob({ title: `Role ${i}` });
   });
 
-  it('defaults to 1,500 / 5,000 / 20,000 rows a day', () => {
-    expect(defaults).toEqual({ anon: 1500, free: 5000, paid: 20000 });
+  it('defaults to 1,500 / 5,000 / 20,000 rows a day, and 3,000 SEO pages per address', () => {
+    expect(defaults).toEqual({ anon: 1500, free: 5000, paid: 20000, seoAnon: 3000 });
+  });
+
+  it('charges one row per job detail, against the same day as search', async () => {
+    quotaLimits.anon = 4;
+    const ip = { 'x-trusted-client-ip': '198.51.100.61' };
+    const id = await seedJob({ title: 'Detail' });
+    const detail = (headers: Record<string, string>, jobId = id) => app.inject({ method: 'GET', url: `/v1/jobs/${jobId}`, headers });
+    expect((await search(ip)).statusCode).toBe(200); // 2 used
+    expect((await detail(ip)).statusCode).toBe(200); // 3 used
+    expect((await detail(ip, crypto.randomUUID())).statusCode).toBe(404); // nothing served, nothing charged
+    expect((await detail(ip)).statusCode).toBe(200); // 4 used
+    const over = await detail(ip);
+    expect(over.statusCode).toBe(429);
+    expect(over.json().code).toBe('daily_quota');
+    expect((await search(ip)).statusCode).toBe(429);
+  });
+
+  it('keeps a signed-in response out of shared caches', async () => {
+    const id = await seedJob({ title: 'Detail' });
+    const ip = { 'x-trusted-client-ip': '198.51.100.62' };
+    const cookie = await signIn('free');
+    for (const url of ['/v1/jobs', '/v1/jobs?company=Seed', `/v1/jobs/${id}`]) {
+      expect((await app.inject({ method: 'GET', url, headers: ip })).headers['cache-control'], url).toBe('public, max-age=300');
+      expect((await app.inject({ method: 'GET', url, headers: { ...ip, cookie } })).headers['cache-control'], url).toBe('private, max-age=300');
+    }
+  });
+
+  it('serves SEO pages from their own per-address allowance', async () => {
+    quotaLimits.anon = 1;
+    quotaLimits.seoAnon = 2;
+    const ip = { 'x-trusted-client-ip': '198.51.100.63' };
+    const id = await seedJob({ title: 'Seo' });
+    const seo = () => app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}`, headers: ip });
+    expect((await seo()).statusCode).toBe(200);
+    expect((await seo()).statusCode).toBe(200);
+    expect((await seo()).statusCode).toBe(429);
+    // Search has its own day.
+    expect((await search(ip)).statusCode).toBe(200);
   });
 
   it('counts rows served per IP and answers 429 with Retry-After to UTC midnight', async () => {

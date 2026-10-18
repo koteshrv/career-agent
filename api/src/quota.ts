@@ -7,8 +7,10 @@ import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { getSubscription } from './saas/billing';
 
 /**
- * Daily row quota for GET /v1/jobs: how many postings one principal may receive per UTC day. Far above what a
- * person reads, low enough that copying the index takes many accounts or addresses. Mutable for the tests.
+ * Daily row quota for GET /v1/jobs and GET /v1/jobs/:id (one row per detail): how many postings one principal may
+ * receive per UTC day. Far above what a person reads, low enough that copying the index takes many accounts or
+ * addresses. /v1/seo/* has its own, larger, per-address allowance (seoAnon): crawlers fetch many pages, and those
+ * pages only carry an excerpt. Mutable for the tests.
  */
 const envInt = (name: string, fallback: number) => {
   const n = parseInt(process.env[name] ?? '', 10);
@@ -18,10 +20,25 @@ export const quotaLimits = {
   anon: envInt('QUOTA_ROWS_ANON', 1500),
   free: envInt('QUOTA_ROWS_FREE', 5000),
   paid: envInt('QUOTA_ROWS_PAID', 20000),
+  seoAnon: envInt('QUOTA_SEO_ANON', 3000),
 };
 
 const BUCKET = 'quota-rows';
-export type Principal = { key: string; limit: number };
+export type Principal = { key: string; limit: number; bucket?: string };
+
+/**
+ * /v1/seo/*: every client by address, against seoAnon. ponytail: crawlers are not exempted, since telling a real
+ * Googlebot from a claimed one needs a reverse-and-forward DNS check per address; add one if crawls hit the cap.
+ */
+export function seoPrincipalFor(request: FastifyRequest): Principal | null {
+  const ip = getTrustedClientIp(request);
+  if (!ip || isPrivateIp(ip)) return null;
+  return { key: `ip:${ipKey(ip)}`, limit: quotaLimits.seoAnon, bucket: 'quota-seo' };
+}
+
+/** A response counted against an account must not sit in a shared cache; an anonymous one may. */
+export const cacheControlFor = (p: Principal | null) =>
+  p?.key.startsWith('user:') ? 'private, max-age=300' : 'public, max-age=300';
 
 export function secondsToUtcMidnight(now = new Date()): number {
   const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
@@ -63,7 +80,7 @@ export async function principalFor(request: FastifyRequest): Promise<Principal |
 export async function quotaExhausted(p: Principal | null, log: FastifyBaseLogger): Promise<boolean> {
   if (!p) return false;
   try {
-    return Number(await redis.get(`ratelimit:${BUCKET}:${p.key}`)) >= p.limit;
+    return Number(await redis.get(`ratelimit:${p.bucket ?? BUCKET}:${p.key}`)) >= p.limit;
   } catch (err) {
     log.warn({ err }, 'Quota store unavailable, allowing search');
     return false;
@@ -78,7 +95,7 @@ export async function quotaExhausted(p: Principal | null, log: FastifyBaseLogger
 export async function chargeQuota(p: Principal | null, rows: number, log: FastifyBaseLogger): Promise<void> {
   if (!p || rows <= 0) return;
   try {
-    const used = await incrementCounter(p.key, secondsToUtcMidnight(), BUCKET, rows);
+    const used = await incrementCounter(p.key, secondsToUtcMidnight(), p.bucket ?? BUCKET, rows);
     const mark = Math.ceil(p.limit * 0.8);
     if (used >= mark && used - rows < mark) {
       log.info({ principal: p.key, used, limit: p.limit }, 'Search quota 80% used');
