@@ -1,5 +1,6 @@
+import { useSyncExternalStore } from 'react';
 import type { CandidateProfile } from '../types/profile';
-import { DEFAULT_PROFILE } from '../types/profile';
+import { DEFAULT_PROFILE, profileReadyForAi } from '../types/profile';
 import type { TrackedApplication, ApplicationStatus } from '../types/tracker';
 import { sendExtensionMessage, type ExtensionState } from './extensionBridge';
 
@@ -28,6 +29,17 @@ export function getStoredProfile(): CandidateProfile {
     return DEFAULT_PROFILE;
   }
 }
+
+const onProfileChange = (cb: () => void) => {
+  window.addEventListener(SYNC_EVENT, cb);
+  window.addEventListener('storage', cb);
+  return () => {
+    window.removeEventListener(SYNC_EVENT, cb);
+    window.removeEventListener('storage', cb);
+  };
+};
+/** profileReadyForAi for the stored profile, re-read when an import, the extension or another tab changes it. */
+export const useProfileReadyForAi = () => useSyncExternalStore(onProfileChange, () => profileReadyForAi(getStoredProfile()));
 
 function writeProfile(profile: CandidateProfile): void {
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));

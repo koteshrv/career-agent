@@ -14,12 +14,10 @@ interface JobRowProps {
   selected: boolean;
   onSelect: (job: Job) => void;
   evaluation?: JobEvaluation;
-  /** A control on the right of the row (For you's "I applied"); it takes clicks, the rest of the row selects. */
-  action?: React.ReactNode;
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
-export function JobRow({ job, selected, onSelect, evaluation, action }: JobRowProps) {
+export function JobRow({ job, selected, onSelect, evaluation }: JobRowProps) {
   const meta = job.structured_metadata;
   const location = primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
@@ -52,7 +50,6 @@ export function JobRow({ job, selected, onSelect, evaluation, action }: JobRowPr
             {formatRelativeTime(posted)}
           </p>
         </div>
-        {action && <div className="pointer-events-auto shrink-0 self-center">{action}</div>}
       </div>
     </li>
   );

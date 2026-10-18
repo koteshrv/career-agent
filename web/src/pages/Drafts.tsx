@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound } from 'lucide-react';
 import { diffResumes } from '../lib/resumeDiff';
 import { draftKey, getDraft, saveDraft } from '../lib/drafts';
@@ -8,7 +8,8 @@ import { Field, Input, Textarea } from '../components/ui/field';
 import { SegmentedControl } from '../components/ui/segmented';
 import { Page, PageHeader } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
-import { getStoredProfile } from '../lib/profileStorage';
+import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
+import { ResumeFirst } from '../components/ResumeFirst';
 import { sendExtensionMessage, type MaterialKind } from '../lib/extensionBridge';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
@@ -100,7 +101,7 @@ export function Drafts() {
   };
   const profile = getStoredProfile();
   const current = KINDS.find((k) => k.value === kind)!;
-  const profileThin = !profile.firstName && profile.experiences.length === 0 && profile.skills.length === 0;
+  const needsResume = !useProfileReadyForAi() && aiGate === 'ok';
 
   useEffect(() => {
     const k = params.get('kind') as MaterialKind | null;
@@ -128,7 +129,7 @@ export function Drafts() {
   };
 
   const generate = async () => {
-    if (aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
+    if (aiGate !== 'ok' || needsResume) return; // Enter in a field submits even when the button is gated.
     setError(null);
     setCopied(false);
     setBusy(true);
@@ -268,14 +269,6 @@ export function Drafts() {
             : 'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
         }
       />
-      {profileThin && (
-        <p className="mb-5 rounded-md border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-foreground">
-          Your profile is empty, so drafts will be generic.{' '}
-          <Link to="/profile" className="font-medium text-primary-text underline-offset-2 hover:underline">
-            Fill it in first.
-          </Link>
-        </p>
-      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[5fr_6fr]">
         <form
@@ -306,7 +299,7 @@ export function Drafts() {
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {!(isResume && missing.tailor) && <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate>}
+            {!(isResume && missing.tailor) && (needsResume ? <ResumeFirst why="Drafts are written from it." /> : <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate>)}
             {isResume && (
               <Button type="button" onClick={fromProfile} disabled={busy} title="Your profile as a resume, without AI">
                 <UserRound />

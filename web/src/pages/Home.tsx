@@ -6,7 +6,7 @@ import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft,
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
 import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
-import { getStoredProfile } from '../lib/profileStorage';
+import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
@@ -22,7 +22,8 @@ import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { useAuth, useEntitlement } from '../context/AuthContext';
 import { saas, type ServerMatch } from '../lib/saas/client';
-import { AppliedButton } from '../components/AppliedButton';
+import { useAiGate } from '../lib/saas/flags';
+import { ResumeFirst } from '../components/ResumeFirst';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
 
 const PAGE_SIZE = 50;
@@ -47,6 +48,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const pins = usePins();
   const [isRetrying, setIsRetrying] = useState(false);
   const { session } = useAuth();
+  const evaluateGate = useAiGate('ai_evaluate');
+  // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
+  const needsResume = !useProfileReadyForAi() && evaluateGate === 'ok';
 
   // Signed in, For you lists what the server already scored against the account's profile (GET /v1/matches).
   // An empty list (free plan, nothing scored yet) or an error falls back to the in-browser search and evaluation below.
@@ -282,6 +286,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {run.stopping ? 'Stopping' : 'Stop'}
           </Button>
         </>
+      ) : needsResume ? (
+        <ResumeFirst size="sm" className="justify-end" />
       ) : (
         <>
           <UpgradeGate feature="ai_evaluate" size="sm">
@@ -434,7 +440,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {jobs.length > 0 && (
                   <ul>
                     {jobs.map((job) => (
-                      <JobRow key={job.id} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} action={matches ? <AppliedButton job={job} size="sm" /> : undefined} />
+                      <JobRow key={job.id} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
                     ))}
                     {!isReachingEnd && !error && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>

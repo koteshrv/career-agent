@@ -96,3 +96,13 @@ export const DEFAULT_PROFILE: CandidateProfile = {
   education: [],
   updatedAt: new Date().toISOString(),
 };
+
+/**
+ * Whether the AI has something to score or write from: a filled-in experience, a summary, or skills with a headline.
+ * The AI routes see the profile fields only (forPrompt drops resumeText), so an uploaded PDF alone does not count;
+ * importing the resume fills these. Experience or summary is also what POST /v1/ai/tailor requires.
+ */
+export const profileReadyForAi = (p: CandidateProfile): boolean =>
+  p.experiences.some((e) => Boolean(e.role?.trim() || e.company?.trim())) ||
+  Boolean(p.summary?.trim()) ||
+  (p.skills.length > 0 && Boolean(p.headline?.trim()));
