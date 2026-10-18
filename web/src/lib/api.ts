@@ -115,8 +115,10 @@ export const fetcher = async (url: string) => {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  // The session cookie identifies a signed-in user to the daily quota.
-  const res = await fetch(API_BASE_URL + url, { headers, credentials: 'include' });
+  // No credentials: the deployed API doesn't send Access-Control-Allow-Credentials,
+  // so a credentialed request fails CORS and empties the feed. Restore
+  // `credentials: 'include'` (signed-in quotas) only after the new API is live.
+  const res = await fetch(API_BASE_URL + url, { headers });
   if (!res.ok) {
     const ra = Number(res.headers.get('retry-after'));
     const retryAfter = Number.isFinite(ra) && ra > 0 ? ra : null;
