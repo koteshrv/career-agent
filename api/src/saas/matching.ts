@@ -323,7 +323,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
 }
 
 export async function matchingRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
-  const model = opts.model ?? geminiClient();
+  const model = opts.model ?? geminiClient(undefined, app.log);
 
   app.get('/v1/matches', async (request, reply) => {
     const user = await requireUser(request);

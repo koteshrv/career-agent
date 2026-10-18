@@ -6,6 +6,7 @@ import { requireUserOrExtension, SaasError, sha256, type Feature } from './sessi
 import { accountFor, ALLOWANCE_OF, entitlementsFor, getUsage, refund, reserve, type Account, type Allowance } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
 import { groundResume, normalizeResume, type Resume } from './resume';
+import { AiUnavailable, generateOnPool, type Chain } from './gemini-pool';
 import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
 /**
@@ -18,59 +19,20 @@ import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMont
  * /v1/ai/draft-answer (for the extension) are on every plan and spend the "answer" allowance, one per call that
  * reaches the model: autofill-map's EEO rule and label-cache hits are free.
  *
- * Env (read here; the lead moves them into config.ts): GEMINI_API_KEY,
- * GEMINI_MODEL (default gemini-2.5-flash-lite), GEMINI_MODEL_ANSWER (draft-answer and autofill-map; default
- * GEMINI_MODEL, e.g. a Gemma model). Thinking is off (thinkingBudget 0) on every model that allows it.
- * Google may use Gemini API free-tier traffic to improve its products: a free-tier key must never carry user data, so
- * every model here, the answer model included, runs on a paid (billing-enabled) key.
+ * Models and keys: src/saas/gemini-pool.ts (GEMINI_API_KEYS, GEMINI_MODELS, GEMINI_MODELS_ANSWER for draft-answer and
+ * autofill-map). During the beta this runs on the Gemini API free tier, where Google may use the content sent to
+ * improve its products (the privacy policy says so); move to a billing-enabled key to end that.
  */
-const env = (name: string, fallback = '') => process.env[name] || fallback;
 
 // ---------------------------------------------------------------- model
 
 export interface ModelResult { text: string; model: string; tokensIn: number; tokensOut: number }
 /** One JSON-mode completion. Tests inject a fake. */
-export interface ModelClient { generateJson(prompt: string, maxOutputTokens: number, model?: string): Promise<ModelResult> }
+export interface ModelClient { generateJson(prompt: string, maxOutputTokens: number, chain?: Chain): Promise<ModelResult> }
 
-/** GEMINI_MODEL_ANSWER, or undefined for the default model. */
-export const answerModel = () => env('GEMINI_MODEL_ANSWER') || undefined;
-
-export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetch(...a)): ModelClient {
-  return {
-    async generateJson(prompt, maxOutputTokens, override) {
-      const key = env('GEMINI_API_KEY');
-      if (!key) throw new Error('GEMINI_API_KEY is not set');
-      const model = override || env('GEMINI_MODEL', 'gemini-2.5-flash-lite');
-      // Gemma on the Gemini API has neither JSON mode nor a thinking budget; parseJson() strips any code fence.
-      const gemma = /^gemma/.test(model);
-      const res = await fetchImpl(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              ...(gemma ? {} : { responseMimeType: 'application/json' }), maxOutputTokens, temperature: 0.3,
-              // 2.5 Pro cannot turn thinking off; every Flash and Flash-Lite model can.
-              ...(/-pro\b/.test(model) || gemma ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
-            },
-          }),
-          signal: AbortSignal.timeout(45_000),
-        }
-      );
-      // Status only: the provider's body never reaches logs or the client.
-      if (!res.ok) throw new Error(`gemini responded ${res.status}`);
-      const body: any = await res.json();
-      const text = (body?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? '').join('');
-      return {
-        text,
-        model,
-        tokensIn: body?.usageMetadata?.promptTokenCount ?? 0,
-        tokensOut: body?.usageMetadata?.candidatesTokenCount ?? 0,
-      };
-    },
-  };
+/** Model calls go through the key/model slot pool of src/saas/gemini-pool.ts; `chain` 'answer' is the Gemma chain. */
+export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetch(...a), log?: FastifyBaseLogger): ModelClient {
+  return { generateJson: (prompt, maxOutputTokens, chain = 'default') => generateOnPool(prompt, maxOutputTokens, chain, fetchImpl, log) };
 }
 
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
@@ -87,10 +49,20 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice
 const strList = (v: unknown, maxItems: number, maxLen: number) =>
   Array.isArray(v) ? v.map((x) => str(x, maxLen)).filter(Boolean).slice(0, maxItems) : [];
 
+/**
+ * The model's JSON. Gemma has no JSON mode and may wrap the object in a code fence or a sentence, so failing a plain
+ * parse, the outermost {...} is tried.
+ */
 function parseJson(text: string): any {
+  const t = text.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   try {
-    return JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    return JSON.parse(t);
   } catch {
+    const from = t.indexOf('{');
+    const to = t.lastIndexOf('}');
+    try {
+      if (from >= 0 && to > from) return JSON.parse(t.slice(from, to + 1));
+    } catch { /* fall through */ }
     throw new BadOutput('model returned invalid JSON');
   }
 }
@@ -286,7 +258,7 @@ export function allowanceExhausted(reply: FastifyReply, account: Account, featur
 export type Metered<T> =
   | { ok: true; parsed: T; creditsLeft: number }
   | { ok: false; code: 'allowance_exhausted'; feature: Allowance }
-  | { ok: false; code: 'upstream' };
+  | { ok: false; code: 'upstream' | 'unavailable' };
 
 /**
  * Reserve `credits` units of the feature's allowance, call the model, parse. Refunds everything on failure and
@@ -322,7 +294,7 @@ export async function meter<T>(
     const status = err instanceof BadOutput ? 'bad_output' : 'upstream_error';
     await logRequest({ id, userId: g.userId, feature, credits: 0, status, result });
     log?.warn({ feature, status, err: (err as Error).message }, 'ai request failed');
-    return { ok: false, code: 'upstream' };
+    return { ok: false, code: err instanceof AiUnavailable ? 'unavailable' : 'upstream' };
   }
 }
 
@@ -341,6 +313,7 @@ async function metered<T>(reply: FastifyReply, g: { userId: string; account: Acc
   const r = await out;
   if (r.ok) return r;
   if (r.code === 'allowance_exhausted') allowanceExhausted(reply, g.account, r.feature);
+  else if (r.code === 'unavailable') fail(reply, 503, 'ai_unavailable', 'The AI service has used its capacity for now. Nothing was used from your allowance; try again later.');
   else fail(reply, 502, 'upstream', 'The AI service could not answer right now. Nothing was used from your allowance; try again in a minute.');
   return null;
 }
@@ -491,7 +464,7 @@ function parseTailored(text: string, source: string, profile: unknown) {
 // ---------------------------------------------------------------- routes
 
 export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
-  const model = opts.model ?? geminiClient();
+  const model = opts.model ?? geminiClient(undefined, app.log);
 
   app.post('/v1/ai/evaluate', {
     bodyLimit: 256 * 1024,
@@ -645,7 +618,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       const list = keys.map((k) => pending.get(k)!);
       const maxOut = Math.min(MAX_OUTPUT.autofillMax, MAX_OUTPUT.autofillPerField * list.length + 100);
       const out = await metered(reply, g, meter(g, 'autofill_map', 1,
-        () => model.generateJson(autofillPrompt(list.map((e) => e.field)), maxOut, answerModel()),
+        () => model.generateJson(autofillPrompt(list.map((e) => e.field)), maxOut, 'answer'),
         (text) => parseMappings(text, list.length), undefined, reply.log));
       if (!out) return reply;
       // ponytail: one request's fields share a prompt, so an injected label could skew its neighbours' cached
@@ -707,7 +680,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       resume,
     });
     const out = await metered(reply, g,
-      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer, answerModel()), parseAnswer, undefined, reply.log));
+      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer, 'answer'), parseAnswer, undefined, reply.log));
     if (!out) return reply;
     return out.parsed;
   });

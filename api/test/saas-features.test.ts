@@ -9,6 +9,7 @@ import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
 import { autofillCacheKey, normalizeLabel } from '../src/saas/ai';
+import { resetGeminiPool } from '../src/saas/gemini-pool';
 import { getUsage } from '../src/saas/credits';
 import { decrypt, encrypt, pruneDocuments, signV4 } from '../src/saas/storage';
 
@@ -116,7 +117,7 @@ beforeEach(async () => {
   const counters = await redis.keys('ratelimit:*');
   const alertsSent = await redis.keys('ai-paused-alert:*');
   if (counters.length + alertsSent.length > 0) await redis.del(...counters, ...alertsSent);
-  for (const k of ['AI_RPM_USER', 'AI_DAILY_FREE', 'AI_DAILY_PAID', 'AI_MONTHLY_TOKENS_FREE', 'AI_DAILY_BUDGET_USD', 'AI_MONTHLY_FREE', 'GEMINI_MODEL_ANSWER', 'RESUME_MAX_BYTES',
+  for (const k of ['AI_RPM_USER', 'AI_DAILY_FREE', 'AI_DAILY_PAID', 'AI_MONTHLY_TOKENS_FREE', 'AI_DAILY_BUDGET_USD', 'AI_MONTHLY_FREE', 'GEMINI_MODEL_ANSWER', 'GEMINI_MODELS_ANSWER', 'RESUME_MAX_BYTES',
     'RESUME_LIMIT_FREE', 'RESUME_LIMIT_PAID', 'DOCS_KEEP_FREE', 'DISCORD_WEBHOOK_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY']) delete process.env[k];
   rmSync(storageDir, { recursive: true, force: true });
   geminiBodies = [];
@@ -463,7 +464,7 @@ describe('POST /v1/ai/autofill-map', () => {
     const sent = JSON.parse(prompt.match(/<data>(.*)<\/data>/)![1]);
     expect(sent.map((f: any) => f.label)).toEqual(['First Name *', 'Notice period (days)', 'Why do you want to join us?', 'Secret field']);
     expect(prompt).not.toContain('Gender');
-    expect(geminiBodies[0].generationConfig).toMatchObject({ thinkingConfig: { thinkingBudget: 0 }, maxOutputTokens: 4 * 40 + 100 });
+    expect(geminiBodies[0].generationConfig).toEqual({ maxOutputTokens: 4 * 40 + 100, temperature: 0.3 }); // Gemma: no JSON mode, no thinking budget
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM autofill_label_cache')).rows[0].n).toBe(4);
     expect((await pool.query("SELECT field_key FROM autofill_label_cache WHERE label = 'first name'")).rows).toEqual([{ field_key: 'firstName' }]);
 
@@ -504,14 +505,37 @@ describe('POST /v1/ai/autofill-map', () => {
     expect((await answer(u.cookie)).json().code).toBe('allowance_exhausted');
   });
 
-  it('GEMINI_MODEL_ANSWER points answers at another model; Gemma gets no JSON mode or thinking budget', async () => {
-    process.env.GEMINI_MODEL_ANSWER = 'gemma-3-27b-it';
+  it('answers run on the Gemma chain (no JSON mode, no thinking budget); GEMINI_MODELS_ANSWER overrides it', async () => {
     geminiReply = () => ({ mappings: [{ i: 0, key: 'email', shape: 'text' }] });
     const u = await signIn('free');
     expect((await autofill(u.cookie, [{ label: 'Email address', type: 'email' }])).statusCode).toBe(200);
-    expect(geminiUrls[0]).toContain('/models/gemma-3-27b-it:generateContent');
+    expect(geminiUrls[0]).toContain('/models/gemma-4-26b-a4b-it:generateContent');
     expect(geminiBodies[0].generationConfig.responseMimeType).toBeUndefined();
     expect(geminiBodies[0].generationConfig.thinkingConfig).toBeUndefined();
+    process.env.GEMINI_MODELS_ANSWER = 'gemma-4-31b-it';
+    expect((await autofill(u.cookie, [{ label: 'Email', type: 'email' }])).statusCode).toBe(200);
+    expect(geminiUrls[1]).toContain('/models/gemma-4-31b-it:generateContent');
+  });
+
+  it('parses a Gemma answer wrapped in prose or a code fence', async () => {
+    const u = await signIn('free');
+    vi.mocked(globalThis.fetch).mockImplementation(async () => Response.json({
+      candidates: [{ content: { parts: [{ text: 'Here is the JSON:\n```json\n{"mappings":[{"i":0,"key":"email","shape":"text"}]}\n```' }] } }],
+    }));
+    const res = await autofill(u.cookie, [{ label: 'E-mail', type: 'email' }]);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mappings[0].key).toBe('email');
+  });
+
+  it('answers 503 ai_unavailable, using nothing, when every Gemini slot is exhausted', async () => {
+    const u = await signIn('free');
+    vi.mocked(globalThis.fetch).mockImplementation(async () => new Response('{"error":{"message":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}}', { status: 429 }));
+    const res = await autofill(u.cookie, [{ label: 'Nickname', type: 'text' }]);
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('ai_unavailable');
+    const logged = (await pool.query('SELECT status, credits FROM ai_requests WHERE user_id = $1', [u.id])).rows;
+    expect(logged).toEqual([{ status: 'upstream_error', credits: 0 }]);
+    resetGeminiPool();
   });
 
   it('keys the cache on the normalized label and the sorted options', () => {
@@ -562,7 +586,7 @@ describe('POST /v1/ai/draft-answer', () => {
     expect(prompt).toContain('Never invent experience');
     expect(prompt).toContain('at most 150 words');
     expect(prompt).not.toContain('min_score');
-    expect(body.generationConfig).toMatchObject({ maxOutputTokens: 250, thinkingConfig: { thinkingBudget: 0 } });
+    expect(body.generationConfig).toEqual({ maxOutputTokens: 250, temperature: 0.3 });
     const log = (await pool.query('SELECT feature, credits, status FROM ai_requests WHERE user_id = $1', [u.id])).rows;
     expect(log).toEqual([{ feature: 'draft_answer', credits: 1, status: 'ok' }]);
     expect((await getUsage(u.id)).features.answer).toEqual({ used: 1, limit: 10 });

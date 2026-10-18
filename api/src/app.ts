@@ -9,7 +9,10 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
-import { cacheControlFor, chargeQuota, principalFor, quotaExhausted, secondsToUtcMidnight, seoPrincipalFor, type Principal } from './quota';
+import {
+  CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
+  type Principal,
+} from './quota';
 import { verifyNodeToken } from './saas/nodeTokens';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
@@ -208,7 +211,9 @@ const MAX_JD_LENGTH = 64 * 1024; // 64 KB
 const MAX_METADATA_LENGTH = 16 * 1024; // 16 KB
 const MAX_JOBS_PER_REQUEST = 1000;
 const MAX_JOBS_PER_DAY = 100_000; // submitted per client, per rolling day
-const MAX_SEARCH_DEPTH = 500; // offset + limit, unfiltered feed
+// The default feed (no filters): the newest posting of each company, the same 100 for everyone, public and not counted.
+const DEFAULT_FEED_SIZE = 100;
+const MAX_SEARCH_DEPTH = DEFAULT_FEED_SIZE; // offset + limit, unfiltered feed
 // A filtered search can page much deeper: a candidate matching 2-3% of the index needs every match, while
 // rebuilding the whole index this way means enumerating filter combinations, which is slow and shows up in
 // the read alerts below.
@@ -253,6 +258,27 @@ const BUDGETS = {
   autofill: { bucket: 'autofill', max: 30, windowSecs: 60 },
 } satisfies Record<string, Budget>;
 
+// Per signed-in account, on top of the per-IP limits: a person types far slower than this.
+const USER_BUDGETS = {
+  search: { bucket: 'user-search', max: 30, windowSecs: 60 },
+  detail: { bucket: 'user-detail', max: 60, windowSecs: 60 },
+} satisfies Record<string, Budget>;
+
+/** 429 with Retry-After when a signed-in account is over a USER_BUDGETS limit. Redis down: allowed. */
+async function userRateLimited(reply: FastifyReply, p: Principal | null, budget: Budget): Promise<boolean> {
+  if (!p?.userId) return false;
+  try {
+    if (await checkRateLimit(p.userId, budget.max, budget.windowSecs, budget.bucket)) return false;
+  } catch {
+    return false;
+  }
+  reply.status(429).header('Retry-After', budget.windowSecs).send({
+    error: 'Too many requests in a minute. Wait a moment and try again.',
+    code: 'rate_limited',
+  });
+  return true;
+}
+
 declare module 'fastify' {
   interface FastifyContextConfig {
     budget?: Budget;
@@ -278,11 +304,14 @@ async function withinBudget(request: FastifyRequest, budget: Budget, amount: num
   }
 }
 
+// The health probe and the payment provider's webhooks (server-to-server, signed) skip the blanket per-IP limit.
+const exemptFromGlobalLimit = (path: string) => path === '/health' || path.startsWith('/v1/billing/webhooks/');
+
 app.addHook('onRequest', async (request, reply) => {
   reply.header('x-request-id', request.id);
   const routeBudget = request.routeOptions?.config?.budget;
   const budgets: Budget[] = [
-    { bucket: 'global', max: config.rateLimitMax, windowSecs: config.rateLimitWindowSecs },
+    ...(exemptFromGlobalLimit(request.url.split('?')[0]) ? [] : [{ bucket: 'global', max: config.rateLimitMax, windowSecs: config.rateLimitWindowSecs }]),
     ...(routeBudget ? [routeBudget] : []),
   ];
   for (const budget of budgets) {
@@ -729,17 +758,57 @@ function cachedFeed<T>(key: string, load: () => Promise<T>): Promise<T> {
 
 /** 429 for a principal that has used its whole daily quota (src/quota.ts). */
 function quotaReached(reply: FastifyReply, principal: Principal) {
+  const n = principal.limit.toLocaleString('en-US');
+  const error = principal.bucket === 'quota-searches'
+    ? `Daily search limit reached (${n} searches a day without an account). Sign in to keep searching, or wait for midnight UTC.`
+    : `Daily search limit reached (${n} postings a day). It resets at midnight UTC.`;
   return reply.status(429).header('Retry-After', secondsToUtcMidnight()).send({
-    error: `Daily search limit reached (${principal.limit.toLocaleString('en-US')} postings a day). It resets at midnight UTC.`,
+    error,
     code: 'daily_quota',
+    ...(principal.tier ? { reason: principal.tier === 'anon' ? 'sign_in' : principal.tier === 'free' ? 'upgrade' : 'wait' } : {}),
   });
 }
+
+const DEFAULT_FEED_CACHE = 'public, max-age=300, s-maxage=900';
+
+/** The default feed: the newest posting of each company, at most DEFAULT_FEED_SIZE, newest first. */
+function defaultFeed(): Promise<any[]> {
+  return cachedFeed('default', async () => (await DB.prepare(`
+    WITH ranked_jobs AS (
+      SELECT id, company, title, location, workplace_type, country_code, employment_type,
+             COALESCE(apply_url, url) AS url,
+             COALESCE(posted_at, created_at) AS posted_at,
+             ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
+      FROM jobs
+      WHERE is_flagged = false AND status = 'active'
+    )
+    SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
+    FROM ranked_jobs
+    WHERE rn <= 1
+    ORDER BY posted_at DESC NULLS LAST, id
+    LIMIT ?
+  `).bind(DEFAULT_FEED_SIZE).all()).results);
+}
+
+/**
+ * GET /v1/jobs/default
+ * The default feed, public: no reader token, not counted against any quota, the same response for everyone, so the
+ * edge can cache it. The first page every visitor sees, before any challenge.
+ */
+app.get('/v1/jobs/default', async (request, reply) => {
+  const jobs = await defaultFeed();
+  reply.header('Cache-Control', DEFAULT_FEED_CACHE);
+  return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false });
+});
 
 /**
  * GET /v1/jobs
  * Search and feeds across active jobs. At most 20 per page unfiltered (50 filtered); offset + limit at most
  * MAX_SEARCH_DEPTH unfiltered, BROAD_SEARCH_DEPTH with only broad filters, FILTERED_SEARCH_DEPTH with a narrowing
- * one. Every row served counts against the caller's daily quota (src/quota.ts).
+ * one. No filters: pages of the default feed (GET /v1/jobs/default), not counted. A search is capped per tier
+ * (resultCaps in src/quota.ts): past the cap it returns no more rows and `capped: true, cap, reason`. Signed in, every
+ * row served counts against the account's daily rows; signed out, every search counts against the address's daily
+ * searches. Signed-in accounts are also limited to USER_BUDGETS.search a minute.
  */
 app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   trackRead(request, 'list');
@@ -804,41 +873,25 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     });
   }
 
-  const principal = await principalFor(request);
-  if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
-
-  // Predefined Curated Diverse Feed (Max 1 job per company) when no filters are passed
-  // Returns lightweight card fields to minimize traffic and latency
+  // The default feed is the same for everyone: served from one cached list, never counted.
   if (!hasFilter) {
-    const diverseQuery = `
-      WITH ranked_jobs AS (
-        SELECT id, company, title, location, workplace_type, country_code, employment_type,
-               COALESCE(apply_url, url) AS url,
-               COALESCE(posted_at, created_at) AS posted_at,
-               ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
-        FROM jobs
-        WHERE is_flagged = false AND status = 'active'
-      )
-      SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
-      FROM ranked_jobs
-      WHERE rn <= 1
-      ORDER BY posted_at DESC NULLS LAST, id
-      LIMIT ? OFFSET ?
-    `;
-    const candidates = await cachedFeed(`feed:${limit}:${offset}`, () => DB.prepare(diverseQuery).bind(limit + 1, offset).all());
-    const hasMore = candidates.results.length > limit && (offset + limit < MAX_SEARCH_DEPTH);
-    const toReturn = candidates.results.slice(0, limit);
-    await chargeQuota(principal, toReturn.length, request.log);
+    const all = await defaultFeed();
+    reply.header('Cache-Control', DEFAULT_FEED_CACHE);
+    return reply.send({ success: true, jobs: all.slice(offset, offset + limit), limit, offset, has_more: offset + limit < all.length });
+  }
 
-    // Set only once the query has succeeded, so an error response is never cacheable.
+  const principal = await principalFor(request);
+  if (await userRateLimited(reply, principal, USER_BUDGETS.search)) return reply;
+  const charged = searchPrincipal(principal);
+  if (await quotaExhausted(charged, request.log)) return quotaReached(reply, charged!);
+
+  // How far this caller may page into one search. Past it: no more rows, and the flag that says why.
+  const cap = principal?.tier ? resultCaps[principal.tier] : null;
+  const capFields = (capped: boolean) => (principal?.tier && cap !== null ? { capped, cap, reason: CAP_REASON[principal.tier] } : {});
+  const pageLimit = cap === null ? limit : Math.max(0, Math.min(limit, cap - offset));
+  if (pageLimit === 0) {
     reply.header('Cache-Control', cacheControlFor(principal));
-    return reply.send({
-      success: true,
-      jobs: toReturn,
-      limit,
-      offset,
-      has_more: hasMore,
-    });
+    return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true) });
   }
 
   let where = `is_flagged = false AND status = 'active'`;
@@ -943,18 +996,21 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   const search = () => Promise.all([
     // The relevance column sits before WHERE in the text, so its placeholders come first.
-    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset]),
+    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, pageLimit + 1, offset]),
     // The total is only computed for the first page; later pages reuse the client's copy.
     offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${where}`, params) : Promise.resolve(null),
   ]);
   const countryOnly = offset === 0 && Boolean(country) && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
   const [candidates, counted] = countryOnly
-    ? await cachedFeed(`country:${country}:${limit}:${sort}:${includeExcerpt}`, search)
+    ? await cachedFeed(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}`, search)
     : await search();
-  const hasMore = candidates.results.length > limit && offset + limit < depthMax;
-  const toReturn = candidates.results.slice(0, limit);
-  await chargeQuota(principal, toReturn.length, request.log);
+  const more = candidates.results.length > pageLimit;
+  const capped = cap !== null && more && offset + pageLimit >= cap;
+  const hasMore = more && !capped && offset + pageLimit < depthMax;
+  const toReturn = candidates.results.slice(0, pageLimit);
+  // Signed out, one search; signed in, the rows served.
+  await chargeQuota(charged, charged?.bucket === 'quota-searches' ? 1 : toReturn.length, request.log);
   const total = counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : undefined;
 
   // Searches repeat a lot (same defaults, same pages). Five minutes at the edge and in the browser absorbs that; the
@@ -967,14 +1023,17 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     limit,
     offset,
     has_more: hasMore,
-    ...(total !== undefined ? { total, max_depth: depthMax } : {}),
+    ...capFields(capped),
+    ...(total !== undefined ? { total, max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
   });
 });
 
 /**
  * GET /v1/jobs/:id
  * Retrieve full details for a single job posting by UUID or 64-char fingerprint,
- * including full cleaned markdown JD and validated AI structured metadata.
+ * including full cleaned markdown JD and validated AI structured metadata. Counts one row, except a posting opened
+ * from the caller's own matches (`?from=matches`, checked against user_job_scores). Signed-in accounts are limited
+ * to USER_BUDGETS.detail a minute.
  */
 app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   trackRead(request, 'detail');
@@ -989,7 +1048,12 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
   }
   // One row against the same daily quota as search: otherwise the detail route is the cheap way to copy the index.
   const principal = await principalFor(request);
-  if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
+  if (await userRateLimited(reply, principal, USER_BUDGETS.detail)) return reply;
+  // A posting the account's matches already list is the account's own; opening it again copies nothing new.
+  const fromMatches = (request.query as Record<string, unknown> | undefined)?.from === 'matches' && Boolean(principal?.userId) &&
+    !isFingerprint && Boolean(await DB.prepare('SELECT 1 FROM user_job_scores WHERE user_id = ? AND job_id = ?').bind(principal!.userId, idParam).first());
+  const charged = fromMatches ? null : principal;
+  if (await quotaExhausted(charged, request.log)) return quotaReached(reply, charged!);
 
   let job: any = null;
   if (!isFingerprint) {
@@ -1017,7 +1081,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
   if (!job) {
     return reply.status(404).send({ error: 'Job not found or no longer active' });
   }
-  await chargeQuota(principal, 1, request.log);
+  await chargeQuota(charged, 1, request.log);
 
   // Only a found job is cacheable. A job hidden by reports can therefore
   // still be served from a browser or edge cache for up to five minutes.

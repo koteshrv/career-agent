@@ -12,7 +12,7 @@ import app, {
 } from '../src/app';
 import { DB, pool } from '../src/db';
 import { checkRateLimit, redis } from '../src/redis';
-import { chargeQuota, quotaLimits, secondsToUtcMidnight } from '../src/quota';
+import { chargeQuota, quotaLimits, resultCaps, secondsToUtcMidnight } from '../src/quota';
 
 let testJwt: string;
 
@@ -527,15 +527,15 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(res.json().limit).toBe(20);
   });
 
-  it('enforces the 500-result search depth ceiling and rejects deeper pagination with HTTP 400', async () => {
+  it('pages the unfiltered feed only through its 100 postings, rejecting deeper pagination with HTTP 400', async () => {
     const res = await app.inject({
       method: 'GET',
-      url: '/v1/jobs?offset=490&limit=20', // 490 + 20 = 510 > 500
+      url: '/v1/jobs?offset=90&limit=20', // 90 + 20 = 110 > 100
     });
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toContain('Search depth limit reached');
 
-    const within = await app.inject({ method: 'GET', url: '/v1/jobs?offset=480&limit=20' });
+    const within = await app.inject({ method: 'GET', url: '/v1/jobs?offset=80&limit=20' });
     expect(within.statusCode).toBe(200);
   });
 
@@ -663,7 +663,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
       url: '/v1/jobs',
     });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, max-age=300');
+    expect(res.headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
     const jobs = res.json().jobs;
     // Exactly 2 jobs returned (1 Capgemini, 1 Stripe) - NOT 3 Capgemini jobs!
     expect(jobs.length).toBe(2);
@@ -1067,25 +1067,36 @@ describe('read-volume alerts', () => {
 
 describe('rate limiting', () => {
   const health = (headers: Record<string, string> = {}) => app.inject({ method: 'GET', url: '/health', headers });
+  const root = (headers: Record<string, string> = {}) => app.inject({ method: 'GET', url: '/', headers });
 
   // Distinct IPs per test so they cannot interfere through the shared Redis counters.
-  it('blocks once the per-IP budget (100/60s) is exceeded', async () => {
-    let last = 200;
-    for (let i = 0; i < 101 && last !== 429; i++) {
-      last = (await health({ 'x-trusted-client-ip': '203.0.113.7' })).statusCode;
-    }
-    expect(last).toBe(429);
+  it('blocks once the per-IP budget (300/60s) is exceeded, with Retry-After', async () => {
+    const { config } = await import('../src/config');
+    expect(config.rateLimitMax).toBe(300);
+    let last = { statusCode: 200, headers: {} as Record<string, unknown> };
+    for (let i = 0; i < 301 && last.statusCode !== 429; i++) last = await root({ 'x-trusted-client-ip': '203.0.113.7' });
+    expect(last.statusCode).toBe(429);
+    expect(last.headers['retry-after']).toBe('60');
+  });
+
+  it('exempts /health and the billing webhooks from the per-IP budget', async () => {
+    const ip = { 'x-trusted-client-ip': '203.0.113.8' };
+    for (let i = 0; i < 301; i++) await root(ip);
+    expect((await root(ip)).statusCode).toBe(429);
+    expect((await health(ip)).statusCode).toBe(200);
+    const hook = await app.inject({ method: 'POST', url: '/v1/billing/webhooks/razorpay', headers: { ...ip, 'content-type': 'application/json' }, payload: '{}' });
+    expect(hook.statusCode).not.toBe(429);
   });
 
   it('is not applied when the trusted IP header is absent', async () => {
-    for (let i = 0; i < 105; i++) {
-      expect((await health()).statusCode).toBe(200);
+    for (let i = 0; i < 305; i++) {
+      expect((await root()).statusCode).toBe(200);
     }
   });
 
   it('cannot be bypassed by spoofing x-forwarded-for', async () => {
-    for (let i = 0; i < 101; i++) await health({ 'x-trusted-client-ip': '203.0.113.9' });
-    const res = await health({ 'x-trusted-client-ip': '203.0.113.9', 'x-forwarded-for': '1.2.3.4' });
+    for (let i = 0; i < 301; i++) await root({ 'x-trusted-client-ip': '203.0.113.9' });
+    const res = await root({ 'x-trusted-client-ip': '203.0.113.9', 'x-forwarded-for': '1.2.3.4' });
     expect(res.statusCode).toBe(429);
   });
 
@@ -1133,7 +1144,7 @@ describe('service endpoints', () => {
 });
 
 describe('GET /v1/jobs - feed cache', () => {
-  it('serves the unfiltered feed and the country-only first page from memory for 120 s, still charging the quota', async () => {
+  it('serves the unfiltered feed and the country-only first page from memory for 120 s; the feed is never charged', async () => {
     await seedJob({ title: 'First', company: 'A', country_code: 'IN' });
     const titles = (url: string, headers: Record<string, string> = {}) =>
       app.inject({ method: 'GET', url, headers }).then((r) => r.json().jobs.map((j: any) => j.title));
@@ -1147,7 +1158,9 @@ describe('GET /v1/jobs - feed cache', () => {
 
     const ip = { 'x-trusted-client-ip': '198.51.100.71' };
     await titles('/v1/jobs', ip);
-    expect(Number(await redis.get('ratelimit:quota-rows:ip:198.51.100.71'))).toBe(1);
+    expect(await redis.get('ratelimit:quota-searches:ip:198.51.100.71')).toBeNull();
+    await titles('/v1/jobs?country=IN', ip);
+    expect(Number(await redis.get('ratelimit:quota-searches:ip:198.51.100.71'))).toBe(1);
 
     resetCompanyIndex();
     expect((await titles('/v1/jobs')).sort()).toEqual(['First', 'Second']);
@@ -1296,14 +1309,21 @@ describe('GET /v1/jobs - relevance, location and depth', () => {
   });
 });
 
-describe('GET /v1/jobs - daily row quota', () => {
+describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits', () => {
   const defaults = { ...quotaLimits };
-  afterEach(() => Object.assign(quotaLimits, defaults));
+  const capDefaults = { ...resultCaps };
+  afterEach(() => {
+    Object.assign(quotaLimits, defaults);
+    Object.assign(resultCaps, capDefaults);
+  });
 
   const search = (headers: Record<string, string>, url = '/v1/jobs?company=Seed&limit=2') =>
     app.inject({ method: 'GET', url, headers });
 
   async function signIn(plan: 'free' | 'pro'): Promise<string> {
+    return (await signInUser(plan)).cookie;
+  }
+  async function signInUser(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
     const { rows } = await pool.query('INSERT INTO users (email) VALUES ($1) RETURNING id', [`q${crypto.randomUUID()}@example.com`]);
     const token = crypto.randomUUID();
     await pool.query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')", [
@@ -1317,37 +1337,141 @@ describe('GET /v1/jobs - daily row quota', () => {
         [rows[0].id, `sub_${rows[0].id}`]
       );
     }
-    return `ca_session=${token}`;
+    return { id: rows[0].id, cookie: `ca_session=${token}` };
   }
 
   beforeEach(async () => {
     for (let i = 0; i < 5; i++) await seedJob({ title: `Role ${i}` });
   });
 
-  it('defaults to 1,500 / 5,000 / 20,000 rows a day, and 3,000 SEO pages per address', () => {
-    expect(defaults).toEqual({ anon: 1500, free: 5000, paid: 20000, seoAnon: 3000 });
+  it('defaults: 20 / 200 / 400 results per search; 15 signed-out searches, 100 signed-out opens, 3,000 / 6,000 rows a day', () => {
+    expect(capDefaults).toEqual({ anon: 20, free: 200, pro: 400 });
+    expect(defaults).toEqual({ anon: 100, free: 3000, paid: 6000, seoAnon: 3000, anonSearches: 15 });
   });
 
-  it('charges one row per job detail, against the same day as search', async () => {
-    quotaLimits.anon = 4;
+  it('serves the default feed publicly: no reader token, edge-cacheable, the same for everyone, never counted', async () => {
+    const ip = { 'x-trusted-client-ip': '198.51.100.80' };
+    const res = await app.inject({ method: 'GET', url: '/v1/jobs/default', headers: { ...ip, authorization: '' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
+    expect(res.json()).toMatchObject({ success: true, limit: 100, offset: 0, has_more: false });
+    expect(res.json().jobs).toHaveLength(1); // one per company
+    const cookie = await signIn('free');
+    const signedIn = await app.inject({ method: 'GET', url: '/v1/jobs/default', headers: { ...ip, cookie } });
+    expect(signedIn.headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
+    expect(signedIn.headers['set-cookie']).toBeUndefined();
+    expect(signedIn.json()).toEqual(res.json());
+    // The legacy unfiltered /v1/jobs is the same feed, also uncounted.
+    expect((await search({ ...ip, cookie }, '/v1/jobs')).headers['cache-control']).toBe('public, max-age=300, s-maxage=900');
+    expect(await redis.keys('ratelimit:quota-*:*198.51.100.80')).toEqual([]);
+    expect(await redis.keys('ratelimit:quota-rows:user:*')).toEqual([]);
+  });
+
+  it('caps one search at 20 results signed out, flagging capped with reason sign_in', async () => {
+    for (let i = 0; i < 30; i++) await seedJob({ title: `Extra ${i}` });
+    const ip = { 'x-trusted-client-ip': '198.51.100.81' };
+    const first = (await search(ip, '/v1/jobs?company=Seed&limit=50')).json();
+    expect(first.jobs).toHaveLength(20);
+    expect(first).toMatchObject({ has_more: false, capped: true, cap: 20, reason: 'sign_in', total: 35, max_depth: 20 });
+    const beyond = (await search(ip, '/v1/jobs?company=Seed&offset=20&limit=20')).json();
+    expect(beyond).toMatchObject({ jobs: [], has_more: false, capped: true, cap: 20 });
+    // Fewer matches than the cap: nothing to flag.
+    expect((await search(ip, '/v1/jobs?company=Seed&title=x&limit=50&q=extra%201')).json()).toMatchObject({ capped: false, cap: 20 });
+  });
+
+  it('caps Free at 200 (reason upgrade) and Pro at 400 (reason narrow)', async () => {
+    resultCaps.free = 6;
+    resultCaps.pro = 8;
+    for (let i = 0; i < 10; i++) await seedJob({ title: `Extra ${i}` });
+    const ip = { 'x-trusted-client-ip': '198.51.100.82' };
+    const free = await signIn('free');
+    const page1 = (await search({ ...ip, cookie: free }, '/v1/jobs?company=Seed&limit=4')).json();
+    expect(page1).toMatchObject({ has_more: true, capped: false, cap: 6, reason: 'upgrade' });
+    const page2 = (await search({ ...ip, cookie: free }, '/v1/jobs?company=Seed&offset=4&limit=4')).json();
+    expect(page2.jobs).toHaveLength(2);
+    expect(page2).toMatchObject({ has_more: false, capped: true, cap: 6, reason: 'upgrade' });
+    const pro = await signIn('pro');
+    const proPage = (await search({ ...ip, cookie: pro }, '/v1/jobs?company=Seed&limit=50')).json();
+    expect(proPage.jobs).toHaveLength(8);
+    expect(proPage).toMatchObject({ capped: true, cap: 8, reason: 'narrow' });
+    // Uncounted callers (no trusted public address) are not capped.
+    expect((await search({}, '/v1/jobs?company=Seed&limit=50')).json().jobs).toHaveLength(15);
+    expect((await search({}, '/v1/jobs?company=Seed&limit=50')).json().capped).toBeUndefined();
+  });
+
+  it('allows 15 signed-out searches per address a day, then 429 daily_quota with reason sign_in', async () => {
+    quotaLimits.anonSearches = 3;
+    const ip = { 'x-trusted-client-ip': '198.51.100.83' };
+    for (let i = 0; i < 3; i++) expect((await search(ip)).statusCode).toBe(200);
+    const over = await search(ip);
+    expect(over.statusCode).toBe(429);
+    expect(over.json()).toMatchObject({ code: 'daily_quota', reason: 'sign_in' });
+    expect(over.json().error).toContain('3 searches a day');
+    expect(Math.abs(Number(over.headers['retry-after']) - secondsToUtcMidnight())).toBeLessThanOrEqual(2);
+    const ttl = await redis.ttl('ratelimit:quota-searches:ip:198.51.100.83');
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(86_400);
+    // The default feed still loads; another address is unaffected; signing in uses the account's own day.
+    expect((await search(ip, '/v1/jobs')).statusCode).toBe(200);
+    expect((await search({ 'x-trusted-client-ip': '198.51.100.84' })).statusCode).toBe(200);
+    expect((await search({ ...ip, cookie: await signIn('free') })).statusCode).toBe(200);
+  });
+
+  it('charges one row per signed-out job detail, on a day of its own', async () => {
+    quotaLimits.anon = 2;
     const ip = { 'x-trusted-client-ip': '198.51.100.61' };
     const id = await seedJob({ title: 'Detail' });
     const detail = (headers: Record<string, string>, jobId = id) => app.inject({ method: 'GET', url: `/v1/jobs/${jobId}`, headers });
-    expect((await search(ip)).statusCode).toBe(200); // 2 used
-    expect((await detail(ip)).statusCode).toBe(200); // 3 used
+    expect((await search(ip)).statusCode).toBe(200); // a search, not rows
+    expect((await detail(ip)).statusCode).toBe(200); // 1 used
     expect((await detail(ip, crypto.randomUUID())).statusCode).toBe(404); // nothing served, nothing charged
-    expect((await detail(ip)).statusCode).toBe(200); // 4 used
+    expect((await detail(ip)).statusCode).toBe(200); // 2 used
     const over = await detail(ip);
     expect(over.statusCode).toBe(429);
     expect(over.json().code).toBe('daily_quota');
-    expect((await search(ip)).statusCode).toBe(429);
+    expect((await search(ip)).statusCode).toBe(200);
+  });
+
+  it("doesn't count a detail opened from the account's own matches; an unverified ?from=matches counts", async () => {
+    quotaLimits.free = 1;
+    const ip = { 'x-trusted-client-ip': '198.51.100.85' };
+    const u = await signInUser('free');
+    const matched = await seedJob({ title: 'Matched' });
+    const other = await seedJob({ title: 'Other' });
+    await pool.query('INSERT INTO user_job_scores (user_id, job_id, score) VALUES ($1, $2, 90)', [u.id, matched]);
+    const open = (id: string, from = '') => app.inject({ method: 'GET', url: `/v1/jobs/${id}${from}`, headers: { ...ip, cookie: u.cookie } });
+    for (let i = 0; i < 3; i++) expect((await open(matched, '?from=matches')).statusCode).toBe(200);
+    expect(await redis.get(`ratelimit:quota-rows:user:${u.id}`)).toBeNull();
+    // GET /v1/matches is not counted either.
+    expect((await app.inject({ method: 'GET', url: '/v1/matches', headers: { ...ip, cookie: u.cookie, origin: 'http://localhost:5173' } })).statusCode).toBe(200);
+    expect(await redis.get(`ratelimit:quota-rows:user:${u.id}`)).toBeNull();
+    expect((await open(other, '?from=matches')).statusCode).toBe(200); // 1 used: not in this account's matches
+    expect((await open(other)).statusCode).toBe(429);
+    expect((await open(matched, '?from=matches')).statusCode).toBe(200); // still free
+  });
+
+  it('limits a signed-in account to 30 searches and 60 job opens a minute, with Retry-After', async () => {
+    const ip = { 'x-trusted-client-ip': '198.51.100.86' };
+    const cookie = await signIn('pro');
+    for (let i = 0; i < 30; i++) expect((await search({ ...ip, cookie })).statusCode).toBe(200);
+    const over = await search({ ...ip, cookie });
+    expect(over.statusCode).toBe(429);
+    expect(over.json().code).toBe('rate_limited');
+    expect(over.headers['retry-after']).toBe('60');
+    // The default feed is not a search.
+    expect((await search({ ...ip, cookie }, '/v1/jobs/default')).statusCode).toBe(200);
+    const id = await seedJob({ title: 'Detail' });
+    for (let i = 0; i < 60; i++) expect((await search({ ...ip, cookie }, `/v1/jobs/${id}`)).statusCode).toBe(200);
+    expect((await search({ ...ip, cookie }, `/v1/jobs/${id}`)).statusCode).toBe(429);
+    // Another account is unaffected.
+    expect((await search({ ...ip, cookie: await signIn('free') })).statusCode).toBe(200);
   });
 
   it('keeps a signed-in response out of shared caches', async () => {
     const id = await seedJob({ title: 'Detail' });
     const ip = { 'x-trusted-client-ip': '198.51.100.62' };
     const cookie = await signIn('free');
-    for (const url of ['/v1/jobs', '/v1/jobs?company=Seed', `/v1/jobs/${id}`]) {
+    for (const url of ['/v1/jobs?company=Seed', `/v1/jobs/${id}`]) {
       expect((await app.inject({ method: 'GET', url, headers: ip })).headers['cache-control'], url).toBe('public, max-age=300');
       expect((await app.inject({ method: 'GET', url, headers: { ...ip, cookie } })).headers['cache-control'], url).toBe('private, max-age=300');
     }
@@ -1366,31 +1490,8 @@ describe('GET /v1/jobs - daily row quota', () => {
     expect((await search(ip)).statusCode).toBe(200);
   });
 
-  it('counts rows served per IP and answers 429 with Retry-After to UTC midnight', async () => {
-    quotaLimits.anon = 3;
-    const ip = { 'x-trusted-client-ip': '198.51.100.21' };
-    expect((await search(ip)).statusCode).toBe(200); // 2 used
-    expect((await search(ip)).statusCode).toBe(200); // 4 used: started under the quota
-    const over = await search(ip);
-    expect(over.statusCode).toBe(429);
-    expect(over.json()).toMatchObject({ code: 'daily_quota' });
-    expect(over.json().error).toContain('Daily search limit');
-    const retryAfter = Number(over.headers['retry-after']);
-    expect(retryAfter).toBeGreaterThan(0);
-    expect(retryAfter).toBeLessThanOrEqual(86_400);
-    expect(Math.abs(retryAfter - secondsToUtcMidnight())).toBeLessThanOrEqual(2);
-    const ttl = await redis.ttl('ratelimit:quota-rows:ip:198.51.100.21');
-    expect(ttl).toBeGreaterThan(0);
-    expect(ttl).toBeLessThanOrEqual(86_400);
-
-    // The unfiltered feed counts against the same day.
-    expect((await search(ip, '/v1/jobs')).statusCode).toBe(429);
-    // Another client is unaffected.
-    expect((await search({ 'x-trusted-client-ip': '198.51.100.22' })).statusCode).toBe(200);
-  });
-
   it('exempts the NODE_API_KEY caller and clients with no trusted public address', async () => {
-    quotaLimits.anon = 1;
+    quotaLimits.anonSearches = 1;
     const ip = { 'x-trusted-client-ip': '198.51.100.31' };
     await search(ip);
     expect((await search(ip)).statusCode).toBe(429);
@@ -1407,8 +1508,8 @@ describe('GET /v1/jobs - daily row quota', () => {
     expect((await search({ 'x-trusted-client-ip': '10.0.0.5' })).statusCode).toBe(200);
   });
 
-  it('counts a signed-in user by account, at the plan quota', async () => {
-    quotaLimits.anon = 1;
+  it('counts a signed-in user by rows served, at the plan quota', async () => {
+    quotaLimits.anonSearches = 1;
     quotaLimits.free = 3;
     quotaLimits.paid = 100;
     const ip = { 'x-trusted-client-ip': '198.51.100.41' };
@@ -1417,9 +1518,11 @@ describe('GET /v1/jobs - daily row quota', () => {
 
     // Same address, signed in: the account's own budget.
     const free = await signIn('free');
-    expect((await search({ ...ip, cookie: free })).statusCode).toBe(200);
-    expect((await search({ ...ip, cookie: free })).statusCode).toBe(200);
-    expect((await search({ ...ip, cookie: free })).statusCode).toBe(429);
+    expect((await search({ ...ip, cookie: free })).statusCode).toBe(200); // 2 rows
+    expect((await search({ ...ip, cookie: free })).statusCode).toBe(200); // 4: started under the quota
+    const over = await search({ ...ip, cookie: free });
+    expect(over.statusCode).toBe(429);
+    expect(over.json()).toMatchObject({ code: 'daily_quota', reason: 'upgrade' });
 
     const pro = await signIn('pro');
     for (let i = 0; i < 5; i++) expect((await search({ ...ip, cookie: pro })).statusCode).toBe(200);
@@ -1465,8 +1568,8 @@ describe('GET /v1/jobs - daily row quota', () => {
   });
 
   it('fails open when Redis is down', async () => {
-    quotaLimits.anon = 1;
-    const ip = { 'x-trusted-client-ip': '198.51.100.51' };
+    quotaLimits.anonSearches = 1;
+    const ip = { 'x-trusted-client-ip': '198.51.100.52' };
     await search(ip);
     expect((await search(ip)).statusCode).toBe(429);
     redis.disconnect();

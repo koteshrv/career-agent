@@ -7,24 +7,46 @@ import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { getSubscription } from './saas/billing';
 
 /**
- * Daily row quota for GET /v1/jobs and GET /v1/jobs/:id (one row per detail): how many postings one principal may
- * receive per UTC day. Far above what a person reads, low enough that copying the index takes many accounts or
- * addresses. /v1/seo/* has its own, larger, per-address allowance (seoAnon): crawlers fetch many pages, and those
- * pages only carry an excerpt. Mutable for the tests.
+ * Daily safety nets for GET /v1/jobs and GET /v1/jobs/:id, per principal per UTC day, far above what a person reads:
+ *   - signed in: rows served (search rows plus one per detail), QUOTA_ROWS_FREE / QUOTA_ROWS_PAID;
+ *   - signed out: searches per address, QUOTA_ANON_SEARCHES_DAY (each search shows at most QUOTA_ANON_RESULTS), and
+ *     detail opens per address, QUOTA_ROWS_ANON.
+ * The default feed (GET /v1/jobs/default, and /v1/jobs with no filters) is public and not counted. /v1/seo/* has its
+ * own, larger, per-address allowance (seoAnon): crawlers fetch many pages, and those pages only carry an excerpt.
+ * Mutable for the tests.
  */
 const envInt = (name: string, fallback: number) => {
   const n = parseInt(process.env[name] ?? '', 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 export const quotaLimits = {
-  anon: envInt('QUOTA_ROWS_ANON', 1500),
-  free: envInt('QUOTA_ROWS_FREE', 5000),
-  paid: envInt('QUOTA_ROWS_PAID', 20000),
+  anon: envInt('QUOTA_ROWS_ANON', 100),
+  free: envInt('QUOTA_ROWS_FREE', 3000),
+  paid: envInt('QUOTA_ROWS_PAID', 6000),
   seoAnon: envInt('QUOTA_SEO_ANON', 3000),
+  anonSearches: envInt('QUOTA_ANON_SEARCHES_DAY', 15),
 };
 
+/**
+ * How deep one search (one set of filters) can page: offset + limit beyond the cap returns no more rows and
+ * `capped: true`. Callers that are not counted at all (principalFor null) are not capped either. Mutable for the tests.
+ */
+export const resultCaps = {
+  anon: envInt('QUOTA_ANON_RESULTS', 20),
+  free: envInt('QUOTA_FREE_RESULTS', 200),
+  pro: envInt('QUOTA_PRO_RESULTS', 400),
+};
+
+export type Tier = 'anon' | 'free' | 'pro';
+/** What lifts a cap: signing in, upgrading, or (Pro) narrowing the search. */
+export const CAP_REASON = { anon: 'sign_in', free: 'upgrade', pro: 'narrow' } as const;
+
 const BUCKET = 'quota-rows';
-export type Principal = { key: string; limit: number; bucket?: string };
+export type Principal = { key: string; limit: number; bucket?: string; tier?: Tier; userId?: string };
+
+/** A signed-out search counts one search against the address's daily searches, not rows. */
+export const searchPrincipal = (p: Principal | null): Principal | null =>
+  p?.tier === 'anon' ? { ...p, limit: quotaLimits.anonSearches, bucket: 'quota-searches' } : p;
 
 /**
  * /v1/seo/*: every client by address, against seoAnon. ponytail: crawlers are not exempted, since telling a real
@@ -68,12 +90,13 @@ export async function principalFor(request: FastifyRequest): Promise<Principal |
         ).bind(sha256(token!)).first<{ user_id: string }>();
     if (row) {
       const { plan } = await getSubscription(row.user_id);
-      return { key: `user:${row.user_id}`, limit: plan === 'pro' ? quotaLimits.paid : quotaLimits.free };
+      const tier = plan === 'pro' ? 'pro' : 'free';
+      return { key: `user:${row.user_id}`, limit: tier === 'pro' ? quotaLimits.paid : quotaLimits.free, tier, userId: row.user_id };
     }
   }
   const ip = getTrustedClientIp(request);
   if (!ip || isPrivateIp(ip)) return null;
-  return { key: `ip:${ipKey(ip)}`, limit: quotaLimits.anon };
+  return { key: `ip:${ipKey(ip)}`, limit: quotaLimits.anon, tier: 'anon' };
 }
 
 /** True when the principal has used its whole day. Redis down: false (fail open). */

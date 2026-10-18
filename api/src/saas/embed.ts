@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import { pool } from '../db';
 import { aiPaused, costUsd, DAY_START, embedDailyMax } from './caps';
+import { geminiKeys } from './gemini-pool';
 import type { Profile } from './profile';
 
 /**
@@ -13,7 +14,7 @@ import type { Profile } from './profile';
  * Each call is logged in ai_requests as feature 'embed' with no user, so it counts toward AI_DAILY_BUDGET_USD,
  * and the run stops once that budget is spent (src/saas/caps.ts). Without pgvector the route does nothing.
  *
- * Env (read at call time): GEMINI_API_KEY, GEMINI_EMBED_MODEL (default gemini-embedding-2), EMBED_DAILY_MAX.
+ * Env (read at call time): the first of GEMINI_API_KEYS (else GEMINI_API_KEY), GEMINI_EMBED_MODEL (default gemini-embedding-2), EMBED_DAILY_MAX.
  */
 export const EMBED_DIMS = 768;
 const BATCH = 100; // batchEmbedContents' per-call maximum
@@ -36,7 +37,7 @@ export const toVector = (v: number[]) => `[${v.join(',')}]`;
  * gemini-embedding-2 takes no task_type; the task goes in the text instead (see jobText and profileText).
  */
 export async function embedTexts(texts: string[]): Promise<{ vectors: number[][]; model: string; tokens: number }> {
-  const key = process.env.GEMINI_API_KEY;
+  const key = geminiKeys()[0];
   if (!key) throw new Error('GEMINI_API_KEY is not set');
   const model = embedModel();
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`, {

@@ -67,18 +67,25 @@ export function limitsFor(plan: PlanId) {
 
 // ---------------------------------------------------------------- prices and spend
 
-/** USD per 1M tokens [in, out]. Unknown models are priced as the dearest listed, so the budget errs safe. */
+/**
+ * USD per 1M tokens [in, out], text, paid tier standard (https://ai.google.dev/gemini-api/docs/pricing, October 2026).
+ * Gemma has no paid tier: free of charge. Unknown models are priced as the dearest listed, so the budget errs safe.
+ */
 const PRICES: Record<string, [number, number]> = {
+  'gemini-3.5-flash-lite': [0.3, 2.5],
+  'gemini-3.1-flash-lite': [0.25, 1.5],
+  'gemini-3-flash-preview': [0.5, 3],
   'gemini-2.5-flash-lite': [0.1, 0.4],
-  'gemini-2.0-flash-lite': [0.075, 0.3],
-  'gemini-2.0-flash': [0.1, 0.4],
   'gemini-2.5-flash': [0.3, 2.5],
+  'gemma-4-26b-a4b-it': [0, 0],
+  'gemma-4-31b-it': [0, 0],
   // Embeddings: input only (paid tier, text, standard; batch mode would be half).
   'gemini-embedding-2': [0.2, 0],
   'gemini-embedding-001': [0.15, 0],
 };
+const UNKNOWN_PRICE: [number, number] = [0.5, 3];
 export function costUsd(model: string | null | undefined, tokensIn: number, tokensOut: number): number {
-  const [i, o] = PRICES[model ?? ''] ?? [0.3, 2.5];
+  const [i, o] = PRICES[model ?? ''] ?? UNKNOWN_PRICE;
   return (tokensIn * i + tokensOut * o) / 1e6;
 }
 

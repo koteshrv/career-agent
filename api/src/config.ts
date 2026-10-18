@@ -28,7 +28,7 @@ export const config = {
   ipSalt: required('IP_SALT', 'dev-only-ip-salt'),
   trustedIpHeader: (process.env.TRUSTED_IP_HEADER || '').toLowerCase(),
   allowedOrigins: (process.env.ALLOWED_ORIGIN || 'http://localhost:5173').split(',').map((o) => o.trim()),
-  rateLimitMax: int('RATE_LIMIT_MAX', 100),
+  rateLimitMax: int('RATE_LIMIT_MAX', 300),
   // Signs the Turnstile-backed reader JWT. The dev default is public, so in
   // production a missing value stops the boot rather than minting forgeable
   // tokens: anyone knowing it can read the whole index without a challenge.
