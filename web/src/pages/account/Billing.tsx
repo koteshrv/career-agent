@@ -15,7 +15,7 @@ import { CreditMeter } from '../../components/billing/CreditMeter';
 import { formatDate } from '../../components/account/format';
 
 // ponytail: placeholder inbox, confirm the real billing address before launch.
-const BILLING_EMAIL = 'billing@careeragent.fyi';
+const BILLING_EMAIL = 'support@careeragent.fyi';
 
 const money = (amount: number, currency: Invoice['currency']) =>
   new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency }).format(amount);
