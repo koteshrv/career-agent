@@ -596,7 +596,7 @@ describe('POST /v1/ai/draft-answer', () => {
     expect(body.generationConfig).toEqual({ maxOutputTokens: 250, temperature: 0.3 });
     const log = (await pool.query('SELECT feature, credits, status FROM ai_requests WHERE user_id = $1', [u.id])).rows;
     expect(log).toEqual([{ feature: 'draft_answer', credits: 1, status: 'ok' }]);
-    expect((await getUsage(u.id)).credits).toEqual({ used: 0.25, limit: 10 });
+    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0.25, limit: 10 });
   });
 
   it('without a profile or resume says so, without the model', async () => {

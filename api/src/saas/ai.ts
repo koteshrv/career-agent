@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import { pool } from '../db';
 import { isValidUuid } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
-import { accountFor, entitlementsFor, getUsage, KIND_OF, quarters, refund, reserve, usedQuarters, type Account } from './credits';
+import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters, refund, reserve, type Account } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
 import { groundResume, normalizeResume, type Resume } from './resume';
 import { AiUnavailable, generateOnPool, type Chain } from './gemini-pool';
@@ -278,23 +278,20 @@ export async function meter<T>(
   const id = randomUUID();
   const kind = KIND_OF[feature];
   const q = quarters(kind, credits);
-  const limitQ = g.account.included * 4;
-  let usedNow = q > 0 ? await reserve(g.userId, q, g.account) : await usedQuarters(g.userId, g.account);
-  if (usedNow === null) {
-    return { ok: false, code: 'out_of_credits', neededQ: q, leftQ: Math.max(0, limitQ - (await usedQuarters(g.userId, g.account))) };
-  }
+  const r = q > 0 ? await reserve(g.userId, q, g.account) : null;
+  if (q > 0 && !r) return { ok: false, code: 'out_of_credits', neededQ: q, leftQ: await leftQuarters(g.userId, g.account) };
   let reserved = q;
   let result: ModelResult | undefined;
   try {
     result = await call();
     const parsed = parse(result.text);
     const used = Math.min(credits, billed(parsed));
-    if (used < credits && q > 0) usedNow = await refund(g.userId, q - quarters(kind, used), g.account);
+    if (used < credits && r) await refund(g.userId, q - quarters(kind, used), g.account, r);
     reserved = 0;
     await logRequest({ id, userId: g.userId, feature, credits: used, status: 'ok', result });
-    return { ok: true, parsed, creditsLeft: Math.max(0, limitQ - usedNow) / 4 };
+    return { ok: true, parsed, creditsLeft: (await leftQuarters(g.userId, g.account)) / 4 };
   } catch (err) {
-    if (reserved > 0) await refund(g.userId, reserved, g.account);
+    if (reserved > 0 && r) await refund(g.userId, reserved, g.account, r);
     const status = err instanceof BadOutput ? 'bad_output' : 'upstream_error';
     await logRequest({ id, userId: g.userId, feature, credits: 0, status, result });
     log?.warn({ feature, status, err: (err as Error).message }, 'ai request failed');
@@ -490,7 +487,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
 
     // Score as many as the remaining credits allow (contract 6, rule 2).
     const perJob = quarters('evaluate', 1);
-    const leftQ = Math.max(0, g.account.included * 4 - (await usedQuarters(g.userId, g.account)));
+    const leftQ = await leftQuarters(g.userId, g.account);
     const batch = perJob > 0 ? jobs.slice(0, Math.floor(leftQ / perJob)) : jobs;
     if (batch.length === 0) return outOfCredits(reply, g.account, perJob, leftQ);
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
