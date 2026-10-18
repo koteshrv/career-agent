@@ -190,6 +190,8 @@
     @apply bg-background text-foreground;
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
+    /* A long URL, company name or snake_case title breaks instead of widening its box. */
+    overflow-wrap: break-word;
   }
 
   input,
@@ -258,6 +260,9 @@
   .reading li { margin: 0.15em 0; }
   .reading a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
   .reading strong { font-weight: 500; }
+  .reading pre { white-space: pre-wrap; }
+  .reading img { max-width: 100%; height: auto; }
+  .reading table { display: block; max-width: 100%; overflow-x: auto; }
   .reading > :first-child { margin-top: 0; }
   /* Most postings open with their own title; the pane already shows it. */
   .reading > h1:first-child { display: none; }
