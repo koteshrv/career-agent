@@ -2,7 +2,8 @@ import { useAiUsage } from '../../lib/saas/hooks';
 import { cn } from '../../lib/utils';
 
 const LABEL: Record<string, string> = {
-  evaluate: 'Evaluations', ai_evaluate: 'Evaluations',
+  score: 'Match scores', evaluate: 'Match scores', ai_evaluate: 'Match scores',
+  tailor: 'Tailored resumes', autofill_map: 'Autofill field mapping',
   draft: 'Drafts', ai_drafts: 'Drafts', drafts: 'Drafts',
   resume_import: 'Resume imports', ai_resume_import: 'Resume imports',
 };
@@ -29,7 +30,8 @@ function Bar({ used, max, name }: { used: number; max: number; name: string }) {
 export function AiUsageMeter({ className }: { className?: string }) {
   const { data } = useAiUsage();
   if (!data) return null;
-  const caps = data.limits?.today ?? {};
+  // The API sends per-feature caps as limits.daily (score, draft, tailor, resume_import, autofill_map).
+  const caps = data.limits?.daily ?? data.limits?.today ?? {};
   // A feature the plan does not include (cap 0) and that was not used shows nothing, so Free shows no meter at all.
   const features = [...new Set([...Object.keys(caps), ...Object.keys(data.today ?? {})])].filter((k) => (caps[k] ?? 0) > 0 || (data.today?.[k] ?? 0) > 0);
   const budget = data.limits?.month_tokens ?? 0;

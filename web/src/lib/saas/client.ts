@@ -69,7 +69,7 @@ export interface AiUsage {
   plan: string;
   today: Record<string, number>;
   month_tokens: number;
-  limits: { today?: Record<string, number>; month_tokens?: number };
+  limits: { daily?: Record<string, number>; today?: Record<string, number>; month_tokens?: number; rpm?: number };
 }
 
 /** What the server matches new postings against and digests by email. */
@@ -192,7 +192,8 @@ const http: SaasClient = {
   setPrimaryResume: (id) => call(`/v1/resumes/${enc(id)}/primary`, { method: 'PUT' }),
   deleteResume: (id) => call(`/v1/resumes/${enc(id)}`, { method: 'DELETE' }),
   listDocuments: () => call('/v1/documents'),
-  uploadDocument: ({ file, filename, kind, company, title }) => call('/v1/documents', { method: 'POST', body: form({ file, kind, company, title }, filename) }),
+  // The API stores kind as tailored_resume | cover_letter | other.
+  uploadDocument: ({ file, filename, kind }) => call('/v1/documents', { method: 'POST', body: form({ file, kind: kind === 'tailored_resume' || kind === 'cover_letter' ? kind : 'other' }, filename) }),
   documentFile: (id) => send(`/v1/documents/${enc(id)}/file`).then((r) => r.blob()),
   deleteDocument: (id) => call(`/v1/documents/${enc(id)}`, { method: 'DELETE' }),
   aiUsage: () => call('/v1/ai/usage'),
