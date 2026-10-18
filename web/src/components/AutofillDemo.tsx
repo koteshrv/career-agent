@@ -3,22 +3,23 @@ import { Check, FileText } from 'lucide-react';
 import { Mark } from './Logo';
 import { cn } from '../lib/utils';
 
-// Fictional sample profile. The yes/no and the file render as their own controls.
+// A made-up profile: example.com, a 555-01xx number (reserved for fiction) and an -example LinkedIn handle, so no
+// real person is implied. Labels are worded the way a form asks. The yes/no and the file render as their own controls.
 const FIELDS = [
-  ['Full name', 'Priya Sharma'],
-  ['Email', 'priya@example.com'],
-  ['Phone', '+91 98765 43210'],
-  ['LinkedIn', 'linkedin.com/in/priya-example'],
-  ['Current CTC (LPA)', '8.5'],
-  ['Expected CTC (LPA)', '12'],
+  ['Full name', 'Alex Rivera'],
+  ['Email', 'alex@example.com'],
+  ['Phone', '+1 555 010 0142'],
+  ['LinkedIn', 'linkedin.com/in/alex-example'],
+  ['Current salary (per year)', '$95,000'],
+  ['Expected salary (per year)', '$110,000'],
   ['Notice period (days)', '30'],
-  ['Can work in India?', 'Yes'],
-  ['Resume', 'Priya_Sharma_Resume.pdf'],
+  ['Authorized to work in this country?', 'Yes'],
+  ['Resume', 'Alex_Rivera_Resume.pdf'],
 ] as const;
 
 // One sequence: rest empty, cursor comes in, clicks Autofill, fields fill top to bottom, the report holds, rewind.
-// Indexes into FIELDS: the four short ones sit two to a row; one is a yes/no.
-const HALF = new Set([4, 5, 6, 7]), YES_NO = 7;
+// Indexes into FIELDS: the four short ones sit two to a row; one is a yes/no, the last the attached file.
+const HALF = new Set([4, 5, 6, 7]), YES_NO = 7, FILE = FIELDS.length - 1;
 const REST = 0, APPROACH = 1, CLICK = 2, FIRST = 3, REPORT = FIRST + FIELDS.length;
 const delay = (step: number) =>
   step === REST ? 1400 : step === APPROACH ? 800 : step === CLICK ? 280 : step === REPORT ? 4200 : 420;
@@ -60,7 +61,7 @@ export function AutofillDemo({ className }: { className?: string }) {
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
             <div className="truncate font-medium text-foreground">Backend Engineer</div>
-            <div className="truncate text-xs text-muted-foreground">Example Labs, Bengaluru</div>
+            <div className="truncate text-xs text-muted-foreground">Example Labs, Remote</div>
           </div>
           <div className="relative shrink-0">
             <div
@@ -89,8 +90,8 @@ export function AutofillDemo({ className }: { className?: string }) {
             const active = on && i === filled - 1 && !done;
             const ring = active ? 'border-success/50 bg-tint-green shadow-[0_0_0_3px_var(--tint-green)]' : on ? 'border-border-strong' : 'border-border bg-muted/50';
             return (
-              <div key={label} className={cn('min-w-0', !HALF.has(i) && 'col-span-2')}>
-                <div className="mb-1 truncate text-xs text-muted-foreground">{label}</div>
+              <div key={label} className={cn('flex min-w-0 flex-col justify-end', !HALF.has(i) && 'col-span-2')}>
+                <div className="mb-1 text-xs leading-snug text-muted-foreground">{label}</div>
                 {i === YES_NO ? (
                   <div className="flex gap-1.5">
                     {['Yes', 'No'].map((v) => (
@@ -105,11 +106,21 @@ export function AutofillDemo({ className }: { className?: string }) {
                       </span>
                     ))}
                   </div>
+                ) : i === FILE ? (
+                  // The attached file drops in as a chip, by opacity and transform alone.
+                  <div className={cn('flex h-7 items-center rounded-xs border px-1 transition-[background-color,border-color,box-shadow] duration-500', ring)}>
+                    <span
+                      className={cn(
+                        'flex h-5 min-w-0 items-center gap-1 rounded-xs bg-muted px-1.5 text-xs text-foreground transition-[opacity,transform] ease-out',
+                        on ? 'translate-y-0 opacity-100 duration-300' : 'translate-y-1 opacity-0 duration-200',
+                      )}
+                    >
+                      <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{value}</span>
+                    </span>
+                  </div>
                 ) : (
-                  <div className={cn('flex h-7 items-center gap-1.5 rounded-xs border px-2 tabular-nums transition-[background-color,border-color,box-shadow] duration-500', ring)}>
-                    {i === FIELDS.length - 1 && (
-                      <FileText className={cn('size-3.5 shrink-0 text-muted-foreground transition-opacity duration-300', on ? 'opacity-100' : 'opacity-0')} />
-                    )}
+                  <div className={cn('flex h-7 items-center rounded-xs border px-2 tabular-nums transition-[background-color,border-color,box-shadow] duration-500', ring)}>
                     <span
                       className={cn(
                         'min-w-0 truncate text-foreground transition-[clip-path] ease-out',
