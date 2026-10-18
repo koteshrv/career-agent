@@ -13,11 +13,8 @@ export type BridgeRequest =
   | { action: 'save_profile'; payload: CandidateProfile }
   | { action: 'upsert_application'; payload: TrackedApplication }
   | { action: 'delete_application'; payload: { id: string } }
-  | { action: 'parse_resume_for_filters'; payload: { fileName: string; fileData: string } }
-  | { action: 'parse_resume'; payload: { fileName: string; fileData: string } }
   | { action: 'save_resume'; payload: { name: string; type: string; data: string } }
   | { action: 'get_resume_meta' }
-  | { action: 'generate_material'; payload: { kind: MaterialKind; baseResumeId?: string; job: { title: string; company: string; description: string } } }
   | { action: 'compile_latex'; payload: { tex: string } }
   | { action: 'list_resumes' }
   | { action: 'add_resume'; payload: { name: string; kind: ResumeKind; data?: string; text?: string } }
@@ -25,8 +22,7 @@ export type BridgeRequest =
   | { action: 'delete_resume'; payload: { id: string } }
   | { action: 'set_upload_resume'; payload: { id: string } }
   | { action: 'export_data' }
-  | { action: 'import_data'; payload: { bundle: unknown; mode: 'replace' | 'merge' } }
-  | { action: 'evaluate_jobs'; payload: { jobs: Array<{ id: string; title: string; company: string; location?: string; description: string }> } };
+  | { action: 'import_data'; payload: { bundle: unknown; mode: 'replace' | 'merge' } };
 
 export type ResumeKind = 'pdf' | 'tex' | 'md' | 'txt';
 export interface ResumeMeta {
@@ -44,16 +40,6 @@ export function resumeKindOf(file: File): ResumeKind | null {
   if (ext === 'md' || ext === 'markdown') return 'md';
   if (ext === 'txt' || file.type === 'text/plain') return 'txt';
   return null;
-}
-
-/** A draft from the extension. For a resume, `text` is the full LaTeX source and `pdf` the compiled file (base64), or null with `log` when pdfTeX failed. */
-export interface MaterialResult {
-  text: string;
-  pdf?: string | null;
-  log?: string;
-  /** What the playbook says it changed (latex.md's changes_made). */
-  changes?: string[];
-  meta?: { provider?: string; model?: string; durationMs?: number };
 }
 
 export type MaterialKind = 'resume' | 'cover_letter' | 'cold_email';

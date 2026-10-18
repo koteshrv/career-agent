@@ -9,8 +9,6 @@ import type { JobEvaluation } from '../evaluations';
  * The server AI path (contract 6.1). Every call goes through `meter()`, which keeps the
  * credit meter in step with the response and turns the API's gate statuses into an
  * AiGateError the pages answer with <UpgradeDialog> instead of a red error box.
- *
- * Extension AI (BYOK) stays in the pages as the alternative branch; see flags.ts.
  */
 export type AiGateReason = 'signin' | 'upgrade' | 'credits' | 'limit' | 'paused';
 

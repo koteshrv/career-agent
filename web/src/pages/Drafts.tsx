@@ -9,13 +9,13 @@ import { SegmentedControl } from '../components/ui/segmented';
 import { Page, PageHeader } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
 import { getStoredProfile } from '../lib/profileStorage';
-import { sendExtensionMessage, type MaterialKind, type MaterialResult, type ResumeMeta } from '../lib/extensionBridge';
+import { sendExtensionMessage, type MaterialKind, type ResumeMeta } from '../lib/extensionBridge';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { UpgradeDialog } from '../components/billing/UpgradeDialog';
-import { BYOK_ENABLED, useAiGate } from '../lib/saas/flags';
+import { useAiGate } from '../lib/saas/flags';
 import { aiError, draftWithAi } from '../lib/saas/ai';
 import { saas } from '../lib/saas/client';
 import { useDocuments } from '../lib/saas/hooks';
@@ -35,7 +35,7 @@ function readContext(): { jobId?: string; company: string; title: string; descri
   }
 }
 
-/** Template fallback for when the extension is not connected. Kept so the page works offline. */
+/** The resume kind's draft: there is no AI endpoint for a tailored resume yet. */
 function templateDraft(kind: MaterialKind, company: string, jobTitle: string) {
   const profile = getStoredProfile();
   const name = profile.firstName ? `${profile.firstName} ${profile.lastName}`.trim() : 'Candidate';
@@ -105,13 +105,10 @@ export function Drafts() {
   const profile = getStoredProfile();
   const current = KINDS.find((k) => k.value === kind)!;
   const isResume = kind === 'resume';
-  // Server AI writes letters and emails (1 credit each). A tailored resume has no server endpoint yet:
-  // it needs the extension, which rewrites the LaTeX and typesets it locally; without one it falls back
-  // to the profile template. BYOK, when switched on, keeps every kind in the extension.
+  // Server AI writes letters and emails (1 credit each). A tailored resume has no server endpoint yet, so it is the
+  // profile template; the extension only typesets it (it no longer runs AI).
   // ponytail: move the resume kind to the server when POST /v1/ai/draft grows kind:'resume' (feature ai_tailor).
-  const extensionAi = BYOK_ENABLED && extension === true;
-  const serverAi = !extensionAi && !isResume;
-  const aiPath = serverAi || extensionAi || (isResume && extension === true);
+  const serverAi = !isResume;
 
   // Compare: the chosen base resume's source, or the plain profile facts when drafting from our template.
   useEffect(() => {
@@ -152,7 +149,7 @@ export function Drafts() {
   }, [params]);
 
   const generate = async () => {
-    if (aiPath && aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
+    if (serverAi && aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
     setError(null);
     setCopied(false);
     setPdf(null);
@@ -178,32 +175,6 @@ export function Drafts() {
         if (upgrade) setUpgradeOpen(true);
         else setError(message);
         addLog({ endpoint: 'POST /v1/ai/draft', action: `Draft: ${current.label}`, timestamp: new Date().toISOString(), status: 500, requestBody: { kind, company, title: jobTitle, description }, responseBody: { error: message } });
-      } finally {
-        setBusy(false);
-      }
-    } else if (extension) {
-      setBusy(true);
-      try {
-        const res = await sendExtensionMessage<MaterialResult>({ action: 'generate_material', payload: { kind, baseResumeId: baseId || undefined, job: { title: jobTitle, company, description } } }, 300_000);
-        setOutput(res.text);
-        setPdf(res.pdf ?? null);
-        setChanges(res.changes ?? []);
-        setCompileLog(res.pdf ? null : res.log ?? null);
-        persist(res.text, res.pdf ?? null, res.changes ?? []);
-        setView(res.pdf ? 'preview' : 'source');
-        addLog({
-          endpoint: 'Extension background worker → your AI provider',
-          action: `Draft: ${current.label}`,
-          timestamp: new Date().toISOString(),
-          status: 200,
-          meta: res.meta,
-          requestBody: { kind, company, title: jobTitle, description, profile: { name: `${profile.firstName} ${profile.lastName}`.trim(), skills: profile.skills.length, experiences: profile.experiences.length } },
-          responseBody: { chars: res.text.length, pdfBytes: res.pdf ? Math.round((res.pdf.length * 3) / 4) : 0, compileLog: res.log, text: res.text },
-        });
-      } catch (e: unknown) {
-        const m = e instanceof Error ? e.message : String(e);
-        addLog({ endpoint: 'Extension background worker', action: `Draft: ${current.label}`, timestamp: new Date().toISOString(), status: 500, requestBody: { kind, company, title: jobTitle, description }, responseBody: { error: m } });
-        setError(m === 'EXTENSION_TIMEOUT' ? 'The extension did not answer in time. Check your AI key in its settings.' : m);
       } finally {
         setBusy(false);
       }
@@ -296,7 +267,7 @@ export function Drafts() {
   const submit = (
     <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
       <Sparkles className={busy ? 'animate-pulse' : ''} />
-      {busy ? 'Writing' : aiPath ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
+      {busy ? 'Writing' : serverAi ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
     </Button>
   );
 
@@ -306,15 +277,13 @@ export function Drafts() {
       <PageHeader
         title="Drafts"
         description={
-          extensionAi ? (
-            'Written by your own AI key through the extension, from your profile and the posting. Edit before you send; nothing goes to CareerAgent servers.'
-          ) : serverAi ? (
+          serverAi ? (
             'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
           ) : extension ? (
-            'The extension rewrites your LaTeX resume for this posting with your own AI key and typesets the PDF in your browser.'
+            'A tailored resume is a template built from your profile; the extension typesets the PDF in your browser. AI writes cover letters and cold emails.'
           ) : (
             <>
-              Tailored resumes need the extension, which rewrites the LaTeX and typesets the PDF on your machine, so this is a template built from your profile.{' '}
+              A tailored resume is a template built from your profile; the extension typesets the PDF on your machine.{' '}
               <Link to="/settings" className="text-primary-text underline-offset-2 hover:underline">
                 Connect it
               </Link>
@@ -353,9 +322,9 @@ export function Drafts() {
             </Field>
           </div>
           {extension && bases.length > 0 && (
-            <Field label="Base" hint="Your own LaTeX resume keeps its layout; Markdown or text adds facts the profile may lack.">
+            <Field label="Compare with" hint="One of your own resumes in the extension, for the Compare view.">
               <Select value={baseId} onChange={(e) => setBaseId(e.target.value)}>
-                <option value="">CareerAgent template</option>
+                <option value="">Your profile</option>
                 {bases.map((b) => (
                   <option key={b.id} value={b.id}>{b.name}</option>
                 ))}
@@ -370,7 +339,7 @@ export function Drafts() {
               {error}
             </p>
           )}
-          {serverAi || extensionAi ? <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate> : submit}
+          {serverAi ? <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate> : submit}
         </form>
 
         <div className="flex min-h-[420px] min-w-0 flex-col rounded-md border border-border bg-card">
@@ -546,7 +515,7 @@ export function Drafts() {
             </>
           ) : (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
-              {kind === 'resume' ? 'A one-page LaTeX resume reordered and reworded for this posting, typeset by the extension and built only from facts in your profile.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
+              {kind === 'resume' ? 'A one-page resume built only from facts in your profile, typeset by the extension.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
             </p>
           )}
         </div>

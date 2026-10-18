@@ -2,17 +2,14 @@ import { useSyncExternalStore } from 'react';
 import { fetcher, ApiError } from './api';
 import { cachedFetcher } from './pageCache';
 import type { Job, JobDetailResponse, JobsResponse } from './api';
-import { pingExtension, sendExtensionMessage } from './extensionBridge';
-import { getEvaluations, saveEvaluations, type JobEvaluation } from './evaluations';
+import { getEvaluations, saveEvaluations } from './evaluations';
 import { getStoredProfile } from './profileStorage';
 import { evaluateJobs } from './saas/ai';
-import { BYOK_ENABLED } from './saas/flags';
 import { addLog } from './logger';
 
 /**
  * Batch triage that outlives the page: it walks the whole result set (not just the rows on screen), then scores
- * postings twenty at a time — on the server (POST /v1/ai/evaluate, one credit each) unless BYOK is on and the
- * extension answers, in which case it keeps using the user's own key. Progress lives here, so leaving For you and
+ * postings twenty at a time on the server (POST /v1/ai/evaluate, one credit each). Progress lives here, so leaving For you and
  * coming back shows the same run; results are saved per batch, so a stop or a crash keeps everything scored so far.
  */
 export const BATCH = 20;
@@ -89,7 +86,6 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (t: T) => Promise
   return out;
 }
 
-type EvalMeta = { model?: string; provider?: string; durationMs?: number; systemPrompt?: string };
 type Candidate = { id: string; title: string; company: string; location?: string; description: string };
 
 const textOf = (j: Job & { excerpt?: string | null }) => j.excerpt || j.description || j.cleaned_description || j.raw_description || '';
@@ -101,8 +97,6 @@ const textOf = (j: Job & { excerpt?: string | null }) => j.excerpt || j.descript
 export async function startRun(params: URLSearchParams, target: number, extra: Job[], keep: (j: Job) => boolean) {
   if (isRunning() || target < 1) return;
   set({ ...IDLE, phase: 'collecting', target });
-  // Server AI is the default; an installed extension only takes over when BYOK is switched back on.
-  const byExtension = BYOK_ENABLED && (await pingExtension());
   const done = new Set(Object.keys(getEvaluations()));
   const queue: Candidate[] = [];
   const take = (j: Job & { excerpt?: string | null }) => {
@@ -145,25 +139,13 @@ export async function startRun(params: URLSearchParams, target: number, extra: J
       const skipped = batch.length - usable.length;
       if (usable.length) {
         const now = new Date().toISOString();
-        let results: Array<Omit<JobEvaluation, 'evaluatedAt'> & { evaluatedAt?: string }>;
-        let meta: EvalMeta | undefined;
-        if (byExtension) {
-          const res = await sendExtensionMessage<{ results: Omit<JobEvaluation, 'evaluatedAt'>[]; meta?: EvalMeta }>(
-            { action: 'evaluate_jobs', payload: { jobs: usable } },
-            180_000
-          );
-          results = res.results;
-          meta = res.meta;
-        } else {
-          results = (await evaluateJobs(usable, getStoredProfile())).results;
-        }
-        saveEvaluations(results.map((r) => ({ ...r, evaluatedAt: r.evaluatedAt || now, model: meta?.model })));
+        const { results } = await evaluateJobs(usable, getStoredProfile());
+        saveEvaluations(results.map((r) => ({ ...r, evaluatedAt: r.evaluatedAt || now })));
         addLog({
-          endpoint: byExtension ? 'Extension background worker → your AI provider' : 'POST /v1/ai/evaluate',
+          endpoint: 'POST /v1/ai/evaluate',
           action: `Evaluate ${usable.length} postings`,
           timestamp: now,
           status: 200,
-          meta,
           requestBody: { postings: usable.map((j) => `${j.title} · ${j.company}`) },
           responseBody: { results },
         });
@@ -174,7 +156,7 @@ export async function startRun(params: URLSearchParams, target: number, extra: J
     }
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e);
-    addLog({ endpoint: byExtension ? 'Extension background worker' : 'POST /v1/ai/evaluate', action: 'Evaluate postings', timestamp: new Date().toISOString(), status: 500, requestBody: {}, responseBody: { error: message } });
+    addLog({ endpoint: 'POST /v1/ai/evaluate', action: 'Evaluate postings', timestamp: new Date().toISOString(), status: 500, requestBody: {}, responseBody: { error: message } });
     set({ failure: message });
   } finally {
     set({ phase: 'done', stopping: false });

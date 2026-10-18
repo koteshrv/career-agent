@@ -7,7 +7,7 @@ import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
 import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
 import { getStoredProfile } from '../lib/profileStorage';
-import { useEvaluationRun, startRun, stopRun, clearRun, isRunning, BATCH } from '../lib/evaluationRun';
+import { useEvaluationRun, startRun, stopRun, clearRun, isRunning } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { fetcher, ApiError } from '../lib/api';
 import { cachedFetcher } from '../lib/pageCache';
@@ -20,7 +20,6 @@ import { EmptyState } from '../components/ui/empty-state';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { useAuth, useEntitlement } from '../context/AuthContext';
-import { BYOK_ENABLED } from '../lib/saas/flags';
 import { saas, type ServerMatch } from '../lib/saas/client';
 import { AppliedButton } from '../components/AppliedButton';
 
@@ -202,7 +201,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const choice: number | 'all' | 'custom' =
     picked === 'custom' || picked === 'all' || presets.includes(picked) ? picked : presets.length ? presets[presets.length - 1] : 'all';
   const chosen = Math.max(0, Math.min(available, choice === 'all' ? available : choice === 'custom' ? parseInt(custom, 10) || 0 : choice));
-  const requests = Math.ceil(chosen / BATCH);
   const begin = () => {
     setEvalOpen(false);
     clearRun();
@@ -301,10 +299,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 />
               )}
               <p className="mt-3 text-xs text-muted-foreground">
-                {chosen > 0 && !BYOK_ENABLED
+                {chosen > 0
                   ? `${chosen.toLocaleString()} ${chosen === 1 ? 'posting costs 1 AI credit' : `postings cost up to ${chosen.toLocaleString()} AI credits`}, one per posting scored. You have ${creditsLeft.toLocaleString()} left${chosen > creditsLeft ? ', so the run stops when they run out' : ''}. Postings the AI cannot score are free. You can stop any time.`
-                  : chosen > 0
-                  ? `${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'} to your own AI key, ${BATCH} postings each. Scores save as they arrive; you can stop any time.`
                   : 'Pick how many to score.'}
               </p>
               <div className="mt-3 flex justify-end gap-2">

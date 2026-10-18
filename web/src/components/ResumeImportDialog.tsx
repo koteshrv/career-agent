@@ -4,14 +4,12 @@ import { Upload, FileText, CheckCircle2 } from 'lucide-react';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 import { useToast } from './ui/toast';
-import { fileToBase64, sendExtensionMessage, type ResumeImport } from '../lib/extensionBridge';
+import type { ResumeImport } from '../lib/extensionBridge';
 import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from '../lib/profileStorage';
-import { addLog, type ApiLog } from '../lib/logger';
+import { addLog } from '../lib/logger';
 import type { CandidateProfile } from '../types/profile';
 import { cn } from '../lib/utils';
-import { BYOK_ENABLED } from '../lib/saas/flags';
 import { aiError, importResumeText } from '../lib/saas/ai';
-import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { UpgradeDialog } from './billing/UpgradeDialog';
 import { useAuth } from '../context/AuthContext';
 import { pushServerProfile } from '../lib/serverProfile';
@@ -58,7 +56,6 @@ export function ResumeImportDialog() {
   const [applyFilters, setApplyFilters] = useState(true);
   const [overwrite, setOverwrite] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const extension = useExtensionStatus();
   const toast = useToast();
   const { session } = useAuth();
   const signedIn = Boolean(session);
@@ -79,9 +76,6 @@ export function ResumeImportDialog() {
     return () => window.removeEventListener('open_onboarding_modal', onOpen);
   }, []);
 
-  // Server AI by default; an installed extension only reads the resume when BYOK is switched back on.
-  const byExtension = BYOK_ENABLED && extension === true;
-
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -95,47 +89,24 @@ export function ResumeImportDialog() {
     }
     setBusy(true);
     try {
-      if (byExtension) {
-        const fileData = await fileToBase64(file);
-        const res = await sendExtensionMessage<ResumeImport>({ action: 'parse_resume', payload: { fileName: file.name, fileData } }, 120_000);
-        setResult({ profile: { ...res.profile, resumeFileName: file.name }, filters: res.filters });
-        addLog({
-          endpoint: 'Extension background worker → your AI provider',
-          action: 'Resume import',
-          timestamp: new Date().toISOString(),
-          status: 200,
-          meta: (res as { meta?: ApiLog['meta'] }).meta,
-          requestBody: { fileName: file.name, fileSizeKb: Math.round(file.size / 1024), operation: 'Extract profile and search defaults from the PDF' },
-          responseBody: res,
-        });
-      } else {
-        const text = await readResumeText(file);
-        if (text.length < 50) throw new Error('No text could be read from that file. If it is a scan or an image, export a text-based PDF and try again.');
-        const res = await importResumeText(text.slice(0, 50_000));
-        read.current = { file, text };
-        setResult({ profile: { ...res.profile, resumeFileName: file.name }, filters: filtersFrom(res.profile) });
-        addLog({
-          endpoint: 'POST /v1/ai/resume-import',
-          action: 'Resume import',
-          timestamp: new Date().toISOString(),
-          status: 200,
-          requestBody: { fileName: file.name, fileSizeKb: Math.round(file.size / 1024), chars: text.length, operation: 'Extract profile fields from the resume text read in this browser' },
-          responseBody: { profile: res.profile, creditsLeft: res.creditsLeft },
-        });
-      }
+      const text = await readResumeText(file);
+      if (text.length < 50) throw new Error('No text could be read from that file. If it is a scan or an image, export a text-based PDF and try again.');
+      const res = await importResumeText(text.slice(0, 50_000));
+      read.current = { file, text };
+      setResult({ profile: { ...res.profile, resumeFileName: file.name }, filters: filtersFrom(res.profile) });
+      addLog({
+        endpoint: 'POST /v1/ai/resume-import',
+        action: 'Resume import',
+        timestamp: new Date().toISOString(),
+        status: 200,
+        requestBody: { fileName: file.name, fileSizeKb: Math.round(file.size / 1024), chars: text.length, operation: 'Extract profile fields from the resume text read in this browser' },
+        responseBody: { profile: res.profile, creditsLeft: res.creditsLeft },
+      });
     } catch (err: unknown) {
       const { message, upgrade } = aiError(err);
       if (upgrade) setUpgradeOpen(true);
-      setError(
-        upgrade
-          ? null
-          : message === 'EXTENSION_NOT_INSTALLED'
-          ? 'The extension is not connected. Install it, or check the Extension ID in Settings, then try again.'
-          : message === 'EXTENSION_TIMEOUT'
-          ? 'The extension did not answer in time. Check your AI key in the extension settings and retry.'
-          : message
-      );
-      addLog({ endpoint: byExtension ? 'Extension background worker' : 'POST /v1/ai/resume-import', action: 'Resume import', timestamp: new Date().toISOString(), status: 500, requestBody: { fileName: file.name }, responseBody: { error: message } });
+      setError(upgrade ? null : message);
+      addLog({ endpoint: 'POST /v1/ai/resume-import', action: 'Resume import', timestamp: new Date().toISOString(), status: 500, requestBody: { fileName: file.name }, responseBody: { error: message } });
     } finally {
       setBusy(false);
       e.target.value = '';
@@ -191,8 +162,6 @@ export function ResumeImportDialog() {
       description={
         result
           ? 'Nothing is saved until you apply. Fields you already filled are kept unless you choose to replace them.'
-          : byExtension
-          ? 'The extension sends the PDF to the AI provider you configured and returns your profile and search defaults. Nothing goes to CareerAgent servers.'
           : storesPdf
           ? 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. When you apply, a PDF up to 2 MB is also kept in your account, under Account, Resumes. Uses one AI credit.'
           : 'The text is read from your resume in this browser and sent to CareerAgent\u2019s AI, which returns your profile fields. The file itself is never uploaded. Uses one AI credit.'
@@ -220,9 +189,9 @@ export function ResumeImportDialog() {
             )}
           >
             {fileName && !error ? <FileText className="size-7 text-muted-foreground" /> : <Upload className="size-7 text-muted-foreground" />}
-            <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName && !error ? fileName : byExtension ? 'Choose a PDF resume' : 'Choose your resume'}</span>
-            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : byExtension ? 'Up to 5 MB. Gemini, OpenAI or Claude keys can read PDFs.' : 'PDF, .txt or .md, up to 5 MB.'}</span>
-            <input type="file" accept={byExtension ? '.pdf' : '.pdf,.txt,.md,.markdown'} onChange={handleFile} disabled={busy} className="sr-only" />
+            <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName && !error ? fileName : 'Choose your resume'}</span>
+            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : 'PDF, .txt or .md, up to 5 MB.'}</span>
+            <input type="file" accept=".pdf,.txt,.md,.markdown" onChange={handleFile} disabled={busy} className="sr-only" />
           </label>
           {error && (
             <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
