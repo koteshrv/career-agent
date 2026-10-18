@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// client.ts imports without extensions and reads Vite's import.meta.env; node has neither.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try { return nextResolve(specifier, context); } catch { return nextResolve(`${specifier}.ts`, context); }
+  },
+  load(url, context, nextLoad) {
+    const r = nextLoad(url, context);
+    return url.includes('/src/lib/') ? { ...r, source: String(r.source).replaceAll('import.meta.env', '({})') } : r;
+  },
+});
+const { saas } = await import('../src/lib/saas/client.ts');
+
+test('body-less mutations still send content-type: application/json (the API 415s without it); GETs do not', async () => {
+  const seen: Array<[string, string | undefined]> = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    seen.push([`${init.method ?? 'GET'} ${new URL(url).pathname}`, (init.headers as Record<string, string>)['content-type']]);
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  await saas().signOut();
+  await saas().deleteAccount();
+  await saas().setPrimaryResume('r1');
+  await saas().getSession();
+  assert.deepEqual(seen, [
+    ['POST /v1/auth/signout', 'application/json'],
+    ['DELETE /v1/account', 'application/json'],
+    ['PUT /v1/resumes/r1/primary', 'application/json'],
+    ['GET /v1/auth/session', undefined],
+  ]);
+});

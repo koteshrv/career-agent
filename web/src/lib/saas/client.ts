@@ -193,8 +193,9 @@ export class ApiError extends Error {
 }
 
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
-  // A FormData body sets its own multipart content type.
-  const json = init.body !== undefined && !(init.body instanceof FormData);
+  // A FormData body sets its own multipart content type. Every other POST/PUT/DELETE says JSON even with no body: the
+  // API's CSRF check answers 415 without it (a sign-out that silently never happened). GETs skip it, to skip a preflight.
+  const json = !(init.body instanceof FormData) && (init.body !== undefined || (init.method ?? 'GET') !== 'GET');
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     credentials: 'include',
