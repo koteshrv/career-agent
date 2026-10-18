@@ -69,14 +69,13 @@ const MAX_PAGES_CAP = 150;        // hard ceiling even for an entry override (~3
 // The API serves offsets below 10,000 only: on Kotak (16,455 postings, live
 // 2026-10) offset 10000 returns an empty list and TotalJobsCount 0, which is
 // why Kotak stopped at exactly 10,000 rows. The same query sorted ascending
-// reaches the other end. Postings sharing a posting date keep the same
-// tie order under both sorts, so reading only the remainder ascending misses
-// the far half of the date group at the boundary (live Kotak: 14,719 of
-// 16,452). Both ends are therefore read a full window deep: the overlap holds
-// every boundary group whole as long as it is wide, so one query counts as
-// complete up to ORACLE_FLIP_CAP; a larger one is sliced by facet (oracleFacets).
+// reaches the other end, but not as an exact mirror (ties on posting date,
+// and more): reading 10,000 from each end of Kotak's whole board gave 15,395
+// of 16,455. So a query at the window is first sliced by a facet that covers
+// it exactly (posting-date buckets on Kotak: 10,879 + 5,579); only a slice
+// with no such facet left is read from both ends, a full window each, and
+// flagged truncated when that still misses more than 2%.
 export const ORACLE_WINDOW = 10_000;
-export const ORACLE_FLIP_CAP = 18_000;
 const SORT_DESC = 'POSTING_DATES_DESC';
 const SORT_ASC = 'POSTING_DATES_ASC';
 // Finder parameter that selects one value of each facet a probe can split on.
@@ -375,7 +374,7 @@ export default {
       let reach = descPages * PAGE_SIZE;
       if (ok && total > reach && reach >= ORACLE_WINDOW) {
         // The rest is the oldest postings: read a full window from the other
-        // end (see ORACLE_FLIP_CAP), then keep one copy of each posting.
+        // end (see ORACLE_WINDOW), then keep one copy of each posting.
         const ascPages = pagesFor(ORACLE_WINDOW);
         ok = await walk(facets, SORT_ASC, 0, ascPages, out, true);
         reach += ascPages * PAGE_SIZE;
@@ -389,7 +388,9 @@ export default {
 
     return sliceCrawl({
       name: `oraclecloud: ${entry.name}`,
-      cap: ORACLE_FLIP_CAP,
+      cap: ORACLE_WINDOW,
+      // A top-10 facet that misses postings is worse than the two-ended read.
+      partial: false,
       order: ['POSTING_DATES', 'LOCATIONS', 'CATEGORIES'],
       key: (j) => j.url,
       probe,

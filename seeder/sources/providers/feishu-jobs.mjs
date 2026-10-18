@@ -203,7 +203,7 @@ export default {
       const out = parseFeishuJobsResponse(first, companyName, origin).jobs;
       const total = Number(first?.data?.count) || 0;
       const pages = Math.min(Math.ceil(Math.min(total, FEISHU_WINDOW) / PAGE_SIZE), maxPages);
-      let truncated = pages * PAGE_SIZE < Math.min(total, FEISHU_WINDOW);
+      let truncated = total >= FEISHU_WINDOW || pages * PAGE_SIZE < total;
       for (let page = 2; page <= pages; page++) {
         let json;
         try {

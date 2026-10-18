@@ -39,13 +39,14 @@ export function report(jobs, { total = null, truncated = false, slices } = {}) {
  * the slice's total (>= 99%) is preferred, cheapest first (one probe per value,
  * plus a penalty per value that is itself over the cap), then by `order`.
  * Facets with unknown counts are assumed to cover. A facet that covers less is
- * used only when it still reaches more than the cap would.
+ * used only when it still reaches more than the cap would, and only when
+ * `partial` is on (a provider whose leaf pull reaches past the cap turns it off).
  *
  * @param {Facet[]} facets @param {Record<string, string>} filters
  * @param {number} total @param {number} cap @param {string[]} order
  * @returns {Facet|null}
  */
-export function pickFacet(facets, filters, total, cap, order = []) {
+export function pickFacet(facets, filters, total, cap, order = [], partial = true) {
   const rank = (/** @type {Facet} */ f) => { const i = order.indexOf(f.dim); return i === -1 ? order.length : i; };
   const scored = [];
   for (const f of facets || []) {
@@ -59,6 +60,7 @@ export function pickFacet(facets, filters, total, cap, order = []) {
   }
   const full = scored.filter((s) => s.covers).sort((a, b) => a.cost - b.cost || rank(a.f) - rank(b.f));
   if (full.length) return full[0].f;
+  if (!partial) return null;
   const best = scored.sort((a, b) => b.covered - a.covered)[0];
   return best && best.covered > cap ? best.f : null;
 }
@@ -87,9 +89,10 @@ export function pickFacet(facets, filters, total, cap, order = []) {
  *   maxProbes?: number,
  *   log?: (msg: string) => void,
  *   name?: string,
+ *   partial?: boolean,
  * }} opts
  */
-export async function sliceCrawl({ probe, fetchAll, cap, order = [], key = (j) => j.url, maxProbes = 400, log = console.error, name = '' }) {
+export async function sliceCrawl({ probe, fetchAll, cap, order = [], key = (j) => j.url, maxProbes = 400, log = console.error, name = '', partial = true }) {
   /** @type {Map<string, any>} */
   const byKey = new Map();
   let probes = 0;
@@ -102,13 +105,14 @@ export async function sliceCrawl({ probe, fetchAll, cap, order = [], key = (j) =
     const p = await probe(filters);
     const total = typeof p.total === 'number' ? p.total : null;
     const facet = total !== null && total >= cap && probes < maxProbes
-      ? pickFacet(p.facets || [], filters, total, cap, order)
+      ? pickFacet(p.facets || [], filters, total, cap, order, partial)
       : null;
     if (!facet) {
       leaves++;
       const jobs = await fetchAll(filters, p);
       for (const j of jobs) { const k = key(j); if (k && !byKey.has(k)) byKey.set(k, j); }
-      if (/** @type {any} */ (jobs).truncated || (total !== null && total >= cap)) {
+      const leafTruncated = /** @type {any} */ (jobs).truncated;
+      if (leafTruncated || (leafTruncated === undefined && total !== null && total >= cap)) {
         truncated = true;
         if (total !== null && total >= cap) log(`⚠️  ${name}: slice ${JSON.stringify(filters)} still reports ${total} (cap ${cap}) with no facet left to split on`);
       }
