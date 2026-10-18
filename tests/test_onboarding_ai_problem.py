@@ -6,7 +6,7 @@ from test_autopilot import client, db_session, resumes_dir  # noqa: F401  (pytes
 def test_me_names_the_ai_problem(client, db_session, resumes_dir):
     body = client.get("/api/onboarding/me").json()
     assert body["has_ai_key"] is False
-    assert "gemini_api_key" in body["ai_problem"]
+    assert "Gemini API key" in body["ai_problem"]
 
     crud.update_settings(db_session, schemas.SettingsBase(ai_mode="cerebras", cerebras_api_key="k"))
     body = client.get("/api/onboarding/me").json()
