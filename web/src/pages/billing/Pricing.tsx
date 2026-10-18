@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
@@ -7,7 +8,7 @@ import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
 import { USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, quarterlySaving } from '../../lib/saas/plans';
 import { useCreditWeights, usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
-import { creditBuys } from '../../lib/saas/limits';
+import { RESULT_LIMITS, RESUME_LIMITS, creditBuys } from '../../lib/saas/limits';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { PlanCompare } from '../../components/billing/PlanCompare';
@@ -23,7 +24,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What is the difference between Basic and Pro?',
-    a: 'Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, keeps up to 4 resumes, and adds background matching: new jobs are scored for you every few hours, with alerts on your phone or browser.',
+    a: 'Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, keeps up to 4 resumes, and adds background matching: new jobs are scored for you every few hours, without using your credits, with alerts by push or Telegram.',
   },
   {
     q: 'Can I cancel, switch plans or get a refund?',
@@ -35,26 +36,42 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
 ];
 
-/** A plan's column head: name and price. */
-function PlanHead({ name, tagline, current, price, unit, note }: { name: string; tagline: string; current: boolean; price: string; unit: string; note: string }) {
+/** One plan's card. Its rows sit on the cards' shared grid rows, so prices and buttons line up whatever the text above them says. */
+function PlanCard({ name, tagline, current, price, unit, billing, cta, points, pro }: {
+  name: string; tagline: string; current: boolean; price: string; unit: string; billing: React.ReactNode; cta: React.ReactNode; points: string[]; pro?: boolean;
+}) {
   return (
-    <div className="text-left">
+    <section
+      aria-label={name}
+      className={cn('row-span-6 mb-4 grid grid-rows-subgrid gap-y-0 rounded-md border p-5 md:mb-0', pro ? 'border-border-strong bg-primary-soft' : 'border-border bg-card')}
+    >
       <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold text-foreground">
         {name}
-        {current && <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium text-muted-foreground', name === 'Pro' ? 'bg-card' : 'bg-muted')}>Current plan</span>}
+        {current && <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium text-muted-foreground', pro ? 'bg-card' : 'bg-muted')}>Current plan</span>}
       </h2>
-      <p className="mt-0.5 hidden text-sm text-muted-foreground sm:block">{tagline}</p>
-      <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums text-foreground sm:text-4xl">{price}</p>
-      <p className="mt-1 text-xs text-muted-foreground sm:text-sm">{unit}</p>
-      <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{note}</p>
-    </div>
+      <p className="mt-0.5 text-sm text-muted-foreground">{tagline}</p>
+      <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5">
+        <span className="text-4xl font-semibold tracking-tight tabular-nums text-foreground">{price}</span>
+        <span className="text-sm text-muted-foreground">{unit}</span>
+      </p>
+      <div className="mt-2 text-sm text-muted-foreground">{billing}</div>
+      <div className="mt-4">{cta}</div>
+      <ul className="mt-5 space-y-2 text-sm text-foreground">
+        {points.map((t) => (
+          <li key={t} className="flex gap-2">
+            <Check aria-hidden="true" strokeWidth={2.25} className="mt-0.5 size-4 shrink-0 text-success" />
+            {t}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-/** Free, Basic and Pro, with INR/USD and monthly/3-month prices. Browsable without signing in. */
+/** Free, Basic and Pro, with INR/USD prices; Pro also sells 3 months at once. Browsable without signing in. */
 export function Pricing() {
   const { session } = useAuth();
-  const [picked, setBilling] = useState<BillingInterval | null>(null);
+  const [proInterval, setProInterval] = useState<BillingInterval>('month');
   const catalogue = usePlanCatalogue();
   const credits = usePlanCredits();
   const buys = creditBuys(useCreditWeights());
@@ -73,20 +90,19 @@ export function Pricing() {
 
   const sub = session?.subscription;
   const currentPlan = sub?.plan ?? null;
-  // The 3-month plan shows only once the API sells it (an older API has no catalogue: monthly only). Basic is monthly only.
+  // The 3-month Pro shows only once the API sells it (an older API has no catalogue: monthly only). Basic is monthly only.
   const offered = offeredPrices(catalogue.data, currency);
   const basicPrice = offeredPrices(catalogue.data, currency, 'basic')[0];
-  const hasQuarter = offered.some((p) => p.interval === 'quarter');
-  const billing: BillingInterval = hasQuarter ? picked ?? 'quarter' : 'month';
-  const saving = quarterlySaving(offered);
-  const price = offered.find((p) => p.interval === billing);
   const monthly = offered.find((p) => p.interval === 'month');
+  const quarter = offered.find((p) => p.interval === 'quarter');
+  const saving = quarterlySaving(offered);
+  const interval: BillingInterval = quarter ? proInterval : 'month';
   const signinFirst = (to: string) => (session ? to : `/signin?next=${encodeURIComponent(to)}`);
-  const checkoutLink = (plan: 'basic' | 'pro', interval: BillingInterval) => signinFirst(`/checkout?plan=${plan}&interval=${interval}&currency=${currency}`);
+  const checkoutLink = (plan: 'basic' | 'pro', i: BillingInterval) => signinFirst(`/checkout?plan=${plan}&interval=${i}&currency=${currency}`);
   const manage = <Button asChild className="w-full"><Link to="/account/billing">Manage billing</Link></Button>;
   const proCta = currentPlan === 'pro' ? manage : (
     <Button asChild variant="primary" className="w-full">
-      <Link to={checkoutLink('pro', billing)}>{!session ? 'Sign in to get Pro' : currentPlan === 'basic' ? 'Upgrade to Pro' : 'Get Pro'}</Link>
+      <Link to={checkoutLink('pro', interval)}>{!session ? 'Sign in to get Pro' : currentPlan === 'basic' ? 'Upgrade to Pro' : 'Get Pro'}</Link>
     </Button>
   );
   const basicCta = currentPlan === 'basic' ? manage : currentPlan === 'pro' ? (
@@ -96,34 +112,25 @@ export function Pricing() {
   ) : (
     <Button asChild className="w-full"><Link to={checkoutLink('basic', 'month')}>{session ? 'Get Basic' : 'Sign in to get Basic'}</Link></Button>
   );
-  const controls = (
-    <>
-      {hasQuarter && (
-        <SegmentedControl<BillingInterval>
-          ariaLabel="Billing period"
-          value={billing}
-          onChange={setBilling}
-          options={[
-            { value: 'month', label: 'Monthly' },
-            { value: 'quarter', label: <>3 months{saving > 0 && <span className="text-xs font-semibold text-success">Save {saving}%</span>}</> },
-          ]}
-        />
-      )}
-      {USD_BILLING_ENABLED ? (
-        <SegmentedControl<Currency>
-          ariaLabel="Currency"
-          value={currency}
-          onChange={pickCurrency}
-          options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Priced in rupees for everyone. Cards from outside India work; billing in your own currency is coming soon.
-        </p>
-      )}
-    </>
-  );
   const freeCta = <Button asChild className="w-full"><Link to={session ? '/jobs' : '/signin'}>{session ? 'Go to jobs' : 'Create a free account'}</Link></Button>;
+  // Pro's own choice of how to pay, inside its card: the 3-month price is a Pro thing, not a page-wide toggle.
+  const radio = 'size-4 shrink-0 accent-primary';
+  const proBilling = quarter && monthly && currentPlan !== 'pro' ? (
+    <fieldset className="space-y-1.5">
+      <legend className="sr-only">How to pay for Pro</legend>
+      <label className="flex cursor-pointer items-center gap-2 text-foreground">
+        <input type="radio" name="pro-interval" className={radio} checked={interval === 'month'} onChange={() => setProInterval('month')} />
+        Monthly
+      </label>
+      <label className="flex cursor-pointer flex-wrap items-center gap-x-2 text-foreground">
+        <input type="radio" name="pro-interval" className={radio} checked={interval === 'quarter'} onChange={() => setProInterval('quarter')} />
+        3 months, {formatPrice(quarter)}
+        {saving > 0 && <span className="text-xs font-medium text-success">Save {saving}%</span>}
+      </label>
+    </fieldset>
+  ) : 'Billed monthly. Cancel any time.';
+  const hasBasic = Boolean(basicPrice);
+  const n = (v: number) => v.toLocaleString('en-IN');
 
   return (
     <Page>
@@ -132,38 +139,61 @@ export function Pricing() {
         description="Finding and tracking jobs is free. Basic and Pro add the AI that reads each posting, scores your fit and drafts your applications."
       />
 
-      {/* Phones: the toggle sits above the table; wider screens put it in the table's empty corner. */}
-      <div className="mb-6 flex flex-wrap items-center gap-3 sm:hidden">{controls}</div>
+      <div className={cn('grid gap-x-4', hasBasic ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
+        <PlanCard
+          name="Free"
+          tagline="Search, track and autofill."
+          current={currentPlan === 'free'}
+          price={formatPrice({ amount: 0, currency, interval: 'month' })}
+          unit="forever"
+          billing="No card needed."
+          cta={freeCta}
+          points={[`${n(credits.free)} AI credits a month to try the AI`, 'Search, pipeline, autofill and export']}
+        />
+        {hasBasic && (
+          <PlanCard
+            name="Basic"
+            tagline="AI for the jobs you pick."
+            current={currentPlan === 'basic'}
+            price={formatPrice(basicPrice)}
+            unit="a month"
+            billing="Billed monthly. Cancel any time."
+            cta={basicCta}
+            points={['Everything in Free', `${n(credits.basic)} AI credits a month`, 'Match scores, drafts and tailored resumes for the jobs you pick']}
+          />
+        )}
+        <PlanCard
+          pro
+          name="Pro"
+          tagline="AI that reads every posting for you."
+          current={currentPlan === 'pro'}
+          price={monthly ? formatPrice(monthly) : '–'}
+          unit="a month"
+          billing={proBilling}
+          cta={proCta}
+          points={[
+            hasBasic ? 'Everything in Basic' : 'Everything in Free',
+            `${n(credits.pro)} AI credits a month`,
+            'Background matching on every new posting',
+            'Match alerts by push or Telegram',
+            `${n(RESULT_LIMITS.pro)} results per search, ${RESUME_LIMITS.pro} resumes`,
+          ]}
+        />
+      </div>
+      {USD_BILLING_ENABLED ? (
+        <SegmentedControl<Currency>
+          ariaLabel="Currency"
+          className="mt-4"
+          value={currency}
+          onChange={pickCurrency}
+          options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]}
+        />
+      ) : (
+        <p className="mt-4 max-w-prose text-sm text-muted-foreground">
+          Priced in rupees for everyone. Cards from outside India work; billing in your own currency is coming soon.
+        </p>
+      )}
 
-      <PlanCompare
-        corner={<div className="hidden flex-col items-start gap-3 sm:flex">{controls}</div>}
-        head={{
-          free: (
-            <PlanHead name="Free" tagline="Search, track and autofill." current={currentPlan === 'free'} price={formatPrice({ amount: 0, currency, interval: 'month' })} unit="forever" note="No card needed." />
-          ),
-          basic: (
-            <PlanHead
-              name="Basic"
-              tagline="AI for the jobs you pick."
-              current={currentPlan === 'basic'}
-              price={basicPrice ? formatPrice(basicPrice) : '–'}
-              unit="a month"
-              note={billing === 'quarter' ? 'Monthly only.' : 'Cancel any time.'}
-            />
-          ),
-          pro: (
-            <PlanHead
-              name="Pro"
-              tagline="AI that reads every posting for you."
-              current={currentPlan === 'pro'}
-              price={price ? formatPrice(price) : '–'}
-              unit={billing === 'quarter' ? 'every 3 months' : 'a month'}
-              note={billing === 'quarter' && monthly ? `Instead of ${formatPrice({ ...monthly, amount: monthly.amount * 3 })} paid monthly.` : 'Cancel any time.'}
-            />
-          ),
-          ctas: { free: freeCta, basic: basicCta, pro: proCta },
-        }}
-      />
       {session && (
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           Signed in as <span className="text-foreground">{session.user.email}</span> <PlanBadge plan={session.subscription.plan} />
@@ -171,6 +201,9 @@ export function Pricing() {
       )}
 
       <div className="mt-12">
+        <Section title="Compare the plans" id="compare">
+          <PlanCompare />
+        </Section>
         <Section title="What an AI credit buys" id="credits">
           <div className="max-w-prose space-y-3 text-sm text-muted-foreground">
             <p>
