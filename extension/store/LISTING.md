@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Copy for the Developer Dashboard, version 1.0.2 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
+Copy for the Developer Dashboard, version 1.0.3 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
 the disclosures below against what the extension actually does.
 
 ## Store listing

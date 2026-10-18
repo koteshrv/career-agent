@@ -137,7 +137,7 @@ export function autofillGeneric(
         'input[data-ph-id*="lastName" i]',
         'input[name*="lastName" i]',
         'input[name*="last_name" i]',
-        'input[name*="lname" i]',
+        'input[name*="lname" i]:not([name*="fullname" i])',
         'input[id*="lastName" i]',
         'input[id*="last_name" i]',
         'input[aria-label*="last name" i]',

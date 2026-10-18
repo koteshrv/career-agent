@@ -372,3 +372,11 @@ describe('Backend mapping adapter', () => {
     }
   });
 });
+
+describe('Generic forms', () => {
+  it('a name="fullname" field gets the full name, not the last name ("ful-lname")', async () => {
+    const doc = page('<form><label for="fn">Full name</label><input id="fn" name="fullname"><label for="em">Email</label><input id="em" name="email" type="email"></form>', 'https://careers.example.com/apply');
+    await executeAutofill(p, doc.location.href, doc, {});
+    assert.equal(val(doc, '#fn'), 'Arjun Rao');
+  });
+});

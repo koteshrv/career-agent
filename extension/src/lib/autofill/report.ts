@@ -59,7 +59,7 @@ function groupLabel(el: Element): string {
 const isFile = (el: Element) => el instanceof HTMLInputElement && el.type === 'file';
 
 /** react-select keeps the picked value beside its (always empty) input. */
-const comboValue = (el: Element) => el.closest('[class*="control"]')?.querySelector('[class*="singleValue"], [class*="multiValue"]')?.textContent?.trim() || '';
+const comboValue = (el: Element) => el.closest('[class*="control"]')?.querySelector('[class*="singleValue"], [class*="single-value"], [class*="multiValue"]')?.textContent?.trim() || '';
 
 function labelFor(el: Element): string {
   if (isFile(el) && groupLabel(el)) return groupLabel(el).slice(0, 80);
