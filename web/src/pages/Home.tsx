@@ -5,7 +5,7 @@ import useSWRInfinite from 'swr/infinite';
 import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock, ArrowLeft, SearchX } from 'lucide-react';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
-import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank } from '../lib/jobQuery';
+import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
 import { getStoredProfile } from '../lib/profileStorage';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning, BATCH } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
@@ -133,17 +133,22 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
   const excludes = useMemo(() => (matches ? excludeTerms(defaults) : []), [matches, defaults]);
+  // For you re-applies title exclusions and "Open to" here, for API versions that ignore `exclude`, `remote` or a second `country`.
+  const keep = useCallback(
+    (j: Job) => !excludes.some((t) => j.title.toLowerCase().includes(t)) && (!place.openTo || openToAllows(j, place.openTo)),
+    [excludes, place]
+  );
 
   const jobs = useMemo(() => {
     if (fromServer) return serverMatches.map((m) => m.job);
-    const list = excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
-    if (!matches) return list;
+    if (!matches) return excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
+    const list = rawJobs.filter(keep);
     // Hand-picked postings join the search results; evaluated postings float to the top by score, then the
     // user's own cities, then the rest of their country, abroad last.
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
     return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1) || placeRank(b, place) - placeRank(a, place));
-  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches, place]);
+  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches, place, keep]);
 
   const total = fromServer ? undefined : data?.[0]?.total;
   const last = data?.[data.length - 1];
@@ -201,7 +206,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const begin = () => {
     setEvalOpen(false);
     clearRun();
-    startRun(baseParams, chosen, pinnedJobs, excludes);
+    startRun(baseParams, chosen, pinnedJobs, keep);
   };
 
   const summary = isLoadingInitialData

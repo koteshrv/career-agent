@@ -96,9 +96,9 @@ const textOf = (j: Job & { excerpt?: string | null }) => j.excerpt || j.descript
 
 /**
  * Evaluate up to `target` not-yet-scored postings for this search. `extra` (pinned postings) go first.
- * `excludes` re-applies title exclusions for API versions that ignore the parameter.
+ * `keep` re-applies title exclusions and "Open to" for API versions that ignore those parameters.
  */
-export async function startRun(params: URLSearchParams, target: number, extra: Job[], excludes: string[]) {
+export async function startRun(params: URLSearchParams, target: number, extra: Job[], keep: (j: Job) => boolean) {
   if (isRunning() || target < 1) return;
   set({ ...IDLE, phase: 'collecting', target });
   // Server AI is the default; an installed extension only takes over when BYOK is switched back on.
@@ -107,7 +107,7 @@ export async function startRun(params: URLSearchParams, target: number, extra: J
   const queue: Candidate[] = [];
   const take = (j: Job & { excerpt?: string | null }) => {
     if (queue.length >= target || done.has(j.id) || queue.some((q) => q.id === j.id)) return;
-    if (excludes.length && excludes.some((t) => j.title.toLowerCase().includes(t))) return;
+    if (!keep(j)) return;
     queue.push({ id: j.id, title: j.title, company: j.company, location: j.location || undefined, description: textOf(j) });
   };
 

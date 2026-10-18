@@ -14,7 +14,10 @@ import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { DIGEST_DEFAULTS, pullServerProfile, pushServerProfile } from '../lib/serverProfile';
 import { ApiError } from '../lib/saas/client';
-import { terms } from '../lib/jobQuery';
+import { DEFAULT_OPEN_TO, terms, type OpenTo } from '../lib/jobQuery';
+import { countries, countryName } from '../lib/countries';
+import { useResumes } from '../lib/saas/hooks';
+import { Link } from 'react-router-dom';
 
 /** '' clears a number field; anything else is read as a number. */
 const num = (v: string): number | null => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -152,6 +155,18 @@ export function Profile() {
   const markForUploads = async (id: string) => {
     try { setResumes(await sendExtensionMessage<ResumeMeta[]>({ action: 'set_upload_resume', payload: { id } })); } catch (err) { toast(err instanceof Error ? err.message : String(err), 'error'); }
   };
+  // "Open to": shown with the defaults until the user changes it; only then is it saved (and For you follows it).
+  const openTo = profile.openTo ?? DEFAULT_OPEN_TO;
+  const changeOpenTo = (patch: Partial<OpenTo>) => change('openTo', { ...openTo, ...patch });
+  const [countryQuery, setCountryQuery] = useState('');
+  const countryHits = countryQuery.trim()
+    ? countries().filter((c) => !openTo.relocate_countries.includes(c.code) && (c.name.toLowerCase().includes(countryQuery.trim().toLowerCase()) || c.code === countryQuery.trim().toUpperCase())).slice(0, 8)
+    : [];
+  const addCountry = (code: string) => {
+    changeOpenTo({ relocate_countries: [...openTo.relocate_countries, code] });
+    setCountryQuery('');
+  };
+  const accountResumes = useResumes();
   const kindLabel: Record<ResumeKind, string> = { pdf: 'PDF', tex: 'LaTeX', md: 'Markdown', txt: 'Text' };
   const fullName = `${profile.firstName} ${profile.lastName}`.trim();
 
@@ -201,6 +216,76 @@ export function Profile() {
                 Once these defaults are set, head over to the <strong>For you</strong> tab. The app will constantly search for these target roles, and you can use the <strong>Evaluate with AI</strong> button to score every new posting against your profile, one credit each.
               </p>
             </div>
+          </div>
+        </div>
+      </Section>
+
+      <Section id="open-to" title="Open to" description={<>Where you would take a job. <strong>For you</strong> searches these places, your preferred cities first.</>}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+            <input type="checkbox" checked={openTo.india} onChange={(e) => changeOpenTo({ india: e.target.checked })} className="mt-0.5 size-4 accent-primary" />
+            <span>
+              <span className="block text-base font-medium text-foreground">Jobs in India</span>
+              <span className="block text-sm text-muted-foreground">Office, hybrid and remote roles based in India.</span>
+            </span>
+          </label>
+          <Field label="Remote roles based elsewhere" hint="Remote postings you can take from where you live.">
+            <Select value={openTo.remote} onChange={(e) => changeOpenTo({ remote: e.target.value as OpenTo['remote'] })}>
+              <option value="none">None</option>
+              <option value="india">Only those open to India</option>
+              <option value="apac">Across Asia-Pacific</option>
+              <option value="worldwide">Worldwide</option>
+            </Select>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Countries you would relocate to" hint="Search by name or two-letter code.">
+              <Input
+                type="search"
+                value={countryQuery}
+                onChange={(e) => setCountryQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && countryHits[0]) {
+                    e.preventDefault();
+                    addCountry(countryHits[0].code);
+                  }
+                }}
+                placeholder="Germany, Singapore, AE"
+                aria-controls="relocate-results"
+                autoComplete="off"
+              />
+            </Field>
+            {countryHits.length > 0 && (
+              <ul id="relocate-results" aria-label="Matching countries" className="mt-1.5 max-h-60 overflow-y-auto rounded-md border border-border bg-card py-1">
+                {countryHits.map((c) => (
+                  <li key={c.code}>
+                    <button type="button" onClick={() => addCountry(c.code)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm text-foreground hover:bg-muted cursor-pointer">
+                      {c.name}
+                      <span className="font-mono text-xs text-muted-foreground">{c.code}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {countryQuery.trim() && countryHits.length === 0 && <p className="mt-1.5 text-sm text-muted-foreground">No country matches “{countryQuery.trim()}”.</p>}
+            {openTo.relocate_countries.length > 0 && (
+              <ul aria-label="Relocation countries" className="mt-3 flex flex-wrap gap-2">
+                {openTo.relocate_countries.map((code) => (
+                  <li key={code}>
+                    <Chip size="sm" className="pr-1">
+                      {countryName(code)}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${countryName(code)}`}
+                        onClick={() => changeOpenTo({ relocate_countries: openTo.relocate_countries.filter((c) => c !== code) })}
+                        className="inline-flex size-5 items-center justify-center rounded-full hover:bg-border cursor-pointer"
+                      >
+                        <X />
+                      </button>
+                    </Chip>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       </Section>
@@ -529,7 +614,21 @@ export function Profile() {
         </div>
       </Section>
 
-      <Section id="resume" title="Resumes" description="The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. Everything stays in the extension.">
+      <Section
+        id="resume"
+        title="Resumes"
+        description={
+          <>
+            The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. Everything here stays in the extension.
+            {accountResumes.data && (
+              <>
+                {' '}Your account keeps PDFs too, in{' '}
+                <Link to="/account#resumes" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Account, Resumes</Link>.
+              </>
+            )}
+          </>
+        }
+      >
         <div className="rounded-md border border-border bg-card">
           {resumes === null ? (
             <p className="p-4 text-sm text-muted-foreground">{resumeNote || 'Connect the extension to store resumes.'}</p>
