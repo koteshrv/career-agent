@@ -15,6 +15,14 @@ test('matches only zwayam jobview urls', () => {
   assert.equal(zwayam.matches({ url: URL1, ats_provider: 'lever' }), false);
 });
 
+test('matches a tenant jobview url stored without a provider (or as generic)', () => {
+  assert.equal(zwayam.matches({ url: URL1 }), true);
+  assert.equal(zwayam.matches({ url: URL1, ats_provider: 'generic' }), true);
+  assert.equal(zwayam.matches({ url: 'https://careers.persistent.com/careers' }), false);
+  assert.equal(zwayam.matches({ url: 'https://example.com/jobview/x-2026' }), false);
+  assert.ok(zwayam.hosts.includes('careers.rsystems.com'));  // from providers.json zwayam_domain
+});
+
 test('parse: title + stripped JD with list structure, no markup', () => {
   const r = parseZwayamJob(fx);
   assert.equal(r.closed, false);
