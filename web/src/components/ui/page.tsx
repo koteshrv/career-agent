@@ -3,7 +3,7 @@ import { cn } from '../../lib/utils';
 import { SiteFooter } from '../SiteFooter';
 
 interface PageProps {
-  /** narrow: forms, settings and legal (800px). wide: lists and grids (1360px). full: the Pipeline board and the landing page, edge to edge. */
+  /** narrow: forms, settings and legal (800px). wide: lists and grids (1360px). full: the landing page and the Pipeline board, to the header's 1920px. */
   width?: 'narrow' | 'wide' | 'full';
   className?: string;
   /** Slim site footer (About, privacy, source) at the bottom of the page. Off for full-height workspaces. */
@@ -13,31 +13,28 @@ interface PageProps {
   children: React.ReactNode;
 }
 
-const measure = (width: 'narrow' | 'wide' | 'full') => (width === 'narrow' ? 'max-w-[800px]' : width === 'wide' ? 'max-w-[1360px]' : '');
+const measure = { narrow: 'max-w-[800px]', wide: 'max-w-[1360px]', full: '' } as const;
 
 /**
- * Scrollable page body with one of three content measures. The footer sits
- * outside the content measure, at the header's width, and is pushed to the
- * bottom of the viewport on short pages, so it looks the same on every page.
+ * Scrollable page body. Every page sits in the header's frame (1920px, centred, px-4 sm:px-8), so content starts
+ * under the logo on every screen; `width` only caps how far it runs to the right. The footer uses the same frame
+ * and is pushed to the bottom of the viewport on short pages.
  */
 export function Page({ width = 'narrow', className, footer = true, bottomBar = false, children }: PageProps) {
   // `relative`: an absolutely positioned descendant (every sr-only input, caption and label) is otherwise placed against
   // the document, at its offset deep inside this scroller, and the document grows a second scrollbar.
-  if (!footer) {
-    return (
-      <div className="relative flex-1 min-h-0 overflow-y-auto">
-        <div className={cn('mx-auto w-full px-4 sm:px-8 py-8 pb-6 md:pb-12', measure(width), className)}>{children}</div>
-      </div>
-    );
-  }
   return (
     <div className="relative flex-1 min-h-0 overflow-y-auto">
       <div className="flex min-h-full flex-col">
-        <div className={cn('mx-auto w-full flex-1 px-4 sm:px-8 pt-8 pb-12', measure(width), className)}>{children}</div>
-        {/* Clearance below the footer: the tab bar (3.5rem + safe area) below lg, plus the page's own fixed bar if it has one. */}
-        <div className={cn(bottomBar ? 'pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-14' : 'pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0')}>
-          <SiteFooter />
+        <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col px-4 sm:px-8">
+          <div className={cn('w-full flex-1', footer ? 'pt-8 pb-12' : 'py-8 pb-6 md:pb-12', measure[width], className)}>{children}</div>
         </div>
+        {/* Clearance below the footer: the tab bar (3.5rem + safe area) below lg, plus the page's own fixed bar if it has one. */}
+        {footer && (
+          <div className={cn(bottomBar ? 'pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-14' : 'pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0')}>
+            <SiteFooter />
+          </div>
+        )}
       </div>
     </div>
   );

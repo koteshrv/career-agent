@@ -120,7 +120,8 @@ export function SignIn() {
   };
 
   return (
-    <Page>
+    // full: the sign-in column centres on the screen rather than in an 800px measure.
+    <Page width="full">
       <div className="mx-auto w-full max-w-sm sm:pt-6">
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">
           {step === 'email' ? 'Sign in to CareerAgent' : 'Check your email'}
