@@ -184,12 +184,6 @@ export const mockClient: SaasClient = {
       return { ...a, subscription: { ...a.subscription, cancelAtPeriodEnd: true } };
     }),
 
-  resumeSubscription: () =>
-    withAccount((a) => {
-      if (a.subscription.plan !== 'pro') throw new ApiError(400, 'No subscription to resume.');
-      return { ...a, subscription: { ...a.subscription, cancelAtPeriodEnd: false } };
-    }),
-
   listInvoices: () => {
     const s = load();
     return s.signedIn ? delay(s.invoices) : Promise.reject(new ApiError(401, 'Sign in first.'));

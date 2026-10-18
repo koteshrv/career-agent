@@ -24,7 +24,6 @@ export interface SaasClient {
   createCheckout(input: { interval: BillingInterval; currency: Currency }): Promise<CheckoutOrder>;
   confirmCheckout(input: { orderId: string; paymentId: string; signature: string }): Promise<Session>;
   cancelSubscription(): Promise<Session>;
-  resumeSubscription(): Promise<Session>;
   listInvoices(): Promise<Invoice[]>;
   deleteAccount(): Promise<void>;
   // AI (contract 6.1). 403 = needs Pro, 402 = out of credits, 502 = model failed (credits refunded).
@@ -121,7 +120,8 @@ export interface CheckoutOrder {
   currency: Currency;
 }
 
-export interface Invoice { id: string; date: string; amount: number; currency: Currency; status: 'paid' | 'open' | 'failed'; url: string | null }
+/** `status` may be one this build does not know yet: render it, never assume the list is closed. */
+export interface Invoice { id: string; date: string; amount: number; currency: Currency; status: 'paid' | 'open' | 'failed' | 'refunded' | (string & {}); url: string | null }
 
 export class ApiError extends Error {
   status: number;
@@ -178,7 +178,6 @@ const http: SaasClient = {
   createCheckout: (input) => call('/v1/billing/checkout', { method: 'POST', body: JSON.stringify(input) }),
   confirmCheckout: (input) => call('/v1/billing/confirm', { method: 'POST', body: JSON.stringify(input) }),
   cancelSubscription: () => call('/v1/billing/subscription/cancel', { method: 'POST' }),
-  resumeSubscription: () => call('/v1/billing/subscription/resume', { method: 'POST' }),
   listInvoices: () => call('/v1/billing/invoices'),
   deleteAccount: () => call('/v1/account', { method: 'DELETE' }),
   evaluate: (input) => call('/v1/ai/evaluate', { method: 'POST', body: JSON.stringify(input) }),
