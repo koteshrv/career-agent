@@ -63,9 +63,10 @@ export const config = {
   emailFrom: process.env.EMAIL_FROM || 'CareerAgent <login@careeragent.fyi>',
   // Circuit breaker on the mail provider's quota (Resend free tier: 100/day).
   emailDailyLimit: int('EMAIL_DAILY_LIMIT', 100),
-  // Pro prices in rupees, GST included. Each must equal the amount of its
-  // Razorpay plan (RAZORPAY_PLAN_PRO_INR_*): Razorpay charges the plan, this
-  // is only what checkout and the pricing page show.
+  // Pro prices in rupees before 18% GST, as checkout and the pricing page show
+  // them. Razorpay charges its plan (RAZORPAY_PLAN_PRO_INR_*), whose amount
+  // must be price x 1.18 in paise (299 -> 35282, 799 -> 94282); checkout
+  // answers 503 when it is not.
   priceInrMonthly: int('PRICE_INR_MONTHLY', 299),
   priceInrQuarterly: int('PRICE_INR_QUARTERLY', 799),
 };

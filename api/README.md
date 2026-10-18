@@ -90,11 +90,10 @@ Accounts, billing and the paid AI layer:
 | `DELETE /v1/account` | Delete the account and everything personal in it |
 | `POST /v1/billing/checkout` | Start a Pro subscription (Razorpay; INR only so far) |
 | `POST /v1/billing/confirm` | Confirm the payment Checkout.js returned |
-| `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period |
-| `POST /v1/billing/subscription/resume` | Undo a pending cancellation |
+| `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period (a `past_due` one ends now). Razorpay cannot undo a cancellation: to continue after the period, subscribe again |
 | `GET /v1/billing/invoices` | This account's invoices |
 | `GET /v1/billing/plans` | Public: the Pro plans on sale (`month`, `quarter`) and their INR prices, plus `free_credits`, Free's monthly allowance |
-| `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified). Subscribe it to `subscription.*`, `payment.failed` and `refund.processed`: a full refund ends Pro at once and cancels the subscription. |
+| `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified); the events to register are under [Razorpay setup](#razorpay-setup). A full refund ends Pro at once and cancels the subscription. |
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
 | `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |
@@ -155,8 +154,8 @@ Accounts, billing and AI are off until they are configured; each group is indepe
 | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | email sign-in | `log` (default, writes the code to the log outside production) or `resend`. |
 | `GOOGLE_CLIENT_ID`/`_SECRET`, `GITHUB_CLIENT_ID`/`_SECRET` | OAuth sign-in | Per provider; an unconfigured provider redirects back with `provider_unavailable` instead of failing. |
 | `COOKIE_SECURE`, `COOKIE_SAMESITE` | accounts | Session cookie flags. `Secure` defaults to on when `NODE_ENV=production`. |
-| `RAZORPAY_KEY_ID`/`_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR_MONTH`/`_QUARTER` | billing | Checkout answers `503` until the keys, the webhook secret and that plan's id are set; `GET /v1/billing/plans` lists only plans with an id. `_QUARTER` is a Razorpay plan with period `monthly`, interval `3`. Also set `CRON_TOKEN` and run the reconcile below. The yearly plan is no longer sold; a subscription already on it keeps renewing until cancelled. |
-| `PRICE_INR_MONTHLY`, `PRICE_INR_QUARTERLY` | billing | Pro prices in rupees, GST included (defaults `299` and `799`). Each must equal its Razorpay plan's amount: Razorpay charges the plan, these are what checkout and the pricing page show. |
+| `RAZORPAY_KEY_ID`/`_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR_MONTH`/`_QUARTER` | billing | Checkout answers `503` until the keys, the webhook secret and that plan's id are set; `GET /v1/billing/plans` lists only plans with an id. See [Razorpay setup](#razorpay-setup). The yearly plan is no longer sold; a subscription already on it keeps renewing until cancelled. |
+| `PRICE_INR_MONTHLY`, `PRICE_INR_QUARTERLY` | billing | Pro prices in rupees **before** 18% GST (defaults `299` and `799`), as checkout and the pricing page show them. Razorpay charges the plan, so each plan's amount must be the price × 1.18 in paise (`35282`, `94282`); checkout checks it once per plan id and answers `503` on a mismatch. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | the AI layer | Server-side only; the browser never sees the key. Default model `gemini-2.5-flash-lite`, thinking off. |
 | `AI_RPM_USER` | the AI layer | AI calls per user per minute (default 10). Over it: `429 {code:'ai_limit', scope:'minute', resets_at}`. Replaces `AI_RATE_LIMIT_PER_MIN`. |
 | `FREE_MONTHLY_CREDITS` | the AI layer | Credits a Free account gets per calendar month (UTC), resetting on the 1st (default 10). Free spends them on `/v1/ai/evaluate`, `/draft` and `/resume-import` like Pro, still within `AI_DAILY_FREE`, `AI_MONTHLY_TOKENS_FREE` and the budget pause; out of them is `402 out_of_credits` with an upgrade hint. `0` turns it off: Free gets `403 upgrade_required`. Background matching stays Pro-only either way. |
@@ -179,8 +178,22 @@ There is no database step. On every boot the API brings the schema up to date be
 ### 3. Expose the API
 `api` publishes no host port on purpose (see the comment in `docker-compose.yml`) — put a reverse proxy of your choice in front of it (nginx, Caddy, a tunneling service), added as its own service on `db-network` and pointed at `api:3000`. Set `TRUSTED_IP_HEADER` to the header that proxy sets with the real client IP. Without it, rate limiting is off and every client behind the proxy counts as the same reporter.
 
+### Razorpay setup
+1. **Plans** (Subscriptions → Plans), at the GST-inclusive amount, since Razorpay charges the plan as is:
+
+   | Plan | Period | Interval | Amount | Env |
+   |---|---|---|---|---|
+   | Pro monthly | `monthly` | `1` | `35282` paise (₹299 + 18% GST = ₹352.82) | `RAZORPAY_PLAN_PRO_INR_MONTH` |
+   | Pro every 3 months | `monthly` | `3` | `94282` paise (₹799 + 18% GST = ₹942.82) | `RAZORPAY_PLAN_PRO_INR_QUARTER` |
+
+   A plan cannot be edited: for a new price, create a new plan and change both its env and `PRICE_INR_*`.
+2. **Webhook** (Account & Settings → Webhooks) to `https://<api>/v1/billing/webhooks/razorpay`, its secret in `RAZORPAY_WEBHOOK_SECRET`, with these events: `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.paused`, `subscription.resumed`, `subscription.cancelled`, `subscription.completed`, `payment.failed`, `refund.processed`, `invoice.paid`. (`subscription.authenticated` and `subscription.updated` may be on too; they are acknowledged and change nothing.)
+3. **Cron**: `CRON_TOKEN` and the daily reconcile below.
+
+An unpaid checkout expires at Razorpay after 30 minutes. A user who cancels keeps Pro to the end of the period and subscribes again after it; there is no resume, because Razorpay cannot undo a cancellation.
+
 ### Billing reconcile (cron)
-Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. It is also what cancels a deleted account's subscription when the provider was unreachable at the time (`DELETE /v1/account` erases the account anyway rather than refusing), so with billing enabled this is not optional. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay and re-applies its status, writing nothing when the two already agree:
+Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. It is also what cancels a deleted account's subscription when the provider was unreachable at the time (`DELETE /v1/account` erases the account anyway rather than refusing), so with billing enabled this is not optional. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay (unpaid checkouts only in their first two days, after the paying ones) and re-applies its status, writing nothing when the two already agree:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconcile
 # -> {"checked":12,"updated":1,"failed":0}

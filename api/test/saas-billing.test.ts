@@ -35,6 +35,27 @@ let userId: string;
 let calls: { method: string; path: string; body: any }[];
 let subCounter = 0;
 
+// The Razorpay plans charge the price plus 18% GST, in paise: 299 → 35282, 799 → 94282.
+const PLAN_PAISE: Record<string, number> = { plan_month: 35282, plan_quarter: 94282 };
+
+/** A fake Razorpay: GET /subscriptions/:id answers `status` (merged with `extra`). */
+function mockRazorpay(status = 'active', extra: Record<string, unknown> = {}) {
+  http.fetch = vi.fn(async (url: any, init: any) => {
+    const path = String(url).replace('https://api.razorpay.com/v1', '');
+    const id = path.split('/')[2];
+    calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : undefined });
+    expect(init.headers.authorization).toBe(`Basic ${Buffer.from('rzp_test_key:key-secret').toString('base64')}`);
+    if (init.method === 'POST' && path === '/subscriptions') {
+      return Response.json({ id: `sub_${++subCounter}`, status: 'created', current_start: null, current_end: null });
+    }
+    if (path.startsWith('/plans/')) return Response.json({ id, item: { amount: PLAN_PAISE[id] } });
+    if (path.startsWith('/invoices/')) return Response.json({ id, short_url: `https://rzp.io/i/${id}` });
+    if (init.method === 'GET') return Response.json({ id, status, current_start: now(), current_end: now() + 30 * 86400, ...extra });
+    return Response.json({ ok: true });
+  }) as any;
+}
+const created = () => calls.filter((c) => c.method === 'POST' && c.path === '/subscriptions');
+
 beforeAll(async () => {
   await app.ready();
   config.cronToken = 'cron-secret';
@@ -42,22 +63,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await pool.query('TRUNCATE subscriptions, invoices, webhook_events, users CASCADE');
-  const keys = await redis.keys('ratelimit:billing-checkout:*');
+  const keys = await redis.keys('ratelimit:billing-*');
   if (keys.length) await redis.del(...keys);
   userId = (await pool.query(`INSERT INTO users (email) VALUES ('test@example.com') RETURNING id`)).rows[0].id;
   calls = [];
-  http.fetch = vi.fn(async (url: any, init: any) => {
-    const path = String(url).replace('https://api.razorpay.com/v1', '');
-    calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : undefined });
-    expect(init.headers.authorization).toBe(`Basic ${Buffer.from('rzp_test_key:key-secret').toString('base64')}`);
-    if (init.method === 'POST' && path === '/subscriptions') {
-      return Response.json({ id: `sub_${++subCounter}`, status: 'created', current_start: null, current_end: null });
-    }
-    if (init.method === 'GET') {
-      return Response.json({ id: path.split('/')[2], status: 'active', current_start: now(), current_end: now() + 30 * 86400 });
-    }
-    return Response.json({ ok: true });
-  }) as any;
+  mockRazorpay();
 });
 
 const post = (url: string, payload: unknown = {}, user: string | null = userId) =>
@@ -73,10 +83,14 @@ const confirmBody = (orderId: string, paymentId = 'pay_1') => ({
   orderId, paymentId, signature: hmac('key-secret', `${paymentId}|${orderId}`),
 });
 
-function webhook(event: string, entity: Record<string, unknown>, opts: { id?: string; payment?: any; signature?: string } = {}) {
+function webhook(event: string, entity: Record<string, unknown>, opts: { id?: string; payment?: any; signature?: string; invoice?: any } = {}) {
   const body = JSON.stringify({
     event,
-    payload: { subscription: { entity }, ...(opts.payment ? { payment: { entity: opts.payment } } : {}) },
+    payload: {
+      subscription: { entity },
+      ...(opts.payment ? { payment: { entity: opts.payment } } : {}),
+      ...(opts.invoice ? { invoice: { entity: opts.invoice } } : {}),
+    },
   });
   return app.inject({
     method: 'POST',
@@ -95,24 +109,62 @@ describe('billing', () => {
     expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' }, null)).statusCode).toBe(401);
   });
 
-  it('checkout creates a subscription row from the server price, and reuses it', async () => {
+  it('checkout creates a subscription row from the server price, and reuses it while unpaid', async () => {
     const res = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
     expect(res.json()).toEqual({ provider: 'razorpay', orderId: 'sub_' + subCounter, keyId: 'rzp_test_key', amount: 299, currency: 'INR' });
-    expect(calls[0].body).toMatchObject({ plan_id: 'plan_month', total_count: 120, notes: { user_id: userId } });
+    expect(created()).toHaveLength(1);
+    const body = created()[0].body;
+    expect(body).toMatchObject({ plan_id: 'plan_month', total_count: 120, notes: { user_id: userId } });
+    expect(body.expire_by - now()).toBeGreaterThan(29 * 60);
+    expect(body.expire_by - now()).toBeLessThanOrEqual(30 * 60);
     const { rows } = await pool.query('SELECT * FROM subscriptions');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ user_id: userId, status: 'created', amount: 299, provider: 'razorpay' });
     expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'none' });
 
+    mockRazorpay('created');
     const again = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
     expect(again.json().orderId).toBe(res.json().orderId);
-    expect(calls).toHaveLength(1);
+    expect(created()).toHaveLength(1);
+
+    // Paid in another tab, webhook not here yet: not handed out again, and no second subscription.
+    mockRazorpay('authenticated');
+    const paid = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
+    expect(paid.statusCode).toBe(409);
+    expect(created()).toHaveLength(1);
+
+    // Expired unpaid at Razorpay: closed here, and a new one is created.
+    mockRazorpay('expired');
+    const fresh = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
+    expect(fresh.statusCode).toBe(200);
+    expect(fresh.json().orderId).not.toBe(res.json().orderId);
+    expect((await pool.query('SELECT status FROM subscriptions ORDER BY created_at')).rows.map((r) => r.status)).toEqual(['canceled', 'created']);
+  });
+
+  it('answers 503 when the plan amount is not the price plus GST, or the webhook secret is missing', async () => {
+    const saved = config.priceInrMonthly;
+    config.priceInrMonthly = 349; // the plan charges 35282 paise, for 299
+    try {
+      const res = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
+      expect(res.statusCode).toBe(503);
+      expect(res.json().error).toMatch(/Payments are not available right now/);
+    } finally {
+      config.priceInrMonthly = saved;
+    }
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    try {
+      expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' })).statusCode).toBe(503);
+    } finally {
+      process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook-secret';
+    }
+    expect(created()).toHaveLength(0);
+    expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' })).statusCode).toBe(200);
   });
 
   it('sells a 3-month plan at the configured price; yearly is no longer sold', async () => {
     const res = await post('/v1/billing/checkout', { interval: 'quarter', currency: 'INR' });
     expect(res.json()).toMatchObject({ amount: 799, currency: 'INR' });
-    expect(calls[0].body).toMatchObject({ plan_id: 'plan_quarter', total_count: 40 });
+    expect(created()[0].body).toMatchObject({ plan_id: 'plan_quarter', total_count: 40 });
     expect((await pool.query('SELECT interval, amount FROM subscriptions')).rows).toEqual([{ interval: 'quarter', amount: 799 }]);
     expect((await post('/v1/billing/checkout', { interval: 'year', currency: 'INR' })).json().code).toBe('invalid_input');
 
@@ -191,20 +243,25 @@ describe('billing', () => {
     expect((await getSubscription(userId)).status).toBe('past_due');
   });
 
-  it('charged extends the period and records an invoice once', async () => {
+  it('charged extends the period and records an invoice once, with its Razorpay link', async () => {
     const orderId = await checkout();
     await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 86400 });
     const end = now() + 31 * 86400;
-    const payment = { id: 'pay_9', invoice_id: 'inv_9', amount: 29900, currency: 'INR', created_at: now() };
+    const payment = { id: 'pay_9', invoice_id: 'inv_9', amount: 35282, currency: 'INR', created_at: now() };
     const charged = () => webhook('subscription.charged', { id: orderId, current_start: now(), current_end: end }, { payment });
     expect((await charged()).statusCode).toBe(200);
     await charged(); // a new event id for the same payment must not duplicate the invoice
 
     expect((await getSubscription(userId)).currentPeriodEnd).toBe(new Date(end * 1000).toISOString());
-    const list = await app.inject({ method: 'GET', url: '/v1/billing/invoices', headers: { 'x-test-user': userId } });
-    expect(list.json()).toEqual([
-      { id: 'inv_9', date: new Date(payment.created_at * 1000).toISOString(), amount: 299, currency: 'INR', status: 'paid', url: null },
-    ]);
+    const list = () => app.inject({ method: 'GET', url: '/v1/billing/invoices', headers: { 'x-test-user': userId } });
+    await vi.waitFor(async () => expect((await list()).json()).toEqual([
+      { id: 'inv_9', date: new Date(payment.created_at * 1000).toISOString(), amount: 352.82, currency: 'INR', status: 'paid', url: 'https://rzp.io/i/inv_9' },
+    ]));
+    expect(calls.filter((c) => c.path === '/invoices/inv_9')).toHaveLength(1);
+
+    // invoice.paid carries the link too.
+    await webhook('invoice.paid', { id: orderId }, { invoice: { id: 'inv_9', short_url: 'https://rzp.io/i/other' } });
+    expect((await list()).json()[0].url).toBe('https://rzp.io/i/other');
   });
 
   it('halted → past_due, Pro only through the grace period', async () => {
@@ -216,7 +273,29 @@ describe('billing', () => {
     expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'past_due' });
   });
 
-  it('cancel at period end, then resume', async () => {
+  it('halted carrying a future current_end does not stretch the grace period (webhook or reconcile)', async () => {
+    const orderId = await checkout();
+    const end = now() + 86400;
+    await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: end });
+    await webhook('subscription.halted', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 });
+    expect(await getSubscription(userId)).toMatchObject({ status: 'past_due', currentPeriodEnd: new Date(end * 1000).toISOString() });
+
+    mockRazorpay('halted', { current_end: now() + 60 * 86400 });
+    await reconcileSubscriptions();
+    expect((await getSubscription(userId)).currentPeriodEnd).toBe(new Date(end * 1000).toISOString());
+  });
+
+  it('paused → past_due, resumed → active', async () => {
+    const orderId = await checkout();
+    await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 86400 });
+    await webhook('subscription.paused', { id: orderId });
+    expect((await getSubscription(userId)).status).toBe('past_due');
+    const end = now() + 30 * 86400;
+    await webhook('subscription.resumed', { id: orderId, current_start: now(), current_end: end });
+    expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', status: 'active', currentPeriodEnd: new Date(end * 1000).toISOString() });
+  });
+
+  it('cancel at period end keeps Pro until then; a new checkout only after it', async () => {
     const orderId = await checkout();
     await post('/v1/billing/confirm', confirmBody(orderId));
 
@@ -225,12 +304,41 @@ describe('billing', () => {
     expect(cancelled.json().subscription).toMatchObject({ plan: 'pro', cancelAtPeriodEnd: true });
     expect(calls.at(-1)).toEqual({ method: 'POST', path: `/subscriptions/${orderId}/cancel`, body: { cancel_at_cycle_end: 1 } });
     expect((await post('/v1/billing/subscription/cancel')).json().code).toBe('no_subscription');
+    // There is no resume: Razorpay cannot undo a cancellation.
+    expect((await post('/v1/billing/subscription/resume')).statusCode).toBe(404);
 
-    const resumed = await post('/v1/billing/subscription/resume');
-    expect(resumed.statusCode).toBe(200);
-    expect(resumed.json().subscription).toMatchObject({ plan: 'pro', status: 'active', cancelAtPeriodEnd: false });
-    expect(calls.at(-1)!.path).toBe(`/subscriptions/${orderId}/cancel_scheduled_changes`);
-    expect((await post('/v1/billing/subscription/resume')).json().code).toBe('no_subscription');
+    expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' })).statusCode).toBe(409);
+    // The period ends before subscription.cancelled arrives: Free, and free to subscribe again.
+    await pool.query(`UPDATE subscriptions SET current_period_end = now() - interval '1 minute'`);
+    expect((await getSubscription(userId)).plan).toBe('free');
+    const again = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
+    expect(again.statusCode).toBe(200);
+
+    // The new one activating closes the old row without asking Razorpay to cancel it twice.
+    calls = [];
+    await webhook('subscription.activated', { id: again.json().orderId, current_start: now(), current_end: now() + 30 * 86400 });
+    await vi.waitFor(async () =>
+      expect((await pool.query(`SELECT status FROM subscriptions WHERE provider_subscription_id = $1`, [orderId])).rows[0].status).toBe('canceled')
+    );
+    expect(calls.filter((c) => c.path.endsWith('/cancel'))).toEqual([]);
+    expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', status: 'active', cancelAtPeriodEnd: false });
+  });
+
+  it('cancelling a past_due subscription ends it now and allows a new checkout', async () => {
+    const orderId = await checkout();
+    await post('/v1/billing/confirm', confirmBody(orderId));
+    await webhook('subscription.halted', { id: orderId });
+    const res = await post('/v1/billing/subscription/cancel');
+    expect(res.statusCode).toBe(200);
+    expect(calls.at(-1)).toEqual({ method: 'POST', path: `/subscriptions/${orderId}/cancel`, body: { cancel_at_cycle_end: 0 } });
+    expect(res.json().subscription).toMatchObject({ plan: 'free', status: 'canceled', cancelAtPeriodEnd: false });
+    expect((await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' })).statusCode).toBe(200);
+  });
+
+  it('rate-limits confirm and cancel per user', async () => {
+    for (let i = 0; i < 10; i++) expect((await post('/v1/billing/subscription/cancel')).statusCode).toBe(400);
+    expect((await post('/v1/billing/subscription/cancel')).statusCode).toBe(429);
+    expect((await post('/v1/billing/confirm', confirmBody('sub_x'))).statusCode).toBe(429);
   });
 
   it('maps a provider failure to 502', async () => {
@@ -243,15 +351,6 @@ describe('billing', () => {
   });
 
   describe('edge cases', () => {
-    const remoteStatus = (status: string) => {
-      http.fetch = vi.fn(async (url: any, init: any) => {
-        const path = String(url).replace('https://api.razorpay.com/v1', '');
-        calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : undefined });
-        if (init.method === 'POST' && path === '/subscriptions') return Response.json({ id: `sub_${++subCounter}`, status: 'created' });
-        if (init.method === 'GET') return Response.json({ id: path.split('/')[2], status, current_start: now(), current_end: now() + 30 * 86400 });
-        return Response.json({ ok: true });
-      }) as any;
-    };
     const rawWebhook = (payload: object) => {
       const body = JSON.stringify(payload);
       return app.inject({
@@ -265,7 +364,7 @@ describe('billing', () => {
       expect((await webhook('subscription.authenticated', { id: orderId, current_start: now(), current_end: now() + 86400 })).statusCode).toBe(200);
       expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'none' });
 
-      remoteStatus('authenticated');
+      mockRazorpay('authenticated');
       expect((await post('/v1/billing/confirm', confirmBody(orderId))).json().subscription.plan).toBe('free');
       await reconcileSubscriptions();
       expect((await pool.query('SELECT status FROM subscriptions')).rows[0].status).toBe('created');
@@ -281,8 +380,10 @@ describe('billing', () => {
       await post('/v1/billing/confirm', confirmBody(first));
       await webhook('subscription.activated', { id: second, current_start: now(), current_end: now() + 91 * 86400 });
 
-      const rows = (await pool.query('SELECT provider_subscription_id AS id, status FROM subscriptions ORDER BY created_at')).rows;
-      expect(rows).toEqual([{ id: first, status: 'canceled' }, { id: second, status: 'active' }]);
+      await vi.waitFor(async () => {
+        const rows = (await pool.query('SELECT provider_subscription_id AS id, status FROM subscriptions ORDER BY created_at')).rows;
+        expect(rows).toEqual([{ id: first, status: 'canceled' }, { id: second, status: 'active' }]);
+      });
       expect(calls).toContainEqual({ method: 'POST', path: `/subscriptions/${first}/cancel`, body: { cancel_at_cycle_end: 0 } });
       expect((await getSubscription(userId)).interval).toBe('quarter');
     });
@@ -301,7 +402,7 @@ describe('billing', () => {
     it('a full refund downgrades now and stops the subscription; a partial one does not', async () => {
       const orderId = await checkout();
       await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 });
-      const payment = { id: 'pay_r', invoice_id: 'inv_r', amount: 29900, currency: 'INR', created_at: now() };
+      const payment = { id: 'pay_r', invoice_id: 'inv_r', amount: 35282, currency: 'INR', created_at: now() };
       await webhook('subscription.charged', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 }, { payment });
       expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', pastDue: false });
 
@@ -312,22 +413,41 @@ describe('billing', () => {
       expect((await refund(10000)).statusCode).toBe(200);
       expect((await getSubscription(userId)).plan).toBe('pro');
 
-      expect((await refund(29900)).statusCode).toBe(200);
+      expect((await refund(35282)).statusCode).toBe(200);
       expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled' });
       expect((await pool.query('SELECT status FROM invoices')).rows).toEqual([{ status: 'refunded' }]);
-      expect(calls.at(-1)).toEqual({ method: 'POST', path: `/subscriptions/${orderId}/cancel`, body: { cancel_at_cycle_end: 0 } });
+      await vi.waitFor(() =>
+        expect(calls).toContainEqual({ method: 'POST', path: `/subscriptions/${orderId}/cancel`, body: { cancel_at_cycle_end: 0 } })
+      );
+
+      // Razorpay's own events for that cancel arrive late: the user stays Free.
+      await webhook('subscription.cancelled', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 });
+      await webhook('subscription.activated', { id: orderId, current_start: now(), current_end: now() + 30 * 86400 });
+      expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'canceled', cancelAtPeriodEnd: false });
     });
   });
 
   describe('reconcile', () => {
-    const remote = (status: string, extra: Record<string, unknown> = {}) => {
-      http.fetch = vi.fn(async (url: any, init: any) => {
-        const path = String(url).replace('https://api.razorpay.com/v1', '');
-        calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : undefined });
-        if (init.method === 'GET') return Response.json({ id: path.split('/')[2], status, current_start: now(), current_end: now() + 30 * 86400, ...extra });
-        return Response.json({ id: `sub_${++subCounter}`, status: 'created', current_start: null, current_end: null });
-      }) as any;
-    };
+    const remote = mockRazorpay;
+
+    it('skips checkouts abandoned over two days ago, and reads checkouts after paying rows', async () => {
+      const paid = await checkout();
+      await post('/v1/billing/confirm', confirmBody(paid));
+      await pool.query(
+        `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, created_at, updated_at)
+         VALUES ($1, 'razorpay', 'sub_old', 'pro', 'created', 'month', 'INR', 299, now() - interval '3 days', now() - interval '3 days'),
+                ($1, 'razorpay', 'sub_new', 'pro', 'created', 'month', 'INR', 299, now(), now() - interval '5 days')`,
+        [userId]
+      );
+      remote('created');
+      calls = [];
+      expect(await reconcileSubscriptions()).toMatchObject({ checked: 2 });
+      expect(calls.map((c) => c.path)).toEqual([`/subscriptions/${paid}`, '/subscriptions/sub_new']);
+
+      remote('expired');
+      await reconcileSubscriptions();
+      expect((await pool.query(`SELECT status FROM subscriptions WHERE provider_subscription_id = 'sub_new'`)).rows[0].status).toBe('canceled');
+    });
 
     it('grants Pro to a payer whose activation webhook never arrived, once', async () => {
       const orderId = await checkout();                       // row stuck in 'created'

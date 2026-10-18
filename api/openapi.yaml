@@ -1042,8 +1042,9 @@ paths:
     post:
       summary: Cancel at Period End
       description: >
-        Stops the renewal. Pro keeps working until `currentPeriodEnd`, and
-        `/v1/billing/subscription/resume` undoes it until then.
+        Stops the renewal. Pro keeps working until `currentPeriodEnd`; a `past_due` subscription
+        is cancelled now instead. Razorpay cannot undo a cancellation: to continue, subscribe again
+        once the period has ended. 10 calls per user per 10 minutes (with confirm), then `429`.
       security:
         - sessionCookie: []
       responses:
@@ -1055,32 +1056,6 @@ paths:
                 $ref: '#/components/schemas/Session'
         '400':
           description: "Nothing to cancel (`code: no_subscription`)."
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SaasError'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Csrf'
-        '502':
-          $ref: '#/components/responses/Upstream'
-
-  /v1/billing/subscription/resume:
-    post:
-      summary: Undo a Pending Cancellation
-      description: Only while the paid period is still running; afterwards, start a new subscription.
-      security:
-        - sessionCookie: []
-      responses:
-        '200':
-          description: "The session, with `cancelAtPeriodEnd: false`."
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Session'
-        '400':
-          description: "There is no pending cancellation (`code: no_subscription`)."
           content:
             application/json:
               schema:
@@ -1150,9 +1125,12 @@ paths:
       description: >
         The source of truth for subscription state. Authenticated by `x-razorpay-signature` over the
         raw body, de-duplicated by `x-razorpay-event-id`, and applied in one transaction, so a retry
-        of an event already seen changes nothing. Handles `subscription.authenticated|activated|
-        charged|pending|halted|cancelled|completed` and `payment.failed`; `subscription.charged` also
-        records the invoice. Anything else is acknowledged and ignored.
+        of an event already seen changes nothing. Handles `subscription.activated|charged|resumed`
+        (active), `subscription.pending|halted|paused` (past_due), `subscription.cancelled|completed`
+        (canceled; a canceled row is never reopened), `payment.failed`, `refund.processed` (a full
+        refund ends Pro now) and `invoice.paid` (stores the invoice link); `subscription.charged` also
+        records the invoice. Anything else, `subscription.authenticated` included, is acknowledged
+        and ignored.
       security:
         - razorpaySignature: []
       requestBody:
@@ -1859,6 +1837,7 @@ components:
           example: INR
         status:
           type: string
+          description: "`paid`, or `refunded` after a full refund."
           example: paid
         url:
           type: string
