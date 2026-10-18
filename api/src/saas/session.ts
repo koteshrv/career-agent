@@ -24,7 +24,7 @@ export interface User {
 export interface Subscription {
   plan: PlanId;
   status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'none';
-  interval: 'month' | 'year' | null;
+  interval: 'month' | 'quarter' | 'year' | null; // 'year': legacy, no longer sold
   currency: 'INR' | 'USD' | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;

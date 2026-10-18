@@ -4,7 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * Razorpay over its REST API with plain fetch and basic auth (no SDK).
  * Env is read at call time; the lead moves these into config.ts:
  * RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET,
- * RAZORPAY_PLAN_PRO_<INR|USD>_<MONTH|YEAR>.
+ * RAZORPAY_PLAN_PRO_INR_<MONTH|QUARTER>.
  */
 export const env = (name: string): string => process.env[name] || '';
 

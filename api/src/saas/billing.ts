@@ -6,7 +6,8 @@ import { config } from '../config';
 import { env, razorpay, UpstreamError, verifyPaymentSignature, verifyWebhookSignature, type RazorpaySubscription } from './razorpay';
 import { getSessionPayload, requireUser, type Subscription } from './session';
 
-export type BillingInterval = 'month' | 'year';
+// 'year' is no longer sold; rows from before stay valid until their period ends.
+export type BillingInterval = 'month' | 'quarter' | 'year';
 export type Currency = 'INR' | 'USD';
 
 const NO_SUBSCRIPTION: Subscription = {
@@ -16,6 +17,17 @@ const NO_SUBSCRIPTION: Subscription = {
 const PAST_DUE_GRACE_MS = 3 * 86_400_000;
 const CHECKOUT_REUSE_MS = 30 * 60_000;
 const DAY_MS = 86_400_000;
+const PERIOD_DAYS: Record<BillingInterval, number> = { month: 30, quarter: 91, year: 365 };
+// Charges before Razorpay ends the subscription: ten years either way.
+const TOTAL_COUNT: Record<BillingInterval, number> = { month: 120, quarter: 40, year: 10 };
+
+/** The plans on sale: INR only (USD waits for Stripe), and only those with a Razorpay plan id. */
+export function planCatalogue(): { interval: BillingInterval; currency: Currency; amount: number }[] {
+  const prices: [BillingInterval, number][] = [['month', config.priceInrMonthly], ['quarter', config.priceInrQuarterly]];
+  return prices
+    .filter(([interval, amount]) => amount > 0 && env(PLAN_ENV(interval, 'INR')))
+    .map(([interval, amount]) => ({ interval, currency: 'INR', amount }));
+}
 
 interface SubscriptionRow {
   id: string;
@@ -144,18 +156,16 @@ async function upstream<T>(reply: FastifyReply, request: FastifyRequest, fn: () 
 async function checkout(request: FastifyRequest, reply: FastifyReply) {
   const user = await requireUser(request);
   const { interval, currency } = (request.body ?? {}) as { interval?: unknown; currency?: unknown };
-  if ((interval !== 'month' && interval !== 'year') || (currency !== 'INR' && currency !== 'USD')) {
-    return fail(reply, 400, 'invalid_input', 'Choose a monthly or yearly plan in INR or USD.');
+  if ((interval !== 'month' && interval !== 'quarter') || (currency !== 'INR' && currency !== 'USD')) {
+    return fail(reply, 400, 'invalid_input', 'Choose a monthly or 3-month plan in INR or USD.');
   }
   if (currency === 'USD') {
     // ponytail: Stripe is not built yet; USD answers 501 until it ships.
     return fail(reply, 501, 'not_implemented', 'Payments in USD are not available yet. Please pay in INR.');
   }
-  const price = (
-    await pool.query(`SELECT amount FROM billing_prices WHERE plan = 'pro' AND interval = $1 AND currency = $2`, [interval, currency])
-  ).rows[0];
+  const amount = interval === 'month' ? config.priceInrMonthly : config.priceInrQuarterly;
   const planId = env(PLAN_ENV(interval, currency));
-  if (!price) return fail(reply, 400, 'invalid_input', 'That plan is not available.');
+  if (amount <= 0) return fail(reply, 400, 'invalid_input', 'That plan is not available.');
   if (!planId || !env('RAZORPAY_KEY_ID') || !env('RAZORPAY_KEY_SECRET')) {
     request.log.error({ planEnv: PLAN_ENV(interval, currency) }, 'Razorpay is not configured');
     return fail(reply, 503, 'internal', 'Payments are not available right now. Please try again later.');
@@ -175,7 +185,7 @@ async function checkout(request: FastifyRequest, reply: FastifyReply) {
   }
 
   const order = (subscriptionId: string) => ({
-    provider: 'razorpay' as const, orderId: subscriptionId, keyId: env('RAZORPAY_KEY_ID'), amount: price.amount, currency,
+    provider: 'razorpay' as const, orderId: subscriptionId, keyId: env('RAZORPAY_KEY_ID'), amount, currency,
   });
   const reusable = (
     await pool.query(
@@ -183,7 +193,7 @@ async function checkout(request: FastifyRequest, reply: FastifyReply) {
        WHERE user_id = $1 AND status = 'created' AND interval = $2 AND currency = $3 AND amount = $4
          AND created_at > now() - $5 * interval '1 millisecond'
        ORDER BY created_at DESC LIMIT 1`,
-      [user.id, interval, currency, price.amount, CHECKOUT_REUSE_MS]
+      [user.id, interval, currency, amount, CHECKOUT_REUSE_MS]
     )
   ).rows[0];
   if (reusable) return order(reusable.provider_subscription_id);
@@ -191,7 +201,7 @@ async function checkout(request: FastifyRequest, reply: FastifyReply) {
   const created = await upstream(reply, request, () =>
     razorpay<RazorpaySubscription>('POST', '/subscriptions', {
       plan_id: planId,
-      total_count: interval === 'month' ? 120 : 10,
+      total_count: TOTAL_COUNT[interval],
       customer_notify: 1,
       notes: { user_id: user.id },
     })
@@ -200,7 +210,7 @@ async function checkout(request: FastifyRequest, reply: FastifyReply) {
   await pool.query(
     `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount)
      VALUES ($1, 'razorpay', $2, 'pro', 'created', $3, $4, $5)`,
-    [user.id, created.id, interval, currency, price.amount]
+    [user.id, created.id, interval, currency, amount]
   );
   return order(created.id);
 }
@@ -228,7 +238,7 @@ async function confirm(request: FastifyRequest, reply: FastifyReply) {
     // ('created'); the activation webhook or the reconcile moves it on.
     if (STATUS_BY_REMOTE[remote.status] === 'active') {
       const start = toDate(remote.current_start) ?? new Date();
-      const end = toDate(remote.current_end) ?? new Date(start.getTime() + (row.interval === 'year' ? 365 : 30) * DAY_MS);
+      const end = toDate(remote.current_end) ?? new Date(start.getTime() + (PERIOD_DAYS[row.interval] ?? 30) * DAY_MS);
       // Guarded by status: the activation webhook may have got here first.
       const { rowCount } = await pool.query(
         `UPDATE subscriptions SET status = 'active', current_period_start = $2, current_period_end = $3, updated_at = now()
@@ -499,6 +509,8 @@ export async function billingRoutes(app: FastifyInstance) {
   app.post('/v1/billing/subscription/cancel', cancel);
   app.post('/v1/billing/subscription/resume', resume);
   app.get('/v1/billing/invoices', invoices);
+  // Public: the pricing page reads it signed out. A web client that gets 404 (an older API) offers monthly only.
+  app.get('/v1/billing/plans', async () => ({ plans: planCatalogue() }));
 
   // Raw bytes for signature verification, scoped to the webhook route only.
   app.register(async (webhooks) => {

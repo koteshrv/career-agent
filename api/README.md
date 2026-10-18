@@ -25,7 +25,7 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 - **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
 - **Submissions** — community submissions go to a staging table (`job_submissions`), never straight into the searchable `jobs` table.
 - **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
-- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, a Razorpay subscription, and 500 monthly AI credits for Pro. `DELETE /v1/account` erases the account; invoices stay for GST with no user attached.
+- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, a Razorpay subscription (monthly or every 3 months), and 500 AI credits a month for Pro on either. `DELETE /v1/account` erases the account; invoices stay for GST with no user attached.
 - **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart. AI requests are logged as metadata only: never the prompt, profile, resume or model output.
 
 ### How a request authenticates
@@ -93,6 +93,7 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period |
 | `POST /v1/billing/subscription/resume` | Undo a pending cancellation |
 | `GET /v1/billing/invoices` | This account's invoices |
+| `GET /v1/billing/plans` | Public: the Pro plans on sale (`month`, `quarter`) and their INR prices |
 | `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified). Subscribe it to `subscription.*`, `payment.failed` and `refund.processed`: a full refund ends Pro at once and cancels the subscription. |
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
@@ -154,7 +155,8 @@ Accounts, billing and AI are off until they are configured; each group is indepe
 | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | email sign-in | `log` (default, writes the code to the log outside production) or `resend`. |
 | `GOOGLE_CLIENT_ID`/`_SECRET`, `GITHUB_CLIENT_ID`/`_SECRET` | OAuth sign-in | Per provider; an unconfigured provider redirects back with `provider_unavailable` instead of failing. |
 | `COOKIE_SECURE`, `COOKIE_SAMESITE` | accounts | Session cookie flags. `Secure` defaults to on when `NODE_ENV=production`. |
-| `RAZORPAY_KEY_ID`/`_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR_MONTH`/`_YEAR` | billing | Checkout answers `503` until all of them are set. Also set `CRON_TOKEN` and run the reconcile below. |
+| `RAZORPAY_KEY_ID`/`_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR_MONTH`/`_QUARTER` | billing | Checkout answers `503` until the keys, the webhook secret and that plan's id are set; `GET /v1/billing/plans` lists only plans with an id. `_QUARTER` is a Razorpay plan with period `monthly`, interval `3`. Also set `CRON_TOKEN` and run the reconcile below. The yearly plan is no longer sold; a subscription already on it keeps renewing until cancelled. |
+| `PRICE_INR_MONTHLY`, `PRICE_INR_QUARTERLY` | billing | Pro prices in rupees, GST included (defaults `299` and `799`). Each must equal its Razorpay plan's amount: Razorpay charges the plan, these are what checkout and the pricing page show. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | the AI layer | Server-side only; the browser never sees the key. Default model `gemini-2.5-flash-lite`, thinking off. |
 | `AI_RPM_USER` | the AI layer | AI calls per user per minute (default 10). Over it: `429 {code:'ai_limit', scope:'minute', resets_at}`. Replaces `AI_RATE_LIMIT_PER_MIN`. |
 | `AI_DAILY_FREE`, `AI_DAILY_PAID` | the AI layer | Per-feature calls per user per UTC day, as JSON merged over the defaults: Free `{"score":10,"draft":5,"tailor":2,"resume_import":3,"autofill_map":30}`, Pro `{"score":200,"draft":50,"tailor":20,"resume_import":10,"autofill_map":300}`. Over it: `429 ... scope:'day'`. |

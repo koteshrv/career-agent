@@ -23,7 +23,7 @@ process.env.RAZORPAY_KEY_ID = 'rzp_test_key';
 process.env.RAZORPAY_KEY_SECRET = 'key-secret';
 process.env.RAZORPAY_WEBHOOK_SECRET = 'webhook-secret';
 process.env.RAZORPAY_PLAN_PRO_INR_MONTH = 'plan_month';
-process.env.RAZORPAY_PLAN_PRO_INR_YEAR = 'plan_year';
+process.env.RAZORPAY_PLAN_PRO_INR_QUARTER = 'plan_quarter';
 
 const app = Fastify();
 app.register(billingRoutes);
@@ -107,6 +107,41 @@ describe('billing', () => {
     const again = await post('/v1/billing/checkout', { interval: 'month', currency: 'INR' });
     expect(again.json().orderId).toBe(res.json().orderId);
     expect(calls).toHaveLength(1);
+  });
+
+  it('sells a 3-month plan at the configured price; yearly is no longer sold', async () => {
+    const res = await post('/v1/billing/checkout', { interval: 'quarter', currency: 'INR' });
+    expect(res.json()).toMatchObject({ amount: 799, currency: 'INR' });
+    expect(calls[0].body).toMatchObject({ plan_id: 'plan_quarter', total_count: 40 });
+    expect((await pool.query('SELECT interval, amount FROM subscriptions')).rows).toEqual([{ interval: 'quarter', amount: 799 }]);
+    expect((await post('/v1/billing/checkout', { interval: 'year', currency: 'INR' })).json().code).toBe('invalid_input');
+
+    const plans = await app.inject({ method: 'GET', url: '/v1/billing/plans' });
+    expect(plans.json()).toEqual({ plans: [
+      { interval: 'month', currency: 'INR', amount: 299 },
+      { interval: 'quarter', currency: 'INR', amount: 799 },
+    ] });
+    const saved = config.priceInrQuarterly;
+    config.priceInrQuarterly = 849;
+    delete process.env.RAZORPAY_PLAN_PRO_INR_MONTH;
+    try {
+      // Only plans with a Razorpay plan id are listed, at the configured price.
+      expect((await app.inject({ method: 'GET', url: '/v1/billing/plans' })).json().plans).toEqual([{ interval: 'quarter', currency: 'INR', amount: 849 }]);
+    } finally {
+      config.priceInrQuarterly = saved;
+      process.env.RAZORPAY_PLAN_PRO_INR_MONTH = 'plan_month';
+    }
+  });
+
+  it('a legacy yearly subscription stays Pro until its period ends', async () => {
+    await pool.query(
+      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end, cancel_at_period_end)
+       VALUES ($1, 'razorpay', 'sub_y', 'pro', 'canceled', 'year', 'INR', 2990, now() + interval '100 days', TRUE)`,
+      [userId]
+    );
+    expect(await getSubscription(userId)).toMatchObject({ plan: 'pro', interval: 'year' });
+    await pool.query(`UPDATE subscriptions SET current_period_end = now() - interval '1 day'`);
+    expect((await getSubscription(userId)).plan).toBe('free');
   });
 
   it('rejects bad input and answers 501 for USD', async () => {
@@ -242,14 +277,14 @@ describe('billing', () => {
     it('a second subscription activating cancels the first', async () => {
       const first = await checkout();
       // A second checkout opened before the first was paid (another tab, the other interval).
-      const second = (await post('/v1/billing/checkout', { interval: 'year', currency: 'INR' })).json().orderId;
+      const second = (await post('/v1/billing/checkout', { interval: 'quarter', currency: 'INR' })).json().orderId;
       await post('/v1/billing/confirm', confirmBody(first));
-      await webhook('subscription.activated', { id: second, current_start: now(), current_end: now() + 365 * 86400 });
+      await webhook('subscription.activated', { id: second, current_start: now(), current_end: now() + 91 * 86400 });
 
       const rows = (await pool.query('SELECT provider_subscription_id AS id, status FROM subscriptions ORDER BY created_at')).rows;
       expect(rows).toEqual([{ id: first, status: 'canceled' }, { id: second, status: 'active' }]);
       expect(calls).toContainEqual({ method: 'POST', path: `/subscriptions/${first}/cancel`, body: { cancel_at_cycle_end: 0 } });
-      expect((await getSubscription(userId)).interval).toBe('year');
+      expect((await getSubscription(userId)).interval).toBe('quarter');
     });
 
     it('blocks a new checkout while a past_due subscription is still live', async () => {
@@ -258,7 +293,7 @@ describe('billing', () => {
       await webhook('subscription.halted', { id: orderId });
       await pool.query(`UPDATE subscriptions SET current_period_end = now() - interval '10 days'`);
       expect(await getSubscription(userId)).toMatchObject({ plan: 'free', status: 'past_due', pastDue: true });
-      const res = await post('/v1/billing/checkout', { interval: 'year', currency: 'INR' });
+      const res = await post('/v1/billing/checkout', { interval: 'quarter', currency: 'INR' });
       expect(res.statusCode).toBe(409);
       expect(res.json().code).toBe('already_subscribed');
     });

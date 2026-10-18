@@ -928,7 +928,7 @@ paths:
               properties:
                 interval:
                   type: string
-                  enum: [month, year]
+                  enum: [month, quarter]
                 currency:
                   type: string
                   enum: [INR, USD]
@@ -1109,6 +1109,36 @@ paths:
                   $ref: '#/components/schemas/Invoice'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+
+  /v1/billing/plans:
+    get:
+      summary: Pro Plans On Sale
+      description: >
+        Public. The Pro plans checkout accepts, at the configured price (major units, GST included).
+        Only plans with a Razorpay plan id are listed. Both include 500 AI credits a month.
+      security: []
+      responses:
+        '200':
+          description: The plans.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plans:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        interval:
+                          type: string
+                          enum: [month, quarter]
+                        currency:
+                          type: string
+                          enum: [INR]
+                        amount:
+                          type: integer
+                          example: 799
 
   /v1/billing/webhooks/razorpay:
     post:
@@ -1757,8 +1787,9 @@ components:
               enum: [active, trialing, past_due, canceled, none]
             interval:
               type: string
-              enum: [month, year]
+              enum: [month, quarter, year]
               nullable: true
+              description: "`year` is a legacy plan, no longer sold."
             currency:
               type: string
               enum: [INR, USD]

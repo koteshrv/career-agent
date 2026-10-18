@@ -23,8 +23,8 @@ function addMonths(d: Date, n: number): Date {
 
 /**
  * The monthly credit period containing `now`, anchored on the subscription's
- * period end (yearly plans get 500 each month, ending on the same day of the
- * month). Without a period end, the calendar month (UTC).
+ * period end (a 3-month plan gets 500 each month, ending on the same day of
+ * the month). Without a period end, the calendar month (UTC).
  */
 export function creditPeriod(periodEnd: Date | null, now = new Date()): { start: Date; end: Date } {
   if (!periodEnd) {

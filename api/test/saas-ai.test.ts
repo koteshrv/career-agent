@@ -293,5 +293,10 @@ describe('credits', () => {
       end: new Date('2026-03-31T00:00:00Z'),
     });
     expect(creditPeriod(null, now).start).toEqual(new Date('2026-03-01T00:00:00Z'));
+    // A 3-month plan ending 2026-05-15 still resets every month.
+    expect(creditPeriod(new Date('2026-05-15T00:00:00Z'), now)).toEqual({
+      start: new Date('2026-02-15T00:00:00Z'),
+      end: new Date('2026-03-15T00:00:00Z'),
+    });
   });
 });
