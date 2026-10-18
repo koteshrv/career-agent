@@ -11,6 +11,17 @@ export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (token: string) => localStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
+/** The login name inside the local token (backend/core/auth.py: base64url JSON body + "." + signature). Display only. */
+export function tokenUsername(token = getToken()): string | null {
+  try {
+    const body = (token || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const u = JSON.parse(atob(body + '='.repeat((4 - (body.length % 4)) % 4)))?.u;
+    return typeof u === 'string' && u ? u : null;
+  } catch {
+    return null;
+  }
+}
+
 function authHeaders(): Record<string, string> {
   const token = getToken();
   return token ? { Authorization: `Bearer ${token}` } : {};

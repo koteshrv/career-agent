@@ -50,6 +50,16 @@ export function useEvaluations(): Record<string, JobEvaluation> {
 }
 
 /**
+ * Self-hosted: the backend's content filter keeps an excluded posting with match_reason "Excluded: x"
+ * (older backends: "Excluded by JD content filter (dealbreaker 'x' ...)"). The term, '' when it names none, null when not excluded.
+ */
+export function excludedTerm(job: { match_reason?: string | null }): string | null {
+  const reason = job.match_reason || '';
+  if (!/^excluded\b/i.test(reason)) return null;
+  return reason.match(/^excluded:\s*(.+)$/i)?.[1].trim() ?? reason.match(/'([^']+)'/)?.[1] ?? '';
+}
+
+/**
  * Self-hosted: the verdict lives on the job row in the local DB (match_score 0-100,
  * written by /api/jobs/bulk-evaluate), so there is no copy in this browser to read.
  */
@@ -64,8 +74,8 @@ export function serverEvaluation(job: {
   if (score === null || score === undefined) return undefined;
   return {
     id: job.id,
-    score: Math.round((score / 20) * 10) / 10,
-    verdict: score >= 80 ? 'PASS' : score >= 60 ? 'MARGINAL' : 'FAIL',
+    score: score / 20,
+    verdict: verdictFor(score),
     reason: job.match_reason || '',
     matches: [],
     gaps: [],
@@ -73,12 +83,17 @@ export function serverEvaluation(job: {
   };
 }
 
-/** A server match (score 0–100) in the 0–5 shape every screen here shows. */
+/** Evaluations are stored on the extension's 0–5; every screen shows 0–100 with a verdict label. */
+export const score100 = (e: Pick<JobEvaluation, 'score'>) => Math.round(e.score * 20);
+/** One verdict rule for scores the model did not label itself (server matches, the local backend). */
+export const verdictFor = (score: number): JobEvaluation['verdict'] => (score >= 75 ? 'PASS' : score >= 55 ? 'MARGINAL' : 'FAIL');
+
+/** A server match (score 0–100) in the stored 0–5 shape. */
 export function fromServerMatch(m: { job: { id: string }; score: number; reason: string; scored_at: string }): JobEvaluation {
   return {
     id: m.job.id,
-    score: Math.round(m.score / 2) / 10,
-    verdict: m.score >= 75 ? 'PASS' : m.score >= 55 ? 'MARGINAL' : 'FAIL',
+    score: m.score / 20,
+    verdict: verdictFor(m.score),
     reason: m.reason,
     matches: [],
     gaps: [],

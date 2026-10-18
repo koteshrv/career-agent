@@ -87,7 +87,7 @@ export function About() {
           </li>
           <li>
             <span className="text-foreground">Feedback and bugs.</span>{' '}
-            <a className={a} href="https://github.com/koteshrv/career-agent-web/issues" target="_blank" rel="noreferrer">Open an issue</a>
+            <a className={a} href="https://github.com/koteshrv/career-agent/issues" target="_blank" rel="noreferrer">Open an issue</a>
             {DISCORD_URL && (
               <>
                 {' '}or say hi in{' '}

@@ -29,8 +29,25 @@ export function groupFollowUps(apps: TrackedApplication[], now = Date.now()) {
   return { overdue, due, upcoming, actionable: overdue.length + due.length };
 }
 
-export function nudgeEmail(app: TrackedApplication, profile: { firstName: string; lastName: string; linkedinUrl?: string; portfolioUrl?: string }): string {
-  const candidateName = profile.firstName ? `${profile.firstName} ${profile.lastName}`.trim() : 'Candidate';
+/**
+ * The name at the top of a resume: the first line of the text (of the document body for LaTeX), when it reads
+ * like two to four words of a name. '' otherwise.
+ */
+export function nameFromResume(text?: string | null): string {
+  const body = (text || '').split('\\begin{document}').pop() || '';
+  const line = body
+    .split('\n')
+    .map((l) => l.replace(/%.*$/, '').replace(/\\[a-zA-Z]+\*?(\[[^\]]*\])?/g, ' ').replace(/[{}\\]/g, ' ').replace(/\s+/g, ' ').trim())
+    .find(Boolean) || '';
+  return /^[\p{L}][\p{L}.'-]*( [\p{L}][\p{L}.'-]*){1,3}$/u.test(line) ? line : '';
+}
+
+export function nudgeEmail(
+  app: TrackedApplication,
+  profile: { firstName: string; lastName: string; linkedinUrl?: string; portfolioUrl?: string; resumeText?: string },
+  resumeText?: string | null
+): string {
+  const candidateName = `${profile.firstName} ${profile.lastName}`.trim() || nameFromResume(resumeText ?? profile.resumeText) || '[Your name]';
   const appliedFormatted = new Date(app.appliedDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return `Hi ${app.company} Recruiting Team,
 

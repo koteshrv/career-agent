@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { Download, FolderOpen, LogOut, Settings as SettingsIcon } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { saas } from '../../lib/saas/client';
 import { planById } from '../../lib/saas/plans';
@@ -15,6 +15,7 @@ import { UserAvatar } from '../../components/account/UserAvatar';
 import { formatDate } from '../../components/account/format';
 import { NodeTokens } from '../../components/account/NodeTokens';
 import { IS_SELFHOSTED } from '../../lib/mode';
+import { tokenUsername } from '../../lib/selfhosted/client';
 
 const METHOD_LABEL = { email: 'Email code', google: 'Google', github: 'GitHub' } as const;
 const CONFIRM_WORD = 'DELETE';
@@ -38,6 +39,7 @@ export function Account() {
   const [error, setError] = useState('');
 
   if (!session) return null; // RequireAuth in App.tsx handles loading and signed-out
+  if (IS_SELFHOSTED) return <LocalAccount onSignOut={async () => { navigate('/jobs'); await signOut(); }} />;
   const { user, subscription, usage } = session;
   const plan = planById(subscription.plan);
   const isPro = subscription.plan === 'pro';
@@ -173,6 +175,63 @@ export function Account() {
           <p role="status" aria-live="polite" className="sr-only">{deleting ? 'Deleting your account' : ''}</p>
         </div>
       </Dialog>
+    </Page>
+  );
+}
+
+/** Self-hosted: one local login and a data folder on this machine. No plan, credits or billing exist here. */
+function LocalAccount({ onSignOut }: { onSignOut: () => void }) {
+  const username = tokenUsername();
+  return (
+    <Page>
+      <PageHeader
+        title="Account"
+        description="This CareerAgent runs on your machine. There is no plan, no credits and no billing: AI calls go to the provider you set in Settings."
+        actions={
+          <Button onClick={onSignOut}>
+            <LogOut />
+            Sign out
+          </Button>
+        }
+      />
+      <Section id="instance" title="This instance" panel>
+        <dl className="divide-y divide-border">
+          <Row label="Signed in as">
+            <span className="font-mono">{username || 'admin'}</span>
+            <span className="block text-muted-foreground">Change the username and password in backend/core/config.json (Docker: backend-config.json), then restart.</span>
+          </Row>
+          <Row label="Data folder">
+            <span className="font-mono">./data</span> next to docker-compose.yml (inside the container: <span className="font-mono">/app/data</span>), or{' '}
+            <span className="font-mono">.data/</span> in the repo when run from source.
+            <span className="block text-muted-foreground">It holds jobs.db, your resumes, the knowledge base vector store and the encryption key for saved API keys.</span>
+          </Row>
+        </dl>
+      </Section>
+      <Section id="local-data" title="Settings and backups" panel>
+        <p className="text-sm text-muted-foreground max-w-prose">
+          Back up by copying the data folder while CareerAgent is stopped. Export saves this browser&rsquo;s profile, pipeline and drafts as one JSON file.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button asChild variant="primary">
+            <Link to="/settings">
+              <SettingsIcon />
+              Settings
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link to="/settings#data">
+              <Download />
+              Export and import
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link to="/settings/activity">
+              <FolderOpen />
+              Run history and logs
+            </Link>
+          </Button>
+        </div>
+      </Section>
     </Page>
   );
 }

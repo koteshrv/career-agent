@@ -15,6 +15,12 @@ import { IS_SELFHOSTED } from '../lib/mode';
 import { KnowledgeBase, ServerResumes } from '../components/selfhosted/KnowledgeBase';
 import { useAuth } from '../context/AuthContext';
 import { DIGEST_DEFAULTS, pullServerProfile, pushServerProfile } from '../lib/serverProfile';
+import { ApiError } from '../lib/saas/client';
+import { terms } from '../lib/jobQuery';
+
+/** '' clears a number field; anything else is read as a number. */
+const num = (v: string): number | null => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
+const numValue = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 import { loadSearchDefaultsFromBackend, saveSearchDefaultsToBackend } from '../lib/selfhosted/searchDefaults';
 
 type Filters = { roles: string; keywords: string; excludes: string; location: string };
@@ -32,6 +38,8 @@ function readFilters(): Filters {
 export function Profile() {
   const [profile, setProfile] = useState<CandidateProfile>(getStoredProfile);
   const [filters, setFilters] = useState<Filters>(readFilters);
+  // The cities box keeps what is typed (spaces, a trailing comma); the profile keeps the list.
+  const [citiesText, setCitiesText] = useState(() => (getStoredProfile().preferredCities ?? []).join(', '));
   const [dirty, setDirty] = useState(false);
   const [extensionOk, setExtensionOk] = useState<boolean | null>(null);
   const [newSkill, setNewSkill] = useState('');
@@ -58,6 +66,7 @@ export function Profile() {
   useEffect(() => {
     const load = () => {
       setProfile(getStoredProfile());
+      setCitiesText((getStoredProfile().preferredCities ?? []).join(', '));
       setFilters(readFilters());
     };
     window.addEventListener(SYNC_EVENT, load);
@@ -92,6 +101,11 @@ export function Profile() {
       try {
         await pushServerProfile(digest);
       } catch (e) {
+        // An API without /v1/profile keeps everything in this browser, which is where it is already saved.
+        if (e instanceof ApiError && e.status === 404) {
+          toast('Saved in this browser', 'success');
+          return;
+        }
         toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error');
         return;
       }
@@ -161,7 +175,11 @@ export function Profile() {
     <Page bottomBar>
       <PageHeader
         title="Profile"
-        description="The extension fills applications from this. Fill it by hand, or let the extension's AI read your resume. It stays in your browser."
+        description={
+          IS_SELFHOSTED
+            ? 'Your details, job-search facts and history, kept in this browser on your machine. Drafts and scores are grounded in the resumes and knowledge base below; the optional Chrome extension fills application forms from this profile.'
+            : "The extension fills applications from this. Fill it by hand, or let the extension's AI read your resume. It stays in your browser."
+        }
         actions={
           <UpgradeGate feature="ai_resume_import">
             <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
@@ -188,7 +206,7 @@ export function Profile() {
             <Input value={filters.excludes} onChange={(e) => changeFilter('excludes', e.target.value)} placeholder="Junior, Intern" />
           </Field>
           <Field label="Location">
-            <Input value={filters.location} onChange={(e) => changeFilter('location', e.target.value)} placeholder="Remote" />
+            <Input value={filters.location} onChange={(e) => changeFilter('location', e.target.value)} placeholder="Bengaluru, Remote" />
           </Field>
         </div>
         
@@ -265,14 +283,103 @@ export function Profile() {
         </div>
       </Section>
 
-      <Section id="authorization" title="Work authorization" description="Used to answer the sponsorship and eligibility questions on application forms.">
+      <Section
+        id="job-search"
+        title="Job search details"
+        description="What application forms in India ask beyond the resume. Every field is optional; For you uses your cities, work mode and experience to look in the right places."
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Current city">
+            <Input value={profile.currentCity ?? ''} onChange={(e) => change('currentCity', e.target.value)} placeholder="Pune" autoComplete="address-level2" />
+          </Field>
+          <Field label="Preferred cities" hint="Comma-separated. For you lists postings here first.">
+            <Input
+              value={citiesText}
+              onChange={(e) => {
+                setCitiesText(e.target.value);
+                change('preferredCities', terms(e.target.value));
+              }}
+              placeholder="Bengaluru, Hyderabad"
+            />
+          </Field>
+          <Field label="Work mode">
+            <Select value={profile.workMode ?? ''} onChange={(e) => change('workMode', e.target.value as CandidateProfile['workMode'])}>
+              <option value="">Not set</option>
+              <option value="onsite">Office</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="remote">Remote only</option>
+              <option value="any">Any</option>
+            </Select>
+          </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Total experience" hint="Years.">
+              <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.totalExperienceYears)} onChange={(e) => change('totalExperienceYears', num(e.target.value))} placeholder="4" />
+            </Field>
+            <Field label="Relevant experience" hint="Years.">
+              <Input type="number" inputMode="decimal" min={0} max={50} step={0.5} value={numValue(profile.relevantExperienceYears)} onChange={(e) => change('relevantExperienceYears', num(e.target.value))} placeholder="3" />
+            </Field>
+          </div>
+          <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+            <input type="checkbox" checked={Boolean(profile.isFresher)} onChange={(e) => change('isFresher', e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+            <span>
+              <span className="block text-base font-medium text-foreground">I am a fresher</span>
+              <span className="block text-sm text-muted-foreground">No full-time experience yet.</span>
+            </span>
+          </label>
+          <Field label="Graduation year">
+            <Input inputMode="numeric" maxLength={4} value={profile.graduationYear ?? ''} onChange={(e) => change('graduationYear', e.target.value.replace(/[^\d]/g, ''))} placeholder="2024" />
+          </Field>
+          <Field label="Notice period" hint="Days. 0 if you can join immediately.">
+            <Input type="number" inputMode="numeric" min={0} max={180} value={numValue(profile.noticePeriodDays)} onChange={(e) => change('noticePeriodDays', num(e.target.value))} placeholder="30" />
+          </Field>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+              <input type="checkbox" checked={Boolean(profile.servingNotice)} onChange={(e) => change('servingNotice', e.target.checked)} className="size-4 accent-primary" />
+              Serving notice now
+            </label>
+            {profile.servingNotice && (
+              <Field label="Last working day">
+                <Input type="date" value={profile.lastWorkingDay ?? ''} onChange={(e) => change('lastWorkingDay', e.target.value)} />
+              </Field>
+            )}
+            <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+              <input type="checkbox" checked={Boolean(profile.noticeBuyout)} onChange={(e) => change('noticeBuyout', e.target.checked)} className="size-4 accent-primary" />
+              Notice buyout possible
+            </label>
+          </div>
+        </div>
+        <div className="mt-5 rounded-md border border-border p-4">
+          <p className="text-sm font-medium text-foreground">Compensation <span className="font-normal text-muted-foreground">(optional)</span></p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            In lakhs per annum (LPA). Only used to fill the CTC questions on application forms, never sent to the AI. Leave blank to answer each time.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Field label="Current fixed CTC">
+              <Input type="number" inputMode="decimal" min={0} step={0.1} value={numValue(profile.currentCtcFixedLpa)} onChange={(e) => change('currentCtcFixedLpa', num(e.target.value))} placeholder="12" />
+            </Field>
+            <Field label="Current variable">
+              <Input type="number" inputMode="decimal" min={0} step={0.1} value={numValue(profile.currentCtcVariableLpa)} onChange={(e) => change('currentCtcVariableLpa', num(e.target.value))} placeholder="2" />
+            </Field>
+            <Field label="Expected CTC">
+              <Input type="number" inputMode="decimal" min={0} step={0.1} value={numValue(profile.expectedCtcLpa)} onChange={(e) => change('expectedCtcLpa', num(e.target.value))} placeholder="18" />
+            </Field>
+          </div>
+        </div>
+      </Section>
+
+      <Section id="authorization" title="Work authorization" description="Used to answer eligibility and visa questions on application forms. Leave it unset to answer each time.">
         <div className="grid grid-cols-1 gap-4">
           <Field label="Status">
             <Select value={profile.workAuthorization} onChange={(e) => change('workAuthorization', e.target.value as CandidateProfile['workAuthorization'])}>
-              <option value="US_CITIZEN">US citizen</option>
-              <option value="PERMANENT_RESIDENT">Permanent resident</option>
-              <option value="STUDENT_VISA">Student visa (F-1 / OPT)</option>
-              <option value="NEED_SPONSORSHIP">Need sponsorship</option>
+              <option value="">Not set</option>
+              <option value="INDIAN_CITIZEN">Indian citizen</option>
+              <option value="NEED_VISA_ABROAD">Need a visa for roles abroad</option>
+              <optgroup label="United States">
+                <option value="US_CITIZEN">US citizen</option>
+                <option value="PERMANENT_RESIDENT">Permanent resident</option>
+                <option value="STUDENT_VISA">Student visa (F-1 / OPT)</option>
+                <option value="NEED_SPONSORSHIP">Need sponsorship</option>
+              </optgroup>
               <option value="OTHER">Other</option>
             </Select>
           </Field>
@@ -280,7 +387,7 @@ export function Profile() {
             <input type="checkbox" checked={profile.requiresSponsorship} onChange={(e) => change('requiresSponsorship', e.target.checked)} className="mt-0.5 size-4 accent-primary" />
             <span>
               <span className="block text-base font-medium text-foreground">I will need visa sponsorship</span>
-              <span className="block text-sm text-muted-foreground">Now or in the future.</span>
+              <span className="block text-sm text-muted-foreground">For roles outside the country you are authorized in, now or in the future.</span>
             </span>
           </label>
         </div>
@@ -319,7 +426,7 @@ export function Profile() {
                     <input type="checkbox" checked={exp.current} onChange={(e) => updateExperience(exp.id, { current: e.target.checked, endDate: e.target.checked ? '' : exp.endDate })} className="size-4 accent-primary" />
                     I currently work here
                   </label>
-                  <Field label="What you did" hint="Two or three lines. The extension uses this to answer open questions." className="sm:col-span-2">
+                  <Field label="What you did" hint={IS_SELFHOSTED ? 'Two or three lines, with numbers where you have them.' : 'Two or three lines. The extension uses this to answer open questions.'} className="sm:col-span-2">
                     <Textarea rows={3} value={exp.description} onChange={(e) => updateExperience(exp.id, { description: e.target.value })} />
                   </Field>
                 </div>
@@ -356,7 +463,7 @@ export function Profile() {
                     <Input value={edu.institution} onChange={(e) => updateEducation(edu.id, { institution: e.target.value })} />
                   </Field>
                   <Field label="Degree">
-                    <Input value={edu.degree} onChange={(e) => updateEducation(edu.id, { degree: e.target.value })} placeholder="BS" />
+                    <Input value={edu.degree} onChange={(e) => updateEducation(edu.id, { degree: e.target.value })} placeholder="B.Tech" />
                   </Field>
                   <Field label="Field of study">
                     <Input value={edu.fieldOfStudy} onChange={(e) => updateEducation(edu.id, { fieldOfStudy: e.target.value })} placeholder="Computer Science" />
@@ -377,7 +484,7 @@ export function Profile() {
         )}
       </Section>
 
-      <Section id="summary" title="Summary and skills" description="Short and specific. This is what the extension draws on when a form asks an open question.">
+      <Section id="summary" title="Summary and skills" description={IS_SELFHOSTED ? 'Short and specific: the headline and skills you want every cover letter and answer to lead with.' : 'Short and specific. This is what the extension draws on when a form asks an open question.'}>
         <div className="grid grid-cols-1 gap-4">
           <Field label="Headline" hint="One line, the way you would introduce yourself.">
             <Input value={profile.headline} onChange={(e) => change('headline', e.target.value)} placeholder="Backend engineer, distributed systems" />
@@ -488,7 +595,7 @@ export function Profile() {
       <div className={cn('fixed inset-x-0 bottom-14 z-20 border-t border-border bg-card/95 backdrop-blur md:bottom-0')}>
         <div className="mx-auto flex w-full max-w-[760px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {dirty ? 'Unsaved changes' : !fullName && !profile.email ? 'Nothing saved yet' : extensionOk === null ? fullName : extensionOk ? 'Saved · synced to extension' : 'Saved in this browser · extension not connected'}
+            {dirty ? 'Unsaved changes' : !fullName && !profile.email ? 'Nothing saved yet' : IS_SELFHOSTED ? `Saved on this machine${extensionOk ? ' · synced to extension' : ''}` : extensionOk === null ? fullName : extensionOk ? 'Saved · synced to extension' : 'Saved in this browser · extension not connected'}
           </p>
           <Button variant="primary" onClick={save} disabled={!dirty}>
             Save

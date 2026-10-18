@@ -60,7 +60,7 @@ export function Header() {
             About
           </Link>
           <a
-            href="https://github.com/koteshrv/career-agent-web/issues/new"
+            href="https://github.com/koteshrv/career-agent/issues/new"
             target="_blank"
             rel="noreferrer"
             className="hidden sm:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -68,7 +68,7 @@ export function Header() {
             Report issue
           </a>
           <a
-            href="https://github.com/koteshrv/career-agent-web"
+            href="https://github.com/koteshrv/career-agent"
             target="_blank"
             rel="noreferrer"
             aria-label="Source on GitHub"
@@ -84,7 +84,7 @@ export function Header() {
             <Link
               to="/settings"
               className={cn(
-                'inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
+                'hidden sm:inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
                 extension ? 'border-border bg-card text-foreground hover:bg-muted' : 'border-border-strong bg-card text-foreground hover:bg-muted'
               )}
               aria-label={extension === null ? 'Checking extension' : extension ? 'Extension connected. Open settings' : 'Extension not connected. Open settings'}

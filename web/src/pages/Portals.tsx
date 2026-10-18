@@ -11,14 +11,41 @@ import { EmptyState } from '../components/ui/empty-state';
 import { Page, PageHeader } from '../components/ui/page';
 import { fetcher } from '../lib/api';
 import type { CompaniesResponse, CompanySummary } from '../lib/api';
+import { IS_SELFHOSTED } from '../lib/mode';
+import { PortalPicker } from '../components/selfhosted/PortalPicker';
 
 const PAGE = 50;
 const DISCORD_URL = import.meta.env.VITE_DISCORD_URL || '';
-const ISSUES_URL = 'https://github.com/koteshrv/career-agent-web/issues/new?title=Add%20employer%3A%20';
+const ISSUES_URL = 'https://github.com/koteshrv/career-agent/issues/new?title=Add%20employer%3A%20';
 type Sort = 'roles' | 'name';
 
-/** The employers in the index, from /v1/companies: live open-role counts, search, sort, and a straight path to their postings. */
+/** Self-hosted: every target the local sync can read, picked on or off. Hosted: the employers in the index. */
 export function Portals() {
+  return IS_SELFHOSTED ? <LocalPortals /> : <IndexedCompanies />;
+}
+
+function LocalPortals() {
+  return (
+    <Page width="wide">
+      <PageHeader
+        title="Companies"
+        description="Pick the employers whose career sites your sync reads. Every company CareerAgent knows is here, scraped yet or not."
+        actions={
+          <Button asChild size="sm">
+            <a href={ISSUES_URL} target="_blank" rel="noreferrer">
+              <CircleDot />
+              Request a company
+            </a>
+          </Button>
+        }
+      />
+      <PortalPicker />
+    </Page>
+  );
+}
+
+/** The employers in the index, from /v1/companies: live open-role counts, search, sort, and a straight path to their postings. */
+function IndexedCompanies() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('roles');
   const q = query.trim();

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, useParams, useNavigate } from 'react-router-dom';
+import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
-import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock } from 'lucide-react';
+import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, Clock, ArrowLeft, SearchX, Play } from 'lucide-react';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
-import { fromServerMatch, serverEvaluation, useEvaluations } from '../lib/evaluations';
+import { excludedTerm, fromServerMatch, serverEvaluation, useEvaluations } from '../lib/evaluations';
 import { IS_SELFHOSTED } from '../lib/mode';
 import { usePins } from '../lib/foryou';
-import { jobsParams, readSearchDefaults, excludeTerms } from '../lib/jobQuery';
+import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank } from '../lib/jobQuery';
+import { getStoredProfile } from '../lib/profileStorage';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning, BATCH } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { fetcher, ApiError } from '../lib/api';
@@ -23,6 +25,8 @@ import { useAuth, useEntitlement } from '../context/AuthContext';
 import { BYOK_ENABLED } from '../lib/saas/flags';
 import { saas, type ServerMatch } from '../lib/saas/client';
 import { AppliedButton } from '../components/AppliedButton';
+import { useToast } from '../components/ui/toast';
+import { post, runSync } from '../lib/selfhosted/client';
 
 const PAGE_SIZE = 50;
 
@@ -35,6 +39,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const matches = mode === 'matches';
   const defaults = useMemo(() => readSearchDefaults(), []);
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
+  // For you looks where the profile says the user works (cities, country, remote) and lists abroad last.
+  const place = useMemo(() => profilePlace(getStoredProfile(), defaults), [defaults]);
   const evaluations = useEvaluations();
   const extension = useExtensionStatus();
   const run = useEvaluationRun();
@@ -88,7 +94,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   };
   const selectedJobId = pathId || searchParams.get('job') || '';
   const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace);
-  const baseParams = jobsParams(mode, filters, defaults);
+  // The local index has no location= and leaves country_code empty on many rows, so self-hosted only ranks by place.
+  const baseParams = jobsParams(mode, filters, defaults, IS_SELFHOSTED ? undefined : place);
   const baseKey = baseParams.toString();
 
   const setJob = (id: string | null) => {
@@ -133,16 +140,22 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
   const excludes = useMemo(() => (matches ? excludeTerms(defaults) : []), [matches, defaults]);
+  // Self-hosted: postings the backend's content filter excluded stay in the DB with the reason; hidden unless asked.
+  const toast = useToast();
+  const [showExcluded, setShowExcluded] = useState(false);
+  const excludedCount = useMemo(() => (IS_SELFHOSTED ? rawJobs.filter((j) => excludedTerm(j) !== null).length : 0), [rawJobs]);
 
   const jobs = useMemo(() => {
     if (fromServer) return serverMatches.map((m) => m.job);
-    const list = excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
+    const shown = excludedCount && !showExcluded ? rawJobs.filter((j) => excludedTerm(j) === null) : rawJobs;
+    const list = excludes.length ? shown.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : shown;
     if (!matches) return list;
-    // Hand-picked postings join the search results; evaluated postings float to the top by score.
+    // Hand-picked postings join the search results; evaluated postings float to the top by score, then the
+    // user's own cities, then the rest of their country, abroad last.
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
-    return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1));
-  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches]);
+    return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1) || placeRank(b, place) - placeRank(a, place));
+  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches, place, excludedCount, showExcluded]);
 
   const total = fromServer ? undefined : data?.[0]?.total;
   const last = data?.[data.length - 1];
@@ -172,19 +185,28 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return () => io.disconnect();
   }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length, fromServer, setServerSize, jobs.length]);
 
-  // Desktop keeps a posting open at all times; phones open one only on tap.
-  const selectedJob = useMemo(() => (selectedJobId ? jobs.find((j) => j.id === selectedJobId) || null : jobs[0] ?? null), [jobs, selectedJobId]);
+  // Desktop keeps a posting open at all times; phones open one only on tap. A deep link (/jobs/:id, ?job=) to a
+  // posting outside the loaded list is fetched by id; the key matches ReadingPane's, so SWR asks only once.
+  const listed = useMemo(() => (selectedJobId ? jobs.find((j) => j.id === selectedJobId) : undefined), [jobs, selectedJobId]);
+  const { data: linkedData, error: linkedError } = useSWR<JobDetailResponse>(selectedJobId ? `/v1/jobs/${selectedJobId}` : null, fetcher, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  const selectedJob = selectedJobId ? listed || linkedData?.job || null : jobs[0] ?? null;
+  const linkGone = !selectedJob && linkedError instanceof ApiError && (linkedError.status === 404 || linkedError.status === 400);
   const detailOpen = Boolean(selectedJobId);
 
   const scoredHere = useMemo(() => jobs.filter((j) => evaluationOf(j)).length, [jobs, evaluationOf]);
   // With a total (current API) the ceiling is exact; without one the runner pages until it finds enough.
-  const available = Math.max(0, (total ?? (isReachingEnd ? jobs.length : 10_000)) - scoredHere);
+  // Self-hosted scores the loaded postings on the backend, so only those count.
+  const unscoredHere = useMemo(() => jobs.filter((j) => !evaluationOf(j) && excludedTerm(j) === null), [jobs, evaluationOf]);
+  const available = IS_SELFHOSTED ? unscoredHere.length : Math.max(0, (total ?? (isReachingEnd ? jobs.length : 10_000)) - scoredHere);
   const running = isRunning();
   const evalBtnRef = useRef<HTMLButtonElement>(null);
   const [evalOpen, setEvalOpen] = useState(false);
   const [custom, setCustom] = useState('');
-  const presets = [50, 100, 500].filter((n) => n < available);
-  const [picked, setChoice] = useState<number | 'all' | 'custom'>(100);
+  const presets = [20, 50, 100].filter((n) => n < available);
+  const [picked, setChoice] = useState<number | 'all' | 'custom'>(20);
   // A preset that no longer fits (fewer unscored postings than it) falls back to the largest that does, or All.
   const choice: number | 'all' | 'custom' =
     picked === 'custom' || picked === 'all' || presets.includes(picked) ? picked : presets.length ? presets[presets.length - 1] : 'all';
@@ -192,8 +214,35 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const requests = Math.ceil(chosen / BATCH);
   const begin = () => {
     setEvalOpen(false);
+    if (IS_SELFHOSTED) {
+      post<{ count: number }>('/api/jobs/bulk-evaluate', { ids: unscoredHere.slice(0, chosen).map((j) => Number(j.id)) })
+        .then((r) => {
+          toast(`Scoring ${r.count.toLocaleString()} ${r.count === 1 ? 'posting' : 'postings'} with your AI in the background. Scores appear here as they finish.`, 'success');
+          // ponytail: one refresh after a minute; poll the task WebSocket if runs routinely take longer.
+          setTimeout(() => void mutate(), 60_000);
+        })
+        .catch((e) => toast(e instanceof Error ? e.message : String(e), 'error'));
+      return;
+    }
     clearRun();
     startRun(baseParams, chosen, pinnedJobs, excludes);
+  };
+
+  const excludedToggle = excludedCount > 0 && (
+    <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 first:ml-0">
+      <input type="checkbox" checked={showExcluded} onChange={(e) => setShowExcluded(e.target.checked)} className="size-3.5 accent-primary" />
+      Show {excludedCount.toLocaleString()} excluded by your filters
+    </label>
+  );
+
+  const firstSync = async () => {
+    try {
+      await runSync();
+      toast('Sync started. New postings appear here as companies finish.', 'success');
+      navigate('/settings/activity');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    }
   };
 
   const summary = isLoadingInitialData
@@ -242,11 +291,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             ref={evalBtnRef}
             size="sm"
             variant="primary"
-            disabled={!extension || available === 0}
+            disabled={(!IS_SELFHOSTED && !extension) || available === 0}
             aria-haspopup="dialog"
             aria-expanded={evalOpen}
             onClick={() => setEvalOpen((o) => !o)}
-            title={extension ? undefined : BYOK_ENABLED ? 'Connect the extension to evaluate with your AI key' : 'Connect the extension to evaluate with AI'}
+            title={extension || IS_SELFHOSTED ? undefined : BYOK_ENABLED ? 'Connect the extension to evaluate with your AI key' : 'Connect the extension to evaluate with AI'}
           >
             <Sparkles />
             {available === 0 ? 'All evaluated' : 'Evaluate with AI'}
@@ -256,7 +305,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             <div role="dialog" aria-label="Evaluate postings with AI">
               <p className="text-sm font-medium text-foreground">How many postings?</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {total !== undefined ? `${available.toLocaleString()} of ${total.toLocaleString()} matches are not scored yet.` : 'Unscored postings from this search, newest first.'}
+                {IS_SELFHOSTED
+                  ? `${available.toLocaleString()} of the postings listed here ${available === 1 ? 'is' : 'are'} not scored yet.`
+                  : total !== undefined ? `${available.toLocaleString()} of ${total.toLocaleString()} matches are not scored yet.` : 'Unscored postings from this search, newest first.'}
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Number of postings">
                 {presets.map((n) => (
@@ -289,8 +340,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 />
               )}
               <p className="mt-3 text-xs text-muted-foreground">
-                {chosen > 0 && !BYOK_ENABLED
-                  ? `Uses ${chosen.toLocaleString()} AI ${chosen === 1 ? 'credit' : 'credits'} of your ${creditsLeft.toLocaleString()} left. Scores save as they arrive; you can stop any time.`
+                {chosen > 0 && IS_SELFHOSTED
+                  ? `${chosen.toLocaleString()} ${chosen === 1 ? 'posting goes' : 'postings go'} to the AI provider in Settings, highest in the list first. No credits; scores land on each posting as the backend finishes.`
+                  : chosen > 0 && !BYOK_ENABLED
+                  ? `${chosen.toLocaleString()} ${chosen === 1 ? 'posting costs 1 AI credit' : `postings cost up to ${chosen.toLocaleString()} AI credits`}, one per posting scored. You have ${creditsLeft.toLocaleString()} left${chosen > creditsLeft ? ', so the run stops when they run out' : ''}. Postings the AI cannot score are free. You can stop any time.`
                   : chosen > 0
                   ? `${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'} to your own AI key, ${BATCH} postings each. Scores save as they arrive; you can stop any time.`
                   : 'Pick how many to score.'}
@@ -319,10 +372,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             note={
               matches ? (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'} and postings you pin from Jobs`} (
+                  {fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'}${place.cities.length ? ` in ${place.cities.slice(0, 3).join(', ')} first` : place.country === 'IN' ? ' in India' : ''} and postings you pin from Jobs`} (
                   <Link to="/profile#search-defaults" className="text-primary-text underline-offset-2 hover:underline">edit</Link>).
                   {runStatus && <span className={cn('ml-2', run.failure ? 'text-destructive' : 'text-foreground')}>{runStatus}</span>}
+                  {excludedToggle}
                 </p>
+              ) : excludedCount > 0 ? (
+                <p className="mt-1.5 text-xs text-muted-foreground">{excludedToggle}</p>
               ) : null
             }
           />
@@ -382,12 +438,35 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   />
                 )}
 
-                {isEmpty && (
+                {isEmpty && IS_SELFHOSTED && !hasActiveFilters && !matches && rawJobs.length === 0 ? (
+                  <EmptyState
+                    icon={<Search />}
+                    title="No jobs yet"
+                    body="Run a sync to read the career sites of the companies you picked. The first one takes a few minutes."
+                    action={
+                      <>
+                        <Button variant="primary" onClick={firstSync}>
+                          <Play />
+                          Run a sync
+                        </Button>
+                        <Button asChild>
+                          <Link to="/portals">Choose companies</Link>
+                        </Button>
+                      </>
+                    }
+                  />
+                ) : isEmpty && (
                   <EmptyState
                     icon={<Search />}
                     title="No postings match"
-                    body={hasActiveFilters ? 'Remove a keyword or widen the filters.' : matches ? 'Nothing matches your search defaults yet. Widen them in your profile.' : 'The feed is empty right now. Check back soon.'}
-                    action={hasActiveFilters && <Button onClick={() => setSearchParams(new URLSearchParams())}>Clear filters</Button>}
+                    body={
+                      excludedCount > 0 && !showExcluded
+                        ? `All ${excludedCount.toLocaleString()} postings here were excluded by your filters.`
+                        : hasActiveFilters ? 'Remove a keyword or widen the filters.' : matches ? 'Nothing matches your search defaults yet. Widen them in your profile.' : 'The feed is empty right now. Check back soon.'
+                    }
+                    action={
+                      excludedCount > 0 && !showExcluded ? <Button onClick={() => setShowExcluded(true)}>Show excluded</Button> : hasActiveFilters && <Button onClick={() => setSearchParams(new URLSearchParams())}>Clear filters</Button>
+                    }
                   />
                 )}
 
@@ -410,11 +489,29 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             </section>
 
             {/* Reading pane */}
-            {selectedJob && (
+            {selectedJob ? (
               <section aria-label="Job details" className={cn('min-h-0 min-w-0 flex-1', detailOpen ? 'block' : 'hidden lg:block')}>
                 <ReadingPane forYou={matches} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
               </section>
-            )}
+            ) : selectedJobId ? (
+              <section aria-label="Job details" className="min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card">
+                {linkGone || linkedError ? (
+                  <EmptyState
+                    icon={<SearchX />}
+                    title={linkGone ? 'This posting has closed or moved' : 'This posting did not load'}
+                    body={linkGone ? 'The employer took it down or changed its link. Search for the role to find it again.' : linkedError.message}
+                    action={
+                      <Button onClick={() => setJob(null)}>
+                        <ArrowLeft />
+                        {matches ? 'Back to For you' : 'Back to jobs'}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <p className="p-6 text-sm text-muted-foreground" aria-busy="true">Loading the posting</p>
+                )}
+              </section>
+            ) : null}
           </div>
         )}
       </div>
