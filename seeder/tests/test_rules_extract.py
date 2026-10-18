@@ -243,3 +243,9 @@ def test_unenriched_row_drops_a_failing_jd(monkeypatch):
     rows = {r["fingerprint"]: r for r in get_unpushed_jobs(sf)}
     assert rows["good"]["raw_description"] == good
     assert rows["junk"]["raw_description"] is None and rows["junk"]["title"] == "Backend Engineer"
+
+
+def test_unreadable_numbers_are_skipped_not_fatal():
+    from extractor.rules_extract import extract
+    out = extract("Engineer", "Salary: EUR 102.675.00 per year. Requires 1.2.3 years of experience.", "Berlin")
+    assert "salary_min" not in out and "yoe_min" not in out

@@ -85,7 +85,10 @@ def _num(s: Optional[str]) -> Optional[float]:
     if s is None:
         return None
     s = s.lower()
-    return float(_WORDNUM[s]) if s in _WORDNUM else float(s)
+    try:
+        return float(_WORDNUM[s]) if s in _WORDNUM else float(s)
+    except ValueError:  # "1.2.3"
+        return None
 
 
 def _yoe(text: str):
@@ -107,6 +110,8 @@ def _yoe(text: str):
             lo, hi = _num(g[4]), None
             if not exp:  # a bare "5 years" needs an experience word nearby
                 continue
+        if lo is None or (g[0] is not None and hi is None):
+            continue
         if not exp and lo > 15:  # "over 25 years" with no experience word is the company's age
             continue
         if lo > 40 or (hi is not None and (hi > 40 or hi < lo)):
@@ -264,10 +269,13 @@ _ANNUAL_BOUNDS = {"INR": (50_000, 1e8)}
 _DEFAULT_BOUNDS = (5_000, 2_000_000)
 
 
-def _amount(s: str) -> float:
+def _amount(s: str) -> Optional[float]:
     if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", s):  # "60.000" (European thousands)
         s = s.replace(".", "")
-    return float(s.replace(",", ""))
+    try:
+        return float(s.replace(",", ""))
+    except ValueError:  # "102.675.00": separators too mixed to read
+        return None
 
 
 _MONEY_HINT = re.compile(r"[₹$€£]|\b(?:inr|usd|eur|gbp|cad|aud|sgd|aed|chf|rs|lpa|lakhs?|lacs?|crores?|euros?|rupees)\b", re.I)
@@ -293,6 +301,8 @@ def _salary(text: str) -> Optional[Dict]:
             continue
         lo = _amount(m.group("a"))
         hi = _amount(m.group("b")) if m.group("b") else None
+        if lo is None or (m.group("b") and hi is None):
+            continue
 
         def scale(v, u):
             return v * (_LAKH.get(u) or (1000 if u in ("k", "thousand") else 1))

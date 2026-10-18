@@ -4,6 +4,7 @@ database/db.py — Lightweight SQLite persistence for career-agent-seeder
 
 import hashlib
 import json
+import logging
 import os
 import re
 import zlib
@@ -642,7 +643,10 @@ def _row_for_sync(r) -> Dict:
         meta["location_raw"] = r.location
     fix_currency(meta, cc, text)
     # After the remote_policy check above, so a row without AI metadata still gets none.
-    rules_extract.promote(meta, rules_extract.extract(r.title, text or r.cleaned_description, r.location))
+    try:
+        rules_extract.promote(meta, rules_extract.extract(r.title, text or r.cleaned_description, r.location))
+    except Exception as e:  # an extractor bug must never stall the push queue
+        logging.getLogger(__name__).warning(f"rules_extract failed on {r.fingerprint}: {e!r}")
     # The enricher's quality gate only ran on enriched rows. An unenriched row
     # (PUSH_UNENRICHED) still goes out as a listing, but never with a JD that fails it.
     raw = r.raw_description
