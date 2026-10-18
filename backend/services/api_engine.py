@@ -21,7 +21,7 @@ from backend.services.common import (
     check_keywords_and_location,
     load_keywords, load_targets, has_been_notified, record_job,
     get_active_companies, commit_jobs, process_jobs,
-    load_filter_rules, check_jd_content,
+    load_filter_rules, check_jd_content, node_excludes,
 )
 from backend.services.universal_api import process_universal_api
 
@@ -76,7 +76,7 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
                 content_negatives = [e.strip() for e in ex if isinstance(e, str) and e.strip()]
         except Exception:
             pass
-    content_filter = {"negative": content_negatives} if content_negatives else None
+    content_filter = {"negative": node_excludes(content_negatives)} if content_negatives else None
 
     # Track seen SimHash fingerprints across batches for Level 3 intra-batch deduplication
     seen_fingerprints = {}
@@ -177,7 +177,7 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
             c_passed, c_term = check_jd_content(jd_text, content_negatives)
             if not c_passed or result.get("liveness") == "content_rejected" or not result.get("content_passed", True):
                 term = c_term or result.get("dealbreaker", "")
-                reason_msg = f"Excluded by JD content filter (dealbreaker '{term}' found in job description)." if term else "Excluded by content filter (dealbreaker or non-target keyword in job description)."
+                reason_msg = f"Excluded: {term}" if term else "Excluded by content filter (dealbreaker or non-target keyword in job description)."
                 logger.info(f"Skipping LLM eval for {db_job.url} - {reason_msg}")
                 db_job.status = "IGNORED"
                 db_job.match_reason = reason_msg

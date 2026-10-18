@@ -6,6 +6,7 @@ content) now live in backend/universal/providers/_generic-extract.mjs; there
 is no Python HTTP/HTML-parsing path left here."""
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 
@@ -181,6 +182,40 @@ def _country_code_for(location: str, db) -> Optional[str]:
         return None
 
 
+_PREFIXES = ("word:", "stem:")  # same opt-in prefixes as sources/title-keywords.mjs
+
+
+def exclude_label(term: str) -> str:
+    """An exclude as the user typed it, minus any word:/stem: prefix (for match_reason)."""
+    t = (term or "").strip()
+    return t.split(":", 1)[1].strip() if t.lower().startswith(_PREFIXES) else t
+
+
+def exclude_matches(term: str, text: str) -> bool:
+    r"""Whole-word/phrase, case-insensitive match of one exclude: "intern" hits
+    "Engineering Intern" but not "International", "Internal" or "Internet".
+    Lookarounds rather than \b so "c++" / ".net" anchor correctly. `stem:x`
+    keeps the left boundary only (x and anything it starts)."""
+    t = (term or "").strip().lower()
+    stem = t.startswith("stem:")
+    t = exclude_label(t)
+    if not t or not text:
+        return False
+    body = r"\s+".join(re.escape(w) for w in t.split())
+    return re.search(rf"(?<!\w){body}" + ("" if stem else r"(?!\w)"), text, re.IGNORECASE) is not None
+
+
+def node_excludes(terms: List[str]) -> List[str]:
+    """User excludes as sources/title-keywords.mjs entries: `word:`-prefixed so the
+    Node title/content filters use the same whole-word rule as exclude_matches."""
+    out = []
+    for t in terms or []:
+        t = (t or "").strip()
+        if t:
+            out.append(t if t.lower().startswith(_PREFIXES) else f"word:{t}")
+    return out
+
+
 def check_keywords_and_location(
     title: str,
     location: str,
@@ -197,16 +232,8 @@ def check_keywords_and_location(
     for neg in negatives:
         if not neg:
             continue
-        neg_clean = neg.strip().lower()
-        if not neg_clean:
-            continue
-        # For short tokens (<= 3 chars, e.g. "sap", "ios", "php"), match on word boundaries
-        if len(neg_clean) <= 3 and neg_clean.isalnum():
-            if re.search(rf"\b{re.escape(neg_clean)}\b", title_lower):
-                return False
-        else:
-            if neg_clean in title_lower:
-                return False
+        if exclude_matches(neg, title_lower):
+            return False
 
     # 2. Positive role match (if user specified target roles/keywords)
     if keywords:
@@ -245,23 +272,11 @@ def check_jd_content(description: str, excludes: List[str]) -> tuple[bool, str |
     """Evaluates Level 2 zero-token content filter on a job description.
     Returns (True, None) if clean, or (False, matched_dealbreaker) if an excluded stack/keyword is found.
     """
-    import re
     if not description or not excludes:
         return True, None
-    desc_lower = description.lower()
     for ex in excludes:
-        if not ex:
-            continue
-        term = ex.strip().lower()
-        if not term:
-            continue
-        # Short terms (<= 3 chars, e.g. "php", "sap", "ios") match on word boundaries
-        if len(term) <= 3 and term.isalnum():
-            if re.search(rf"\b{re.escape(term)}\b", desc_lower):
-                return False, ex
-        else:
-            if term in desc_lower:
-                return False, ex
+        if ex and exclude_matches(ex, description):
+            return False, exclude_label(ex)
     return True, None
 
 

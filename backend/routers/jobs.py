@@ -183,7 +183,7 @@ async def fetch_jd(job_id: int, db: Session = Depends(get_db), current_user = De
     reason = db_job.match_reason
     if not passed:
         new_status = "IGNORED"
-        reason = f"Excluded by JD content filter (dealbreaker '{dealbreaker}' found in job description)."
+        reason = f"Excluded: {dealbreaker}"
         logger.info(f"fetch_jd for job {job_id} ({db_job.company}) hit dealbreaker '{dealbreaker}'. Marking as IGNORED.")
 
     db_job = crud.update_job_status(db, job_id, schemas.JobUpdate(

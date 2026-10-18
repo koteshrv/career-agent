@@ -5,7 +5,7 @@ import threading
 import sys
 from typing import List
 from sqlalchemy.orm import Session
-from backend.services.common import check_keywords_and_location, has_been_notified
+from backend.services.common import check_keywords_and_location, has_been_notified, node_excludes
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ def process_universal_api(
         "name": company,
         "careers_url": url or target.get("careers_url"),
         "keywords": pos_kws,
-        "title_filter": {"positive": pos_kws, "negative": neg_kws},
+        "title_filter": {"positive": pos_kws, "negative": node_excludes(neg_kws)},
     }
 
     try:
