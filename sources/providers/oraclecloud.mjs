@@ -43,6 +43,7 @@
 
 import { decodeEntities } from './_html-entities.mjs';
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from './_http.mjs';
+import { report, sliceCrawl } from './_slicing.mjs';
 
 // `oraclecloud(?:[1-9][0-9]?)?` = oraclecloud.com plus oraclecloud1.com …
 // oraclecloud99.com. No leading zero, at most two digits — a bounded family,
@@ -63,8 +64,26 @@ function isTrustedOracleHost(hostname) {
 }
 
 const PAGE_SIZE = 200;
-const MAX_PAGES = 25;             // default cap (~5000 jobs) when the entry sets no max_pages
+const MAX_PAGES = 25;             // page cap when the API reports no total (it walks to an empty page)
 const MAX_PAGES_CAP = 150;        // hard ceiling even for an entry override (~30,000 jobs)
+// The API serves offsets below 10,000 only: on Kotak (16,455 postings, live
+// 2026-10) offset 10000 returns an empty list and TotalJobsCount 0, which is
+// why Kotak stopped at exactly 10,000 rows. The same query sorted ascending
+// reaches the other end, but not as an exact mirror (ties on posting date,
+// and more): reading 10,000 from each end of Kotak's whole board gave 15,395
+// of 16,455. So a query at the window is first sliced by a facet that covers
+// it exactly (posting-date buckets on Kotak: 10,879 + 5,579); only a slice
+// with no such facet left is read from both ends, a full window each, and
+// flagged truncated when that still misses more than 2%.
+export const ORACLE_WINDOW = 10_000;
+const SORT_DESC = 'POSTING_DATES_DESC';
+const SORT_ASC = 'POSTING_DATES_ASC';
+// Finder parameter that selects one value of each facet a probe can split on.
+const FACET_PARAMS = {
+  POSTING_DATES: 'selectedPostingDatesFacet',
+  LOCATIONS: 'selectedLocationsFacet',
+  CATEGORIES: 'selectedCategoriesFacet',
+};
 // A 200-row page takes ~3 s, so a large board (Kotak: 16,000+ postings, 81
 // pages) cannot be walked one page at a time inside the caller's 300 s
 // timeout. After page 0 reports the total, pages are fetched a few at a time.
@@ -151,17 +170,20 @@ export function resolveSite(entry) {
  * @param {number} offset
  * @param {number} limit
  */
-export function buildApiUrl(site, offset = 0, limit = PAGE_SIZE) {
+export function buildApiUrl(site, offset = 0, limit = PAGE_SIZE, { sort = SORT_DESC, facets = {} } = {}) {
   // Finder grammar: `findReqs;key=val,key=val,...` — a ';' after the finder
   // name, then comma-separated key/value pairs. (A comma after findReqs 400s.)
   const finderParams = [
     `siteNumber=${site.siteNumber}`,
     `facetsList=${FACETS_LIST}`,
     `limit=${limit}`,
-    'sortBy=POSTING_DATES_DESC',
+    `sortBy=${sort}`,
     `offset=${offset}`,
   ];
   if (site.locationId) finderParams.push(`locationId=${site.locationId}`);
+  for (const [dim, id] of Object.entries(facets)) {
+    if (FACET_PARAMS[dim] && /^[\w.-]+$/.test(String(id))) finderParams.push(`${FACET_PARAMS[dim]}=${id}`);
+  }
   const finder = `findReqs;${finderParams.join(',')}`;
   const expand = 'requisitionList.workLocation,requisitionList.secondaryLocations';
   return `https://${site.host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions`
@@ -234,6 +256,34 @@ export function parseOracleResponse(json, site, companyName) {
   return out;
 }
 
+/**
+ * The facets a response offers to split a too-large query on. The API lists
+ * only the top 10 values of each, so a facet rarely covers the whole board;
+ * pickFacet() in _slicing.mjs only splits on one whose counts add up.
+ *   POSTING_DATES: "Less than 7 days" sits inside "Less than 30 days", so with
+ *     the 30-day bucket present the pair 30 / "Greater than 30" partitions the
+ *     board exactly (Kotak: 10,868 + 5,587 = 16,455).
+ *   LOCATIONS: hierarchical (India > Maharashtra); an ancestor counting the whole
+ *     query is no split and is dropped. Non-exclusive.
+ * @param {any} json @param {number|null} total
+ * @returns {import('./_slicing.mjs').Facet[]}
+ */
+export function oracleFacets(json, total) {
+  const item = Array.isArray(json?.items) ? json.items[0] : null;
+  if (!item) return [];
+  const vals = (list) => (Array.isArray(list) ? list : [])
+    .filter((v) => v && v.Id != null && typeof v.TotalCount === 'number')
+    .map((v) => ({ id: String(v.Id), count: v.TotalCount }));
+  let dates = vals(item.postingDatesFacet);
+  if (dates.some((v) => v.id === '30')) dates = dates.filter((v) => v.id !== '7');
+  const locations = vals(item.locationsFacet).filter((v) => total === null || v.count < total);
+  return [
+    { dim: 'POSTING_DATES', values: dates, exclusive: true },
+    { dim: 'LOCATIONS', values: locations, exclusive: false },
+    { dim: 'CATEGORIES', values: vals(item.categoriesFacet), exclusive: true },
+  ];
+}
+
 /** @type {Provider} */
 export default {
   id: 'oraclecloud',
@@ -251,64 +301,100 @@ export default {
     const site = resolveSite(entry);
     if (!site) throw new Error(`oraclecloud: cannot derive API URL for ${entry.name}`);
 
-    const maxPages = Number.isInteger(entry.max_pages) && entry.max_pages > 0
+    // An entry's max_pages bounds each sort direction of each query; without
+    // one the page count comes from TotalJobsCount (MAX_PAGES only when the
+    // API reports no total).
+    const entryPages = Number.isInteger(entry.max_pages) && entry.max_pages > 0
       ? Math.min(entry.max_pages, MAX_PAGES_CAP)
-      : MAX_PAGES;
+      : null;
+    const budgetMs = Number(ctx?.budgetMs) > 0 ? Number(ctx.budgetMs) : TIME_BUDGET_MS;
     const started = Date.now();
+    let paced = false;
 
-    const fetchPage = (page) => {
-      const apiUrl = buildApiUrl(site, page * PAGE_SIZE, PAGE_SIZE);
+    const fetchPage = async (page, facets, sort) => {
+      if (paced) await sleep(INTER_PAGE_DELAY_MS, ctx);
+      paced = true;
+      const apiUrl = buildApiUrl(site, page * PAGE_SIZE, PAGE_SIZE, { sort, facets });
       assertOracleUrl(apiUrl); // SSRF guard before every fetch
       return fetchJsonWithRetry(ctx, apiUrl, {
         redirect: 'error',
         headers: { 'User-Agent': BROWSER_LIKE_USER_AGENT, Accept: 'application/json' },
       }, RETRY_POLICY);
     };
+    const totalOf = (json) => {
+      const item = Array.isArray(json?.items) ? json.items[0] : null;
+      return item && typeof item.TotalJobsCount === 'number' ? item.TotalJobsCount : null;
+    };
 
-    const all = [];
-    let total = null;
-    let page = 0;
-    let done = false;
-    while (page < maxPages && !done) {
-      if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
-      if (Date.now() - started > TIME_BUDGET_MS) {
-        console.warn(`⚠️ oraclecloud: ${entry.name} stopped at page ${page} to stay inside the caller's timeout (keeping ${all.length} jobs)`);
-        break;
+    /**
+     * Pages [from, to) of one query and sort into `out`, CONCURRENCY at a
+     * time once the total is known (one at a time without it: the end is then
+     * an empty page, which a batch would overshoot). Returns false when it
+     * stopped early (time budget); an empty page ends the walk.
+     */
+    const walk = async (facets, sort, from, to, out, known) => {
+      for (let page = from; page < to;) {
+        if (Date.now() - started > budgetMs) {
+          console.warn(`⚠️ oraclecloud: ${entry.name} stopped at page ${page} to stay inside the caller's timeout (keeping ${out.length} jobs)`);
+          return false;
+        }
+        const batch = [];
+        for (let p = page; p < Math.min(page + (known ? CONCURRENCY : 1), to); p++) batch.push(p);
+        const responses = await Promise.all(batch.map((p) => fetchPage(p, facets, sort)));
+        for (const json of responses) {
+          // NOTE: `hasMore` is unreliable (JPMC sends false on every page) and
+          // a SHORT page is not the end (KPMG: 200, 199, 156), so only an
+          // empty page or the page count derived from the total stop the walk.
+          const rows = parseOracleResponse(json, site, entry.name);
+          if (rows.length === 0) return true;
+          out.push(...rows);
+        }
+        page += batch.length;
       }
-      // Page 0 goes alone (it reports the total); later pages go in small
-      // batches, but only when the total is known — without it the end is found
-      // by an empty page, which a batch would overshoot.
-      const width = page === 0 || total === null ? 1 : CONCURRENCY;
-      const batch = [];
-      for (let p = page; p < Math.min(page + width, maxPages); p++) {
-        if (total !== null && p * PAGE_SIZE >= total) break;
-        batch.push(p);
+      return true;
+    };
+
+    const probe = async (facets) => {
+      const json = await fetchPage(0, facets, SORT_DESC);
+      const total = totalOf(json);
+      return { total, facets: oracleFacets(json, total), json };
+    };
+
+    const fetchAll = async (facets, probed) => {
+      const out = parseOracleResponse(probed.json, site, entry.name);
+      const total = probed.total;
+      if (out.length === 0) return report(out, { total });
+      if (total === null) {
+        const ok = await walk(facets, SORT_DESC, 1, entryPages ?? MAX_PAGES, out, false);
+        return report(out, { total, truncated: !ok });
       }
-      if (batch.length === 0) break;
-      const responses = await Promise.all(batch.map(fetchPage));
-
-      for (let i = 0; i < responses.length; i++) {
-        const json = responses[i];
-        const offset = batch[i] * PAGE_SIZE;
-        all.push(...parseOracleResponse(json, site, entry.name));
-
-        const item = Array.isArray(json?.items) ? json.items[0] : null;
-        if (total === null && item && typeof item.TotalJobsCount === 'number') total = item.TotalJobsCount;
-        const listLen = item && Array.isArray(item.requisitionList) ? item.requisitionList.length : 0;
-
-        // Stop conditions. NOTE: `hasMore` is unreliable on some tenants (e.g.
-        // JPMC returns hasMore:false on EVERY page even with 7000+ jobs), so it's
-        // NOT used to stop — trusting it caps the scan at one page. The
-        // authoritative signals are an empty page and TotalJobsCount:
-        //   - an empty page means we've reached the end. A SHORT page does not:
-        //     the API returns short pages mid-list (KPMG: 200, 199, 156), so
-        //     stopping on one silently drops every later page;
-        //   - once we've paged past TotalJobsCount there's nothing left to fetch.
-        if (listLen === 0) { done = true; break; }
-        if (total !== null && offset + PAGE_SIZE >= total) { done = true; break; }
+      const pagesFor = (rows) => Math.min(Math.ceil(rows / PAGE_SIZE), entryPages ?? MAX_PAGES_CAP);
+      const descPages = pagesFor(Math.min(total, ORACLE_WINDOW));
+      let ok = await walk(facets, SORT_DESC, 1, descPages, out, true);
+      let reach = descPages * PAGE_SIZE;
+      if (ok && total > reach && reach >= ORACLE_WINDOW) {
+        // The rest is the oldest postings: read a full window from the other
+        // end (see ORACLE_WINDOW), then keep one copy of each posting.
+        const ascPages = pagesFor(ORACLE_WINDOW);
+        ok = await walk(facets, SORT_ASC, 0, ascPages, out, true);
+        reach += ascPages * PAGE_SIZE;
+        const byUrl = new Map(out.map((j) => [j.url, j]));
+        out.length = 0;
+        out.push(...byUrl.values());
       }
-      page += batch.length;
-    }
-    return all;
+      // Postings come and go while we page, so 98% of the total counts as whole.
+      return report(out, { total, truncated: !ok || reach < total || out.length < total * 0.98 });
+    };
+
+    return sliceCrawl({
+      name: `oraclecloud: ${entry.name}`,
+      cap: ORACLE_WINDOW,
+      // A top-10 facet that misses postings is worse than the two-ended read.
+      partial: false,
+      order: ['POSTING_DATES', 'LOCATIONS', 'CATEGORIES'],
+      key: (j) => j.url,
+      probe,
+      fetchAll,
+    });
   },
 };

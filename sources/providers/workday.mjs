@@ -17,8 +17,16 @@
 // through its locationCountry facet).
 
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry } from './_http.mjs';
+import { report, sliceCrawl } from './_slicing.mjs';
 
 const PAGE_SIZE = 20;
+
+// One CXS search returns at most 2,000 postings: `total` itself saturates at
+// 2000 (Genpact, live 2026-10: total 2000, its timeType facet counts 2,194) and
+// offsets past it repeat page 0. A board reporting this many is sliced by its
+// own facets (see _slicing.mjs) until every slice is under it.
+export const WORKDAY_CAP = 2000;
+const SLICE_ORDER = ['locationCountry', 'Location_Country', 'Country', 'locations', 'jobFamilyGroup'];
 
 // Safety cap on pagination — applied regardless of what the upstream reports
 // as `total` (or, when `total` is absent, regardless of how many full pages
@@ -152,6 +160,29 @@ export function parseWorkdayResponse(json, entry) {
   return jobs;
 }
 
+/**
+ * The facets one CXS response offers, flattened: location facets arrive nested
+ * under `locationMainGroup` (Region / Country / Locations sub-facets). Location
+ * facets are marked non-exclusive (a posting can list several locations).
+ * @returns {import('./_slicing.mjs').Facet[]}
+ */
+export function workdayFacets(json) {
+  const out = [];
+  const walk = (list) => {
+    for (const f of Array.isArray(list) ? list : []) {
+      if (!f?.facetParameter || !Array.isArray(f.values)) continue;
+      if (f.values.some((v) => v?.facetParameter)) { walk(f.values); continue; }
+      out.push({
+        dim: f.facetParameter,
+        exclusive: !/location|country|region/i.test(f.facetParameter),
+        values: f.values.filter((v) => v?.id).map((v) => ({ id: String(v.id), count: typeof v.count === 'number' ? v.count : undefined })),
+      });
+    }
+  };
+  walk(json?.facets);
+  return out;
+}
+
 /** @type {Provider} */
 export default {
   id: 'workday',
@@ -198,7 +229,8 @@ export default {
     // 1. Initial Pre-Flight Request to grab Facets & First Page
     const entryFacets = entry.workday?.appliedFacets;
     let activeFacets = entryFacets && typeof entryFacets === 'object' && !Array.isArray(entryFacets) ? { ...entryFacets } : {};
-    let first = await fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(0, activeFacets) }, RETRY_POLICY);
+    const request = (offset, facets) => fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(offset, facets) }, RETRY_POLICY);
+    let first = await request(0, activeFacets);
     
     // 2. Dynamic Auto-Facet Mapping
     if (ctx?.location && Array.isArray(first?.facets)) {
@@ -226,144 +258,174 @@ export default {
             activeFacets[foundFacetParam] = [foundFacetId];
             
             // Re-fetch the first page using the newly discovered Facet ID
-            first = await fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(0, activeFacets) }, RETRY_POLICY);
+            first = await request(0, activeFacets);
         } else {
             console.warn(`⚠️ WORKDAY AUTO-FACET: Could not find a facet matching '${ctx.location}'. Falling back to global search.`);
         }
     }
 
-    const jobs = parseWorkdayResponse(first, entry);
-
-    const total = typeof first?.total === 'number' ? first.total : null;
-    const firstPostings = Array.isArray(first?.jobPostings) ? first.jobPostings : [];
-    const maxPages = resolveMaxPages(entry);
-
-    // How many pages to fetch in total (including the first, already-fetched
-    // one): bounded by `total` when the server reports it, always capped at
-    // maxPages. When `total` is absent, only probe further pages if the first
-    // one was full — a short first page already means there's nothing more.
-    let pagesToFetch = total !== null
-      ? Math.min(Math.ceil(total / PAGE_SIZE), maxPages)
-      : (firstPostings.length >= PAGE_SIZE ? maxPages : 1);
-
-    // Honor a context page cap — verify-portals' liveness probe sets
-    // `ctx.maxPages: 1` so it only needs to know a board is live, not its full
-    // count. Without this we'd fetch page 0, then request page 1 and trip the
-    // probe's second-request sentinel; fetchJsonWithRetry treats that abort as
-    // transient and retries it RETRY_POLICY.retries times (with backoff) before giving up
-    // — noisy in the logs and rude to the tenant. Capping here makes workday a
-    // "cooperating provider" that stops after one page and reports an exact
-    // first-page count. Kept separate from `maxPages` so the entry-cap warning
-    // below (pagesToFetch === maxPages) stays quiet. No effect on real scans,
-    // which don't set ctx.maxPages.
-    const ctxCap = Number.isInteger(ctx?.maxPages) && ctx.maxPages > 0 ? ctx.maxPages : Infinity;
-    pagesToFetch = Math.min(pagesToFetch, ctxCap);
-
-    // Why pagination stopped — drives which warning (if any) fires below.
-    // 'fetch-error' must NOT produce the "raise max_pages" advice: that knob
-    // does nothing for a tenant that died on a rate limit rather than hit the cap.
-    let stopReason = 'complete';
-    if (pageIsPastWindow(jobs, sinceMs)) stopReason = 'early-stop';
-    // Some tenants' CXS responses never include postedOn at all (e.g.
-    // adventhealth, on every page). Early-stop can't apply then — there's
-    // no dated posting to recognize as "past the window".
-    const sawAnyDatedPosting = jobs.some((j) => typeof j.postedAt === 'number');
-
-    // Zero dated postings on page 0, --include-undated off, --since-bounded
-    // scan: further pagination is pure waste — every posting from this
-    // tenant will be dropped downstream as undated regardless of page count
-    // (newest-first sort means if the *freshest* postings lack a date, older
-    // ones will too). Return page 0's results instead of grinding to maxPages.
-    if (stopReason === 'complete' && sinceMs !== null && ctx?.includeUndated !== true
-      && !sawAnyDatedPosting && jobs.length > 0) {
-      stopReason = 'no-date-skip';
+    // A full pull (not a liveness probe, not a --since window) of a board at
+    // the cap is sliced by facet; anything else is one paginated query.
+    const firstTotal = typeof first?.total === 'number' ? first.total : null;
+    if (!ctx?.maxPages && sinceMs === null && entry.workday?.slice !== false
+      && firstTotal !== null && firstTotal >= WORKDAY_CAP) {
+      const withFilters = (filters) => ({
+        ...activeFacets,
+        ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, [v]])),
+      });
+      return sliceCrawl({
+        name: `workday: ${entry.name}`,
+        cap: WORKDAY_CAP,
+        order: SLICE_ORDER,
+        probe: async (filters) => {
+          let json = first;
+          if (Object.keys(filters).length) {
+            await sleep(INTER_PAGE_DELAY_MS, ctx);
+            json = await request(0, withFilters(filters));
+          }
+          return { total: typeof json?.total === 'number' ? json.total : null, facets: workdayFacets(json), json };
+        },
+        fetchAll: (filters, probed) => pullQuery(withFilters(filters), probed.json),
+      });
     }
+    return pullQuery(activeFacets, first);
 
-    // Sequential, not concurrent (mirrors providers/4dayweek.mjs, thehub.mjs,
-    // arbeitnow.mjs, jibeapply.mjs) — a single tenant's API has no reason to
-    // receive a burst of parallel requests, and a mid-run failure stops
-    // cleanly with whatever pages were already gathered instead of
-    // discarding them (Promise.all would fail the whole batch on one error).
-    let page = 1;
-    if (stopReason === 'complete') {
-      for (; page < pagesToFetch; page++) {
-        await sleep(INTER_PAGE_DELAY_MS, ctx);
-        let json;
-        try {
-          json = await fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(page * PAGE_SIZE, activeFacets) }, RETRY_POLICY);
-        } catch (err) {
-          const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
-          // err.attempts (set by fetchJsonWithRetry) is the actual request count —
-          // a non-retryable error can end the loop after just one attempt, well
-          // short of RETRY_POLICY.retries + 1.
-          const attempts = err.attempts ?? RETRY_POLICY.retries + 1;
-          console.error(`⚠️  workday: ${entry.name} truncated at ${page + 1} of ${pagesToFetch} pages after ${attempts} attempts (${jobsSummary}): ${err.message}`);
-          stopReason = 'fetch-error';
-          break;
+    /** Page one query (appliedFacets) to its end, starting from its fetched first page. */
+    async function pullQuery(activeFacets, first) {
+      const jobs = parseWorkdayResponse(first, entry);
+
+      const total = typeof first?.total === 'number' ? first.total : null;
+      const firstPostings = Array.isArray(first?.jobPostings) ? first.jobPostings : [];
+      const maxPages = resolveMaxPages(entry);
+
+      // How many pages to fetch in total (including the first, already-fetched
+      // one): bounded by `total` when the server reports it, always capped at
+      // maxPages. When `total` is absent, only probe further pages if the first
+      // one was full — a short first page already means there's nothing more.
+      let pagesToFetch = total !== null
+        ? Math.min(Math.ceil(total / PAGE_SIZE), maxPages)
+        : (firstPostings.length >= PAGE_SIZE ? maxPages : 1);
+
+      // Honor a context page cap — verify-portals' liveness probe sets
+      // `ctx.maxPages: 1` so it only needs to know a board is live, not its full
+      // count. Without this we'd fetch page 0, then request page 1 and trip the
+      // probe's second-request sentinel; fetchJsonWithRetry treats that abort as
+      // transient and retries it RETRY_POLICY.retries times (with backoff) before giving up
+      // — noisy in the logs and rude to the tenant. Capping here makes workday a
+      // "cooperating provider" that stops after one page and reports an exact
+      // first-page count. Kept separate from `maxPages` so the entry-cap warning
+      // below (pagesToFetch === maxPages) stays quiet. No effect on real scans,
+      // which don't set ctx.maxPages.
+      const ctxCap = Number.isInteger(ctx?.maxPages) && ctx.maxPages > 0 ? ctx.maxPages : Infinity;
+      pagesToFetch = Math.min(pagesToFetch, ctxCap);
+
+      // Why pagination stopped — drives which warning (if any) fires below.
+      // 'fetch-error' must NOT produce the "raise max_pages" advice: that knob
+      // does nothing for a tenant that died on a rate limit rather than hit the cap.
+      let stopReason = 'complete';
+      if (pageIsPastWindow(jobs, sinceMs)) stopReason = 'early-stop';
+      // Some tenants' CXS responses never include postedOn at all (e.g.
+      // adventhealth, on every page). Early-stop can't apply then — there's
+      // no dated posting to recognize as "past the window".
+      const sawAnyDatedPosting = jobs.some((j) => typeof j.postedAt === 'number');
+
+      // Zero dated postings on page 0, --include-undated off, --since-bounded
+      // scan: further pagination is pure waste — every posting from this
+      // tenant will be dropped downstream as undated regardless of page count
+      // (newest-first sort means if the *freshest* postings lack a date, older
+      // ones will too). Return page 0's results instead of grinding to maxPages.
+      if (stopReason === 'complete' && sinceMs !== null && ctx?.includeUndated !== true
+        && !sawAnyDatedPosting && jobs.length > 0) {
+        stopReason = 'no-date-skip';
+      }
+
+      // Sequential, not concurrent (mirrors providers/4dayweek.mjs, thehub.mjs,
+      // arbeitnow.mjs, jibeapply.mjs) — a single tenant's API has no reason to
+      // receive a burst of parallel requests, and a mid-run failure stops
+      // cleanly with whatever pages were already gathered instead of
+      // discarding them (Promise.all would fail the whole batch on one error).
+      let page = 1;
+      if (stopReason === 'complete') {
+        for (; page < pagesToFetch; page++) {
+          await sleep(INTER_PAGE_DELAY_MS, ctx);
+          let json;
+          try {
+            json = await request(page * PAGE_SIZE, activeFacets);
+          } catch (err) {
+            const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
+            // err.attempts (set by fetchJsonWithRetry) is the actual request count —
+            // a non-retryable error can end the loop after just one attempt, well
+            // short of RETRY_POLICY.retries + 1.
+            const attempts = err.attempts ?? RETRY_POLICY.retries + 1;
+            console.error(`⚠️  workday: ${entry.name} truncated at ${page + 1} of ${pagesToFetch} pages after ${attempts} attempts (${jobsSummary}): ${err.message}`);
+            stopReason = 'fetch-error';
+            break;
+          }
+          const pageJobs = parseWorkdayResponse(json, entry);
+          jobs.push(...pageJobs);
+          if (total === null) {
+            const postings = Array.isArray(json?.jobPostings) ? json.jobPostings : [];
+            if (postings.length < PAGE_SIZE) break; // short page → last page reached
+          }
+          if (pageIsPastWindow(pageJobs, sinceMs)) { stopReason = 'early-stop'; break; }
         }
-        const pageJobs = parseWorkdayResponse(json, entry);
-        jobs.push(...pageJobs);
-        if (total === null) {
-          const postings = Array.isArray(json?.jobPostings) ? json.jobPostings : [];
-          if (postings.length < PAGE_SIZE) break; // short page → last page reached
+        if (stopReason === 'complete' && page === pagesToFetch && pagesToFetch === maxPages
+        && (total === null || total >= maxPages * PAGE_SIZE)) {
+          stopReason = 'cap';
         }
-        if (pageIsPastWindow(pageJobs, sinceMs)) { stopReason = 'early-stop'; break; }
       }
-      if (stopReason === 'complete' && page === pagesToFetch && pagesToFetch === maxPages) {
-        stopReason = 'cap';
-      }
-    }
 
-    // The cap is a safety net, not a working limit — silent by design, but a
-    // tenant that actually hits it needs to be surfaced, in one short line
-    // (a full-directory scan can hit this on dozens of tenants).
-    //
-    // "raise max_pages" only applies when `entry` is a real portals.yml
-    // tracked_companies entry — there is something to edit. scan-ats-full.mjs's
-    // reverse scan synthesizes entries from the external dataset, so there's no
-    // portal entry to point at, and no fixed cap can guarantee full coverage of
-    // an unbounded company directory anyway; nothing else to suggest there.
-    //
-    // The branch below used to key on `sinceMs === null` as a proxy for that
-    // distinction, which held only because scan-ats-full.mjs was the sole
-    // caller setting it. #2418 broke the proxy — `scan.mjs --since` sets
-    // ctx.sinceMs too, so a tracked entry lost the actionable half of the
-    // message on every --since run (#2495). Provenance is now stated by the
-    // caller instead of inferred from an unrelated flag, so a future caller
-    // that starts setting sinceMs cannot re-couple the two concerns.
-    //
-    // Absence means "tracked": scan-ats-full.mjs is the only caller that
-    // synthesizes entries AND can reach the cap (discover-ats.mjs and
-    // verify-portals.mjs both probe with ctx.maxPages: 1, which never sets
-    // stopReason to 'cap'), so it is the one place that opts out.
-    const syntheticEntries = ctx?.syntheticEntries === true;
-    if (stopReason === 'cap') {
-      const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
-      if (!syntheticEntries) {
-        console.error(`⚠️  workday: ${entry.name} truncated at max_pages=${maxPages} (${jobsSummary}) — raise max_pages on this entry for more`);
-      } else {
-        // Workday's CXS backend can report `total` as exactly
-        // maxPages*PAGE_SIZE when the real count is far higher (e.g.
-        // dickssportinggoods: total=2000, public site lists 7,120; requests
-        // at offset 2000/4000 return the same first posting as offset 0).
-        // Flag it, don't explain it here.
-        const suspectTag = total !== null && total === maxPages * PAGE_SIZE ? ' (total may be Workday-capped, not real)' : '';
-        console.error(`⚠️  workday: ${entry.name} truncated at ${maxPages} pages (${jobsSummary})${suspectTag}`);
+      // The cap is a safety net, not a working limit — silent by design, but a
+      // tenant that actually hits it needs to be surfaced, in one short line
+      // (a full-directory scan can hit this on dozens of tenants).
+      //
+      // "raise max_pages" only applies when `entry` is a real portals.yml
+      // tracked_companies entry — there is something to edit. scan-ats-full.mjs's
+      // reverse scan synthesizes entries from the external dataset, so there's no
+      // portal entry to point at, and no fixed cap can guarantee full coverage of
+      // an unbounded company directory anyway; nothing else to suggest there.
+      //
+      // The branch below used to key on `sinceMs === null` as a proxy for that
+      // distinction, which held only because scan-ats-full.mjs was the sole
+      // caller setting it. #2418 broke the proxy — `scan.mjs --since` sets
+      // ctx.sinceMs too, so a tracked entry lost the actionable half of the
+      // message on every --since run (#2495). Provenance is now stated by the
+      // caller instead of inferred from an unrelated flag, so a future caller
+      // that starts setting sinceMs cannot re-couple the two concerns.
+      //
+      // Absence means "tracked": scan-ats-full.mjs is the only caller that
+      // synthesizes entries AND can reach the cap (discover-ats.mjs and
+      // verify-portals.mjs both probe with ctx.maxPages: 1, which never sets
+      // stopReason to 'cap'), so it is the one place that opts out.
+      const syntheticEntries = ctx?.syntheticEntries === true;
+      if (stopReason === 'cap') {
+        const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
+        if (!syntheticEntries) {
+          console.error(`⚠️  workday: ${entry.name} truncated at max_pages=${maxPages} (${jobsSummary}) — raise max_pages on this entry for more`);
+        } else {
+          // Workday's CXS backend can report `total` as exactly
+          // maxPages*PAGE_SIZE when the real count is far higher (e.g.
+          // dickssportinggoods: total=2000, public site lists 7,120; requests
+          // at offset 2000/4000 return the same first posting as offset 0).
+          // Flag it, don't explain it here.
+          const suspectTag = total !== null && total === maxPages * PAGE_SIZE ? ' (total may be Workday-capped, not real)' : '';
+          console.error(`⚠️  workday: ${entry.name} truncated at ${maxPages} pages (${jobsSummary})${suspectTag}`);
+        }
       }
-    }
-    // 'no-date-skip' hits many tenants in a full-directory scan (a company
-    // with several Workday sites, like a1group or ashealthnet, triggers it
-    // once per site) — a console.error per hit would repeat thousands of
-    // times, so tag the array instead; scan-ats-full.mjs aggregates it into
-    // one summary line.
-    if (stopReason === 'no-date-skip') jobs.workdayNoDateSkip = true;
-    // 'fetch-error' means retries were exhausted mid-pagination while 19
-    // other tenants were hammering the same uplink. scan-ats-full.mjs
-    // collects tagged tenants and retries them sequentially after the
-    // parallel sweep, when the line is quiet — same array-tag pattern as
-    // workdayNoDateSkip (no extra per-tenant logging here).
-    if (stopReason === 'fetch-error') jobs.workdayTruncated = true;
+      // 'no-date-skip' hits many tenants in a full-directory scan (a company
+      // with several Workday sites, like a1group or ashealthnet, triggers it
+      // once per site) — a console.error per hit would repeat thousands of
+      // times, so tag the array instead; scan-ats-full.mjs aggregates it into
+      // one summary line.
+      if (stopReason === 'no-date-skip') jobs.workdayNoDateSkip = true;
+      // 'fetch-error' means retries were exhausted mid-pagination while 19
+      // other tenants were hammering the same uplink. scan-ats-full.mjs
+      // collects tagged tenants and retries them sequentially after the
+      // parallel sweep, when the line is quiet — same array-tag pattern as
+      // workdayNoDateSkip (no extra per-tenant logging here).
+      if (stopReason === 'fetch-error') jobs.workdayTruncated = true;
 
-    return jobs;
+      return report(jobs, { total, truncated: stopReason === 'fetch-error' || stopReason === 'cap' });
+    }
   },
 };

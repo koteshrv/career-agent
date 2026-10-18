@@ -1,4 +1,5 @@
 import { fetchTextWithRetry, sleep } from "./_http.mjs";
+import { report } from "./_slicing.mjs";
 import { googleJobToText } from "../detail/google.mjs";
 
 /**
@@ -14,6 +15,7 @@ export default {
 
     const apiUrl = 'https://www.google.com/about/careers/applications/_/HiringCportalFrontendUi/data/batchexecute?rpcids=r06xKb';
     
+    let reported = null;
     for (const keyword of keywords) {
         let page = 1; // Google pages are 1-indexed
         let totalCount = 1;
@@ -60,6 +62,7 @@ export default {
             }
 
             totalCount = inner[2] || 0; // inner[2] contains the exact total job count
+            reported = keywords.length === 1 ? totalCount : null;
 
             for (const job of jobList) {
                 if (!job || !job[0]) continue;
@@ -107,7 +110,7 @@ export default {
         }
     }
 
-    return jobs;
+    return report(jobs, { total: reported });
 }
 
 }

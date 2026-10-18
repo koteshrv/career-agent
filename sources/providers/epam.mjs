@@ -14,6 +14,7 @@
 // free. `contact_email` and the other recruiter-side fields in the payload are
 // deliberately not read.
 
+import { report } from './_slicing.mjs';
 import { fetchJsonWithRetry, sleep } from './_http.mjs';
 import { safeEncodeURIComponent } from './_safe-url.mjs';
 import { epamToText } from '../detail/epam.mjs';
@@ -125,6 +126,7 @@ export default {
     const seen = new Set();
     let from = 0;
     let truncated = false;
+    let total = null;
 
     for (let page = 0; page < maxPages; page++) {
       if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
@@ -136,10 +138,11 @@ export default {
         // A probe must see the original rejection; a real scan keeps what it has.
         if (probing || page === 0) throw err;
         console.warn(`⚠️ epam: page ${page + 1} failed — ${err.message} (keeping ${jobs.length} jobs)`);
-        return jobs;
+        return report(jobs, { total, truncated: true });
       }
 
       const parsed = parseEpamResponse(json, company);
+      if (parsed.total !== null) total = parsed.total;
       for (const job of parsed.jobs) {
         if (seen.has(job.url)) continue;
         seen.add(job.url);
@@ -152,12 +155,12 @@ export default {
       if (parsed.rows === 0 || (parsed.total !== null && from >= parsed.total)) break;
       if (Date.now() - started > TIME_BUDGET_MS) {
         console.warn(`⚠️ epam: time budget reached after ${page + 1} pages (keeping ${jobs.length} jobs) — set epam.country to narrow the pull`);
-        return jobs;
+        return report(jobs, { total, truncated: true });
       }
       if (page === maxPages - 1 && !probing) truncated = true;
     }
 
     if (truncated) console.warn(`⚠️ epam: stopped at ${maxPages} pages — raise max_pages on this entry for the full board`);
-    return jobs;
+    return report(jobs, { total, truncated });
   },
 };

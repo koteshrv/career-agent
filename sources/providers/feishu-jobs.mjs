@@ -43,6 +43,7 @@
 //     max_pages: 5
 
 import { MACOS_BROWSER_LIKE_USER_AGENT } from './_http.mjs';
+import { report, sliceCrawl } from './_slicing.mjs';
 
 const PAGE_SIZE = 100;
 const DEFAULT_KEYWORDS = [''];  // empty keyword = the whole board, no topical bias
@@ -50,6 +51,13 @@ const DEFAULT_MAX_PAGES = 200;
 // Every request after the first pays it — across pages and keyword switches
 // (same idiom as avature/workday/alibaba).
 const INTER_PAGE_DELAY_MS = 300;
+// The search serves offsets below 10,000 only, and `count` saturates there
+// too (jobs.bytedance.com, live 2026-10: count 10000, offset 10000 empty, one
+// category alone counts 2,703). A query at the window is sliced by the
+// tenant's own filter lists (job categories, then cities), fetched once from
+// GET /api/v1/config/job/filters/2; the search takes them as
+// job_category_id_list / location_code_list.
+export const FEISHU_WINDOW = 10_000;
 // Sent unconditionally: a no-op on tenants without ByteDance's own domain's
 // UA-sniffing rule, required on jobs.bytedance.com itself (see header).
 // NOT the shared Windows BROWSER_LIKE_USER_AGENT from _http.mjs — that one is a
@@ -89,8 +97,10 @@ export function parseFeishuJobsResponse(json, companyName, origin) {
     const title = p?.title;
     const id = p?.id;
     if (!title || id == null) continue;
+    // English city names ("Shenzhen", "Singapore"), so the seeder can place the
+    // posting in a country (JD tiers); the Chinese name only when none is given.
     const cities = Array.isArray(p.city_list)
-      ? p.city_list.map((c) => c?.name).filter(Boolean).join('/')
+      ? p.city_list.map((c) => c?.en_name || c?.i18n_name || c?.name).filter(Boolean).join('/')
       : '';
     const category = p?.job_category?.name || '';
     const recruitType = p?.recruit_type?.name || '';
@@ -111,6 +121,20 @@ export function parseFeishuJobsResponse(json, companyName, origin) {
     });
   }
   return { jobs, total };
+}
+
+/**
+ * Slicing facets from the tenant's filter config (no counts: each value is probed).
+ * @returns {import('./_slicing.mjs').Facet[]}
+ */
+export function feishuFacets(json) {
+  const d = json?.data || {};
+  const ids = (list, k) => (Array.isArray(list) ? list : []).map((v) => v?.[k]).filter((v) => typeof v === 'string' && v)
+    .map((id) => ({ id }));
+  return [
+    { dim: 'job_category_id_list', values: ids(d.job_type_list, 'id'), exclusive: true },
+    { dim: 'location_code_list', values: ids(d.city_list, 'code'), exclusive: false },
+  ];
 }
 
 /** @type {Provider} */
@@ -142,54 +166,88 @@ export default {
       : Infinity;
     const maxPages = Math.min(entryMaxPages, probeMaxPages);
 
-    /** @type {Map<string, import('./_types.js').Job>} */
-    const seen = new Map();
     const sleep = (ms) => (typeof ctx?.sleep === 'function' ? ctx.sleep(ms) : new Promise((r) => setTimeout(r, ms)));
-    let firstRequest = true;
+    const headers = {
+      'content-type': 'application/json',
+      'accept': 'application/json',
+      'user-agent': MACOS_BROWSER_LIKE_USER_AGENT,
+      'referer': `${origin}/`,
+    };
+    const companyName = entry.name || origin;
+    let paced = false;
+    const pace = async () => { if (paced) await sleep(INTER_PAGE_DELAY_MS); paced = true; };
 
-    for (const keyword of keywords) {
-      for (let page = 1; page <= maxPages; page++) {
-        if (firstRequest) firstRequest = false;
-        else await sleep(INTER_PAGE_DELAY_MS);
-        const offset = (page - 1) * PAGE_SIZE;
+    const request = async (keyword, filters, offset) => {
+      await pace();
+      const body = { limit: PAGE_SIZE, offset, ...(keyword ? { keyword } : {}) };
+      for (const [k, v] of Object.entries(filters)) body[k] = [v];
+      const json = /** @type {any} */ (await ctx.fetchJson(api, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error' }));
+      if (json?.code !== 0) throw new Error(`API error: code=${json?.code}`);
+      return json;
+    };
+
+    /** @type {Promise<import('./_slicing.mjs').Facet[]>|null} */
+    let facetsOnce = null;
+    const facets = () => (facetsOnce ??= (async () => {
+      await pace();
+      try {
+        return feishuFacets(await ctx.fetchJson(`${origin}/api/v1/config/job/filters/2`, { headers, redirect: 'error' }));
+      } catch (err) {
+        console.error(`  ⚠ feishu-jobs: ${companyName} filter config unavailable (${err.message}) — cannot slice past ${FEISHU_WINDOW}`);
+        return [];
+      }
+    })());
+
+    /** One query to its end (or the window), from its fetched first page. */
+    const pullQuery = async (keyword, filters, first) => {
+      const out = parseFeishuJobsResponse(first, companyName, origin).jobs;
+      const total = Number(first?.data?.count) || 0;
+      const pages = Math.min(Math.ceil(Math.min(total, FEISHU_WINDOW) / PAGE_SIZE), maxPages);
+      let truncated = total >= FEISHU_WINDOW || pages * PAGE_SIZE < total;
+      for (let page = 2; page <= pages; page++) {
         let json;
         try {
-          json = /** @type {any} */ (await ctx.fetchJson(api, {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'accept': 'application/json',
-              'user-agent': MACOS_BROWSER_LIKE_USER_AGENT,
-              'referer': `${origin}/`,
-            },
-            body: JSON.stringify(keyword ? { limit: PAGE_SIZE, offset, keyword } : { limit: PAGE_SIZE, offset }),
-            redirect: 'error',
-          }));
-          if (json?.code !== 0) {
-            throw new Error(`API error: code=${json?.code}`);
-          }
+          json = await request(keyword, filters, (page - 1) * PAGE_SIZE);
         } catch (err) {
-          if (seen.size === 0) throw err;
-          console.error(`  ⚠ feishu-jobs: keyword "${keyword}" page ${page} failed (${err.message}) — keeping the ${seen.size} jobs collected so far`);
-          return [...seen.values()];
+          console.error(`  ⚠ feishu-jobs: ${JSON.stringify(filters)} page ${page} failed (${err.message}) — keeping the ${out.length} jobs collected so far`);
+          truncated = true;
+          break;
         }
-        const companyName = entry.name || origin;
-        const sourcePage = Array.isArray(json?.data?.job_post_list) ? json.data.job_post_list : [];
-        const { jobs, total } = parseFeishuJobsResponse(json, companyName, origin);
-        if (sourcePage.length === 0) break;
-
-        for (const job of jobs) {
-          if (!seen.has(job.url)) seen.set(job.url, job);
-        }
-
-        const covered = Math.min(offset + PAGE_SIZE, total);
-        if (covered >= total) break;
-        if (page === maxPages && probeMaxPages > entryMaxPages) {
-          console.error(`  ⚠ feishu-jobs: keyword "${keyword}" truncated at ${covered} of ${total} postings — raise max_pages for complete coverage`);
-        }
+        const list = Array.isArray(json?.data?.job_post_list) ? json.data.job_post_list : [];
+        if (list.length === 0) break;
+        out.push(...parseFeishuJobsResponse(json, companyName, origin).jobs);
       }
-    }
+      if (truncated && probeMaxPages > entryMaxPages) {
+        console.error(`  ⚠ feishu-jobs: ${companyName} truncated at max_pages=${maxPages} of ${total} postings — raise max_pages for complete coverage`);
+      }
+      return report(out, { total, truncated });
+    };
 
-    return [...seen.values()];
+    /** @type {Map<string, import('./_types.js').Job>} */
+    const seen = new Map();
+    let reported = 0;
+    let truncated = false;
+    let slices = 0;
+    for (const keyword of keywords) {
+      const jobs = probeMaxPages !== Infinity
+        ? await pullQuery(keyword, {}, await request(keyword, {}, 0))
+        : await sliceCrawl({
+          name: `feishu-jobs: ${companyName}`,
+          cap: FEISHU_WINDOW,
+          order: ['job_category_id_list', 'location_code_list'],
+          probe: async (filters) => {
+            const json = await request(keyword, filters, 0);
+            const total = Number(json?.data?.count) || 0;
+            return { total, facets: total >= FEISHU_WINDOW ? await facets() : [], json };
+          },
+          fetchAll: (filters, probed) => pullQuery(keyword, filters, probed.json),
+        });
+      for (const job of jobs) if (!seen.has(job.url)) seen.set(job.url, job);
+      reported += /** @type {any} */ (jobs).total_reported ?? 0;
+      truncated ||= Boolean(/** @type {any} */ (jobs).truncated);
+      slices += /** @type {any} */ (jobs).slices ?? 1;
+    }
+    // Several keywords overlap, so their totals only bound the board from above.
+    return report([...seen.values()], { total: keywords.length === 1 ? reported : null, truncated, slices });
   },
 };
