@@ -1,6 +1,7 @@
 import { setNativeValue } from '../autofill/helpers';
 import { JobDetails } from '../../types';
 import { request, BridgeError } from '../messages';
+import { draftAnswer } from '../ai-client';
 import { detectQuestionText } from '../autofill/questions';
 import type { SavedAnswer } from '../../types';
 
@@ -368,20 +369,7 @@ function openAIModal(
     }
 
     try {
-      const { answer } = await request<{ answer: string }>(
-        {
-          type: 'GENERATE_AI_ANSWER',
-          question,
-          job: job || {
-            title: 'Position',
-            company: document.title || 'Company',
-            location: 'Remote',
-            url: window.location.href,
-            atsType: 'generic',
-          },
-        },
-        90_000
-      );
+      const answer = await draftAnswer(question, job);
 
       if (answer) {
         showDraft(answer);

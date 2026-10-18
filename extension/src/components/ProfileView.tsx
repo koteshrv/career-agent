@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileUp, ExternalLink, Save, Check, Trash2 } from 'lucide-react';
-import { CandidateProfile, StoredResume, WorkAuthorizationStatus } from '../types';
+import { CandidateProfile, CountryWorkAuth, StoredResume, WorkAuthorizationStatus } from '../types';
 import { Button, Field, inputClass } from './ui';
 import { saveProfile, saveResume } from '../lib/storage';
 import { openPlatformUrl } from '../lib/api';
@@ -13,6 +13,7 @@ interface ProfileViewProps {
 }
 
 const MAX_RESUME = 5 * 1024 * 1024;
+const WORK_AUTH_COUNTRIES: Array<[string, string]> = [['IN', 'India'], ['US', 'United States'], ['GB', 'United Kingdom'], ['CA', 'Canada'], ['DE', 'Germany'], ['SG', 'Singapore'], ['AE', 'UAE'], ['AU', 'Australia']];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ profile, resume, onChanged, onResumeChanged }) => {
   const [form, setForm] = useState<CandidateProfile>(profile);
@@ -101,6 +102,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ profile, resume, onCha
           Autofill answers "authorized to work" Yes only for citizens and permanent residents, and answers sponsorship
           from the checkbox; anything else is left for you.
         </p>
+        <div className="space-y-1.5">
+          <p className="text-[12px] font-medium text-foreground">By country <span className="font-normal text-muted-foreground">(once set, used instead of the above, for the job's country only)</span></p>
+          <div className="grid grid-cols-2 gap-2">
+            {WORK_AUTH_COUNTRIES.map(([code, name]) => (
+              <Field key={code} label={name}>
+                <select
+                  className={inputClass}
+                  value={form.workAuthByCountry?.[code] ?? ''}
+                  onChange={(e) => {
+                    const next = { ...(form.workAuthByCountry ?? {}) };
+                    if (e.target.value) next[code] = e.target.value as CountryWorkAuth;
+                    else delete next[code];
+                    set('workAuthByCountry', Object.keys(next).length ? next : undefined);
+                  }}
+                >
+                  <option value="">Not set</option>
+                  <option value="citizen">Citizen</option>
+                  <option value="permanent_resident">Permanent resident</option>
+                  <option value="authorized">Authorized (visa)</option>
+                  <option value="needs_sponsorship">Needs sponsorship</option>
+                </select>
+              </Field>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section className="space-y-3 border-t border-border pt-3">

@@ -4,11 +4,12 @@ import type { CandidateProfile, JobDetails, SavedAnswer, StoredResume, CompanySi
 export type Msg =
   | { type: 'PING' }
   | { type: 'EXTRACT_JOB_DETAILS' }
-  | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null }
+  | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null; labelKeys?: Record<string, string> }
   | { type: 'MATCH_SKILLS'; skills: string[] }
   | { type: 'GENERATE_AI_ANSWER'; question: string; job: JobDetails }
   | { type: 'GET_SAVED_ANSWER'; question: string }
   | { type: 'SAVE_ANSWER'; question: string; answer: string }
+  | { type: 'SAVE_ANSWERS'; items: Array<{ question: string; answer: string; key?: string | null }> }
   | { type: 'APPLICATION_SUBMITTED'; job: JobDetails }
   | { type: 'COMPANY_SIGNAL'; company: string }
   | { type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }

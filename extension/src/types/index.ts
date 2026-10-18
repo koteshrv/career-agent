@@ -6,6 +6,9 @@ export type WorkAuthorizationStatus =
   | 'STUDENT_VISA'
   | 'OTHER';
 
+/** Work authorization in one country (ISO code key in CandidateProfile.workAuthByCountry). */
+export type CountryWorkAuth = 'citizen' | 'permanent_resident' | 'authorized' | 'needs_sponsorship';
+
 export interface WorkExperience {
   id: string;
   company: string;
@@ -40,6 +43,12 @@ export interface CandidateProfile {
   /** Empty until the user picks one; work-auth and sponsorship questions are skipped while it is empty. */
   workAuthorization: WorkAuthorizationStatus | '';
   requiresSponsorship: boolean;
+  /**
+   * Work authorization per country, e.g. { IN: 'citizen', US: 'needs_sponsorship' }. When set, work-auth questions are
+   * answered for the job's country only (from the question, the posting or the job record), and left empty otherwise.
+   * The single workAuthorization above is the fallback for profiles that never set this.
+   */
+  workAuthByCountry?: Partial<Record<string, CountryWorkAuth>>;
   /** India-style application fields, kept as typed (numbers as strings). */
   currentCtcLpa?: string;
   expectedCtcLpa?: string;
@@ -119,6 +128,8 @@ export interface AutofillResult {
   message: string;
   details?: Record<string, string>;
   report?: FillReport;
+  /** Canonical keys the AI mapping named on this form, by normalized label ("" = none fits), for the caller to cache. */
+  learnedLabelKeys?: Record<string, string>;
 }
 
 export type AIProvider = 'gemini' | 'openai' | 'anthropic' | 'groq';
@@ -151,6 +162,8 @@ export interface SavedAnswer {
   question: string;
   answer: string;
   updatedAt: string;
+  /** The canonical key it answers ("source_how_heard", "eeo:gender"); absent for answers kept by exact question. */
+  key?: string;
 }
 
 /** The resume file the extension attaches to file inputs during autofill. */

@@ -8,6 +8,8 @@ import { detectQuestionText } from './questions';
  */
 const ATTR = 'data-careeragent-filled';
 const STYLE_ID = 'careeragent-autofill-style';
+const AI_ATTR = 'data-careeragent-ai';
+const AI_TIP = 'Mapped by AI, check';
 
 function ensureStyle(doc: Document) {
   if (doc.getElementById(STYLE_ID)) return;
@@ -16,6 +18,7 @@ function ensureStyle(doc: Document) {
   style.textContent = `
     [${ATTR}] { outline: 2px solid rgba(34, 197, 94, 0.75) !important; outline-offset: 2px !important; transition: outline-color .6s; }
     [data-careeragent-attention] { outline: 2px solid rgba(245, 158, 11, 0.85) !important; outline-offset: 2px !important; }
+    [${ATTR}][${AI_ATTR}] { outline: 2px dashed rgba(139, 92, 246, 0.9) !important; }
   `;
   (doc.head || doc.documentElement).appendChild(style);
 }
@@ -27,10 +30,23 @@ export function markFilled(el: Element) {
   } catch {}
 }
 
+/** A field filled through the AI label mapping: dashed violet outline and a "check this" tooltip. */
+export function markAIMapped(el: Element) {
+  markFilled(el);
+  try {
+    el.setAttribute(AI_ATTR, '1');
+    if (!el.getAttribute('title')) el.setAttribute('title', AI_TIP);
+  } catch {}
+}
+
 export function clearMarks(doc: Document) {
   for (const el of Array.from(doc.querySelectorAll(`[${ATTR}], [data-careeragent-attention]`))) {
     el.removeAttribute(ATTR);
     el.removeAttribute('data-careeragent-attention');
+    if (el.hasAttribute(AI_ATTR)) {
+      el.removeAttribute(AI_ATTR);
+      if (el.getAttribute('title') === AI_TIP) el.removeAttribute('title');
+    }
   }
 }
 

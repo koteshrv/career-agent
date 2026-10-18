@@ -6,6 +6,7 @@ import { initInlineAIHelper } from '../src/lib/inline';
 import { initPanel } from '../src/lib/inline/panel';
 import { listen, request } from '../src/lib/messages';
 import { initSubmitWatch } from '../src/lib/submit-watch';
+import { answersToLearn } from '../src/lib/autofill/learn';
 
 declare global {
   interface Window {
@@ -44,6 +45,8 @@ export default defineContentScript({
     window.__careeragentContentLoaded = true;
 
     const getJob = () => extractJobDetails(window.location.href, document);
+    // AI label mappings from the last autofill, so answers to those questions are learned under their key at submit.
+    let labelKeys: Record<string, string> = {};
 
     // The dashboard is ours: no helper icons, panel or submit watch there, only the message listeners.
     const isDashboard = /(^|\.)careeragent\.fyi$/.test(location.hostname) || location.hostname === 'localhost';
@@ -52,11 +55,20 @@ export default defineContentScript({
     try {
       if (helpers) {
         initInlineAIHelper(getJob);
-        initSubmitWatch(getJob, (job) => {
-          request<{ tracked: boolean }>({ type: 'APPLICATION_SUBMITTED', job })
-            .then((r) => r.tracked && showToast(`${job.title} at ${job.company}`))
-            .catch(() => {});
-        });
+        // The answer bank learns what the user entered, read at submit before the page moves on.
+        initSubmitWatch(
+          getJob,
+          (job) => {
+            request<{ tracked: boolean }>({ type: 'APPLICATION_SUBMITTED', job })
+              .then((r) => r.tracked && showToast(`${job.title} at ${job.company}`))
+              .catch(() => {});
+          },
+          window,
+          () => {
+            const items = answersToLearn(document, labelKeys);
+            if (items.length) request({ type: 'SAVE_ANSWERS', items }, 5000).catch(() => {});
+          },
+        );
         initPanel(getJob);
       }
     } catch (e) {
@@ -66,7 +78,14 @@ export default defineContentScript({
     listen({
       PING: () => ({ message: 'PONG' }),
       EXTRACT_JOB_DETAILS: () => getJob(),
-      AUTOFILL_APPLICATION: ({ profile, answers, resume }) => executeAutofill(profile, window.location.href, document, { answers, resume }),
+      AUTOFILL_APPLICATION: async ({ profile, answers, resume, labelKeys: keys }) => {
+        let job = null;
+        try { job = getJob(); } catch {}
+        labelKeys = { ...(keys ?? {}) };
+        const res = await executeAutofill(profile, window.location.href, document, { answers, resume, job, labelKeys });
+        Object.assign(labelKeys, res.learnedLabelKeys);
+        return res;
+      },
       MATCH_SKILLS: ({ skills }) => matchSkills(document, skills),
     });
   },
