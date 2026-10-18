@@ -7,6 +7,8 @@ import { Field, Input } from '../../components/ui/field';
 import { useAuth } from '../../context/AuthContext';
 import { saas, SAAS_MOCK, ApiError } from '../../lib/saas/client';
 import { safeNext } from '../../components/auth/next';
+import { usePlanCredits } from '../../lib/saas/hooks';
+import { RESULT_LIMITS } from '../../lib/saas/limits';
 
 const RESEND_SECONDS = 30;
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -45,6 +47,7 @@ export function SignIn() {
   const [busy, setBusy] = useState<'google' | 'github' | 'send' | 'verify' | null>(null);
   const [resendIn, setResendIn] = useState(0);
   const codeRef = useRef<HTMLInputElement>(null);
+  const freeCredits = usePlanCredits().free;
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -210,8 +213,9 @@ export function SignIn() {
         )}
 
         <p className="mt-10 border-t border-border pt-6 text-sm text-muted-foreground">
-          You don’t need an account to browse. Job search, your pipeline, follow-ups and your profile stay free without one.
-          Sign in only to use <Link to="/pricing" className={a}>Pro AI features</Link>.
+          <span className="text-foreground">Why sign in?</span> A free account gets you up to {RESULT_LIMITS.free} results per search
+          ({RESULT_LIMITS.anon} without one), {freeCredits.toLocaleString('en-IN')} <Link to="/help/ai-credits" className={a}>AI credits</Link> a
+          month for match scores and drafts, a stored resume, and AI help in the browser extension. No card needed.
         </p>
       </div>
     </Page>
