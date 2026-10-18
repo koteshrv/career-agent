@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS jobs (
 
 CREATE INDEX IF NOT EXISTS idx_jobs_fingerprint ON jobs(job_fingerprint);
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
+-- GET /v1/jobs?company= (LOWER(company) LIKE '%term%').
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX IF NOT EXISTS idx_jobs_company_trgm ON jobs USING gin (LOWER(company) gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_jobs_provider ON jobs(ats_provider);
 CREATE INDEX IF NOT EXISTS idx_jobs_workplace_country ON jobs(workplace_type, country_code);
 CREATE INDEX IF NOT EXISTS idx_jobs_status_active ON jobs(status) WHERE status = 'active' AND is_flagged = FALSE;
@@ -233,6 +236,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     ip_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
 -- One live code per address; a new start replaces it. code_hash is an HMAC
 -- of the code, never the code itself.
@@ -368,6 +372,7 @@ CREATE TABLE IF NOT EXISTS user_job_scores (
     PRIMARY KEY (user_id, job_id)
 );
 CREATE INDEX IF NOT EXISTS idx_user_job_scores_recent ON user_job_scores(user_id, scored_at DESC);
+CREATE INDEX IF NOT EXISTS idx_user_job_scores_unemailed ON user_job_scores(scored_at) WHERE emailed_at IS NULL;
 
 -- Credentials a self-hosted install sends as x-node-token. token_hash is
 -- sha256(hex) of the token; the token itself is shown once and never stored.

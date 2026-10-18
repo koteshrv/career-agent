@@ -76,6 +76,8 @@ const refreshed = new WeakMap<FastifyRequest, { token: string; maxAge: number }>
 /** Starts a new session for `userId`, ending the one the request came with (no fixation). */
 export async function createSession(request: FastifyRequest, reply: FastifyReply, userId: string): Promise<void> {
   await deleteSessionRow(request);
+  // Expired rows are never read again; sign-in is rare enough to sweep them here.
+  await DB.prepare('DELETE FROM sessions WHERE expires_at < NOW()').run();
   const token = randomToken();
   const ua = request.headers['user-agent'];
   await DB.prepare(

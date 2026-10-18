@@ -191,8 +191,11 @@ interface DraftBody {
 const fail = (reply: FastifyReply, status: number, code: string, error: string, extra: object = {}) =>
   reply.code(status).send({ error, code, ...extra });
 
+/** 'background_match': the cron's scoring calls, which use their own daily allowance instead of credits. */
+type LoggedFeature = Feature | 'background_match';
+
 async function logRequest(row: {
-  id: string; userId: string; feature: Feature; credits: number; status: string; result?: ModelResult;
+  id: string; userId: string; feature: LoggedFeature; credits: number; status: string; result?: ModelResult;
 }) {
   const r = row.result;
   const cost = r ? (r.tokensIn * COST_IN_PER_M + r.tokensOut * COST_OUT_PER_M) / 1e6 : null;
@@ -243,12 +246,13 @@ export type Metered<T> = { ok: true; parsed: T; creditsLeft: number } | { ok: fa
 
 /**
  * Reserve `credits`, call the model, parse. Refunds everything on failure and
- * `credits - billed(parsed)` on partial success. No reply: the background
- * matcher (src/saas/matching.ts) bills through this too.
+ * `credits - billed(parsed)` on partial success. No reply. `credits` 0 is an
+ * unbilled call (the background matcher, src/saas/matching.ts): nothing is
+ * reserved, the call is still logged.
  */
 export async function meter<T>(
   g: { userId: string; account: Account },
-  feature: Feature,
+  feature: LoggedFeature,
   credits: number,
   call: () => Promise<ModelResult>,
   parse: (text: string) => T,
@@ -256,7 +260,7 @@ export async function meter<T>(
   log?: FastifyBaseLogger
 ): Promise<Metered<T>> {
   const id = randomUUID();
-  if (!(await reserve(g.userId, credits, id, g.account))) return { ok: false, code: 'out_of_credits' };
+  if (credits > 0 && !(await reserve(g.userId, credits, id, g.account))) return { ok: false, code: 'out_of_credits' };
   let result: ModelResult | undefined;
   try {
     result = await call();
@@ -275,11 +279,12 @@ export async function meter<T>(
   }
 }
 
-/** Scores `jobs` against `profile`, one credit per result the model returns. */
+/** Scores `jobs` against `profile`, one credit per result the model returns; `bill` false charges nothing. */
 export const evaluateJobs = (
-  model: ModelClient, g: { userId: string; account: Account }, profile: unknown, jobs: Job[], log?: FastifyBaseLogger
+  model: ModelClient, g: { userId: string; account: Account }, profile: unknown, jobs: Job[], log?: FastifyBaseLogger,
+  bill = true
 ) =>
-  meter(g, 'ai_evaluate', jobs.length,
+  meter(g, bill ? 'ai_evaluate' : 'background_match', bill ? jobs.length : 0,
     () => model.generateJson(evaluatePrompt(profile, jobs), 250 * jobs.length + 200),
     (text) => parseEvaluations(text, jobs.map((j) => j.id)),
     (results) => results.length, log);

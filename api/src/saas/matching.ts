@@ -3,18 +3,28 @@ import { config } from '../config';
 import { pool } from '../db';
 import { escapeLike, INDIA_PLACE_SQL_RE, secretEquals } from '../app';
 import { evaluateJobs, geminiClient, type Job, type ModelClient } from './ai';
-import { accountFor, entitlementsFor, getUsage, type Account } from './credits';
+import { accountFor, entitlementsFor, type Account } from './credits';
 import { DEFAULT_MIN_SCORE, type Profile } from './profile';
 import { requireUser, SaasError } from './session';
 
 /**
  * Background matching: POST /v1/cron/match scores each paid user's new jobs
- * against their server-side profile (src/saas/profile.ts), billed exactly
- * like POST /v1/ai/evaluate; GET /v1/matches reads the stored scores.
+ * against their server-side profile (src/saas/profile.ts) with the prompt of
+ * POST /v1/ai/evaluate; GET /v1/matches reads the stored scores. It never
+ * touches the monthly AI credits: each user gets MATCH_DAILY_PER_USER scored
+ * jobs per UTC day, counted from user_job_scores itself, so a job only counts
+ * once its score is stored.
  *
- * Env (read here, like src/saas/ai.ts): MATCH_MAX_PER_USER (default 50).
+ * Env (read here, like src/saas/ai.ts): MATCH_MAX_PER_USER (per run, default
+ * 50), MATCH_DAILY_PER_USER (per UTC day, default 40).
  */
-const maxPerUser = () => parseInt(process.env.MATCH_MAX_PER_USER || '', 10) || 50;
+const envInt = (name: string, fallback: number) => {
+  const n = parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+const maxPerUser = () => envInt('MATCH_MAX_PER_USER', 50);
+const dailyPerUser = () => envInt('MATCH_DAILY_PER_USER', 40);
+const SCORE_RETENTION = '90 days';
 const LOOKBACK = '3 days';
 const BATCH = 20; // POST /v1/ai/evaluate's per-call maximum
 const CONCURRENCY = 3;
@@ -99,24 +109,40 @@ async function storeScores(userId: string, results: { id: string; score: number;
   return rowCount ?? 0;
 }
 
+/** Jobs scored for this user since UTC midnight: their background allowance used today. */
+async function scoredToday(userId: string): Promise<number> {
+  const { rows } = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM user_job_scores
+     WHERE user_id = $1 AND scored_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+    [userId]
+  );
+  return rows[0].n;
+}
+
 /** Scores one user's new jobs; returns how many were stored. */
 async function matchUser(
   model: ModelClient, userId: string, account: Account, profile: Profile, log: FastifyBaseLogger
 ): Promise<number> {
   if (!entitlementsFor(account.plan).includes('ai_evaluate') || profile.target_roles.length === 0) return 0;
-  const usage = await getUsage(userId, account);
-  const budget = Math.min(maxPerUser(), usage.creditsIncluded - usage.creditsUsed);
+  const budget = Math.min(maxPerUser(), dailyPerUser() - (await scoredToday(userId)));
   if (budget <= 0) return 0;
   const jobs = await candidates(userId, profile, budget);
   // The model sees what describes the candidate, not the digest settings.
   const { min_score: _m, digest_enabled: _d, ...candidate } = profile;
   let stored = 0;
   for (let i = 0; i < jobs.length; i += BATCH) {
-    const out = await evaluateJobs(model, { userId, account }, candidate, jobs.slice(i, i + BATCH), log);
-    if (!out.ok) break; // out of credits, or the model is down: the rest waits for the next run
+    // Unbilled: the allowance above is counted from stored scores, so a failed store costs the user nothing.
+    const out = await evaluateJobs(model, { userId, account }, candidate, jobs.slice(i, i + BATCH), log, false);
+    if (!out.ok) break; // the model is down: the rest waits for the next run
     stored += await storeScores(userId, out.parsed);
   }
   return stored;
+}
+
+/** Drops scores past SCORE_RETENTION: candidates() only looks back days, so an old score is never needed again. */
+async function pruneScores(log: FastifyBaseLogger): Promise<void> {
+  const { rowCount } = await pool.query(`DELETE FROM user_job_scores WHERE scored_at < now() - INTERVAL '${SCORE_RETENTION}'`);
+  if (rowCount) log.info({ pruned: rowCount }, 'Old match scores pruned');
 }
 
 /** One pass over every paid user with a profile, CONCURRENCY users at a time. */
@@ -146,6 +172,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
     }
   }));
   if (users) log.info({ users, scored, skipped }, 'Matching run finished');
+  await pruneScores(log).catch((err) => log.warn({ err }, 'Pruning old match scores failed'));
   return { users, scored, skipped };
 }
 

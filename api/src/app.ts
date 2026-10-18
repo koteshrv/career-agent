@@ -784,9 +784,10 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   let where = `is_flagged = false AND status = 'active'`;
   const params: any[] = [];
 
+  // LOWER ... LIKE, not ILIKE: it is what the trigram index (idx_jobs_company_trgm) serves.
   if (company) {
-    where += ` AND company ILIKE ?`;
-    params.push(`%${escapeLike(company)}%`);
+    where += ` AND LOWER(company) LIKE ?`;
+    params.push(`%${escapeLike(company.toLowerCase())}%`);
   }
 
   // Full-text search over title, company, the AI summary, the raw posting and

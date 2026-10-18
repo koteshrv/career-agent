@@ -36,6 +36,12 @@ describe('migration runner', () => {
       "SELECT 1 FROM information_schema.columns WHERE table_name = 'jobs' AND column_name = 'search_tsv'"
     );
     expect(column.rowCount).toBe(1);
+    // 0016 is safe to run over a database that already has its objects.
+    const indexes = await pool.query(
+      `SELECT indexname FROM pg_indexes WHERE indexname IN
+         ('idx_jobs_created_at', 'idx_jobs_company_trgm', 'idx_user_job_scores_unemailed', 'idx_sessions_expires')`
+    );
+    expect(indexes.rowCount).toBe(4);
     // The duplicate report was collapsed so the unique index could be built.
     const telemetry = await pool.query('SELECT COUNT(*)::int AS n FROM hiring_telemetry');
     expect(telemetry.rows[0].n).toBe(1);

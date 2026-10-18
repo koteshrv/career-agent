@@ -125,6 +125,7 @@ beforeEach(async () => {
   sentEmails = [];
   config.emailProvider = 'log';
   delete process.env.MATCH_MAX_PER_USER;
+  delete process.env.MATCH_DAILY_PER_USER;
   stubFetch();
 });
 
@@ -224,7 +225,7 @@ describe('POST /v1/cron/match', () => {
     expect((await app.inject({ method: 'POST', url: '/v1/cron/match', headers: { 'x-cron-token': 'nope' } })).statusCode).toBe(404);
   });
 
-  it('scores only matching new jobs, bills them, and is idempotent', async () => {
+  it('scores only matching new jobs, without spending AI credits, and is idempotent', async () => {
     const pro = await signIn('pro');
     const free = await signIn('free');
     const profile = { target_roles: ['engineer'], excludes: ['senior', 'BadCorp'], country: 'IN' };
@@ -247,32 +248,45 @@ describe('POST /v1/cron/match', () => {
       { user_id: pro.id, job_id: remoteHit, score: 80, reason: 'Fits Platform Engineer' },
       { user_id: pro.id, job_id: hit, score: 80, reason: 'Fits Software Engineer' },
     ]);
-    expect((await getUsage(pro.id)).creditsUsed).toBe(2);
+    expect((await getUsage(pro.id)).creditsUsed).toBe(0);
+    const logged = (await pool.query('SELECT feature, credits, status FROM ai_requests WHERE user_id = $1', [pro.id])).rows;
+    expect(logged).toEqual([{ feature: 'background_match', credits: 0, status: 'ok' }]);
 
-    // A re-run finds nothing new: no model call, no charge.
+    // A re-run finds nothing new: no model call.
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
     expect(geminiCalls).toBe(1);
-    expect((await getUsage(pro.id)).creditsUsed).toBe(2);
 
     // A job that arrives later is picked up on the next run.
     await seedJob({ title: 'Data Engineer', country_code: 'IN' });
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
   });
 
-  it('caps each user at MATCH_MAX_PER_USER and at their remaining credits', async () => {
+  it('caps each user at MATCH_MAX_PER_USER per run and MATCH_DAILY_PER_USER per UTC day, credits or not', async () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { target_roles: ['engineer'] });
-    for (let i = 0; i < 5; i++) await seedJob({ title: `Engineer ${i}` });
+    for (let i = 0; i < 6; i++) await seedJob({ title: `Engineer ${i}` });
+    await setUsed(u.id, 500); // no manual credits left: matching does not need them
 
     process.env.MATCH_MAX_PER_USER = '3';
+    process.env.MATCH_DAILY_PER_USER = '4';
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 3, skipped: 0 });
-    expect((await getUsage(u.id)).creditsUsed).toBe(3);
-
-    await setUsed(u.id, 499); // one credit left
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
-    expect((await getUsage(u.id)).creditsUsed).toBe(500);
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
-    expect(Number((await pool.query('SELECT COUNT(*) FROM user_job_scores')).rows[0].count)).toBe(4);
+    expect((await getUsage(u.id)).creditsUsed).toBe(500);
+
+    // Yesterday's scores do not count against today.
+    await pool.query(`UPDATE user_job_scores SET scored_at = now() - INTERVAL '25 hours'`);
+    expect((await cron('match')).json()).toEqual({ users: 1, scored: 2, skipped: 0 });
+    expect(Number((await pool.query('SELECT COUNT(*) FROM user_job_scores')).rows[0].count)).toBe(6);
+  });
+
+  it('prunes scores older than 90 days', async () => {
+    const u = await signIn('pro');
+    await addScore(u.id, await seedJob(), 80, '91 days');
+    const kept = await seedJob();
+    await addScore(u.id, kept, 80, '89 days');
+    await cron('match');
+    expect((await pool.query('SELECT job_id FROM user_job_scores')).rows).toEqual([{ job_id: kept }]);
   });
 
   it('refuses a second run while one is in progress', async () => {
@@ -286,7 +300,7 @@ describe('POST /v1/cron/match', () => {
     expect(Number((await pool.query('SELECT COUNT(*) FROM user_job_scores')).rows[0].count)).toBe(1);
   });
 
-  it('scores in batches of 20 and refunds everything when the model fails', async () => {
+  it('scores in batches of 20 and stops when the model fails', async () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { target_roles: ['engineer'] });
     for (let i = 0; i < 25; i++) await seedJob({ title: `Engineer ${i}` });
@@ -296,7 +310,7 @@ describe('POST /v1/cron/match', () => {
     await seedJob({ title: 'Engineer late' });
     geminiDown = true;
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
-    expect((await getUsage(u.id)).creditsUsed).toBe(25);
+    expect((await getUsage(u.id)).creditsUsed).toBe(0);
   });
 });
 
