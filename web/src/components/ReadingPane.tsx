@@ -17,7 +17,7 @@ import { Link } from 'react-router-dom';
 import { formatFullDate, formatRelativeTime, formatSalary, cn } from '../lib/utils';
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
-import { getStoredProfile } from '../lib/profileStorage';
+import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
 import { useAiGate } from '../lib/saas/flags';
 import { usePins, togglePin } from '../lib/foryou';
@@ -26,6 +26,7 @@ import { primaryLocation } from './JobRow';
 import { UpgradeGate } from './billing/UpgradeGate';
 import { UpgradeDialog } from './billing/UpgradeDialog';
 import { AppliedButton } from './AppliedButton';
+import { ResumeFirst } from './ResumeFirst';
 import { QuotaNotice } from './QuotaNotice';
 import { ApplyAnswers } from './ApplyAnswers';
 import { AppliedPrompt } from './AppliedPrompt';
@@ -42,6 +43,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const aiGate = useAiGate('ai_evaluate');
+  // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
+  const needsResume = !useProfileReadyForAi() && aiGate === 'ok';
   const [copied, setCopied] = useState(false);
   const toast = useToast();
   const navigate = useNavigate();
@@ -272,6 +275,9 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                  
                  {/* Overlay CTA */}
                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/20 backdrop-blur-[1px] text-center p-4">
+                   {needsResume ? (
+                     <ResumeFirst className="flex-col rounded-md border border-border bg-background/90 p-3 shadow-sm" />
+                   ) : (<>
                    <UpgradeGate feature="ai_evaluate" className="shadow-lg mb-2">
                      <Button onClick={evaluateOne} disabled={evaluating || !description} variant="primary" className="shadow-lg mb-2">
                        <Sparkles className={cn('size-4', evaluating && 'animate-pulse')} />
@@ -284,6 +290,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                    <p className="text-[11px] text-muted-foreground max-w-[200px] leading-tight">
                      For batch evaluation, go to <Link to="/matches" className="text-primary hover:underline font-medium">For you</Link>.
                    </p>
+                   </>)}
                  </div>
               </div>
             )}
