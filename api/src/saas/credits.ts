@@ -1,43 +1,62 @@
 import { pool } from '../db';
 import { getSubscription } from './billing';
-import { envLimits } from './caps';
 import type { Feature, PlanId, Usage } from './session';
 
 /**
- * Per-feature monthly allowances, what a plan sells (the daily caps, token caps and budget pause of src/saas/caps.ts
- * are extra safety under them). One unit is one job scored (evaluate), one draft (cover letter, cold email or tailored
- * resume), one AI answer (a draft-answer call, or an autofill-map call that reaches the model) or one resume import.
- * Free: per calendar month (UTC). Pro: per billing month. Env AI_MONTHLY_FREE / AI_MONTHLY_PAID (JSON) merge over these.
+ * One weighted pool of AI credits a month, what a plan sells (the daily caps, token caps and budget pause of
+ * src/saas/caps.ts are extra safety under it). Free: AI_CREDITS_FREE (10) per calendar month (UTC).
+ * Basic: AI_CREDITS_BASIC (400) and Pro: AI_CREDITS_PAID (1,000), per billing month. Each kind of call spends its weight (AI_CREDIT_WEIGHTS, JSON merged over
+ * the defaults): a job scored 1, a cover letter or cold email 1, a tailored resume 2, a resume import 1, an extension
+ * answer (draft-answer, or an autofill-map call that reaches the model) 0.25. Usage is stored in quarter-credits, so
+ * weights are multiples of 0.25. Env is read at call time.
  */
-export type Allowance = 'evaluate' | 'draft' | 'answer' | 'resume_import';
-export const ALLOWANCES: Allowance[] = ['evaluate', 'draft', 'answer', 'resume_import'];
-const MONTHLY_DEFAULTS: Record<PlanId, Record<Allowance, number>> = {
-  free: { evaluate: 30, draft: 3, answer: 10, resume_import: 2 },
-  pro: { evaluate: 600, draft: 60, answer: 500, resume_import: 10 },
-};
-export const monthlyAllowances = (plan: PlanId) =>
-  envLimits(plan === 'pro' ? 'AI_MONTHLY_PAID' : 'AI_MONTHLY_FREE', MONTHLY_DEFAULTS[plan]);
+export type CreditKind = 'evaluate' | 'draft' | 'tailor' | 'resume_import' | 'answer';
+const WEIGHT_DEFAULTS: Record<CreditKind, number> = { evaluate: 1, draft: 1, tailor: 2, resume_import: 1, answer: 0.25 };
 
-/** ai_requests.feature (and entitlement) -> the allowance it spends. background_match spends none. */
-export const ALLOWANCE_OF: Record<string, Allowance> = {
-  ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'draft', ai_resume_import: 'resume_import',
+/** The weights, in credits. An override that is not a multiple of 0.25 (or not >= 0) keeps the default. */
+export function creditWeights(): Record<CreditKind, number> {
+  let override: Record<string, unknown> = {};
+  try {
+    override = JSON.parse(process.env.AI_CREDIT_WEIGHTS || '{}') ?? {};
+  } catch { /* a malformed override keeps the defaults */ }
+  const out = { ...WEIGHT_DEFAULTS };
+  for (const k of Object.keys(out) as CreditKind[]) {
+    const v = Number(override[k]);
+    if (override[k] !== undefined && v >= 0 && Number.isInteger(v * 4)) out[k] = v;
+  }
+  return out;
+}
+
+/** A plan's credits a month (an integer >= 0). */
+const CREDITS: Record<PlanId, [string, number]> = {
+  free: ['AI_CREDITS_FREE', 10], basic: ['AI_CREDITS_BASIC', 400], pro: ['AI_CREDITS_PAID', 1000],
+};
+export function planCredits(plan: PlanId): number {
+  const [name, fallback] = CREDITS[plan];
+  const n = Number(process.env[name]);
+  return process.env[name] && Number.isInteger(n) && n >= 0 ? n : fallback;
+}
+
+/** ai_requests.feature (and entitlement) -> what it spends. background_match spends nothing. */
+export const KIND_OF: Record<string, CreditKind> = {
+  ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'tailor', ai_resume_import: 'resume_import',
   draft_answer: 'answer', autofill_map: 'answer',
 };
 
-const PLAN_FEATURES: Record<PlanId, Feature[]> = {
-  free: [],
-  pro: ['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor'],
-};
+/** Quarter-credits for `n` calls of `kind`. */
+export const quarters = (kind: CreditKind | undefined, n: number) => (kind ? Math.round(creditWeights()[kind] * 4) * n : 0);
+
+const PLAN_FEATURES: Feature[] = ['ai_evaluate', 'ai_drafts', 'ai_resume_import', 'ai_tailor'];
 
 /**
- * Contract section 7, the server's single definition. With `limits` (the account's allowances) every plan gets each
- * metered feature whose allowance is above 0, so AI_MONTHLY_FREE='{"draft":0}' takes drafts off Free (403
- * upgrade_required). Without, the plan alone: background matching passes none, so it stays Pro-only.
+ * Contract section 7, the server's single definition. With `credits` (the account's monthly credits) every plan gets
+ * the metered features while it has a pool, so AI_CREDITS_FREE=0 takes AI off Free (403 upgrade_required). Without,
+ * the plan alone: background matching passes none, so it stays Pro-only (not Basic).
  */
-export const entitlementsFor = (plan: PlanId, limits?: Record<Allowance, number>): Feature[] =>
-  limits ? PLAN_FEATURES.pro.filter((f) => limits[ALLOWANCE_OF[f]] > 0) : [...PLAN_FEATURES[plan]];
+export const entitlementsFor = (plan: PlanId, credits?: number): Feature[] =>
+  (credits === undefined ? plan === 'pro' : credits > 0) ? [...PLAN_FEATURES] : [];
 
-function addMonths(d: Date, n: number): Date {
+export function addMonths(d: Date, n: number): Date {
   const r = new Date(d);
   const day = r.getUTCDate();
   r.setUTCDate(1);
@@ -48,9 +67,9 @@ function addMonths(d: Date, n: number): Date {
 }
 
 /**
- * The monthly credit period containing `now`, anchored on the subscription's
- * period end (a 3-month plan gets 500 each month, ending on the same day of
- * the month). Without a period end, the calendar month (UTC).
+ * The monthly credit period containing `now`, anchored on the subscription's period end (a 3-month plan, recurring
+ * or one-time, gets its credits each month, ending on the same day of the month). Without a period end, the calendar
+ * month (UTC).
  */
 export function creditPeriod(periodEnd: Date | null, now = new Date()): { start: Date; end: Date } {
   if (!periodEnd) {
@@ -64,62 +83,61 @@ export function creditPeriod(periodEnd: Date | null, now = new Date()): { start:
 }
 
 export interface Account {
-  plan: PlanId; limits: Record<Allowance, number>; periodStart: Date; resetsAt: string;
-  /** Sum of the limits: what older web builds show as "credits". */
+  plan: PlanId; periodStart: Date; resetsAt: string;
+  /** Credits this period. */
   included: number;
 }
 
 export async function accountFor(userId: string): Promise<Account> {
   const sub = await getSubscription(userId);
   const plan = sub.plan; // billing already applies the status rules of section 7
-  const limits = monthlyAllowances(plan);
   // Free: the calendar month (UTC), resetting on the 1st.
-  const { start, end } = creditPeriod(plan === 'pro' && sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
-  const included = ALLOWANCES.reduce((n, f) => n + limits[f], 0);
-  return { plan, limits, included, periodStart: start, resetsAt: end.toISOString() };
+  const { start, end } = creditPeriod(plan !== 'free' && sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null);
+  return { plan, included: planCredits(plan), periodStart: start, resetsAt: end.toISOString() };
 }
 
-/**
- * The session's usage. creditsIncluded / creditsUsed / resetsAt are the pre-allowance shape, kept for older web
- * builds: the sums over every allowance.
- */
+/** Quarter-credits used this period. */
+export async function usedQuarters(userId: string, a: Account): Promise<number> {
+  const { rows } = await pool.query(
+    'SELECT quarters FROM ai_credits_used WHERE user_id = $1 AND period_start = $2', [userId, a.periodStart]
+  );
+  return rows[0]?.quarters ?? 0;
+}
+
+/** The session's usage. creditsIncluded / creditsUsed / resetsAt are the shape older web builds read. */
 export async function getUsage(userId: string, account?: Account): Promise<Usage> {
   const a = account ?? (await accountFor(userId));
-  const { rows } = await pool.query(
-    'SELECT feature, used FROM ai_allowance_usage WHERE user_id = $1 AND period_start = $2', [userId, a.periodStart]
-  );
-  const used = Object.fromEntries(rows.map((r) => [r.feature, r.used]));
-  const features = Object.fromEntries(ALLOWANCES.map((f) => [f, { used: used[f] ?? 0, limit: a.limits[f] }])) as Usage['features'];
+  const used = (await usedQuarters(userId, a)) / 4;
   return {
-    period_start: a.periodStart.toISOString(), resets_at: a.resetsAt, features,
-    creditsIncluded: a.included, creditsUsed: ALLOWANCES.reduce((n, f) => n + features[f].used, 0), resetsAt: a.resetsAt,
+    period_start: a.periodStart.toISOString(), resets_at: a.resetsAt,
+    credits: { used, limit: a.included }, weights: creditWeights(),
+    creditsIncluded: a.included, creditsUsed: used, resetsAt: a.resetsAt,
   };
 }
 
 /**
- * Takes `n` of `feature`'s allowance, or nothing: returns what is used after, or null when it would pass the limit.
+ * Takes `q` quarter-credits, or nothing: returns the quarters used after, or null when it would pass the limit.
  * One statement: the upsert's WHERE is re-checked against the locked row, so concurrent reserves never overspend.
  */
-export async function reserve(userId: string, feature: Allowance, n: number, account?: Account): Promise<number | null> {
-  const a = account ?? (await accountFor(userId));
-  if (n <= 0) return null;
+export async function reserve(userId: string, q: number, a: Account): Promise<number | null> {
+  if (q <= 0) return null;
   const { rows } = await pool.query(
-    `INSERT INTO ai_allowance_usage AS u (user_id, period_start, feature, used)
-     SELECT $1::uuid, $2::timestamptz, $3, $4::int WHERE $4::int <= $5::int
-     ON CONFLICT (user_id, period_start, feature) DO UPDATE
-       SET used = u.used + EXCLUDED.used WHERE u.used + EXCLUDED.used <= $5::int
-     RETURNING used`,
-    [userId, a.periodStart, feature, n, a.limits[feature]]
+    `INSERT INTO ai_credits_used AS u (user_id, period_start, quarters)
+     SELECT $1::uuid, $2::timestamptz, $3::int WHERE $3::int <= $4::int
+     ON CONFLICT (user_id, period_start) DO UPDATE
+       SET quarters = u.quarters + EXCLUDED.quarters WHERE u.quarters + EXCLUDED.quarters <= $4::int
+     RETURNING quarters`,
+    [userId, a.periodStart, q, a.included * 4]
   );
-  return rows[0]?.used ?? null;
+  return rows[0]?.quarters ?? null;
 }
 
-/** Gives back `n` of a reserve() in the same period. Returns what is used after. Callers refund at most once. */
-export async function refund(userId: string, feature: Allowance, n: number, account: Account): Promise<number> {
+/** Gives back `q` quarters of a reserve() in the same period. Returns the quarters used after. Callers refund at most once. */
+export async function refund(userId: string, q: number, a: Account): Promise<number> {
   const { rows } = await pool.query(
-    `UPDATE ai_allowance_usage SET used = GREATEST(used - $4::int, 0)
-     WHERE user_id = $1 AND period_start = $2 AND feature = $3 RETURNING used`,
-    [userId, account.periodStart, feature, Math.max(0, n)]
+    `UPDATE ai_credits_used SET quarters = GREATEST(quarters - $3::int, 0)
+     WHERE user_id = $1 AND period_start = $2 RETURNING quarters`,
+    [userId, a.periodStart, Math.max(0, q)]
   );
-  return rows[0]?.used ?? 0;
+  return rows[0]?.quarters ?? 0;
 }

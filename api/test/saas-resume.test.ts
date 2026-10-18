@@ -70,7 +70,7 @@ describe('POST /v1/ai/tailor', () => {
     expect((await post('/v1/ai/tailor', null, { job, profile })).statusCode).toBe(401);
   });
 
-  it('drops invented employers, skills, schools and metrics, keeps the rest, and costs one credit on Free', async () => {
+  it('drops invented employers, skills, schools and metrics, keeps the rest, and costs two credits on Free', async () => {
     const u = await signIn();
     const res = await post('/v1/ai/tailor', u.cookie, { job, profile });
     expect(res.statusCode).toBe(200);
@@ -86,7 +86,7 @@ describe('POST /v1/ai/tailor', () => {
     expect(body.dropped.join('\n')).toMatch(/Google/);
     expect(body.dropped.join('\n')).toMatch(/Kubernetes/);
     expect(body.changes[0]).not.toMatch(/evil/);
-    expect((await getUsage(u.id)).creditsUsed).toBe(1);
+    expect((await getUsage(u.id)).creditsUsed).toBe(2); // a tailored resume is 2 credits
     // The posting goes in as data; the source is the profile alone.
     expect(lastPrompt).toContain('Never invent');
   });

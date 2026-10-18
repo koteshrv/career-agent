@@ -18,7 +18,7 @@ import { mintToken, requireUser, requireUserOrExtension, SaasError, verifyToken 
  *
  * Env, read at call time: S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION (default auto),
  * STORAGE_DIR (default ./.data/storage), FILE_ENC_KEY (base64 of 32 bytes; required in production),
- * RESUME_LIMIT_FREE (1), RESUME_LIMIT_PAID (4), RESUME_MAX_BYTES (2 MiB), DOCS_KEEP_FREE (5), DOCS_KEEP_PAID (30),
+ * RESUME_LIMIT_FREE (1), RESUME_LIMIT_BASIC (1), RESUME_LIMIT_PAID (4: Pro), RESUME_MAX_BYTES (2 MiB), DOCS_KEEP_FREE (5), DOCS_KEEP_PAID (30),
  * DOCS_TTL_DAYS (90).
  */
 const env = (name: string, fallback = '') => process.env[name] || fallback;
@@ -26,8 +26,12 @@ const envInt = (name: string, fallback: number) => {
   const n = parseInt(process.env[name] ?? '', 10);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 };
+// Pro only: Basic keeps Free's storage, except for its own resume limit.
 const isPaid = async (userId: string) => (await accountFor(userId)).plan === 'pro';
-const resumeLimit = (paid: boolean) => (paid ? envInt('RESUME_LIMIT_PAID', 4) : envInt('RESUME_LIMIT_FREE', 1));
+const resumeLimitFor = async (userId: string) => {
+  const { plan } = await accountFor(userId);
+  return plan === 'pro' ? envInt('RESUME_LIMIT_PAID', 4) : plan === 'basic' ? envInt('RESUME_LIMIT_BASIC', 1) : envInt('RESUME_LIMIT_FREE', 1);
+};
 const docsKeep = (paid: boolean) => (paid ? envInt('DOCS_KEEP_PAID', 30) : envInt('DOCS_KEEP_FREE', 5));
 const maxBytes = () => envInt('RESUME_MAX_BYTES', 2 * 1024 * 1024);
 const docsTtlDays = () => envInt('DOCS_TTL_DAYS', 90);
@@ -235,7 +239,7 @@ export async function storageRoutes(app: FastifyInstance) {
     const user = await requireUser(request);
     const { pdf, filename, field } = await readUpload(request, 'resume.pdf');
     const text = field('text')?.slice(0, TEXT_CHARS) || null;
-    const limit = resumeLimit(await isPaid(user.id));
+    const limit = await resumeLimitFor(user.id);
     const id = randomUUID();
     const key = await putFile('resumes', user.id, id, pdf);
     // A soft cap like node tokens': two concurrent uploads can both pass at limit - 1.

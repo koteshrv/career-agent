@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import { pool } from '../db';
 import { isValidUuid } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
-import { accountFor, ALLOWANCE_OF, entitlementsFor, getUsage, refund, reserve, type Account, type Allowance } from './credits';
+import { accountFor, entitlementsFor, getUsage, KIND_OF, quarters, refund, reserve, usedQuarters, type Account } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
 import { groundResume, normalizeResume, type Resume } from './resume';
 import { AiUnavailable, generateOnPool, type Chain } from './gemini-pool';
@@ -11,13 +11,14 @@ import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMont
 
 /**
  * /v1/ai/* (contract section 6). Every route: session, entitlement (403
- * upgrade_required: a feature whose monthly allowance is 0), per-user rate limit, a reservation on the feature's
- * monthly allowance (402 allowance_exhausted, src/saas/credits.ts), one model call, refund on failure or unused
- * units, and a content-free row in ai_requests. Profile, job and resume text live only for the request.
+ * upgrade_required: a plan with no monthly credits), per-user rate limit, a reservation of the call's weight in the
+ * monthly credit pool (402 out_of_credits, src/saas/credits.ts), one model call, refund on failure or unused
+ * units, and a content-free row in ai_requests (`credits` there counts units: jobs scored, or 1 per call).
+ * Profile, job and resume text live only for the request.
  *
  * Every model call also passes the layered caps of src/saas/caps.ts first. POST /v1/ai/autofill-map and
- * /v1/ai/draft-answer (for the extension) are on every plan and spend the "answer" allowance, one per call that
- * reaches the model: autofill-map's EEO rule and label-cache hits are free.
+ * /v1/ai/draft-answer (for the extension) are on every plan and spend an answer's weight (0.25), once per call
+ * that reaches the model: autofill-map's EEO rule and label-cache hits are free.
  *
  * Models and keys: src/saas/gemini-pool.ts (GEMINI_API_KEYS, GEMINI_MODELS, GEMINI_MODELS_ANSWER for draft-answer and
  * autofill-map). During the beta this runs on the Gemini API free tier, where Google may use the content sent to
@@ -233,37 +234,37 @@ async function gate(request: FastifyRequest, reply: FastifyReply, feature: Featu
     return null;
   }
   const account = await accountFor(user.id);
-  if (feature && !entitlementsFor(account.plan, account.limits).includes(feature)) {
+  if (feature && !entitlementsFor(account.plan, account.included).includes(feature)) {
     fail(reply, 403, 'upgrade_required', 'AI features need CareerAgent Pro.');
     return null;
   }
   return { userId: user.id, account };
 }
 
-const NAMES: Record<Allowance, string> = {
-  evaluate: 'job match evaluations', draft: 'drafts', answer: 'AI answers', resume_import: 'resume imports',
-};
 const resetDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const credits = (q: number) => { const n = q / 4; return `${n} credit${n === 1 ? '' : 's'}`; };
 
-/** 402 allowance_exhausted { feature, limit, resetsAt }, with an upgrade hint on Free. */
-export function allowanceExhausted(reply: FastifyReply, account: Account, feature: Allowance) {
-  const limit = account.limits[feature];
-  const name = NAMES[feature];
+/** 402 out_of_credits { needed, left, resetsAt } (credits, possibly fractional), with an upgrade hint on Free. */
+export function outOfCredits(reply: FastifyReply, account: Account, neededQ: number, leftQ: number) {
+  const reset = resetDay(account.resetsAt);
+  const need = `This needs ${credits(neededQ)} and you have ${leftQ / 4}`;
   const error = account.plan === 'pro'
-    ? `You have used this billing month's ${limit} ${name}. They reset on ${resetDay(account.resetsAt)}.`
-    : `You have used this month's ${limit} free ${name}. Upgrade to CareerAgent Pro for more, or wait for the reset on ${resetDay(account.resetsAt)}.`;
-  return fail(reply, 402, 'allowance_exhausted', error, { feature, limit, resetsAt: account.resetsAt });
+    ? `${need} left this billing month. Credits reset on ${reset}.`
+    : account.plan === 'basic'
+      ? `${need} left this billing month. Upgrade to Pro for 1,000 a month, or wait for the reset on ${reset}.`
+      : `${need} of this month's free credits left. Upgrade to Basic or Pro for more, or wait for the reset on ${reset}.`;
+  return fail(reply, 402, 'out_of_credits', error, { needed: neededQ / 4, left: leftQ / 4, resetsAt: account.resetsAt });
 }
 
 export type Metered<T> =
   | { ok: true; parsed: T; creditsLeft: number }
-  | { ok: false; code: 'allowance_exhausted'; feature: Allowance }
+  | { ok: false; code: 'out_of_credits'; neededQ: number; leftQ: number }
   | { ok: false; code: 'upstream' | 'unavailable' };
 
 /**
- * Reserve `credits` units of the feature's allowance, call the model, parse. Refunds everything on failure and
- * `credits - billed(parsed)` on partial success. No reply. `credits` 0 is an unbilled call (the background matcher,
- * src/saas/matching.ts): nothing is reserved, the call is still logged. `creditsLeft`: what is left of that allowance.
+ * Reserve `credits` units at the feature's weight, call the model, parse. Refunds everything on failure and
+ * `credits - billed(parsed)` units on partial success. No reply. `credits` 0 is an unbilled call (the background
+ * matcher, src/saas/matching.ts): nothing is reserved, the call is still logged. `creditsLeft`: what is left of the pool.
  */
 export async function meter<T>(
   g: { userId: string; account: Account },
@@ -275,22 +276,25 @@ export async function meter<T>(
   log?: FastifyBaseLogger
 ): Promise<Metered<T>> {
   const id = randomUUID();
-  const allowance = ALLOWANCE_OF[feature];
-  const limit = allowance ? g.account.limits[allowance] : 0;
-  let usedNow = credits > 0 ? await reserve(g.userId, allowance, credits, g.account) : 0;
-  if (usedNow === null) return { ok: false, code: 'allowance_exhausted', feature: allowance };
-  let reserved = credits;
+  const kind = KIND_OF[feature];
+  const q = quarters(kind, credits);
+  const limitQ = g.account.included * 4;
+  let usedNow = q > 0 ? await reserve(g.userId, q, g.account) : await usedQuarters(g.userId, g.account);
+  if (usedNow === null) {
+    return { ok: false, code: 'out_of_credits', neededQ: q, leftQ: Math.max(0, limitQ - (await usedQuarters(g.userId, g.account))) };
+  }
+  let reserved = q;
   let result: ModelResult | undefined;
   try {
     result = await call();
     const parsed = parse(result.text);
     const used = Math.min(credits, billed(parsed));
-    if (used < credits) usedNow = await refund(g.userId, allowance, credits - used, g.account);
+    if (used < credits && q > 0) usedNow = await refund(g.userId, q - quarters(kind, used), g.account);
     reserved = 0;
     await logRequest({ id, userId: g.userId, feature, credits: used, status: 'ok', result });
-    return { ok: true, parsed, creditsLeft: Math.max(0, limit - usedNow) };
+    return { ok: true, parsed, creditsLeft: Math.max(0, limitQ - usedNow) / 4 };
   } catch (err) {
-    if (reserved > 0) await refund(g.userId, allowance, reserved, g.account);
+    if (reserved > 0) await refund(g.userId, reserved, g.account);
     const status = err instanceof BadOutput ? 'bad_output' : 'upstream_error';
     await logRequest({ id, userId: g.userId, feature, credits: 0, status, result });
     log?.warn({ feature, status, err: (err as Error).message }, 'ai request failed');
@@ -312,9 +316,9 @@ export const evaluateJobs = (
 async function metered<T>(reply: FastifyReply, g: { userId: string; account: Account }, out: Promise<Metered<T>>) {
   const r = await out;
   if (r.ok) return r;
-  if (r.code === 'allowance_exhausted') allowanceExhausted(reply, g.account, r.feature);
-  else if (r.code === 'unavailable') fail(reply, 503, 'ai_unavailable', 'The AI service has used its capacity for now. Nothing was used from your allowance; try again later.');
-  else fail(reply, 502, 'upstream', 'The AI service could not answer right now. Nothing was used from your allowance; try again in a minute.');
+  if (r.code === 'out_of_credits') outOfCredits(reply, g.account, r.neededQ, r.leftQ);
+  else if (r.code === 'unavailable') fail(reply, 503, 'ai_unavailable', 'The AI service has used its capacity for now. No credits were used; try again later.');
+  else fail(reply, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
   return null;
 }
 
@@ -484,10 +488,11 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const jobs = await resolveJobs(body.jobs);
     if (jobs.length === 0) return fail(reply, 404, 'not_found', 'None of those jobs could be found.');
 
-    // Score as many as the remaining evaluations allow (contract 6, rule 2).
-    const { used, limit } = (await getUsage(g.userId, g.account)).features.evaluate;
-    const batch = jobs.slice(0, Math.max(0, limit - used));
-    if (batch.length === 0) return allowanceExhausted(reply, g.account, 'evaluate');
+    // Score as many as the remaining credits allow (contract 6, rule 2).
+    const perJob = quarters('evaluate', 1);
+    const leftQ = Math.max(0, g.account.included * 4 - (await usedQuarters(g.userId, g.account)));
+    const batch = perJob > 0 ? jobs.slice(0, Math.floor(leftQ / perJob)) : jobs;
+    if (batch.length === 0) return outOfCredits(reply, g.account, perJob, leftQ);
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
 
     const out = await metered(reply, g, evaluateJobs(model, g, body.profile, batch, reply.log));
@@ -685,7 +690,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     return out.parsed;
   });
 
-  // A tailored resume as structured JSON (rendered by POST /v1/resume/render). 1 credit, the `tailor` daily cap.
+  // A tailored resume as structured JSON (rendered by POST /v1/resume/render). 2 credits, the `tailor` daily cap.
   app.post('/v1/ai/tailor', {
     bodyLimit: 128 * 1024,
     attachValidation: true,
