@@ -7,7 +7,8 @@
  * credits; the client only reads them (see docs/SAAS_API_CONTRACT.md).
  */
 export type PlanId = 'free' | 'pro';
-export type BillingInterval = 'month' | 'year';
+/** The plans on sale. 'quarter' is billed every 3 months; the API lists what it sells at GET /v1/billing/plans. */
+export type BillingInterval = 'month' | 'quarter';
 export type Currency = 'INR' | 'USD';
 
 /** Features the client gates. Keep in sync with the server's entitlement table. */
@@ -30,7 +31,8 @@ export interface User {
 export interface Subscription {
   plan: PlanId;
   status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'none';
-  interval: BillingInterval | null;
+  /** 'year': a plan no longer sold, kept by subscriptions that started on it. */
+  interval: BillingInterval | 'year' | null;
   currency: Currency | null;
   /** ISO time the current period ends (renewal or access end after cancel). */
   currentPeriodEnd: string | null;

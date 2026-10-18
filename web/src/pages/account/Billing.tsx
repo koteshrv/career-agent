@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertCircle, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { saas, type Invoice } from '../../lib/saas/client';
-import { formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { PER, formatPrice, planById, priceFor } from '../../lib/saas/plans';
 import type { Session } from '../../lib/saas/types';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
@@ -63,9 +63,8 @@ export function AccountBilling() {
   const isPro = sub.plan === 'pro' && sub.status !== 'none';
   const status = statusLine(session);
   const currency = sub.currency ?? 'INR';
-  const otherInterval = sub.interval === 'year' ? 'month' : 'year';
-  const current = sub.interval ? priceFor(planById('pro'), currency, sub.interval) : undefined;
-  const other = priceFor(planById('pro'), currency, otherInterval);
+  // A yearly subscription (no longer sold) has no display price: it reads "Every year".
+  const current = sub.interval && sub.interval !== 'year' ? priceFor(planById('pro'), currency, sub.interval) : undefined;
   const checkout = (interval: string) => `/checkout?interval=${interval}&currency=${currency}&next=${encodeURIComponent('/account/billing')}`;
 
   const run = async (kind: 'cancel' | 'resume') => {
@@ -107,7 +106,7 @@ export function AccountBilling() {
                 AI features pause if the payment is not fixed. Your local data and free features are not affected.
               </p>
               <Button asChild variant="primary" size="sm" className="mt-3">
-                <Link to={checkout(sub.interval ?? 'month')}>Fix payment</Link>
+                <Link to={checkout(sub.interval === 'quarter' ? 'quarter' : 'month')}>Fix payment</Link>
               </Button>
             </div>
           </div>
@@ -119,7 +118,7 @@ export function AccountBilling() {
               <div className="flex justify-between gap-4 py-3">
                 <dt className="text-muted-foreground">Billed</dt>
                 <dd className="text-foreground text-right">
-                  {current ? `${formatPrice(current)} a ${sub.interval}` : sub.interval ? `Every ${sub.interval}` : 'Not set'}
+                  {current && sub.interval ? `${formatPrice(current)} ${PER[sub.interval]}` : sub.interval ? `Every ${sub.interval}` : 'Not set'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-3">
@@ -147,18 +146,10 @@ export function AccountBilling() {
               {busy === 'resume' ? 'Resuming' : 'Resume subscription'}
             </Button>
           ) : (
-            <>
-              {other && sub.status !== 'past_due' && (
-                <Button asChild>
-                  <Link to={checkout(otherInterval)}>
-                    Switch to {otherInterval === 'year' ? 'yearly' : 'monthly'} ({formatPrice(other)} a {otherInterval})
-                  </Link>
-                </Button>
-              )}
-              <Button variant="danger" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>
-                Cancel subscription
-              </Button>
-            </>
+            // No "switch plan" here: checkout refuses an account that already has Pro. To change, cancel, then subscribe again once the period ends.
+            <Button variant="danger" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>
+              Cancel subscription
+            </Button>
           )}
         </div>
       </Section>

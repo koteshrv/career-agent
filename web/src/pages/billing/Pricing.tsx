@@ -6,7 +6,8 @@ import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
 import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
-import { PLANS, USD_BILLING_ENABLED, billableCurrency, formatPrice, planById, priceFor } from '../../lib/saas/plans';
+import { PLANS, USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving } from '../../lib/saas/plans';
+import { usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { cn } from '../../lib/utils';
@@ -14,16 +15,9 @@ import { cn } from '../../lib/utils';
 const pro = planById('pro');
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-/** Percent saved by paying yearly instead of twelve monthly payments. */
-function yearlySaving(currency: Currency): number {
-  const m = priceFor(pro, currency, 'month');
-  const y = priceFor(pro, currency, 'year');
-  return m && y ? Math.round((1 - y.amount / (m.amount * 12)) * 100) : 0;
-}
-
 const COMPARE: { label: string; free: boolean | string; pro: boolean | string }[] = [
   { label: 'Job search across every indexed employer', free: true, pro: true },
-  { label: 'Filters, saved searches and job alerts', free: true, pro: true },
+  { label: 'Search filters', free: true, pro: true },
   { label: 'Application pipeline and follow-ups', free: true, pro: true },
   { label: 'Profile and extension autofill', free: true, pro: true },
   { label: 'Export your data', free: true, pro: true },
@@ -31,6 +25,7 @@ const COMPARE: { label: string; free: boolean | string; pro: boolean | string }[
   { label: 'AI match score and fit summary', free: false, pro: true },
   { label: 'Cover letters, answers and outreach drafts', free: false, pro: true },
   { label: 'Fill your profile from your resume', free: false, pro: true },
+  { label: 'Alerts for new matches (daily email or push)', free: false, pro: true },
 ];
 
 // ponytail: refund window and GST wording are product copy, confirm with the owner before launch.
@@ -72,10 +67,11 @@ function Cell({ v }: { v: boolean | string }) {
   );
 }
 
-/** Free vs Pro, with INR/USD and monthly/yearly prices. Browsable without signing in. */
+/** Free vs Pro, with INR/USD and monthly/3-month prices. Browsable without signing in. */
 export function Pricing() {
   const { session } = useAuth();
-  const [billing, setBilling] = useState<BillingInterval>('year');
+  const [picked, setBilling] = useState<BillingInterval | null>(null);
+  const catalogue = usePlanCatalogue();
   const [currency, setCurrency] = useState<Currency>(() => billableCurrency(getInitialCurrency().currency));
   const [currencyPicked, setCurrencyPicked] = useState(false);
 
@@ -91,9 +87,13 @@ export function Pricing() {
 
   const currentPlan = session?.subscription.plan ?? null;
   const isPro = currentPlan === 'pro';
-  const saving = yearlySaving(currency);
-  const price = priceFor(pro, currency, billing);
-  const monthly = priceFor(pro, currency, 'month');
+  // The 3-month plan shows only once the API sells it (an older API has no catalogue: monthly only).
+  const offered = offeredPrices(catalogue.data, currency);
+  const hasQuarter = offered.some((p) => p.interval === 'quarter');
+  const billing: BillingInterval = hasQuarter ? picked ?? 'quarter' : 'month';
+  const saving = quarterlySaving(offered);
+  const price = offered.find((p) => p.interval === billing);
+  const monthly = offered.find((p) => p.interval === 'month');
   const checkout = `/checkout?interval=${billing}&currency=${currency}`;
   const proHref = session ? checkout : `/signin?next=${encodeURIComponent(checkout)}`;
 
@@ -105,15 +105,17 @@ export function Pricing() {
       />
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <SegmentedControl<BillingInterval>
-          ariaLabel="Billing period"
-          value={billing}
-          onChange={setBilling}
-          options={[
-            { value: 'month', label: 'Monthly' },
-            { value: 'year', label: <>Yearly{saving > 0 && <span className="text-xs font-semibold text-success">Save {saving}%</span>}</> },
-          ]}
-        />
+        {hasQuarter && (
+          <SegmentedControl<BillingInterval>
+            ariaLabel="Billing period"
+            value={billing}
+            onChange={setBilling}
+            options={[
+              { value: 'month', label: 'Monthly' },
+              { value: 'quarter', label: <>3 months{saving > 0 && <span className="text-xs font-semibold text-success">Save {saving}%</span>}</> },
+            ]}
+          />
+        )}
         {USD_BILLING_ENABLED ? (
           <SegmentedControl<Currency>
             ariaLabel="Currency"
@@ -149,13 +151,13 @@ export function Pricing() {
                   <span className="text-4xl font-semibold tracking-tight tabular-nums text-foreground">
                     {isProCard && price ? formatPrice(price) : formatPrice({ amount: 0, currency, interval: 'month' })}
                   </span>
-                  <span className="text-sm text-muted-foreground">{isProCard ? `/ ${billing}` : 'forever'}</span>
+                  <span className="text-sm text-muted-foreground">{isProCard ? (billing === 'quarter' ? '/ 3 months' : '/ month') : 'forever'}</span>
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {!isProCard
                     ? 'No account or card needed.'
-                    : billing === 'year' && monthly
-                      ? `Instead of ${formatPrice({ ...monthly, amount: monthly.amount * 12 })} paid monthly.`
+                    : billing === 'quarter' && monthly
+                      ? `Billed every 3 months, instead of ${formatPrice({ ...monthly, amount: monthly.amount * 3 })} paid monthly.`
                       : 'Billed monthly. Cancel any time.'}
                   {isProCard && currency === 'INR' && ' Includes GST.'}
                 </p>
@@ -201,7 +203,11 @@ export function Pricing() {
               into your profile. Pro includes <span className="text-foreground">{pro.credits} credits a month</span>,
               enough to evaluate and apply to a dozen or more jobs every day.
             </p>
-            <p>Credits reset at the start of each billing month and do not roll over. Searching, filtering and tracking never use credits.</p>
+            <p>
+              Credits reset at the start of each billing month and do not roll over
+              {hasQuarter && <>, on the 3-month plan too: {pro.credits} every month, not {(pro.credits * 3).toLocaleString("en-IN")} at once</>}.
+              Searching, filtering and tracking never use credits.
+            </p>
           </div>
         </Section>
       </div>

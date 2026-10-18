@@ -3,6 +3,7 @@ import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 import type { OpenTo } from '../jobQuery';
 import type { BillingInterval, Currency, Session } from './types';
+import type { CataloguePlan } from './plans';
 
 /**
  * Talks to the account endpoints described in docs/SAAS_API_CONTRACT.md.
@@ -18,6 +19,8 @@ export interface SaasClient {
   verifyEmailCode(email: string, code: string): Promise<Session>;
   oauthUrl(provider: 'google' | 'github', returnTo: string): string;
   signOut(): Promise<void>;
+  /** Public. An older API answers 404: callers then offer monthly only (see offeredPrices). */
+  listPlans(): Promise<{ plans: CataloguePlan[] }>;
   createCheckout(input: { interval: BillingInterval; currency: Currency }): Promise<CheckoutOrder>;
   confirmCheckout(input: { orderId: string; paymentId: string; signature: string }): Promise<Session>;
   cancelSubscription(): Promise<Session>;
@@ -175,6 +178,7 @@ const http: SaasClient = {
   verifyEmailCode: (email, code) => call('/v1/auth/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) }),
   oauthUrl: (provider, returnTo) => `${API_BASE_URL}/v1/auth/oauth/${provider}?return_to=${encodeURIComponent(returnTo)}`,
   signOut: () => call('/v1/auth/signout', { method: 'POST' }),
+  listPlans: () => call('/v1/billing/plans'),
   createCheckout: (input) => call('/v1/billing/checkout', { method: 'POST', body: JSON.stringify(input) }),
   confirmCheckout: (input) => call('/v1/billing/confirm', { method: 'POST', body: JSON.stringify(input) }),
   cancelSubscription: () => call('/v1/billing/subscription/cancel', { method: 'POST' }),
