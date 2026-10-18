@@ -68,8 +68,8 @@ async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: strin
 async function setUsed(userId: string, used: number) {
   const end = (await pool.query('SELECT current_period_end FROM subscriptions WHERE user_id = $1', [userId])).rows[0].current_period_end;
   await pool.query(
-    `INSERT INTO ai_credit_usage (user_id, period_start, credits_used) VALUES ($1, $2, $3)
-     ON CONFLICT (user_id, period_start) DO UPDATE SET credits_used = EXCLUDED.credits_used`,
+    `INSERT INTO ai_allowance_usage (user_id, period_start, feature, used) VALUES ($1, $2, 'evaluate', $3)
+     ON CONFLICT (user_id, period_start, feature) DO UPDATE SET used = EXCLUDED.used`,
     [userId, creditPeriod(end).start, used]
   );
 }
@@ -308,14 +308,14 @@ describe('POST /v1/cron/match', () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { target_roles: ['engineer'] });
     for (let i = 0; i < 6; i++) await seedJob({ title: `Engineer ${i}` });
-    await setUsed(u.id, 500); // no manual credits left: matching does not need them
+    await setUsed(u.id, 600); // no manual evaluations left: matching does not need them
 
     process.env.MATCH_MAX_PER_USER = '3';
     process.env.MATCH_DAILY_PER_USER = '4';
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 3, skipped: 0 });
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
     expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
-    expect((await getUsage(u.id)).creditsUsed).toBe(500);
+    expect((await getUsage(u.id)).features.evaluate.used).toBe(600);
 
     // Yesterday's scores do not count against today.
     await pool.query(`UPDATE user_job_scores SET scored_at = now() - INTERVAL '25 hours'`);

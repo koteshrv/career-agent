@@ -716,7 +716,7 @@ paths:
     get:
       summary: The Signed-in Session
       description: >
-        The account behind the `ca_session` cookie: user, subscription, credit usage for the current
+        The account behind the `ca_session` cookie: user, subscription, AI allowance usage for the current
         period and the features it is entitled to. `Cache-Control: no-store`.
       security:
         - sessionCookie: []
@@ -894,7 +894,7 @@ paths:
     delete:
       summary: Delete the Account
       description: >
-        Erases the account: the user row, its OAuth identities, every session and all AI credit and
+        Erases the account: the user row, its OAuth identities, every session and all AI allowance and
         request history go, and the person loses access immediately. Invoices are kept for tax
         records with no user attached. Any live subscription is cancelled at the provider first; if
         the provider cannot be reached the deletion still goes through and
@@ -1090,8 +1090,9 @@ paths:
       summary: Pro Plans On Sale
       description: >
         Public. The Pro plans checkout accepts, at the configured price (major units, GST included).
-        Only plans with a Razorpay plan id are listed. Both include 500 AI credits a month.
-        `free_credits` is the Free plan's monthly allowance (FREE_MONTHLY_CREDITS); an older API omits it.
+        Only plans with a Razorpay plan id are listed. `allowances` is each plan's per-feature monthly
+        allowance (AI_MONTHLY_FREE / AI_MONTHLY_PAID); an older API omits it. `free_credits` is kept for
+        web builds from before allowances: the sum of Free's allowances.
       security: []
       responses:
         '200':
@@ -1115,9 +1116,16 @@ paths:
                         amount:
                           type: integer
                           example: 799
+                  allowances:
+                    type: object
+                    properties:
+                      free:
+                        $ref: '#/components/schemas/Allowances'
+                      pro:
+                        $ref: '#/components/schemas/Allowances'
                   free_credits:
                     type: integer
-                    example: 10
+                    example: 45
 
   /v1/billing/webhooks/razorpay:
     post:
@@ -1199,10 +1207,10 @@ paths:
     post:
       summary: Score Jobs Against a Profile
       description: >
-        One credit per job scored, up to 20 a call. A job already in the index can be sent as
+        One `evaluate` per job scored, up to 20 a call. A job already in the index can be sent as
         `{ "id": "<job id>" }` and the description is filled in from there; ids that match nothing are
-        dropped and not billed. When fewer credits are left than jobs were sent, as many as the
-        credits allow are scored. Nothing about the request is stored beyond token counts.
+        dropped and not billed. When fewer evaluations are left than jobs were sent, as many as
+        remain are scored. Nothing about the request is stored beyond token counts.
       security:
         - sessionCookie: []
       requestBody:
@@ -1253,6 +1261,7 @@ paths:
                       $ref: '#/components/schemas/JobEvaluation'
                   creditsLeft:
                     type: integer
+                    description: What is left of this feature's monthly allowance.
                     example: 487
         '400':
           $ref: '#/components/responses/SaasBadRequest'
@@ -1276,7 +1285,7 @@ paths:
   /v1/ai/draft:
     post:
       summary: Draft a Cover Letter, Cold Email or Answer
-      description: One credit. Grounded only in the profile sent with the request.
+      description: One `draft`. Grounded only in the profile sent with the request.
       security:
         - sessionCookie: []
       requestBody:
@@ -1343,7 +1352,7 @@ paths:
     post:
       summary: Resume Text to a Structured Profile
       description: >
-        One credit. Returns the profile shape the CareerAgent clients use, with empty strings for
+        One `resume_import`. Returns the profile shape the CareerAgent clients use, with empty strings for
         anything the resume does not say. The resume text is never stored.
       security:
         - sessionCookie: []
@@ -1452,16 +1461,17 @@ components:
             $ref: '#/components/schemas/SaasError'
     UpgradeRequired:
       description: >
-        This feature needs Pro (`code: upgrade_required`). Free gets it too while the server's
-        FREE_MONTHLY_CREDITS is above 0.
+        The account's plan has no allowance for this feature (`code: upgrade_required`): its
+        AI_MONTHLY_FREE / AI_MONTHLY_PAID value is 0.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/SaasError'
     OutOfCredits:
       description: >
-        No credits left in this period (`code: out_of_credits`). The body carries `resetsAt`. For a Free
-        account the message suggests upgrading.
+        This feature's monthly allowance is used up (`code: allowance_exhausted`). The body carries
+        `feature` (evaluate, draft, answer or resume_import), `limit` and `resetsAt`. For a Free account
+        the message suggests upgrading.
       content:
         application/json:
           schema:
@@ -1469,14 +1479,19 @@ components:
               - $ref: '#/components/schemas/SaasError'
               - type: object
                 properties:
+                  feature:
+                    type: string
+                    enum: [evaluate, draft, answer, resume_import]
+                  limit:
+                    type: integer
+                    example: 3
                   resetsAt:
                     type: string
                     format: date-time
-                    nullable: true
     AiUpstream:
       description: >
-        The model could not answer, or answered something unusable (`code: upstream`). No credits are
-        spent on a failed call.
+        The model could not answer, or answered something unusable (`code: upstream`). Nothing is
+        spent from the allowance on a failed call.
       content:
         application/json:
           schema:
@@ -1730,9 +1745,25 @@ components:
           example: upgrade_required
           description: >
             unauthenticated, csrf, invalid_input, invalid_code, not_found, conflict,
-            already_subscribed, no_subscription, bad_signature, upgrade_required, out_of_credits,
+            already_subscribed, no_subscription, bad_signature, upgrade_required, allowance_exhausted,
             rate_limited, upstream, not_implemented or internal.
 
+    Allowances:
+      type: object
+      description: >
+        Units a month. evaluate: one per job scored. draft: a cover letter, cold email or tailored
+        resume. answer: a draft-answer call, or an autofill-map call that reaches the model (EEO and
+        cached labels are free). resume_import: one import.
+      properties:
+        evaluate: { type: integer, example: 30 }
+        draft: { type: integer, example: 3 }
+        answer: { type: integer, example: 10 }
+        resume_import: { type: integer, example: 2 }
+    AllowanceUsage:
+      type: object
+      properties:
+        used: { type: integer, example: 1 }
+        limit: { type: integer, example: 3 }
     Session:
       type: object
       description: Everything a client needs to render the account.
@@ -1795,25 +1826,41 @@ components:
         usage:
           type: object
           description: >
-            The current monthly credit period. Pro: 500, on the subscription's period. Free:
-            FREE_MONTHLY_CREDITS (default 10) per calendar month (UTC), `resetsAt` the 1st of next month;
-            0 and `resetsAt` null when the server sets it to 0.
+            The current monthly period and each feature's allowance in it. Pro: on the subscription's
+            period. Free: the calendar month (UTC), `resets_at` the 1st of next month. creditsIncluded,
+            creditsUsed and resetsAt are the pre-allowance shape for older web builds: the sums over
+            every feature, and resets_at again.
           properties:
+            period_start:
+              type: string
+              format: date-time
+            resets_at:
+              type: string
+              format: date-time
+            features:
+              type: object
+              properties:
+                evaluate: { $ref: '#/components/schemas/AllowanceUsage' }
+                draft: { $ref: '#/components/schemas/AllowanceUsage' }
+                answer: { $ref: '#/components/schemas/AllowanceUsage' }
+                resume_import: { $ref: '#/components/schemas/AllowanceUsage' }
             creditsIncluded:
               type: integer
-              example: 500
+              deprecated: true
+              example: 45
             creditsUsed:
               type: integer
+              deprecated: true
               example: 13
             resetsAt:
               type: string
               format: date-time
-              nullable: true
+              deprecated: true
         entitlements:
           type: array
           description: >
-            The AI features this account may call. Free gets Pro's while it has a monthly allowance
-            (`usage.creditsIncluded` > 0), none otherwise. Background matching stays Pro-only.
+            The AI features this account may call: each one whose monthly allowance is above 0, on
+            either plan. Background matching stays Pro-only.
           items:
             type: string
             enum: [ai_evaluate, ai_drafts, ai_resume_import]

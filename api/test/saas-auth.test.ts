@@ -61,7 +61,7 @@ describe('email code sign-in', () => {
     expect(res.json()).toMatchObject({
       user: { email, name: null, avatarUrl: null, emailVerified: true, signInMethod: 'email' },
       subscription: { plan: 'free', status: 'none', interval: null, currency: null, provider: null },
-      usage: { creditsIncluded: 10, creditsUsed: 0 }, // FREE_MONTHLY_CREDITS default
+      usage: { features: { evaluate: { used: 0, limit: 30 }, draft: { used: 0, limit: 3 } }, creditsIncluded: 45, creditsUsed: 0 },
       entitlements: ['ai_evaluate', 'ai_drafts', 'ai_resume_import'],
     });
 
@@ -424,7 +424,7 @@ describe('DELETE /v1/account', () => {
       [userId, subId]
     );
     await pool.query(
-      `INSERT INTO ai_credit_usage (user_id, period_start, credits_used) VALUES ($1, now(), 3)`,
+      `INSERT INTO ai_allowance_usage (user_id, period_start, feature, used) VALUES ($1, now(), 'draft', 3)`,
       [userId]
     );
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 500 }));
@@ -433,7 +433,7 @@ describe('DELETE /v1/account', () => {
     expect(res.statusCode).toBe(204);
     expect((await pool.query('SELECT 1 FROM users')).rowCount).toBe(0);
     expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
-    expect((await pool.query('SELECT 1 FROM ai_credit_usage')).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM ai_allowance_usage')).rowCount).toBe(0);
     expect((await getSession(cookie)).statusCode).toBe(401);
     // The GST record survives, detached from the person.
     expect((await pool.query('SELECT id, user_id FROM invoices')).rows).toEqual([{ id: 'inv_2', user_id: null }]);

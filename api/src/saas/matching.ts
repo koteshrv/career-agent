@@ -15,7 +15,7 @@ import { pruneDocuments } from './storage';
  * Background matching: POST /v1/cron/match scores each paid user's new jobs
  * against their server-side profile (src/saas/profile.ts) with the prompt of
  * POST /v1/ai/evaluate; GET /v1/matches reads the stored scores. It never
- * touches the monthly AI credits: each user gets MATCH_DAILY_PER_USER scored
+ * touches the monthly AI allowances: each user gets MATCH_DAILY_PER_USER scored
  * jobs per UTC day, counted from user_job_scores itself, so a job only counts
  * once its score is stored.
  *
