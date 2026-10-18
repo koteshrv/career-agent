@@ -6,7 +6,8 @@ VPN and cannot reach Postgres.
 
 Three kinds of write, each one transaction per batch:
   * upsert   — enriched, open jobs (new rows get a UUID; an existing row keeps
-               its id, so job links stay stable)
+               its id, so job links stay stable). A row identical to what is
+               stored is not rewritten, only verified.
   * expire   — jobs the seeder saw disappear from their board
   * verified — open jobs seen on their board again (refreshes last_verified_at)
 
@@ -16,6 +17,7 @@ Requires DATABASE_URL, e.g.
 import hashlib
 import json
 import os
+from datetime import datetime
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -51,10 +53,37 @@ ON CONFLICT (job_fingerprint) DO UPDATE SET
                                THEN EXCLUDED.structured_metadata ELSE jobs.structured_metadata END,
     posted_at           = LEAST(jobs.posted_at, EXCLUDED.posted_at),
     last_verified_at    = now()
+-- Only a real change writes the row: on the API's jobs table every UPDATE fires
+-- jobs_before_write() and writes a new row version. The tuple mirrors the SET list;
+-- raw_description is left out, content_hash is its SHA-256. last_verified_at of a
+-- row this skips is refreshed by _VERIFIED, run over the whole batch afterwards.
+WHERE (jobs.company, jobs.title, jobs.location, jobs.url, jobs.ats_provider, jobs.workplace_type,
+       jobs.country_code, jobs.status, jobs.cleaned_description, jobs.content_hash,
+       jobs.structured_metadata, jobs.posted_at)
+      IS DISTINCT FROM
+      (EXCLUDED.company, EXCLUDED.title, EXCLUDED.location, EXCLUDED.url,
+       COALESCE(EXCLUDED.ats_provider, jobs.ats_provider), EXCLUDED.workplace_type,
+       COALESCE(EXCLUDED.country_code, jobs.country_code), 'active',
+       COALESCE(EXCLUDED.cleaned_description, jobs.cleaned_description),
+       COALESCE(EXCLUDED.content_hash, jobs.content_hash),
+       CASE WHEN EXCLUDED.structured_metadata <> '{}'::jsonb
+            THEN EXCLUDED.structured_metadata ELSE jobs.structured_metadata END,
+       LEAST(jobs.posted_at, EXCLUDED.posted_at))
+"""
+
+# What an existing row holds of everything _UPSERT would set (md5 stands in for the summary).
+_EXISTING = """
+SELECT job_fingerprint, status, company, title, location, url, ats_provider, workplace_type,
+       country_code, md5(cleaned_description), content_hash, structured_metadata, posted_at
+FROM jobs WHERE job_fingerprint = ANY(%s)
 """
 
 _EXPIRE = "UPDATE jobs SET status = 'expired' WHERE job_fingerprint = ANY(%s) AND status = 'active'"
-_VERIFIED = "UPDATE jobs SET last_verified_at = now() WHERE job_fingerprint = ANY(%s) AND status = 'active'"
+# At most one refresh per 12 hours: each one writes a new row version.
+_VERIFIED = (
+    "UPDATE jobs SET last_verified_at = now() WHERE job_fingerprint = ANY(%s) AND status = 'active'"
+    " AND COALESCE(last_verified_at, '-infinity') < now() - interval '12 hours'"
+)
 
 
 def is_configured() -> bool:
@@ -118,10 +147,37 @@ def to_params(row: Dict) -> Dict:
     }
 
 
-def upsert_jobs(conn, rows: List[Dict]) -> None:
+def _is_noop(p: Dict, existing) -> bool:
+    """True when _UPSERT would leave the existing row exactly as it is."""
+    status, company, title, location, url, ats, workplace, cc, cleaned_md5, chash, meta, posted = existing
+    kept = lambda new, old: new is None or new == old  # COALESCE(EXCLUDED.x, jobs.x)
+    cleaned = p["cleaned_description"]
+    new_meta = json.loads(p["structured_metadata"])
+    return (
+        status == "active"
+        and (company, title, location, url, workplace) == (p["company"], p["title"], p["location"], p["url"], p["workplace_type"])
+        and kept(p["ats_provider"], ats) and kept(p["country_code"], cc) and kept(p["content_hash"], chash)
+        and kept(cleaned and hashlib.md5(cleaned.encode("utf-8")).hexdigest(), cleaned_md5)
+        and (not new_meta or new_meta == meta)
+        and (p["posted_at"] is None or (posted is not None and posted <= datetime.fromisoformat(p["posted_at"])))
+    )
+
+
+def upsert_jobs(conn, rows: List[Dict]) -> int:
+    """Writes the rows that are new or changed; the rest only get the verify refresh.
+    Returns how many rows were sent to _UPSERT."""
+    params = [to_params(r) for r in rows]
+    fps = [p["fingerprint"] for p in params]
     with conn.transaction():
         with conn.cursor() as cur:
-            cur.executemany(_UPSERT, [to_params(r) for r in rows])
+            cur.execute(_EXISTING, (fps,))
+            existing = {r[0]: r[1:] for r in cur.fetchall()}
+            changed = [p for p in params if p["fingerprint"] not in existing or not _is_noop(p, existing[p["fingerprint"]])]
+            if changed:
+                cur.executemany(_UPSERT, changed)
+            # Rows just upserted carry last_verified_at = now() and are skipped by the 12-hour rule.
+            cur.execute(_VERIFIED, (fps,))
+    return len(changed)
 
 
 def expire_jobs(conn, fingerprints: List[str]) -> int:
