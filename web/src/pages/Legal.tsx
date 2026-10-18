@@ -124,8 +124,23 @@ export function Privacy() {
         <p>
           Your headline, skills, target roles, locations, excluded terms, country, minimum match score and whether the
           daily digest is on. The server scores new postings against it and keeps the resulting match scores, which is
-          what For you shows when you are signed in. Your contact details, work history, resume text and voluntary
-          equal-opportunity answers are not part of it and stay in your browser.
+          what For you shows when you are signed in. If you fill them in, it also holds your job-search details: current
+          and expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to
+          working. CTC is never sent to the AI. Voluntary equal-opportunity answers are not part of it and stay in your
+          browser.
+        </p>
+        <h3>Resumes and generated documents — only if you upload or save them</h3>
+        <p>
+          Resume PDFs you upload (one on Free, up to four on Pro) and the text read from them, and tailored resumes or
+          cover letters you choose to save (the latest five on Free, thirty on Pro, each deleted after 90 days). Files
+          are encrypted before they are stored. Your resume text is used to score jobs and draft answers for you, and
+          is processed by our AI provider as described below. You can download or delete any of them at any time, and
+          deleting your account deletes them all.
+        </p>
+        <h3>Push notifications — only if you turn them on</h3>
+        <p>
+          If you allow notifications, your browser gives us a push address and keys, which we store to send you match
+          alerts. Turning notifications off, or your browser revoking them, deletes that subscription.
         </p>
         <h3>Daily digest — only if you turn it on</h3>
         <p>
