@@ -101,6 +101,13 @@ def _compile_latex_to_pdf(latex_content: str, download_name: str) -> FileRespons
         raise HTTPException(status_code=400, detail="No LaTeX content provided")
 
     clean_tex = agent.strip_code_fences(latex_content)
+    if not agent.is_latex_document(clean_tex):
+        # Older drafts (or a model that ignored the template) hold markdown; pdflatex
+        # would only fail on it, so say what is missing instead of a compile error.
+        raise HTTPException(
+            status_code=422,
+            detail="No PDF for this resume: it is not a LaTeX document. Regenerate the materials to get a PDF-ready resume.",
+        )
 
     import re
     with tempfile.TemporaryDirectory() as tmpdir:

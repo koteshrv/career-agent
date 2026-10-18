@@ -8,7 +8,10 @@ passed to ``str.format``.
 import ast
 import asyncio
 import json
+import shutil
 import string
+import subprocess
+from unittest.mock import patch
 from pathlib import Path
 
 import pytest
@@ -146,6 +149,7 @@ def test_generation_approved_path(in_memory_sessionmaker, resumes_dir, monkeypat
         "cover_letter": "draft cover_letter",
         "cold_email": "draft cold_email",
         "tailored_resume": "draft tailored_resume",
+        "pdf_available": False,  # the scripted draft is not a LaTeX document
     }
     assert len(prompts) == 2, "Fixer must not run when the Critic approves"
     # apply_legacy.md's {location_str} / {format_directive} really got filled in.
@@ -214,9 +218,9 @@ def test_generation_knowledge_base_only_ignores_disk_resume(
     assert "Ten years of backend work." in prompts[0]
     # The prompt still asks for a tailored resume, so it must say where facts come from...
     assert "No original resume was provided" in prompts[0]
-    # ...and must not demand LaTeX, since there is no preamble to preserve.
-    assert "COMPILABLE LaTeX" not in prompts[0]
-    assert "markdown format" in prompts[0]
+    # ...and, with no preamble to preserve, fills the bundled one-page template.
+    assert "Bundled One-Page LaTeX Resume Template" in prompts[0]
+    assert "markdown format" not in prompts[0]
 
 
 def test_generation_without_resume_name_still_uses_primary(
@@ -241,3 +245,57 @@ def test_on_demand_request_has_no_type_field():
     # Old clients that still send it must not start failing.
     req = schemas.OnDemandRequest(company="Acme", title="Staff Engineer", description="x", type="resume")
     assert not hasattr(req, "type")
+
+
+# --- Every base resume gets a PDF-ready (LaTeX) tailored resume ----------------
+
+LATEX_DRAFT = DRAFT.replace("draft tailored_resume",
+                            "\\documentclass{article}\n\\begin{document}\nJane\n\\end{document}")
+
+
+@pytest.mark.parametrize("ext", [".md", ".txt"])
+def test_non_tex_base_uses_bundled_template(in_memory_sessionmaker, resumes_dir, monkeypatch, ext):
+    (resumes_dir / f"cv{ext}").write_text("Jane Doe. Led the payments rewrite.")
+    replies = iter([LATEX_DRAFT, "Fine. [APPROVED]"])
+    prompts = []
+    monkeypatch.setattr(ai_agent, "_route_generation", lambda p, *a, **k: prompts.append(p) or next(replies))
+
+    async def collect():
+        return [json.loads(c) async for c in ai_agent.generate_application_materials("Eng", "Acme", description="x")]
+
+    lines = asyncio.run(collect())
+    assert "Bundled One-Page LaTeX Resume Template" in prompts[0]
+    assert r"\resumesection" in prompts[0]           # the template itself is in the prompt
+    assert "markdown format" not in prompts[0]
+    assert lines[-1]["data"]["pdf_available"] is True
+    critic = next(l for l in lines if l.get("message", "").startswith("Critic Feedback"))
+    assert critic["message"] == "Critic Feedback:\nFine. [APPROVED]"  # a real newline, not "\\n"
+
+
+def test_markdown_resume_gets_a_clear_no_pdf_answer(monkeypatch):
+    from fastapi.testclient import TestClient
+    from fastapi import FastAPI
+    from backend.routers import generation
+
+    app = FastAPI()
+    app.include_router(generation.router)
+    with patch.object(generation.subprocess, "run") as run:
+        res = TestClient(app).post("/api/generate/on-demand/pdf", json={"latex_content": "# Jane\n- Led things", "company": "Acme"})
+    assert res.status_code == 422 and "not a LaTeX document" in res.json()["detail"]
+    run.assert_not_called()
+
+
+def test_job_schema_says_whether_a_pdf_exists():
+    from backend.database import schemas
+    from datetime import datetime
+    base = dict(id=1, status="NEW", company="A", title="T", url="u", created_at=datetime(2026, 1, 1))
+    assert schemas.Job(**base, tailored_resume="# md").resume_pdf_available is False
+    assert schemas.Job(**base, tailored_resume="\\documentclass{x}\\begin{document}\\end{document}").model_dump()["resume_pdf_available"] is True
+
+
+@pytest.mark.skipif(not shutil.which("pdflatex"), reason="pdflatex not installed")
+def test_bundled_template_compiles(tmp_path):
+    (tmp_path / "r.tex").write_text(ai_agent.RESUME_TEMPLATE.read_text())
+    subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "r.tex"],
+                   cwd=tmp_path, capture_output=True, timeout=60)
+    assert (tmp_path / "r.pdf").exists()

@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 from typing import Optional, List
 from datetime import datetime
 
@@ -68,6 +68,13 @@ class Job(JobBase):
     notes: Optional[str] = None
     cover_letter: Optional[str] = None
     tailored_resume: Optional[str] = None
+
+    @computed_field
+    @property
+    def resume_pdf_available(self) -> bool:
+        """True when tailored_resume is LaTeX that GET /api/jobs/{id}/resume/pdf can compile."""
+        t = self.tailored_resume or ""
+        return "\\documentclass" in t and "\\begin{document}" in t
     cold_email: Optional[str] = None
     match_score: Optional[int] = None
     match_reason: Optional[str] = None

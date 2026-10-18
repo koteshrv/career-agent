@@ -111,6 +111,15 @@ _legacy_resume = UPLOAD_DIR / "resume.pdf"
 if _legacy_resume.exists() and not any(RESUMES_DIR.iterdir()):
     _legacy_resume.rename(RESUMES_DIR / "resume.pdf")
 
+RESUME_TEMPLATE = Path(__file__).resolve().parents[2] / "prompts" / "resume_template.tex"
+
+
+def is_latex_document(text: str) -> bool:
+    """A complete LaTeX document (what pdflatex can compile), not markdown or a fragment."""
+    t = strip_code_fences(text or "")
+    return "\\documentclass" in t and "\\begin{document}" in t
+
+
 def safe_resume_name(name: str) -> str:
     """
     Strip any directory components from an uploaded filename.
@@ -631,7 +640,18 @@ async def generate_application_materials(job_title: str, company: str, location:
         return
 
     jd_context = f"\n\nJob Description Context:\n---\n{description}\n---\n" if description else ""
-    tex_context = f"\n\nOriginal LaTeX Preamble (YOU MUST USE THIS):\n---\n{preamble}\n---\n" if preamble else ""
+    if is_tex:
+        tex_context = f"\n\nOriginal LaTeX Preamble (YOU MUST USE THIS):\n---\n{preamble}\n---\n" if preamble else ""
+        format_directive = "- The original resume is a LaTeX document. The tailored resume MUST be a COMPLETE, COMPILABLE LaTeX document preserving the original preamble."
+    else:
+        # A .pdf/.md/.txt base (or none) still gets a PDF: the model fills the
+        # bundled one-page LaTeX template instead of returning markdown.
+        tex_context = (
+            "\n\nBundled One-Page LaTeX Resume Template (YOU MUST USE THIS: keep its preamble and macros, "
+            f"replace every CAPS placeholder with real facts, drop sections with no facts):\n---\n{RESUME_TEMPLATE.read_text()}\n---\n"
+        )
+        format_directive = ("- The original resume is not LaTeX. The tailored resume MUST be a COMPLETE, COMPILABLE "
+                            "LaTeX document built from the Bundled One-Page LaTeX Resume Template, and fit on one page.")
     resume_template = (
         f"\n\nOriginal Resume (USE THIS STRICTLY AS A FORMATTING TEMPLATE):\n---\n{resume_text}\n---\n"
         if resume_text else
@@ -647,7 +667,7 @@ async def generate_application_materials(job_title: str, company: str, location:
         "You MUST escape ALL special LaTeX characters in the Tailored Resume section ONLY. Replace "
         "'&' with '\\&', '%' with '\\%', '$' with '\\$', '_' with '\\_'. "
         "Failure to escape these will crash the compiler!"
-    ) if is_tex else ""
+    )
 
     guidelines = _get_custom_guidelines(user_id)
     custom_directive = f"\nCRITICAL USER PERSONAL DIRECTIVES/GUIDELINES:\n{guidelines}\n" if guidelines else ""
@@ -668,7 +688,7 @@ async def generate_application_materials(job_title: str, company: str, location:
         tex_context=tex_context,
         custom_directive=custom_directive,
         escape_directive=escape_directive,
-        format_directive="- The original resume is a LaTeX document. The tailored resume MUST be a COMPLETE, COMPILABLE LaTeX document preserving the original preamble." if is_tex else "- The tailored resume MUST be in markdown format."
+        format_directive=format_directive,
     )
 
     # --- PHASE 1: DRAFT GENERATION ---
@@ -708,7 +728,7 @@ async def generate_application_materials(job_title: str, company: str, location:
     logger.info("[AI] Running Phase 2: Reviewer Pass")
     review_result = await asyncio.to_thread(_route_generation, reviewer_prompt, generation_mode, settings, False, False, user_id)
     
-    yield json.dumps({"status": "progress", "message": f"Critic Feedback:\\n{review_result}"}) + "\n"
+    yield json.dumps({"status": "progress", "message": f"Critic Feedback:\n{review_result}"}) + "\n"
     await asyncio.sleep(0)
     
     if "[REVISION_REQUIRED]" in review_result:
@@ -744,7 +764,9 @@ async def generate_application_materials(job_title: str, company: str, location:
         "data": {
             "cover_letter": cl,
             "cold_email": em,
-            "tailored_resume": tr
+            "tailored_resume": tr,
+            # True when tailored_resume is a full LaTeX document the PDF endpoints can compile.
+            "pdf_available": is_latex_document(tr),
         }
     }) + "\n"
 
