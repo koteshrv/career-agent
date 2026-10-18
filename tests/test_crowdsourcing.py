@@ -122,6 +122,7 @@ def test_check_network_fingerprints_parses_indexed_map():
 
 
 def test_prefill_populates_structured_metadata_and_fingerprint(db_session):
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True))
     settings = crud.get_settings(db_session)
     job = _make_job(db_session, "https://acme.com/jobs/42?utm_source=x")
     fp = compute_job_fingerprint(job.url)
@@ -182,6 +183,7 @@ def test_prefill_offline_is_a_clean_noop(db_session):
 def test_prefill_never_duplicates_unique_fingerprint(db_session):
     """Two cross-listed URLs canonicalizing to the same fingerprint must not
     both get the UNIQUE job_fingerprint column assigned."""
+    crud.update_settings(db_session, schemas.SettingsBase(crowdsourcing_enabled=True))
     settings = crud.get_settings(db_session)
     j1 = _make_job(db_session, "https://acme.com/jobs/47?utm_source=a")
     j2 = _make_job(db_session, "https://acme.com/jobs/47?utm_source=b")
@@ -228,3 +230,25 @@ def test_no_token_skips_push_and_prefill_silently(db_session):
     assert result["skipped"] is True and filled == 0
     db_session.refresh(job)
     assert job.crowdsource_pushed_at is None  # still pushed once a token is set
+
+
+# --- Sharing is opt-in --------------------------------------------------------
+
+def test_sharing_is_off_by_default_even_with_a_token(db_session):
+    """A fresh install has crowdsourcing_enabled False; a token alone pushes nothing."""
+    crud.update_settings(db_session, schemas.SettingsBase(career_agent_cloud_token="tok"))
+    assert crud.get_settings(db_session).crowdsourcing_enabled is False
+    job = _make_job(db_session, "https://acme.com/jobs/90")
+    with patch("backend.services.crowdsourcing.requests.post") as mock_post, \
+         patch("backend.database.database.SessionLocal", return_value=db_session):
+        crowdsourcing.push_jobs(db_session)
+        crowdsourcing.push_raw_jobs("Acme", [{"title": "Role", "url": "https://example.com/1"}])
+        crowdsourcing.prefill_jobs_from_network(db_session, [job], crud.get_settings(db_session))
+    mock_post.assert_not_called()
+
+
+def test_null_flag_from_an_old_row_counts_as_off():
+    from types import SimpleNamespace
+    assert crowdsourcing.sharing_enabled(SimpleNamespace(crowdsourcing_enabled=None)) is False
+    assert crowdsourcing.sharing_enabled(SimpleNamespace()) is False
+    assert crowdsourcing.sharing_enabled(SimpleNamespace(crowdsourcing_enabled=True)) is True

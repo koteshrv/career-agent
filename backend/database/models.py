@@ -109,7 +109,9 @@ class Settings(Base):
     # Crowdsourcing
     career_agent_cloud_token = Column(String, nullable=True)
     career_agent_account_email = Column(String, nullable=True)
-    crowdsourcing_enabled = Column(Boolean, default=True)
+    # Opt-in (False for new installs). Existing rows keep their stored value;
+    # NULL counts as off — see crowdsourcing.sharing_enabled.
+    crowdsourcing_enabled = Column(Boolean, default=False)
     # Delta-sync pull: check discovered job fingerprints against the central
     # registry before fetching full JDs, pre-filling structured_metadata.
     crowdsource_delta_sync = Column(Boolean, default=True)

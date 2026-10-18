@@ -180,7 +180,7 @@ CareerAgent is built strictly as a **single-user, local application**. There are
 All your personal data — resume text, target role preferences, application history, notes, and scores — lives in your local SQLite database (`.data/jobs.db`). Nothing leaves your machine except the API call to your chosen AI model for scoring and tailoring.
 
 **What data is sent to the Crowdsource Network?**  
-Participation in the crowdsourced network is **completely optional and opt-in**. If enabled:
+Participation in the crowdsourced network is **completely optional and opt-in**: sharing is off on a new install and nothing is pushed until you turn on *Crowdsourced sharing* in Settings **and** add a CareerAgent cloud token. Installs created before this change keep whatever value they had stored; a missing/empty value now counts as off. If enabled:
 - ✅ **Shared**: Public job postings (title, company, URL, location, description, extracted keywords) and anonymous scraper/portal telemetry (health, latency, error status) — **strictly zero Personally Identifiable Information (PII)**.
 - ❌ **Never Shared (Zero PII)**: Your resume, personal identity, match scores, notes, target preferences, or application history. Nothing personal ever leaves your machine.
 

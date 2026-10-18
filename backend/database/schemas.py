@@ -169,7 +169,7 @@ class SettingsBase(BaseModel):
 
     career_agent_cloud_token: Optional[str] = None
     career_agent_account_email: Optional[str] = None
-    crowdsourcing_enabled: Optional[bool] = True
+    crowdsourcing_enabled: Optional[bool] = False
     crowdsource_delta_sync: Optional[bool] = True
 
 class Settings(SettingsBase):

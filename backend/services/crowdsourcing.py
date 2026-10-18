@@ -24,15 +24,24 @@ PUSH_BATCH_LIMIT = 1000
 REQUEST_TIMEOUT_SECONDS = 30
 
 
+def sharing_enabled(settings) -> bool:
+    """Crowdsourced sharing is opt-in: only an explicit True turns it on
+    (NULL / missing / False all mean off)."""
+    return getattr(settings, "crowdsourcing_enabled", None) is True
+
+
 def _cloud_token(db: Session = None) -> str:
-    """Settings.career_agent_cloud_token (decrypted), or None. Opens its own
-    session when called from a background thread without one."""
+    """Settings.career_agent_cloud_token (decrypted), or None — also None while
+    sharing is not opted into, so every push path is off by default. Opens its
+    own session when called from a background thread without one."""
     try:
         if db is not None:
-            return crud.get_settings(db).career_agent_cloud_token or None
-        from backend.database.database import SessionLocal
-        with SessionLocal() as own_db:
-            return crud.get_settings(own_db).career_agent_cloud_token or None
+            s = crud.get_settings(db)
+        else:
+            from backend.database.database import SessionLocal
+            with SessionLocal() as own_db:
+                s = crud.get_settings(own_db)
+        return (s.career_agent_cloud_token or None) if sharing_enabled(s) else None
     except Exception as e:
         logger.debug(f"[Crowdsource] Could not load cloud token: {e}")
         return None
@@ -71,7 +80,7 @@ def push_jobs(db: Session, user_id: any = None) -> dict:
     task_id = task_manager.start_task("Crowdsource Push", "Uploading local jobs...")
 
     settings = crud.get_settings(db)
-    if settings and getattr(settings, 'crowdsourcing_enabled', True) is False:
+    if not sharing_enabled(settings):
         task_manager.complete_task(task_id, success=False, error="Crowdsourcing disabled")
         return {"success": False, "skipped": True, "reason": "Crowdsourcing disabled in settings"}
 
@@ -133,7 +142,7 @@ def prefill_jobs_from_network(db: Session, db_jobs: list, settings=None) -> int:
     Honors both the community-participation toggle and the delta-sync flag.
     Returns the number of jobs pre-filled."""
     if settings is not None and (
-        getattr(settings, "crowdsourcing_enabled", True) is False
+        not sharing_enabled(settings)
         or getattr(settings, "crowdsource_delta_sync", True) is False
     ):
         return 0
