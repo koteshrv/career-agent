@@ -13,27 +13,28 @@ We build CareerAgent, so read this knowing that. We have tried to keep to facts 
 
 ## The short version
 
-| Tool | Best for | Where its jobs come from | Who presses Submit | India | Paid price (Oct 2026) |
-|---|---|---|---|---|---|
-| **CareerAgent** | India-first search, fewer and better applications | Employers' own career sites | You | Built for it: CTC in LPA, notice period, rupee prices | ₹149/month (Basic), ₹299/month or ₹799 per 3 months (Pro) |
-| **Simplify** | US roles, students and new grads, autofill | Its own job listings in 10 countries | You (Copilot); Simplify (Autopilot) | India is one of its 10 job countries | $39.99/month, $19.99/week, $89.99 per 3 months |
-| **Jobright** | A US job feed with match scores | Major boards and company sites | You (autofill); Jobright (its agent) | US roles only | Shown at checkout; no public price page |
-| **Teal** | A tracker plus resume builder | No feed of its own; you save jobs | You | Works with any job, no India features | Pricing page didn't load for us (see below) |
-| **Huntr** | A tracker with autofill | No feed of its own; you save jobs | You | Works with any job, no India features | $40/month, $90 per 3 months, $160 per 6 months |
-| **hiring.cafe** | Free search of company career pages | Company career pages (reported) | You, on the employer's site (reported) | Not verified | Free (reported) |
-| **Tsenta** | Hands-off applying at volume | Its own job listings | Tsenta, after an optional review | Lists jobs in India; rupee prices for Indian visitors | India: ₹499, ₹999 or ₹2,199 a month. US: $19, $39 or $99 a month |
-| **Auto-apply bots** (LazyApply, JobCopilot and others) | Volume on big job boards | Mostly job boards | The bot | Varies; a few support Naukri | From about $7 a month to $999 a year |
-| **Naukri** | The biggest Indian job board | Naukri's own listings | You, on Naukri | Home market | Naukri Pro from ₹999 a month (app store price) |
-| **LinkedIn** | Networking and Easy Apply | LinkedIn's own listings | You | Large Indian presence | Premium Career US$39.99/month (web estimate) |
+| Tool | Best for | Where its jobs come from | Who presses Submit | India | Paid price (Oct 2026) | In rupees |
+|---|---|---|---|---|---|---|
+| **CareerAgent** | India-first search, fewer and better applications | Employers' own career sites | You | Built for it: CTC in LPA, notice period, rupee prices | ₹149/month (Basic), ₹299/month or ₹799 per 3 months (Pro) | Rupee price |
+| **Simplify** | US roles, students and new grads, autofill | Its own job listings in 10 countries | You (Copilot); Simplify (Autopilot) | India is one of its 10 job countries | $39.99/month, $19.99/week, $89.99 per 3 months | About ₹3,800/month, ₹1,900/week, ₹8,550 per 3 months (converted) |
+| **Jobright** | A US job feed with match scores | Major boards and company sites | You (autofill); Jobright (its agent) | US roles only | Shown at checkout; no public price page | No public price |
+| **Teal** | A resume builder plus tracker | Mostly jobs you save from other boards | You, as far as its pages say | Works with any job, no India features | $13 a week, $29 every 30 days | About ₹1,230 a week, ₹2,750 every 30 days (converted) |
+| **Huntr** | A tracker with autofill | No feed of its own; you save jobs | You | Works with any job, no India features | $40/month, $90 per 3 months, $160 per 6 months | About ₹3,800/month, ₹8,550 per 3 months, ₹15,190 per 6 months (converted) |
+| **hiring.cafe** | A search engine for company career sites | Company websites, without recruiting agencies | You, on the employer's site (reported) | Not verified | Free (reported) | Free (reported) |
+| **Tsenta** | Hands-off applying at volume | Its own job listings | Tsenta, after an optional review | Lists jobs in India; rupee prices for Indian visitors | India: ₹499, ₹999 or ₹2,199 a month. US: $19, $39 or $99 a month | India price: ₹499, ₹999 or ₹2,199 a month |
+| **Auto-apply bots** (LazyApply, JobCopilot and others) | Volume on big job boards | Mostly job boards | The bot | Varies; a few support Naukri | From $6.99 a month to $999 a year | AutoApplyMax India price from ₹299 a month; LazyApply about ₹9,400 to ₹94,870 a year (converted) |
+| **Naukri** | The biggest Indian job board | Naukri's own listings | You, on Naukri | Home market | Naukri Pro from ₹999 a month (app store price) | Rupee price |
+| **LinkedIn** | Networking and Easy Apply | LinkedIn's own listings | You | Large Indian presence | Premium Career US$39.99/month (web estimate) | About ₹3,800/month (converted) |
 
-The rest of this page has the detail and the sources behind every cell.
+"India price" means the product's own price for India. "Converted" means its US dollar price at ₹94.97 to the US dollar, rounded to the nearest ₹10; that is not a price the product charges, and your bank's rate and fees will differ. The rest of this page has the detail and the sources behind every cell.
 
 ## How we checked
 
 - **Own sources only.** Each fact comes from the product's own pages: pricing, help centre, terms, Chrome Web Store or app store listing. Where we use someone else's report, we say so.
 - **Dated.** All checks were made on 19 October 2026.
 - **Currencies as shown.** Where a site shows "$" without naming a currency, we show "$" as it does. Most of these products are US companies, so expect US dollars at checkout unless you are shown otherwise.
-- **Blocked pages stay blocked.** A few sites (Teal, hiring.cafe and Naukri) refused our automated checks. We did not try to get around that. Where that happened, we say what we could and could not confirm.
+- **Rupee equivalents.** Where a product has its own India price, we show it and say so. Otherwise we convert its US dollar price at ₹94.97 to the US dollar, rounded to the nearest ₹10, and mark it "converted". That rate is worked out from the European Central Bank's [euro reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) for 16 October 2026 (US$1.1253 and ₹106.864 to the euro), the latest published on 19 October 2026.
+- **Blocked pages stay blocked.** Teal, hiring.cafe and Naukri refused our automated checks, and we did not try to get around that. For Teal and hiring.cafe we used captures of their pages taken in an ordinary browser on 19 October 2026. Naukri's website is still unchecked, so for Naukri we say what we could and could not confirm from its app store listing.
 
 ## CareerAgent, so you know the baseline
 
@@ -75,7 +76,7 @@ One credit is one job score or one draft; a tailored resume is two. [AI credits 
 
 **Who presses Submit.** With Copilot, you do: "Review the completed application, make any edits you want, and submit the application yourself" ([help centre](https://help.simplify.jobs/articles/2415391-using-copilot-to-autofill-applications)). With Autopilot, Simplify does: "Choosing Autopilot means submitting. There's no review step in between" ([Autopilot](https://help.simplify.jobs/en/help/articles/1787280-applying-to-a-job-with-autopilot)). Simplify+ includes 20 auto-applies a week.
 
-**Pricing** (as of October 2026). Simplify+ is $19.99 for a week, $39.99 for a month or $89.99 for 3 months, and renews automatically ([features and pricing](https://help.simplify.jobs/en/help/articles/5623502-whats-included-in-simplify-features-and-pricing)). There is a free plan, which its help centre refers to ([Autopilot guide](https://help.simplify.jobs/articles/1784339-getting-started-with-autopilot)). Its refund policy says payments are non-refundable once access is activated, with a few stated exceptions ([refund policy](https://simplify.jobs/refund-policy)).
+**Pricing** (as of October 2026). Simplify+ is $19.99 for a week, $39.99 for a month or $89.99 for 3 months (about ₹1,900, ₹3,800 or ₹8,550, converted), and renews automatically ([features and pricing](https://help.simplify.jobs/en/help/articles/5623502-whats-included-in-simplify-features-and-pricing)). There is a free plan, which its help centre refers to ([Autopilot guide](https://help.simplify.jobs/articles/1784339-getting-started-with-autopilot)). Its refund policy says payments are non-refundable once access is activated, with a few stated exceptions ([refund policy](https://simplify.jobs/refund-policy)).
 
 **Where Simplify beats CareerAgent.** A far larger user base, a polished extension that has been on the Chrome Web Store for years, an iPhone app, curated new-grad and internship lists, and much deeper coverage of US jobs.
 
@@ -96,7 +97,7 @@ One credit is one job score or one draft; a tailored resume is two. [AI credits 
 
 **Who presses Submit.** With autofill, you do ("Review, and tweak if needed, then submit", per its [blog](https://jobright.ai/blog/supercharge-your-job-search-with-jobright-autofill/)). Its AI agent "finds, customizes, and submits applications on behalf of job seekers" ([launch post](https://jobright.ai/blog/jobright-launches-first-ai-agent-to-put-job-search-on-autopilot/)).
 
-**Pricing.** We could not find a public price for job seekers on Jobright's site. Its terms say prices are "displayed at checkout" ([terms](https://jobright.ai/legal/service)). Its refund policy names weekly, monthly, quarterly and 6-month plans, with a full refund within 7 calendar days of the first charge on the longer plans and 24 hours on weekly ones ([refund policy](https://jobright.ai/legal/refund)). Third-party reviews put its paid plan, Turbo, at about $39.99 a month; we could not confirm that on Jobright's own pages.
+**Pricing.** We could not find a public price for job seekers on Jobright's site. Its terms say prices are "displayed at checkout" ([terms](https://jobright.ai/legal/service)). Its refund policy names weekly, monthly, quarterly and 6-month plans, with a full refund within 7 calendar days of the first charge on the longer plans and 24 hours on weekly ones ([refund policy](https://jobright.ai/legal/refund)). Third-party reviews put its paid plan, Turbo, at about $39.99 a month (about ₹3,800, converted); we could not confirm that on Jobright's own pages.
 
 **Where Jobright beats CareerAgent.** If you are looking in the US, its feed is many times larger than ours, and it has a native mobile app and referral hints.
 
@@ -104,17 +105,30 @@ One credit is one job score or one draft; a tailored resume is two. [AI credits 
 
 ## Teal
 
-**What it is.** A job search organiser: "Save & find Jobs, Contacts, Companies & Resumes in one place" ([Chrome Web Store](https://chromewebstore.google.com/detail/teal-job-application-track/opafjjlpbiaicbbgifbejoochmmeikep)). It is best known for its job tracker and resume builder.
+**What it is.** A resume builder and job tracker. Teal says it has "over 4 million users" ([tealhq.com](https://www.tealhq.com)). Its site also has job search pages, but its core is the resume builder and the tracker.
 
 **Who it's for.** Anyone who wants one place to keep the jobs they find on many sites, the people they talk to, and several versions of their resume.
 
-**Key features.** The Chrome extension saves jobs, contacts and companies, sets follow-up reminders, offers email templates, and has a "Super Search" across job boards. It shows 200,000 users and a 4.7 rating ([Chrome Web Store](https://chromewebstore.google.com/detail/teal-job-application-track/opafjjlpbiaicbbgifbejoochmmeikep)). Teal's site also describes a resume builder, keyword matching and an autofill tool, but its pages refused our automated check on 19 October, so we could not confirm the details.
+**Key features** ([tealhq.com](https://www.tealhq.com), checked 19 October 2026).
 
-**Pricing.** Teal's [pricing page](https://www.tealhq.com/pricing) did not load for us. Search engine listings of that page show Teal+ at $13 every 7 days, $29 every 30 days or $79 every 90 days, with a free plan that has limited AI. We could not confirm these figures directly, so please check the page yourself.
+- **Resume tools.** An AI resume builder, an ATS resume checker, a match score between your resume and a job description, and a cover letter generator.
+- **A tracker** for jobs, interviews and contacts, with a networking CRM and LinkedIn profile review.
+- **AI interview practice.**
+- **A Chrome extension** that saves jobs "From over 40 Popular Job Boards" and has an autofill button. Its store listing shows 200,000 users and a 4.7 rating ([Chrome Web Store](https://chromewebstore.google.com/detail/teal-job-application-track/opafjjlpbiaicbbgifbejoochmmeikep)). Teal does not say which application systems the autofill supports.
 
-**Where Teal beats CareerAgent.** A mature resume builder with many templates, a tracker for contacts and companies as well as jobs, and a long track record.
+**Pricing** (as of 19 October 2026, [tealhq.com/pricing](https://www.tealhq.com/pricing)). The Free Forever plan needs no card. It includes unlimited resumes and job tracking, 10 resume templates, the top 5 keywords from a job description and basic resume analysis. It also has a few AI uses: 10 resume bullets, 2 professional summaries and 2 cover letters. Teal+ adds unlimited AI writing, keyword matching and resume analysis, and all templates.
 
-**Where CareerAgent is different.** Teal organises jobs you find elsewhere; CareerAgent also gives you the jobs, read from employers' career sites, and scores each one against your profile.
+| Teal+ plan | Price | In rupees (converted) |
+|---|---|---|
+| Weekly | $13 every 7 days | About ₹1,230 |
+| Monthly | $29 every 30 days | About ₹2,750 |
+| Quarterly | $79 every 90 days, not confirmed | About ₹7,500 |
+
+We could not read the quarterly price on the page we checked; $79 comes from search listings of the page. Teal says refund requests "will only be considered if they are submitted within your plan's eligibility timeframe".
+
+**Where Teal beats CareerAgent.** A mature resume builder with many templates, AI interview practice, a tracker for contacts and companies as well as jobs, and a long track record. Its free plan has unlimited resumes.
+
+**Where CareerAgent is different.** Teal organises jobs you find elsewhere; CareerAgent also gives you the jobs, read from employers' career sites, and scores each one against your profile. CareerAgent Basic is ₹149 a month against Teal+'s $29 (about ₹2,750, converted).
 
 ## Huntr
 
@@ -129,21 +143,30 @@ One credit is one job score or one draft; a tailored resume is two. [AI credits 
 - **A match score** that is weighted towards qualifications, with keywords "usually" less than 20% of it ([help centre](https://help.huntr.co/en/articles/12241684-job-match-score)).
 - **Autofill** from its Chrome extension, which shows 90,000 users and a 4.6 rating ([Chrome Web Store](https://chromewebstore.google.com/detail/huntr-job-search-tracker/mihdfbecejheednfigjpdacgeilhlmnf)).
 
-**Pricing** (as of October 2026, [huntr.co/pricing](https://huntr.co/pricing)). Free tracks up to 100 jobs, with unlimited autofills and 2 tailored resumes. Pro is $40 a month, $90 every 3 months or $160 every 6 months.
+**Pricing** (as of October 2026, [huntr.co/pricing](https://huntr.co/pricing)). Free tracks up to 100 jobs, with unlimited autofills and 2 tailored resumes. Pro is $40 a month, $90 every 3 months or $160 every 6 months (about ₹3,800, ₹8,550 or ₹15,190, converted).
 
 **Where Huntr beats CareerAgent.** Your tracker is kept in your Huntr account, so it follows you across devices. CareerAgent's pipeline lives in your browser and extension, so you move it with a backup file. Huntr also has a full resume builder and tools for coaches.
 
-**Where CareerAgent is different.** Huntr expects you to bring the jobs. CareerAgent brings them, from employers' own sites, and costs less: Pro is ₹299 a month against Huntr Pro's $40.
+**Where CareerAgent is different.** Huntr expects you to bring the jobs. CareerAgent brings them, from employers' own sites, and costs less: Pro is ₹299 a month against Huntr Pro's $40 (about ₹3,800, converted).
 
 ## hiring.cafe
 
-**What it is.** A job search site that lists postings from company career pages. Its site, hiringcafe.com, showed a bot check that our automated checker could not pass on 19 October, so we could not confirm anything on its own pages.
+**What it is.** A job search engine that says it is "building a 100x better job search engine: fast, intelligent, comprehensive, honest, and useful" ([about](https://hiringcafe.com/about), checked 19 October 2026). It is run by SPICYHR Inc. from Cupertino, California.
 
-**What others report.** The Next Web reported on 28 September 2026 that hiring.cafe pulls jobs from company career pages directly, is free for job seekers, and has launched an AI talent agent that recommends roles from your resume ([The Next Web](https://thenextweb.com/news/hiringcafe-6-8m-pre-seed-ai-talent-agent)). Those figures are the company's own claims, as reported.
+**Where its jobs come from.** "We collect jobs directly from company websites in real time and filter out external recruiting agencies and fake consulting firms" ([about](https://hiringcafe.com/about)). It claims "More jobs than the big job boards".
 
-**Where it may beat CareerAgent.** If those reports hold, it covers far more companies than we do, for free. It is well worth a look alongside any other tool.
+**Key features** ([about](https://hiringcafe.com/about)).
 
-**Where CareerAgent is different.** CareerAgent adds the steps after the search: a match score that names your gaps, drafts and tailored resumes, autofill and a pipeline.
+- **Detailed search filters** for location rules, pay, skills, seniority, company signals and details in the job description.
+- **A Talent Agent**: "An automated agent that learns your unique job seeking needs and finds the most relevant jobs for you every day."
+- **A tracker and a network section**, and a Reddit community it puts at "100K+" members.
+- **No paid placement.** It says results are ranked on relevance, freshness and quality: "No pay-to-win job discovery".
+
+**Pricing.** Its about page asks "Is HiringCafe free for job seekers?", but the answer was not shown in the page we checked. The Next Web reported on 28 September 2026 that it is free for job seekers ([The Next Web](https://thenextweb.com/news/hiringcafe-6-8m-pre-seed-ai-talent-agent)). We could not confirm how many Indian jobs it lists.
+
+**Where it beats CareerAgent.** It says it covers more jobs than the big job boards, with sharper search filters and a daily matching agent, and job seekers reportedly pay nothing. It is well worth a look alongside any other tool.
+
+**Where CareerAgent is different.** CareerAgent adds the steps after the search: a match score that names your gaps, drafts and tailored resumes, autofill for application forms and a pipeline with follow-up reminders. It is built around Indian applications, with CTC and notice-period fields.
 
 ## Tsenta
 
@@ -177,12 +200,12 @@ Quarterly and annual billing cost less per month. Failed or skipped applications
 
 Many tools promise to apply to hundreds of jobs a day. Four examples, as of October 2026:
 
-| Tool | What it says it does | Price | Refunds |
-|---|---|---|---|
-| [LazyApply](https://lazyapply.com/pricing) | Applies on sites such as Greenhouse, Dice, Indeed and ZipRecruiter | $99, $149 or $999 a year, for 15, 150 or 1,500 applications a day | 30 days, on conditions such as fewer than 100 applications sent ([refund policy](https://lazyapply.com/refundpolicy)) |
-| [JobCopilot](https://jobcopilot.com/pricing) | Applies on company career pages, up to 50 a day | From about $0.93 a day; weekly, monthly and quarterly plans | Not stated on the pricing page |
-| [FastApply](https://fastapply.co/in) | Applies on Naukri, LinkedIn, Indeed and Glassdoor from your browser | Free for 5 a day; paid from ₹599 a month, or ₹1,299 for 90 days | "All subscription fees are non-refundable" except where law requires ([refund policy](https://fastapply.co/refundpolicy)) |
-| [AutoApplyMax](https://www.autoapplymax.com/pricing) | Auto-applies on LinkedIn Easy Apply only | Free; $6.99 or $22.99 a month, or a one-time price | Not stated on the pricing page |
+| Tool | What it says it does | Price | In rupees | Refunds |
+|---|---|---|---|---|
+| [LazyApply](https://lazyapply.com/pricing) | Applies on sites such as Greenhouse, Dice, Indeed and ZipRecruiter | $99, $149 or $999 a year, for 15, 150 or 1,500 applications a day | About ₹9,400, ₹14,150 or ₹94,870 a year (converted) | 30 days, on conditions such as fewer than 100 applications sent ([refund policy](https://lazyapply.com/refundpolicy)) |
+| [JobCopilot](https://jobcopilot.com/pricing) | Applies on company career pages, up to 50 a day | From about $0.93 a day; weekly, monthly and quarterly plans | From about ₹90 a day (converted) | Not stated on the pricing page |
+| [FastApply](https://fastapply.co/in) | Applies on Naukri, LinkedIn, Indeed and Glassdoor from your browser | Free for 5 a day; paid from ₹599 a month, or ₹1,299 for 90 days | Rupee price | "All subscription fees are non-refundable" except where law requires ([refund policy](https://fastapply.co/refundpolicy)) |
+| [AutoApplyMax](https://www.autoapplymax.com/pricing) | Auto-applies on LinkedIn Easy Apply only | Free; $6.99 or $22.99 a month, or a one-time price | India price: ₹299 or ₹999 a month, or ₹1,999 or ₹5,999 once | Not stated on the pricing page |
 
 On Trustpilot, which collects third-party reviews, LazyApply had a TrustScore of 2.1 from 110 reviews and JobCopilot 2.0 from 99 reviews on 19 October 2026 ([LazyApply](https://www.trustpilot.com/review/lazyapply.com), [JobCopilot](https://www.trustpilot.com/review/jobcopilot.com)).
 
@@ -204,21 +227,11 @@ Most job seekers in India already use one or both, and so should you. CareerAgen
 
 **Naukri.** India's best-known job board, run by Info Edge. Its app is rated 4.7 from 542,000 ratings on the Indian App Store, and lets you "Add your current CTC (if you want)" to your profile ([App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505)). The same listing sells Naukri Pro at ₹999 for 1 month, ₹1,999 for 3 months and ₹2,999 for 6 months, along with resume writing and AI interview practice. Naukri's own website refused our automated check, so we could not confirm web prices or what Pro includes there.
 
-**LinkedIn.** Easy Apply "lets you submit your application without leaving LinkedIn.com" ([LinkedIn Help](https://www.linkedin.com/help/linkedin/answer/a512348)). Premium Career is shown on LinkedIn's site as an estimated US$39.99 a month or US$239.88 a year ([LinkedIn Premium](https://premium.linkedin.com/careers/career)); the page did not show us a rupee price.
+**LinkedIn.** Easy Apply "lets you submit your application without leaving LinkedIn.com" ([LinkedIn Help](https://www.linkedin.com/help/linkedin/answer/a512348)). Premium Career is shown on LinkedIn's site as an estimated US$39.99 a month or US$239.88 a year (about ₹3,800 or ₹22,780, converted) ([LinkedIn Premium](https://premium.linkedin.com/careers/career)); the page did not show us a rupee price, even from India.
 
 **Where they beat CareerAgent.** Far more jobs, including from recruiters and consultancies, recruiters who search for you, and your professional network. Nothing replaces that.
 
 **Where CareerAgent is different.** Both show postings inside their own sites, and jobs there can be reposted by agencies. CareerAgent reads the employer's own career site and takes a job down when the employer does. It also scores each posting against your profile, and it saves jobs from LinkedIn and Naukri into your pipeline with the extension. It never signs in to either site for you.
-
-## cvinsight.me
-
-**What it is.** "The Ultimate AI Career OS for Engineers": a resume analyser and ATS score checker with resume templates, mock interviews and a job tracker, aimed at BTech students preparing for placements in India ([cvinsight.me](https://cvinsight.me)). Its Chrome extension shows a match score out of 100 and missing skills for jobs on LinkedIn, Naukri, Indeed and other sites ([Chrome Web Store](https://chromewebstore.google.com/detail/ebcdnlkiacglidmohjonnidmgdbfghdo)).
-
-**Pricing** (as of October 2026, [pricing](https://www.cvinsight.me/pricing)). 30-day passes, paid once with no renewal: AI Plus ₹49, Premium ₹149 and Unlimited ₹799. Each pass includes unlimited basic resume analysis; the paid credits cover mock interviews, cover letters and tailored resumes. It also lists "5 live jobs fetched daily from LinkedIn & Indeed" as job recommendations.
-
-**Where it beats CareerAgent.** Campus placement prep, mock interviews and resume templates, at a student's price.
-
-**Where CareerAgent is different.** CareerAgent is a job search, not a resume checker: it brings the jobs, fills the forms and tracks your applications.
 
 ## India specifics
 
@@ -234,18 +247,22 @@ Most tools on this page are built in and for the US. That shows in three places.
 
 **Indian employers' own career sites.** Many Indian employers, from IT services firms to banks and global capability centres, post every opening on their own careers page, and that page is the one source that is always current. CareerAgent reads those sites, including Indian hiring systems. Of the global tools, Simplify lists India as a job country and [Tsenta's jobs page](https://tsenta.com/jobs) includes Indian locations; Jobright does not cover India yet.
 
-**Rupee pricing.** The monthly price of the main paid plans, as of October 2026:
+**Rupee pricing.** The monthly price of the main paid plans, as of October 2026, cheapest first in rupees:
 
-| Tool | Monthly price | Currency shown |
+| Tool | Its price | In rupees |
 |---|---|---|
-| CareerAgent Basic | ₹149 | Rupees |
-| CareerAgent Pro | ₹299 (₹799 for 3 months) | Rupees |
-| FastApply | From ₹599 | Rupees |
-| Naukri Pro | ₹999 (app store) | Rupees |
-| Tsenta Starter | ₹499 (150 applications) | Rupees for Indian visitors; $19 in the US |
-| Simplify+ | $39.99 | $ |
-| Huntr Pro | $40 | $ |
-| LinkedIn Premium Career | US$39.99 (estimate) | US dollars on the web page we saw |
+| CareerAgent Basic | ₹149 | Rupee price |
+| CareerAgent Pro | ₹299 (₹799 for 3 months) | Rupee price |
+| AutoApplyMax Premium | $6.99 | India price: ₹299 |
+| Tsenta Starter | $19 for 600 applications | India price: ₹499 for 150 applications |
+| FastApply | From ₹599 | Rupee price |
+| Naukri Pro | ₹999 (app store) | Rupee price |
+| Teal+ | $29 every 30 days | About ₹2,750 (converted) |
+| Simplify+ | $39.99 | About ₹3,800 (converted) |
+| Huntr Pro | $40 | About ₹3,800 (converted) |
+| LinkedIn Premium Career | US$39.99 (estimate) | About ₹3,800 (converted) |
+
+Converted prices use ₹94.97 to the US dollar (European Central Bank reference rates, 16 October 2026, the latest on 19 October), rounded to the nearest ₹10. They are not prices these products charge in India.
 
 Paying in rupees by UPI or card, without currency conversion or foreign transaction fees, matters if you are between jobs.
 
@@ -255,9 +272,8 @@ Be honest with yourself about what you need. Here is our view:
 
 - **You are applying in the US, especially as a student or new grad:** Simplify, or Jobright if you want a large US feed with match scores. Both cover far more US jobs than CareerAgent.
 - **You find jobs on many sites and want one tracker that follows you across devices:** Huntr if you want autofill on the free plan, Teal if you want a resume builder with many templates.
-- **You want a free search of company career pages and nothing else:** hiring.cafe is worth a look.
+- **You want a big, filterable search of company career sites:** hiring.cafe is worth a look.
 - **You live on Naukri and LinkedIn:** keep using them. Use Naukri Pro or LinkedIn Premium if their extras matter to you.
-- **You are a student preparing for campus placements:** cvinsight.me is built for that.
 - **You want a tool to apply for you at volume:** Tsenta, or one of the bots above. Read LinkedIn's rule and each tool's refund policy first.
 - **You are looking in India, want jobs straight from employers, and want to send fewer, better applications that you submit yourself:** that is what CareerAgent is for.
 
@@ -270,7 +286,7 @@ We would rather you hear this from us.
 - **Native mobile apps.** Simplify, Jobright, Huntr, Tsenta and Naukri have them. CareerAgent can be [added to your home screen](/help/install-and-notifications) on Android and iPhone, but it is not a native app.
 - **A tracker that follows your account.** Our pipeline is stored in your browser and the extension, not on our servers. Moving it to another computer takes a backup file.
 - **Resume building from scratch.** Teal and Huntr have full resume builders. CareerAgent tailors the resume you already have.
-- **Interview practice.** Naukri sells AI interview practice in its app, and cvinsight.me has mock interviews. We don't.
+- **Interview practice.** Naukri sells AI interview practice in its app, and Teal lists AI interview practice among its features. We don't.
 
 ## Sources
 
@@ -278,14 +294,14 @@ All checked on 19 October 2026.
 
 - Simplify: [home page](https://simplify.jobs), [features and pricing](https://help.simplify.jobs/en/help/articles/5623502-whats-included-in-simplify-features-and-pricing), [supported countries](https://help.simplify.jobs/en/help/articles/6895855-supported-countries-and-regions), [Copilot](https://help.simplify.jobs/articles/2415391-using-copilot-to-autofill-applications), [Autopilot](https://help.simplify.jobs/en/help/articles/1787280-applying-to-a-job-with-autopilot), [Autopilot guide](https://help.simplify.jobs/articles/1784339-getting-started-with-autopilot), [iOS app](https://help.simplify.jobs/articles/3745882-getting-started-with-the-simplify-ios-app), [refund policy](https://simplify.jobs/refund-policy), [Chrome Web Store](https://chromewebstore.google.com/detail/simplify-copilot-autofill/pbanhockgagggenencehbnadejlgchfc)
 - Jobright: [home page](https://jobright.ai), [App Store](https://apps.apple.com/app/id6738236788), [autofill post](https://jobright.ai/blog/supercharge-your-job-search-with-jobright-autofill/), [agent launch post](https://jobright.ai/blog/jobright-launches-first-ai-agent-to-put-job-search-on-autopilot/), [terms](https://jobright.ai/legal/service), [refund policy](https://jobright.ai/legal/refund)
-- Teal: [Chrome Web Store](https://chromewebstore.google.com/detail/teal-job-application-track/opafjjlpbiaicbbgifbejoochmmeikep), [pricing](https://www.tealhq.com/pricing) (did not load for us)
+- Teal: [home page](https://www.tealhq.com) and [pricing](https://www.tealhq.com/pricing) (from browser captures), [Chrome Web Store](https://chromewebstore.google.com/detail/teal-job-application-track/opafjjlpbiaicbbgifbejoochmmeikep)
 - Huntr: [home page](https://huntr.co/), [pricing](https://huntr.co/pricing), [job board](https://help.huntr.co/en/articles/13413245-the-job-board), [match score](https://help.huntr.co/en/articles/12241684-job-match-score), [Chrome Web Store](https://chromewebstore.google.com/detail/huntr-job-search-tracker/mihdfbecejheednfigjpdacgeilhlmnf)
-- hiring.cafe: [The Next Web](https://thenextweb.com/news/hiringcafe-6-8m-pre-seed-ai-talent-agent) (third-party report); its own site did not load for us
+- hiring.cafe: [about page](https://hiringcafe.com/about) (from a browser capture), [The Next Web](https://thenextweb.com/news/hiringcafe-6-8m-pre-seed-ai-talent-agent) (third-party report)
 - Tsenta: [home page](https://tsenta.com/), [pricing](https://tsenta.com/pricing) (rupee prices as seen from India), [changelog](https://tsenta.com/changelog), [jobs](https://tsenta.com/jobs), [Chrome Web Store](https://chromewebstore.google.com/detail/tsenta/momaobilceffibifldnhndcehhdjgaob)
-- Auto-apply bots: [LazyApply pricing](https://lazyapply.com/pricing), [LazyApply refunds](https://lazyapply.com/refundpolicy), [JobCopilot pricing](https://jobcopilot.com/pricing), [FastApply India](https://fastapply.co/in), [FastApply refunds](https://fastapply.co/refundpolicy), [AutoApplyMax pricing](https://www.autoapplymax.com/pricing), Trustpilot reviews of [LazyApply](https://www.trustpilot.com/review/lazyapply.com) and [JobCopilot](https://www.trustpilot.com/review/jobcopilot.com)
-- Naukri: [App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505); its own site did not load for us
+- Auto-apply bots: [LazyApply pricing](https://lazyapply.com/pricing), [LazyApply refunds](https://lazyapply.com/refundpolicy), [JobCopilot pricing](https://jobcopilot.com/pricing), [FastApply India](https://fastapply.co/in), [FastApply refunds](https://fastapply.co/refundpolicy), [AutoApplyMax pricing](https://www.autoapplymax.com/pricing) (India prices as seen from India), Trustpilot reviews of [LazyApply](https://www.trustpilot.com/review/lazyapply.com) and [JobCopilot](https://www.trustpilot.com/review/jobcopilot.com)
+- Naukri: [App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505); its own website is still unchecked
+- Exchange rate: European Central Bank, [euro reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) for 16 October 2026, the latest published on 19 October 2026
 - LinkedIn: [prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387), [Easy Apply](https://www.linkedin.com/help/linkedin/answer/a512348), [Premium Career](https://premium.linkedin.com/careers/career)
-- cvinsight.me: [home page](https://cvinsight.me), [pricing](https://www.cvinsight.me/pricing), [Chrome Web Store](https://chromewebstore.google.com/detail/ebcdnlkiacglidmohjonnidmgdbfghdo)
 
 ## Try CareerAgent
 
