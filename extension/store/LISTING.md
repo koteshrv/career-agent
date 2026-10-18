@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Copy for the Developer Dashboard, version 1.0.1 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
+Copy for the Developer Dashboard, version 1.0.2 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
 the disclosures below against what the extension actually does.
 
 ## Store listing
@@ -9,9 +9,9 @@ the disclosures below against what the extension actually does.
 
     CareerAgent – Job Application Autofill & Tracker
 
-**Summary** (the manifest description, 122 of 132 chars)
+**Summary** (the manifest description, 131 of 132 chars)
 
-    Autofill Greenhouse, Lever, Ashby and Workday applications, save LinkedIn and Naukri jobs, track it all. Free, no API keys.
+    Fill job applications in one click on Greenhouse, Lever, Ashby and Workday. AI drafts the tricky answers. Save and track every job.
 
 **Category:** Workflow & Planning (Productivity group)
 
