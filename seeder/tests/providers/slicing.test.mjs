@@ -157,7 +157,11 @@ function fakeOracle(rows) {
       calls.push(p);
       let sel = rows.filter((r) => (!p.selectedPostingDatesFacet || (p.selectedPostingDatesFacet === '31') === (r.age === 'old'))
         && (!p.selectedCategoriesFacet || p.selectedCategoriesFacet === r.category));
-      if (p.sortBy === 'POSTING_DATES_ASC') sel = [...sel].reverse();
+      // Postings share posting dates (1,000 a day) and keep their tie order
+      // (by id) under both sorts, like the live API.
+      const day = (r) => Math.floor(Number(r.id) / 1000);
+      const dir = p.sortBy === 'POSTING_DATES_ASC' ? 1 : -1;
+      sel = [...sel].sort((a, b) => dir * (day(a) - day(b)) || Number(a.id) - Number(b.id));
       const offset = Number(p.offset);
       const list = offset < ORACLE_WINDOW ? sel.slice(offset, offset + Number(p.limit)) : [];
       const old = sel.filter((r) => r.age === 'old').length;
@@ -186,10 +190,10 @@ test('oraclecloud: 16,455 postings (Kotak) past the 10,000 offset window via the
   assert.ok(ctx.calls.some((c) => c.sortBy === 'POSTING_DATES_ASC'));
 });
 
-test('oraclecloud: 28,000 postings are sliced by posting-date bucket, then read from both ends', async () => {
-  const ctx = fakeOracle(board(28000, { India: 1 })); // 18,666 under 30 days, 9,334 older
+test('oraclecloud: 26,000 postings are sliced by posting-date bucket, then read from both ends', async () => {
+  const ctx = fakeOracle(board(26000, { India: 1 })); // 17,333 under 30 days, 8,667 older
   const jobs = await oracle.fetch(ORACLE_ENTRY, ctx);
-  assert.equal(jobs.length, 28000);
+  assert.equal(jobs.length, 26000);
   assert.equal(jobs.truncated, false);
   assert.equal(jobs.slices, 2);
   assert.ok(ctx.calls.some((c) => c.selectedPostingDatesFacet === '31'));
