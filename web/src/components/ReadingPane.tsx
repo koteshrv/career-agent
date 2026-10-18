@@ -196,8 +196,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
           </div>
         </div>
 
-        {/* The pane flexes with the screen; its content keeps one column (the description itself stops at 72ch, see .reading). */}
-        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [&>*]:max-w-[820px]">
+        {/* The pane flexes with the screen; the posting keeps one 820px column (the description stops at 72ch, see .reading), with the AI column beside it at 2xl. */}
+        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [&>*]:max-w-[820px] 2xl:grid 2xl:grid-cols-[minmax(0,820px)_360px] 2xl:[grid-template-rows:auto_auto_auto_auto_1fr] 2xl:content-start 2xl:justify-center 2xl:gap-x-10">
           <header className="flex items-start gap-3.5">
             <CompanyLogo name={current.company} className="size-12 shrink-0 rounded-md border border-border" />
             <div className="min-w-0 flex-1">
@@ -237,6 +237,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
             </Button>
             )}
           </div>
+          {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
+          <div className="2xl:col-start-2 2xl:row-start-1 2xl:row-span-5 2xl:sticky 2xl:top-0 2xl:self-start 2xl:[&>*:first-child]:mt-0">
           <section aria-labelledby="draft-title" className="mt-5 rounded-md border border-border bg-muted/50 p-3.5">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
@@ -284,7 +286,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                  </div>
               </div>
             )}
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 2xl:grid-cols-1">
               <button
                 type="button"
                 onClick={() => openDrafts('resume')}
@@ -313,20 +315,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
               </button>
             </div>
           </section>
-
-          {facts.length > 0 && (
-            <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-border py-4 sm:grid-cols-3">
-              {facts.map(([k, v]) => (
-                <div key={k} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{k}</dt>
-                  <dd className="text-sm font-medium text-foreground">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-
-
-
           {evaluation && (
             <section aria-label="AI evaluation" className={cn('mt-5 rounded-md border border-border p-3.5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
               <div className="flex flex-wrap items-center gap-2">
@@ -336,7 +324,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
               </div>
               <p className="mt-1.5 text-sm text-foreground">{evaluation.reason}</p>
               {(evaluation.matches.length > 0 || evaluation.gaps.length > 0) && (
-                <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 2xl:grid-cols-1">
                   {evaluation.matches.length > 0 && (
                     <div>
                       <dt className="text-xs text-muted-foreground">You bring</dt>
@@ -353,6 +341,21 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
               )}
             </section>
           )}
+          </div>
+
+          {facts.length > 0 && (
+            <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-border py-4 sm:grid-cols-3">
+              {facts.map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-xs text-muted-foreground">{k}</dt>
+                  <dd className="text-sm font-medium text-foreground">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+
+
 
           {(meta?.tech_stack?.length || meta?.required_skills?.length) ? (
             <div className="mt-5 space-y-3">

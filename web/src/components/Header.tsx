@@ -6,6 +6,7 @@ import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { groupFollowUps } from '../lib/followups';
 import { cn } from '../lib/utils';
 import { LINKS } from '../config/links';
+import { useAuth } from '../context/AuthContext';
 
 export const NAV = [
   { to: '/jobs', label: 'Jobs', end: false },
@@ -20,12 +21,13 @@ export function Header() {
   const [apps] = useStoredApplications();
   const dueCount = groupFollowUps(apps).actionable;
   const extension = useExtensionStatus();
+  const { session } = useAuth();
 
   return (
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
-      <div className="flex h-16 w-full items-center justify-between gap-6 px-4 sm:px-8">
+      <div className="mx-auto flex h-16 w-full max-w-[1920px] items-center justify-between gap-6 px-4 sm:px-8">
         <div className="flex items-center gap-10">
-          <Link to="/jobs" className="flex items-center" aria-label="CareerAgent home">
+          <Link to={session ? '/jobs' : '/'} className="flex items-center" aria-label="CareerAgent home">
             <Logo />
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
@@ -77,19 +79,24 @@ export function Header() {
               Report issue
             </a>
           )}
-          <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
-          <Link
-            to="/settings"
-            className={cn(
-              // Phones get the bottom tabs and no room for a status pill; Settings shows the extension state there.
-              'hidden sm:inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
-              extension ? 'border-border bg-card text-foreground hover:bg-muted' : 'border-border-strong bg-card text-foreground hover:bg-muted'
-            )}
-            aria-label={extension === null ? 'Checking extension' : extension ? 'Extension connected. Open settings' : 'Extension not connected. Open settings'}
-          >
-            <span aria-hidden="true" className={cn('size-2 rounded-full', extension ? 'bg-dot-green' : extension === null ? 'bg-border-strong' : 'bg-muted-foreground/60')} />
-            <span className="hidden whitespace-nowrap sm:max-lg:inline xl:inline">{extension === null ? 'Extension' : extension ? 'Extension connected' : 'Install extension'}</span>
-          </Link>
+          {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
+          {extension === false && (
+            <>
+            <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
+            <Link
+              to="/settings"
+              className={cn(
+                // Phones get the bottom tabs and no room for a status pill; Settings shows the extension state there.
+                'hidden sm:inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
+                'border-border-strong bg-card text-foreground hover:bg-muted'
+              )}
+              aria-label="Install the extension. Open settings"
+            >
+              <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground/60" />
+              <span className="hidden whitespace-nowrap sm:max-lg:inline xl:inline">Install extension</span>
+            </Link>
+            </>
+          )}
           <AccountMenu />
         </div>
       </div>

@@ -145,7 +145,7 @@ export const mockClient: SaasClient = {
   },
 
   // The mock plays the current API: monthly and 3-month, in INR.
-  listPlans: () => delay({ plans: planById('pro').prices.filter((p) => p.currency === 'INR') }, 150),
+  listPlans: () => delay({ plans: planById('pro').prices.filter((p) => p.currency === 'INR'), free_credits: 10 }, 150),
 
   createCheckout: ({ interval, currency }) => {
     const s = load();

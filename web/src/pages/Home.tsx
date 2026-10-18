@@ -347,7 +347,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   return (
     <main className="flex-1 min-h-0 flex flex-col">
-      <div className="flex w-full flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
+      <div className="mx-auto flex w-full max-w-[1920px] flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             compact={matches}

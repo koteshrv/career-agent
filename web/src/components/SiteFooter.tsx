@@ -19,7 +19,7 @@ const LEGAL = [
 export function SiteFooter() {
   return (
     <footer className="border-t border-border text-xs text-muted-foreground">
-      <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-2 px-4 py-5 sm:px-8">
+      <div className="mx-auto flex w-full max-w-[1920px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-5 sm:px-8">
         <span className="text-foreground">CareerAgent</span>
         <Link to="/about" className={item}>About</Link>
         <Link to="/pricing" className={item}>Pricing</Link>
@@ -43,7 +43,7 @@ export function WorkspaceFooter() {
   if (!WORKSPACES.some((w) => pathname === w || pathname.startsWith(`${w}/`))) return null;
   return (
     <footer className="shrink-0 mb-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-border text-xs text-muted-foreground lg:mb-0">
-      <nav aria-label="Legal" className="no-scrollbar flex w-full items-center gap-x-4 overflow-x-auto whitespace-nowrap px-4 py-2 sm:px-8">
+      <nav aria-label="Legal" className="no-scrollbar mx-auto flex w-full max-w-[1920px] items-center gap-x-4 overflow-x-auto whitespace-nowrap px-4 py-2 sm:px-8">
         {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
         <Link to="/pricing" className={item}>Pricing</Link>
         <Link to="/about" className={item}>About</Link>

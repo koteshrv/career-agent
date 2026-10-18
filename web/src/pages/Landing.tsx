@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
 import { formatPrice, planById, priceFor } from '../lib/saas/plans';
 import { RESUME_LIMITS } from '../lib/saas/limits';
+import { useFreeCredits } from '../lib/saas/hooks';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -146,9 +147,11 @@ function LatestPostings() {
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border px-4 py-4 sm:px-6">
           <Button asChild variant="primary" size="lg">
+            <Link to="/signin">Create a free account</Link>
+          </Button>
+          <Button asChild variant="secondary" size="lg">
             <Link to="/jobs">Browse all jobs</Link>
           </Button>
-          <span className="text-sm text-muted-foreground">Free to browse. No account needed.</span>
         </div>
       </section>
     </div>
@@ -157,16 +160,16 @@ function LatestPostings() {
 
 type Cell = boolean | string;
 // Real limits only (plans.ts, limits.ts). Free has no saved searches or alerts, so they are not listed.
-const PLAN_ROWS: [string, Cell, Cell][] = [
+const planRows = (freeCredits: number): [string, Cell, Cell][] => [
   ['Search and filter every posting', true, true],
   ['Application pipeline and follow-up reminders', true, true],
   ['Autofill in the browser extension (you click Submit)', true, true],
   ['Export your data any time', true, true],
   ['Resumes kept in your account', String(RESUME_LIMITS.free), String(RESUME_LIMITS.pro)],
-  ['AI credits a month (one per score or draft)', false, pro.credits.toLocaleString()],
-  ['Match score with the reasons, for any posting', false, true],
-  ['Cover letters, answers and outreach drafts', false, true],
-  ['Fill your profile from your resume', false, true],
+  ['AI credits a month (one per score or draft)', freeCredits > 0 ? String(freeCredits) : false, pro.credits.toLocaleString()],
+  ['Match score with the reasons, for any posting', freeCredits > 0, true],
+  ['Cover letters, answers and outreach drafts', freeCredits > 0, true],
+  ['Fill your profile from your resume', freeCredits > 0, true],
 ];
 
 function Mark({ v, plan }: { v: Cell; plan: string }) {
@@ -252,6 +255,7 @@ function Points({ items, className }: { items: readonly (readonly [string, strin
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
+  const freeCredits = useFreeCredits();
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
@@ -275,7 +279,7 @@ export function Landing() {
             </tr>
           </thead>
           <tbody>
-            {PLAN_ROWS.map(([label, free, paid]) => (
+            {planRows(freeCredits).map(([label, free, paid]) => (
               <tr key={label} className="border-b border-border">
                 <th scope="row" className="py-3 pr-4 font-normal text-foreground">{label}</th>
                 <td className="py-3 text-center"><Mark v={free} plan="Free" /></td>
@@ -331,10 +335,15 @@ export function Landing() {
       </Band>
 
       <section aria-labelledby="start" className="mt-16 mb-4 flex flex-col items-start gap-4 border-t border-border pt-10 sm:flex-row sm:items-center sm:justify-between">
-        <h2 id="start" className="text-2xl font-semibold tracking-tight text-foreground">See what’s open today.</h2>
-        <Button asChild variant="primary" size="lg">
-          <Link to="/jobs">Browse jobs</Link>
-        </Button>
+        <h2 id="start" className="text-2xl font-semibold tracking-tight text-foreground">Start with a free account.</h2>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild variant="primary" size="lg">
+            <Link to="/signin">Create a free account</Link>
+          </Button>
+          <Button asChild variant="secondary" size="lg">
+            <Link to="/jobs">Browse jobs</Link>
+          </Button>
+        </div>
       </section>
     </Page>
   );

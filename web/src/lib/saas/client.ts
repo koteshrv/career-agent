@@ -20,7 +20,7 @@ export interface SaasClient {
   oauthUrl(provider: 'google' | 'github', returnTo: string): string;
   signOut(): Promise<void>;
   /** Public. An older API answers 404: callers then offer monthly only (see offeredPrices). */
-  listPlans(): Promise<{ plans: CataloguePlan[] }>;
+  listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number }>;
   createCheckout(input: { interval: BillingInterval; currency: Currency }): Promise<CheckoutOrder>;
   confirmCheckout(input: { orderId: string; paymentId: string; signature: string }): Promise<Session>;
   cancelSubscription(): Promise<Session>;

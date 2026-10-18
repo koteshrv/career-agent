@@ -7,7 +7,7 @@ import { SegmentedControl } from '../../components/ui/segmented';
 import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
 import { PLANS, USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, planById, quarterlySaving } from '../../lib/saas/plans';
-import { usePlanCatalogue } from '../../lib/saas/hooks';
+import { useFreeCredits, usePlanCatalogue } from '../../lib/saas/hooks';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { cn } from '../../lib/utils';
@@ -15,16 +15,16 @@ import { cn } from '../../lib/utils';
 const pro = planById('pro');
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-const COMPARE: { label: string; free: boolean | string; pro: boolean | string }[] = [
+const compareRows = (freeCredits: number): { label: string; free: boolean | string; pro: boolean | string }[] => [
   { label: 'Job search across every indexed employer', free: true, pro: true },
   { label: 'Search filters', free: true, pro: true },
   { label: 'Application pipeline and follow-ups', free: true, pro: true },
   { label: 'Profile and extension autofill', free: true, pro: true },
   { label: 'Export your data', free: true, pro: true },
-  { label: 'AI credits each month', free: false, pro: String(pro.credits) },
-  { label: 'AI match score and fit summary', free: false, pro: true },
-  { label: 'Cover letters, answers and outreach drafts', free: false, pro: true },
-  { label: 'Fill your profile from your resume', free: false, pro: true },
+  { label: 'AI credits each month', free: freeCredits > 0 ? String(freeCredits) : false, pro: String(pro.credits) },
+  { label: 'AI match score and fit summary', free: freeCredits > 0, pro: true },
+  { label: 'Cover letters, answers and outreach drafts', free: freeCredits > 0, pro: true },
+  { label: 'Fill your profile from your resume', free: freeCredits > 0, pro: true },
   { label: 'Alerts for new matches (daily email or push)', free: false, pro: true },
 ];
 
@@ -72,6 +72,7 @@ export function Pricing() {
   const { session } = useAuth();
   const [picked, setBilling] = useState<BillingInterval | null>(null);
   const catalogue = usePlanCatalogue();
+  const freeCredits = useFreeCredits();
   const [currency, setCurrency] = useState<Currency>(() => billableCurrency(getInitialCurrency().currency));
   const [currencyPicked, setCurrencyPicked] = useState(false);
 
@@ -155,7 +156,7 @@ export function Pricing() {
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {!isProCard
-                    ? 'No account or card needed.'
+                    ? 'No card needed.'
                     : billing === 'quarter' && monthly
                       ? `Billed every 3 months, instead of ${formatPrice({ ...monthly, amount: monthly.amount * 3 })} paid monthly.`
                       : 'Billed monthly. Cancel any time.'}
@@ -164,7 +165,7 @@ export function Pricing() {
               </div>
 
               <ul className="mt-5 flex-1 space-y-2.5 text-sm">
-                {plan.features.map((f) => (
+                {(plan.id === 'free' && freeCredits > 0 ? [...plan.features, `${freeCredits} AI credits a month to try match scores and drafts`] : plan.features).map((f) => (
                   <li key={f} className="flex gap-2.5 text-foreground">
                     <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
                     {f}
@@ -182,7 +183,7 @@ export function Pricing() {
                     </Button>
                   )
                 ) : (
-                  <Button asChild className="w-full"><Link to="/jobs">{session ? 'Go to jobs' : 'Start searching'}</Link></Button>
+                  <Button asChild className="w-full"><Link to={session ? '/jobs' : '/signin'}>{session ? 'Go to jobs' : 'Create a free account'}</Link></Button>
                 )}
               </div>
             </section>
@@ -202,6 +203,7 @@ export function Pricing() {
               One credit is one AI action: scoring a job against your profile, drafting a cover letter or an answer, or reading your resume
               into your profile. Pro includes <span className="text-foreground">{pro.credits} credits a month</span>,
               enough to evaluate and apply to a dozen or more jobs every day.
+              {freeCredits > 0 && <> Free accounts get {freeCredits} a month to try them.</>}
             </p>
             <p>
               Credits reset at the start of each billing month and do not roll over
@@ -224,7 +226,7 @@ export function Pricing() {
               </tr>
             </thead>
             <tbody>
-              {COMPARE.map((row) => (
+              {compareRows(freeCredits).map((row) => (
                 <tr key={row.label} className="border-b border-border last:border-0">
                   <th scope="row" className="px-4 py-3 text-left font-normal text-foreground">{row.label}</th>
                   <td className="px-3 py-3 text-center"><Cell v={row.free} /></td>

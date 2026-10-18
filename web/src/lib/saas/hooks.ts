@@ -11,7 +11,13 @@ const once = { shouldRetryOnError: false, revalidateOnFocus: false } as const;
 const useAccount = <T>(key: string, fetch: () => Promise<T>) => useSWR<T>(useAuth().session ? key : null, fetch, once);
 
 /** The plans the API sells; undefined while loading or on an older API (404). Public, so not gated on a session. */
-export const usePlanCatalogue = () => useSWR('v1/billing/plans', () => saas().listPlans().then((r) => r.plans), once);
+const usePlansResponse = () => useSWR('v1/billing/plans', () => saas().listPlans(), once);
+export const usePlanCatalogue = () => {
+  const r = usePlansResponse();
+  return { ...r, data: r.data?.plans };
+};
+/** Free accounts' monthly AI credits, as the API reports them; 0 from an API without the allowance (or none listed). */
+export const useFreeCredits = () => usePlansResponse().data?.free_credits ?? 0;
 
 export const useResumes = () => useAccount('v1/resumes', () => saas().listResumes());
 export const useDocuments = () => useAccount('v1/documents', () => saas().listDocuments());
