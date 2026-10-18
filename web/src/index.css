@@ -101,7 +101,7 @@
     --accent-text: #171717;
     --accent-soft: #f0f0f0;
     --danger: #c0392b;
-    --good: #1f8a4c;
+    --good: #1a7542;
     --good-soft: #dff5e8;
     --warn: #8a5a00;
     --warn-soft: #fbf0c8;
@@ -140,7 +140,7 @@
   /* Palettes under evaluation. Each redefines the same tokens; the base :root/.dark blocks above are "graphite". */
   :root[data-palette="slate"] {
     --canvas: #f6f7f9; --surface: #ffffff; --surface-2: #eef0f3; --line: #e4e7ec; --line-strong: #cfd4dc;
-    --ink: #1a1d23; --ink-muted: #697180; --accent: #2f6fed; --accent-ink: #ffffff; --accent-text: #2459c4; --accent-soft: #e8effd;
+    --ink: #1a1d23; --ink-muted: #626a78; --accent: #2f6fed; --accent-ink: #ffffff; --accent-text: #2459c4; --accent-soft: #e8effd;
   }
   :root.dark[data-palette="slate"] {
     --canvas: #121417; --surface: #191c20; --surface-2: #22262c; --line: #272b32; --line-strong: #3a3f48;
@@ -148,7 +148,7 @@
   }
   :root[data-palette="warm"] {
     --canvas: #faf9f5; --surface: #ffffff; --surface-2: #f1efe8; --line: #e6e3d9; --line-strong: #cfcbbf;
-    --ink: #1f1e1b; --ink-muted: #6f6c63; --accent: #c96442; --accent-ink: #ffffff; --accent-text: #a9502f; --accent-soft: #f6e8e1;
+    --ink: #1f1e1b; --ink-muted: #6f6c63; --accent: #b85a3b; --accent-ink: #ffffff; --accent-text: #a9502f; --accent-soft: #f6e8e1;
   }
   :root.dark[data-palette="warm"] {
     --canvas: #262624; --surface: #2b2b29; --surface-2: #363634; --line: #3b3b38; --line-strong: #4f4f4b;
@@ -164,7 +164,7 @@
   }
   :root[data-palette="forest"] {
     --canvas: #f5f8f6; --surface: #ffffff; --surface-2: #ebf0ed; --line: #e0e7e2; --line-strong: #c6d1ca;
-    --ink: #17221b; --ink-muted: #647068; --accent: #1f8a5b; --accent-ink: #ffffff; --accent-text: #1a7049; --accent-soft: #e2f2e9;
+    --ink: #17221b; --ink-muted: #5f6b63; --accent: #1c8054; --accent-ink: #ffffff; --accent-text: #1a7049; --accent-soft: #e2f2e9;
   }
   :root.dark[data-palette="forest"] {
     --canvas: #0f1412; --surface: #151c18; --surface-2: #1e2722; --line: #243029; --line-strong: #37463d;
@@ -208,8 +208,9 @@
     color: var(--ink);
   }
 
+  /* Ink, not a border grey: it has to show around a dark primary button and on every palette. */
   :focus-visible {
-    outline: 2px solid var(--line-strong);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 

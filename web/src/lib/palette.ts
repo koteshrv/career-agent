@@ -1,9 +1,9 @@
 export const PALETTES = [
   { id: 'graphite', label: 'Graphite', swatch: ['#ffffff', '#171717', '#707070'] },
   { id: 'slate', label: 'Slate', swatch: ['#f6f7f9', '#2f6fed', '#1a1d23'] },
-  { id: 'warm', label: 'Warm', swatch: ['#faf9f5', '#c96442', '#1f1e1b'] },
+  { id: 'warm', label: 'Warm', swatch: ['#faf9f5', '#b85a3b', '#1f1e1b'] },
   { id: 'indigo', label: 'Indigo', swatch: ['#f7f7fb', '#5b5bd6', '#1b1b2a'] },
-  { id: 'forest', label: 'Forest', swatch: ['#f5f8f6', '#1f8a5b', '#17221b'] },
+  { id: 'forest', label: 'Forest', swatch: ['#f5f8f6', '#1c8054', '#17221b'] },
 ] as const;
 export type PaletteId = (typeof PALETTES)[number]['id'];
 
