@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Gift, Loader2 } from 'lucide-react';
 import { Page } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
 import { Field, Input } from '../../components/ui/field';
 import { useAuth } from '../../context/AuthContext';
 import { saas, SAAS_MOCK, ApiError } from '../../lib/saas/client';
 import { safeNext } from '../../components/auth/next';
+import { pendingRef } from '../../lib/referral';
 
 const RESEND_SECONDS = 30;
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -45,6 +46,7 @@ export function SignIn() {
   const [busy, setBusy] = useState<'google' | 'github' | 'send' | 'verify' | null>(null);
   const [resendIn, setResendIn] = useState(0);
   const codeRef = useRef<HTMLInputElement>(null);
+  const [invited] = useState(() => pendingRef() !== null);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -131,6 +133,13 @@ export function SignIn() {
             </>
           )}
         </p>
+
+        {invited && (
+          <p className="mt-5 flex gap-2.5 rounded-md border border-border bg-card px-3.5 py-3 text-sm text-foreground">
+            <Gift className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
+            <span>A friend invited you: you&rsquo;ll both get 20 AI credits when you create your account.</span>
+          </p>
+        )}
 
         <p role="status" aria-live="polite" className="sr-only">{status}</p>
 

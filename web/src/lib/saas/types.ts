@@ -57,7 +57,13 @@ export type CreditWeights = Record<'evaluate' | 'draft' | 'tailor' | 'resume_imp
 
 export interface Usage {
   /** This month's AI credits (may be fractional: an extension answer is 0.25). Absent on an older API. */
-  credits?: { used: number; limit: number };
+  credits?: {
+    used: number; limit: number;
+    /** Bonus credits left on top of the pool (invites); they do not reset monthly. Absent on an older API. */
+    bonus?: number;
+    /** When the earliest of them expires. */
+    bonus_expires_at?: string | null;
+  };
   weights?: CreditWeights;
   /** An older API's per-feature monthly allowances. */
   features?: Partial<Record<Allowance, { used: number; limit: number }>>;

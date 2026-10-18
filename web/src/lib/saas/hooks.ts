@@ -33,3 +33,4 @@ export const useResumes = () => useAccount('v1/resumes', () => saas().listResume
 export const useDocuments = () => useAccount('v1/documents', () => saas().listDocuments());
 export const useAiUsage = () => useAccount('v1/ai/usage', () => saas().aiUsage());
 export const usePushKey = () => useAccount('v1/push/key', () => saas().pushKey());
+export const useReferrals = () => useAccount('v1/referrals', () => saas().getReferrals());

@@ -17,6 +17,7 @@ import { ReadingPane } from '../components/ReadingPane';
 import { Button } from '../components/ui/button';
 import { Popover } from '../components/ui/popover';
 import { EmptyState } from '../components/ui/empty-state';
+import { InviteCard } from '../components/account/InviteCard';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { useAuth, useEntitlement } from '../context/AuthContext';
@@ -370,6 +371,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             }
           />
         </div>
+
+        {matches && session && <InviteCard compact className={cn(detailOpen && 'hidden lg:flex')} />}
 
         {nothingToMatch && pinnedJobs.length === 0 && !fromServer && !serverPending ? (
           <EmptyState

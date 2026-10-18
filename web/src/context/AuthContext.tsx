@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { saas } from '../lib/saas/client';
+import { ApiError, saas } from '../lib/saas/client';
+import { clearRef, isNewAccount, pendingRef } from '../lib/referral';
+import { useToast } from '../components/ui/toast';
 import { pullServerProfile } from '../lib/serverProfile';
 import { clearHostedToken, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
 import type { Allowance, Feature, PlanId, Session } from '../lib/saas/types';
@@ -37,6 +39,9 @@ const CREDITS_EVENT = 'careeragent_credits_left';
 export const setCreditsLeft = (creditsLeft: number, feature?: Allowance) =>
   window.dispatchEvent(new CustomEvent(CREDITS_EVENT, { detail: { left: creditsLeft, feature } }));
 
+/** Once per page load (StrictMode runs effects twice): posts a kept invite code for a new account. */
+let claimTried = false;
+
 /** The signed-in plan, for code outside React (the AI helpers' messages). */
 let knownPlan: PlanId = 'free';
 export const currentPlan = () => knownPlan;
@@ -44,8 +49,10 @@ export const currentPlan = () => knownPlan;
 function withLeft(s: Session, left: number, feature?: Allowance): Session {
   const { credits, features } = s.usage;
   if (credits) {
-    const used = Math.max(0, credits.limit - left);
-    return { ...s, usage: { ...s.usage, credits: { ...credits, used }, creditsUsed: used } };
+    // `left` counts the bonus too, which is spent after the pool: the pool's share is whatever the bonus does not cover.
+    const bonus = credits.bonus === undefined ? undefined : Math.min(credits.bonus, left);
+    const used = Math.max(0, credits.limit - (left - (bonus ?? 0)));
+    return { ...s, usage: { ...s.usage, credits: { ...credits, used, ...(bonus === undefined ? {} : { bonus }) }, creditsUsed: used } };
   }
   if (!features) return { ...s, usage: { ...s.usage, creditsUsed: Math.max(0, s.usage.creditsIncluded - left) } };
   const f = feature && features[feature];
@@ -72,6 +79,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void pullServerProfile();
     if (email) void renewExtensionToken(email);
   }, [userId, email]);
+
+  // An invite link opened before signing up: claim it for a new account, then show the bonus. Kept on a network or
+  // server error, dropped on any answer (rewarded, rejected, already used, unknown) and for an older account.
+  const toast = useToast();
+  const createdAt = session?.user.createdAt;
+  useEffect(() => {
+    const code = userId && createdAt ? pendingRef() : null;
+    if (!code || claimTried) return;
+    if (!isNewAccount(createdAt!)) return clearRef();
+    claimTried = true;
+    saas().claimReferral(code).then(
+      (r) => {
+        clearRef();
+        if (r.status !== 'rewarded') return;
+        toast(`A friend invited you: you both got ${r.credits ?? 20} AI credits.`, 'success');
+        void refresh();
+      },
+      (e) => { if (e instanceof ApiError && e.status > 0 && e.status < 500) clearRef(); },
+    );
+  }, [userId, createdAt, toast, refresh]);
 
   useEffect(() => { knownPlan = session?.subscription.plan ?? 'free'; }, [session]);
 

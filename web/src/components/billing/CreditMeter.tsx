@@ -58,6 +58,8 @@ export function CreditMeter({ usage, className }: { usage: Usage; className?: st
   }
   const { limit: total, used } = usage.credits ?? { limit: usage.creditsIncluded, used: usage.creditsUsed };
   const left = Math.max(0, total - used);
+  const bonus = usage.credits?.bonus ?? 0;
+  const bonusExpires = usage.credits?.bonus_expires_at;
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -70,6 +72,11 @@ export function CreditMeter({ usage, className }: { usage: Usage; className?: st
       <p className="text-xs text-muted-foreground">
         {fmt(left)} left{resetsAt ? ` · resets ${fmtDate(resetsAt)}` : ''}
       </p>
+      {bonus > 0 && (
+        <p className="text-xs text-foreground">
+          +{fmt(bonus)} bonus{bonusExpires ? ` (expires ${fmtDate(bonusExpires)})` : ''}
+        </p>
+      )}
     </div>
   );
 }
