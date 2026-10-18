@@ -1,3 +1,5 @@
+import type { OpenTo } from '../lib/jobQuery';
+
 export interface WorkExperience {
   id: string;
   company: string;
@@ -49,6 +51,8 @@ export interface CandidateProfile {
   relevantExperienceYears?: number | null;
   isFresher?: boolean;
   graduationYear?: string;
+  /** Where For you looks: India, remote reach, relocation countries. Unset: the cities and country above decide. */
+  openTo?: OpenTo;
 
   // Demographics / Voluntary EEO (Optional)
   gender?: string;

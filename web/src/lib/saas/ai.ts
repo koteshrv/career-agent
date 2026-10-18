@@ -1,5 +1,7 @@
 import { ApiError, saas, type AiJob, type AiProfile, type AiDraftKind, type ImportedProfile } from './client';
+import { mutate } from 'swr';
 import { setCreditsLeft } from '../../context/AuthContext';
+import { limitInfo } from './limits';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 
@@ -10,7 +12,7 @@ import type { JobEvaluation } from '../evaluations';
  *
  * Extension AI (BYOK) stays in the pages as the alternative branch; see flags.ts.
  */
-export type AiGateReason = 'signin' | 'upgrade' | 'credits';
+export type AiGateReason = 'signin' | 'upgrade' | 'credits' | 'limit' | 'paused';
 
 export class AiGateError extends Error {
   reason: AiGateReason;
@@ -24,6 +26,7 @@ async function meter<T extends { creditsLeft: number }>(call: () => Promise<T>):
   try {
     const out = await call();
     setCreditsLeft(out.creditsLeft);
+    void mutate('v1/ai/usage'); // the usage meter, when one is on screen
     return out;
   } catch (e) {
     if (e instanceof ApiError) {
@@ -33,6 +36,9 @@ async function meter<T extends { creditsLeft: number }>(call: () => Promise<T>):
         setCreditsLeft(0);
         throw new AiGateError('credits', e.message);
       }
+      // 429 ai_limit (daily or monthly cap, with resets_at) and 503 ai_paused: a plain message, no upgrade dialog.
+      const limit = limitInfo(e.status, e.body);
+      if (limit) throw new AiGateError(limit.kind === 'ai_paused' ? 'paused' : 'limit', limit.message);
     }
     throw e;
   }
@@ -60,6 +66,6 @@ export const importResumeText = (resumeText: string): Promise<{ profile: Importe
 
 /** What a page shows when an AI call fails: the message, and whether to open the upgrade dialog. */
 export function aiError(e: unknown): { message: string; upgrade: boolean } {
-  if (e instanceof AiGateError) return { message: e.message, upgrade: e.reason !== 'signin' };
+  if (e instanceof AiGateError) return { message: e.message, upgrade: e.reason === 'upgrade' || e.reason === 'credits' };
   return { message: e instanceof Error ? e.message : String(e), upgrade: false };
 }
