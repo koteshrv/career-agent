@@ -1,6 +1,17 @@
-from pydantic import BaseModel, computed_field
-from typing import Optional, List
-from datetime import datetime
+from pydantic import AfterValidator, BaseModel, computed_field
+from typing import Annotated, Optional, List
+from datetime import datetime, timezone
+
+
+def as_utc(value):
+    """SQLite hands back naive datetimes; the ones written by server_default
+    CURRENT_TIMESTAMP or datetime.now(timezone.utc) are UTC, so say so — the UI
+    otherwise reads them as local time."""
+    return value.replace(tzinfo=timezone.utc) if isinstance(value, datetime) and value.tzinfo is None else value
+
+
+# Serialises as ISO-8601 with "Z".
+UTCDateTime = Annotated[datetime, AfterValidator(as_utc)]
 
 class LoginRequest(BaseModel):
     username: str
@@ -187,7 +198,7 @@ class SyncLogBase(BaseModel):
 
 class SyncLog(SyncLogBase):
     id: int
-    timestamp: datetime
+    timestamp: UTCDateTime
     class Config:
         from_attributes = True
 
