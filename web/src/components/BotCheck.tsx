@@ -41,7 +41,7 @@ function Card({ waiting }: { waiting: BotCheckWaiting }) {
   return (
     <section
       aria-labelledby="botcheck-title"
-      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-sm rounded-md border border-border-strong bg-card p-4 shadow-md md:inset-x-auto md:right-6 md:bottom-6"
+      className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-sm rounded-md border border-border-strong bg-card p-4 shadow-md lg:inset-x-auto lg:right-6 lg:bottom-6"
     >
       <h2 id="botcheck-title" className="flex items-center gap-2 text-sm font-medium text-foreground">
         <ShieldCheck aria-hidden="true" className="size-4" />
