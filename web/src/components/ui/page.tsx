@@ -3,7 +3,7 @@ import { cn } from '../../lib/utils';
 import { SiteFooter } from '../SiteFooter';
 
 interface PageProps {
-  /** narrow: forms, settings and legal (800px). wide: lists and grids (1360px). full: the landing page and the Pipeline board, to the header's 1920px. */
+  /** narrow: forms, settings and legal (800px, centred in the frame). wide: lists and grids (1360px). full: the landing page and the Pipeline board, to the header's 1920px. */
   width?: 'narrow' | 'wide' | 'full';
   className?: string;
   /** Slim site footer (About, privacy, source) at the bottom of the page. Off for full-height workspaces. */
@@ -13,11 +13,11 @@ interface PageProps {
   children: React.ReactNode;
 }
 
-const measure = { narrow: 'max-w-[800px]', wide: 'max-w-[1360px]', full: '' } as const;
+const measure = { narrow: 'mx-auto max-w-[800px]', wide: 'max-w-[1360px]', full: '' } as const;
 
 /**
- * Scrollable page body. Every page sits in the header's frame (1920px, centred, px-4 sm:px-8), so content starts
- * under the logo on every screen; `width` only caps how far it runs to the right. The footer uses the same frame
+ * Scrollable page body. Every page sits in the header's frame (1920px, centred, px-4 sm:px-8). Wide and full pages
+ * start under the logo and `width` caps how far they run to the right; a narrow column is centred in the frame. The footer uses the same frame
  * and is pushed to the bottom of the viewport on short pages.
  */
 export function Page({ width = 'narrow', className, footer = true, bottomBar = false, children }: PageProps) {

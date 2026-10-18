@@ -39,14 +39,32 @@ function Index({ section }: { section: Section }) {
   );
 }
 
+/** Every help article in `order`, the open one marked. */
+function HelpTopics({ current }: { current: string }) {
+  return (
+    <ul className="space-y-0.5 text-sm">
+      {ARTICLES.help.map((t) => (
+        <li key={t.slug}>
+          <Link
+            to={`${SECTIONS.help.path}/${t.slug}`}
+            aria-current={t.slug === current ? 'page' : undefined}
+            className="block rounded-xs px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+          >
+            {t.title}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Article({ section }: { section: Section }) {
   const { slug } = useParams();
   const art = findArticle(section, slug);
   const { path, name } = SECTIONS[section];
   if (!art) return <Navigate to={path} replace />;
-  return (
-    // key: a new article opens at its top, not at the last one's scroll position.
-    <Page key={art.slug}>
+  const body = (
+    <>
       <nav aria-label="Breadcrumb" className="mb-4 text-sm">
         <Link to={path} className="text-muted-foreground hover:text-foreground">← {name}</Link>
       </nav>
@@ -64,6 +82,34 @@ function Article({ section }: { section: Section }) {
           Still stuck? <Link to="/help/contact" className={a}>Contact us</Link> or browse the <Link to="/help" className={a}>help centre</Link>.
         </p>
       )}
+    </>
+  );
+  // key: a new article opens at its top, not at the last one's scroll position.
+  if (section !== 'help') return <Page key={art.slug}>{body}</Page>;
+  // Help: the topic list in a left column on large screens, the article centred in the space beside it; on smaller
+  // screens the list folds into a "Help topics" disclosure above the article.
+  return (
+    <Page key={art.slug} width="full">
+      <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12">
+        <nav aria-label="Help topics" className="hidden lg:block">
+          <div className="sticky top-8">
+            <p className="mb-2 px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">Help topics</p>
+            <HelpTopics current={art.slug} />
+          </div>
+        </nav>
+        <div className="mx-auto w-full min-w-0 max-w-[800px]">
+          <details className="group mb-6 rounded-md border border-border lg:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
+              Help topics
+              <span aria-hidden="true" className="text-muted-foreground transition-transform group-open:rotate-45">+</span>
+            </summary>
+            <nav aria-label="Help topics" className="border-t border-border p-1.5">
+              <HelpTopics current={art.slug} />
+            </nav>
+          </details>
+          {body}
+        </div>
+      </div>
     </Page>
   );
 }
