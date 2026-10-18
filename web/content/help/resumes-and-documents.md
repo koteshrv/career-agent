@@ -29,11 +29,11 @@ Tailored resume PDFs you save to your account from [Drafts](/drafts) appear unde
 
 ## In the browser extension
 
-The resumes on your [Profile](/profile) page are stored inside the browser extension on your computer, not in your account. They can be PDF, LaTeX (`.tex`), Markdown or text files up to 5 MB. The PDF you mark for uploads is the one attached to application forms. A `.tex` resume becomes the template for tailored resumes, and text files add facts the AI can draw on.
+The resumes on your [Profile](/profile) page are stored inside the browser extension on your computer, not in your account. They can be PDF, LaTeX (`.tex`), Markdown or text files up to 5 MB. The PDF you mark for uploads is the one attached to application forms.
 
 ## Drafts
 
-Cover letters and cold emails written on [Drafts](/drafts) are saved in this browser. The 24 most recent are kept. Each AI draft uses one [AI credit](/help/ai-credits). A tailored resume needs the browser extension, which builds the PDF on your computer.
+Cover letters, cold emails and tailored resumes written on [Drafts](/drafts) are saved in this browser. The 24 most recent are kept. Each AI draft or tailored resume uses one [AI credit](/help/ai-credits). A tailored resume only reorders and rewords what your profile says: an employer, date, degree or number that is not in your profile is removed. You can edit the summary, skills and bullets before you download the PDF, which costs nothing and works on your phone too.
 
 ## Deleting
 

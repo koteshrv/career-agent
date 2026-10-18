@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Copy, Check, Sparkles, FileText, Mail, Download, RefreshCw, Upload, Columns2, CloudUpload } from 'lucide-react';
+import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound } from 'lucide-react';
 import { diffResumes } from '../lib/resumeDiff';
 import { draftKey, getDraft, saveDraft } from '../lib/drafts';
 import { Button } from '../components/ui/button';
-import { Field, Input, Textarea, Select } from '../components/ui/field';
+import { Field, Input, Textarea } from '../components/ui/field';
 import { SegmentedControl } from '../components/ui/segmented';
 import { Page, PageHeader } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
 import { getStoredProfile } from '../lib/profileStorage';
-import { sendExtensionMessage, type MaterialKind, type ResumeMeta } from '../lib/extensionBridge';
+import { sendExtensionMessage, type MaterialKind } from '../lib/extensionBridge';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { UpgradeDialog } from '../components/billing/UpgradeDialog';
 import { useAiGate } from '../lib/saas/flags';
-import { aiError, draftWithAi } from '../lib/saas/ai';
-import { saas } from '../lib/saas/client';
+import { aiError, draftWithAi, tailorResume } from '../lib/saas/ai';
+import { ApiError, saas } from '../lib/saas/client';
+import { parseResumeDraft, profileResume, resumeText, type TailoredResume } from '../lib/tailoredResume';
+import { ResumeEditor, ResumePreview } from '../components/ResumeEditor';
 import { useDocuments } from '../lib/saas/hooks';
 
 const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
@@ -35,22 +37,18 @@ function readContext(): { jobId?: string; company: string; title: string; descri
   }
 }
 
-/** The resume kind's draft: there is no AI endpoint for a tailored resume yet. */
-function templateDraft(kind: MaterialKind, company: string, jobTitle: string) {
-  const profile = getStoredProfile();
-  const name = profile.firstName ? `${profile.firstName} ${profile.lastName}`.trim() : 'Candidate';
-  const skills = profile.skills.length > 0 ? profile.skills.join(', ') : 'software engineering';
-  const top3 = skills.split(', ').slice(0, 3).join(', ');
-  if (kind === 'cover_letter') {
-    return `Dear Hiring Team at ${company || 'your organization'},\n\nI am writing to express my interest in the ${jobTitle || 'open position'}. With my background in ${skills}, I have built reliable, high-throughput systems and delivered measurable product impact.\n\nReading the requirements, I was drawn to the team's focus on scalable architecture and engineering craft. In previous roles I have led system improvements, automated complex workflows and shipped on time with product and design partners.\n\nI would welcome the chance to discuss how my experience fits your goals. Thank you for your time.\n\nSincerely,\n${name}`;
-  }
-  if (kind === 'resume') {
-    const exp = profile.experiences.map((e) => `### ${e.role} · ${e.company}\n${e.startDate || ''}${e.current ? ' – present' : e.endDate ? ` – ${e.endDate}` : ''}\n\n${e.description || ''}`).join('\n\n');
-    const edu = profile.education.map((e) => `- ${e.degree} ${e.fieldOfStudy}, ${e.institution} ${e.graduationYear}`).join('\n');
-    return `# ${name}\n${profile.headline || ''}\n${[profile.email, profile.phone, profile.location].filter(Boolean).join(' · ')}\n\n## Summary\n${profile.summary || ''}\n\n## Skills\n${skills}\n\n## Experience\n${exp}\n\n## Education\n${edu}`;
-  }
-  return `Hi [Name],\n\nI noticed you are hiring for a ${jobTitle || 'role'} at ${company || 'your team'} and wanted to reach out directly.\n\nI have deep experience with ${top3} and have followed ${company || 'your company'}'s recent engineering work with interest.\n\nWould you be open to a short call this week to see whether my background is a fit? Happy to share my resume and portfolio.\n\nBest regards,\n${name}`;
-}
+/** An API that predates a route answers 404 with no `code` (a missing job is 404 not_found). */
+const notOnServer = (e: unknown) => e instanceof ApiError && e.status === 404 && !e.code;
+
+const toBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+const fromBase64 = (b64: string) => new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'application/pdf' });
+
 
 export function Drafts() {
   const [params] = useSearchParams();
@@ -61,30 +59,38 @@ export function Drafts() {
   const [company, setCompany] = useState(params.get('company') || ctx?.company || '');
   const [jobTitle, setJobTitle] = useState(params.get('title') || ctx?.title || '');
   const [description, setDescription] = useState(ctx?.description || '');
+  // Letters and emails are text; a resume is the structured JSON from POST /v1/ai/tailor.
   const [output, setOutput] = useState('');
+  const [resume, setResume] = useState<TailoredResume | null>(null);
+  // Bumped when a different resume loads, so the editor drops its local text.
+  const [resumeVersion, setResumeVersion] = useState(0);
+  const [dropped, setDropped] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const aiGate = useAiGate('ai_drafts');
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pdf, setPdf] = useState<string | null>(null);
-  const [compileLog, setCompileLog] = useState<string | null>(null);
-  const [compiling, setCompiling] = useState(false);
-  const [view, setView] = useState<'preview' | 'source' | 'compare'>('preview');
-  const [baseText, setBaseText] = useState<string | null>(null);
-  const [basePdf, setBasePdf] = useState<string | null>(null);
-  const [sideBySide, setSideBySide] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  // Which of the new routes this API does not have yet (web can deploy before the API).
+  const [missing, setMissing] = useState<{ tailor?: boolean; render?: boolean }>({});
+  const [view, setView] = useState<'edit' | 'preview' | 'compare'>('edit');
   const [changes, setChanges] = useState<string[]>([]);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const key = draftKey(kind, ctx?.jobId, company, jobTitle);
+  const isResume = kind === 'resume';
   useEffect(() => {
     const d = getDraft(key);
-    setOutput(d?.text ?? '');
+    const r = isResume && d ? parseResumeDraft(d.text) : null;
+    setOutput(isResume ? '' : d?.text ?? '');
+    setResume(r);
+    setResumeVersion((v) => v + 1);
+    setDropped([]);
+    // An older draft's PDF was typeset from LaTeX; it still downloads, but there is nothing to edit.
     setPdf(d?.pdf ?? null);
     setChanges(d?.changes ?? []);
-    setCompileLog(null);
     setSavedAt(d?.savedAt ?? null);
-    setView(d?.pdf ? 'preview' : d ? 'source' : 'preview');
+    setView('edit');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const persist = (text: string, pdfData: string | null, changeList: string[]) => {
@@ -92,55 +98,8 @@ export function Drafts() {
     saveDraft({ key, jobId: ctx?.jobId, company, title: jobTitle, kind, text, pdf: pdfData, changes: changeList, savedAt: now });
     setSavedAt(now);
   };
-  const [baseCompiling, setBaseCompiling] = useState(false);
-  // Text resumes stored in the extension can be the base: a .tex one becomes the template, .md/.txt add facts.
-  const [bases, setBases] = useState<ResumeMeta[]>([]);
-  const [baseId, setBaseId] = useState('');
-  useEffect(() => {
-    if (!extension) return;
-    let alive = true;
-    sendExtensionMessage<ResumeMeta[]>({ action: 'list_resumes' }, 4000).then((list) => alive && setBases(list.filter((r) => r.kind !== 'pdf'))).catch(() => undefined);
-    return () => { alive = false; };
-  }, [extension]);
   const profile = getStoredProfile();
   const current = KINDS.find((k) => k.value === kind)!;
-  const isResume = kind === 'resume';
-  // Server AI writes letters and emails (1 credit each). A tailored resume has no server endpoint yet, so it is the
-  // profile template; the extension only typesets it (it no longer runs AI).
-  // ponytail: move the resume kind to the server when POST /v1/ai/draft grows kind:'resume' (feature ai_tailor).
-  const serverAi = !isResume;
-
-  // Compare: the chosen base resume's source, or the plain profile facts when drafting from our template.
-  useEffect(() => {
-    setBasePdf(null);
-    setSideBySide(false);
-    if (!baseId || !extension) { setBaseText(null); return; }
-    let alive = true;
-    sendExtensionMessage<{ text?: string }>({ action: 'get_resume', payload: { id: baseId } }, 8000).then((r) => alive && setBaseText(r.text ?? null)).catch(() => alive && setBaseText(null));
-    return () => { alive = false; };
-  }, [baseId, extension]);
-  const baseKind = bases.find((b) => b.id === baseId)?.kind;
-  const compareAgainst = baseText ?? templateDraft('resume', company, jobTitle);
-  const diff = useMemo(() => (isResume && output ? diffResumes(compareAgainst, output) : []), [isResume, output, compareAgainst]);
-  const basePdfUrl = useMemo(() => (basePdf ? URL.createObjectURL(new Blob([Uint8Array.from(atob(basePdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' })) : null), [basePdf]);
-  useEffect(() => () => { if (basePdfUrl) URL.revokeObjectURL(basePdfUrl); }, [basePdfUrl]);
-  const showSideBySide = async () => {
-    setSideBySide(true);
-    if (basePdf || !baseText || baseKind !== 'tex') return;
-    setBaseCompiling(true);
-    try {
-      const res = await sendExtensionMessage<{ pdf: string | null }>({ action: 'compile_latex', payload: { tex: baseText } }, 300_000);
-      setBasePdf(res.pdf);
-    } catch {
-      setBasePdf(null);
-    } finally {
-      setBaseCompiling(false);
-    }
-  };
-
-  // One object URL per compiled PDF; revoked when it changes or the page unmounts.
-  const pdfUrl = useMemo(() => (pdf ? URL.createObjectURL(new Blob([Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' })) : null), [pdf]);
-  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
   const profileThin = !profile.firstName && profile.experiences.length === 0 && profile.skills.length === 0;
 
   useEffect(() => {
@@ -148,44 +107,71 @@ export function Drafts() {
     if (k && KINDS.some((x) => x.value === k)) setKind(k);
   }, [params]);
 
+  const loadResume = (r: TailoredResume, changeList: string[]) => {
+    setResume(r);
+    setResumeVersion((v) => v + 1);
+    setPdf(null);
+    setChanges(changeList);
+    setView('edit');
+    persist(JSON.stringify(r), null, changeList);
+  };
+  // An edit makes the PDF stale; the next download renders again.
+  const editResume = (r: TailoredResume) => {
+    setResume(r);
+    setPdf(null);
+    persist(JSON.stringify(r), null, changes);
+  };
+  const fromProfile = () => {
+    setError(null);
+    setDropped([]);
+    loadResume(profileResume(profile), []);
+  };
+
   const generate = async () => {
-    if (serverAi && aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
+    if (aiGate !== 'ok') return; // Enter in a field submits even when the button is gated.
     setError(null);
     setCopied(false);
-    setPdf(null);
-    setCompileLog(null);
-    if (serverAi) {
-      setBusy(true);
-      try {
-        const res = await draftWithAi({ kind, job: { title: jobTitle, company, description: description.slice(0, 8000) }, profile });
+    setBusy(true);
+    const job = { title: jobTitle, company, description: description.slice(0, 8000) };
+    const endpoint = isResume ? 'POST /v1/ai/tailor' : 'POST /v1/ai/draft';
+    try {
+      if (isResume) {
+        const res = await tailorResume({ job, profile });
+        loadResume(res.resume, res.changes ?? []);
+        setDropped(res.dropped ?? []);
+        addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle }, responseBody: { experience: res.resume.experience.length, dropped: res.dropped?.length ?? 0, creditsLeft: res.creditsLeft } });
+      } else {
+        const res = await draftWithAi({ kind, job, profile });
         setOutput(res.text);
         setChanges([]);
         persist(res.text, null, []);
-        setView('source');
         addLog({
-          endpoint: 'POST /v1/ai/draft',
+          endpoint,
           action: `Draft: ${current.label}`,
           timestamp: new Date().toISOString(),
           status: 200,
           requestBody: { kind, company, title: jobTitle, description, profile: { name: `${profile.firstName} ${profile.lastName}`.trim(), skills: profile.skills.length, experiences: profile.experiences.length } },
           responseBody: { chars: res.text.length, creditsLeft: res.creditsLeft, text: res.text },
         });
-      } catch (e: unknown) {
-        const { message, upgrade } = aiError(e);
-        if (upgrade) setUpgradeOpen(true);
-        else setError(message);
-        addLog({ endpoint: 'POST /v1/ai/draft', action: `Draft: ${current.label}`, timestamp: new Date().toISOString(), status: 500, requestBody: { kind, company, title: jobTitle, description }, responseBody: { error: message } });
-      } finally {
-        setBusy(false);
       }
-    } else {
-      { const t = templateDraft(kind, company, jobTitle); setOutput(t); persist(t, null, []); }
+    } catch (e: unknown) {
+      if (isResume && notOnServer(e)) {
+        setMissing((m) => ({ ...m, tailor: true }));
+        return;
+      }
+      const { message, upgrade } = aiError(e);
+      if (upgrade) setUpgradeOpen(true);
+      else setError(message);
+      addLog({ endpoint, action: `Draft: ${current.label}`, timestamp: new Date().toISOString(), status: e instanceof ApiError ? e.status : 500, requestBody: { kind, company, title: jobTitle }, responseBody: { error: message } });
+    } finally {
+      setBusy(false);
     }
   };
 
+  const plainText = isResume ? (resume ? resumeText(resume) : '') : output;
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(output);
+      await navigator.clipboard.writeText(plainText);
       setCopied(true);
       toast('Copied', 'success');
       setTimeout(() => setCopied(false), 2000);
@@ -194,57 +180,49 @@ export function Drafts() {
     }
   };
 
-  const download = () => {
-    const name = `${(company || 'draft').replace(/[^\w-]+/g, '-')}-${kind.replace('_', '-')}.md`;
-    const blob = new Blob([output], { type: 'text/markdown' });
+  const saveFile = (data: Blob, name: string) => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = URL.createObjectURL(data);
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+  const fileStem = `${(company || 'draft').replace(/[^\w-]+/g, '-')}-${kind.replace('_', '-')}`;
+  const downloadText = () => saveFile(new Blob([output], { type: 'text/markdown' }), `${fileStem}.md`);
 
-  /** Turns pdfTeX's "File `x.sty' not found" into one plain sentence; the raw log stays underneath. */
-  const explainLog = (log: string | null) => {
-    const m = log?.match(/File `([^']+)' not found/);
-    if (m) return `This resume needs ${m[1]}, which the extension's built-in TeX Live does not include. Use a template built on the bundled packages, or ask for it to be added.`;
-    const u = log?.match(/Undefined control sequence\.\s*\n\s*l\.(\d+)\s+(\\\S+)/);
-    if (u) return `Line ${u[1]}: ${u[2]} is not defined. Fix it in the LaTeX tab and recompile.`;
-    return null;
-  };
-
-  const recompile = async () => {
-    setCompiling(true);
+  /** The current resume's PDF: the cached one, or a fresh render on the server. Null after telling the user why not. */
+  const ensurePdf = async (): Promise<Blob | null> => {
+    if (pdf) return fromBase64(pdf);
+    if (!resume) return null;
+    setRendering(true);
     try {
-      const res = await sendExtensionMessage<{ pdf: string | null; log?: string }>({ action: 'compile_latex', payload: { tex: output } }, 300_000);
-      setPdf(res.pdf);
-      setCompileLog(res.pdf ? null : res.log ?? 'LaTeX failed with no log.');
-      if (res.pdf) setView('preview');
-      persist(output, res.pdf, changes);
-    } catch (e: unknown) {
-      setCompileLog(e instanceof Error ? e.message : String(e));
+      const blob = await saas().renderResume(resume);
+      const b64 = await toBase64(blob);
+      setPdf(b64);
+      persist(JSON.stringify(resume), b64, changes);
+      return blob;
+    } catch (e) {
+      if (notOnServer(e)) setMissing((m) => ({ ...m, render: true }));
+      else toast(e instanceof Error ? e.message : String(e), 'error');
+      return null;
     } finally {
-      setCompiling(false);
+      setRendering(false);
     }
   };
-
-  const saveFile = (data: Blob | string, name: string) => {
-    const a = document.createElement('a');
-    a.href = typeof data === 'string' ? data : URL.createObjectURL(data);
-    a.download = name;
-    a.click();
-    if (typeof data !== 'string') setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const downloadPdf = async () => {
+    const blob = await ensurePdf();
+    if (blob) saveFile(blob, `${fileStem}.pdf`);
   };
-  const fileStem = `${(company || 'draft').replace(/[^\w-]+/g, '-')}-${kind.replace('_', '-')}`;
-  // Signed in on an API with /v1/documents, a compiled PDF can be kept in the account (Account, Documents).
+
+  // Signed in on an API with /v1/documents, the PDF can be kept in the account (Account, Documents).
   const documents = useDocuments();
   const [keeping, setKeeping] = useState(false);
   const keepInAccount = async () => {
-    if (!pdf) return;
     setKeeping(true);
     try {
-      const file = new Blob([Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' });
-      await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: kind === 'resume' ? 'tailored_resume' : kind, company: company || undefined, title: jobTitle || undefined });
+      const file = await ensurePdf();
+      if (!file) return;
+      await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: 'tailored_resume', company: company || undefined, title: jobTitle || undefined });
       await documents.mutate();
       toast('Saved to your account, under Account, Documents', 'success');
     } catch (e) {
@@ -255,21 +233,29 @@ export function Drafts() {
   };
 
   const useForUploads = async () => {
-    if (!pdf) return;
+    const file = await ensurePdf();
+    if (!file) return;
     try {
-      await sendExtensionMessage({ action: 'save_resume', payload: { name: `${fileStem}.pdf`, type: 'application/pdf', data: pdf } });
+      await sendExtensionMessage({ action: 'save_resume', payload: { name: `${fileStem}.pdf`, type: 'application/pdf', data: await toBase64(file) } });
       toast('The extension will upload this resume when a form asks for one', 'success');
     } catch (e: unknown) {
       toast(e instanceof Error ? e.message : String(e), 'error');
     }
   };
 
+  const diff = useMemo(
+    () => (isResume && resume ? diffResumes(resumeText(profileResume(profile)), resumeText(resume)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isResume, resume]
+  );
+
   const submit = (
     <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
       <Sparkles className={busy ? 'animate-pulse' : ''} />
-      {busy ? 'Writing' : serverAi ? `Write ${current.label.toLowerCase()} with AI` : `Build ${current.label.toLowerCase()} from template`}
+      {busy ? 'Writing' : isResume ? 'Tailor resume with AI' : `Write ${current.label.toLowerCase()} with AI`}
     </Button>
   );
+  const hasOutput = isResume ? !!resume || !!pdf : !!output;
 
   return (
     <Page width="wide">
@@ -277,19 +263,9 @@ export function Drafts() {
       <PageHeader
         title="Drafts"
         description={
-          serverAi ? (
-            'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
-          ) : extension ? (
-            'A tailored resume is a template built from your profile; the extension typesets the PDF in your browser. AI writes cover letters and cold emails.'
-          ) : (
-            <>
-              A tailored resume is a template built from your profile; the extension typesets the PDF on your machine.{' '}
-              <Link to="/settings" className="text-primary-text underline-offset-2 hover:underline">
-                Connect it
-              </Link>
-              , or switch to a cover letter or cold email, which AI writes on the server.
-            </>
-          )
+          isResume
+            ? 'AI reorders and rewords your profile for the posting. It never adds employers, dates, degrees or numbers you did not list. Edit the wording, then download the PDF. Tailoring uses one AI credit; the PDF is free.'
+            : 'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
         }
       />
       {profileThin && (
@@ -321,16 +297,6 @@ export function Drafts() {
               <Input value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} placeholder="Senior Software Engineer" />
             </Field>
           </div>
-          {extension && bases.length > 0 && (
-            <Field label="Compare with" hint="One of your own resumes in the extension, for the Compare view.">
-              <Select value={baseId} onChange={(e) => setBaseId(e.target.value)}>
-                <option value="">Your profile</option>
-                {bases.map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </Select>
-            </Field>
-          )}
           <Field label="Job description" hint={ctx?.description ? 'Filled from the posting you opened. Edit freely.' : 'Paste the posting. The more of it, the better the draft.'}>
             <Textarea rows={12} required value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
@@ -339,7 +305,15 @@ export function Drafts() {
               {error}
             </p>
           )}
-          {serverAi ? <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate> : submit}
+          <div className="flex flex-wrap gap-2">
+            {!(isResume && missing.tailor) && <UpgradeGate feature="ai_drafts">{submit}</UpgradeGate>}
+            {isResume && (
+              <Button type="button" onClick={fromProfile} disabled={busy} title="Your profile as a resume, without AI">
+                <UserRound />
+                From my profile
+              </Button>
+            )}
+          </div>
         </form>
 
         <div className="flex min-h-[420px] min-w-0 flex-col rounded-md border border-border bg-card">
@@ -349,71 +323,66 @@ export function Drafts() {
               {current.title}
               {savedAt && <span className="whitespace-nowrap text-xs font-normal text-muted-foreground">saved {new Date(savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
             </h2>
-            {output && (
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {hasOutput && (
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {isResume ? (
                   <>
-                    {pdfUrl && (
-                      <Button size="sm" variant="primary" onClick={() => saveFile(pdfUrl, `${fileStem}.pdf`)}>
+                    {!missing.render && (
+                      <Button size="sm" variant="primary" onClick={downloadPdf} disabled={rendering}>
                         <Download />
-                        PDF
+                        {rendering ? 'Making PDF' : 'Download PDF'}
                       </Button>
                     )}
-                    {pdf && documents.data && (
-                      <Button size="sm" onClick={keepInAccount} disabled={keeping} title="Keep this PDF in your account">
+                    {documents.data && !missing.render && (
+                      <Button size="sm" onClick={keepInAccount} disabled={keeping || rendering} title="Keep this PDF in your account">
                         <CloudUpload />
                         {keeping ? 'Saving' : 'Save to account'}
                       </Button>
                     )}
-                    {pdf && extension && (
-                      <Button size="sm" onClick={useForUploads} title="Attach this PDF when the extension autofills an application">
+                    {extension && !missing.render && (
+                      <Button size="sm" onClick={useForUploads} disabled={rendering} title="Attach this PDF when the extension autofills an application">
                         <Upload />
                         Use for uploads
                       </Button>
                     )}
-                    <Button size="sm" onClick={() => saveFile(new Blob([output], { type: 'application/x-tex' }), `${fileStem}.tex`)} title="LaTeX source">
-                      <Download />
-                      .tex
-                    </Button>
                   </>
                 ) : (
-                  <Button size="sm" onClick={download} title="Markdown source">
+                  <Button size="sm" onClick={downloadText} title="Markdown source">
                     <Download />
                     .md
                   </Button>
                 )}
-                <Button size="sm" onClick={copy}>
-                  {copied ? <Check className="text-success" /> : <Copy />}
-                  {copied ? 'Copied' : 'Copy'}
-                </Button>
+                {plainText && (
+                  <Button size="sm" onClick={copy}>
+                    {copied ? <Check className="text-success" /> : <Copy />}
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
+                )}
               </div>
             )}
           </div>
-          {isResume && output && !busy && (
-            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+          {isResume && (missing.tailor || missing.render) && (
+            <p className="border-b border-border bg-muted px-4 py-2.5 text-sm text-muted-foreground">
+              {missing.tailor && missing.render
+                ? 'AI tailoring and PDF download are coming soon. Until then, start from your profile, edit the wording here and copy the text.'
+                : missing.tailor
+                  ? 'AI tailoring is coming soon. Until then, start from your profile and edit the wording here.'
+                  : 'PDF download is coming soon. Copy the text for now.'}
+            </p>
+          )}
+          {isResume && resume && !busy && (
+            <div className="border-b border-border px-4 py-2">
               <SegmentedControl
                 size="sm"
                 ariaLabel="Resume view"
                 value={view}
                 onChange={setView}
                 options={[
+                  { value: 'edit', label: 'Edit' },
                   { value: 'preview', label: 'Preview' },
-                  { value: 'source', label: 'LaTeX' },
                   { value: 'compare', label: 'Compare' },
                 ]}
               />
-              {view === 'compare' && baseKind === 'tex' && pdfUrl && (
-                <Button size="sm" variant={sideBySide ? 'primary' : 'secondary'} onClick={sideBySide ? () => setSideBySide(false) : showSideBySide} disabled={baseCompiling}>
-                  <Columns2 />
-                  {baseCompiling ? 'Compiling base' : sideBySide ? 'Show changes' : 'Side by side'}
-                </Button>
-              )}
-              {view === 'source' && (
-                <Button size="sm" onClick={recompile} disabled={compiling || !extension}>
-                  <RefreshCw className={compiling ? 'animate-spin' : ''} />
-                  {compiling ? 'Compiling' : 'Recompile'}
-                </Button>
-              )}
             </div>
           )}
           {busy ? (
@@ -424,98 +393,68 @@ export function Drafts() {
               <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-5/6 animate-pulse rounded-sm bg-muted" />
             </div>
-          ) : output && isResume && view === 'compare' ? (
-            sideBySide ? (
-              <div className="grid flex-1 grid-cols-2 gap-px bg-border">
-                <div className="flex min-h-[720px] flex-col bg-card">
-                  <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">Your resume</p>
-                  {basePdfUrl ? <iframe title="Original resume" src={`${basePdfUrl}#toolbar=0&view=FitH`} className="flex-1 w-full bg-white" /> : <p className="m-auto p-6 text-sm text-muted-foreground">{baseCompiling ? 'Compiling your resume' : 'Your resume did not compile.'}</p>}
-                </div>
-                <div className="flex min-h-[720px] flex-col bg-card">
-                  <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">Tailored for {company || 'this job'}</p>
-                  {pdfUrl && <iframe title="Tailored resume" src={`${pdfUrl}#toolbar=0&view=FitH`} className="flex-1 w-full bg-white" />}
-                </div>
-              </div>
-            ) : (
-              <div className="flex-1 overflow-auto">
-                {changes.length > 0 && (
-                  <div className="border-b border-border px-4 py-3">
-                    <p className="text-xs text-muted-foreground">What the AI says it changed</p>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-foreground">
-                      {changes.map((c, i) => (
-                        <li key={i}>{c}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                <p className="sticky top-0 border-b border-border bg-card px-4 py-2 text-xs text-muted-foreground">
-                  {baseText ? `Against ${bases.find((b) => b.id === baseId)?.name}` : 'Against the facts in your profile'} ·{' '}
-                  <span className="text-success">{diff.filter((d) => d.kind === 'added').length} added</span> ·{' '}
-                  <span className="text-destructive">{diff.filter((d) => d.kind === 'removed').length} removed</span> · {diff.filter((d) => d.kind === 'same').length} kept
-                </p>
-                <ol className="p-2 font-sans text-sm leading-relaxed">
-                  {diff.map((d, i) => (
-                    <li
-                      key={i}
-                      className={cn(
-                        'flex gap-2 rounded-xs px-2 py-0.5',
-                        d.kind === 'added' && 'bg-tint-green text-foreground',
-                        d.kind === 'removed' && 'bg-tint-pink text-muted-foreground line-through decoration-destructive/60',
-                        d.kind === 'same' && 'text-muted-foreground'
-                      )}
-                    >
-                      <span aria-hidden="true" className="w-3 shrink-0 select-none text-center">{d.kind === 'added' ? '+' : d.kind === 'removed' ? '−' : ''}</span>
-                      <span className="sr-only">{d.kind === 'added' ? 'Added: ' : d.kind === 'removed' ? 'Removed: ' : ''}</span>
-                      <span className="min-w-0 break-words">{d.text}</span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )
-          ) : output && isResume && view === 'preview' ? (
-            pdfUrl ? (
-              <iframe title="Resume preview" src={`${pdfUrl}#toolbar=0&view=FitH`} className="min-h-[720px] flex-1 w-full bg-white" />
-            ) : (
-              <div className="p-5 text-sm">
-                {!extension ? (
-                  <>
-                    <p className="font-medium text-foreground">Extension not connected</p>
-                    <p className="mt-1 text-muted-foreground">The extension compiles LaTeX to PDF entirely in your browser to keep your data private. Connect it to see previews.</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="font-medium text-destructive">LaTeX did not compile.</p>
-                    <p className="mt-1 text-muted-foreground">{explainLog(compileLog) ?? 'Fix the source and recompile, or regenerate the draft.'}</p>
-                    {compileLog && (
-                      <Button size="sm" className="mt-3" onClick={() => navigator.clipboard.writeText(compileLog).then(() => toast('Log copied', 'success'))}>
-                        <Copy />
-                        Copy log
-                      </Button>
-                    )}
-                    {compileLog && <pre className="mt-3 max-h-72 overflow-auto rounded-sm border border-border bg-muted p-3 font-mono text-xs leading-relaxed">{compileLog}</pre>}
-                  </>
-                )}
-              </div>
-            )
-          ) : output ? (
-            <>
-              <Textarea aria-label={isResume ? 'LaTeX source' : 'Draft text'} value={output} onChange={(e) => setOutput(e.target.value)} className={cn('min-h-[380px] flex-1 rounded-none border-0 leading-relaxed focus:ring-0', isResume ? 'font-mono text-xs' : 'font-sans text-[15px]')} />
-              {isResume && compileLog && (
-                <div className="border-t border-border bg-muted">
-                  <div className="flex items-center justify-between px-3 pt-2">
-                    <span className="text-xs font-medium text-destructive">{explainLog(compileLog) ?? 'pdfTeX log'}</span>
-                    <Button size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(compileLog).then(() => toast('Log copied', 'success'))}>
-                      <Copy />
-                      Copy log
-                    </Button>
-                  </div>
-                  <pre className="max-h-48 overflow-auto p-3 font-mono text-xs leading-relaxed text-destructive select-text">{compileLog}</pre>
+          ) : isResume && resume ? (
+            <div className="flex-1 overflow-auto">
+              {(changes.length > 0 || dropped.length > 0) && view !== 'preview' && (
+                <div className="space-y-2 border-b border-border px-4 py-3 text-sm">
+                  {changes.length > 0 && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">What the AI says it changed</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-foreground">
+                        {changes.map((c, i) => <li key={i}>{c}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  {dropped.length > 0 && (
+                    <details>
+                      <summary className="cursor-pointer text-xs text-muted-foreground">Removed because your profile does not say it ({dropped.length})</summary>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5 break-words text-muted-foreground">
+                        {dropped.map((d, i) => <li key={i}>{d}</li>)}
+                      </ul>
+                    </details>
+                  )}
                 </div>
               )}
-            </>
+              {view === 'edit' ? (
+                <ResumeEditor key={resumeVersion} resume={resume} onChange={editResume} />
+              ) : view === 'preview' ? (
+                <ResumePreview resume={resume} />
+              ) : (
+                <>
+                  <p className="sticky top-0 border-b border-border bg-card px-4 py-2 text-xs text-muted-foreground">
+                    Against the facts in your profile ·{' '}
+                    <span className="text-success">{diff.filter((d) => d.kind === 'added').length} added</span> ·{' '}
+                    <span className="text-destructive">{diff.filter((d) => d.kind === 'removed').length} removed</span> · {diff.filter((d) => d.kind === 'same').length} kept
+                  </p>
+                  <ol className="p-2 font-sans text-sm leading-relaxed">
+                    {diff.map((d, i) => (
+                      <li
+                        key={i}
+                        className={cn(
+                          'flex gap-2 rounded-xs px-2 py-0.5',
+                          d.kind === 'added' && 'bg-tint-green text-foreground',
+                          d.kind === 'removed' && 'bg-tint-pink text-muted-foreground line-through decoration-destructive/60',
+                          d.kind === 'same' && 'text-muted-foreground'
+                        )}
+                      >
+                        <span aria-hidden="true" className="w-3 shrink-0 select-none text-center">{d.kind === 'added' ? '+' : d.kind === 'removed' ? '−' : ''}</span>
+                        <span className="sr-only">{d.kind === 'added' ? 'Added: ' : d.kind === 'removed' ? 'Removed: ' : ''}</span>
+                        <span className="min-w-0 break-words">{d.text}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
+            </div>
+          ) : isResume && pdf ? (
+            <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
+              This is an older resume draft. Its PDF still downloads; tailor again to edit it here.
+            </p>
+          ) : output ? (
+            <Textarea aria-label="Draft text" value={output} onChange={(e) => setOutput(e.target.value)} className="min-h-[380px] flex-1 rounded-none border-0 font-sans text-[15px] leading-relaxed focus:ring-0" />
           ) : (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
-              {kind === 'resume' ? 'A one-page resume built only from facts in your profile, typeset by the extension.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
+              {isResume ? 'A one-page resume from the facts in your profile, reordered and reworded for this posting.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
             </p>
           )}
         </div>

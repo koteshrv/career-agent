@@ -2,6 +2,8 @@ import { ApiError, type CheckoutOrder, type Invoice, type SaasClient, type Serve
 import { planById, priceFor, withGst } from './plans';
 import { DOCUMENT_DAYS, DOCUMENT_LIMITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, Session } from './types';
+import { profileResume } from '../tailoredResume';
+import { DEFAULT_PROFILE } from '../../types/profile';
 
 /**
  * In-browser stand-in for the account API, installed only when VITE_SAAS_MOCK=1.
@@ -243,6 +245,20 @@ export const mockClient: SaasClient = {
         creditsLeft,
       };
     }),
+
+  // Set localStorage `careeragent-saas-mock-no-tailor` to 1 for an API without the tailor and render routes (404).
+  tailor: ({ job, profile }) =>
+    localStorage.getItem('careeragent-saas-mock-no-tailor') === '1'
+      ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))
+      : tryAsync(() => {
+        const { creditsLeft } = spend('ai_drafts', 1);
+        const resume = profileResume({ ...DEFAULT_PROFILE, ...profile });
+        return { resume: { ...resume, summary: resume.summary || `Mock summary aimed at ${job.title} at ${job.company}.` }, changes: ['Mock: led with the skills the posting names'], dropped: [], creditsLeft };
+      }),
+  renderResume: () =>
+    localStorage.getItem('careeragent-saas-mock-no-tailor') === '1'
+      ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))
+      : delay(new Blob([STUB_PDF], { type: 'application/pdf' }), 300),
 
   getProfile: () => withState((s) => ({ profile: s.profile ?? null })),
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),

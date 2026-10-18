@@ -58,6 +58,10 @@ export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Pr
 export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; company: string; description?: string }; profile: CandidateProfile; question?: string }) =>
   meter(() => saas().draft({ ...input, profile: forPrompt(input.profile) }));
 
+/** A tailored resume as structured JSON, grounded in the profile. 1 credit. */
+export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile }) =>
+  meter(() => saas().tailor({ job: input.job, profile: forPrompt(input.profile) }));
+
 /** Profile fields from resume text extracted in this browser. 1 credit. */
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
   meter(() => saas().resumeImport({ resumeText }));
