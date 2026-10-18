@@ -230,9 +230,6 @@ async def extract_job_from_url(req: ExtractUrlRequest, db: Session = Depends(get
         compact_text = pw_results.get(req.url, "")
 
     settings = crud.get_settings(db)
-    api_key = settings.gemini_api_key if settings else None
-    model_name = settings.gemini_model if settings else None
-    
     prompt = f"""You are a web scraper. I am providing you the visible text of a web page that contains a job posting.
 Extract the job title and the full job description.
 
@@ -245,7 +242,9 @@ Web Page Text:
 {compact_text}
 ---
 """
-    response = await asyncio.to_thread(agent._generate, prompt, api_key, model_name)
+    response = await asyncio.to_thread(agent._generate, prompt, settings)
+    if response.startswith("Error"):
+        raise HTTPException(status_code=400, detail=response.removeprefix("Error: "))
 
     # Local CLI providers wrap their JSON in prose, which naive fence-stripping
     # leaves behind; extract_json() finds the first balanced value instead.

@@ -51,7 +51,7 @@ def test_bulk_evaluate_stores_excluded_term(db_session, monkeypatch):
     from backend.database import crud, models, schemas
     from backend.services import api_engine
 
-    crud.update_settings(db_session, schemas.SettingsBase(excludes=json.dumps(["intern"])))
+    crud.update_settings(db_session, schemas.SettingsBase(excludes=json.dumps(["intern"]), gemini_api_key="k"))
     db_session.add(models.Job(company="Acme", title="Engineer", url="https://acme.example/1",
                               description="Summer Intern program. " * 20))
     db_session.commit()

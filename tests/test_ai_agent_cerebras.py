@@ -62,14 +62,14 @@ def test_batch_evaluate_jobs_with_cerebras():
             "yoe": "3+ years"
         }
     ]
-    with patch("backend.services.ai_agent._generate", return_value=f"```json\n{json.dumps(sample_eval)}\n```"):
+    settings = MagicMock(ai_mode="cerebras", cerebras_api_key="csk-test-key", cerebras_model="llama3.1-8b")
+    with patch("backend.services.ai_agent._generate_cerebras", return_value=f"```json\n{json.dumps(sample_eval)}\n```") as gen:
         results = batch_evaluate_jobs(
             jobs_data=[{"id": 101, "title": "Backend Engineer", "company": "Acme"}],
             resume_text="Senior Python Engineer with 5 years experience.",
-            api_key="csk-test-key",
-            model_name="llama3.1-8b",
-            provider="cerebras"
+            settings=settings,
         )
+        assert gen.call_args.args[1:] == ("csk-test-key", "llama3.1-8b")  # scored on the chosen provider
         assert len(results) == 1
         assert results[0]["id"] == 101
         assert results[0]["match_score"] == 92

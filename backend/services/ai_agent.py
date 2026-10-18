@@ -89,7 +89,7 @@ def extract_json(text: str):
 _FATAL_ERROR_HINTS = ("api key not valid", "api_key_invalid", "permission denied", "unauthenticated")
 
 UPLOAD_DIR = Path(".data/uploads")
-UPLOAD_DIR.mkdir(exist_ok=True)
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 RESUMES_DIR = UPLOAD_DIR / "resumes"
 RESUMES_DIR.mkdir(parents=True, exist_ok=True)
 ALLOWED_RESUME_EXT = (".pdf", ".tex", ".txt", ".md")
@@ -265,24 +265,24 @@ def record_token_usage(user_id: int, model_name: str, prompt_tokens: int, candid
 # applies, and verify a flag exists before relying on one of these for
 # untrusted-content generation): gemini, opencode, copilot, qwen, grok, kimi.
 # agy — "--dangerously-skip-permissions" is a known, self-inflicted risk
-# left as-is because removing it without a verified non-interactive
-# alternative would silently break the DEFAULT generation path (_generate()
-# hardcodes cli_name="agy" for every mode). "--sandbox" is Antigravity CLI's
+# left as-is because there is no verified non-interactive alternative; it only
+# runs when the user picks ai_mode "cli_agy". "--sandbox" is Antigravity CLI's
 # own containment; verify its actual guarantees before trusting it alone.
 _CLAUDE_BUILTIN_TOOLS = "Write,Edit,NotebookEdit,Bash,Task,Read,WebFetch,WebSearch,Glob,Grep"
 
-def _build_bwrap_agy_cmd(prompt: str) -> list:
+def _build_bwrap_agy_cmd(prompt: str, agy_bin: str) -> list:
     """
     Builds a bwrap-sandboxed command for agy. This restricts agy's filesystem
-    access to only what it needs (~/.gemini, keyring, D-Bus), while keeping
-    network access so it can reach Google APIs.
+    access to only what it needs (~/.gemini, keyring, D-Bus, its own install
+    directory), while keeping network access so it can reach Google APIs.
 
     What agy CAN access inside the sandbox:
       - /usr, /lib, /lib64, /bin, /etc  (system binaries/libs — read-only)
-      - ~/.gemini              (agy binary, config, auth — read-only)
+      - the directory agy resolves to on PATH (read-only)
+      - ~/.gemini                       (config, auth — read-only)
       - ~/.config/Antigravity           (IDE profile — read-only)
       - ~/.local/share/keyrings         (GNOME keyring auth tokens — read-only)
-      - /run/user/1000                  (D-Bus socket for keyring daemon — read-only)
+      - $XDG_RUNTIME_DIR                (D-Bus socket for keyring daemon — read-only)
       - /proc, /dev, /tmp               (standard runtime dirs)
 
     What agy CANNOT access:
@@ -295,9 +295,10 @@ def _build_bwrap_agy_cmd(prompt: str) -> list:
     uid = os.getuid()
     xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{uid}")
     dbus_addr = os.environ.get("DBUS_SESSION_BUS_ADDRESS", f"unix:path={xdg_runtime}/bus")
-    agy_bin = f"{home}/.gemini/bin/agy"
+    real_bin = os.path.realpath(agy_bin)
+    bin_dir = os.path.dirname(real_bin)
 
-    bwrap_prefix = [
+    return [
         "bwrap",
         "--ro-bind", "/usr", "/usr",
         "--ro-bind", "/lib", "/lib",
@@ -308,59 +309,83 @@ def _build_bwrap_agy_cmd(prompt: str) -> list:
         "--dev", "/dev",
         "--tmpfs", "/tmp",
         "--tmpfs", "/home",
-        "--ro-bind", f"{home}/.gemini", f"{home}/.gemini",
+        "--ro-bind-try", f"{home}/.gemini", f"{home}/.gemini",
         "--ro-bind-try", f"{home}/.config/Antigravity", f"{home}/.config/Antigravity",
         "--ro-bind-try", f"{home}/.local/share/keyrings", f"{home}/.local/share/keyrings",
+        "--ro-bind", bin_dir, bin_dir,
         "--ro-bind", xdg_runtime, xdg_runtime,
         "--unshare-pid",
         "--die-with-parent",
         "--setenv", "HOME", home,
         "--setenv", "XDG_RUNTIME_DIR", xdg_runtime,
         "--setenv", "DBUS_SESSION_BUS_ADDRESS", dbus_addr,
-        agy_bin,
+        real_bin,
         "--sandbox", "--dangerously-skip-permissions", "-p",
         prompt,
     ]
-    return bwrap_prefix
+
+
+# `=` form for claude: --disallowedTools is variadic, so a space-separated value
+# would swallow the prompt that gets appended and parse its words as deny rules.
+# agy's argv is built by _build_bwrap_agy_cmd instead.
+_CLI_COMMANDS = {
+    "claude": ["claude", "-p", "--allowedTools=", f"--disallowedTools={_CLAUDE_BUILTIN_TOOLS}"],
+    "codex": ["codex", "exec", "--sandbox", "read-only"],
+    "gemini": ["gemini", "-p"],
+    "opencode": ["opencode", "run"],
+    "copilot": ["copilot", "-p"],
+    "qwen": ["qwen", "-p"],
+    "agy": None,
+    "grok": ["grok", "-p"],
+    "kimi": ["kimi", "-p"],
+}
+
+# --- Log privacy ---------------------------------------------------------------
+# Prompts carry whole resumes and outputs carry cover letters, and INFO logs are
+# streamed to the browser's live-log panel. INFO gets sizes/provider/timing only;
+# full text goes to DEBUG, and even there emails and phone numbers are masked.
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_PHONE_RE = re.compile(r"(?<![\w+])\+?\d[\d\s().-]{6,}\d(?!\w)")
+
+
+def redact(text: str) -> str:
+    """Masks emails and phone-number-like runs (10+ digits) in log text."""
+    text = _EMAIL_RE.sub("[email]", text or "")
+    return _PHONE_RE.sub(lambda m: "[phone]" if sum(c.isdigit() for c in m.group()) >= 10 else m.group(), text)
+
+
+def _log_ai_call(provider: str, prompt: str, output: str, started: float) -> None:
+    ok = not (output or "").startswith("Error")
+    logger.info(f"[AI:{provider}] {'ok' if ok else 'failed'} — prompt {len(prompt or '')} chars, "
+                f"output {len(output or '')} chars, {time.monotonic() - started:.1f}s")
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug(f"[AI:{provider}] prompt:\n{redact(prompt)}\n--- output:\n{redact(output)}")
 
 
 def _generate_cli(prompt: str, cli_name: str) -> str:
     """
     Invokes a local AI CLI tool (headless mode) for generation.
-    Supports a variety of CLIs configured via the cmd_map.
-    The 'agy' CLI is wrapped in a bwrap filesystem sandbox.
+    The 'agy' CLI is wrapped in a bwrap filesystem sandbox when bwrap exists.
+    Returns "Error: ..." when the CLI is unknown, missing from PATH, or fails.
     """
     import shutil
     cli_name = cli_name.replace('cli_', '')
 
-    cmd_map = {
-        # `=` form: --disallowedTools is variadic, so a space-separated value
-        # would swallow the prompt that gets appended below and parse its words
-        # as further deny rules.
-        "claude": ["claude", "-p", "--allowedTools=", f"--disallowedTools={_CLAUDE_BUILTIN_TOOLS}"],
-        "codex": ["codex", "exec", "--sandbox", "read-only"],
-        "gemini": ["gemini", "-p"],
-        "opencode": ["opencode", "run"],
-        "copilot": ["copilot", "-p"],
-        "qwen": ["qwen", "-p"],
-        "agy": None,   # built dynamically below via _build_bwrap_agy_cmd
-        "grok": ["grok", "-p"],
-        "kimi": ["kimi", "-p"]
-    }
-
-    if cli_name not in cmd_map:
+    if cli_name not in _CLI_COMMANDS:
         return f"Error: Unknown CLI '{cli_name}'"
+    binary = shutil.which(cli_name)
+    if not binary:
+        return f"Error: AI mode 'cli_{cli_name}' needs the '{cli_name}' CLI, but it is not on PATH."
 
-    # Build the command — agy gets a bwrap sandbox
     if cli_name == "agy":
         if shutil.which("bwrap"):
-            cmd = _build_bwrap_agy_cmd(prompt)
+            cmd = _build_bwrap_agy_cmd(prompt, binary)
             logger.info("[agy] Running inside bwrap filesystem sandbox")
         else:
             logger.warning("[agy] bwrap not found — running unsandboxed")
-            cmd = ["agy", "--sandbox", "--dangerously-skip-permissions", "-p", prompt]
+            cmd = [binary, "--sandbox", "--dangerously-skip-permissions", "-p", prompt]
     else:
-        cmd = list(cmd_map[cli_name])
+        cmd = list(_CLI_COMMANDS[cli_name])
         cmd.append(prompt)
 
     try:
@@ -371,22 +396,16 @@ def _generate_cli(prompt: str, cli_name: str) -> str:
             stdin=subprocess.DEVNULL,
             timeout=180
         )
-        if result.returncode != 0:
-            logger.error(f"[{cli_name}] CLI Error:\n{result.stderr}")
-            return f"Error: {cli_name} returned code {result.returncode}\n{result.stderr}"
-        
-
-        if result.stderr:
-            logger.info(f"[{cli_name}] CLI stderr output:\n{result.stderr}")
-            
-
-        logger.info(f"[{cli_name}] PROMPT FED TO AI:\n{prompt}\n--- END PROMPT ---")
-        logger.info(f"[{cli_name}] FULL CLI STDOUT OUTPUT:\n{result.stdout.strip()}\n--- END OUTPUT ---")
-        return result.stdout.strip()
     except FileNotFoundError:
-        return f"Error: {cli_name} not found in PATH."
+        return f"Error: AI mode 'cli_{cli_name}' needs the '{cli_name}' CLI, but it is not on PATH."
     except Exception as e:
-        return str(e)
+        return f"Error: {cli_name} failed: {e}"
+    if result.returncode != 0:
+        logger.error(f"[{cli_name}] CLI exited {result.returncode}: {redact(result.stderr)[:500]}")
+        return f"Error: {cli_name} returned code {result.returncode}\n{redact(result.stderr)[:500]}"
+    if result.stderr:
+        logger.debug(f"[{cli_name}] CLI stderr:\n{redact(result.stderr)}")
+    return result.stdout.strip()
 
 def _generate_cerebras(prompt: str, api_key: str, model_name: str = "llama3.1-8b") -> str:
     """
@@ -426,69 +445,118 @@ def _generate_cerebras(prompt: str, api_key: str, model_name: str = "llama3.1-8b
         logger.error(f"Cerebras request failed: {e}")
         return f"Error: {e}"
 
-def _generate(prompt: str, api_key: str = None, model_name: str = None, user_id: int = None, provider: str = None) -> str:
-    """
-    Generation function. Uses Cerebras or Gemini API if configured,
-    otherwise falls back to available local CLI (claude, agy).
-    """
-    # If user_id provided and no explicit provider given, check user settings
-    if user_id and not provider:
+
+def _generate_gemini(prompt: str, api_key: str, model_name: str = None) -> str:
+    """Google Gemini (first model of the comma-separated gemini_model list). No fallback."""
+    if not api_key:
+        return "Error: AI mode 'gemini' needs a Gemini API key; add one in Settings."
+    try:
+        from google import genai
+        client = genai.Client(api_key=api_key)
+        model = ((model_name or "").split(",")[0].strip()) or "gemini-2.5-flash"
+        res = client.models.generate_content(model=model, contents=prompt)
+        return res.text if res and res.text else "Error: Gemini returned an empty response."
+    except Exception as e:
+        logger.error(f"Gemini API call failed: {redact(str(e))[:300]}")
+        return f"Error: Gemini API call failed: {e}"
+
+
+OLLAMA_DEFAULT_URL = "http://localhost:11434"
+OLLAMA_TIMEOUT = 300.0  # local models on CPU are slow; one generation can take minutes
+
+
+def _ollama_url(settings) -> str:
+    return (getattr(settings, "ollama_url", None) or OLLAMA_DEFAULT_URL).strip().rstrip("/")
+
+
+def _generate_ollama(prompt: str, base_url: str, model: str) -> str:
+    """POST {base_url}/api/generate (non-streaming) and return the model's text."""
+    import httpx
+    base_url = (base_url or OLLAMA_DEFAULT_URL).rstrip("/")
+    model = (model or "").strip() or "llama3"
+    try:
+        with httpx.Client(timeout=OLLAMA_TIMEOUT) as client:
+            resp = client.post(f"{base_url}/api/generate", json={
+                "model": model, "prompt": prompt, "stream": False, "options": {"temperature": 0.2},
+            })
+    except Exception as e:
+        return f"Error: Ollama not reachable at {base_url} ({e})"
+    if resp.status_code != 200:
+        return f"Error: Ollama at {base_url} returned {resp.status_code} for model '{model}': {resp.text[:200]}"
+    try:
+        return (resp.json().get("response") or "").strip()
+    except ValueError:
+        return f"Error: Ollama at {base_url} returned a non-JSON response."
+
+
+_GEMINI_MODES = ("gemini", "cloud_free")
+
+
+def ai_config_problem(settings, mode: str = None) -> str:
+    """Why `mode` (default: settings.ai_mode) can't run, or None when it can.
+    Expects decrypted settings (crud.get_settings). Names the mode and what's missing."""
+    import shutil
+    mode = ((mode if mode is not None else getattr(settings, "ai_mode", None)) or "").strip()
+    if not mode:
+        return "No AI provider is configured. Choose an AI provider in Settings first."
+    if mode in _GEMINI_MODES:
+        return None if getattr(settings, "gemini_api_key", None) else \
+            f"AI mode '{mode}' (Google Gemini) needs a Gemini API key; add one in Settings"
+    if mode == "cerebras":
+        return None if getattr(settings, "cerebras_api_key", None) else \
+            "AI mode 'cerebras' needs a Cerebras API key; add one in Settings"
+    if mode.startswith("cli_"):
+        name = mode[4:]
+        if name not in _CLI_COMMANDS:
+            return f"AI mode '{mode}': unknown CLI '{name}'"
+        return None if shutil.which(name) else f"AI mode '{mode}' needs the '{name}' CLI, but it is not on PATH"
+    if mode == "ollama":
+        import httpx
+        url = _ollama_url(settings)
         try:
-            from backend.database.database import SessionLocal
-            from backend.database import crud
-            with SessionLocal() as db:
-                user_settings = crud.get_settings(db, user_id)
-                if user_settings:
-                    provider = getattr(user_settings, "ai_mode", "gemini")
-                    if provider == "cerebras":
-                        api_key = getattr(user_settings, "cerebras_api_key", None) or api_key
-                        model_name = getattr(user_settings, "cerebras_model", "llama3.1-8b") or model_name
+            httpx.get(f"{url}/api/tags", timeout=3.0).raise_for_status()
         except Exception:
-            pass
+            return f"Ollama not reachable at {url}"
+        return None
+    return f"AI mode '{mode}' is not supported. Choose Gemini, Cerebras, Ollama or a local CLI in Settings"
 
-    if provider == "cerebras" and api_key:
-        res = _generate_cerebras(prompt, api_key, model_name)
-        if not res.startswith("Error:"):
-            return res
-        logger.warning(f"Cerebras generation failed ({res[:100]}). Falling back to Gemini or CLI...")
-
-    if api_key and provider != "cerebras":
-        try:
-            from google import genai
-            client = genai.Client(api_key=api_key)
-            model = "gemini-2.5-flash"
-            if model_name:
-                first = model_name.split(",")[0].strip()
-                if first:
-                    model = first
-            res = client.models.generate_content(model=model, contents=prompt)
-            if res and res.text:
-                return res.text
-        except Exception as e:
-            logger.error(f"Gemini API call failed: {e}. Falling back to CLI...")
-
-    # Fallback to local CLI: try claude first (working and verified on PATH)
-    res = _generate_cli(prompt, "claude")
-    if not res.startswith("Error:"):
-        return res
-
-    logger.warning(f"Claude CLI failed ({res[:100]}), trying agy...")
-    return _generate_cli(prompt, "agy")
 
 def _route_generation(prompt: str, mode: str, settings: any, is_tex: bool = False, is_cl: bool = False, user_id: int = None) -> str:
     """
-    Factory router for multi-provider AI generation.
-    Routes to Cerebras, Cloud Private models, local CLIs, or defaults to the standard generate logic.
+    The one generation router: runs `prompt` on exactly the configured provider.
+    Never falls back to another provider — an unusable mode returns "Error: ..."
+    naming the mode and what is missing.
     """
+    mode = (mode or "").strip()
+    problem = ai_config_problem(settings, mode)
+    if problem:
+        logger.warning(f"[AI] {problem}")
+        return f"Error: {problem}"
+    started = time.monotonic()
     if mode == "cerebras":
-        return _generate_cerebras(prompt, getattr(settings, "cerebras_api_key", None), getattr(settings, "cerebras_model", "llama3.1-8b"))
-    elif mode in ("openai", "anthropic", "grok"):
-        return "Error: Cloud Private mode not implemented."
+        out = _generate_cerebras(prompt, getattr(settings, "cerebras_api_key", None), getattr(settings, "cerebras_model", None) or "llama3.1-8b")
     elif mode.startswith("cli_"):
-        cli_name = mode.split("_", 1)[1]
-        return _generate_cli(prompt, cli_name)
-    else:
-        return _generate(prompt, getattr(settings, "gemini_api_key", None), getattr(settings, "gemini_model", None), user_id, provider=getattr(settings, "ai_mode", "gemini"))
+        out = _generate_cli(prompt, mode[4:])
+    elif mode == "ollama":
+        out = _generate_ollama(prompt, _ollama_url(settings), getattr(settings, "ollama_model", None))
+    else:  # gemini / cloud_free — ai_config_problem rejected everything else
+        out = _generate_gemini(prompt, getattr(settings, "gemini_api_key", None), getattr(settings, "gemini_model", None))
+    _log_ai_call(mode, prompt, out, started)
+    return out
+
+
+def _load_settings():
+    from backend.database.database import SessionLocal
+    from backend.database import crud
+    with SessionLocal() as db:
+        return crud.get_settings(db)
+
+
+def _generate(prompt: str, settings: any = None) -> str:
+    """Generate with the configured ai_mode (settings loaded from the DB when not given)."""
+    if settings is None:
+        settings = _load_settings()
+    return _route_generation(prompt, getattr(settings, "ai_mode", None), settings)
 
 def _get_custom_guidelines(user_id: int) -> str:
     """
@@ -617,7 +685,8 @@ async def generate_application_materials(job_title: str, company: str, location:
     tr = extract_bracket_section(draft_result, "TAILORED_RESUME")
 
     if not cl and not tr and not em:
-        logger.error(f"AI Parse Error. Output: {draft_result[:500]}")
+        logger.error(f"AI Parse Error: no delimited sections in {len(draft_result)} chars of output.")
+        logger.debug(f"AI Parse Error output: {redact(draft_result)[:2000]}")
         yield json.dumps({"status": "error", "message": "Failed to parse AI output. AI did not use the requested delimiters."}) + "\n"
         return
 
@@ -680,23 +749,12 @@ async def generate_application_materials(job_title: str, company: str, location:
     }) + "\n"
 
 
-def ai_config_problem(settings) -> str:
-    """Why the current ai_mode can't run unattended, or None when it can.
-    Expects decrypted settings (crud.get_settings). Cloud modes need their key;
-    local CLIs and Ollama need none."""
-    mode = getattr(settings, "ai_mode", None) or "gemini"
-    if mode.startswith("cli_") or mode in ("ollama", "local_cli"):
-        return None
-    key_field = "cerebras_api_key" if mode == "cerebras" else "gemini_api_key"
-    return None if getattr(settings, key_field, None) else f"no {key_field} set for ai_mode '{mode}'"
-
-
-def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None, settings: any = None) -> dict:
+def onboard_resume(resume_text: str, settings: any = None) -> dict:
     """
     Extracts a full onboarding profile from a resume.
     Uses AI to parse out target roles, compensation, narrative, and keywords.
-    Returns a dictionary of the parsed structured JSON. With `settings`, routes
-    through the configured ai_mode (_route_generation); otherwise _generate.
+    Returns a dictionary of the parsed structured JSON. Runs on the configured
+    ai_mode (settings loaded from the DB when not given).
 
     Raises ValueError if the model errored or its answer could not be parsed —
     callers must surface that, since silently returning {} looks to the user
@@ -716,12 +774,9 @@ def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None
 
     prompt = f"{interview_prompt}\n\nResume:\n---\n{resume_text}\n---"
 
-    if settings is not None:
-        result = _route_generation(prompt, settings.ai_mode or "gemini", settings, user_id=user_id)
-    else:
-        result = _generate(prompt, api_key, model_name, user_id)
+    result = _generate(prompt, settings)
     if result.startswith("Error"):
-        logger.error(f"Onboarding extraction error: {result}")
+        logger.error(f"Onboarding extraction error: {redact(result)[:300]}")
         raise ValueError(result)
 
     parsed = extract_json(result)   # raises ValueError on unparseable output
@@ -730,10 +785,11 @@ def onboard_resume(resume_text: str, api_key: str = None, model_name: str = None
     return parsed
 
 
-def batch_evaluate_jobs(jobs_data: list, resume_text: str, api_key: str = None, model_name: str = None, user_id: int = None, provider: str = None) -> list:
+def batch_evaluate_jobs(jobs_data: list, resume_text: str, settings: any = None) -> list:
     """
     Evaluates a batch of jobs against a provided resume.
-    Returns a list of dictionaries with match scores.
+    Returns a list of dictionaries with match scores. Runs on the configured
+    ai_mode, the same path generation uses.
     """
     if not jobs_data or not resume_text:
         return []
@@ -766,7 +822,9 @@ Jobs to evaluate:
 Respond ONLY with a valid JSON array containing one evaluation object per job. Do not include markdown code blocks, backticks, or any conversational text before or after the JSON array.
 """
     try:
-        result = _generate(prompt, api_key, model_name, user_id, provider=provider)
+        result = _generate(prompt, settings)
+        if result.startswith("Error"):
+            raise ValueError(result)
         parsed = extract_json(result)
         # Must be the array of evaluation objects, not e.g. a "[1]" footnote
         # that happened to appear in the model's preamble.
@@ -774,10 +832,10 @@ Respond ONLY with a valid JSON array containing one evaluation object per job. D
             raise ValueError(f"Expected a JSON array of evaluation objects, got {type(parsed).__name__}.")
         return parsed
     except Exception as e:
-        logger.error(f"Batch evaluation error: {e}")
+        logger.error(f"Batch evaluation error: {redact(str(e))[:300]}")
         return []
 
-def extract_job_metadata(raw_description: str, title: str, company: str, user_id: int = None, api_key: str = None, model_name: str = None, provider: str = None) -> dict:
+def extract_job_metadata(raw_description: str, title: str, company: str, settings: any = None) -> dict:
     """
     Extracts structured AI metadata from a job description matching the OpenAPI StructuredMetadata specification:
       - yoe_min, yoe_max (integers)
@@ -821,7 +879,7 @@ Extract the following factual fields strictly from the job posting:
 Respond ONLY with a valid JSON object matching these exact keys. Do not include markdown formatting, backticks, or any conversational text.
 """
     try:
-        raw_res = _generate(prompt, api_key, model_name, user_id, provider=provider)
+        raw_res = _generate(prompt, settings)
         parsed = extract_json(raw_res)
         
         # Defensive schema coercion
@@ -841,6 +899,6 @@ Respond ONLY with a valid JSON object matching these exact keys. Do not include 
         }
         return coerced
     except Exception as e:
-        logger.error(f"extract_job_metadata failed: {e}")
+        logger.error(f"extract_job_metadata failed: {redact(str(e))[:300]}")
         return {}
 

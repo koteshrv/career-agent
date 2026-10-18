@@ -97,7 +97,7 @@ class Settings(Base):
     max_pages = Column(Integer, default=3)
     
     # AI Provider routing
-    ai_mode = Column(String, default="gemini") # "gemini", "openai", "anthropic", "grok", "ollama"
+    ai_mode = Column(String, default="gemini") # "gemini", "cerebras", "ollama", "cli_<name>" (see ai_agent.ai_config_problem)
     openai_api_key = Column(String, nullable=True)
     anthropic_api_key = Column(String, nullable=True)
     grok_api_key = Column(String, nullable=True)

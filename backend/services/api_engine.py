@@ -48,13 +48,11 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
 
     # Decrypted copy: the raw row holds Fernet ciphertext for the API keys.
     settings = crud.get_settings(db)
-    ai_mode = settings.ai_mode or "gemini"
-    if ai_mode == "cerebras":
-        api_key = settings.cerebras_api_key
-        model_name = settings.cerebras_model or "llama3.1-8b"
-    else:
-        api_key = settings.gemini_api_key
-        model_name = settings.gemini_model
+    problem = agent.ai_config_problem(settings)
+    if problem:
+        logger.warning(f"Skipping AI evaluation: {problem}.")
+        task_manager.complete_task(task_id, success=False, error=problem)
+        return
 
     resume_text = agent.extract_resume_text()
     if not resume_text:
@@ -225,7 +223,7 @@ def bulk_evaluate_jobs(db: Session, user_id_or_jobs: any = None, jobs: list = No
         eval_results = []
 
         def eval_chunk(chunk):
-            return agent.batch_evaluate_jobs(chunk, resume_text, api_key, model_name, provider=ai_mode)
+            return agent.batch_evaluate_jobs(chunk, resume_text, settings)
 
         chunks = [ai_payload[k:k + sub_batch_size] for k in range(0, len(ai_payload), sub_batch_size)]
 

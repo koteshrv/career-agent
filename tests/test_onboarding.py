@@ -5,7 +5,7 @@ import pytest
 
 from backend.services.ai_agent import extract_json, onboard_resume
 
-def mock_generate(prompt, api_key=None, model_name=None, user_id=None):
+def mock_generate(prompt, settings=None):
     data = {
         "target_roles": ["Software Engineer", "Backend Developer"],
         "base_salary_expectations": "$150k - $180k",
@@ -17,7 +17,7 @@ def mock_generate(prompt, api_key=None, model_name=None, user_id=None):
 @patch("backend.services.ai_agent._generate", side_effect=mock_generate)
 def test_onboard_resume_success(mock_gen):
     resume_text = "I am a backend engineer with 5 years of Python experience."
-    result = onboard_resume(resume_text, api_key="test", model_name="test")
+    result = onboard_resume(resume_text)
     
     assert "target_roles" in result
     assert result["target_roles"] == ["Software Engineer", "Backend Developer"]
@@ -33,7 +33,7 @@ def test_onboard_resume_empty():
 def test_onboard_resume_api_error_reports(mock_gen):
     """A generation error must surface, not look like "extracted nothing"."""
     with pytest.raises(ValueError, match="API Key Invalid"):
-        onboard_resume("I am a backend engineer.", api_key="bad", model_name="test")
+        onboard_resume("I am a backend engineer.")
 
 
 # --- Local-CLI responses: fenced JSON plus trailing prose ----------------------
@@ -54,7 +54,7 @@ as text, and no files were read or written. The {curly braces} here are prose.
 
 @patch("backend.services.ai_agent._generate", return_value=CLI_NOISE)
 def test_onboard_resume_parses_cli_prose_wrapped_json(mock_gen):
-    result = onboard_resume("I am a backend engineer.", model_name="cli_claude")
+    result = onboard_resume("I am a backend engineer.")
     assert result["target_roles"] == ["Senior Backend Engineer"]
     assert result["keywords"] == ["Python", "FastAPI"]
 
@@ -62,13 +62,13 @@ def test_onboard_resume_parses_cli_prose_wrapped_json(mock_gen):
 @patch("backend.services.ai_agent._generate", return_value="I'm sorry, I can't help with that.")
 def test_onboard_resume_unparseable_reports(mock_gen):
     with pytest.raises(ValueError, match="No JSON"):
-        onboard_resume("I am a backend engineer.", model_name="cli_claude")
+        onboard_resume("I am a backend engineer.")
 
 
 @patch("backend.services.ai_agent._generate", return_value='["not", "an", "object"]')
 def test_onboard_resume_rejects_non_object(mock_gen):
     with pytest.raises(ValueError, match="JSON object"):
-        onboard_resume("I am a backend engineer.", model_name="cli_claude")
+        onboard_resume("I am a backend engineer.")
 
 
 @pytest.mark.parametrize("raw,expected", [

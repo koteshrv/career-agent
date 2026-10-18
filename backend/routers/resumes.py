@@ -42,6 +42,13 @@ async def upload_resume(file: UploadFile = File(...), name: str = Form(None), db
     if ext not in agent.ALLOWED_RESUME_EXT:
         raise HTTPException(status_code=400, detail="Only .pdf, .tex, .txt and .md files are supported.")
 
+    # The intake runs on the configured provider and nothing else, so refuse
+    # before saving anything when that provider can't run (the wizard does AI first).
+    settings = crud.get_settings(db)
+    problem = agent.ai_config_problem(settings)
+    if problem:
+        raise HTTPException(status_code=400, detail=f"Choose an AI provider first: {problem}.")
+
     if name and name.strip():
         target = agent.safe_resume_name(name.strip())
         if not target.lower().endswith(agent.ALLOWED_RESUME_EXT):
@@ -53,7 +60,6 @@ async def upload_resume(file: UploadFile = File(...), name: str = Form(None), db
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    settings = crud.get_settings(db)
     resume_text = agent.extract_resume_text(target)
     profile = {"target_roles": [], "keywords": [], "excludes": [], "locations": []}
     update = schemas.SettingsBase(onboarding_completed=True, resume_text=resume_text or None)
