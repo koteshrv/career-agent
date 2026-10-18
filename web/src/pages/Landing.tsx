@@ -4,6 +4,7 @@ import useSWR from 'swr';
 import { CircleCheck, Search } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
+import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { PlanCompare } from '../components/billing/PlanCompare';
 import { primaryLocation } from '../components/JobRow';
@@ -173,14 +174,6 @@ const INDIA = [
   ['Not only software jobs', 'Banking, sales, operations, HR and support roles from Kotak, Bajaj Finserv, Cars24 and others sit beside the engineering ones, for freshers and mid-career alike.'],
 ] as const;
 
-const FORM_EXAMPLE = [
-  ['Current CTC (LPA)', '8.5'],
-  ['Expected CTC (LPA)', '12'],
-  ['Notice period (days)', '30'],
-  ['Currently serving notice?', 'No'],
-  ['Preferred location', 'Bengaluru'],
-] as const;
-
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it really free?',
@@ -261,17 +254,10 @@ export function Landing() {
       <Band id="india" title="Made for applying in India">
         <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Points items={INDIA} />
-          <figure className="self-start rounded-md border border-border bg-card">
-            <dl className="divide-y divide-border">
-              {FORM_EXAMPLE.map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-4 px-4 py-2.5">
-                  <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="rounded-xs bg-tint-green px-2 py-0.5 text-sm tabular-nums text-foreground">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <figcaption className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
-              An example: the CTC and notice questions on a Keka form, filled from a profile by the next extension release. You check them and click Submit.
+          <figure className="self-start">
+            <AutofillDemo />
+            <figcaption className="mt-3 text-sm text-muted-foreground">
+              Sample data. The extension fills the form from your profile and stops there. You check it and click Submit.
             </figcaption>
           </figure>
         </div>
