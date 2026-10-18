@@ -126,11 +126,11 @@ Request `{ "orderId": "sub_…", "paymentId": "pay_…", "signature": "<hex>" }`
 
 ### 3.8 `POST /v1/billing/subscription/cancel` — auth: session
 
-Cancels at period end (Razorpay `cancel_at_cycle_end=1`). Response `200 Session` with `cancelAtPeriodEnd: true`. Errors: `400 no_subscription`, `401`, `502 upstream`.
+Cancels at period end (Razorpay `cancel_at_cycle_end=1`). Response `200 Session` with `cancelAtPeriodEnd: true`. A `past_due` subscription is cancelled now instead (`cancel_at_cycle_end=0`, `status: canceled`), so the user can check out again. Errors: `400 no_subscription`, `401`, `429` (10 per user per 10 min, shared with confirm), `502 upstream`.
 
-### 3.9 `POST /v1/billing/subscription/resume` — auth: session
+### 3.9 Resume — removed
 
-Undoes a pending cancel before the period ends. Response `200 Session`. Errors: `400 no_subscription` (or period already ended: user must check out again), `401`, `502`.
+Razorpay cannot undo a cancellation (`cancel_scheduled_changes` only cancels a pending plan update), so there is no resume route. A user who cancelled keeps Pro until `currentPeriodEnd` and subscribes again after it; checkout answers `409 already_subscribed` until then.
 
 ### 3.10 `GET /v1/billing/invoices` — auth: session
 
@@ -140,7 +140,7 @@ Response `200 Invoice[]`, newest first:
 [{ "id": "inv_…", "date": "…", "amount": 299, "currency": "INR", "status": "paid", "url": "https://…/invoice.pdf" }]
 ```
 
-`url` is a provider-hosted invoice/receipt link or `null`. GST invoices for India: the server issues them (Razorpay Invoices or own PDF) with the business GSTIN.
+`status` is `paid` or `refunded` (after a full refund); render any other value as is. `url` is a provider-hosted invoice/receipt link (Razorpay's `short_url`) or `null` until it is known. GST invoices for India: the server issues them (Razorpay Invoices or own PDF) with the business GSTIN.
 
 ### 3.11 `DELETE /v1/account` — auth: session
 
@@ -200,9 +200,10 @@ The server owns prices: `PLANS` in `src/lib/saas/plans.ts` is display-only, and 
 |---|---|
 | `subscription.authenticated` / `subscription.activated` | `status = active`, set period, grant credits. |
 | `subscription.charged` | Renewal: new period, **reset** credits to the plan's allowance, record invoice. |
-| `subscription.pending` | Payment retrying: `status = past_due`; keep access until period end + 3-day grace. |
-| `subscription.halted` | Retries exhausted: `plan = free`, `entitlements = []`, credits 0. |
-| `subscription.cancelled` / `subscription.completed` | Access until `currentPeriodEnd`, then `plan = free`. |
+| `subscription.pending` / `subscription.halted` / `subscription.paused` | `status = past_due`; keep access until period end + 3-day grace. Only `active` moves the period. |
+| `subscription.resumed` | `status = active`. |
+| `subscription.cancelled` / `subscription.completed` | Access until `currentPeriodEnd`, then `plan = free`. A canceled row is never reopened by a later event. |
+| `invoice.paid` | Store the invoice's `short_url` as its `url`. |
 | `payment.failed` | Log; email the user; no state change beyond `past_due` signals. |
 | `refund.processed` | Record on invoice; if a full refund of the current period, end access now. |
 

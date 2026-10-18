@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { Page, PageHeader } from '../../components/ui/page';
@@ -41,7 +41,12 @@ type Step =
   | { kind: 'mock'; order: CheckoutOrder }
   | { kind: 'dismissed' }
   | { kind: 'error'; message: string }
+  // Paid and verified, but the API has not made the account Pro yet (the subscription is still being activated).
+  | { kind: 'activating'; slow: boolean; paymentId: string }
   | { kind: 'done' };
+
+const POLL_MS = 3_000;
+const POLL_FOR_MS = 60_000;
 
 const NETWORK = 'We could not reach the payment server. Check your connection and try again. You have not been charged.';
 const errorMessage = (e: unknown) => (e instanceof ApiError ? e.message : NETWORK);
@@ -60,6 +65,24 @@ export function Checkout() {
   const [params] = useSearchParams();
   const location = useLocation();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
+  const isPro = session?.subscription.plan === 'pro';
+
+  // While activating, re-read the session every 3 s for up to a minute. getSession, not refresh(): a failed
+  // poll must not sign the user out of this page.
+  const polling = step.kind === 'activating' && !step.slow && !isPro;
+  useEffect(() => {
+    if (!polling) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - started >= POLL_FOR_MS) {
+        clearInterval(timer);
+        setStep((s) => (s.kind === 'activating' ? { ...s, slow: true } : s));
+        return;
+      }
+      saas().getSession().then(setSession, () => {});
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [polling, setSession]);
 
   const catalogue = usePlanCatalogue();
   const qc = params.get('currency');
@@ -84,8 +107,9 @@ export function Checkout() {
   const confirm = async (orderId: string, paymentId: string, signature: string) => {
     setStep({ kind: 'working', message: 'Confirming your payment…' });
     try {
-      setSession(await saas().confirmCheckout({ orderId, paymentId, signature }));
-      setStep({ kind: 'done' });
+      const confirmed = await saas().confirmCheckout({ orderId, paymentId, signature });
+      setSession(confirmed);
+      setStep(confirmed.subscription.plan === 'pro' ? { kind: 'done' } : { kind: 'activating', slow: false, paymentId });
     } catch (e) {
       setStep({
         kind: 'error',
@@ -100,8 +124,9 @@ export function Checkout() {
     try {
       order = await saas().createCheckout({ interval, currency });
     } catch (e) {
-      // 409: the server says this account already has Pro (another tab, or a webhook got there first).
-      if (e instanceof ApiError && e.status === 409) { await refresh(); setStep({ kind: 'idle' }); return; }
+      // 409: the server says this account already has Pro or a payment is being confirmed (another tab, or a webhook
+      // got there first). Once refreshed to Pro, the page shows that instead; otherwise the server's reason shows.
+      if (e instanceof ApiError && e.status === 409) { await refresh(); setStep({ kind: 'error', message: e.message }); return; }
       setStep({ kind: 'error', message: errorMessage(e) });
       return;
     }
@@ -142,7 +167,28 @@ export function Checkout() {
   const sub = session.subscription;
   const alreadyPro = sub.plan === 'pro' && (sub.status === 'active' || sub.status === 'trialing' || sub.status === 'past_due');
 
-  if (step.kind === 'done') {
+  if (step.kind === 'activating' && !isPro) {
+    return (
+      <Page>
+        <div role="status" className="rounded-md border border-border bg-card p-6">
+          <Loader2 aria-hidden="true" className="size-8 animate-spin text-muted-foreground" />
+          <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">Payment received, activating…</h1>
+          <p className="mt-1 text-sm text-muted-foreground">This usually takes a few seconds. Pro switches on by itself; you can leave this page.</p>
+          {step.slow && (
+            <p className="mt-3 text-sm text-foreground">
+              This is taking longer than usual. We will email a receipt to {session.user.email}, and Pro turns on as soon as the payment is
+              confirmed. You do not need to pay again. Payment reference: {step.paymentId}.
+            </p>
+          )}
+          <div className="mt-6 flex flex-wrap gap-2">
+            <Button asChild><Link to="/account/billing">Billing and invoices</Link></Button>
+          </div>
+        </div>
+      </Page>
+    );
+  }
+
+  if (step.kind === 'done' || step.kind === 'activating') {
     return (
       <Page>
         <div role="status" className="rounded-md border border-border bg-card p-6">
