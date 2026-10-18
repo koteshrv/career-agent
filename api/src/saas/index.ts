@@ -11,6 +11,7 @@ import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
 import { SaasError, applySessionRefresh, extensionBearer } from './session';
 import { storageRoutes } from './storage';
+import { telegramRoutes } from './telegram';
 import { resumeRoutes } from './resume';
 
 const DEFAULT_CODES: Record<number, string> = {
@@ -20,7 +21,7 @@ const DEFAULT_CODES: Record<number, string> = {
 
 /**
  * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai, /v1/profile,
- * /v1/matches, /v1/cron, /v1/digest, /v1/resumes, /v1/resume/render, /v1/documents, /v1/push, /v1/feed), as one
+ * /v1/matches, /v1/cron, /v1/digest, /v1/resumes, /v1/resume/render, /v1/documents, /v1/push, /v1/telegram, /v1/feed, /v1/config), as one
  * encapsulated plugin: its CSRF check, JSON parser and `{ error, code }`
  * error shape apply to these routes only.
  */
@@ -44,10 +45,11 @@ export async function saasPlugin(app: FastifyInstance) {
     if (request.method !== 'POST' && request.method !== 'PUT' && request.method !== 'DELETE') return;
     // Server-to-server, each with its own secret: the provider webhooks verify
     // a signature, the reconcile and /v1/cron routes a cron token, and the
-    // digest's one-click unsubscribe (posted by mail clients) a signed token.
+    // digest's one-click unsubscribe (posted by mail clients) a signed token, the Telegram webhook its secret.
     if (
       request.url.startsWith('/v1/billing/webhooks/') || request.url === '/v1/billing/reconcile' ||
-      request.url.startsWith('/v1/cron/') || request.url.startsWith('/v1/digest/unsubscribe?')
+      request.url.startsWith('/v1/cron/') || request.url.startsWith('/v1/digest/unsubscribe?') ||
+      request.url.startsWith('/v1/telegram/webhook/')
     ) return;
     // The extension's bearer token (requireUserOrExtension) is never sent by a browser on its own, and a route that
     // accepts it then ignores the cookie: there is nothing to forge. The extension's origin is chrome-extension://.
@@ -96,4 +98,15 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(storageRoutes);
   await app.register(pushRoutes);
   await app.register(resumeRoutes);
+  await app.register(telegramRoutes);
+
+  // Public, for the web app: where to get the extension and which id to message. EXTENSION_STORE_URL unset (not
+  // published yet) leaves storeUrl out.
+  app.get('/v1/config', async (_request, reply) => {
+    const { EXTENSION_STORE_URL: storeUrl, EXTENSION_VERSION: version } = process.env;
+    reply.header('Cache-Control', 'public, max-age=300');
+    return {
+      extension: { ...(storeUrl ? { storeUrl } : {}), id: process.env.EXTENSION_ID || 'plkniphjimejobodnkckdjndalimcicp', ...(version ? { version } : {}) },
+    };
+  });
 }

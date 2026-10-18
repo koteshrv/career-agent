@@ -144,7 +144,8 @@ export function serializeRequest(req: { method: string; url: string; headers: Re
   const ip = getTrustedClientIp(req) || req.socket?.remoteAddress;
   return {
     method: req.method,
-    url: SECRET_QUERY_PATHS.test(req.url) ? req.url.split('?')[0] : req.url,
+    // The Telegram webhook's secret is its last path segment.
+    url: SECRET_QUERY_PATHS.test(req.url) ? req.url.split('?')[0] : req.url.replace(/^\/v1\/telegram\/webhook\/[^?]*/, '/v1/telegram/webhook/***'),
     host: req.headers.host,
     // The keyed hash, as stored in the database: enough to follow one client through the logs, not to name it.
     client: ip ? hashClientIp(ip).slice(0, 16) : undefined,

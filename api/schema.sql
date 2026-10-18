@@ -457,6 +457,14 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
 
+-- 0024: the Telegram chat each linked account gets its match alerts in (src/saas/telegram.ts).
+CREATE TABLE IF NOT EXISTS telegram_links (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    chat_id BIGINT NOT NULL UNIQUE,
+    username TEXT,
+    linked_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Today's estimated spend across every user (src/saas/caps.ts).
 CREATE INDEX IF NOT EXISTS idx_ai_requests_created ON ai_requests(created_at);
 
