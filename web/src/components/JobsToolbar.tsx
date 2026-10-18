@@ -5,6 +5,10 @@ import { Search, X, Globe, Building2, Calendar, RotateCcw } from 'lucide-react';
 import { DropdownSelect } from './DropdownSelect';
 import { fetcher, type CountriesResponse, type CompaniesResponse } from '../lib/api';
 import { cn } from '../lib/utils';
+import { IS_SELFHOSTED } from '../lib/mode';
+
+// The local index (backend/routers/index_api.py) matches titles and companies only; the hosted one reads descriptions too.
+const SEARCHES = IS_SELFHOSTED ? 'title or company' : 'title, company or skill';
 
 const WORKPLACE = [
   { value: '', label: 'Any workplace' },
@@ -120,8 +124,8 @@ export function JobsToolbar({ resultSummary, action, note, compact }: JobsToolba
             ref={inputRef}
             type="search"
             enterKeyHint="search"
-            aria-label="Search jobs by title, company or skill. Press Enter to add a keyword."
-            placeholder={keywords.length ? 'Add another keyword' : index ? `Search ${index.totals.active_jobs.toLocaleString()} jobs by title, company or skill` : 'Search jobs by title, company or skill'}
+            aria-label={`Search jobs by ${SEARCHES}. Press Enter to add a keyword.`}
+            placeholder={keywords.length ? 'Add another keyword' : index ? `Search ${index.totals.active_jobs.toLocaleString()} jobs by ${SEARCHES}` : `Search jobs by ${SEARCHES}`}
             value={input}
             onChange={(e) => {
               const v = e.target.value;
@@ -138,6 +142,11 @@ export function JobsToolbar({ resultSummary, action, note, compact }: JobsToolba
             className="min-w-[140px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
+        {input.trim() && (
+          <span className="hidden sm:inline shrink-0 text-xs text-muted-foreground" aria-hidden="true">
+            Press <kbd className="rounded-xs border border-border-strong bg-muted px-1 font-sans">Enter</kbd> to search
+          </span>
+        )}
         {(keywords.length > 0 || input) && (
           <button
             type="button"
@@ -174,7 +183,7 @@ export function JobsToolbar({ resultSummary, action, note, compact }: JobsToolba
           {!compact && (
             <Link to="/portals" className="font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground whitespace-nowrap">
               <span className="sm:hidden">Companies</span>
-              <span className="hidden sm:inline">Companies we index</span>
+              <span className="hidden sm:inline">{IS_SELFHOSTED ? 'Your companies' : 'Companies we index'}</span>
             </Link>
           )}
         </div>

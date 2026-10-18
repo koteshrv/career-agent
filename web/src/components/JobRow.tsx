@@ -2,7 +2,7 @@ import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { formatRelativeTime, formatFullDate } from '../lib/utils';
 import { cn } from '../lib/utils';
-import { VERDICT_LABEL, VERDICT_PILL, type JobEvaluation } from '../lib/evaluations';
+import { VERDICT_LABEL, VERDICT_PILL, excludedTerm, score100, type JobEvaluation } from '../lib/evaluations';
 
 export function primaryLocation(job: Job): string | null {
   if (!job.location || job.location.toLowerCase() === 'unknown') return null;
@@ -25,6 +25,7 @@ export function JobRow({ job, selected, onSelect, evaluation, action }: JobRowPr
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
   const posted = job.posted_at || job.created_at;
   const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter(Boolean).join(' · ');
+  const excluded = excludedTerm(job);
 
   return (
     <li className={cn('relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
@@ -45,8 +46,13 @@ export function JobRow({ job, selected, onSelect, evaluation, action }: JobRowPr
           <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             {evaluation && (
               <span className={cn('inline-flex h-5 items-center gap-1 rounded-full px-2 font-medium text-foreground', VERDICT_PILL[evaluation.verdict])} title={evaluation.reason}>
-                <span className="tabular-nums">{evaluation.score.toFixed(1)}</span>
+                <span className="tabular-nums">{score100(evaluation)}</span>
                 {VERDICT_LABEL[evaluation.verdict]}
+              </span>
+            )}
+            {excluded !== null && (
+              <span className="inline-flex h-5 max-w-[180px] items-center truncate rounded-full bg-destructive/10 px-2 font-medium text-destructive" title={job.match_reason || undefined}>
+                Excluded{excluded ? `: ${excluded}` : ''}
               </span>
             )}
             {formatRelativeTime(posted)}

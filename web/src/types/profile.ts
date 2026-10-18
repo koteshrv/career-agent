@@ -29,9 +29,26 @@ export interface CandidateProfile {
   githubUrl: string;
   portfolioUrl: string;
 
-  // Work Authorization
-  workAuthorization: 'US_CITIZEN' | 'PERMANENT_RESIDENT' | 'NEED_SPONSORSHIP' | 'STUDENT_VISA' | 'OTHER';
+  // Work Authorization. '' = not answered: nothing is assumed for the user.
+  workAuthorization: '' | 'INDIAN_CITIZEN' | 'NEED_VISA_ABROAD' | 'US_CITIZEN' | 'PERMANENT_RESIDENT' | 'NEED_SPONSORSHIP' | 'STUDENT_VISA' | 'OTHER';
   requiresSponsorship: boolean;
+
+  // Job-search facts Indian application forms ask for. All optional; CTC figures are in lakhs per annum (LPA).
+  currentCtcFixedLpa?: number | null;
+  currentCtcVariableLpa?: number | null;
+  expectedCtcLpa?: number | null;
+  noticePeriodDays?: number | null;
+  servingNotice?: boolean;
+  /** YYYY-MM-DD, when serving notice. */
+  lastWorkingDay?: string;
+  noticeBuyout?: boolean;
+  currentCity?: string;
+  preferredCities?: string[];
+  workMode?: '' | 'remote' | 'hybrid' | 'onsite' | 'any';
+  totalExperienceYears?: number | null;
+  relevantExperienceYears?: number | null;
+  isFresher?: boolean;
+  graduationYear?: string;
 
   // Demographics / Voluntary EEO (Optional)
   gender?: string;
@@ -65,7 +82,7 @@ export const DEFAULT_PROFILE: CandidateProfile = {
   linkedinUrl: '',
   githubUrl: '',
   portfolioUrl: '',
-  workAuthorization: 'US_CITIZEN',
+  workAuthorization: '',
   requiresSponsorship: false,
   headline: '',
   summary: '',

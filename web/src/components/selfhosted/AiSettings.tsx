@@ -4,8 +4,8 @@
  * repo's own visual language. SaaS builds never render this.
  */
 import { useEffect, useState } from 'react';
-import { Check, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { changedFields, get, put } from '../../lib/selfhosted/client';
+import { ArrowRight, Check, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { changedFields, get, post, put, HttpError } from '../../lib/selfhosted/client';
 import { Button } from '../ui/button';
 import { Field, Input, Select, Textarea } from '../ui/field';
 import { Section } from '../ui/page';
@@ -58,12 +58,34 @@ function Note({ tone, children }: { tone: NoteTone; children: React.ReactNode })
   );
 }
 
-export function AiSettings() {
+const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * Can the backend run the saved provider? POST /api/settings/test-ai when the backend has it (a real call);
+ * otherwise GET /api/onboarding/me, whose has_ai_key is ai_config_problem() (key set, CLI on PATH, Ollama up).
+ * Returns the problem, or null when it can run.
+ */
+async function checkProvider(): Promise<string | null> {
+  try {
+    await post('/api/settings/test-ai');
+    return null;
+  } catch (e) {
+    if (!(e instanceof HttpError && (e.status === 404 || e.status === 405))) return say(e);
+  }
+  const me = await get<{ has_ai_key: boolean; ai_problem?: string | null }>('/api/onboarding/me');
+  if (me.has_ai_key) return null;
+  return me.ai_problem || 'The backend cannot run this provider yet. Add its API key, or install and sign in to the CLI, or start Ollama, then try again.';
+}
+
+/** `onContinue` (the first-run wizard): the footer saves, checks the provider, and moves on only when it works. */
+export function AiSettings({ onContinue }: { onContinue?: () => void } = {}) {
   const toast = useToast();
   const [s, setS] = useState<LocalSettings | null>(null);
   const [loaded, setLoaded] = useState<LocalSettings>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     get<LocalSettings>('/api/settings')
@@ -73,18 +95,35 @@ export function AiSettings() {
 
   const set = (patch: Partial<LocalSettings>) => setS((prev) => (prev ? { ...prev, ...patch } : prev));
 
-  const save = async () => {
-    if (!s) return;
+  const save = async (quiet = false): Promise<boolean> => {
+    if (!s) return false;
     setSaving(true);
     try {
       const saved = await put<LocalSettings>('/api/settings', changedFields(loaded, s));
       setS(saved);
       setLoaded(saved);
-      toast('AI settings saved', 'success');
+      if (!quiet) toast('AI settings saved', 'success');
+      return true;
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not save settings', 'error');
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveAndCheck = async () => {
+    setProblem(null);
+    if (!(await save(true))) return;
+    setChecking(true);
+    try {
+      const p = await checkProvider();
+      if (p) setProblem(p);
+      else onContinue?.();
+    } catch (e) {
+      setProblem(say(e));
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -116,10 +155,12 @@ export function AiSettings() {
       description="Which model scores jobs and writes your materials. Keys are stored encrypted in your local database and never leave this machine except to the provider you pick."
       panel
       actions={
-        <Button variant="primary" onClick={save} disabled={saving}>
-          <Check />
-          {saving ? 'Saving' : 'Save'}
-        </Button>
+        onContinue ? undefined : (
+          <Button variant="primary" onClick={() => save()} disabled={saving}>
+            <Check />
+            {saving ? 'Saving' : 'Save'}
+          </Button>
+        )
       }
     >
       <div className="space-y-4">
@@ -221,9 +262,8 @@ export function AiSettings() {
                 placeholder="llama3"
               />
             </Field>
-            <Note tone="warn">
-              These values are saved, but the backend's generation router does not call Ollama yet — generation will fall through to
-              Gemini. Pick a local CLI for a fully offline run today.
+            <Note tone="private">
+              The backend calls this Ollama server for every AI task, so nothing leaves your network. It must be running when CareerAgent scores or writes.
             </Note>
           </>
         )}
@@ -239,6 +279,22 @@ export function AiSettings() {
             placeholder="Keep job titles exactly as written. Favour system design and scaling bullets. No corporate jargon."
           />
         </Field>
+
+        {problem && (
+          <div role="alert">
+            <Note tone="warn">
+              <span className="font-medium">The provider check failed.</span> {problem}
+            </Note>
+          </div>
+        )}
+        {onContinue && (
+          <div className="flex justify-end">
+            <Button variant="primary" onClick={saveAndCheck} disabled={saving || checking}>
+              {saving ? 'Saving' : checking ? 'Checking the provider' : 'Save and continue'}
+              <ArrowRight />
+            </Button>
+          </div>
+        )}
       </div>
     </Section>
   );

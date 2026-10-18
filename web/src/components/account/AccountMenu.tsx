@@ -6,6 +6,7 @@ import { Button } from '../ui/button';
 import { PlanBadge } from '../billing/PlanBadge';
 import { UserAvatar } from './UserAvatar';
 import { IS_SELFHOSTED } from '../../lib/mode';
+import { tokenUsername } from '../../lib/selfhosted/client';
 
 const item = 'flex h-9 w-full items-center rounded-xs px-3 text-sm text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none';
 
@@ -56,11 +57,11 @@ export function AccountMenu() {
       <Popover open={open} onClose={close} anchorRef={triggerRef} className="w-64">
         <div className="px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-sm font-semibold text-foreground">{user.name || user.email}</p>
-            <PlanBadge plan={subscription.plan} />
+            <p className="truncate text-sm font-semibold text-foreground">{IS_SELFHOSTED ? tokenUsername() || 'admin' : user.name || user.email}</p>
+            {!IS_SELFHOSTED && <PlanBadge plan={subscription.plan} />}
           </div>
-          {user.name && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
-          {isPro && <p className="mt-1 text-xs text-muted-foreground tabular-nums">{creditsLeft.toLocaleString()} AI credits left</p>}
+          {IS_SELFHOSTED ? <p className="truncate text-sm text-muted-foreground">Local instance</p> : user.name && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
+          {isPro && !IS_SELFHOSTED && <p className="mt-1 text-xs text-muted-foreground tabular-nums">{creditsLeft.toLocaleString()} AI credits left</p>}
         </div>
         <div className="my-1 h-px bg-border" aria-hidden="true" />
         <nav aria-label="Account">

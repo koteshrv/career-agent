@@ -60,12 +60,15 @@ def update_me(update: ProfileUpdate, db: Session = Depends(get_db), current_user
 @router.get("/me")
 def get_me(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
     settings = crud.get_settings(db)  # decrypted, created if missing
+    ai_problem = agent.ai_config_problem(settings)
     return {
         "id": 1,
         "email": "local@careeragent.internal",
         "onboarding_completed": bool(settings.onboarding_completed),
         "has_resume": bool(agent.list_resumes()),
-        "has_ai_key": agent.ai_config_problem(settings) is None,
+        "has_ai_key": ai_problem is None,
+        # Why the configured provider can't run, for the wizard's provider check to show as-is.
+        "ai_problem": ai_problem,
         "target_roles": json.loads(settings.target_roles) if settings.target_roles else [],
         "excludes": json.loads(settings.excludes) if settings.excludes else [],
         "location_prefs": settings.location_prefs,

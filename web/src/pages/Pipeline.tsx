@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -24,6 +24,8 @@ import {
 } from '../lib/profileStorage';
 import { STATUS_ORDER, STATUS_CONFIG, type TrackedApplication, type ApplicationStatus } from '../types/tracker';
 import { cn } from '../lib/utils';
+import { IS_SELFHOSTED } from '../lib/mode';
+import { get } from '../lib/selfhosted/client';
 
 type Tab = 'board' | 'followups' | 'stats';
 
@@ -289,7 +291,9 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
 
 function FollowUps({ apps, refresh, onNudge }: { apps: TrackedApplication[]; refresh: () => void; onNudge: (a: TrackedApplication) => void }) {
   const groups = useMemo(() => groupFollowUps(apps), [apps]);
-  const [bucket, setBucket] = useState<'overdue' | 'due' | 'upcoming'>(groups.overdue.length ? 'overdue' : 'due');
+  // Opens on the first queue with something in it (applications can load after the first render); a click wins.
+  const [picked, setBucket] = useState<'overdue' | 'due' | 'upcoming' | null>(null);
+  const bucket = picked ?? (groups.overdue.length ? 'overdue' : groups.due.length || !groups.upcoming.length ? 'due' : 'upcoming');
   const toast = useToast();
   const list = groups[bucket];
 
@@ -529,8 +533,13 @@ function NudgeDialog({ app, onClose, onChanged }: { app: TrackedApplication | nu
   const [copied, setCopied] = useState(false);
   const toast = useToast();
   const profile = useMemo(() => getStoredProfile(), []);
+  // Self-hosted keeps the resume text in the backend's Settings; its first line signs the email when the profile has no name.
+  const [resumeText, setResumeText] = useState<string | null>(null);
+  useEffect(() => {
+    if (IS_SELFHOSTED && app && !profile.firstName) get<{ resume_text?: string | null }>('/api/settings').then((s) => setResumeText(s.resume_text ?? null)).catch(() => undefined);
+  }, [app, profile.firstName]);
   if (!app) return null;
-  const email = nudgeEmail(app, profile);
+  const email = nudgeEmail(app, profile, resumeText);
 
   const copy = async () => {
     try {

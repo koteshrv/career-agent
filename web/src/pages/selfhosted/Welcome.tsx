@@ -1,5 +1,6 @@
 /**
- * Selfhosted first run: resume, then an AI provider (both required), then optional Telegram alerts.
+ * Selfhosted first run: an AI provider, then the resume (both required; the backend reads the resume with that
+ * provider and refuses intake without one), then which companies to sync, then optional Telegram alerts.
  * OnboardingGate sends a signed-in user here until GET /api/onboarding/me says all three are done.
  */
 import { useEffect, useState } from 'react';
@@ -12,6 +13,7 @@ import { readSearchDefaults, terms, writeSearchDefaults } from '../../lib/jobQue
 import { uploadResumeToBackend } from '../../lib/selfhosted/resume';
 import { AiSettings } from '../../components/selfhosted/AiSettings';
 import { TelegramFields, type AlertFields } from '../../components/selfhosted/AlertSettings';
+import { PortalPicker } from '../../components/selfhosted/PortalPicker';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
 import { IconButton } from '../../components/ui/icon-button';
@@ -82,13 +84,13 @@ function ChipList({ label, values, onChange, placeholder }: { label: string; val
   );
 }
 
-type Step = 'resume' | 'ai' | 'alerts' | 'done';
-const STEPS: Array<[Step, string]> = [['resume', 'Resume'], ['ai', 'AI provider'], ['alerts', 'Alerts (optional)'], ['done', 'Done']];
+type Step = 'ai' | 'resume' | 'companies' | 'alerts' | 'done';
+const STEPS: Array<[Step, string]> = [['ai', 'AI provider'], ['resume', 'Resume'], ['companies', 'Companies'], ['alerts', 'Alerts (optional)'], ['done', 'Done']];
 
 export function Welcome() {
   const toast = useToast();
   const navigate = useNavigate();
-  const [step, setStep] = useState<Step>('resume');
+  const [step, setStep] = useState<Step>('ai');
   const [hasResume, setHasResume] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export function Welcome() {
     get<OnboardingStatus>('/api/onboarding/me')
       .then((me) => {
         setHasResume(me.has_resume);
-        if (me.has_resume) setStep(me.has_ai_key ? 'alerts' : 'ai');
+        if (me.has_ai_key) setStep(me.has_resume ? 'companies' : 'resume');
       })
       .catch(() => undefined);
   }, []);
@@ -149,21 +151,11 @@ export function Welcome() {
       const d = { roles: roles.join(', '), keywords, excludes: excludes.join(', '), location: locations.join(', ') };
       await saveSearchDefaultsToBackend(d);
       writeSearchDefaults(d);
-      setStep('ai');
+      setStep('companies');
     } catch (e) {
       toast(say(e), 'error');
     } finally {
       setBusy(false);
-    }
-  };
-
-  const afterAi = async () => {
-    try {
-      const me = await get<OnboardingStatus>('/api/onboarding/me');
-      if (!me.has_ai_key) return toast('Save an AI provider first: an API key, or a local CLI or Ollama.', 'error');
-      setStep('alerts');
-    } catch (e) {
-      toast(say(e), 'error');
     }
   };
 
@@ -197,7 +189,7 @@ export function Welcome() {
 
   return (
     <Page>
-      <PageHeader title="Set up CareerAgent" description="Two things are required: your resume and an AI provider. Telegram alerts are optional." />
+      <PageHeader title="Set up CareerAgent" description="Two things are required: an AI provider, then your resume, which that provider reads. Pick companies next (a sensible set is preselected); Telegram alerts are optional." />
 
       <ol className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Setup steps">
         {STEPS.map(([s, label], i) => (
@@ -224,7 +216,11 @@ export function Welcome() {
             <ChipList label="Target roles" values={roles} onChange={setRoles} placeholder="Backend Engineer" />
             <ChipList label="Locations" values={locations} onChange={setLocations} placeholder="Remote, Bengaluru" />
             <ChipList label="Exclude" values={excludes} onChange={setExcludes} placeholder="Intern, Sales" />
-            <div className="flex justify-end">
+            <div className="flex justify-between">
+              <Button onClick={() => setStep('ai')} disabled={busy}>
+                <ArrowLeft />
+                Back
+              </Button>
               <Button variant="primary" onClick={saveDefaults} disabled={busy || !hasResume}>
                 Save and continue
                 <ArrowRight />
@@ -234,20 +230,22 @@ export function Welcome() {
         </Section>
       )}
 
-      {step === 'ai' && (
-        <>
-          <AiSettings />
-          <div className="flex justify-between">
+      {step === 'ai' && <AiSettings onContinue={() => setStep('resume')} />}
+
+      {step === 'companies' && (
+        <Section id="companies" title="Choose companies" description="Which employers' career sites each sync reads. Start from a preset, search for the ones you want, or keep the preselected set. You can change this any time under Companies." panel>
+          <PortalPicker />
+          <div className="mt-5 flex justify-between">
             <Button onClick={() => setStep('resume')}>
               <ArrowLeft />
               Back
             </Button>
-            <Button variant="primary" onClick={afterAi}>
+            <Button variant="primary" onClick={() => setStep('alerts')}>
               Continue
               <ArrowRight />
             </Button>
           </div>
-        </>
+        </Section>
       )}
 
       {step === 'alerts' && (
@@ -258,7 +256,7 @@ export function Welcome() {
             <p className="text-sm text-muted-foreground">Loading</p>
           )}
           <div className="mt-5 flex justify-between">
-            <Button onClick={() => setStep('ai')}>
+            <Button onClick={() => setStep('companies')}>
               <ArrowLeft />
               Back
             </Button>

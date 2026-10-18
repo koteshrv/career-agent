@@ -155,7 +155,14 @@ export function Drafts() {
   const [serverResumes, setServerResumes] = useState<string[]>([]);
   useEffect(() => {
     if (!IS_SELFHOSTED) return;
-    apiGet<{ resumes: string[] }>('/api/resumes').then((r) => setServerResumes(r.resumes || [])).catch(() => undefined);
+    // The base defaults to the primary resume (the backend's own default: `primary` when it says, else the first).
+    apiGet<{ resumes: string[]; primary?: string | null }>('/api/resumes')
+      .then((r) => {
+        const list = r.resumes || [];
+        setServerResumes(list);
+        setBaseId((b) => b || r.primary || list[0] || '');
+      })
+      .catch(() => undefined);
   }, []);
 
   /** Compile LaTeX to a PDF on the backend (pdflatex). Returns base64, or null with the log set. */
