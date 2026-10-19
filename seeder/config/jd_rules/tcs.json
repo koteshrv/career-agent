@@ -1,6 +1,6 @@
 {
   "id": "tcs",
-  "description": "TCS iBegin (ibegin.tcsapps.com/candidate/next/<locale>/jobs/<id><J|W>) is an Angular shell; its job route GETs /candidate/next/api/<locale>/job/desc/<id> (W = walk-in: .../job/desc/walkin/<id>) after the site's /csrf answers 401 with the session cookie + X-NEXT-XSRF-TOKEN. The API can answer an unknown id with another job, so jobId is checked. Plugin: the CSRF handshake and the apply-by date.",
+  "description": "TCS iBegin (ibegin.tcsapps.com/candidate/next/<locale>/jobs/<id><J|W>) is an Angular shell; its job route GETs /candidate/next/api/<locale>/job/desc/<id> (W = walk-in: .../job/desc/walkin/<id>) after the site's /csrf answers 401 with the session cookie + X-NEXT-XSRF-TOKEN. The API can answer an unknown id with another job, so jobId is checked. Plugin: the CSRF handshake and the apply-by date. The API is what the page renders (final): a title-only record is the whole posting, not a reason to render the Angular shell.",
   "plugin": true,
   "match": {
     "host": "(?:^|\\.)tcsapps\\.com$",
@@ -22,6 +22,7 @@
     "expiry_field": "applyby",
     "expiry_grace_days": 1
   },
+  "final": true,
   "extract": {
     "record": "payload",
     "checks": [{"closed_if": {"any": [{"not": {"path": "."}}, {"path": "jobId", "ne_var": "id"}]}}],

@@ -29,11 +29,11 @@ test('parse: API answering with another job id means not found (closed)', () => 
   assert.deepEqual(parseTcsPayload({ result: false }, '1'), { text: '', closed: true });
 });
 
-test('parse: past applyby -> closed, empty description -> bare title only', () => {
+test('parse: past applyby -> closed, empty description -> bare title only, final (no browser render)', () => {
   const old = { payload: { ...fx.payload, applyby: '2017-02-28 00:00:00' } };
   assert.equal(parseTcsPayload(old, '434101', Date.parse('2026-10-09')).closed, true);
   const empty = { payload: { ...fx.payload, description: '' } };
-  assert.equal(parseTcsPayload(empty, '434101', Date.parse('2026-10-09')).text, 'Tower Lead');
+  assert.deepEqual(parseTcsPayload(empty, '434101', Date.parse('2026-10-09')), { text: 'Tower Lead', final: true, closed: false });
 });
 
 test('fetch: csrf token + cookies are sent, id has the J suffix stripped', async () => {

@@ -18,7 +18,7 @@ export function parseTcsPayload(resp, id, now = Date.now()) {
   const r = c.parse(resp, { vars: { id } });
   if (!r || r.closed) return r || { text: '', closed: true };
   const t = Date.parse(String(resp.payload[P.expiry_field] || '').replace(' ', 'T') + 'Z');
-  return { text: r.text, closed: Number.isFinite(t) && t + P.expiry_grace_days * 86_400_000 < now };
+  return { ...r, closed: Number.isFinite(t) && t + P.expiry_grace_days * 86_400_000 < now };  // keeps the rule's final
 }
 
 export const { hosts } = c;
