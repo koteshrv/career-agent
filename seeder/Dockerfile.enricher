@@ -18,7 +18,7 @@ COPY extractor/ ./extractor/
 COPY database/ ./database/
 COPY fetcher/ ./fetcher/
 COPY scripts/ ./scripts/
-COPY providers.json .
+COPY providers*.json ./
 COPY config/ ./config/
 COPY runner.py .
 

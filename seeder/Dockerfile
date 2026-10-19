@@ -34,7 +34,7 @@ RUN cd sources && npm install --omit=dev \
 RUN groupadd -g 1000 seeder && useradd -u 1000 -g seeder -m -s /bin/bash seeder
 
 # Copy application files
-COPY providers.json .
+COPY providers*.json ./
 COPY sources/ ./sources/
 COPY fetcher/ ./fetcher/
 COPY extractor/ ./extractor/
