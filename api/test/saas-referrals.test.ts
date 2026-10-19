@@ -4,6 +4,7 @@ import app, { hashClientIp } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { meter } from '../src/saas/ai';
+import { purgeDeletedAccounts } from '../src/saas/auth';
 import { accountFor, getUsage, refund, reserve } from '../src/saas/credits';
 import { normalizeEmail } from '../src/saas/referrals';
 
@@ -190,21 +191,27 @@ describe('claiming', () => {
     expect((await summary(referrer)).json()).toMatchObject({ rewarded_this_month: 1, total_rewarded: 3, pending: 1 });
   });
 
-  it('deleting an account deletes its referral rows and bonus credits; the other side keeps its own', async () => {
+  it('purging a deleted account deletes its referral rows and bonus credits; the other side keeps its own', async () => {
     const referrer = await user();
     const code = await codeOf(referrer);
     const referee = await user();
     await claim(referee, code);
-    const del = (u: U) => app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie: u.cookie } });
+    const del = async (u: U) => {
+      expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie: u.cookie } })).statusCode).toBe(204);
+      // Until the purge the rows stay, and the deleted account's code no longer works.
+      expect((await pool.query('SELECT 1 FROM referrals')).rowCount).toBe(1);
+      await pool.query(`UPDATE users SET deleted_at = NOW() - INTERVAL '91 days' WHERE id = $1`, [u.id]);
+      expect(await purgeDeletedAccounts(app.log)).toEqual({ purged: 1 });
+    };
 
-    expect((await del(referee)).statusCode).toBe(204);
+    await del(referee);
     expect((await pool.query('SELECT 1 FROM referrals')).rowCount).toBe(0);
     expect(await bonusRows(referee.id)).toEqual([]);
     expect(await bonusRows(referrer.id)).toHaveLength(1);
 
     const other = await user();
     await claim(other, code);
-    expect((await del(referrer)).statusCode).toBe(204);
+    await del(referrer);
     expect((await pool.query('SELECT 1 FROM referrals')).rowCount).toBe(0);
     expect(await bonusRows(other.id)).toHaveLength(1);
   });

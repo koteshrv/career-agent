@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
-import { DB } from '../db';
+import { DB, pool } from '../db';
 import { checkRateLimit, incrementCounter, redis } from '../redis';
 import { ipKey, isPrivateIp, getTrustedClientIp } from '../app';
 import { cancelAllForUser } from './billing';
 import { maskEmail, sendSignInCode } from './email';
-import { deleteUserFiles } from './storage';
+import { cronAuthorized } from './matching';
+import { deleteUserFiles, encrypt } from './storage';
 import {
   EXT_TOKEN_PREFIX,
   EXT_TOKEN_SECS,
@@ -372,21 +373,53 @@ export async function authRoutes(app: FastifyInstance) {
       await cancelAllForUser(user.id);
     } catch (err) {
       // The deletion is honoured regardless: a provider outage must not make
-      // erasure impossible. The subscription row survives the delete with
-      // user_id NULL, which is reconcileSubscriptions()' cue to cancel it at
-      // the provider on its next run (cron: POST /v1/billing/reconcile).
+      // erasure impossible. The subscription row stays live on a deleted
+      // user, which is reconcileSubscriptions()' cue to cancel it at the
+      // provider on its next run (cron: POST /v1/billing/reconcile).
       request.log.error({ err, userId: user.id }, 'Account deleted before its subscription could be cancelled');
     }
-    // Stored resumes and documents: the objects first, while their keys can still be read.
-    await deleteUserFiles(user.id, request.log);
-    // Identities, sessions and credit rows go with the user (ON DELETE
-    // CASCADE); payment records are detached by their own foreign keys
-    // (ON DELETE SET NULL).
+    // Access ends now: sessions go, and node and extension tokens, the OAuth identity, the crons and every signed-in
+    // route check deleted_at. The rows stay DELETED_KEEP_DAYS for fraud and billing checks, then purgeDeletedAccounts
+    // erases them. The email moves to an encrypted column so the address can open a brand-new account.
     await DB.batch([
       DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(user.email),
-      DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
+      DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+      DB.prepare('DELETE FROM telegram_links WHERE user_id = ?').bind(user.id),
+      DB.prepare(
+        `UPDATE users SET deleted_at = NOW(), email = 'deleted+' || id || '@invalid', deleted_email = ?
+         WHERE id = ? AND deleted_at IS NULL`
+      ).bind(encrypt(Buffer.from(user.email), `users:${user.id}:email`), user.id),
     ]);
     clearSessionCookie(request, reply);
     return reply.status(204).send();
   });
+
+  // Cron, not a browser: any content-type, no CSRF check (src/saas/index.ts).
+  app.register(async (cron) => {
+    cron.removeAllContentTypeParsers();
+    cron.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+    cron.post('/v1/cron/purge-deleted', async (request, reply) => {
+      if (!cronAuthorized(request, reply)) return reply;
+      return purgeDeletedAccounts(request.log);
+    });
+  });
+}
+
+export const DELETED_KEEP_DAYS = 90;
+
+/**
+ * Hard-deletes every account deleted more than DELETED_KEEP_DAYS ago: stored files first, then the user row, and
+ * ON DELETE CASCADE takes identities, profile, pipeline, scores, drafts, answers, credits and referrals with it;
+ * invoices and subscriptions detach (ON DELETE SET NULL).
+ */
+export async function purgeDeletedAccounts(log: FastifyBaseLogger): Promise<{ purged: number }> {
+  const { rows } = await pool.query<{ id: string }>(
+    `SELECT id FROM users WHERE deleted_at < NOW() - make_interval(days => $1)`, [DELETED_KEEP_DAYS]
+  );
+  for (const { id } of rows) {
+    await deleteUserFiles(id, log);
+    await pool.query('DELETE FROM users WHERE id = $1', [id]);
+  }
+  if (rows.length) log.info({ purged: rows.length }, 'Deleted accounts purged');
+  return { purged: rows.length };
 }

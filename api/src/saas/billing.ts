@@ -772,18 +772,20 @@ export async function reconcileSubscriptions(
   // below); past two days one is not re-read, so abandoned checkouts cannot
   // crowd paying rows out of the batch. Two days, not one, so a daily cron
   // that drifts still reads each checkout at least once. Checkouts go last.
-  const { rows } = await pool.query<SubscriptionRow>(
-    `SELECT * FROM subscriptions WHERE provider = 'razorpay' AND status <> 'canceled' AND NOT once
-       AND (status <> 'created' OR created_at > now() - interval '2 days')
-     ORDER BY status = 'created', updated_at ASC LIMIT $1`,
+  const { rows } = await pool.query<SubscriptionRow & { user_deleted: boolean }>(
+    `SELECT s.*, u.deleted_at IS NOT NULL AS user_deleted
+     FROM subscriptions s LEFT JOIN users u ON u.id = s.user_id
+     WHERE s.provider = 'razorpay' AND s.status <> 'canceled' AND NOT s.once
+       AND (s.status <> 'created' OR s.created_at > now() - interval '2 days')
+     ORDER BY s.status = 'created', s.updated_at ASC LIMIT $1`,
     [max]
   );
   let updated = 0;
   let failed = 0;
   for (const row of rows) {
-    // A deleted account's subscription is cancelled, not read: there is no one
-    // left to charge for.
-    if (!row.user_id) {
+    // A deleted account's subscription (user gone after the purge, or marked deleted_at and waiting for it) is
+    // cancelled, not read: there is no one left to charge for.
+    if (!row.user_id || row.user_deleted) {
       try {
         await razorpay('POST', `/subscriptions/${row.provider_subscription_id}/cancel`, { cancel_at_cycle_end: 0 });
       } catch (err) {

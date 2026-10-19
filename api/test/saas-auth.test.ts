@@ -4,6 +4,7 @@ import app from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { reconcileSubscriptions } from '../src/saas/billing';
+import { decrypt } from '../src/saas/storage';
 import { redis } from '../src/redis';
 
 const ORIGIN = 'http://localhost:5173';
@@ -38,6 +39,7 @@ beforeAll(async () => {
   config.googleClientSecret = 'google-secret';
   config.githubClientId = 'github-id';
   config.githubClientSecret = 'github-secret';
+  config.cronToken = 'cron-secret';
 });
 
 beforeEach(async () => {
@@ -388,27 +390,93 @@ describe('OAuth', () => {
 });
 
 describe('DELETE /v1/account', () => {
-  it('cancels the subscription, deletes the user and sessions, and keeps payment records detached', async () => {
-    const cookie = await signIn(freshEmail());
+  const purge = (headers: Record<string, string> = { 'x-cron-token': 'cron-secret' }) =>
+    app.inject({ method: 'POST', url: '/v1/cron/purge-deleted', headers });
+  const users = async () => (await pool.query('SELECT id, email, deleted_at, deleted_email FROM users ORDER BY created_at')).rows;
+
+  it('cancels the subscription, marks the user deleted, ends sessions and frees the email, keeping the rows', async () => {
+    const email = freshEmail();
+    const cookie = await signIn(email);
     const userId = (await pool.query('SELECT id FROM users')).rows[0].id;
     await pool.query(
       `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount)
        VALUES ($1, 'razorpay', 'sub_1', 'pro', 'active', 'month', 'INR', 299)`,
       [userId]
     );
+    await pool.query('INSERT INTO telegram_links (user_id, chat_id) VALUES ($1, 42)', [userId]);
+    await pool.query(`INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, now(), 12)`, [userId]);
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
 
     const res = await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } });
     expect(res.statusCode).toBe(204);
     expect(res.cookies.find((c) => c.name === 'ca_session')?.maxAge).toBe(0);
     expect(String(fetchSpy.mock.calls[0][0])).toContain('/subscriptions/sub_1/cancel');
-    expect((await pool.query('SELECT 1 FROM users')).rowCount).toBe(0);
+
+    // Marked, not erased: the row and its data stay for the 90-day window, under a placeholder address.
+    const [u] = await users();
+    expect(u).toMatchObject({ id: userId, email: `deleted+${userId}@invalid` });
+    expect(u.deleted_at).not.toBeNull();
+    expect(decrypt(u.deleted_email, `users:${userId}:email`).toString()).toBe(email);
     expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
-    expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([{ user_id: null, status: 'canceled' }]);
+    expect((await pool.query('SELECT 1 FROM telegram_links')).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM ai_credits_used')).rowCount).toBe(1);
+    expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([{ user_id: userId, status: 'canceled' }]);
     expect((await getSession(cookie)).statusCode).toBe(401);
+
+    // The same address opens a brand-new account (the per-address send limit is not what is under test).
+    await redis.del(...(await redis.keys('ratelimit:*')));
+    const again = await signIn(email);
+    const rows = await users();
+    expect(rows).toHaveLength(2);
+    expect(rows[1].id).not.toBe(userId);
+    expect(rows[1]).toMatchObject({ email, deleted_at: null });
+    expect((await getSession(again)).json().user).toMatchObject({ id: rows[1].id, email });
   });
 
-  it('deletes the account even when the provider will not cancel, and reconcile cancels later', async () => {
+  it('refuses the deleted user on every signed-in route, cookie or extension token', async () => {
+    const cookie = await signIn(freshEmail());
+    const userId = (await pool.query('SELECT id FROM users')).rows[0].id;
+    const ext = (await post('/v1/auth/extension-token', {}, { cookie })).json().token as string;
+    expect((await app.inject({ method: 'GET', url: '/v1/account/export', headers: { cookie } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/v1/resumes', headers: { authorization: `Bearer ${ext}` } })).statusCode).toBe(200);
+
+    expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } })).statusCode).toBe(204);
+    // Even a session row that survived (it should not) is refused: requireUser checks deleted_at.
+    await pool.query(
+      `INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')`,
+      [crypto.createHash('sha256').update(cookie.split('=')[1]).digest('hex'), userId]
+    );
+    for (const url of ['/v1/auth/session', '/v1/account/export', '/v1/profile', '/v1/pipeline']) {
+      expect((await app.inject({ method: 'GET', url, headers: { cookie } })).statusCode, url).toBe(401);
+    }
+    expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/v1/resumes', headers: { authorization: `Bearer ${ext}` } })).statusCode).toBe(401);
+  });
+
+  it('POST /v1/cron/purge-deleted erases accounts deleted over 90 days ago, and only those', async () => {
+    for (const email of [freshEmail(), freshEmail(), freshEmail()]) {
+      const cookie = await signIn(email);
+      expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } })).statusCode).toBe(204);
+    }
+    await signIn(freshEmail()); // a live account
+    const [old, recent, boundary] = (await users()).map((u) => u.id);
+    await pool.query(`UPDATE users SET deleted_at = NOW() - INTERVAL '91 days' WHERE id = $1`, [old]);
+    await pool.query(`UPDATE users SET deleted_at = NOW() - INTERVAL '89 days' WHERE id = $1`, [boundary]);
+    await pool.query(`INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, now(), 4), ($2, now(), 4)`, [old, recent]);
+
+    expect((await purge({})).statusCode).toBe(404);
+    expect((await purge({ 'x-cron-token': 'wrong' })).statusCode).toBe(404);
+    const res = await purge();
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ purged: 1 });
+    const left = (await users()).map((u) => u.id);
+    expect(left).toHaveLength(3);
+    expect(left).not.toContain(old);
+    expect((await pool.query('SELECT user_id FROM ai_credits_used')).rows).toEqual([{ user_id: recent }]);
+    expect((await purge()).json()).toEqual({ purged: 0 });
+  });
+
+  it('marks the account deleted even when the provider will not cancel, and reconcile cancels later', async () => {
     const cookie = await signIn(freshEmail());
     const userId = (await pool.query('SELECT id FROM users')).rows[0].id;
     const subId = (
@@ -423,24 +491,15 @@ describe('DELETE /v1/account', () => {
        VALUES ('inv_2', $1, $2, 'razorpay', 299, 'INR', 'paid')`,
       [userId, subId]
     );
-    await pool.query(
-      `INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, now(), 12)`,
-      [userId]
-    );
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 500 }));
 
     const res = await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } });
     expect(res.statusCode).toBe(204);
-    expect((await pool.query('SELECT 1 FROM users')).rowCount).toBe(0);
+    expect((await users())[0].deleted_at).not.toBeNull();
     expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
-    expect((await pool.query('SELECT 1 FROM ai_credits_used')).rowCount).toBe(0);
     expect((await getSession(cookie)).statusCode).toBe(401);
-    // The payment record survives, detached from the person.
-    expect((await pool.query('SELECT id, user_id FROM invoices')).rows).toEqual([{ id: 'inv_2', user_id: null }]);
-    // Still cancellable: user_id NULL and a live status is what reconcile acts on.
-    expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([
-      { user_id: null, status: 'active' },
-    ]);
+    // Still cancellable: a live status on a deleted user is what reconcile acts on.
+    expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([{ user_id: userId, status: 'active' }]);
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ id: 'sub_2', status: 'cancelled', current_start: null, current_end: null })
@@ -450,6 +509,13 @@ describe('DELETE /v1/account', () => {
     expect((await pool.query('SELECT status FROM subscriptions')).rows).toEqual([{ status: 'canceled' }]);
     // Settled: a later run leaves it alone.
     expect(await reconcileSubscriptions()).toMatchObject({ checked: 0 });
+
+    // The purge detaches the payment records from the person.
+    await pool.query(`UPDATE users SET deleted_at = NOW() - INTERVAL '91 days'`);
+    expect((await purge()).json()).toEqual({ purged: 1 });
+    expect((await pool.query('SELECT 1 FROM users')).rowCount).toBe(0);
+    expect((await pool.query('SELECT id, user_id FROM invoices')).rows).toEqual([{ id: 'inv_2', user_id: null }]);
+    expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([{ user_id: null, status: 'canceled' }]);
   });
 
   it('needs a session', async () => {

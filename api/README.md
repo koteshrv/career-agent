@@ -25,7 +25,7 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 - **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
 - **Submissions** — community submissions go to a staging table (`job_submissions`), never straight into the searchable `jobs` table.
 - **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
-- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, three plans: Free, Basic (₹149 a month) and Pro (₹299 a month or ₹799 every 3 months), as a Razorpay subscription or a one-time payment with no auto-renew, and one weighted pool of AI credits a month: Free 10 a calendar month, Basic 400 and Pro 1,000 a billing month (`AI_CREDITS_*`), within the daily caps. Background matching and its alerts are Pro-only. No GST is charged: the prices are the whole amount. `DELETE /v1/account` erases the account; invoices stay as payment records with no user attached.
+- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, three plans: Free, Basic (₹149 a month) and Pro (₹299 a month or ₹799 every 3 months), as a Razorpay subscription or a one-time payment with no auto-renew, and one weighted pool of AI credits a month: Free 10 a calendar month, Basic 400 and Pro 1,000 a billing month (`AI_CREDITS_*`), within the daily caps. Background matching and its alerts are Pro-only. No GST is charged: the prices are the whole amount. `DELETE /v1/account` ends access at once and keeps the account's rows for 90 days (fraud and billing checks only), then `POST /v1/cron/purge-deleted` erases them; invoices stay as payment records with no user attached.
 - **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart. AI requests are logged as metadata only: never the prompt, profile, resume or model output.
 
 ### How a request authenticates
@@ -35,7 +35,7 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 | The index (`GET /v1/jobs`, `/v1/companies`, `/v1/countries`, every `POST` contribution route) | `Authorization: Bearer <reader JWT>`, issued by `POST /v1/auth/session` against a Cloudflare Turnstile token. Or `x-api-key: $NODE_API_KEY` for trusted server-to-server callers (the seeder), or `x-node-token: <token>` from `POST /v1/account/node-tokens` for self-hosted installs. |
 | Accounts, billing and AI (`/v1/auth/email/*`, `/v1/auth/oauth/*`, `/v1/account`, `/v1/account/node-tokens`, `/v1/billing/*` except the two below, `/v1/ai/*`, `/v1/profile`, `/v1/matches`, and the account sync routes below) | The `ca_session` cookie (`HttpOnly`, 30 days, sliding, capped at 90). State-changing calls also need an allowlisted `Origin` and a JSON body — see `ALLOWED_ORIGIN`. |
 | `POST /v1/billing/webhooks/razorpay` | `x-razorpay-signature` over the raw body. |
-| `POST /v1/billing/reconcile`, `POST /v1/cron/match`, `POST /v1/cron/digest` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
+| `POST /v1/billing/reconcile`, `POST /v1/cron/match`, `POST /v1/cron/digest`, `POST /v1/cron/purge-deleted` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
 | `POST /v1/digest/unsubscribe?token=` | The signed token in the digest's `List-Unsubscribe` header (RFC 8058 one-click). No session. |
 | `POST /v1/telegram/webhook/:secret` | `TELEGRAM_WEBHOOK_SECRET`, both as the last path segment and in Telegram's `X-Telegram-Bot-Api-Secret-Token` header. Otherwise `404`. |
 | `GET /v1/config` | None (public, `Cache-Control: public, max-age=300`). |
@@ -89,7 +89,7 @@ Accounts, billing and the paid AI layer:
 | `GET /v1/auth/oauth/{google,github}` | Start an OAuth sign-in (PKCE) |
 | `GET /v1/auth/oauth/{provider}/callback` | Finish it and redirect back to the web app |
 | `POST /v1/auth/signout` | End this session |
-| `DELETE /v1/account` | Delete the account and everything personal in it |
+| `DELETE /v1/account` | Delete the account: access ends now, the rows stay 90 days, then the purge cron erases them |
 | `POST /v1/billing/checkout` | `{plan?: 'basic'\|'pro', interval, currency, mode?: 'subscription'\|'once'}`: start a subscription, or with `mode:'once'` a Razorpay order for one period with no auto-renew (cards and UPI that cannot hold a mandate). `plan` defaults to `pro`. A Basic user checking out Pro is the upgrade (below). INR only so far |
 | `POST /v1/billing/change-plan` | `{plan, interval}`: Basic → Pro at once (a Pro checkout; once it is paid Basic is cancelled and its unused days refunded pro rata), or Pro → Basic at renewal (a Basic subscription with `start_at` = Pro's period end; once authorised, Pro is cancelled at cycle end and the session shows `nextPlan: 'basic'`). Razorpay's own plan update is not used: it refuses UPI and e-mandate subscriptions and lets domestic-card ones change only their offer |
 | `POST /v1/billing/confirm` | Confirm the payment Checkout.js returned: a subscription's `payment_id\|subscription_id` signature, or an order's `order_id\|payment_id`, after which the payment is fetched and must be captured, for the order, at the full price |
@@ -113,6 +113,7 @@ Accounts, billing and the paid AI layer:
 | `POST /v1/cron/embed` | Cron: embed new or changed active jobs and changed profiles (pgvector only) |
 | `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (its own daily allowance, not the monthly ones) |
 | `POST /v1/cron/digest` | Cron: email each Pro user who turned the digest on their unemailed matches (daily, or weekly on their weekday) |
+| `POST /v1/cron/purge-deleted` | Cron: hard-delete accounts deleted more than 90 days ago, `{ purged }` |
 | `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
 | `GET`/`POST`/`DELETE /v1/telegram/link` | Telegram alerts (Pro): `GET` is `{available, linked, username, linked_at}`; `POST` returns `{url}`, a `https://t.me/<bot>?start=<code>` link whose one-time code lasts 15 minutes (`403 upgrade_required` below Pro, `503` without the bot); `DELETE` unlinks |
 | `POST /v1/telegram/webhook/:secret` | Telegram's webhook: `/start <code>` links the chat, `/stop` unlinks it |
@@ -142,7 +143,7 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. Not the alerts bot below. |
 | `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
-| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/match`, `/v1/cron/digest`, see below). Unset leaves them at 404. |
+| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/match`, `/v1/cron/digest`, `/v1/cron/purge-deleted`, see below). Unset leaves them at 404. |
 | `MATCH_MAX_PER_USER` | no | Jobs scored per user per `POST /v1/cron/match` run (default 50). |
 | `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the monthly AI credits (default 40). |
 | `MATCH_STAGE1_K` | no | Stage 1: jobs ranked per user without AI, of which stage 2 takes the best (default 200, max 1,000). |
@@ -215,7 +216,7 @@ There is no database step. On every boot the API brings the schema up to date be
 An unpaid checkout expires at Razorpay after 30 minutes. A user who cancels keeps their plan to the end of the period and subscribes again after it; there is no resume, because Razorpay cannot undo a cancellation. A one-time payment (`mode: 'once'`) is a subscriptions row with `once = TRUE`, the order id as `provider_subscription_id` and `cancel_at_period_end = TRUE`: it is never renewed, cancelled at the provider or reconciled, and the user is Free again when its month (or 3 months) ends. A full refund ends it at once.
 
 ### Billing reconcile (cron)
-Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. It is also what cancels a deleted account's subscription when the provider was unreachable at the time (`DELETE /v1/account` erases the account anyway rather than refusing), so with billing enabled this is not optional. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay (unpaid checkouts only in their first two days, after the paying ones) and re-applies its status, writing nothing when the two already agree:
+Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. It is also what cancels a deleted account's subscription when the provider was unreachable at the time (`DELETE /v1/account` marks the account deleted anyway rather than refusing), so with billing enabled this is not optional. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay (unpaid checkouts only in their first two days, after the paying ones) and re-applies its status, writing nothing when the two already agree:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconcile
 # -> {"checked":12,"updated":1,"failed":0}
@@ -230,6 +231,16 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/match
 # -> {"users":3,"scored":41,"skipped":1}
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/digest
 # -> {"users":2,"sent":2,"failed":0,"deferred":0}
+```
+
+### Deleted accounts (cron)
+`DELETE /v1/account` ends access immediately: every session goes, node and extension tokens, the OAuth identity and every signed-in route refuse the user (`users.deleted_at`), the crons above skip them, any subscription is cancelled, and the email column becomes `deleted+<id>@invalid` (the original is kept encrypted in `deleted_email`) so the same address can open a brand-new account. The rows themselves stay for 90 days, for fraud and billing checks only. `POST /v1/cron/purge-deleted` hard-deletes every account past that: stored files first, then the user row, and `ON DELETE CASCADE` takes the rest; invoices and subscriptions detach. Run it once a day:
+```bash
+curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/purge-deleted
+# -> {"purged":1}
+```
+```crontab
+15 3 * * * curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/purge-deleted >/dev/null
 ```
 
 ### Telegram alerts (Pro)

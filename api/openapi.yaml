@@ -954,11 +954,15 @@ paths:
     delete:
       summary: Delete the Account
       description: >
-        Erases the account: the user row, its OAuth identities, every session, all AI credit usage and
-        request history, its bonus credits and any referral it is part of go (the other side keeps its own bonus credits), and the person loses access immediately. Invoices are kept for tax
-        records with no user attached. Any live subscription is cancelled at the provider first; if
-        the provider cannot be reached the deletion still goes through and
-        `POST /v1/billing/reconcile` cancels the subscription on a later run.
+        The person loses access immediately: every session ends, node and extension tokens, the
+        OAuth identity and every signed-in route refuse the account, the crons skip it, and the
+        email is freed so the same address can open a brand-new account. The account's rows are
+        kept for 90 days, for fraud and billing checks only, and `POST /v1/cron/purge-deleted` then
+        erases them: the user row, its OAuth identities, all AI credit usage and request history,
+        its bonus credits and any referral it is part of (the other side keeps its own bonus
+        credits). Invoices are kept for tax records with no user attached. Any live subscription is
+        cancelled at the provider first; if the provider cannot be reached the deletion still goes
+        through and `POST /v1/billing/reconcile` cancels the subscription on a later run.
       security:
         - sessionCookie: []
       responses:
@@ -1624,6 +1628,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SaasError'
+
+  /v1/cron/purge-deleted:
+    post:
+      summary: Purge Deleted Accounts (cron)
+      description: >
+        Hard-deletes every account that `DELETE /v1/account` marked deleted more than 90 days ago:
+        stored files first, then the user row, with the cascades taking the rest. Run daily. Answers
+        `404` unless `x-cron-token` matches `CRON_TOKEN`.
+      security:
+        - cronToken: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  purged:
+                    type: integer
+        '404':
+          description: No or wrong `x-cron-token`.
 
   /v1/billing/reconcile:
     post:

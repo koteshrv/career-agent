@@ -290,6 +290,9 @@ describe('/v1/resumes', () => {
 
     expect(storedFiles()).toHaveLength(2);
     expect((await json('DELETE', '/v1/account', u.cookie)).statusCode).toBe(204);
+    expect(storedFiles()).toHaveLength(2);
+    await pool.query(`UPDATE users SET deleted_at = NOW() - INTERVAL '91 days' WHERE id = $1`, [u.id]);
+    expect((await json('POST', '/v1/cron/purge-deleted', null, undefined, CRON)).json()).toEqual({ purged: 1 });
     expect(storedFiles()).toHaveLength(0);
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM resumes')).rows[0].n).toBe(0);
   });
