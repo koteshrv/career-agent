@@ -1,7 +1,7 @@
 /**
  * AI for the autofill and the inline helper. Safe to import from content scripts: every call is a message to the
- * background worker, which sends it to the CareerAgent API with the user's sign-in (src/lib/backend.ts). There are no AI
- * vendor keys or calls in the extension.
+ * background worker, which sends it to the CareerAgent API with the user's sign-in (src/lib/backend.ts), or, when the
+ * user pasted their own Gemini key in Settings, straight to Google from this browser (src/lib/gemini.ts).
  *
  * Errors reject with a BridgeError whose message is ready to show: AI_LIMIT, AI_PAUSED, AI_UNAVAILABLE (404,
  * AI hidden), NOT_CONNECTED, UNAUTHENTICATED, UNREACHABLE, PROVIDER_ERROR.
@@ -55,7 +55,15 @@ export function draftAnswer(question: string, job: DraftJob, opts: { maxWords?: 
   );
 }
 
-/** Whether AI buttons should show: signed in, and the API has not answered 404 for an AI route. */
-export function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: 'none' | 'hosted' }> {
+/** Where AI requests go: the account's API, the user's own Gemini key, or nowhere. */
+export type AiMode = 'none' | 'hosted' | 'byok';
+
+/** Whether AI buttons should show: a key is stored, or signed in and the API has not answered 404 for an AI route. */
+export function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {
   return request({ type: 'AI_STATUS' }, 3000);
+}
+
+/** Settings → Test key: one tiny call to Google with the key as typed (not yet saved). */
+export function testOwnKey(key: string, model: string): Promise<{ ok: true; model: string }> {
+  return request({ type: 'AI_TEST_KEY', key, model }, 60_000);
 }

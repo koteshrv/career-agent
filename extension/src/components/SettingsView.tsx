@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
-import { CheckCircle2, AlertTriangle, ExternalLink } from 'lucide-react';
-import { ExtensionSettings, Connection } from '../types';
-import { saveSettings } from '../lib/storage';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, AlertTriangle, ExternalLink, Eye, EyeOff } from 'lucide-react';
+import { ExtensionSettings, Connection, Byok } from '../types';
+import { saveSettings, getByok, saveByok } from '../lib/storage';
 import { PRIVACY_URL } from '../lib/api';
 import { HOSTED_CONNECT_URL, isConnected, disconnect } from '../lib/backend';
-import { Button, Toggle } from './ui';
+import { testOwnKey } from '../lib/ai-client';
+import { DEFAULT_GEMINI_MODEL, GEMINI_MODELS, GEMINI_KEY_URL, redact } from '../lib/gemini';
+import { Button, Toggle, Field, inputClass } from './ui';
 
 interface SettingsViewProps {
   settings: ExtensionSettings;
@@ -18,6 +20,18 @@ type Feedback = { tone: 'success' | 'error'; message: string } | null;
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged, onBack }) => {
   const [feedback, setFeedback] = useState<Feedback>(null);
+  // Bring your own key: lives in chrome.storage.local only (careeragent_byok), read and written here.
+  const [byok, setByok] = useState<Byok>({ geminiKey: '', model: '' });
+  const [stored, setStored] = useState<Byok>({ geminiKey: '', model: '' });
+  const [showKey, setShowKey] = useState(false);
+  const [busy, setBusy] = useState<'test' | 'save' | null>(null);
+
+  useEffect(() => {
+    getByok().then((b) => {
+      setByok(b);
+      setStored(b);
+    });
+  }, []);
 
   const signOut = async () => {
     await disconnect();
@@ -32,13 +46,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
     setFeedback({ tone: 'success', message });
   };
 
+  const fail = (e: unknown) => setFeedback({ tone: 'error', message: redact(e instanceof Error ? e.message : String(e), byok.geminiKey) });
+
+  const testKey = async () => {
+    if (!byok.geminiKey.trim()) return setFeedback({ tone: 'error', message: 'Paste a Gemini API key first.' });
+    setBusy('test');
+    try {
+      const r = await testOwnKey(byok.geminiKey.trim(), byok.model.trim());
+      setFeedback({ tone: 'success', message: `Key works with ${r.model}. Save it to use it.` });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveKey = async (next: Byok) => {
+    setBusy('save');
+    try {
+      await saveByok(next);
+      const b = await getByok();
+      setByok(b);
+      setStored(b);
+      setFeedback({ tone: 'success', message: b.geminiKey ? `Saved. AI requests now go from this browser to Google (${b.model || DEFAULT_GEMINI_MODEL}); CareerAgent credits are not used.` : 'Key removed. AI goes through your CareerAgent account again.' });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const hostedConnected = isConnected(connection);
+  const keyDirty = byok.geminiKey.trim() !== stored.geminiKey || byok.model.trim() !== stored.model;
 
   return (
     <div className="space-y-3">
       <div className="pb-1">
         <h2 className="text-sm font-medium text-foreground">Settings</h2>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">Free with a CareerAgent account, no API keys.</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">Free with a CareerAgent account, or with your own Gemini key.</p>
       </div>
 
       {feedback && (
@@ -53,8 +98,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         <p className="text-[11px] text-muted-foreground">
           {hostedConnected
             ? `Signed in${connection.email ? ` as ${connection.email}` : ''} until ${new Date(connection.expiresAt!).toLocaleDateString()}; careeragent.fyi renews it while you use the dashboard. `
-            : 'Sign in opens careeragent.fyi, which connects the extension. Autofill and tracking work without it; AI field mapping and draft answers need it. '}
-          AI requests count toward your account's AI allowance.
+            : 'Sign in opens careeragent.fyi, which connects the extension. Autofill and tracking work without it; AI field mapping and draft answers need it or your own key below. '}
+          {stored.geminiKey ? 'While your own key is saved, AI requests use it instead of your account.' : "AI requests count toward your account's AI allowance."}
         </p>
         <div className="flex gap-2">
           {!hostedConnected && (
@@ -68,6 +113,64 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
             </Button>
           )}
         </div>
+      </section>
+
+      <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5" aria-labelledby="byok">
+        <h3 id="byok" className="text-xs font-medium text-foreground">AI with your own key</h3>
+        <p className="text-[11px] text-muted-foreground">
+          Paste a Gemini API key and AI field mapping and draft answers run on it. The key stays in this browser; requests go directly from here to Google, count against your own Google quota under Google's terms, and nothing is sent to CareerAgent.{' '}
+          <a href={GEMINI_KEY_URL} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+            Get a free key at Google AI Studio
+          </a>
+          .
+        </p>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="gemini-key" className="text-xs font-medium text-foreground">
+            Gemini API key
+          </label>
+          <div className="relative">
+            <input
+              id="gemini-key"
+              className={`${inputClass} pr-9`}
+              type={showKey ? 'text' : 'password'}
+              value={byok.geminiKey}
+              onChange={(e) => setByok({ ...byok, geminiKey: e.target.value })}
+              placeholder="AIza…"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={200}
+            />
+            <button type="button" onClick={() => setShowKey((v) => !v)} aria-label={showKey ? 'Hide key' : 'Show key'} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer">
+              {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+        </div>
+        <Field label="Model" hint={`Default ${DEFAULT_GEMINI_MODEL}. Any Gemini model id works.`}>
+          <input className={inputClass} list="gemini-models" value={byok.model} onChange={(e) => setByok({ ...byok, model: e.target.value })} placeholder={DEFAULT_GEMINI_MODEL} autoComplete="off" spellCheck={false} maxLength={128} />
+        </Field>
+        <datalist id="gemini-models">
+          {GEMINI_MODELS.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={testKey} disabled={busy !== null || !byok.geminiKey.trim()}>
+            {busy === 'test' ? 'Testing…' : 'Test key'}
+          </Button>
+          <Button size="sm" variant="primary" onClick={() => saveKey(byok)} disabled={busy !== null || !keyDirty || !byok.geminiKey.trim()}>
+            {busy === 'save' ? 'Saving…' : 'Save'}
+          </Button>
+          {stored.geminiKey && (
+            <Button size="sm" variant="ghost" onClick={() => saveKey({ geminiKey: '', model: '' })} disabled={busy !== null}>
+              Remove key
+            </Button>
+          )}
+        </div>
+        {stored.geminiKey && (
+          <p className="text-[11px] text-muted-foreground">
+            Using your key with {stored.model || DEFAULT_GEMINI_MODEL}. If a request to Google fails, you see the error; it is not retried through CareerAgent.
+          </p>
+        )}
       </section>
 
       <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5">

@@ -7,6 +7,7 @@ import {
   StoredResume,
   ResumeMeta,
   Connection,
+  Byok,
 } from '../types';
 import { normalizeQuestion, bankKeyFor } from './answers';
 import { canonicalKey, isBankKey } from './autofill/canonical';
@@ -45,6 +46,7 @@ const KEYS = {
   resume: 'careeragent_resume',
   resumes: 'careeragent_resumes',
   connection: 'careeragent_connection',
+  byok: 'careeragent_byok',
   labelKeys: 'careeragent_label_keys',
 } as const;
 const LEGACY_SYNCED_PROFILE_KEY = 'careeragent_synced_profile';
@@ -124,6 +126,16 @@ export async function getConnection(): Promise<Connection> {
 
 export async function saveConnection(c: Connection): Promise<void> {
   await setStorageItem(KEYS.connection, c);
+}
+
+// Bring your own key: same rule as the connection, its own key so exports and the bridge never carry it.
+export async function getByok(): Promise<Byok> {
+  const b = await getStorageItem<Partial<Byok>>(KEYS.byok, {});
+  return { geminiKey: typeof b?.geminiKey === 'string' ? b.geminiKey : '', model: typeof b?.model === 'string' ? b.model : '' };
+}
+
+export async function saveByok(b: Byok): Promise<void> {
+  await setStorageItem(KEYS.byok, { geminiKey: b.geminiKey.trim(), model: b.model.trim() });
 }
 
 export interface ExportBundle {

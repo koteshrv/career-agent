@@ -5,9 +5,10 @@
  */
 import { HOSTED_API, CAREERAGENT_WEB_URL } from './api';
 import { BridgeError } from './messages';
-import { getConnection, saveConnection, addApplication, getSettings, getApplications } from './storage';
+import { getConnection, saveConnection, addApplication, getSettings, getApplications, getByok } from './storage';
+import * as gemini from './gemini';
 import type { Connection } from '../types';
-import type { BoardJob, DraftJob, DraftResult, FieldMapping, FormField } from './ai-client';
+import type { BoardJob, DraftJob, DraftResult, FieldMapping, FormField, AiMode } from './ai-client';
 
 /** The dashboard page that signs the user in if needed, mints an extension token and posts it to the extension. */
 export const HOSTED_CONNECT_URL = `${CAREERAGENT_WEB_URL}/extension/connect`;
@@ -81,19 +82,29 @@ async function aiCall<T>(op: AiOp, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
+// Routing: a stored Gemini key (Settings → AI with your own key) sends both operations straight to Google
+// (src/lib/gemini.ts) and never to the CareerAgent API; a failure there is shown, never retried through our API.
+// With no key, the signed-in account's /v1/ai/* routes answer.
+
 export async function autofillMap(fields: FormField[]): Promise<FieldMapping[]> {
+  const byok = await getByok();
+  if (byok.geminiKey) return gemini.autofillMap(byok, fields);
   const out = await aiCall<{ mappings?: FieldMapping[] }>('autofill-map', { fields });
   return Array.isArray(out.mappings) ? out.mappings : [];
 }
 
 export async function draftAnswer(question: string, job: DraftJob, maxWords?: number): Promise<DraftResult> {
+  const byok = await getByok();
+  if (byok.geminiKey) return gemini.draftAnswer(byok, question, job, maxWords);
   const out = await aiCall<Partial<DraftResult>>('draft-answer', { question, job, ...(maxWords ? { max_words: Math.min(Math.max(Math.round(maxWords), 10), 150) } : {}) });
   return { answer: String(out.answer ?? ''), grounded: out.grounded === true, notes: String(out.notes ?? '') };
 }
 
-export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: Connection['mode'] }> {
-  const c = await getConnection();
+/** `mode` is where AI requests go: the user's own key wins over the account. */
+export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {
+  const [c, byok] = await Promise.all([getConnection(), getByok()]);
   const connected = isConnected(c);
+  if (byok.geminiKey) return { connected, ai: true, mode: 'byok' };
   return { connected, ai: connected && !c.aiMissing, mode: c.mode };
 }
 
@@ -119,6 +130,11 @@ export async function clearHostedToken(): Promise<{ cleared: boolean }> {
 export async function hostedTokenState(): Promise<{ mode: Connection['mode']; expiresAt: string | null }> {
   const c = await getConnection();
   return { mode: c.mode, expiresAt: c.mode === 'hosted' && isConnected(c) ? c.expiresAt! : null };
+}
+
+/** For bridge ping: whether the extension's AI runs on the user's own key (the key itself never crosses the bridge). */
+export async function byokState(): Promise<boolean> {
+  return !!(await getByok()).geminiKey;
 }
 
 export async function disconnect(): Promise<void> {

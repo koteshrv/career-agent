@@ -14,6 +14,7 @@ import {
   migrateLegacyData,
 } from '../src/lib/storage';
 import { autofillMap, draftAnswer, aiStatus, queueJob, queueState } from '../src/lib/backend';
+import { testKey } from '../src/lib/gemini';
 import { listen, request as _request, requestTab, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
@@ -82,10 +83,11 @@ export default defineBackground(() => {
 
   // Messages from our own popup and content scripts
   listen({
-    // AI goes to the connected backend only (src/lib/backend.ts); there are no vendor keys in the extension.
+    // AI goes to the connected backend, or straight to Google on the user's own key (src/lib/backend.ts routes).
     AI_AUTOFILL_MAP: ({ fields }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 100) : [])),
     AI_DRAFT_ANSWER: ({ question, job, maxWords }) => withKeepalive(draftAnswer(String(question ?? '').slice(0, 2000), job, maxWords)),
     AI_STATUS: () => aiStatus(),
+    AI_TEST_KEY: ({ key, model }) => withKeepalive(testKey(String(key ?? '').slice(0, 200), String(model ?? '').slice(0, 128))),
     QUEUE_JOB: async ({ job }) => {
       if (!job?.url || !job.description) throw new BridgeError('BAD_PAYLOAD', 'No posting details on this page');
       return queueJob(job);

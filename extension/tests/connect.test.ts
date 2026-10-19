@@ -174,8 +174,10 @@ describe('Queue button', () => {
 
 describe('Store manifest', () => {
   const cfg = readFileSync(new URL('../wxt.config.ts', import.meta.url), 'utf8');
-  it('names no AI vendor host anywhere', () => {
-    for (const host of ['generativelanguage.googleapis.com', 'api.openai.com', 'api.anthropic.com', 'api.groq.com']) assert.ok(!cfg.includes(host), host);
+  it('names no AI vendor host but Gemini, and that one only in connect-src (no host permission)', () => {
+    for (const host of ['api.openai.com', 'api.anthropic.com', 'api.groq.com']) assert.ok(!cfg.includes(host), host);
+    const hosts = /host_permissions: \[([^\]]*)\]/.exec(cfg)?.[1] ?? '';
+    assert.ok(hosts.includes('API_HOST') && !hosts.includes('GEMINI_HOST') && !hosts.includes('googleapis'), 'Gemini is reached by CORS, not a host permission');
   });
   it('keeps the description under the store limit and the permissions to the listed set', () => {
     const d = /const DESCRIPTION = '([^']+)'/.exec(cfg)?.[1] ?? '';
@@ -183,7 +185,7 @@ describe('Store manifest', () => {
     assert.ok(!cfg.includes('optional_host_permissions'), 'no optional host permissions');
     assert.ok(!cfg.includes('<all_urls>'));
     assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage'\]/);
-    assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
+    assert.match(cfg, /connect-src 'self' \$\{API_HOST\} \$\{GEMINI_HOST\}\$\{mode/, 'extension pages talk to the API host and Google only');
   });
   it('no self-host routes and no runtime permission requests anywhere in the source', () => {
     const files = ['src', 'entrypoints'].flatMap((d) =>

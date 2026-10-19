@@ -148,6 +148,14 @@ export interface Connection {
   aiMissing?: boolean;
 }
 
+/** Bring your own key: stored in its own storage key, never in settings, exports or the bridge. */
+export interface Byok {
+  /** A Gemini API key the user pasted; empty means AI goes through the CareerAgent account. */
+  geminiKey: string;
+  /** Gemini model id; empty means the default. */
+  model: string;
+}
+
 export interface ExtensionSettings {
   /** Opt-in, default off: share anonymous usage stats (see README "Data sent"). */
   shareAnonymousStats: boolean;

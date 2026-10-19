@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, ApplicationStatus, CandidateProfile, StoredResume, CompanySignal, AutofillResult, FillReport, Connection } from '../../src/types';
-import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
+import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, getByok, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
 import { request, requestTab, BridgeError } from '../../src/lib/messages';
 import { dueFollowUps } from '../../src/lib/followups';
 import { isConnected } from '../../src/lib/backend';
@@ -15,6 +15,7 @@ export const App: React.FC = () => {
   const [view, setView] = useState<ExtensionView>('job');
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [connection, setConnection] = useState<Connection>({ mode: 'none' });
+  const [ownKey, setOwnKey] = useState(false);
   const [profile, setProfile] = useState<CandidateProfile>(DEFAULT_PROFILE);
   const [resume, setResume] = useState<StoredResume | null>(null);
   const [apps, setApps] = useState<TrackedApplication[]>([]);
@@ -39,9 +40,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     (async () => {
-      const [s, p, a, r, c] = await Promise.all([getSettings(), getProfile(), getApplications(), getResume(), getConnection()]);
+      const [s, p, a, r, c, b] = await Promise.all([getSettings(), getProfile(), getApplications(), getResume(), getConnection(), getByok()]);
       setSettings(s);
       setConnection(c);
+      setOwnKey(!!b.geminiKey);
       setProfile(p);
       setApps(a);
       setResume(r);
@@ -49,6 +51,7 @@ export const App: React.FC = () => {
     const onChange = (changes: Record<string, unknown>, area: string) => {
       if (area === 'local' && 'careeragent_applications' in changes) refreshApps();
       if (area === 'local' && 'careeragent_connection' in changes) getConnection().then(setConnection);
+      if (area === 'local' && 'careeragent_byok' in changes) getByok().then((b) => setOwnKey(!!b.geminiKey));
     };
     chrome.storage.onChanged.addListener(onChange);
     return () => chrome.storage.onChanged.removeListener(onChange);
@@ -131,7 +134,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="flex h-[560px] w-[380px] flex-col bg-background text-foreground">
-      <Header connection={connection} onOpenSettings={() => setView('settings')} />
+      <Header connection={connection} ownKey={ownKey} onOpenSettings={() => setView('settings')} />
       <main className="flex-1 overflow-y-auto overscroll-contain p-3.5">
         {view === 'job' && (
           <JobView
@@ -145,7 +148,7 @@ export const App: React.FC = () => {
             autofill={autofill}
             skills={skills}
             signal={signal}
-            aiReady={isConnected(connection) && !connection.aiMissing}
+            aiReady={ownKey || (isConnected(connection) && !connection.aiMissing)}
             onOpenSettings={() => setView('settings')}
           />
         )}
