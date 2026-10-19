@@ -42,7 +42,7 @@ We build CareerAgent, so read this knowing that. We have tried to keep to facts 
 On 19 October 2026, CareerAgent listed **108,915 open jobs at 188 employers in India**, and 198,214 at 266 employers across 62 countries, all read from the employers' own career sites.
 
 - **Prices that include everything.** Free, ₹149 or ₹299 a month is what you pay, with nothing added at checkout. Naukri adds GST at checkout, and many US-built tools charge in US dollars, where your bank may add conversion fees.
-- **Your data stays on your device.** Your pipeline, drafts and full profile are kept in your browser and the extension, not on our servers. If you sign in, we keep only the matching profile used to score jobs for you ([Privacy and deleting your account](/help/privacy-and-deleting-your-account)).
+- **Your pipeline stays on your device.** The jobs you save and apply to are kept in your browser and the extension, not on our servers. With an account we store what scoring and your documents need: your email, your matching profile, your match scores, and any resumes or documents you upload or save. We never sell your data or show ads ([what we store](/help/privacy-and-deleting-your-account)).
 - **It never acts as you.** The extension fills application forms in your own browser. It never signs in to a site and never submits an application. You do.
 - **Scores that show the gap.** Each match score lists the skills you bring and the ones the job still wants.
 - **Built for Indian forms.** Your profile holds current and expected CTC in LPA, your notice period, whether you are serving notice and your last working day.
