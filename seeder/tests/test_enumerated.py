@@ -75,6 +75,21 @@ def test_enumerated_loading_collision_and_tier_filter():
     assert runner.load_all_providers(path2, tier="enumerated") == []
 
 
+def test_seeded_tier_is_opt_in_and_skips_taken_names():
+    curated = [{"company": "Stripe", "provider": "greenhouse", "api": "x"}]
+    enumerated = [{"company": "EnumCo", "provider": "lever", "api": "y", "tier": "enumerated", "jobs_found": 1}]
+    path = _write_providers(curated, enumerated)
+    seeded = [{"company": "SeedCo", "provider": "ashby", "url": "u", "tier": "seeded", "jobs_found": 9},
+              {"company": "enumco", "provider": "ashby", "url": "u2", "tier": "seeded"}]  # name taken: skipped
+    with open(os.path.join(os.path.dirname(path), "providers-seeded.json"), "w") as f:
+        json.dump(seeded, f)
+    got = runner.load_all_providers(path, tier="seeded")
+    assert [t["company"] for t in got] == ["SeedCo"]
+    assert got[0]["tier"] == "enumerated" and got[0]["skip_jd_fetch"] is True  # runs the enumerated batch pipeline
+    assert "SeedCo" not in [t["company"] for t in runner.load_all_providers(path)]  # never part of "all"
+    assert "SeedCo" not in [t["company"] for t in runner.load_all_providers(path, tier="enumerated")]
+
+
 def test_hash_bucket_scheduling_is_a_deterministic_daily_slice():
     targets = [{"company": f"enumco-{i}", "tier": "enumerated"} for i in range(2400)]
     targets.append({"company": "Curated"})
