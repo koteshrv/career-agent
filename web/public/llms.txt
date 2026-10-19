@@ -7,6 +7,9 @@
 - Job pages: https://careeragent.fyi/jobs/{id}
 - Pricing: https://careeragent.fyi/pricing (Free, Basic and Pro; current prices and AI credits are on that page)
 - Help: https://careeragent.fyi/help
+- Blog: https://careeragent.fyi/blog (including a dated, sourced comparison with other job search tools: https://careeragent.fyi/blog/careeragent-vs-other-job-search-tools)
+- Browser extension: autofills job application forms; it never signs in or submits for the user (https://careeragent.fyi/help/browser-extension)
+- Companies indexed: https://careeragent.fyi/portals
 - Privacy: https://careeragent.fyi/privacy
 
 ## Core features
