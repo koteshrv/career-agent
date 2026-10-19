@@ -59,10 +59,12 @@ export async function makeBrowserCtx(startUrl) {
   const launchOpts = { headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
   const browser = await chromium.launch(launchOpts).catch(() => chromium.launch({ ...launchOpts, channel: 'chrome' }));
   let page;
+  let landing;
   try {
     const context = await browser.newContext({ userAgent: BROWSER_LIKE_USER_AGENT, viewport: { width: 1366, height: 900 } });
     page = await context.newPage();
-    await page.goto(startUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    const res = await page.goto(startUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    landing = { status: res?.status() ?? null, url: page.url() };
     await page.waitForTimeout(SETTLE_MS);
   } catch (err) {
     await browser.close();
@@ -86,6 +88,11 @@ export async function makeBrowserCtx(startUrl) {
 
   const ctx = {
     transport: 'browser',
+    // How the start page answered, so a provider can tell a block (403, a login) from a board.
+    landing,
+    // Runs `fn(arg)` in the loaded page, for a provider that calls the page's own scripts
+    // (successfactors-classic.mjs and its DWR proxy). Plain data in and out.
+    evaluate: (fn, arg) => page.evaluate(fn, arg),
     fetchText: async (url, opts) => (await request(url, opts)).text,
     fetchJson: async (url, opts) => JSON.parse((await request(url, opts)).text),
     fetchResponse: async (url, opts) => {

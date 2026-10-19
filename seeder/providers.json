@@ -10437,5 +10437,185 @@
     "careers_url": "https://careers.indegene.com",
     "domain": "it-services",
     "sfLocation": "India"
+  },
+  {
+    "company": "SBI Funds Management",
+    "provider": "workline",
+    "careers_url": "https://app1397.workline.hr/CPortal/GeneralOpening.aspx",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Truhome Finance",
+    "provider": "workline",
+    "careers_url": "https://app1331.workline.hr/CPortal/GeneralOpening.aspx",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Cloudnine Hospitals",
+    "provider": "zinghr",
+    "careers_url": "https://zingnext.zinghr.com/portal/embed/career-website?CareerClientKey=RTY55-856EF-SDF88",
+    "domain": "healthcare"
+  },
+  {
+    "company": "LoanTap",
+    "provider": "zinghr",
+    "careers_url": "https://zingnext.zinghr.com/portal/embed/career-website?CareerClientKey=IJ5X7-BNT5F-7NMFG",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "KPMG India",
+    "provider": "talentrecruit",
+    "careers_url": "https://kpmgindia.talentrecruit.com/career-page",
+    "domain": "consulting",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Grant Thornton Bharat",
+    "provider": "talentrecruit",
+    "careers_url": "https://gtprod.talentrecruit.com/career-page",
+    "domain": "consulting",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "RenewBuy",
+    "provider": "talentrecruit",
+    "careers_url": "https://renewbuy.talentrecruit.com/career-page",
+    "domain": "banking-finance",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Voltas",
+    "provider": "talentrecruit",
+    "careers_url": "https://voltas.talentrecruit.com/career-page",
+    "domain": "manufacturing",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "YES Bank",
+    "provider": "talentrecruit",
+    "careers_url": "https://yesforyou.talentrecruit.com/career-page",
+    "domain": "banking-finance",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Zydus Wellness",
+    "provider": "talentrecruit",
+    "careers_url": "https://zyduswellness.talentrecruit.com/career-page",
+    "domain": "fmcg",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "TVS Credit Services",
+    "provider": "talentrecruit",
+    "careers_url": "https://tvscredit.talentrecruit.com/career-page",
+    "domain": "banking-finance",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Alten India",
+    "provider": "talentrecruit",
+    "careers_url": "https://altenindia.talentrecruit.com/career-page",
+    "domain": "engineering",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Apexon",
+    "provider": "talentrecruit",
+    "careers_url": "https://apexon.talentrecruit.com/career-page",
+    "domain": "it-services",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Mitsubishi Power India",
+    "provider": "talentrecruit",
+    "careers_url": "https://mitsubishi.talentrecruit.com/career-page",
+    "domain": "engineering",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Mother Dairy",
+    "provider": "talentrecruit",
+    "careers_url": "https://motherdairy.talentrecruit.com/career-page",
+    "domain": "fmcg",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Oberoi Realty",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career44.sapsf.com/career?company=oberoireal",
+    "domain": "real-estate"
+  },
+  {
+    "company": "Biocon",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career10.successfactors.com/career?company=bioconlimi",
+    "domain": "pharma",
+    "notes": "One portal for Biocon and Biocon Biologics (legal entity column)."
+  },
+  {
+    "company": "Avenue Supermarts (DMart)",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career10.successfactors.com/career?company=avenuesupe",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "PI Industries",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career10.successfactors.com/career?company=PI",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "KEC International (RPG Group)",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career8.successfactors.com/career?company=C0014469929P",
+    "domain": "engineering",
+    "notes": "RPG Group portal: KEC, CEAT, RPG Life Sciences, Raychem RPG and others in one list."
+  },
+  {
+    "company": "Axtria",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career10.successfactors.com/career?company=axtriaindiP",
+    "domain": "it-services"
+  },
+  {
+    "company": "Narayana Health",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career44.sapsf.com/career?company=narayanahr&site=VjItMC1hMS1zV3VaRTM2QkFOWlVjbmtsQzM3K3JnPT0&lang=en_GB",
+    "domain": "healthcare",
+    "notes": "lang=en_GB is required: the default en_US list is empty."
+  },
+  {
+    "company": "Jyothy Labs",
+    "provider": "successfactors-classic",
+    "careers_url": "https://career44.sapsf.com/career?company=jyothylabs",
+    "domain": "fmcg"
+  },
+  {
+    "company": "Liebherr",
+    "provider": "successfactors",
+    "careers_url": "https://careers.liebherr.com",
+    "domain": "engineering",
+    "notes": "Linked from liebherr.com/en-in as classic portal career5 company=LiMySLive; its job pages redirect here (RMK)."
+  },
+  {
+    "company": "Grundfos",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.grundfos.com",
+    "domain": "engineering",
+    "notes": "Classic portal career5 company=grundfosP1 redirects job pages here (RMK)."
+  },
+  {
+    "company": "Wartsila",
+    "provider": "successfactors",
+    "careers_url": "https://careers.wartsila.com",
+    "domain": "engineering",
+    "notes": "Classic portal career2 company=Wartsila redirects job pages here (RMK)."
+  },
+  {
+    "company": "Novo Nordisk",
+    "provider": "successfactors",
+    "careers_url": "https://careers.novonordisk.com",
+    "domain": "pharma",
+    "notes": "Classic portal career2 company=novonordisk redirects job pages here (RMK)."
   }
 ]

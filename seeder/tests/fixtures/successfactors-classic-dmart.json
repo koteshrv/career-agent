@@ -1,0 +1,182 @@
+{
+ "payload": {
+  "filters": {
+   "configs": {
+    "filters": [
+     {
+      "fieldName": "keyword",
+      "label": "Keywords"
+     },
+     {
+      "fieldName": "customFilter_filter1",
+      "label": "Entity"
+     },
+     {
+      "fieldName": "customFilter_filter2",
+      "label": "Location"
+     },
+     {
+      "fieldName": "customFilter_filter3",
+      "label": "Cities"
+     },
+     {
+      "fieldName": "customFilter_filter4",
+      "label": "Job Function"
+     }
+    ]
+   }
+  },
+  "results": {
+   "applyWithLinkedInEnabled": false,
+   "detailURLPrefix": "/career?career%5fns=job%5flisting&company=avenuesupe&navBarLevel=JOB%5fSEARCH&rcm%5fsite%5flocale=en%5fUS&career_job_req_id=",
+   "disableEmailJobToFriendExternal": false,
+   "disableEmailJobToFriendInternal": false,
+   "internalSearch": false,
+   "localeDistanceUnitMiles": true,
+   "options": {
+    "pagination": {
+     "currentPage": 1,
+     "endRow": 10,
+     "increaseCandSummaryPagination": false,
+     "pageSize": 10,
+     "startRow": 1,
+     "totalCount": 3
+    },
+    "sortByColumn": "JOB_POSTING_DATE",
+    "sortOrder": "DESC"
+   },
+   "ownershipConfigured": false,
+   "postingCount": 3,
+   "postings": [
+    {
+     "corporatePosting": true,
+     "defaultLocale": "en_US",
+     "id": 140329,
+     "jobReqSecKey": "redacted",
+     "multiLingualTitles": null,
+     "operatorId": null,
+     "operatorName": null,
+     "otherValues": [
+      [
+       {
+        "fieldId": "filter1",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": ""
+       },
+       {
+        "fieldId": "filter2",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": "Maharashtra"
+       },
+       {
+        "fieldId": "filter3",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": "Ratnagiri"
+       }
+      ],
+      [
+       {
+        "fieldId": "filter4",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": ""
+       }
+      ]
+     ],
+     "postingDate": "10/17/2026",
+     "showReferJobToFriend": false,
+     "title": "FLOOR_CORE FMCG NFOOD"
+    },
+    {
+     "corporatePosting": true,
+     "defaultLocale": "en_US",
+     "id": 140122,
+     "jobReqSecKey": "redacted",
+     "multiLingualTitles": null,
+     "operatorId": null,
+     "operatorName": null,
+     "otherValues": [
+      [
+       {
+        "fieldId": "filter1",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": ""
+       },
+       {
+        "fieldId": "filter2",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": "Karnataka"
+       },
+       {
+        "fieldId": "filter3",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": "Belgaon"
+       }
+      ],
+      [
+       {
+        "fieldId": "filter4",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": ""
+       }
+      ]
+     ],
+     "postingDate": "10/16/2026",
+     "showReferJobToFriend": false,
+     "title": "Jr. Officer - Floor"
+    },
+    {
+     "corporatePosting": true,
+     "defaultLocale": "en_US",
+     "id": 140025,
+     "jobReqSecKey": "redacted",
+     "multiLingualTitles": null,
+     "operatorId": null,
+     "operatorName": null,
+     "otherValues": [
+      [
+       {
+        "fieldId": "filter1",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": ""
+       },
+       {
+        "fieldId": "filter2",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": "Haryana"
+       },
+       {
+        "fieldId": "filter3",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": "Hasangarh"
+       }
+      ],
+      [
+       {
+        "fieldId": "filter4",
+        "internalVal": null,
+        "longVal": null,
+        "shortVal": ""
+       }
+      ]
+     ],
+     "postingDate": "10/15/2026",
+     "showReferJobToFriend": false,
+     "title": "JUNIOR MANAGER PGI"
+    }
+   ],
+   "radialDistances": {},
+   "userLoggedIn": false
+  }
+ }
+}
