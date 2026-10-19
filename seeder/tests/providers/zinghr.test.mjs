@@ -59,7 +59,7 @@ test('normalizes a posting; the URL is the widget plus the requisition id', () =
   assert.equal(rows, 1);
   assert.deepEqual(jobs, [{
     title: 'Staff Nurse 1',
-    url: `${WIDGET}#9001`,
+    url: `${WIDGET}#requisition/9001`,
     company: 'Acme',
     location: 'Bengaluru, India',
     postedAt: Date.parse('2026-10-01T00:00:00'),

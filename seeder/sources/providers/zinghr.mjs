@@ -15,6 +15,8 @@
 //
 // The widget is a single-page app with no per-posting address, so a posting's URL is the
 // widget with the requisition id in the fragment: stable, unique, and opens the board.
+// The fragment carries a "/" (`#requisition/<id>`): fetcher/fingerprint.py keeps only such
+// client-side-route fragments, and drops a bare `#<id>`, which made every posting one job.
 //
 // `zingnext.zinghr.com` / `portal.zinghr.com` URLs are auto-detected; an employer's own
 // careers page needs an explicit `provider: "zinghr"` and `zinghr: { clientKey }`.
@@ -92,7 +94,7 @@ export function parseZinghrPage(json, company, key) {
     if (id === null) continue;
     jobs.push({
       title,
-      url: `${WIDGET}?CareerClientKey=${key}#${id}`,
+      url: `${WIDGET}?CareerClientKey=${key}#requisition/${id}`,
       company,
       location: typeof row.location === 'string' ? row.location.trim() : '',
       postedAt: toEpochMs(row.startDate),
