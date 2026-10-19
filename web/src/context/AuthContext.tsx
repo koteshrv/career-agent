@@ -3,6 +3,7 @@ import { ApiError, saas } from '../lib/saas/client';
 import { clearRef, isNewAccount, pendingRef } from '../lib/referral';
 import { useToast } from '../components/ui/toast';
 import { pullServerProfile } from '../lib/serverProfile';
+import { flushAccount, loadAccount, onSyncError } from '../lib/profileStorage';
 import { clearHostedToken, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
 import type { Allowance, Feature, PlanId, Session } from '../lib/saas/types';
 import { allowanceLeft } from '../lib/saas/limits';
@@ -66,19 +67,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try { setSession(await saas().getSession()); } catch { setSession(null); } finally { setLoading(false); }
   }, []);
-  const signOut = useCallback(async () => { void clearHostedToken(); await saas().signOut().catch(() => {}); setSession(null); }, []);
+  const signOut = useCallback(async () => {
+    void clearHostedToken();
+    await flushAccount().catch(() => {}); // a profile change still waiting to be sent
+    await saas().signOut().catch(() => {});
+    setSession(null);
+  }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  // A signed-in user's profile lives on the server too; fold it into this browser once per sign-in.
-  // The extension's sign-in comes from this one too.
+  // Personal data lives in the account (src/lib/profileStorage.ts): loaded on sign-in, dropped from memory on
+  // sign-out. The matching profile then fills what the full profile lacks. The extension's sign-in comes from this one too.
   const userId = session?.user.id;
   const email = session?.user.email;
   useEffect(() => {
-    if (!userId) return;
-    void pullServerProfile();
-    if (email) void renewExtensionToken(email);
-  }, [userId, email]);
+    if (loading) return;
+    void loadAccount(userId ?? null).then(() => { if (userId) void pullServerProfile(); });
+    if (userId && email) void renewExtensionToken(email);
+  }, [userId, email, loading]);
 
   // An invite link opened before signing up: claim it for a new account, then show the bonus. Kept on a network or
   // server error, dropped on any answer (rewarded, rejected, already used, unknown) and for an older account.
@@ -101,6 +107,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, createdAt, toast, refresh]);
 
   useEffect(() => { knownPlan = session?.subscription.plan ?? 'free'; }, [session]);
+
+  useEffect(() => onSyncError((message) => toast(message, 'error')), [toast]);
 
   useEffect(() => {
     const onCredits = (e: Event) => {

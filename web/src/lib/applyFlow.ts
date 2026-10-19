@@ -1,6 +1,6 @@
 import type { Job } from './api';
 import type { TrackedApplication } from '../types/tracker';
-import { addTrackedApplication, getStoredApplications, SYNC_EVENT, updateApplicationStatus } from './profileStorage';
+import { accountUserId, addTrackedApplication, getStoredApplications, SYNC_EVENT, updateApplicationStatus } from './profileStorage';
 
 /** Applying from a phone, where no extension fills the employer's form: the "Applied?" check and its pipeline write. */
 
@@ -14,8 +14,8 @@ export const trackedFor = (apps: TrackedApplication[], job: Job) =>
 export const isApplied = (app?: TrackedApplication) => Boolean(app && (app.status === 'APPLIED' || app.status === 'INTERVIEWING' || app.status === 'OFFER'));
 
 /**
- * Moves the posting to APPLIED in the pipeline (the same tracker the Pipeline page reads, so in a self-hosted build
- * that is the job's row in the local database). Adds it first if it is not tracked yet.
+ * Moves the posting to APPLIED in the account's pipeline (the one the Pipeline page reads). Adds it first if it is not
+ * tracked yet.
  */
 export function markApplied(job: Job) {
   const tracked = trackedFor(getStoredApplications(), job);
@@ -43,6 +43,8 @@ export function noteApplyTap(jobId: string) {
 export function shouldAskApplied(job: Job): boolean {
   try {
     if (sessionStorage.getItem(PENDING) !== job.id) return false;
+    // The pipeline is the account's: signed out there is nothing to mark.
+    if (!accountUserId()) return false;
     sessionStorage.removeItem(PENDING);
     const asked = askedIds();
     if (!isPhoneWidth() || asked.includes(job.id) || isApplied(trackedFor(getStoredApplications(), job))) return false;

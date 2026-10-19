@@ -1,9 +1,11 @@
-import { ApiError, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
+import { ApiError, type AccountDetails, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
 import { planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Session, Usage } from './types';
 import { profileResume } from '../tailoredResume';
 import { DEFAULT_PROFILE } from '../../types/profile';
+import type { TrackedApplication } from '../../types/tracker';
+import type { SavedDraft } from '../drafts';
 
 /**
  * In-browser stand-in for the account API, installed only when VITE_SAAS_MOCK=1.
@@ -28,6 +30,11 @@ interface MockState {
   telegram?: { username: string | null; linked_at: string } | null;
   /** This account has claimed an invite. */
   referred?: boolean;
+  /** Account sync: what the API keeps in user_profile_details, user_pipeline, user_job_scores and user_drafts. */
+  details?: AccountDetails | null;
+  pipeline?: TrackedApplication[];
+  scores?: ServerScore[];
+  drafts?: SavedDraft[];
 }
 
 /**
@@ -262,6 +269,10 @@ export const mockClient: SaasClient = {
           model: 'mock',
         };
       });
+      // As on the API, the account keeps the scores (GET /v1/scores).
+      void withState((st) => {
+        st.scores = [...results.map((r) => ({ id: r.id, score: r.score, verdict: r.verdict, reason: r.reason, matches: r.matches, gaps: r.gaps, scoredAt: evaluatedAt })), ...(st.scores ?? []).filter((x) => !results.some((r) => r.id === x.id))];
+      });
       return { results, creditsLeft };
     }),
 
@@ -318,6 +329,24 @@ export const mockClient: SaasClient = {
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
   // ponytail: the mock has no server-side matcher, so For you always falls back to in-browser evaluation.
   listMatches: () => withState(() => ({ matches: [] })),
+  getProfileDetails: () => withState((s) => ({ details: s.details ?? null, updated_at: null })),
+  putProfileDetails: (details) => withState((s) => { s.details = details; return { details }; }),
+  listPipeline: () => withState((s) => ({ items: s.pipeline ?? [] })),
+  putPipelineItem: (item) => withState((s) => { s.pipeline = [item, ...(s.pipeline ?? []).filter((a) => a.id !== item.id)]; return { item }; }),
+  deletePipelineItem: (id) => withState((s) => { s.pipeline = (s.pipeline ?? []).filter((a) => a.id !== id); }),
+  listScores: () => withState((s) => ({ scores: s.scores ?? [] })),
+  listDrafts: () => withState((s) => ({ drafts: s.drafts ?? [] })),
+  putDraft: (draft) => withState((s) => { s.drafts = [draft, ...(s.drafts ?? []).filter((d) => d.key !== draft.key)].slice(0, 24); return {}; }),
+  importAccount: (body) => withState((s) => {
+    const add = <T>(have: T[] | undefined, more: T[] | undefined, id: (x: T) => string) => [...(have ?? []), ...(more ?? []).filter((m) => !(have ?? []).some((h) => id(h) === id(m)))];
+    const details = !s.details && Boolean(body.details);
+    if (details) s.details = body.details;
+    s.pipeline = add(s.pipeline, body.pipeline, (a) => a.id);
+    s.scores = add(s.scores, body.scores?.map((x) => ({ ...x, reason: x.reason ?? '', matches: x.matches ?? [], gaps: x.gaps ?? [], scoredAt: x.scoredAt ?? new Date().toISOString() })), (x) => x.id);
+    s.drafts = add(s.drafts, body.drafts, (d) => d.key);
+    return { details, pipeline: body.pipeline?.length ?? 0, scores: body.scores?.length ?? 0, drafts: body.drafts?.length ?? 0, answers: body.answers?.length ?? 0 };
+  }),
+  exportAccount: () => withState((s) => new Blob([JSON.stringify({ exported_at: new Date().toISOString(), account: s.account?.user, profile_details: s.details, pipeline: s.pipeline, drafts: s.drafts, scores: s.scores }, null, 2)], { type: 'application/json' })),
   extensionToken: () =>
     localStorage.getItem('careeragent-saas-mock-no-ext-token') === '1'
       ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))

@@ -2,113 +2,386 @@ import { useSyncExternalStore } from 'react';
 import type { CandidateProfile } from '../types/profile';
 import { DEFAULT_PROFILE, profileReadyForAi } from '../types/profile';
 import type { TrackedApplication, ApplicationStatus } from '../types/tracker';
+import type { JobEvaluation } from './evaluations';
+import type { SavedDraft } from './drafts';
+import type { SearchDefaults } from './jobQuery';
 import { sendExtensionMessage, type ExtensionState } from './extensionBridge';
+import { saas, type AccountImport, type ServerScore } from './saas/client';
 
 /**
- * Local-first store. localStorage is the cache the pages read synchronously; the extension's
- * chrome.storage.local is the canonical copy. Every write here is pushed to the extension as a
- * per-record upsert/delete, and hydrateFromExtension() pulls and merges (last-write-wins per record
- * on updatedAt) on load and when the tab regains focus. Pages re-read on the `careeragent_sync` event.
+ * The signed-in account's personal data, held in memory and kept in the account (career-agent-api src/saas/sync.ts):
+ * the full profile with search defaults and pins (one document), the pipeline, scores and drafts. Nothing personal
+ * is written to this browser. Signed out (or still loading) everything reads empty and writes do nothing; the
+ * pages ask to sign in.
+ *
+ * Pages read synchronously and re-read on events: SYNC_EVENT (profile, search defaults, pipeline, loading), and
+ * their own events for scores, drafts and pins. loadAccount() runs on sign-in, refreshAccount() when the tab regains
+ * focus, so a change on another device shows here too.
+ *
+ * The extension keeps its own copy until its next version reads the account: every profile and pipeline change is
+ * pushed to it, and hydrateFromExtension() takes in what it saved since this browser last synced.
  */
-const PROFILE_KEY = 'careeragent_candidate_profile';
-const TRACKER_KEY = 'careeragent_tracked_applications';
-const DELETED_KEY = 'careeragent_deleted_application_ids';
 export const SYNC_EVENT = 'careeragent_sync';
+export const EVALUATIONS_EVENT = 'careeragent_evaluations_updated';
+export const DRAFTS_EVENT = 'careeragent_drafts_updated';
+export const PINS_EVENT = 'careeragent_foryou_updated';
+const ERROR_EVENT = 'careeragent_sync_error';
+const ALL_EVENTS = [SYNC_EVENT, EVALUATIONS_EVENT, DRAFTS_EVENT, PINS_EVENT];
 
+const EMPTY_FILTERS: SearchDefaults = { roles: '', keywords: '', excludes: '', location: '' };
+const DRAFTS_KEEP = 24;
+
+interface Data {
+  /** null: the account has no profile yet. */
+  profile: CandidateProfile | null;
+  filters: SearchDefaults;
+  pins: string[];
+  applications: TrackedApplication[];
+  evaluations: Record<string, JobEvaluation>;
+  drafts: Record<string, SavedDraft>;
+}
+const EMPTY: Data = { profile: null, filters: EMPTY_FILTERS, pins: [], applications: [], evaluations: {}, drafts: {} };
+
+let userId: string | null = null;
+let loaded = false;
+/** The last load failed: the pages offer a retry and stay read-only. */
+let loadFailed = false;
+let data: Data = EMPTY;
+/** Writes in flight or waiting: a refresh then would put back what was just changed. */
+let pending = 0;
+
+const emit = (...events: string[]) => events.forEach((e) => window.dispatchEvent(new Event(e)));
 const ts = (iso?: string) => (iso ? Date.parse(iso) || 0 : 0);
-const notifySync = () => window.dispatchEvent(new Event(SYNC_EVENT));
-const push = (req: Parameters<typeof sendExtensionMessage>[0]) => sendExtensionMessage(req).catch(() => {});
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const isJson = (s: string) => { try { JSON.parse(s); return true; } catch { return false; } };
+/** Writes need the account loaded: before that, a write would replace the account's copy with an empty one. */
+const writable = () => Boolean(userId && loaded);
+
+/** A failed save, for the toast in AuthProvider; the change stays on screen. */
+function failed(what: string, err: unknown) {
+  console.error(`Saving ${what} to the account failed:`, err);
+  window.dispatchEvent(new CustomEvent(ERROR_EVENT, { detail: `Not saved to your account: ${err instanceof Error ? err.message : String(err)}` }));
+}
+export const onSyncError = (cb: (message: string) => void) => {
+  const h = (e: Event) => cb((e as CustomEvent<string>).detail);
+  window.addEventListener(ERROR_EVENT, h);
+  return () => window.removeEventListener(ERROR_EVENT, h);
+};
+
+function write(what: string, run: () => Promise<unknown>): void {
+  pending++;
+  run().catch((err) => failed(what, err)).finally(() => { pending--; });
+}
+
+const extension = (req: Parameters<typeof sendExtensionMessage>[0]) => void sendExtensionMessage(req).catch(() => {});
+
+// ---------------------------------------------------------------- hooks
+
+const subscribe = (events: string[]) => (cb: () => void) => {
+  events.forEach((e) => window.addEventListener(e, cb));
+  return () => events.forEach((e) => window.removeEventListener(e, cb));
+};
+const onSync = subscribe([SYNC_EVENT]);
+const onEvaluations = subscribe([EVALUATIONS_EVENT]);
+const onDrafts = subscribe([DRAFTS_EVENT]);
+const onPins = subscribe([PINS_EVENT]);
+/** Where a signed-in account's data stands. Signed out it reads 'loading' too; check the session first. */
+export const useAccountStatus = () => useSyncExternalStore(onSync, (): 'loading' | 'ready' | 'error' => (loaded ? 'ready' : loadFailed ? 'error' : 'loading'));
+export const useStoredProfile = () => useSyncExternalStore(onSync, getStoredProfile);
+export const useSearchDefaults = () => useSyncExternalStore(onSync, () => data.filters);
+export const useProfileReadyForAi = () => useSyncExternalStore(onSync, () => profileReadyForAi(getStoredProfile()));
+export const useApplicationsStore = () => useSyncExternalStore(onSync, () => data.applications);
+export const useEvaluationsStore = () => useSyncExternalStore(onEvaluations, () => data.evaluations);
+export const useDraftsStore = () => useSyncExternalStore(onDrafts, () => data.drafts);
+export const usePinsStore = () => useSyncExternalStore(onPins, () => data.pins);
+
+// ---------------------------------------------------------------- loading
+
+const fromScore = (s: ServerScore): JobEvaluation => ({
+  id: s.id, score: s.score / 20, verdict: s.verdict ?? (s.score >= 75 ? 'PASS' : s.score >= 55 ? 'MARGINAL' : 'FAIL'),
+  reason: s.reason ?? '', matches: s.matches ?? [], gaps: s.gaps ?? [], evaluatedAt: s.scoredAt,
+});
+
+async function fetchAccount(): Promise<Data> {
+  const c = saas();
+  const [details, pipeline, scores, drafts] = await Promise.all([c.getProfileDetails(), c.listPipeline(), c.listScores(), c.listDrafts()]);
+  const d = details.details;
+  return {
+    profile: d?.profile ? { ...DEFAULT_PROFILE, ...d.profile } : null,
+    filters: { ...EMPTY_FILTERS, ...d?.filters },
+    pins: Array.isArray(d?.pins) ? d.pins.map(String) : [],
+    applications: pipeline.items,
+    evaluations: Object.fromEntries(scores.scores.map((s) => [s.id, fromScore(s)])),
+    drafts: Object.fromEntries(drafts.drafts.slice(0, DRAFTS_KEEP).map((x) => [x.key, x])),
+  };
+}
+
+/** Swaps in fresh data, telling only the pages whose part changed: a focus refresh must not reset a half-typed form. */
+function replace(next: Data) {
+  // A PDF rendered in this tab stays with its draft while the text is the same; the account renders it again on demand.
+  const drafts = Object.fromEntries(Object.entries(next.drafts).map(([k, d]) => [k, { ...d, pdf: d.pdf ?? (data.drafts[k]?.text === d.text ? data.drafts[k]?.pdf : null) }]));
+  const events = [
+    ...(!loaded || !same([data.profile, data.filters, data.applications], [next.profile, next.filters, next.applications]) ? [SYNC_EVENT] : []),
+    ...(!same(data.evaluations, next.evaluations) ? [EVALUATIONS_EVENT] : []),
+    ...(!same(data.pins, next.pins) ? [PINS_EVENT] : []),
+    ...(!same(Object.values(data.drafts).map((x) => [x.key, x.savedAt]), Object.values(drafts).map((x) => [x.key, x.savedAt])) ? [DRAFTS_EVENT] : []),
+  ];
+  data = { ...next, drafts };
+  loaded = true;
+  loadFailed = false;
+  emit(...events);
+}
+
+let detailsTimer: ReturnType<typeof setTimeout> | undefined;
+const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** On sign-in (and with null on sign-out): moves this browser's old copy into the account once, then loads it. */
+export async function loadAccount(id: string | null): Promise<void> {
+  if (id !== userId) {
+    clearTimeout(detailsTimer);
+    detailsTimer = undefined;
+    draftTimers.forEach(clearTimeout);
+    draftTimers.clear();
+    pending = 0;
+    userId = id;
+    loaded = false;
+    loadFailed = false;
+    data = EMPTY;
+    emit(...ALL_EVENTS);
+  }
+  if (!id) return;
+  try {
+    await uploadBrowserCopy(id);
+    const next = await fetchAccount();
+    if (userId !== id) return; // signed out meanwhile
+    replace(next);
+    void hydrateFromExtension().then(() => uploadExtensionAnswers(id));
+  } catch (err) {
+    console.error('Loading the account failed:', err);
+    if (userId === id && !loaded) {
+      // Read-only (writable() is false), so nothing replaces the account's copy; a retry or the next focus loads again.
+      loadFailed = true;
+      emit(SYNC_EVENT);
+    }
+  }
+}
+
+/** When the tab regains focus: what another device changed. Skipped while this tab has writes in flight. */
+export async function refreshAccount(): Promise<void> {
+  const id = userId;
+  if (!id || pending > 0) return;
+  if (!loaded) return loadAccount(id);
+  try {
+    const next = await fetchAccount();
+    if (userId === id && pending === 0) replace(next);
+  } catch { /* offline: keep what is on screen */ }
+}
+
+// ---------------------------------------------------------------- the one-time upload
+
+/** What this browser kept before the account did. UI preferences (theme, palette, onboarding) are not on this list. */
+export const LEGACY_KEYS = {
+  profile: 'careeragent_candidate_profile',
+  applications: 'careeragent_tracked_applications',
+  deleted: 'careeragent_deleted_application_ids',
+  filters: 'careeragent_global_filters',
+  evaluations: 'careeragent_evaluations',
+  pins: 'careeragent_foryou_pins',
+  drafts: 'careeragent_drafts',
+} as const;
+
+export const hasBrowserCopy = () => {
+  try {
+    return Object.values(LEGACY_KEYS).some((k) => k !== LEGACY_KEYS.deleted && localStorage.getItem(k) !== null);
+  } catch {
+    return false;
+  }
+};
+
+/** An import body from the old browser keys, read through `raw` (localStorage, or a backup file's `web` part). */
+export function importFromKeys(raw: (key: string) => string | null | undefined): AccountImport {
+  const read = (k: string): unknown => {
+    try {
+      const v = raw(k);
+      return v ? JSON.parse(v) : null;
+    } catch {
+      return null;
+    }
+  };
+  const body: AccountImport = {};
+  const profile = read(LEGACY_KEYS.profile) as Partial<CandidateProfile> | null;
+  const filters = read(LEGACY_KEYS.filters) as Partial<SearchDefaults> | null;
+  const pins = read(LEGACY_KEYS.pins);
+  if (profile || filters || (Array.isArray(pins) && pins.length)) {
+    body.details = { profile: { ...DEFAULT_PROFILE, ...profile }, filters: { ...EMPTY_FILTERS, ...filters }, pins: Array.isArray(pins) ? pins.map(String) : [] };
+  }
+  const apps = read(LEGACY_KEYS.applications);
+  if (Array.isArray(apps) && apps.length) body.pipeline = apps as TrackedApplication[];
+  const evals = read(LEGACY_KEYS.evaluations);
+  if (evals && typeof evals === 'object') {
+    body.scores = Object.values(evals as Record<string, JobEvaluation>).map((e) => ({
+      id: e.id, score: Math.round(Math.min(100, Math.max(0, e.score * 20))), verdict: e.verdict, reason: e.reason?.slice(0, 2000),
+      matches: e.matches?.slice(0, 8), gaps: e.gaps?.slice(0, 8), scoredAt: e.evaluatedAt,
+    }));
+  }
+  const drafts = read(LEGACY_KEYS.drafts);
+  if (drafts && typeof drafts === 'object') {
+    // A PDF goes up only where nothing can render it again: a resume typeset from LaTeX before the JSON drafts.
+    body.drafts = Object.values(drafts as Record<string, SavedDraft>).map(({ pdf, ...d }) => ({ ...d, ...(pdf && !isJson(d.text) && pdf.length < 1_000_000 ? { pdf } : {}) }));
+  }
+  return body;
+}
+
+/**
+ * POST /v1/account/import adds only what the account lacks (the account wins on conflicts); then the local copies
+ * go. A failure keeps them for the next sign-in.
+ */
+async function uploadBrowserCopy(id: string): Promise<void> {
+  if (!hasBrowserCopy()) return;
+  const body = importFromKeys((k) => localStorage.getItem(k));
+  if (Object.keys(body).length) await saas().importAccount(body);
+  if (userId !== id) return;
+  try {
+    for (const k of Object.values(LEGACY_KEYS)) localStorage.removeItem(k);
+  } catch { /* storage blocked: nothing was kept either */ }
+}
+
+/** The extension's saved answers, once per account in this browser (the extension's next version uses the account's). */
+export type ExtensionAnswers = Record<string, { question: string; answer: string; updatedAt: string }>;
+export const answersImport = (answers: ExtensionAnswers | undefined) =>
+  Object.values(answers ?? {}).filter((a) => a?.question && a?.answer)
+    .map((a) => ({ question: a.question.slice(0, 300), answer: a.answer.slice(0, 5000), updatedAt: a.updatedAt }));
+async function uploadExtensionAnswers(id: string): Promise<void> {
+  const key = `careeragent_answers_uploaded:${id}`;
+  try { if (localStorage.getItem(key) === '1') return; } catch { return; }
+  const ext = await sendExtensionMessage<{ answers?: ExtensionAnswers }>({ action: 'export_data' }, 15_000).catch(() => null);
+  if (!ext || userId !== id) return;
+  const answers = answersImport(ext.answers);
+  try {
+    if (answers.length) await saas().importAccount({ answers });
+    localStorage.setItem(key, '1');
+  } catch (err) {
+    console.error('Uploading saved answers failed:', err);
+  }
+}
+
+// ---------------------------------------------------------------- profile, search defaults, pins
 
 export function getStoredProfile(): CandidateProfile {
+  return data.profile ?? DEFAULT_PROFILE;
+}
+export const getSearchDefaults = (): SearchDefaults => data.filters;
+export const getPinsStore = () => data.pins;
+/** The signed-in account whose data is held, or null. */
+export const accountUserId = () => userId;
+export const getEvaluationsStore = () => data.evaluations;
+export const getDraftsStore = () => data.drafts;
+
+async function sendDetails(): Promise<void> {
+  clearTimeout(detailsTimer);
+  detailsTimer = undefined;
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return DEFAULT_PROFILE;
-    return { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
+    await saas().putProfileDetails({ profile: data.profile ?? DEFAULT_PROFILE, filters: data.filters, pins: data.pins });
   } catch (err) {
-    console.error('Failed to read profile from localStorage:', err);
-    return DEFAULT_PROFILE;
+    failed('your profile', err);
+    throw err;
+  } finally {
+    pending--;
   }
 }
+/** One PUT for changes made close together; flushAccount() sends a waiting one now. */
+function scheduleDetails() {
+  if (!detailsTimer) pending++;
+  clearTimeout(detailsTimer);
+  detailsTimer = setTimeout(() => void sendDetails().catch(() => {}), 400);
+}
+/** Sends a waiting profile change now; rejects when the account did not take it. */
+export const flushAccount = (): Promise<void> => (detailsTimer ? sendDetails() : Promise.resolve());
 
-const onProfileChange = (cb: () => void) => {
-  window.addEventListener(SYNC_EVENT, cb);
-  window.addEventListener('storage', cb);
-  return () => {
-    window.removeEventListener(SYNC_EVENT, cb);
-    window.removeEventListener('storage', cb);
-  };
-};
-/** profileReadyForAi for the stored profile, re-read when an import, the extension or another tab changes it. */
-export const useProfileReadyForAi = () => useSyncExternalStore(onProfileChange, () => profileReadyForAi(getStoredProfile()));
-
-function writeProfile(profile: CandidateProfile): void {
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+export function saveStoredProfile(profile: CandidateProfile, keepUpdatedAt = false): void {
+  if (!writable()) return;
+  const updated = keepUpdatedAt ? profile : { ...profile, updatedAt: new Date().toISOString() };
+  data = { ...data, profile: updated };
+  scheduleDetails();
+  emit(SYNC_EVENT);
+  extension({ action: 'save_profile', payload: updated });
 }
 
-export function saveStoredProfile(profile: CandidateProfile): void {
-  try {
-    const updated = { ...profile, updatedAt: new Date().toISOString() };
-    writeProfile(updated);
-    push({ action: 'save_profile', payload: updated });
-  } catch (err) {
-    console.error('Failed to save profile to localStorage:', err);
-  }
+export function setSearchDefaults(filters: SearchDefaults): void {
+  const next = { ...EMPTY_FILTERS, ...filters };
+  if (!writable() || same(next, data.filters)) return;
+  data = { ...data, filters: next };
+  scheduleDetails();
+  emit(SYNC_EVENT);
 }
+
+export function setPins(pins: string[]): void {
+  if (!writable()) return;
+  data = { ...data, pins };
+  scheduleDetails();
+  emit(PINS_EVENT);
+}
+
+// ---------------------------------------------------------------- scores and drafts
+
+/** Scores POST /v1/ai/evaluate just stored in the account; this shows them without a reload. */
+export function addEvaluations(list: JobEvaluation[]): void {
+  if (!writable() || !list.length) return;
+  data = { ...data, evaluations: { ...data.evaluations, ...Object.fromEntries(list.map((e) => [e.id, e])) } };
+  emit(EVALUATIONS_EVENT);
+}
+
+/** Kept per posting and kind, newest DRAFTS_KEEP. The text goes to the account (debounced while editing); a PDF rendered here stays in this tab. */
+export function storeDraft(d: SavedDraft): void {
+  if (!writable()) return;
+  const keep = Object.values({ ...data.drafts, [d.key]: d }).sort((a, b) => b.savedAt.localeCompare(a.savedAt)).slice(0, DRAFTS_KEEP);
+  data = { ...data, drafts: Object.fromEntries(keep.map((x) => [x.key, x])) };
+  emit(DRAFTS_EVENT);
+  if (!draftTimers.has(d.key)) pending++;
+  clearTimeout(draftTimers.get(d.key));
+  draftTimers.set(d.key, setTimeout(() => {
+    draftTimers.delete(d.key);
+    const { pdf, ...rest } = data.drafts[d.key] ?? d;
+    // Only a draft with no JSON to render it again from keeps its PDF in the account.
+    saas().putDraft({ ...rest, ...(pdf && !isJson(rest.text) ? { pdf } : {}) })
+      .catch((err) => failed('the draft', err))
+      .finally(() => { pending--; });
+  }, 800));
+}
+
+// ---------------------------------------------------------------- pipeline
 
 export function getStoredApplications(): TrackedApplication[] {
-  try {
-    const raw = localStorage.getItem(TRACKER_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to read applications from localStorage:', err);
-    return [];
-  }
+  return data.applications;
 }
 
-function writeApplications(apps: TrackedApplication[]): void {
-  localStorage.setItem(TRACKER_KEY, JSON.stringify(apps));
-}
-
-function getDeletedIds(): Set<string> {
-  try {
-    return new Set<string>(JSON.parse(localStorage.getItem(DELETED_KEY) || '[]'));
-  } catch {
-    return new Set();
-  }
-}
-
-function rememberDeleted(ids: Iterable<string>): void {
-  const set = getDeletedIds();
-  for (const id of ids) set.add(id);
-  localStorage.setItem(DELETED_KEY, JSON.stringify([...set].slice(-500)));
-}
-
+/** Saves the list, sending only the entries that changed (and the deletes) to the account and the extension. */
 export function saveStoredApplications(apps: TrackedApplication[]): void {
-  try {
-    const prev = new Map(getStoredApplications().map((a) => [a.id, a]));
-    writeApplications(apps);
-
-    // Push only what changed; deletes are remembered so a later hydrate cannot resurrect them.
-    const nextIds = new Set(apps.map((a) => a.id));
-    for (const app of apps) {
-      const before = prev.get(app.id);
-      if (!before || JSON.stringify(before) !== JSON.stringify(app)) {
-        push({ action: 'upsert_application', payload: app });
-      }
-    }
-    const removed = [...prev.keys()].filter((id) => !nextIds.has(id));
-    if (removed.length) {
-      rememberDeleted(removed);
-      for (const id of removed) push({ action: 'delete_application', payload: { id } });
-    }
-  } catch (err) {
-    console.error('Failed to save applications to localStorage:', err);
+  if (!writable()) return;
+  const prev = new Map(data.applications.map((a) => [a.id, a]));
+  data = { ...data, applications: apps };
+  emit(SYNC_EVENT);
+  const nextIds = new Set(apps.map((a) => a.id));
+  for (const app of apps) {
+    const before = prev.get(app.id);
+    if (before && same(before, app)) continue;
+    write('the pipeline', () => saas().putPipelineItem(app));
+    extension({ action: 'upsert_application', payload: app });
+  }
+  for (const id of prev.keys()) {
+    if (nextIds.has(id)) continue;
+    write('the pipeline', () => saas().deletePipelineItem(id));
+    extension({ action: 'delete_application', payload: { id } });
   }
 }
+
+// ---------------------------------------------------------------- the extension
 
 /**
- * Pull the extension's copy and merge it with ours. Returns false when the extension is unreachable.
+ * The extension still keeps its own profile and pipeline. The account is the source of truth: the extension gets
+ * the account's copy, except what it saved or changed since this browser last synced (a posting saved from a job
+ * board), which goes into the account. An entry the account no longer has and the extension has not touched since
+ * was deleted on another device, so it goes from the extension too. False when the extension does not answer.
  */
 export async function hydrateFromExtension(): Promise<boolean> {
   let remote: ExtensionState;
@@ -117,46 +390,46 @@ export async function hydrateFromExtension(): Promise<boolean> {
   } catch {
     return false;
   }
-  let changed = false;
+  const id = userId;
+  if (!id || !writable()) return true;
+  const key = `careeragent_extension_synced_at:${id}`;
+  let since = 0;
+  try { since = Number(localStorage.getItem(key)) || 0; } catch { /* storage blocked: as if never synced */ }
+  const startedAt = Date.now();
 
-  // Profile: newer updatedAt wins. An untouched side (no stored record) never wins.
-  const hasLocalProfile = Boolean(localStorage.getItem(PROFILE_KEY));
-  const remoteProfile = remote.profile ?? ({} as Partial<CandidateProfile>);
-  const hasRemoteProfile = Boolean(remoteProfile.updatedAt || remoteProfile.firstName || remoteProfile.email);
-  if (hasRemoteProfile && (!hasLocalProfile || ts(remoteProfile.updatedAt) > ts(getStoredProfile().updatedAt))) {
-    writeProfile({ ...DEFAULT_PROFILE, ...remoteProfile });
-    changed = true;
-  } else if (hasLocalProfile && (!hasRemoteProfile || ts(getStoredProfile().updatedAt) > ts(remoteProfile.updatedAt))) {
-    push({ action: 'save_profile', payload: getStoredProfile() });
+  const rp = remote.profile ?? ({} as Partial<CandidateProfile>);
+  const hasRemote = Boolean(rp.updatedAt || rp.firstName || rp.email);
+  const mine = data.profile;
+  // The first sync in this browser (since 0) only fills what the account lacks; after that, what changed in the extension since wins.
+  if (hasRemote && (!mine || (since > 0 && ts(rp.updatedAt) > ts(mine.updatedAt) && ts(rp.updatedAt) > since))) {
+    saveStoredProfile({ ...DEFAULT_PROFILE, ...mine, ...rp } as CandidateProfile, true);
+  } else if (mine && ts(rp.updatedAt) !== ts(mine.updatedAt)) {
+    extension({ action: 'save_profile', payload: mine });
   }
 
-  // Applications: union by id, newer updatedAt wins, local tombstones honoured.
-  const deleted = getDeletedIds();
-  const local = getStoredApplications();
-  const merged = new Map(local.map((a) => [a.id, a]));
+  const local = new Map(data.applications.map((a) => [a.id, a]));
+  const remoteIds = new Set<string>();
+  let next = data.applications;
   for (const r of remote.applications ?? []) {
-    if (deleted.has(r.id)) {
-      push({ action: 'delete_application', payload: { id: r.id } });
-      continue;
+    remoteIds.add(r.id);
+    const l = local.get(r.id);
+    const touched = ts(r.updatedAt) > since;
+    if (!l) {
+      if (touched) next = [r, ...next];
+      else extension({ action: 'delete_application', payload: { id: r.id } });
+    } else if (since > 0 && touched && ts(r.updatedAt) > ts(l.updatedAt)) {
+      next = next.map((a) => (a.id === r.id ? r : a));
+    } else if (ts(r.updatedAt) !== ts(l.updatedAt)) {
+      extension({ action: 'upsert_application', payload: l });
     }
-    const l = merged.get(r.id);
-    if (!l || ts(r.updatedAt) > ts(l.updatedAt)) {
-      merged.set(r.id, r);
-      changed = true;
-    }
   }
-  const remoteById = new Map((remote.applications ?? []).map((a) => [a.id, a]));
-  for (const l of local) {
-    const r = remoteById.get(l.id);
-    if (!r || ts(l.updatedAt) > ts(r.updatedAt)) push({ action: 'upsert_application', payload: merged.get(l.id)! });
-  }
-
-  if (changed) {
-    writeApplications([...merged.values()].sort((a, b) => ts(b.appliedDate) - ts(a.appliedDate)));
-    notifySync();
-  }
+  for (const l of data.applications) if (!remoteIds.has(l.id)) extension({ action: 'upsert_application', payload: l });
+  if (next !== data.applications) saveStoredApplications([...next].sort((a, b) => ts(b.appliedDate) - ts(a.appliedDate)));
+  try { localStorage.setItem(key, String(startedAt)); } catch { /* storage blocked */ }
   return true;
 }
+
+// ---------------------------------------------------------------- pipeline helpers
 
 export function addTrackedApplication(
   app: Omit<TrackedApplication, 'id' | 'appliedDate' | 'updatedAt' | 'followUpDate'> & {
@@ -166,60 +439,36 @@ export function addTrackedApplication(
     id?: string;
   }
 ): TrackedApplication {
-  const current = getStoredApplications();
   const now = new Date();
-  const appliedDate = app.appliedDate || now.toISOString();
-
-  // Compute 3-day follow-up reminder
-  const followUp = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString();
-
   const newApp: TrackedApplication = {
     ...app,
     id: app.id || `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    appliedDate,
-    followUpDate: app.followUpDate || followUp,
+    appliedDate: app.appliedDate || now.toISOString(),
+    // A follow-up reminder in three days.
+    followUpDate: app.followUpDate || new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
     followedUp: false,
     updatedAt: now.toISOString(),
   };
-
-  const updatedList = [newApp, ...current];
-  saveStoredApplications(updatedList);
+  saveStoredApplications([newApp, ...data.applications]);
   return newApp;
 }
 
+const updateApp = (id: string, patch: (a: TrackedApplication) => Partial<TrackedApplication>) =>
+  saveStoredApplications(data.applications.map((a) => (a.id === id ? { ...a, ...patch(a), updatedAt: new Date().toISOString() } : a)));
+
 export function updateApplicationStatus(id: string, status: ApplicationStatus): void {
-  const current = getStoredApplications();
-  const updated = current.map((app) =>
-    app.id === id ? { ...app, status, updatedAt: new Date().toISOString() } : app
-  );
-  saveStoredApplications(updated);
+  updateApp(id, () => ({ status }));
 }
 
 export function updateApplicationFollowUp(id: string, followedUp: boolean): void {
-  const current = getStoredApplications();
-  const updated = current.map((app) => {
-    if (app.id !== id) return app;
-    // If marking as followed up, push next follow-up out another 4 days
-    const nextDate = followedUp
-      ? new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString()
-      : app.followUpDate;
-    return { ...app, followedUp, followUpDate: nextDate, updatedAt: new Date().toISOString() };
-  });
-  saveStoredApplications(updated);
+  // Marking it followed up pushes the next follow-up out another 4 days.
+  updateApp(id, (a) => ({ followedUp, followUpDate: followedUp ? new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString() : a.followUpDate }));
 }
 
 export function snoozeApplicationFollowUp(id: string, days: number): void {
-  const current = getStoredApplications();
-  const nextDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-  const updated = current.map((app) =>
-    app.id === id
-      ? { ...app, followUpDate: nextDate, followedUp: false, updatedAt: new Date().toISOString() }
-      : app
-  );
-  saveStoredApplications(updated);
+  updateApp(id, () => ({ followUpDate: new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString(), followedUp: false }));
 }
 
 export function deleteTrackedApplication(id: string): void {
-  const current = getStoredApplications();
-  saveStoredApplications(current.filter((a) => a.id !== id));
+  saveStoredApplications(data.applications.filter((a) => a.id !== id));
 }

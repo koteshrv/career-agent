@@ -7,14 +7,14 @@ import { Chip } from '../components/ui/chip';
 import { Field, Input, Textarea, Select } from '../components/ui/field';
 import { Page, PageHeader, Section } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
-import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from '../lib/profileStorage';
+import { flushAccount, getSearchDefaults, getStoredProfile, saveStoredProfile, setSearchDefaults, SYNC_EVENT } from '../lib/profileStorage';
 import { pingExtension, sendExtensionMessage, fileToBase64, resumeKindOf, type ResumeMeta, type ResumeKind } from '../lib/extensionBridge';
 import type { CandidateProfile, WorkExperience, Education } from '../types/profile';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { MATCH_DEFAULTS, pullServerProfile, pushServerProfile } from '../lib/serverProfile';
 import { ApiError } from '../lib/saas/client';
-import { DEFAULT_OPEN_TO, terms, type OpenTo } from '../lib/jobQuery';
+import { DEFAULT_OPEN_TO, terms, type OpenTo, type SearchDefaults } from '../lib/jobQuery';
 import { countries, countryName } from '../lib/countries';
 import { useResumes } from '../lib/saas/hooks';
 import { Link } from 'react-router-dom';
@@ -23,17 +23,8 @@ import { Link } from 'react-router-dom';
 const num = (v: string): number | null => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const numValue = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 
-type Filters = { roles: string; keywords: string; excludes: string; location: string };
-const EMPTY_FILTERS: Filters = { roles: '', keywords: '', excludes: '', location: '' };
-
-function readFilters(): Filters {
-  try {
-    const raw = localStorage.getItem('careeragent_global_filters');
-    return raw ? { ...EMPTY_FILTERS, ...JSON.parse(raw) } : EMPTY_FILTERS;
-  } catch {
-    return EMPTY_FILTERS;
-  }
-}
+type Filters = SearchDefaults;
+const readFilters = getSearchDefaults;
 
 export function Profile() {
   const [profile, setProfile] = useState<CandidateProfile>(getStoredProfile);
@@ -76,24 +67,23 @@ export function Profile() {
 
   const save = async () => {
     saveStoredProfile(profile);
-    localStorage.setItem('careeragent_global_filters', JSON.stringify(filters));
+    setSearchDefaults(filters);
+    try {
+      await flushAccount();
+    } catch {
+      return; // the store's toast says why; the form keeps the edits
+    }
     setDirty(false);
-    const ok = await pingExtension();
-    setExtensionOk(ok);
-    if (signedIn) {
-      try {
-        await pushServerProfile({ min_score: minScore });
-      } catch (e) {
-        // An API without /v1/profile keeps everything in this browser, which is where it is already saved.
-        if (e instanceof ApiError && e.status === 404) {
-          toast('Saved in this browser', 'success');
-          return;
-        }
-        toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    pingExtension().then(setExtensionOk);
+    try {
+      await pushServerProfile({ min_score: minScore });
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) {
+        toast(`Saved, but matching did not update: ${e instanceof Error ? e.message : String(e)}`, 'error');
         return;
       }
     }
-    toast(signedIn ? 'Saved to your account' : ok ? 'Saved and synced to the extension' : 'Saved in this browser', 'success');
+    toast('Saved to your account', 'success');
   };
 
   // Lists
@@ -170,7 +160,7 @@ export function Profile() {
     <Page bottomBar>
       <PageHeader
         title="Profile"
-        description="Everything AI writes and scores for you starts here, and the extension fills applications from it. Fill it by hand, or let AI read your resume. It stays in your browser, and in your account when you are signed in."
+        description="Everything AI writes and scores for you starts here, and the extension fills applications from it. Fill it by hand, or let AI read your resume. It is kept in your account, so every device you sign in on has it; free text is encrypted."
         actions={
           <UpgradeGate feature="ai_resume_import">
             <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
@@ -664,7 +654,7 @@ export function Profile() {
       <div className={cn('fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-border bg-card/95 backdrop-blur lg:bottom-0')}>
         <div className="mx-auto flex w-full max-w-[760px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {dirty ? 'Unsaved changes' : !fullName && !profile.email ? 'Nothing saved yet' : extensionOk === null ? fullName : extensionOk ? 'Saved · synced to extension' : 'Saved in this browser · extension not connected'}
+            {dirty ? 'Unsaved changes' : !fullName && !profile.email ? 'Nothing saved yet' : extensionOk === null ? fullName : extensionOk ? 'Saved · synced to extension' : 'Saved · extension not connected'}
           </p>
           <Button variant="primary" onClick={save} disabled={!dirty}>
             Save

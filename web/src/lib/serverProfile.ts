@@ -1,12 +1,12 @@
 import { saas, type ServerProfile } from './saas/client';
-import { profilePlace, readSearchDefaults, terms, writeSearchDefaults } from './jobQuery';
+import { profilePlace, terms } from './jobQuery';
 import type { CandidateProfile } from '../types/profile';
-import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from './profileStorage';
+import { getSearchDefaults as readSearchDefaults, getStoredProfile, saveStoredProfile, setSearchDefaults as writeSearchDefaults } from './profileStorage';
 
 /**
- * The signed-in user's profile on the server (GET/PUT /v1/profile), which the server matches new
- * postings against (For you, push alerts). This browser keeps its own copy (profile + search
- * defaults in localStorage); these two functions move it across.
+ * The matching profile on the server (GET/PUT /v1/profile), which the server matches new postings against (For you,
+ * push alerts). It is a summary of the full profile and search defaults (the account store, src/lib/profileStorage.ts);
+ * these two functions keep the two in step.
  */
 export const MATCH_DEFAULTS = { min_score: 70 };
 
@@ -44,8 +44,8 @@ function extrasOf(p: CandidateProfile): Extras {
 }
 
 /**
- * Server values win where they are set; an error leaves the local copy alone. A null profile (first
- * sign-in) is seeded from this browser when it has search defaults, so matching has something to go on.
+ * Server values win where they are set; an error leaves the full profile alone. A null matching profile (first
+ * sign-in) is seeded from the full one when it has search defaults, so matching has something to go on.
  */
 export async function pullServerProfile(): Promise<ServerProfile | null> {
   let profile: ServerProfile | null;
@@ -72,7 +72,6 @@ export async function pullServerProfile(): Promise<ServerProfile | null> {
   if ((profile.headline && profile.headline !== p.headline) || (profile.skills?.length && profile.skills.join() !== p.skills.join()) || Object.keys(fromServer).length) {
     saveStoredProfile({ ...p, ...fromServer, headline: profile.headline || p.headline, skills: profile.skills?.length ? profile.skills : p.skills });
   }
-  window.dispatchEvent(new Event(SYNC_EVENT));
   return profile;
 }
 

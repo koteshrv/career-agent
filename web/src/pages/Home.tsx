@@ -5,8 +5,8 @@ import useSWRInfinite from 'swr/infinite';
 import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft, SearchX } from 'lucide-react';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
-import { jobsParams, readSearchDefaults, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
-import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
+import { jobsParams, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
+import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
@@ -38,10 +38,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const matches = mode === 'matches';
-  const defaults = useMemo(() => readSearchDefaults(), []);
+  // The account's search defaults and profile (signed out: empty), so For you is the same list on every device.
+  const defaults = useSearchDefaults();
+  const profile = useStoredProfile();
   const hasDefaults = Boolean(defaults.roles || defaults.keywords);
   // For you looks where the profile says the user works (cities, country, remote) and lists abroad last.
-  const place = useMemo(() => profilePlace(getStoredProfile(), defaults), [defaults]);
+  const place = useMemo(() => profilePlace(profile, defaults), [profile, defaults]);
   const evaluations = useEvaluations();
   const run = useEvaluationRun();
   const { creditsLeft } = useEntitlement('ai_evaluate');
@@ -52,11 +54,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
   const needsResume = !useProfileReadyForAi() && evaluateGate === 'ok';
 
-  // Signed in, For you lists what the server already scored against the account's profile (GET /v1/matches).
-  // An empty list (free plan, nothing scored yet) or an error falls back to the in-browser search and evaluation below.
+  // On Pro, For you lists what the server's background matching scored against the account's profile (GET /v1/matches).
+  // Other plans, an empty list (nothing scored yet) or an error: the search below, ranked by the account's scores
+  // (GET /v1/scores, which also holds every Evaluate with AI result).
   const { data: serverData, error: serverError, setSize: setServerSize, isValidating: serverValidating } = useSWRInfinite<{ matches: ServerMatch[] }>(
     (_i, prev: { matches: ServerMatch[] } | null) => {
-      if (!matches || !session) return null;
+      if (!matches || session?.subscription.plan !== 'pro') return null;
       if (prev && prev.matches.length < PAGE_SIZE) return null;
       return ['v1/matches', prev?.matches[prev.matches.length - 1]?.scored_at ?? ''];
     },
@@ -65,7 +68,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   );
   const serverMatches = useMemo(() => serverData?.flatMap((p) => p.matches ?? []) ?? [], [serverData]);
   const fromServer = serverMatches.length > 0;
-  const serverPending = matches && Boolean(session) && !serverData && !serverError;
+  const serverPending = matches && session?.subscription.plan === 'pro' && !serverData && !serverError;
   const matchEvaluations = useMemo(() => Object.fromEntries(serverMatches.map((m) => [m.job.id, fromServerMatch(m)])), [serverMatches]);
   const evaluationOf = useCallback((job: Job) => matchEvaluations[job.id] ?? evaluations[job.id], [matchEvaluations, evaluations]);
 

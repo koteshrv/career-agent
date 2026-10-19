@@ -20,10 +20,11 @@ import { ThemeProvider } from './components/ThemeProvider';
 import { ResumeImportDialog } from './components/ResumeImportDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/toast';
-import { hydrateFromExtension } from './lib/profileStorage';
+import { hydrateFromExtension, refreshAccount } from './lib/profileStorage';
 import { SEOUpdater } from './components/SEOUpdater';
 import { AuthProvider } from './context/AuthContext';
 import { RequireAuth } from './components/auth/RequireAuth';
+import { RequireAccount } from './components/auth/RequireAccount';
 import { SignIn } from './pages/auth/SignIn';
 import { AuthCallback } from './pages/auth/AuthCallback';
 import { ExtensionConnect } from './pages/ExtensionConnect';
@@ -37,11 +38,11 @@ import { AccountBilling } from './pages/account/Billing';
 const HOSTED = import.meta.env.VITE_APP_MODE !== 'selfhosted';
 
 function App() {
-  // Pull the extension's copy of profile + tracker on load and whenever the tab regains focus.
+  // When the tab regains focus: what another device changed in the account, then what the extension saved meanwhile.
+  // (Sign-in loads the account, in AuthProvider.)
   useEffect(() => {
-    hydrateFromExtension();
     const onVisible = () => {
-      if (document.visibilityState === 'visible') hydrateFromExtension();
+      if (document.visibilityState === 'visible') void refreshAccount().then(hydrateFromExtension);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -67,8 +68,8 @@ function App() {
                         <Route path="/" element={<Landing />} />
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
-                        <Route path="/matches" element={<Home mode="matches" />} />
-                        <Route path="/matches/:id" element={<Home mode="matches" />} />
+                        <Route path="/matches" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
+                        <Route path="/matches/:id" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
                         <Route path="/explore" element={<Navigate to="/jobs" replace />} />
                         <Route path="/dashboard" element={<Navigate to="/jobs" replace />} />
                         <Route path="/home" element={<Navigate to="/jobs" replace />} />
@@ -83,18 +84,18 @@ function App() {
                         {HOSTED && <Route path="/help/:slug" element={<HelpArticle />} />}
                         {HOSTED && <Route path="/blog" element={<BlogIndex />} />}
                         {HOSTED && <Route path="/blog/:slug" element={<BlogPost />} />}
-                        <Route path="/drafts" element={<Drafts />} />
+                        <Route path="/drafts" element={<RequireAccount what="drafts"><Drafts /></RequireAccount>} />
                         <Route path="/quick-generate" element={<Navigate to="/drafts" replace />} />
 
-                        <Route path="/pipeline" element={<Pipeline tab="board" />} />
-                        <Route path="/pipeline/followups" element={<Pipeline tab="followups" />} />
-                        <Route path="/pipeline/stats" element={<Pipeline tab="stats" />} />
+                        <Route path="/pipeline" element={<RequireAccount what="pipeline"><Pipeline tab="board" /></RequireAccount>} />
+                        <Route path="/pipeline/followups" element={<RequireAccount what="pipeline"><Pipeline tab="followups" /></RequireAccount>} />
+                        <Route path="/pipeline/stats" element={<RequireAccount what="pipeline"><Pipeline tab="stats" /></RequireAccount>} />
                         <Route path="/tracker" element={<Navigate to="/pipeline" replace />} />
                         <Route path="/applications" element={<Navigate to="/pipeline" replace />} />
                         <Route path="/followups" element={<Navigate to="/pipeline/followups" replace />} />
                         <Route path="/analytics" element={<Navigate to="/pipeline/stats" replace />} />
 
-                        <Route path="/profile" element={<Profile />} />
+                        <Route path="/profile" element={<RequireAccount what="profile"><Profile /></RequireAccount>} />
                         <Route path="/settings" element={<Settings />} />
                         <Route path="/settings/activity" element={<Logs />} />
                         <Route path="/logs" element={<Navigate to="/settings/activity" replace />} />

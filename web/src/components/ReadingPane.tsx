@@ -31,6 +31,8 @@ import { QuotaNotice } from './QuotaNotice';
 import { ApplyAnswers } from './ApplyAnswers';
 import { AppliedPrompt } from './AppliedPrompt';
 import { noteApplyTap } from '../lib/applyFlow';
+import { parseResumeDraft } from '../lib/tailoredResume';
+import { useSignedInAction } from './auth/RequireAccount';
 
 interface ReadingPaneProps {
   job: Job;
@@ -61,6 +63,9 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
   const drafts = useDrafts();
   const resumeDraft = drafts[draftKey('resume', current.id, current.company, current.title)];
   const hasResume = Boolean(resumeDraft);
+  // A JSON resume renders to a PDF whenever it is opened; an older LaTeX draft has only the PDF it was typeset to.
+  const resumeReady = Boolean(resumeDraft && (resumeDraft.pdf || parseResumeDraft(resumeDraft.text)));
+  const signedIn = useSignedInAction();
   const hasLetter = Boolean(drafts[draftKey('cover_letter', current.id, current.company, current.title)]);
   const meta = current.structured_metadata;
   const destinationUrl = current.apply_url || current.url;
@@ -228,10 +233,10 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
               size="lg"
               aria-pressed={pinned}
               className={pinned ? 'border-transparent bg-tint-yellow' : ''}
-              onClick={() => {
+              onClick={() => signedIn(() => {
                 const now = togglePin(current.id);
                 toast(now ? 'Added to For you' : 'Removed from For you', 'success');
-              }}
+              })}
               title={pinned ? 'Remove from For you' : 'Keep this posting on For you and include it when you evaluate'}
             >
               <Star className={pinned ? 'fill-current' : ''} />
@@ -304,7 +309,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                   <FileText />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-foreground">Tailored resume{hasResume && (resumeDraft?.pdf ? <span className="ml-2 rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium">Ready</span> : <span className="ml-2 rounded-full bg-tint-yellow px-2 py-0.5 text-xs font-medium" title="The LaTeX is saved but no PDF was typeset. Open it to fix and recompile.">No PDF yet</span>)}</span>
+                  <span className="block text-sm font-medium text-foreground">Tailored resume{hasResume && (resumeReady ? <span className="ml-2 rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium">Ready</span> : <span className="ml-2 rounded-full bg-tint-yellow px-2 py-0.5 text-xs font-medium" title="The LaTeX is saved but no PDF was typeset. Open it to fix and recompile.">No PDF yet</span>)}</span>
                   <span className="block text-xs text-muted-foreground">{hasResume ? 'Open the PDF you made for this posting.' : 'Reorders and rewords your bullets for this role.'}</span>
                 </span>
               </button>

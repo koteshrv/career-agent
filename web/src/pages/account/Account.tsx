@@ -62,7 +62,7 @@ export function Account() {
       await saas().deleteAccount();
       navigate('/jobs', { replace: true });
       setSession(null);
-      toast('Your account was deleted. Your local data is still here.', 'success');
+      toast('Your account and everything in it were deleted.', 'success');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not delete the account. Try again.');
       setDeleting(false);
@@ -105,7 +105,8 @@ export function Account() {
       </Section>
 
       <Section id="plan" title="Plan" description={plan.tagline} panel actions={<PlanBadge plan={subscription.plan} />}>
-        {isPro || usage.features || (usage.credits?.bonus ?? 0) > 0 ? (
+        {/* Every plan has a monthly pool (Free and Basic too); an account without one (an older API) gets the plan summary. */}
+        {usage.features || (usage.credits?.limit ?? usage.creditsIncluded) > 0 || (usage.credits?.bonus ?? 0) > 0 ? (
           <CreditMeter usage={usage} />
         ) : (
           <p className="text-sm text-muted-foreground max-w-prose">
@@ -143,9 +144,10 @@ export function Account() {
       <Section id="danger" title="Delete account" description="Permanently delete your CareerAgent account.">
         <div className="rounded-md border border-destructive/40 p-5">
           <p className="text-sm text-foreground max-w-prose">
-            This deletes your account and sign-in on our servers
-            {isPro ? ' and ends your Pro subscription now, with no further charges' : ''}. Invoices are kept, detached from your account, as tax law requires. Your profile, pipeline, drafts and resumes live
-            in this browser and in the extension, so they stay until you clear them in Settings{keepsFiles ? '; resumes and documents kept in your account are deleted with it' : ''}.
+            This deletes your account and everything kept in it on our servers: your profile, pipeline, match scores, drafts,
+            saved answers{keepsFiles ? ', resumes and documents' : ''}
+            {isPro ? ', and ends your Pro subscription now, with no further charges' : ''}. Invoices are kept, detached from your account, as tax law requires.
+            Download your data first from Settings if you want a copy. The extension keeps its own copy on your computer until you clear it there.
           </p>
           <Button variant="danger" className="mt-4" onClick={() => setConfirmOpen(true)}>
             Delete account
@@ -176,15 +178,15 @@ export function Account() {
             <p className="font-medium text-foreground">Deleted from our servers</p>
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               <li>Your account, email and sign-in</li>
+              <li>Your profile, pipeline, match scores, drafts and saved answers</li>
               <li>{isPro ? 'Your Pro subscription, cancelled now with no further charges' : 'Your plan and AI usage history'}</li>
               {keepsFiles && <li>Resumes and documents kept in your account</li>}
             </ul>
           </div>
           <div>
-            <p className="font-medium text-foreground">Kept on your devices</p>
+            <p className="font-medium text-foreground">Kept on your computer</p>
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-              <li>Profile, pipeline, drafts and resumes in this browser</li>
-              <li>Everything stored in the extension</li>
+              <li>What the extension stores, until you clear it there</li>
             </ul>
           </div>
           <p className="text-muted-foreground">Invoices we are required to keep for tax purposes are retained.</p>

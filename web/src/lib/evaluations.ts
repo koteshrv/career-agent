@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { addEvaluations, getEvaluationsStore, useEvaluationsStore } from './profileStorage';
 
-/** One AI verdict per posting, kept in this browser. Mirrors the extension's JobEvaluation plus when it was made. */
+/** One AI verdict per posting, kept in the account. Mirrors the extension's JobEvaluation plus when it was made. */
 export interface JobEvaluation {
   id: string;
   score: number;
@@ -12,42 +12,11 @@ export interface JobEvaluation {
   model?: string;
 }
 
-const KEY = 'careeragent_evaluations';
-const EVENT = 'careeragent_evaluations_updated';
-
-export function getEvaluations(): Record<string, JobEvaluation> {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
-export function saveEvaluations(list: JobEvaluation[]) {
-  const all = getEvaluations();
-  for (const e of list) all[e.id] = e;
-  localStorage.setItem(KEY, JSON.stringify(all));
-  window.dispatchEvent(new Event(EVENT));
-}
-
-export function clearEvaluations() {
-  localStorage.removeItem(KEY);
-  window.dispatchEvent(new Event(EVENT));
-}
-
-export function useEvaluations(): Record<string, JobEvaluation> {
-  const [all, setAll] = useState(getEvaluations);
-  useEffect(() => {
-    const update = () => setAll(getEvaluations());
-    window.addEventListener(EVENT, update);
-    window.addEventListener('storage', update);
-    return () => {
-      window.removeEventListener(EVENT, update);
-      window.removeEventListener('storage', update);
-    };
-  }, []);
-  return all;
-}
+/** The account's scores (GET /v1/scores), read from the account store (src/lib/profileStorage.ts). */
+export const getEvaluations = (): Record<string, JobEvaluation> => getEvaluationsStore();
+/** Scores POST /v1/ai/evaluate just stored in the account. */
+export const saveEvaluations = (list: JobEvaluation[]) => addEvaluations(list);
+export const useEvaluations = (): Record<string, JobEvaluation> => useEvaluationsStore();
 
 /** Evaluations are stored on the extension's 0–5; every screen shows 0–100 with a verdict label. */
 export const score100 = (e: Pick<JobEvaluation, 'score'>) => Math.round(e.score * 20);
@@ -55,14 +24,14 @@ export const score100 = (e: Pick<JobEvaluation, 'score'>) => Math.round(e.score 
 export const verdictFor = (score: number): JobEvaluation['verdict'] => (score >= 75 ? 'PASS' : score >= 55 ? 'MARGINAL' : 'FAIL');
 
 /** A server match (score 0–100) in the stored 0–5 shape. */
-export function fromServerMatch(m: { job: { id: string }; score: number; reason: string; scored_at: string }): JobEvaluation {
+export function fromServerMatch(m: { job: { id: string }; score: number; reason: string; scored_at: string; verdict?: JobEvaluation['verdict']; matches?: string[]; gaps?: string[] }): JobEvaluation {
   return {
     id: m.job.id,
     score: m.score / 20,
-    verdict: verdictFor(m.score),
+    verdict: m.verdict ?? verdictFor(m.score),
     reason: m.reason,
-    matches: [],
-    gaps: [],
+    matches: m.matches ?? [],
+    gaps: m.gaps ?? [],
     evaluatedAt: m.scored_at,
   };
 }

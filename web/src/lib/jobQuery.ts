@@ -1,15 +1,6 @@
 /** One place that turns the page's filters and the profile's search defaults into /v1/jobs parameters. */
+/** The profile's search defaults, kept in the account (getSearchDefaults in src/lib/profileStorage.ts). */
 export type SearchDefaults = { roles: string; keywords: string; excludes: string; location: string };
-
-export function readSearchDefaults(): SearchDefaults {
-  try {
-    return { roles: '', keywords: '', excludes: '', location: '', ...JSON.parse(localStorage.getItem('careeragent_global_filters') || '{}') };
-  } catch {
-    return { roles: '', keywords: '', excludes: '', location: '' };
-  }
-}
-
-export const writeSearchDefaults = (d: SearchDefaults) => localStorage.setItem('careeragent_global_filters', JSON.stringify(d));
 
 export const terms = (s: string) => s.split(',').map((t) => t.trim()).filter(Boolean);
 

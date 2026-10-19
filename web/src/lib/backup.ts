@@ -1,11 +1,16 @@
 import { sendExtensionMessage } from './extensionBridge';
-import { hydrateFromExtension } from './profileStorage';
+import { answersImport, hydrateFromExtension, importFromKeys, refreshAccount, type ExtensionAnswers } from './profileStorage';
+import { saas } from './saas/client';
+import { DEFAULT_PROFILE, type CandidateProfile } from '../types/profile';
+import type { TrackedApplication } from '../types/tracker';
 
 /**
- * One JSON file with everything the user has, since there is no account to recover from: the extension's data
- * (profile, pipeline, resumes, saved answers, settings minus the API key) plus this browser's dashboard state.
+ * Personal data lives in the account, so the export is the account's own (GET /v1/account/export). A backup file
+ * made before that (careeragent-backup: the extension's data plus this browser's) can still be restored: its profile,
+ * pipeline, scores, drafts and saved answers go into the account, which adds only what it lacks; its resumes and
+ * extension settings go back to the extension; its display preferences to this browser.
  */
-const WEB_KEYS = ['careeragent_global_filters', 'careeragent_evaluations', 'careeragent_foryou_pins', 'careeragent_drafts', 'careeragent-theme', 'careeragent-palette', 'careeragent_onboarded', 'careeragent_telemetry'] as const;
+const UI_KEYS = ['careeragent-theme', 'careeragent-palette', 'careeragent_onboarded', 'careeragent_telemetry'];
 
 export interface Backup {
   format: 'careeragent-backup';
@@ -15,25 +20,21 @@ export interface Backup {
   web: Record<string, string>;
 }
 
-export async function buildBackup(): Promise<Backup> {
-  let extension: unknown | null = null;
-  try {
-    extension = await sendExtensionMessage({ action: 'export_data' }, 15_000);
-  } catch {
-    extension = null;
-  }
-  const web: Record<string, string> = {};
-  for (const k of WEB_KEYS) {
-    const v = localStorage.getItem(k);
-    if (v !== null) web[k] = v;
-  }
-  return { format: 'careeragent-backup', version: 1, exportedAt: new Date().toISOString(), extension, web };
+type ExtensionBundle = { profile?: Partial<CandidateProfile>; applications?: TrackedApplication[]; resumes?: Array<{ kind?: string }>; answers?: ExtensionAnswers } | null;
+
+export async function downloadAccountExport(): Promise<void> {
+  const blob = await saas().exportAccount();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `careeragent-export-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** What a backup holds, for the confirmation toast. */
+/** What a backup holds, for the confirmation dialog. */
 export function describeBackup(b: Backup): string {
   const parts: string[] = [];
-  const ext = b.extension as { applications?: unknown[]; resumes?: Array<{ kind?: string }>; answers?: Record<string, unknown>; profile?: { firstName?: string } } | null;
+  const ext = b.extension as ExtensionBundle;
   if (ext) {
     if (ext.profile?.firstName) parts.push('profile');
     if (Array.isArray(ext.applications)) parts.push(`${ext.applications.length} pipeline`);
@@ -45,26 +46,13 @@ export function describeBackup(b: Backup): string {
   } else {
     parts.push('no extension data');
   }
-  try {
-    const drafts = JSON.parse(b.web.careeragent_drafts || '{}');
-    const n = Object.keys(drafts).length;
-    if (n) parts.push(`${n} drafts`);
-  } catch {}
-  try {
-    const ev = JSON.parse(b.web.careeragent_evaluations || '{}');
-    const n = Object.keys(ev).length;
-    if (n) parts.push(`${n} evaluations`);
-  } catch {}
+  for (const [key, label] of [['careeragent_drafts', 'drafts'], ['careeragent_evaluations', 'evaluations']] as const) {
+    try {
+      const n = Object.keys(JSON.parse(b.web[key] || '{}')).length;
+      if (n) parts.push(`${n} ${label}`);
+    } catch { /* not in this file */ }
+  }
   return parts.join(', ');
-}
-
-export function downloadBackup(b: Backup) {
-  const blob = new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `careeragent-backup-${b.exportedAt.slice(0, 10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 export function parseBackup(text: string): Backup {
@@ -73,30 +61,30 @@ export function parseBackup(text: string): Backup {
   return b;
 }
 
-export async function restoreBackup(b: Backup, mode: 'replace' | 'merge'): Promise<string> {
-  const parts: string[] = [];
-  if (b.extension) {
-    const r = await sendExtensionMessage<{ applications: number; resumes: number; answers: number }>({ action: 'import_data', payload: { bundle: b.extension, mode } }, 30_000);
-    parts.push(`${r.applications} pipeline entries`, `${r.resumes} resumes`, `${r.answers} saved answers`);
+export async function restoreBackup(b: Backup): Promise<string> {
+  const ext = b.extension as ExtensionBundle;
+  const body = importFromKeys((k) => b.web[k]);
+  // The old backups took the profile and pipeline from the extension.
+  if (ext?.profile && !b.web.careeragent_candidate_profile) {
+    body.details = { filters: { roles: '', keywords: '', excludes: '', location: '' }, pins: [], ...body.details, profile: { ...DEFAULT_PROFILE, ...ext.profile } };
   }
-  for (const [k, v] of Object.entries(b.web)) {
-    if (!(WEB_KEYS as readonly string[]).includes(k)) continue;
-    if (mode === 'merge' && (k === 'careeragent_evaluations' || k === 'careeragent_drafts')) {
-      try {
-        const cur = JSON.parse(localStorage.getItem(k) || '{}');
-        localStorage.setItem(k, JSON.stringify({ ...JSON.parse(v), ...cur }));
-        continue;
-      } catch {}
-    }
-    if (mode === 'merge' && k === 'careeragent_foryou_pins') {
-      try {
-        const cur = JSON.parse(localStorage.getItem(k) || '[]') as string[];
-        localStorage.setItem(k, JSON.stringify([...new Set([...cur, ...(JSON.parse(v) as string[])])]));
-        continue;
-      } catch {}
-    }
-    localStorage.setItem(k, v);
+  if (Array.isArray(ext?.applications)) {
+    const ids = new Set((body.pipeline ?? []).map((a) => a.id));
+    body.pipeline = [...(body.pipeline ?? []), ...ext.applications.filter((a) => !ids.has(a.id))];
   }
-  await hydrateFromExtension().catch(() => false);
-  return parts.length ? parts.join(', ') : 'dashboard settings';
+  const answers = answersImport(ext?.answers);
+  if (answers.length) body.answers = answers;
+  const added = await saas().importAccount(body);
+  if (ext) await sendExtensionMessage({ action: 'import_data', payload: { bundle: ext, mode: 'merge' } }, 30_000).catch(() => undefined);
+  for (const k of UI_KEYS) if (typeof b.web[k] === 'string') localStorage.setItem(k, b.web[k]);
+  await refreshAccount();
+  await hydrateFromExtension();
+  const n = (k: string) => Number(added[k] ?? 0);
+  return [
+    added.details ? 'your profile' : '',
+    n('pipeline') ? `${n('pipeline')} pipeline entries` : '',
+    n('scores') ? `${n('scores')} scores` : '',
+    n('drafts') ? `${n('drafts')} drafts` : '',
+    n('answers') ? `${n('answers')} saved answers` : '',
+  ].filter(Boolean).join(', ') || 'nothing new: your account already had all of it';
 }

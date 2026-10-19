@@ -3,14 +3,14 @@ import { Link } from 'react-router-dom';
 import { ExternalLink, Trash2, RefreshCw, Moon, Sun, Monitor, Download, Upload, Lock } from 'lucide-react';
 import { clearPageCache } from '../lib/pageCache';
 
-import { buildBackup, downloadBackup, parseBackup, restoreBackup, describeBackup, type Backup } from '../lib/backup';
+import { downloadAccountExport, parseBackup, restoreBackup, describeBackup, type Backup } from '../lib/backup';
 import { Button } from '../components/ui/button';
 import { Dialog } from '../components/ui/dialog';
 import { SegmentedControl } from '../components/ui/segmented';
 import { PALETTES, getPalette, setPalette, type PaletteId } from '../lib/palette';
 import { Page, PageHeader, Section } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
-import { getStoredProfile, getStoredApplications, hydrateFromExtension } from '../lib/profileStorage';
+import { hydrateFromExtension, LEGACY_KEYS, useApplicationsStore, useStoredProfile } from '../lib/profileStorage';
 import { getHostedState, type HostedState } from '../lib/extensionBridge';
 import { InstallExtension } from '../components/InstallExtension';
 import { useTheme } from '../components/ThemeProvider';
@@ -36,12 +36,14 @@ export function Settings() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [pendingImport, setPendingImport] = useState<Backup | null>(null);
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
+  const signedIn = Boolean(useAuth().session);
   const exportData = async () => {
     setBusy('export');
     try {
-      const b = await buildBackup();
-      downloadBackup(b);
-      toast(b.extension ? `Backup saved: ${describeBackup(b)}` : 'Backup saved without extension data: the extension did not answer. Reload it and try again.', b.extension ? 'success' : 'error');
+      await downloadAccountExport();
+      toast('Your data was downloaded', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), 'error');
     } finally {
       setBusy(null);
     }
@@ -56,12 +58,12 @@ export function Settings() {
       toast(err instanceof Error ? err.message : String(err), 'error');
     }
   };
-  const runImport = async (mode: 'replace' | 'merge') => {
+  const runImport = async () => {
     if (!pendingImport) return;
     setBusy('import');
     try {
-      const what = await restoreBackup(pendingImport, mode);
-      toast(`Restored ${what}`, 'success');
+      const what = await restoreBackup(pendingImport);
+      toast(`Added to your account: ${what}`, 'success');
       setPendingImport(null);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), 'error');
@@ -71,8 +73,8 @@ export function Settings() {
   };
   // Opt-in: off until the user turns it on.
   const [telemetry, setTelemetry] = useState(() => localStorage.getItem('careeragent_telemetry') === 'true');
-  const profile = getStoredProfile();
-  const applications = getStoredApplications();
+  const profile = useStoredProfile();
+  const applications = useApplicationsStore();
 
   const check = async () => {
     setChecking(true);
@@ -101,7 +103,7 @@ export function Settings() {
       <Section
         id="extension"
         title="Browser extension"
-        description="The official Chrome extension autofills applications, saves postings from job boards to your pipeline, and syncs it back here on-device. Connect it to your account for AI help with application forms."
+        description="The official Chrome extension autofills applications and saves postings from job boards to your pipeline, which this site moves into your account. Connect it to your account for AI help with application forms."
         panel
         actions={
           <span
@@ -184,7 +186,7 @@ export function Settings() {
         title="Your data"
         description={
           <>
-            Your pipeline, drafts, evaluations and profile are kept in this browser and the extension. With an account, our servers also keep your email, matching profile (headline, skills, roles, locations, exclusions, country, minimum score, alert settings), match scores, billing records and, where you add them, resume PDFs, saved documents, push subscriptions and your Telegram chat id; AI requests go to Google Gemini in the US.{' '}
+            Your profile, search defaults, pipeline, match scores, drafts and saved answers are kept in your account, so every device you sign in on shows the same. Notes, drafts, saved answers and the profile are encrypted on our servers; we never sell any of it. The account also keeps your email, billing records and, where you add them, resume PDFs, saved documents, push subscriptions and your Telegram chat id; AI requests go to Google Gemini in the US. Deleting your account deletes all of it. The extension keeps its own copy on your computer until its next version.{' '}
             <Link to="/privacy" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Privacy policy</Link>
           </>
         }
@@ -217,23 +219,25 @@ export function Settings() {
           </span>
         </label>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button onClick={exportData} disabled={busy !== null} title="One JSON file: profile, pipeline, resumes, saved answers, drafts, evaluations and settings. Your API key is never included.">
+          <Button onClick={exportData} disabled={busy !== null || !signedIn} title={signedIn ? 'One JSON file with everything your account holds: profile, pipeline, scores, drafts, saved answers, resumes and documents.' : 'Sign in to download your data'}>
             <Download />
-            {busy === 'export' ? 'Preparing' : 'Export everything'}
+            {busy === 'export' ? 'Preparing' : 'Download your data'}
           </Button>
-          <Button asChild disabled={busy !== null}>
-            <label className="cursor-pointer">
-              <Upload />
-              Import backup
-              <input type="file" accept="application/json,.json" onChange={pickImport} className="sr-only" />
-            </label>
-          </Button>
+          {signedIn && (
+            <Button asChild disabled={busy !== null}>
+              <label className="cursor-pointer" title="A backup file from an earlier version: what your account lacks is added">
+                <Upload />
+                Import backup
+                <input type="file" accept="application/json,.json" onChange={pickImport} className="sr-only" />
+              </label>
+            </Button>
+          )}
           <Button asChild>
             <Link to="/settings/activity">View AI activity log</Link>
           </Button>
           <Button variant="danger" onClick={() => setConfirmClear(true)}>
             <Trash2 />
-            Clear local data
+            Clear this browser
           </Button>
         </div>
       </Section>
@@ -248,19 +252,18 @@ export function Settings() {
         footer={
           <>
             <Button onClick={() => setPendingImport(null)} disabled={busy === 'import'}>Cancel</Button>
-            <Button onClick={() => runImport('merge')} disabled={busy === 'import'}>Merge with current</Button>
-            <Button variant="primary" onClick={() => runImport('replace')} disabled={busy === 'import'}>{busy === 'import' ? 'Importing' : 'Replace current'}</Button>
+            <Button variant="primary" onClick={runImport} disabled={busy === 'import'}>{busy === 'import' ? 'Importing' : 'Add to my account'}</Button>
           </>
         }
       >
-        <p className="text-sm text-muted-foreground">Merge keeps what is here and adds what the file has. Replace overwrites the profile, pipeline, resumes, answers and drafts with the file's. Your API key is untouched either way.</p>
+        <p className="text-sm text-muted-foreground">What your account does not have yet is added; nothing in it is overwritten. Resumes in the file go back to the extension.</p>
       </Dialog>
 
       <Dialog
         open={confirmClear}
         onClose={() => setConfirmClear(false)}
-        title="Clear local data?"
-        description="Your profile, pipeline, search defaults, drafts, evaluations and cached job pages will be removed from this browser. The extension keeps its own copy until you clear it there."
+        title="Clear this browser?"
+        description="Cached job pages, the activity log and anything this browser kept from before your account (not yet moved into it) are removed. Your account's data stays; the extension keeps its own copy until you clear it there."
         size="sm"
         footer={
           <>
@@ -269,7 +272,7 @@ export function Settings() {
               variant="danger"
               onClick={async () => {
                 // Everything about the user in this browser; display preferences and the extension id stay.
-                for (const k of ['careeragent_candidate_profile', 'careeragent_tracked_applications', 'careeragent_deleted_application_ids', 'careeragent_global_filters', 'careeragent_onboarded', 'careeragent_evaluations', 'careeragent_foryou_pins', 'careeragent_drafts']) localStorage.removeItem(k);
+                for (const k of [...Object.values(LEGACY_KEYS), 'careeragent_onboarded']) localStorage.removeItem(k);
                 sessionStorage.removeItem('careeragent_api_logs');
                 sessionStorage.removeItem('careeragent_draft_context');
                 await clearPageCache();

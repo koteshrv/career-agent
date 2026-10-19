@@ -5,6 +5,9 @@ import type { OpenTo } from '../jobQuery';
 import type { BillingInterval, CreditWeights, Currency, PaidPlan, PlanId, Session } from './types';
 import type { CataloguePlan } from './plans';
 import type { TailoredResume } from '../tailoredResume';
+import type { TrackedApplication } from '../../types/tracker';
+import type { SavedDraft } from '../drafts';
+import type { SearchDefaults } from '../jobQuery';
 
 /**
  * Talks to the account endpoints described in docs/SAAS_API_CONTRACT.md.
@@ -48,6 +51,20 @@ export interface SaasClient {
   getProfile(): Promise<{ profile: ServerProfile | null }>;
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
   listMatches(input: { limit?: number; before?: string }): Promise<{ matches: ServerMatch[] }>;
+  // Account sync (career-agent-api src/saas/sync.ts): what the browser used to keep.
+  getProfileDetails(): Promise<{ details: AccountDetails | null; updated_at: string | null }>;
+  putProfileDetails(details: AccountDetails): Promise<unknown>;
+  listPipeline(): Promise<{ items: TrackedApplication[] }>;
+  putPipelineItem(item: TrackedApplication): Promise<unknown>;
+  deletePipelineItem(id: string): Promise<void>;
+  /** Every score the account holds (0–100). */
+  listScores(): Promise<{ scores: ServerScore[] }>;
+  listDrafts(): Promise<{ drafts: SavedDraft[] }>;
+  putDraft(draft: SavedDraft): Promise<unknown>;
+  /** Adds what the account does not have yet; never overwrites. */
+  importAccount(body: AccountImport): Promise<Record<string, number | boolean>>;
+  /** GET /v1/account/export: everything stored for the account, as a JSON file. */
+  exportAccount(): Promise<Blob>;
   // Stored files and AI usage (career-agent-api feat/storage-caps-push). An older API answers 404; callers hide the feature.
   listResumes(): Promise<{ resumes: StoredResume[] }>;
   /** `text` is what readResumeText() got from the PDF in this browser. 409 resume_limit over the plan's count. */
@@ -136,8 +153,18 @@ export interface ServerProfile {
   push_enabled?: boolean;
   open_to?: OpenTo;
 }
+/** The full profile document: the profile, the search defaults and the postings pinned to For you. */
+export interface AccountDetails { profile: CandidateProfile; filters: SearchDefaults; pins: string[] }
+export interface ServerScore { id: string; score: number; verdict: JobEvaluation['verdict'] | null; reason: string; matches: string[]; gaps: string[]; scoredAt: string }
+export interface AccountImport {
+  details?: AccountDetails;
+  pipeline?: TrackedApplication[];
+  scores?: Array<{ id: string; score: number; verdict: JobEvaluation['verdict']; reason?: string; matches?: string[]; gaps?: string[]; scoredAt?: string }>;
+  drafts?: SavedDraft[];
+  answers?: Array<{ question: string; answer: string; updatedAt?: string }>;
+}
 /** A posting the server scored for this user. `score` is 0–100. */
-export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string }
+export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string; verdict?: JobEvaluation['verdict']; matches?: string[]; gaps?: string[] }
 
 /**
  * The profile the AI routes see. No CTC figures (salary history is nobody's prompt input), no resume text (it duplicates the structured fields and would blow
@@ -248,6 +275,16 @@ const http: SaasClient = {
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
+  getProfileDetails: () => call('/v1/profile/details'),
+  putProfileDetails: (details) => call('/v1/profile/details', { method: 'PUT', body: JSON.stringify({ details }) }),
+  listPipeline: () => call('/v1/pipeline'),
+  putPipelineItem: (item) => call(`/v1/pipeline/${enc(item.id)}`, { method: 'PUT', body: JSON.stringify({ item }) }),
+  deletePipelineItem: (id) => call(`/v1/pipeline/${enc(id)}`, { method: 'DELETE' }),
+  listScores: () => call('/v1/scores'),
+  listDrafts: () => call('/v1/drafts'),
+  putDraft: (draft) => call('/v1/drafts', { method: 'PUT', body: JSON.stringify({ draft }) }),
+  importAccount: (body) => call('/v1/account/import', { method: 'POST', body: JSON.stringify(body) }),
+  exportAccount: () => send('/v1/account/export').then((r) => r.blob()),
   listResumes: () => call('/v1/resumes'),
   uploadResume: ({ file, text }) => call('/v1/resumes', { method: 'POST', body: form({ file, text }, file.name) }),
   resumeFile: (id) => send(`/v1/resumes/${enc(id)}/file`).then((r) => r.blob()),

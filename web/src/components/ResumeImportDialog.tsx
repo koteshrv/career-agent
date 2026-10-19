@@ -5,7 +5,7 @@ import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
 import { useToast } from './ui/toast';
 import type { ResumeImport } from '../lib/extensionBridge';
-import { getStoredProfile, saveStoredProfile, SYNC_EVENT } from '../lib/profileStorage';
+import { getStoredProfile, saveStoredProfile, setSearchDefaults } from '../lib/profileStorage';
 import { addLog } from '../lib/logger';
 import type { CandidateProfile } from '../types/profile';
 import { cn } from '../lib/utils';
@@ -59,7 +59,7 @@ export function ResumeImportDialog() {
   const toast = useToast();
   const { session } = useAuth();
   const signedIn = Boolean(session);
-  // An API with /v1/resumes keeps the PDF too (on apply); without it the file never leaves this browser, as before.
+  // An API with /v1/resumes keeps the PDF too (on apply); without it the file itself is never uploaded.
   const resumes = useResumes();
   const storesPdf = Boolean(resumes.data);
   const read = useRef<{ file: File; text: string } | null>(null);
@@ -116,13 +116,12 @@ export function ResumeImportDialog() {
   const apply = () => {
     if (!result) return;
     if (applyProfile) saveStoredProfile(mergeProfile(getStoredProfile(), result.profile, overwrite));
-    if (applyFilters) localStorage.setItem('careeragent_global_filters', JSON.stringify(result.filters));
+    if (applyFilters) setSearchDefaults(result.filters);
     localStorage.setItem('careeragent_onboarded', 'true');
-    window.dispatchEvent(new Event(SYNC_EVENT));
     toast('Profile updated from your resume', 'success');
     setOpen(false);
-    // The account's copy drives server matching and match alerts; a failure leaves the local save intact.
-    if (signedIn) pushServerProfile().catch((e) => toast(`Saved in this browser, but not to your account: ${e instanceof Error ? e.message : String(e)}`, 'error'));
+    // The matching profile drives server matching and match alerts.
+    if (signedIn) pushServerProfile().catch((e) => toast(`Profile saved, but matching did not update: ${e instanceof Error ? e.message : String(e)}`, 'error'));
     const pdf = read.current;
     if (storesPdf && pdf && /\.pdf$/i.test(pdf.file.name) && pdf.file.size <= 2 * 1024 * 1024) {
       saas()
