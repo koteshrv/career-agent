@@ -18,8 +18,8 @@ We build CareerAgent, so read this knowing that. We have tried to keep to facts 
 | Tool | Best for | Who presses Submit | Price in ₹ (Oct 2026) |
 |---|---|---|---|
 | **CareerAgent** | India-first search, fewer and better applications | You | Free; ₹149 or ₹299 a month, all-inclusive |
-| **Naukri** | The biggest Indian job board | You; Naukri Pro can auto-apply on Naukri | Free; Pro from ₹423 a month on the web, plus GST |
-| **LinkedIn** | Networking and Easy Apply | You | Free; Premium Career about ₹3,800 a month (converted) |
+| **Naukri** | Reach: India's biggest job board, and recruiters searching your resume | You; Naukri Pro can auto-apply on Naukri | Free; Pro from ₹423 a month on the web, plus GST |
+| **LinkedIn** | Networking, recruiters and Easy Apply | You | Free; Premium Career about ₹3,800 a month (converted) |
 | **Instahyre** | Matched roles, with recruiters reaching out | You | Paid Premium profile; price not shown |
 | **Cutshort** | Tech and startup roles, with companies inviting you | You | Free for candidates |
 | **foundit** | A general Indian job board | You; Bulk Apply sends up to 15 at once | Free app |
@@ -82,9 +82,31 @@ One credit is one job score or one draft; a tailored resume is two. [AI credits 
 
 ## Naukri and LinkedIn, the India baseline
 
-Most job seekers in India already use one or both, and so should you. CareerAgent sits next to them, not in place of them.
+Most job seekers in India already use one or both, and so should you. CareerAgent sits next to them, not in place of them. What differs is the experience of finding and applying for a job: on a job board, or straight from the employer's own careers site, which is what CareerAgent reads.
 
-**Naukri.** India's best-known job board, run by Info Edge. Its app is rated 4.7 from 542,000 ratings on the Indian App Store, and lets you "Add your current CTC (if you want)" to your profile ([App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505)). The same listing sells Naukri Pro at ₹999 for 1 month, ₹1,999 for 3 months and ₹2,999 for 6 months as in-app purchases, along with resume writing and AI interview practice.
+**Finding and applying, side by side** (checked 19 October 2026):
+
+| | Naukri | LinkedIn | Employer's own site, through CareerAgent |
+|---|---|---|---|
+| Who posts the job | Employers and recruitment consultants. Consultants were 23.7% of Info Edge's recruitment billings in Q1 FY27 | Hiring companies and recruiters | The employer only. CareerAgent leaves out agencies' reposts |
+| What it puts in front of you | Jobs matching your preferred industry, salary and experience | Promoted jobs "may appear higher in your search results" | Jobs you search for, each with a match score that lists the skills you have and the ones it still wants |
+| How many others applied | We could not confirm what Naukri shows | A Premium insight. For jobs that take applications on an outside site, it counts "people who clicked to apply, not completed applications" | No applicant count; you see how well you fit instead |
+| Keeping track of one company | Up to 5 job alerts | Job alerts for a specific company, from its Jobs tab; up to 20 alerts in all | Search by company. [Companies we index](/portals) shows each employer's open roles |
+| What a company's jobs list holds | Jobs posted on Naukri | Jobs posted on LinkedIn | Every opening on the employer's own careers site |
+| Applying | Apply on Naukri; Naukri Pro can apply for you there | Easy Apply, without leaving LinkedIn | The employer's own form, which the extension fills; you submit it |
+| When the job closes | We could not confirm | Free posts fade from search over time, and leave search once they reach their applicant limit | Removed when the employer removes it |
+
+Sources for the table: Info Edge's [Q1 FY27 earnings presentation](https://www.infoedge.in/pdfs/corporatePresentations_pdfs/Info-Edge-Aug26-Presentation.pdf) (quarter ending 30 June 2026); Naukri's [App Store India listing](https://apps.apple.com/in/app/naukri-job-search-app/id482877505); LinkedIn Help on [promoted jobs in search](https://www.linkedin.com/help/linkedin/answer/a512429), [Premium applicant insights](https://www.linkedin.com/help/linkedin/answer/a563146), [company job alerts](https://www.linkedin.com/help/linkedin/answer/a554166), [job alerts](https://www.linkedin.com/help/linkedin/answer/a511279), [free and promoted jobs](https://www.linkedin.com/help/linkedin/answer/a519737) and [Easy Apply](https://www.linkedin.com/help/linkedin/answer/a512348). Naukri's own website refused our automated checks, so we could not confirm what it shows about applicant numbers or whether you can follow a company there.
+
+**Where the boards win.**
+
+- **Reach.** Naukri had 118 million resumes and 697,000 job listings at the end of June 2026, by Info Edge's count ([earnings presentation](https://www.infoedge.in/pdfs/corporatePresentations_pdfs/Info-Edge-Aug26-Presentation.pdf)). Recruiters search that resume database, so jobs can come to you without your applying.
+- **Speed of applying.** Easy Apply and Naukri's apply button take a click. Naukri Pro can apply for you inside Naukri.
+- **Your network.** On LinkedIn, the people you know can refer you, and recruiters can find you.
+
+**Where CareerAgent differs.** It reads each employer's own careers site, so a company's full list of openings is in one place, without agencies' reposts. It removes a job when the employer does. Its match score tells you what you bring and what the job still wants, so you can decide before you spend an evening on an application. It also saves jobs from LinkedIn and Naukri into your pipeline with the extension, and never signs in to either site for you.
+
+**More on Naukri.** India's best-known job board, run by Info Edge. Its app is rated 4.7 from 542,000 ratings on the Indian App Store, and lets you "Add your current CTC (if you want)" to your profile ([App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505)). The same listing sells Naukri Pro at ₹999 for 1 month, ₹1,999 for 3 months and ₹2,999 for 6 months as in-app purchases, along with resume writing and AI interview practice.
 
 **Naukri Pro** ([Naukri Pro](https://www.naukri.com/naukri360-pro), checked 19 October 2026) is Naukri's paid add-on, which it says "16K+ professionals are already using". You can buy it for 1, 3 or 6 months. Its listed benefits:
 
@@ -104,11 +126,7 @@ On the web, Pro lists at ₹423 a month before discounts, with GST added at chec
 
 Web prices are shown only after you sign in; these are from a signed-in checkout on 19 October 2026. The offers were 33% and 50% off the 3- and 6-month plans, plus a 25% "PROSALE" sale on top. With GST, the 3-month plan's ₹635 came to ₹750 payable.
 
-**LinkedIn.** Easy Apply "lets you submit your application without leaving LinkedIn.com" ([LinkedIn Help](https://www.linkedin.com/help/linkedin/answer/a512348)). Premium Career is shown on LinkedIn's site as an estimated US$39.99 a month or US$239.88 a year ([LinkedIn Premium](https://premium.linkedin.com/careers/career)); the page did not show us a rupee price, even from India.
-
-**Where they beat CareerAgent.** Far more jobs, including from recruiters and consultancies, recruiters who search for you, and your professional network. Nothing replaces that.
-
-**Where CareerAgent is different.** Both list postings inside their own sites, from employers and from recruiters. CareerAgent reads the employer's own career site and takes a job down when the employer does. It also scores each posting against your profile, and it saves jobs from LinkedIn and Naukri into your pipeline with the extension. It never signs in to either site for you.
+**More on LinkedIn.** Easy Apply "lets you submit your application without leaving LinkedIn.com" ([LinkedIn Help](https://www.linkedin.com/help/linkedin/answer/a512348)). Premium Career is shown on LinkedIn's site as an estimated US$39.99 a month or US$239.88 a year ([LinkedIn Premium](https://premium.linkedin.com/careers/career)); the page did not show us a rupee price, even from India.
 
 ## Indian alternatives to Naukri
 
@@ -345,8 +363,8 @@ The full comparison, for anyone who wants every column. Prices are as of October
 | **hiring.cafe** | A search engine for company career sites | Company websites, without recruiting agencies | You, on the employer's site (reported) | Not verified | Free (reported) | Free (reported) |
 | **Tsenta** | Hands-off applying at volume | Its own job listings | Tsenta, after an optional review | Lists jobs in India; rupee prices for Indian visitors | India: ₹499, ₹999 or ₹2,199 a month. US: $19, $39 or $99 a month | India price: ₹499, ₹999 or ₹2,199 a month |
 | **Auto-apply bots** (LazyApply, JobCopilot and others) | Volume on big job boards | Mostly job boards | The bot | Varies; a few support Naukri | From $6.99 a month to $999 a year | AutoApplyMax India price from ₹299 a month; LazyApply about ₹9,400 to ₹94,870 a year (converted) |
-| **Naukri** | The biggest Indian job board | Naukri's own listings | You; Naukri Pro can auto-apply on Naukri | Home market | Naukri Pro ₹423 a month on the web, plus GST (₹999 in the app) | Rupee price |
-| **LinkedIn** | Networking and Easy Apply | LinkedIn's own listings | You | Large Indian presence | Premium Career US$39.99/month (web estimate) | About ₹3,800/month (converted) |
+| **Naukri** | Reach, and recruiters searching your resume | Employers and recruitment consultants | You; Naukri Pro can auto-apply on Naukri | Home market | Naukri Pro ₹423 a month on the web, plus GST (₹999 in the app) | Rupee price |
+| **LinkedIn** | Networking, recruiters and Easy Apply | Hiring companies and recruiters; promoted posts rank higher | You | Large Indian presence | Premium Career US$39.99/month (web estimate) | About ₹3,800/month (converted) |
 | **Instahyre** | Matched roles | Openings from recruiters on Instahyre | You | Indian site | Premium profile; price not shown | Not shown |
 | **Cutshort** | Tech and startup roles | Companies on Cutshort invite you | You | Indian site | Free for candidates | Free |
 | **foundit** | A general job board | Its own listings in India, the Middle East and South East Asia | You; Bulk Apply in the app | Indian site | Free app | Free |
@@ -392,6 +410,7 @@ All checked on 19 October 2026.
 - hiring.cafe: [about page](https://hiringcafe.com/about) (from a browser capture), [The Next Web](https://thenextweb.com/news/hiringcafe-6-8m-pre-seed-ai-talent-agent) (third-party report)
 - Tsenta: [home page](https://tsenta.com/), [pricing](https://tsenta.com/pricing) (rupee prices as seen from India), [changelog](https://tsenta.com/changelog), [jobs](https://tsenta.com/jobs), [Chrome Web Store](https://chromewebstore.google.com/detail/tsenta/momaobilceffibifldnhndcehhdjgaob)
 - Auto-apply bots: [LazyApply pricing](https://lazyapply.com/pricing), [LazyApply refunds](https://lazyapply.com/refundpolicy), [JobCopilot pricing](https://jobcopilot.com/pricing), [FastApply India](https://fastapply.co/in), [FastApply refunds](https://fastapply.co/refundpolicy), [AutoApplyMax pricing](https://www.autoapplymax.com/pricing) (India prices as seen from India)
+- Info Edge (Naukri's owner): [Q1 FY27 earnings presentation](https://www.infoedge.in/pdfs/corporatePresentations_pdfs/Info-Edge-Aug26-Presentation.pdf)
 - Naukri: [Naukri Pro](https://www.naukri.com/naukri360-pro) (from a browser check; web prices from the signed-in checkout, captured by us on 19 October 2026), [App Store India](https://apps.apple.com/in/app/naukri-job-search-app/id482877505)
 - Instahyre: [what is Instahyre](https://help.instahyre.com/en/article/what-is-instahyre-1ufln5/), [FAQ](https://help.instahyre.com/en/article/frequently-asked-questions-17oiwjp/); its home page refused our check
 - Cutshort: [home page](https://cutshort.io/), [pricing](https://cutshort.io/pricing)
@@ -401,7 +420,7 @@ All checked on 19 October 2026.
 - Hirist: [home page](https://www.hirist.tech/), [App Store India](https://apps.apple.com/in/app/hirist-tech-it-job-search-app/id952697960)
 - iimjobs: [home page](https://www.iimjobs.com/), [App Store India](https://apps.apple.com/in/app/id538258273)
 - Exchange rate: European Central Bank, [euro reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) for 16 October 2026, the latest published on 19 October 2026
-- LinkedIn: [prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387), [Easy Apply](https://www.linkedin.com/help/linkedin/answer/a512348), [Premium Career](https://premium.linkedin.com/careers/career)
+- LinkedIn: [prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387), [Easy Apply](https://www.linkedin.com/help/linkedin/answer/a512348), [Premium Career](https://premium.linkedin.com/careers/career), [promoted jobs in search](https://www.linkedin.com/help/linkedin/answer/a512429), [Premium applicant insights](https://www.linkedin.com/help/linkedin/answer/a563146), [company job alerts](https://www.linkedin.com/help/linkedin/answer/a554166), [job alerts](https://www.linkedin.com/help/linkedin/answer/a511279), [free and promoted jobs](https://www.linkedin.com/help/linkedin/answer/a519737)
 
 ## Try CareerAgent
 
