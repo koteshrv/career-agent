@@ -787,7 +787,7 @@ def load_all_providers(providers_path: str = "providers.json", tier: str = "all"
     from providers-enumerated.json next to it (entries carry tier="enumerated"
     and jobs_found, and may name the company "name" instead of "company").
     A curated entry wins any name collision. `tier` filters the result:
-    "curated", "enumerated" or "all".
+    "curated", "enumerated", "seeded" (providers-seeded.json only) or "all".
     """
     p = Path(providers_path)
     curated = _read_providers_file(p)
@@ -810,17 +810,26 @@ def load_all_providers(providers_path: str = "providers.json", tier: str = "all"
             seen_curated[key] = t.get("provider", "?")
 
     curated_names = {t.get("company", "").lower() for t in curated}
-    enumerated: List[Dict] = []
-    for e in _read_providers_file(p.with_name("providers-enumerated.json")):
-        e = dict(e)
-        e["company"] = e.get("company") or e.get("name") or ""
-        e["tier"] = "enumerated"
-        # Enumerated board JSON ships inline descriptions; the per-job quality
-        # gate in job_worker decides whether a remote fetch is still needed.
-        e.setdefault("skip_jd_fetch", True)
-        if e["company"] and e["company"].lower() not in curated_names:
-            enumerated.append(e)
 
+    def _enumerated_like(filename: str, taken: set) -> List[Dict]:
+        out: List[Dict] = []
+        for e in _read_providers_file(p.with_name(filename)):
+            e = dict(e)
+            e["company"] = e.get("company") or e.get("name") or ""
+            e["tier"] = "enumerated"
+            # Enumerated board JSON ships inline descriptions; the per-job quality
+            # gate in job_worker decides whether a remote fetch is still needed.
+            e.setdefault("skip_jd_fetch", True)
+            if e["company"] and e["company"].lower() not in taken:
+                out.append(e)
+        return out
+
+    enumerated = _enumerated_like("providers-enumerated.json", curated_names)
+    if tier == "seeded":
+        # providers-seeded.json (scripts/emit_seeded.py): opt-in only, never part of
+        # "all". Entries run through the enumerated batch pipeline; a name already
+        # used by a curated/enumerated board is skipped (names key job closure).
+        return _enumerated_like("providers-seeded.json", curated_names | {e["company"].lower() for e in enumerated})
     if tier == "curated":
         return curated
     if tier == "enumerated":
@@ -2267,8 +2276,8 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="Limit number of companies to scrape")
     parser.add_argument("--max-jobs", type=int, default=None, help="Limit total jobs to process")
     parser.add_argument("--company", type=str, default=None, help="Filter for single company name (e.g. 'Meesho', 'TCS')")
-    parser.add_argument("--tier", type=str, choices=("curated", "enumerated", "all"), default="all",
-                        help="Board tier to run: curated (providers.json), enumerated (providers-enumerated.json), or all (default)")
+    parser.add_argument("--tier", type=str, choices=("curated", "enumerated", "seeded", "all"), default="all",
+                        help="Board tier to run: curated (providers.json), enumerated (providers-enumerated.json), seeded (providers-seeded.json, opt-in: never part of all), or all (default)")
     parser.add_argument("--concurrency", type=int, default=int(os.environ.get("SEEDER_CONCURRENCY", "20")), help="Number of concurrent workers (default: 20)")
     parser.add_argument("--domain-delay", type=float, default=float(os.environ.get("SEEDER_DOMAIN_DELAY", "1.0")), help="Minimum delay between requests to same domain in seconds")
     
