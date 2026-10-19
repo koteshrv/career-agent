@@ -56,6 +56,8 @@ const SPEC = {
   ukg: ['ultipro', (r) => r.url],
   phenom: ['phenom', (r) => r.url],
   eightfold: ['eightfold', (r) => r.url],
+  // Oracle CE: one first-page request, built with the module's own buildApiUrl.
+  oracle: ['oraclecloud', (r) => r.url, { custom: 'oracle' }],
 };
 const want = new Set((opt('ats', Object.keys(SPEC).join(','))).split(',').map((s) => s.trim()));
 
@@ -138,6 +140,30 @@ function politeCtx(pages = Infinity) {
 
 // ---- probe ---------------------------------------------------------------
 const providers = await loadProviders(providersDir);
+const oracle = await import(path.join(providersDir, 'oraclecloud.mjs'));
+const ORACLE_HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.oraclecloud(?:[1-9][0-9]?)?\.com$/;
+// One request, the same URL oraclecloud.mjs builds for its first page (100 rows):
+// TotalJobsCount is the board size, the rows give a sample for the India count.
+async function probeOracle(rec, out) {
+  const u = new URL(rec.url);
+  if (u.protocol !== 'https:' || !ORACLE_HOST.test(u.hostname)) { out.status = 'dead'; out.error = 'bad_host'; return; }
+  const seg = u.pathname.split('/').filter(Boolean);
+  const i = seg.indexOf('sites');
+  const site = { host: u.hostname, lang: seg[seg.indexOf('CandidateExperience') + 1] || 'en', siteNumber: (i >= 0 && seg[i + 1]) || 'CX_1', locationId: null };
+  const json = await politeCtx().fetchJson(oracle.buildApiUrl(site, 0, 100), {
+    redirect: 'error', headers: { Accept: 'application/json' },
+  });
+  const item = Array.isArray(json?.items) ? json.items[0] : null;
+  if (!item || typeof item.TotalJobsCount !== 'number') throw new Error('oracle: no TotalJobsCount');
+  const rows = oracle.parseOracleResponse(json, site, out.name);
+  out.jobs = item.TotalJobsCount;
+  const ind = rows.filter((j) => INDIA.test(j.location || '')).length;
+  out.india = rows.length && out.jobs > rows.length ? Math.round(ind / rows.length * out.jobs) : ind; // rough when sampled
+  if (out.jobs > rows.length) out.capped = true;
+  Object.assign(out, topTitle(rows.map((j) => j.title)));
+  if (rows[0]) out.sample = String(rows[0].title).slice(0, 80);
+  out.status = out.jobs ? 'live' : 'empty';
+}
 const stats = { done: 0, live: 0, empty: 0, dead: 0, error: 0 };
 const t0 = Date.now();
 const topTitle = (titles) => {
@@ -152,14 +178,17 @@ async function probe(rec) {
   const out = { ats: rec.ats, key: rec.key, slug: rec.slug, name: rec.name || rec.slug, status: 'error', jobs: 0, india: 0, http: null, error: null };
   const provider = providers.get(id);
   try {
-    const entry = { name: out.name, provider: id, careers_url: build(rec), max_pages: 1 };
-    const det = provider.detect ? provider.detect(entry) : null;
-    const jobs = await provider.fetch(det ? { ...entry, ...det, keywords: [] } : entry, politeCtx(o.pages));
-    out.jobs = jobs.length;
-    out.india = jobs.filter((j) => INDIA.test(j.location || '')).length;
-    Object.assign(out, topTitle(jobs.map((j) => j.title)));
-    if (jobs[0]) out.sample = String(jobs[0].title).slice(0, 80);
-    out.status = jobs.length ? 'live' : 'empty';
+    if (o.custom === 'oracle') await probeOracle(rec, out);
+    else {
+      const entry = { name: out.name, provider: id, careers_url: build(rec), max_pages: 1 };
+      const det = provider.detect ? provider.detect(entry) : null;
+      const jobs = await provider.fetch(det ? { ...entry, ...det, keywords: [] } : entry, politeCtx(o.pages));
+      out.jobs = jobs.length;
+      out.india = jobs.filter((j) => INDIA.test(j.location || '')).length;
+      Object.assign(out, topTitle(jobs.map((j) => j.title)));
+      if (jobs[0]) out.sample = String(jobs[0].title).slice(0, 80);
+      out.status = jobs.length ? 'live' : 'empty';
+    }
   } catch (err) {
     const st = err?.status; out.http = st ?? null;
     if (err?.blocked) { stats.skipped = (stats.skipped || 0) + 1; return; } // not written: a rerun retries it

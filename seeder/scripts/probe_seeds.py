@@ -36,7 +36,7 @@ BLOCK_AFTER = 12        # consecutive 403/429 (after retries) before a host is d
 MAX_RETRIES = 3
 RETRY_AFTER_CAP = 120.0
 SUPPORTED = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable",
-             "recruitee", "teamtailor", "personio", "softgarden", "workday")
+             "recruitee", "teamtailor", "personio", "softgarden", "workday", "taleo")
 SLUG_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,80}$")
 LABEL_OK = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
@@ -84,6 +84,11 @@ def build(rec):
             tld = "de" if ".jobs.personio.de" in rec["url"] else "com"
             return "GET", f"https://{label}.jobs.personio.{tld}/xml", None
         return "GET", f"https://{label}.softgarden.io/de/widgets/jobs", None
+    if ats == "taleo":  # Taleo Business Edition: the first results page (it redirects once, same host)
+        u = urlsplit(rec["url"])
+        if u.scheme != "https" or not re.match(r"^[a-z0-9-]+\.tbe\.taleo\.net$", u.hostname or ""):
+            return None
+        return "GET", rec["url"], None
     if ats == "workday":
         t, wd, site = (rec["key"].split("|") + ["", ""])[:3]
         m = re.search(r"//([\w-]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)", rec["url"])
@@ -144,6 +149,12 @@ def parse(rec, body):
         r = parse_recruitee(body, rec["slug"])
         return {"jobs": r["jobs"], "india": r["india"], "name": r["name"],
                 "top_title": "", "top_n": 0, "distinct": 0, "sample": r["title"]}
+    if ats == "taleo":
+        if "Career Center" not in body and "tbe.taleo" not in body:
+            raise ValueError("not a taleo TBE page")
+        rids = set(re.findall(r"viewRequisition\?[^\"'\s]*?rid=(\d+)", body))
+        return {"jobs": len(rids), "india": 0,  # TBE rows carry no parsed location; not counted
+                "name": None, "top_title": "", "top_n": 0, "distinct": 0, "capped": True}
     if ats == "workday":
         total = body.get("total") if isinstance(body, dict) else None
         if not isinstance(total, int) or not isinstance(body.get("jobPostings"), list):
@@ -179,13 +190,15 @@ class Prober:
             await asyncio.sleep(wait)
         await asyncio.sleep(random.uniform(0.02, 0.12))
 
-    async def request(self, client, method, url, body, want_text):
+    async def request(self, client, method, url, body, want_text, follow=False):
         """-> (status, parsed|None). Retries 429/5xx honouring Retry-After."""
         g = group(urlsplit(url).hostname)
         backoff = 2.0
         for attempt in range(MAX_RETRIES + 1):
             await self.pace()
-            resp = await client.request(method, url, json=body, timeout=30)
+            resp = await client.request(method, url, json=body, timeout=30, follow_redirects=follow)
+            if follow and group(urlsplit(str(resp.url)).hostname) != g:
+                return 404, None  # a redirect that left the host is not a board
             st = resp.status_code
             if st in (403, 429):
                 self.consec[g] += 1
@@ -229,8 +242,8 @@ class Prober:
             sem = self.sems.setdefault(g, asyncio.Semaphore(PER_HOST))
             try:
                 async with sem:
-                    text = rec["ats"] in ("teamtailor", "personio", "softgarden")
-                    st, data = await self.request(client, method, url, body, text)
+                    text = rec["ats"] in ("teamtailor", "personio", "softgarden", "taleo")
+                    st, data = await self.request(client, method, url, body, text, rec["ats"] == "taleo")
                     out["http"] = st
                     if g in self.blocked:
                         self.stats["skipped_blocked"] += 1

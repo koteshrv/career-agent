@@ -9,9 +9,10 @@ Junk heuristics (simple and explainable; flagged boards stay out of the output):
   staffing   name/slug contains staffing, recruit*, consult*, talent solutions, headhunt,
              manpower, placement, "search firm", "hr solutions"
   test_demo  name/slug is test/demo/sandbox/sample/dummy/example/acme style
-  mono_title one title is >=60% of a board of >=5 jobs (bulk or agency posting)
-  template   the board's most common title (>=3 words) is also the most common title
-             of >=5 other boards (a copied template job)
+  mono_title one title is >=80% of a board of >=5 jobs (bulk or agency posting)
+  template   the board's most common title is also the most common title of >=5 other
+             boards AND is a long (>=6 words) or boilerplate ("general application",
+             "talent pool") title, i.e. a copied template job, not a common role name
   placeholder a board of <=2 jobs whose titles are placeholders ("test", "job title", ...)
 
 Usage: python3 -I scripts/emit_seeded.py --dir DIR [--out providers-seeded.json]
@@ -22,15 +23,27 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 
 STAFFING = re.compile(r"staffing|recruit|consult|talent\s+solutions|head\s?hunt|manpower|"
                       r"\bplacements?\b|search\s+firm|hr\s+solutions|temp\s+agency", re.I)
-TESTDEMO = re.compile(r"^(?:test|demo|sandbox|sample|dummy|example|acme|staging)\b|\b(?:test|demo)\s+(?:company|account|board|org)\b|"
+TESTDEMO = re.compile(r"^(?:test|demo|sandbox|sample|dummy|example|acme|staging)(?:[\s_-]|$)|\b(?:test|demo)\s+(?:company|account|board|org)\b|"
                       r"\bdo\s*not\s*use\b", re.I)
-PLACEHOLDER = re.compile(r"^(?:test|testing|job title|job|position|sample(?: job)?|untitled|new job|lorem|demo|"
-                         r"example|placeholder|title|tbd)\b|lorem ipsum", re.I)
+PLACEHOLDER = re.compile(r"^(?:test|testing|job title|job|position|sample(?: job)?|untitled|new job|demo|"
+                         r"example|placeholder|title|tbd)(?:[\s#-]*\d+)?$|lorem ipsum", re.I)
+# generic application slots that ATS templates ship with
+BOILERPLATE = re.compile(r"general (?:interest )?application|talent (?:pool|community)|open application|"
+                         r"spontaneous|initiativbewerbung", re.I)
+
+
+# probes that read only the first page (ctx.maxPages=1): a count at or above a page is a lower bound
+PAGE1_ONLY = {"join_com", "icims", "successfactors", "adp", "moka", "avature", "ukg", "phenom", "eightfold"}
+
+
+URL_MODULES = {"icims": "icims", "successfactors": "successfactors", "adp": "adp-workforcenow", "moka": "mokahr",
+               "avature": "avature", "ukg": "ultipro", "phenom": "phenom", "eightfold": "eightfold"}
 
 
 def entry(rec):
@@ -62,6 +75,10 @@ def entry(rec):
         e.update(provider="join", careers_url=f"https://join.com/companies/{slug}")
     elif ats == "recruiterbox":
         e.update(provider="trakstar", careers_url=f"https://{low}.hire.trakstar.com/")
+    elif ats in URL_MODULES:  # the module derives its API from the careers URL
+        e.update(provider=URL_MODULES[ats], careers_url=rec["url"])
+    elif ats in ("oracle", "taleo"):  # oracle runs through oraclecloud; TBE has no module (review file only)
+        e.update(provider="oraclecloud" if ats == "oracle" else "taleo", careers_url=rec["url"])
     else:
         cu = {"bamboohr": f"https://{low}.bamboohr.com/careers", "breezy": f"https://{low}.breezy.hr/",
               "pinpoint": f"https://{low}.pinpointhq.com/", "rippling": f"https://ats.rippling.com/{slug}/jobs",
@@ -72,7 +89,7 @@ def entry(rec):
         e.update(provider=ats, careers_url=cu)
     e.update(tier="seeded", jobs_found=rec["jobs"], india_jobs=rec.get("india") or 0)
     # workday's CXS search never reports more than 2000 hits, and the join/icims probes read page 1 only
-    if rec.get("capped") or (ats == "workday" and rec["jobs"] >= 2000):
+    if rec.get("capped") or (ats == "workday" and rec["jobs"] >= 2000) or (ats in PAGE1_ONLY and rec["jobs"] >= 10):
         e["jobs_lower_bound"] = True
     e["source"] = rec["src"]
     return e
@@ -106,9 +123,10 @@ def flag(live):
             reasons[k] = "staffing"
         elif TESTDEMO.search(r["name"]) or TESTDEMO.search(r["slug"]):
             reasons[k] = "test_demo"
-        elif r["jobs"] >= 5 and r.get("top_n", 0) >= 0.6 * min(r["jobs"], 100) and r.get("top_n", 0) >= 5:
+        elif r["jobs"] >= 5 and r.get("top_n", 0) >= 0.8 * min(r["jobs"], 100) and r.get("top_n", 0) >= 5:
             reasons[k] = "mono_title"
-        elif top_by_board.get(r.get("top_title") or "", 0) >= 5 and r.get("top_title"):
+        elif (r.get("top_title") and top_by_board.get(r["top_title"], 0) >= 5
+              and (len(r["top_title"].split()) >= 6 or BOILERPLATE.search(r["top_title"]))):
             reasons[k] = "template"
         elif r["jobs"] <= 2 and PLACEHOLDER.search(title(r)):
             reasons[k] = "placeholder"
@@ -140,11 +158,28 @@ def main(argv=None):
     for fn in ("providers.json", "providers-enumerated.json"):
         for e in json.loads((ROOT / fn).read_text()):
             taken.add((e.get("company") or e.get("name") or "").strip().lower())
-    out, kept = [], []
+    # Oracle: one entry per tenant host (several sites share a host and most of their jobs),
+    # and never a host the curated/enumerated files already carry.
+    ohosts = set()
+    for fn in ("providers.json", "providers-enumerated.json"):
+        for e in json.loads((ROOT / fn).read_text()):
+            if e.get("provider") == "oraclecloud":
+                ohosts |= {urlsplit(v).hostname for v in e.values() if isinstance(v, str) and v.startswith("http")}
+    out, kept, review = [], [], []
     for r in sorted(live, key=lambda r: -r["jobs"]):
         if (r["ats"], r["key"]) in junk:
             continue
+        if r["ats"] == "oracle":
+            host = urlsplit(r["url"]).hostname
+            if host in ohosts:
+                continue
+            ohosts.add(host)
         e = entry(r)
+        if r["ats"] == "taleo":
+            review.append(e)  # Taleo Business Edition: our taleo module cannot read it
+            continue
+        if r["ats"] == "oracle":
+            e["review"] = "oracle"
         n = e["company"].strip().lower()
         if n in taken:
             e["company"] = f'{e["company"]} ({r["slug"]})'
@@ -155,7 +190,9 @@ def main(argv=None):
         taken.add(n)
         out.append(e)
         kept.append(r)
-    Path(a.out).write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n")
+    dump = lambda rows: "[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n]\n"  # one entry per line
+    Path(a.out).write_text(dump(out))
+    Path(a.out).with_name("providers-seeded-review.json").write_text(dump(review))
     with (d / "junk.jsonl").open("w") as f:
         for r in live:
             if (r["ats"], r["key"]) in junk:
@@ -164,6 +201,7 @@ def main(argv=None):
                                    ensure_ascii=False) + "\n")
     summ = {"probed": len(probed), "status": dict(status), "live": len(live), "junk": len(junk),
             "junk_by_reason": dict(Counter(junk.values())), "kept": len(out),
+            "review_taleo_tbe": len(review), "review_oracle": sum(1 for e in out if e.get("review") == "oracle"),
             "kept_jobs": sum(r["jobs"] for r in kept), "kept_india": sum(r.get("india") or 0 for r in kept),
             "per_ats": {k: {"probed": sum(v.values()), **dict(v),
                             "junk": sum(1 for r in live if r["ats"] == k and (r["ats"], r["key"]) in junk),
