@@ -118,7 +118,8 @@ def flag(live):
     top_by_board = Counter(title(r) for r in live if r.get("top_title") and len(r["top_title"].split()) >= 3)
     for r in live:
         k = (r["ats"], r["key"])
-        label = f'{r["name"]} {r["slug"]}'
+        # URL-keyed ATSs have a URL for a slug ("recruitment.html"): judge those by name only
+        label = r["name"] if "/" in r["slug"] else f'{r["name"]} {r["slug"]}'
         if STAFFING.search(label):
             reasons[k] = "staffing"
         elif TESTDEMO.search(r["name"]) or TESTDEMO.search(r["slug"]):
