@@ -10461,5 +10461,82 @@
     "provider": "zinghr",
     "careers_url": "https://zingnext.zinghr.com/portal/embed/career-website?CareerClientKey=IJ5X7-BNT5F-7NMFG",
     "domain": "banking-finance"
+  },
+  {
+    "company": "KPMG India",
+    "provider": "talentrecruit",
+    "careers_url": "https://kpmgindia.talentrecruit.com/career-page",
+    "domain": "consulting",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Grant Thornton Bharat",
+    "provider": "talentrecruit",
+    "careers_url": "https://gtprod.talentrecruit.com/career-page",
+    "domain": "consulting",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "RenewBuy",
+    "provider": "talentrecruit",
+    "careers_url": "https://renewbuy.talentrecruit.com/career-page",
+    "domain": "banking-finance",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Voltas",
+    "provider": "talentrecruit",
+    "careers_url": "https://voltas.talentrecruit.com/career-page",
+    "domain": "manufacturing",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "YES Bank",
+    "provider": "talentrecruit",
+    "careers_url": "https://yesforyou.talentrecruit.com/career-page",
+    "domain": "banking-finance",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Zydus Wellness",
+    "provider": "talentrecruit",
+    "careers_url": "https://zyduswellness.talentrecruit.com/career-page",
+    "domain": "fmcg",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "TVS Credit Services",
+    "provider": "talentrecruit",
+    "careers_url": "https://tvscredit.talentrecruit.com/career-page",
+    "domain": "banking-finance",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Alten India",
+    "provider": "talentrecruit",
+    "careers_url": "https://altenindia.talentrecruit.com/career-page",
+    "domain": "engineering",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Apexon",
+    "provider": "talentrecruit",
+    "careers_url": "https://apexon.talentrecruit.com/career-page",
+    "domain": "it-services",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Mitsubishi Power India",
+    "provider": "talentrecruit",
+    "careers_url": "https://mitsubishi.talentrecruit.com/career-page",
+    "domain": "engineering",
+    "skip_jd_fetch": true
+  },
+  {
+    "company": "Mother Dairy",
+    "provider": "talentrecruit",
+    "careers_url": "https://motherdairy.talentrecruit.com/career-page",
+    "domain": "fmcg",
+    "skip_jd_fetch": true
   }
 ]
