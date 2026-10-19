@@ -1,6 +1,6 @@
 ---
 title: Privacy and deleting your account
-description: What CareerAgent stores and where, how AI features handle your data, and how to delete your account and everything in it.
+description: What CareerAgent stores and where, how AI features handle your data, and how to delete your account: access ends at once and the data is erased within 90 days.
 date: 2026-10-19
 order: 9
 ---
@@ -46,16 +46,17 @@ We never sell your data, never show ads, and never apply to jobs for you.
 2. At the bottom, choose **Delete account**.
 3. Type `DELETE` to confirm.
 
-Deletion is **immediate and cannot be undone**. It:
+Deletion **cannot be undone**. Your access ends immediately. It:
 
 - ends any Basic or Pro subscription at once, with no further charges;
-- deletes your account, email and sign-in;
-- deletes your profile, pipeline, match scores, drafts, saved answers, AI usage history and AI credit usage;
-- deletes every resume and document stored in your account.
+- signs you out everywhere and disconnects the extension, Telegram and any self-hosted install;
+- frees your email address, so it can open a brand-new account.
+
+We erase the data within 90 days: your account, email and sign-in; your profile, pipeline, match scores, drafts, saved answers, AI usage history and AI credit usage; and every resume and document stored in your account. Until then it is kept only for fraud and billing checks, and never used otherwise.
 
 To keep a copy, use **Download your data** in [Settings](/settings) first.
 
-We keep only **invoices**, because tax law requires it, and they are no longer linked to you.
+We keep only **invoices** after that, because tax law requires it, and they are no longer linked to you.
 
 ## Clearing data on your devices
 

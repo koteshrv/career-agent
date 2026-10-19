@@ -72,7 +72,7 @@ export function Privacy() {
           <li>Signing in with Google gives us only your name, email address, profile picture and Google account ID, and we use them only for your account.</li>
           <li>During the beta, AI features run on Google’s Gemini API free tier, where Google may use what is sent to improve its products and human reviewers may read it (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
-          <li>You can see, correct and delete your data. Deleting your account removes everything except invoices, which tax law makes us keep.</li>
+          <li>You can see, correct and delete your data. Deleting your account removes your access immediately; we erase its data within 90 days (kept only for fraud and billing checks until then, never used otherwise), except invoices, which tax law makes us keep.</li>
         </ul>
       </section>
 
@@ -248,8 +248,8 @@ export function Privacy() {
           (<a className={a} href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">myaccount.google.com/connections</a>),
           or on GitHub under Settings › Applications › Authorized OAuth Apps. Revoking access stops future sign-ins with
           that provider but does not delete your CareerAgent account or what it holds: delete the account from{' '}
-          <Link to="/account" className={a}>Account</Link>, which is immediate, or ask us at <Email k="supportEmail" />.
-          Deleting the account removes the name, email address, picture URL and account ID we received, as set out
+          <Link to="/account" className={a}>Account</Link>, which ends access immediately, or ask us at <Email k="supportEmail" />.
+          Deleting the account erases the name, email address, picture URL and account ID we received within 90 days, as set out
           under <a className={a} href="#rights">Your rights</a>.
         </p>
       </section>
@@ -324,6 +324,7 @@ export function Privacy() {
           <li>Processing logs (the AI request log): for as long as your account exists.</li>
           <li>Sessions: until they expire or you sign out, 30 days at most.</li>
           <li>Sign-in codes: ten minutes.</li>
+          <li>A deleted account's data: up to 90 days after deletion, kept only for fraud and billing checks and never used otherwise, then erased.</li>
           <li>Invoices: kept after deletion, detached from your account, {filled('invoiceRetention') ? <>for <F k="invoiceRetention" />, as tax law requires</> : <>for as long as tax law requires</>}.</li>
         </ul>
       </section>
@@ -333,7 +334,7 @@ export function Privacy() {
         <ul>
           <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
           <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
-          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, deletes your stored resumes and documents, then removes your user record with its sign-in identities, sessions, profile and its embedding, pipeline, drafts, saved answers, match scores, push subscriptions, AI request log and AI credit usage. Only invoices are kept, detached from you.</li>
+          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>. Access ends immediately: it cancels any subscription, ends every session and sign-in, and frees your email address. We erase the data within 90 days: your stored resumes and documents, then your user record with its sign-in identities, profile and its embedding, pipeline, drafts, saved answers, match scores, push subscriptions, AI request log and AI credit usage. Until then it is kept only for fraud and billing checks and never used otherwise. Only invoices are kept after that, detached from you.</li>
           <li><strong>Withdraw consent.</strong> Turn push alerts off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
           <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
           <li><strong>Grievances.</strong> Complain to <Grievance />.<If k={['grievanceResponseTime']}> We respond within <F k="grievanceResponseTime" />.</If></li>

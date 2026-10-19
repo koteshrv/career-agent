@@ -7,7 +7,7 @@ const fill = (what: string) => `[Owner to fill: ${what}]`;
 
 export const LEGAL = {
   /** When the Privacy, Terms, Refund and Shipping policies take effect, e.g. "1 November 2026". */
-  effectiveDate: fill('date these policies take effect'),
+  effectiveDate: '19 October 2026',
   /** The business that runs CareerAgent and is the data fiduciary under India's DPDP Act. */
   entityName: fill('registered legal entity name'),
   entityType: fill('entity type, e.g. sole proprietorship, LLP or private limited company'),
