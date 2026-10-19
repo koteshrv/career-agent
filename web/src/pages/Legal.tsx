@@ -67,8 +67,8 @@ export function Privacy() {
       <section>
         <h2>The short version</h2>
         <ul>
-          <li>You can browse jobs without an account. Your pipeline, drafts and evaluations stay in your browser.</li>
-          <li>An account stores your email address, your matching profile, the match scores we compute for you, any resumes or documents you choose to keep, and your billing records.</li>
+          <li>You can browse and search jobs without an account. Your profile, pipeline, match scores, drafts and saved answers need one: they are kept in your account, so every device you sign in on shows the same.</li>
+          <li>An account stores your email address, your profile, your pipeline, the match scores for you, your drafts and saved answers, any resumes or documents you choose to keep, and your billing records. What you write yourself (your profile, notes, drafts and answers) is encrypted on our servers.</li>
           <li>Signing in with Google gives us only your name, email address, profile picture and Google account ID, and we use them only for your account.</li>
           <li>During the beta, AI features run on Google’s Gemini API free tier, where Google may use what is sent to improve its products and human reviewers may read it (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
@@ -97,9 +97,11 @@ export function Privacy() {
       <section>
         <h2>Without an account</h2>
         <p>
-          Job search, filters, your pipeline, follow-ups and your profile work without signing in. That data is held in
-          your browser's local storage, and in the companion extension's storage if you install it. We cannot read it,
-          and you can export or erase it from <Link to="/settings#data" className={a}>Settings</Link>.
+          Job search and filters work without signing in. Your profile, pipeline, follow-ups, match scores and drafts
+          need an account, where they are kept (see below). Without one, the app keeps only display preferences, such as
+          the theme, in your browser's local storage. If this browser still holds a profile or pipeline saved before
+          accounts kept them, it stays there until you sign in; it is then moved into your account and deleted from the
+          browser. You can erase it sooner from <Link to="/settings#data" className={a}>Settings</Link>.
         </p>
         <p>
           Before the job index answers a browser, Cloudflare Turnstile checks that it is not a bot. Passing gives this
@@ -125,17 +127,29 @@ export function Privacy() {
           an HMAC hash of the IP address it was created from, so you can tell your sessions apart and we can spot stolen
           ones. Sign-in codes sent by email are stored only as an HMAC, expire in ten minutes, and are deleted once used.
         </p>
+        <h3>Your profile, pipeline, drafts and saved answers — so every device shows the same</h3>
+        <p>
+          The profile you fill in (name, contact details and links, work history, education, work authorization, your
+          job-search details, the optional equal-opportunity answers, your search defaults and the postings you pin to
+          For you), your pipeline (for each posting: company, title, link, stage, dates, notes and any contact you
+          add), the drafts you generate (the latest 24) and the answers you save for application forms. Everything you
+          write in these is encrypted with AES-256-GCM before it is stored. A pipeline entry's stage and dates and the
+          CareerAgent job id it belongs to are kept unencrypted, so the service can sort and count them. The browser
+          extension keeps its own copy on your computer until a later version of it uses your account instead.
+        </p>
         <h3>Matching profile — to find and score jobs for you</h3>
         <p>
-          Your headline, summary, skills, target roles, locations, excluded terms, country, minimum match score and
-          whether push alerts are on. The server scores new postings against it and keeps the
-          resulting match scores for 90 days, which is what For you shows when you are signed in. To rank postings it
+          A summary of your profile: headline, summary, skills, target roles, locations, excluded terms, country, minimum
+          match score and whether push alerts are on. The server scores new postings against it (on Pro) and keeps the
+          resulting match scores for 90 days. Scores you ask for with Evaluate with AI are kept with them, with the
+          reasons, until you delete your account, so they and For you are the same on every device. To rank postings it
           also keeps an embedding (a list of numbers) of your headline, summary, target roles and skills, made by
           Google's Gemini embedding API. If you fill them in, the profile also holds your job-search details: current and
           expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to working.
           CTC is left out of match scoring, but it is part of the profile sent with AI answers and tailored resumes, so
           an answer to "What is your expected CTC?" can use it. Voluntary equal-opportunity answers are not part of the
-          profile and stay in your browser.
+          matching profile and are never sent to the AI; they are kept only in your encrypted profile, for filling in
+          application forms.
         </p>
         <h3>Resumes and generated documents — only if you upload or save them</h3>
         <p>
@@ -249,8 +263,8 @@ export function Privacy() {
           request carries what the feature needs: the job posting, your profile (without the equal-opportunity
           answers), the text of your stored resume for AI answers and tailored resumes, the text your browser extracted
           from a resume for resume import, or only a form's field labels when the extension asks which profile field
-          fills which box. The resume file itself is never sent to the AI. Prompts and what the AI writes are not
-          logged: the server keeps only what you choose to save, such as a stored resume or a saved document.
+          fills which box. The resume file itself is never sent to the AI. Prompts are not logged. What the AI returns
+          is kept only where it belongs to your account: your match scores, and the drafts you generate (encrypted).
         </p>
         <p>
           <strong>
@@ -302,8 +316,10 @@ export function Privacy() {
       <section>
         <h2>How long we keep it</h2>
         <ul>
-          <li>Account, matching profile and subscription: for as long as your account exists.</li>
-          <li>Match scores: 90 days.</li>
+          <li>Account, profile, matching profile and subscription: for as long as your account exists.</li>
+          <li>Pipeline and saved answers: until you delete them or your account.</li>
+          <li>Drafts: the latest 24; older ones are deleted.</li>
+          <li>Match scores: 90 days for background matches; the ones you ask for until you delete your account.</li>
           <li>Stored resumes: until you delete them or your account. Saved documents: 90 days at most.</li>
           <li>Processing logs (the AI request log): for as long as your account exists.</li>
           <li>Sessions: until they expire or you sign out, 30 days at most.</li>
@@ -317,7 +333,7 @@ export function Privacy() {
         <ul>
           <li><strong>Access.</strong> Ask for a summary of the personal data we hold about you and who we share it with.</li>
           <li><strong>Correction and completion.</strong> Edit your profile yourself, or ask us to correct anything else.</li>
-          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, deletes your stored resumes and documents, then removes your user record with its sign-in identities, sessions, profile and its embedding, match scores, push subscriptions, AI request log and AI credit usage. Only invoices are kept, detached from you.</li>
+          <li><strong>Erasure.</strong> Delete your account from <Link to="/account" className={a}>Account</Link>; it is immediate. It cancels any subscription, deletes your stored resumes and documents, then removes your user record with its sign-in identities, sessions, profile and its embedding, pipeline, drafts, saved answers, match scores, push subscriptions, AI request log and AI credit usage. Only invoices are kept, detached from you.</li>
           <li><strong>Withdraw consent.</strong> Turn push alerts off, delete your account, or ask us to stop any processing that relies on your consent. Withdrawing does not undo what was done before.</li>
           <li><strong>Nomination.</strong> Name someone who can exercise these rights for you if you die or become unable to; tell us who at <Email k="privacyEmail" />.</li>
           <li><strong>Grievances.</strong> Complain to <Grievance />.<If k={['grievanceResponseTime']}> We respond within <F k="grievanceResponseTime" />.</If></li>
@@ -325,7 +341,8 @@ export function Privacy() {
         </ul>
         <p>
           Write to <Email k="privacyEmail" /> from the address on your account for any of these. We honour them for
-          everyone, wherever you live. Account deletion does not touch your browser: erase that from{' '}
+          everyone, wherever you live. Your browser holds none of your account's data; the extension keeps its own copy
+          until you clear it there. Anything this browser kept from before accounts held it can be erased from{' '}
           <Link to="/settings#data" className={a}>Settings</Link>.
         </p>
       </section>
@@ -334,7 +351,8 @@ export function Privacy() {
         <h2>Cookies</h2>
         <p>
           One cookie, set only after you sign in, which keeps you signed in. No advertising or tracking cookies, so there
-          is no consent banner. Everything else the app remembers lives in your browser's local storage.
+          is no consent banner. The app keeps display preferences (theme, palette, hints you dismissed) in your browser's
+          local storage; your personal data is in your account.
         </p>
       </section>
     </Legal>

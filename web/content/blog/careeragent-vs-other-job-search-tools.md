@@ -42,7 +42,7 @@ We build CareerAgent, so read this knowing that. We have tried to keep to facts 
 On 19 October 2026, CareerAgent listed **108,915 open jobs at 188 employers in India**, and 198,214 at 266 employers across 62 countries, all read from the employers' own career sites.
 
 - **Prices that include everything.** Free, ₹149 or ₹299 a month is what you pay, with nothing added at checkout. Naukri adds GST at checkout, and many US-built tools charge in US dollars, where your bank may add conversion fees.
-- **Your pipeline stays on your device.** The jobs you save and apply to are kept in your browser and the extension, not on our servers. With an account we store what scoring and your documents need: your email, your matching profile, your match scores, and any resumes or documents you upload or save. We never sell your data or show ads ([what we store](/help/privacy-and-deleting-your-account)).
+- **Your pipeline follows your account, privately.** The jobs you save and apply to, with your notes, profile, match scores and drafts, are kept in your account, so every phone and computer you sign in on shows the same. What you write is encrypted on our servers, deleting your account deletes all of it, and we never sell your data or show ads ([what we store](/help/privacy-and-deleting-your-account)).
 - **It never acts as you.** The extension fills application forms in your own browser. It never signs in to a site and never submits an application. You do.
 - **Scores that show the gap.** Each match score lists the skills you bring and the ones the job still wants.
 - **Built for Indian forms.** Your profile holds current and expected CTC in LPA, your notice period, whether you are serving notice and your last working day.
@@ -66,7 +66,7 @@ On 19 October 2026, CareerAgent listed **108,915 open jobs at 188 employers in I
 - **Jobs straight from the employer.** When a role closes on the employer's site, it is removed from CareerAgent too. You can search without an account.
 - **Match scores that show the gap.** An AI reads the full posting next to your profile and gives a score from 0 to 100, a verdict (Apply, Maybe or Skip), what you bring and what the job still wants. See [How match scores work](/help/match-scores).
 - **AI drafts and tailored resumes.** Cover letters, cold emails, answers to application questions, and a tailored resume PDF that only rewords and reorders what is already in your profile.
-- **A pipeline with follow-up reminders.** Saved, Applied, Interviewing, Offer and Archived, with a reminder to follow up. See [Your pipeline](/help/pipeline-and-tracker).
+- **A pipeline with follow-up reminders.** Saved, Applied, Interviewing, Offer and Archived, with a reminder to follow up, the same on every device you sign in on. See [Your pipeline](/help/pipeline-and-tracker).
 - **Autofill, and you click Submit.** The browser extension fills Greenhouse, Lever, Ashby and Workday forms automatically, and other career sites when you press fill. It never submits an application and never signs in for you. See [The browser extension](/help/browser-extension).
 - **India fields.** Your profile holds current and expected CTC in LPA, your notice period, whether you are serving notice and your last working day.
 
@@ -242,7 +242,7 @@ We could not read the quarterly price on the page we checked; $79 comes from sea
 
 **Pricing** (as of October 2026, [huntr.co/pricing](https://huntr.co/pricing)). Free tracks up to 100 jobs, with unlimited autofills and 2 tailored resumes. Pro is $40 a month, $90 every 3 months or $160 every 6 months.
 
-**Where Huntr beats CareerAgent.** Your tracker is kept in your Huntr account, so it follows you across devices. CareerAgent's pipeline lives in your browser and extension, so you move it with a backup file. Huntr also has a full resume builder and tools for coaches.
+**Where Huntr beats CareerAgent.** Huntr has a full resume builder and tools for coaches. Both keep your tracker in your account, so it follows you across devices.
 
 **Where CareerAgent is different.** Huntr expects you to bring the jobs. CareerAgent brings them, from employers' own sites, and costs less: Pro is ₹299 a month against Huntr Pro's $40.
 
@@ -378,7 +378,7 @@ The full comparison, for anyone who wants every column. Prices are as of October
 Be honest with yourself about what you need. Here is our view:
 
 - **You are applying in the US, especially as a student or new grad:** Simplify, or Jobright if you want a large US feed with match scores. Both cover far more US jobs than CareerAgent.
-- **You find jobs on many sites and want one tracker that follows you across devices:** Huntr if you want autofill on the free plan, Teal if you want a resume builder with many templates.
+- **You find jobs on many sites and want one tracker for them all, with a resume builder or coaching tools:** Huntr if you want autofill on the free plan, Teal if you want a resume builder with many templates.
 - **You want a big, filterable search of company career sites:** hiring.cafe is worth a look.
 - **You live on Naukri and LinkedIn:** keep using them. Use Naukri Pro or LinkedIn Premium if their extras matter to you.
 - **You want companies and recruiters to come to you:** Instahyre or Cutshort.
@@ -395,7 +395,6 @@ We would rather you hear this from us.
 - **Size.** Simplify, Jobright, Teal and Huntr have hundreds of thousands to millions of users and years of polish. We are new.
 - **US coverage.** Our index is deepest in India. For US jobs, the US-built tools cover far more.
 - **Native mobile apps.** Simplify, Jobright, Huntr, Tsenta and Naukri have them. CareerAgent can be [added to your home screen](/help/install-and-notifications) on Android and iPhone, but it is not a native app.
-- **A tracker that follows your account.** Huntr and Teal keep your tracker in your account, so it is on every device you sign in from. We keep your pipeline on your device for privacy, so moving it to another computer takes a backup file.
 - **Resume building from scratch.** Teal and Huntr have full resume builders. CareerAgent tailors the resume you already have.
 - **Interview practice.** Naukri Pro includes AI mock interviews, and Teal lists AI interview practice among its features. We don't.
 

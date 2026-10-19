@@ -37,7 +37,7 @@ export const PLANS: Plan[] = [
     features: [
       'Search every indexed job',
       'Filters for role, keywords, location and remote work',
-      'Application pipeline and follow-up reminders',
+      'Application pipeline and follow-up reminders, on every device',
       'Profile and one-click autofill in the extension',
       `${PLAN_CREDITS.free} AI credits a month`,
       'Export your data any time',

@@ -188,7 +188,7 @@ const FORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'What happens to my data and my resume?',
-    a: <>Without an account, everything stays in your browser. We never sell your data or show ads, and you can delete your account at any time. <Link to="/help/privacy-and-deleting-your-account" className={a}>Privacy and deleting your account</Link> sums it up; the <Link to="/privacy" className={a}>privacy policy</Link> lists every field and processor.</>,
+    a: <>You can browse and search jobs without an account. Your profile, pipeline, scores and drafts are kept in your account so every device shows the same; what you write is encrypted, we never sell your data or show ads, and deleting your account deletes all of it. <Link to="/help/privacy-and-deleting-your-account" className={a}>Privacy and deleting your account</Link> sums it up; the <Link to="/privacy" className={a}>privacy policy</Link> lists every field and processor.</>,
   },
   {
     q: 'Who is it for?',

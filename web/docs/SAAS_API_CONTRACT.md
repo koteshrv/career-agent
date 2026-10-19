@@ -146,6 +146,17 @@ Response `200 Invoice[]`, newest first:
 
 Response `204`. Cancels any subscription immediately (no further charges; no automatic refund of the current period unless policy says so), deletes the user and all sessions, clears the cookie. See section 8.
 
+### 3.12 Account sync — auth: session (or the extension's bearer)
+
+What the browser used to keep (career-agent-api `src/saas/sync.ts`, migration 0027):
+
+- `GET`/`PUT /v1/profile/details` — `{ details: { profile: CandidateProfile, filters: SearchDefaults, pins: string[] } }`.
+- `GET /v1/pipeline` → `{ items: TrackedApplication[] }`; `PUT /v1/pipeline/:id` `{ item }`; `DELETE /v1/pipeline/:id` (idempotent).
+- `GET /v1/scores` → `{ scores: [{ id, score /* 0–100 */, verdict, reason, matches, gaps, scoredAt }] }`. `POST /v1/ai/evaluate` stores its results here.
+- `GET /v1/drafts` → `{ drafts: SavedDraft[] }`; `PUT /v1/drafts` `{ draft }` (the latest 24 are kept).
+- `GET`/`PUT /v1/answers`, `DELETE /v1/answers/:key` — saved application answers.
+- `POST /v1/account/import` — `{ details?, pipeline?, scores?, drafts?, answers? }`: adds what the account lacks, never overwrites.
+
 ## 4. OAuth flow (Google, GitHub)
 
 ```
@@ -318,7 +329,7 @@ Status to entitlement mapping: `active`, `trialing` → Pro entitlements. `past_
 
 ## 8. Data retention and deletion
 
-What the API stores per user: email, name, avatar URL, identities (provider + subject), sessions, subscription and checkout records, invoices, credit counters, `usage_events` metadata. It does **not** store the profile, pipeline, resumes, drafts or evaluations; those stay in the browser and the extension as today.
+What the API stores per user: email, name, avatar URL, identities (provider + subject), sessions, subscription and checkout records, invoices, credit counters, `usage_events` metadata, and the account sync data (section 3.12): the full profile, pipeline, scores, drafts and saved answers. Free text in those is AES-256-GCM encrypted (`FILE_ENC_KEY`); pipeline status, dates and job ids are plain columns. All of it goes with the account.
 
 | Data | Retention |
 |---|---|

@@ -1,7 +1,7 @@
 ---
-title: "Your pipeline: tracking applications, follow-ups and backups"
-description: How the application tracker works, where it is stored (in this browser and the extension, not on our servers), and how to export and import a backup.
-date: 2026-10-18
+title: "Your pipeline: tracking applications and follow-ups"
+description: How the application tracker works, how it is kept in your account so it is the same on every device, and how to download a copy.
+date: 2026-10-19
 order: 6
 ---
 
@@ -22,21 +22,19 @@ Reminders show inside CareerAgent and the extension only. We do not send follow-
 
 ## Where your pipeline is stored
 
-Your pipeline is stored **in this browser**, and in the extension if you have it. It is **not stored on our servers**, and it is not part of your account. That means:
+Your pipeline is kept **in your CareerAgent account**, so you need to [sign in](/signin) to use it. That means:
 
-- it does not follow you to another computer or browser on its own;
-- clearing your browser's site data removes the copy in that browser;
-- deleting your CareerAgent account does not touch it.
+- it is the same on every computer, phone and browser you sign in on, and a change on one shows on the others when you return to them;
+- your notes and contact details are encrypted on our servers, and we never sell any of it;
+- clearing your browser's site data does not touch it;
+- deleting your account deletes it.
 
-When the extension is installed, it keeps the main copy and CareerAgent syncs with it each time you open or return to the site. You can also press **Sync now** in [Settings](/settings).
+If you used the pipeline before it moved into accounts, the first time you sign in CareerAgent moves what this browser held into your account and then deletes it from the browser. Where your account already has a posting, your account's version is kept.
 
-## Exporting and importing a backup
+The [browser extension](/help/browser-extension) still keeps its own copy for now. Jobs you save with it go into your account the next time you open CareerAgent in the same browser, and changes made on the site go back to the extension. You can also press **Sync now** in [Settings](/settings).
 
-In [Settings](/settings), under **Your data**:
+## Downloading a copy
 
-- **Export everything** downloads one file named like `careeragent-backup-2026-10-18.json`.
-- **Import backup** loads such a file. You choose **Merge with current** to combine it with what you have, or **Replace current** to start over from the backup.
+In [Settings](/settings), under **Your data**, **Download your data** saves one file with everything your account holds: profile, pipeline, scores, drafts, saved answers, resumes and documents.
 
-Your profile and pipeline come from the extension, so **keep the extension connected when you export**. Without it, the backup holds your drafts, scores and settings from this browser but not your pipeline. If the extension does not answer, CareerAgent tells you the backup was saved without extension data.
-
-Keeping your pipeline in your account, so it follows you to any device, is not available yet.
+A backup file from an earlier version (named like `careeragent-backup-2026-10-18.json`) can still be loaded with **Import backup**. What your account does not have yet is added; nothing in it is overwritten.

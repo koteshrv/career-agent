@@ -19,7 +19,7 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is Free really free?',
-    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no card and no time limit. Free also gets a few AI credits each month to try the AI; Basic and Pro add more.',
+    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Basic and Pro add more.',
   },
   {
     q: 'What is the difference between Basic and Pro?',

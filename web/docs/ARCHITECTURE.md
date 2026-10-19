@@ -8,7 +8,7 @@ Three repositories, one product. This page is the map; each repository's README 
 | `career-agent-extension` | Chrome extension (WXT, Manifest V3): autofill, tracking | Browser |
 | Job index API (private for now) | Postings pulled from Greenhouse, Lever, Ashby and Workday boards | api.careeragent.fyi |
 
-Design rule: the API holds no user data and has no accounts. Everything about the user lives in their browser, split between the dashboard's `localStorage` and the extension's `chrome.storage.local`. AI calls go from the extension to the provider the user configured with their own key. Nothing is proxied through CareerAgent servers.
+Design rule: personal data lives in the user's account (career-agent-api `src/saas/sync.ts`), so every device shows the same: the full profile with search defaults and pins, the pipeline, match scores, drafts and saved answers. Free text is encrypted at rest. Browsing and searching jobs needs no account. The dashboard keeps only display preferences in `localStorage`; the extension still keeps its own copy in `chrome.storage.local` until its next version reads the account.
 
 ## How the pieces talk
 
@@ -29,7 +29,8 @@ careeragent.fyi (React SPA)  ──externally_connectable──▶  extension se
 | Action | Purpose |
 |---|---|
 | `ping`, `get_state` | Reachability; profile + pipeline snapshot for hydration |
-| `save_profile`, `upsert_application`, `delete_application` | Per-record sync, extension is canonical |
+| `save_profile`, `upsert_application`, `delete_application` | Per-record pushes to the extension's copy; the account is canonical |
+| `export_data` | Read once per account per browser, to upload the extension's saved answers |
 | `parse_resume`, `parse_resume_for_filters` | Resume PDF → profile and search defaults (`intake`-style extraction) |
 | `list_resumes`, `add_resume`, `get_resume`, `delete_resume`, `set_upload_resume`, `save_resume`, `get_resume_meta` | Several stored resumes; one PDF flagged for form uploads; `.tex/.md/.txt` as drafting bases |
 | `evaluate_jobs` | Triage up to 15 postings per call: score, verdict, reason, matches, gaps |
@@ -38,18 +39,18 @@ Every AI-backed action returns `meta` with provider, model, duration and the exa
 
 ## Sync model
 
-The extension's storage is canonical for the profile and the pipeline. The dashboard keeps a `localStorage` cache, pushes per-record changes as they happen, and on load and on tab focus runs `hydrateFromExtension()`: last-writer-wins on `updatedAt`, with delete tombstones so a deletion on one side is not resurrected by the other. Pages re-read on the `careeragent_sync` event.
+`src/lib/profileStorage.ts` is the account store. On sign-in it loads `GET /v1/profile/details` (profile, search defaults, pins), `GET /v1/pipeline`, `GET /v1/scores` and `GET /v1/drafts` into memory; pages read it synchronously and re-read on `careeragent_sync` (profile, defaults, pipeline) or their own events (scores, drafts, pins). Writes go straight to the account (profile changes debounced into one `PUT`, drafts debounced while editing); on tab focus `refreshAccount()` picks up another device's changes. Signed out, everything reads empty and the personal pages ask to sign in (`src/components/auth/RequireAccount.tsx`).
+
+The one-time upload: the first sign-in in a browser that still has the old keys below sends them to `POST /v1/account/import` (the account wins on every conflict) and deletes them.
+
+The extension: `hydrateFromExtension()` (after load, and on focus) gives the extension the account's copy, except what the extension saved or changed since this browser last synced (`careeragent_extension_synced_at:<user>`), which goes into the account; an entry the account no longer has and the extension has not touched since was deleted elsewhere, so it is deleted from the extension too.
 
 ## Dashboard storage keys
 
 | Key | Holds |
 |---|---|
-| `careeragent_candidate_profile` | Profile cache |
-| `careeragent_tracked_applications`, `careeragent_deleted_application_ids` | Pipeline cache and tombstones |
-| `careeragent_global_filters` | Search defaults: roles, keywords, excludes, location |
-| `careeragent_evaluations` | AI triage results by posting id |
-| `careeragent_foryou_pins` | Postings pinned to For you by hand |
-| `careeragent_drafts` | Last 24 drafts: text, PDF (base64), change list, per posting and kind |
+| `careeragent_candidate_profile`, `careeragent_tracked_applications`, `careeragent_deleted_application_ids`, `careeragent_global_filters`, `careeragent_evaluations`, `careeragent_foryou_pins`, `careeragent_drafts` | Old personal copies, read once by the upload, then deleted |
+| `careeragent_extension_synced_at:<user>`, `careeragent_answers_uploaded:<user>` | Sync bookkeeping (timestamps and a flag) |
 | `careeragent_api_logs` (session) | AI activity log |
 | `careeragent-theme`, `careeragent-palette`, `careeragent_extension_id`, `careeragent_api_url`, `careeragent_onboarded`, `careeragent_telemetry` | Preferences |
 
@@ -65,7 +66,7 @@ Extension keys: `careeragent_profile`, `careeragent_applications`, `careeragent_
 
 - Cover letters and cold emails: `POST /v1/ai/draft` with the posting and the profile (1 credit).
 - Tailored resume: `POST /v1/ai/tailor` with the posting and the profile returns structured JSON (summary, skills, experience bullets; name, contact and education copied from the profile). The API drops any employer, title, school, date, skill or number the profile does not contain and lists what it dropped. The Drafts page edits the summary, skills and bullets (`src/components/ResumeEditor.tsx`), previews it as HTML, diffs it against the profile facts (`src/lib/resumeDiff.ts`), and `POST /v1/resume/render` typesets the PDF with Typst on the server (free, rate-limited). The PDF can be saved to the account (`/v1/documents`, kind `tailored_resume`) or handed to the extension for form uploads (`save_resume`). An API without these routes answers 404, and the page says tailoring or PDF download is coming soon; "From my profile" still builds the resume without AI.
-- Drafts persist per posting in `careeragent_drafts`.
+- Drafts persist per posting in the account (`PUT /v1/drafts`, the latest 24); a rendered PDF stays in the tab and is rendered again on demand.
 
 ## Security notes
 

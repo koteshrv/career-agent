@@ -1,7 +1,7 @@
 ---
 title: Install CareerAgent on your phone and get match alerts
 description: Add CareerAgent to your home screen on Android or iPhone, share jobs to it from LinkedIn or Naukri, turn on notifications for new matches, Telegram alerts and the email digest on Pro, and who gets them.
-date: 2026-10-18
+date: 2026-10-19
 updated: 2026-10-19
 order: 11
 ---
@@ -30,7 +30,7 @@ Once CareerAgent is installed on an Android phone, it shows up in the share shee
 2. Pick **CareerAgent** from the list of apps.
 3. If CareerAgent already has that posting, its job page opens. Otherwise the job is added to your [pipeline](/pipeline) under **Saved**, with the title and company taken from what the app shared, and you see **Saved to your pipeline**.
 
-This works when you're signed out too, because your pipeline is kept on your phone. On a job page, **Answers for this application** keeps your name, contact details, CTC, notice period and work authorization one tap away, so you can copy them into the employer's form. Fill them in on your [profile](/profile) first. Signed in, **Ask AI** below them drafts an answer to a question the form asks in its own words, like "Why do you want to work here?", which you can edit and copy. When you come back from the employer's site, CareerAgent asks once whether you applied, and **Yes** moves the job to **Applied**.
+Saving to your pipeline needs you to be signed in, because your pipeline is kept in your account; a posting CareerAgent already has opens either way. On a job page, **Answers for this application** keeps your name, contact details, CTC, notice period and work authorization one tap away, so you can copy them into the employer's form. Fill them in on your [profile](/profile) first. Signed in, **Ask AI** below them drafts an answer to a question the form asks in its own words, like "Why do you want to work here?", which you can edit and copy. When you come back from the employer's site, CareerAgent asks once whether you applied, and **Yes** moves the job to **Applied**.
 
 Sharing to CareerAgent only works in the installed app on Android, in Chrome or another browser that supports it. iPhone and iPad don't let web apps appear in the share sheet. There, copy the job's link and add it from your [pipeline](/pipeline) with **Add job**.
 

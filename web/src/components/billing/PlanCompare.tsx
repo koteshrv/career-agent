@@ -20,7 +20,7 @@ const each = (w: number) => `${creditCount(w)} credit${w === 1 ? '' : 's'} each`
 /** The basics every plan has, Free included: listed once under the table instead of a column of ticks. */
 const EVERY_PLAN = [
   'Search and filter every indexed posting',
-  'Application pipeline and follow-up reminders',
+  'Application pipeline and follow-up reminders, on every device you sign in on',
   'Autofill in the browser extension (you click Submit)',
   'Export your data any time',
 ];

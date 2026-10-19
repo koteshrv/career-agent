@@ -1,7 +1,7 @@
 ---
 title: Search limits
 description: How many results a search shows without an account, on Free and on Pro, what never counts, and the daily limits that stop bulk copying.
-date: 2026-10-18
+date: 2026-10-19
 order: 4.5
 ---
 
@@ -19,7 +19,7 @@ The count at the top still tells you how many postings match in all. Narrowing w
 
 - **The Jobs page with no search or filters.** It shows the newest posting from each employer, the same for everyone, and you can browse it as often as you like.
 - **Postings your account scored for you** in [For you](/matches) (on Pro), and opening one of them. Without those scores For you runs a search with your search defaults, which counts like any other search.
-- **Your [Pipeline](/pipeline).** It lives in your browser.
+- **Your [Pipeline](/pipeline).** It is kept in your account, apart from the job index.
 
 ## Daily limits
 

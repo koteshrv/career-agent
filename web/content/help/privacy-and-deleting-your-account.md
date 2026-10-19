@@ -1,7 +1,7 @@
 ---
 title: Privacy and deleting your account
 description: What CareerAgent stores and where, how AI features handle your data, and how to delete your account and everything in it.
-date: 2026-10-18
+date: 2026-10-19
 order: 9
 ---
 
@@ -9,19 +9,24 @@ This is a plain summary. The [privacy policy](/privacy) is the full version.
 
 ## Without an account
 
-You can use CareerAgent without signing up. Your profile, pipeline, drafts and match scores are kept in your browser and in the browser extension, not on our servers.
+You can browse and search jobs without signing up. Your profile, pipeline, match scores, drafts and saved answers need an account: that is where they are kept, so every device you sign in on shows the same. Without an account, CareerAgent keeps only display settings, such as the theme, in your browser.
 
 ## With an account
 
 Your account stores:
 
 - your email address and how you sign in;
-- your matching profile: headline, skills, target roles, locations, excluded words, minimum match score and whether push alerts are on, plus job-search details such as notice period and expected CTC if you fill them in;
-- the match scores your account works out for you;
+- your profile: contact details, work history, education, links, work authorization, job-search details such as notice period and expected CTC, the optional equal-opportunity answers, your search defaults and the jobs you pin to For you;
+- a matching summary of it (headline, skills, target roles, locations, excluded words, minimum match score, alert settings) that new jobs are scored against;
+- your pipeline: each job's company, title, link, stage, dates, notes and contacts ([Your pipeline](/help/pipeline-and-tracker));
+- your match scores, with the reasons;
+- the drafts you generate (the latest 24) and the answers you save for application forms;
 - resume PDFs and documents, only if you upload or save them ([Resumes and documents](/help/resumes-and-documents));
 - your plan and billing records.
 
-Your pipeline is not stored in your account. See [Your pipeline](/help/pipeline-and-tracker).
+**What you write is encrypted.** Your profile, notes, drafts and saved answers are encrypted on our servers. A pipeline entry's stage and dates are not, so the service can sort and count them.
+
+The [browser extension](/help/browser-extension) still keeps its own copy of your profile and pipeline on your computer until a later version uses your account instead.
 
 ## AI features
 
@@ -29,7 +34,7 @@ Match scores, drafts, AI answers and reading your resume run on Google's Gemini 
 
 - Your CTC is left out of match scoring. It is sent only with AI answers and tailored resumes, so an answer to "What is your expected CTC?" can use it.
 - Equal-opportunity answers and consent questions are never sent to the AI.
-- We keep a record that an AI request happened, for limits and billing, but not what you sent or what the AI wrote.
+- We keep a record that an AI request happened, for limits and billing, but not what you sent. What the AI returns is kept only where it is part of your account: your match scores and your drafts.
 
 ## What we never do
 
@@ -45,19 +50,16 @@ Deletion is **immediate and cannot be undone**. It:
 
 - ends any Basic or Pro subscription at once, with no further charges;
 - deletes your account, email and sign-in;
-- deletes your matching profile, match scores, AI usage history and AI credit usage;
+- deletes your profile, pipeline, match scores, drafts, saved answers, AI usage history and AI credit usage;
 - deletes every resume and document stored in your account.
+
+To keep a copy, use **Download your data** in [Settings](/settings) first.
 
 We keep only **invoices**, because tax law requires it, and they are no longer linked to you.
 
 ## Clearing data on your devices
 
-Deleting your account does not touch the data in your browser or the extension. To remove it:
-
-- in CareerAgent, open [Settings](/settings) and use **Clear local data**;
-- in the extension, clear its data too, or simply remove the extension from Chrome.
-
-Export a backup first if you might want your pipeline later.
+Your browser holds none of your account's data. The extension keeps its own copy until you clear it there, or remove the extension from Chrome. **Clear this browser** in [Settings](/settings) removes cached job pages and anything this browser kept from before your account held it.
 
 ## Getting a copy of your data, or a correction
 

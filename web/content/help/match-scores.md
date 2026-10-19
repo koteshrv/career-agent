@@ -20,7 +20,9 @@ A score is an opinion, not a guarantee. It can miss things a recruiter would not
 
 - **One job at a time.** Open a posting and press **Evaluate**. It uses 1 of your monthly [AI credits](/help/ai-credits). If the AI cannot score the posting, none is used.
 - **Many at once.** On [For you](/matches), choose **Evaluate with AI** and pick how many postings to score (20, 50, 100 or all). You see the most it can cost before you start, and you can stop at any time.
-- **Automatically (Pro only).** While you are on Pro, your account also scores new postings that look like a fit in the background, without using your credits. These appear in For you, marked "Scored by your account". Scores are kept for 90 days.
+- **Automatically (Pro only).** While you are on Pro, your account also scores new postings that look like a fit in the background, without using your credits. These appear in For you, marked "Scored by your account". Background scores are kept for 90 days.
+
+Every score is kept in your account, so it shows on every device you sign in on, and For you is the same list everywhere. Scores you ask for are kept until you delete your account.
 
 You set a **minimum match score** in your Profile (70 unless you change it). Postings scored below it are left out of For you and your match alerts.
 

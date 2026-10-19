@@ -1,7 +1,7 @@
 ---
 title: Getting started with CareerAgent
 description: What you can do without an account, how to sign in, and the three things worth setting up first.
-date: 2026-10-18
+date: 2026-10-19
 updated: 2026-10-19
 order: 1
 ---
@@ -27,8 +27,8 @@ You only need an account for the AI features (AI match scores, AI drafts, fillin
 ## Three things to set up first
 
 1. **Your search defaults.** Add your target roles, cities and any words you never want to see in a job title. These shape the [For you](/matches) list.
-2. **The browser extension.** It fills application forms from your profile and keeps your pipeline in step between the website and your browser. See [The browser extension](/help/browser-extension).
-3. **A backup.** Your pipeline lives in your browser, not on our servers. Export a copy from Settings now and then. See [Your pipeline](/help/pipeline-and-tracker).
+2. **The browser extension.** It fills application forms from your profile and saves jobs from other sites to your pipeline. See [The browser extension](/help/browser-extension).
+3. **Your profile.** Fill it in once, by hand or from your resume. Like your pipeline, scores and drafts, it is kept in your account, so it is the same on every device you sign in on. See [Your pipeline](/help/pipeline-and-tracker).
 
 ## Next steps
 

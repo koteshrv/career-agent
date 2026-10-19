@@ -1,7 +1,7 @@
 ---
 title: Resumes and documents
 description: Where your resumes are kept, how many you can store on Free, Basic and Pro, and how long generated documents last.
-date: 2026-10-18
+date: 2026-10-19
 order: 7
 ---
 
@@ -33,7 +33,7 @@ The resumes on your [Profile](/profile) page are stored inside the browser exten
 
 ## Drafts
 
-Cover letters, cold emails and tailored resumes written on [Drafts](/drafts) are saved in this browser. The 24 most recent are kept. Each AI draft or tailored resume uses one of your monthly [drafts](/help/ai-credits). A tailored resume only reorders and rewords what your profile says: an employer, date, degree or number that is not in your profile is removed. You can edit the summary, skills and bullets before you download the PDF, which costs nothing and works on your phone too.
+Cover letters, cold emails and tailored resumes written on [Drafts](/drafts) are saved in your account, encrypted, so you can reopen them on any device. The 24 most recent are kept. Each AI draft or tailored resume uses one of your monthly [drafts](/help/ai-credits). A tailored resume only reorders and rewords what your profile says: an employer, date, degree or number that is not in your profile is removed. You can edit the summary, skills and bullets before you download the PDF, which costs nothing and works on your phone too.
 
 ## Deleting
 
