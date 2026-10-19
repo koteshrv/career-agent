@@ -1,0 +1,47 @@
+{
+  "id": "pyjamahr",
+  "description": "PyjamaHR boards (app.pyjamahr.com/careers?company=<name>&job_id=<id>&company_uuid=<uuid>: Kuku FM, Smallcase, RentoMojo, ...) are a Next.js shell; the page GETs api.pyjamahr.com/api/career/jobs/<id>/?company_uuid=<uuid>, whose description is the JD as HTML. An unknown id, or an id under another tenant's uuid, answers 404.",
+  "match": {
+    "scheme": "https",
+    "host": "^app\\.pyjamahr\\.com$",
+    "path": "^/careers/?$",
+    "query": {"job_id": "^\\d+$", "company_uuid": "^[A-Za-z0-9]{6,40}$"},
+    "hosts": ["app.pyjamahr.com"]
+  },
+  "steps": [
+    {
+      "url": "https://api.pyjamahr.com/api/career/jobs/{job_id}/?company_uuid={company_uuid|uri}&is_careers_page=false",
+      "headers": {"user-agent": "{ua_browser}", "accept": "application/json", "referer": "{url}"},
+      "redirect": "error",
+      "timeout_ms": 15000,
+      "retries": 1
+    }
+  ],
+  "closed_status": [404, 410],
+  "final": true,
+  "extract": {
+    "checks": [{"null_unless": {"path": "id"}}, {"closed_if": {"path": "id", "ne_var": "job_id"}}],
+    "text": {
+      "title": "title",
+      "head": [
+        {
+          "facts": [
+            {"path": "location", "format": "Location: {}"},
+            {"path": "other_locations", "join": ", ", "format": "Also: {}"},
+            {"path": "job_type", "case": "lower", "format": "Type: {}"},
+            {"path": "workplace_type", "case": "lower", "post_replace": [["_", "-"]], "format": "Workplace: {}"},
+            {"template": "Experience: {min_experience}-{max_experience} years", "when": "not_null", "number": {"digits": 0}},
+            {"path": "department_name", "format": "Department: {}"}
+          ]
+        }
+      ],
+      "body": ["description"]
+    }
+  },
+  "canary": {
+    "url": "https://app.pyjamahr.com/careers?company=Kuku%20FM&job_id=412216&company_uuid=8B92017E1E",
+    "expect_min_chars": 800,
+    "fixture": "tests/fixtures/detail/pyjamahr-job.json",
+    "fixture_min_chars": 800
+  }
+}

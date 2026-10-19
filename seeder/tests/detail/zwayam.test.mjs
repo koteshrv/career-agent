@@ -48,7 +48,17 @@ test('fetch: POSTs the slug to the jobs-service endpoint with tenant origin', as
   assert.equal(opts.method, 'POST');
   assert.equal(opts.redirect, 'error');
   assert.equal(opts.headers.origin, 'https://careers.coforge.com');
-  assert.deepEqual(JSON.parse(opts.body), { jobUrl: 'scrum-lead-madrid-2026091100500580', externalSource: 'CAREERSITE', campusUrl: 'empty' });
+  assert.deepEqual(JSON.parse(opts.body), { jobUrl: 'scrum-lead-madrid-2026091100500580', externalSource: 'CAREERSITE', campusUrl: 'empty', companyId: '15173' });  // Coforge's providers.json company_id, decoded
+  const unknown = stub(() => fx);
+  await zwayam.fetch({ url: 'https://careers.unlisted.example/jobview/x-2026', ats_provider: 'zwayam' }, unknown);
+  assert.equal(JSON.parse(unknown.calls[0].opts.body).companyId, '');  // not in providers.json: the API still resolves the slug
+});
+
+test('fetch: companyId is the tenant\'s numeric id from providers.json (ITC Infotech answers 404 without it)', async () => {
+  const ctx = stub(() => fx);
+  await zwayam.fetch({ url: 'https://jobs.itcinfotech.com/itcinfotech/jobview/consultant-bangalore-2026093013155491' }, ctx);
+  assert.equal(JSON.parse(ctx.calls[0].opts.body).companyId, '15154');  // base64 MTUxNTQ= in providers.json
+  assert.equal(ctx.calls[0].opts.headers.origin, 'https://jobs.itcinfotech.com');
 });
 
 test('fetch: 404 ("no longer accepting applications") -> closed; 500 propagates', async () => {

@@ -7,6 +7,7 @@ import amazon from '../../sources/detail/amazon.mjs';
 import oracle from '../../sources/detail/oraclecloud.mjs';
 import greenhouse, { ghTarget } from '../../sources/detail/greenhouse.mjs';
 import sr from '../../sources/detail/smartrecruiters.mjs';
+import { ruleDetailer } from '../../sources/detail/_rules.mjs';
 
 const fx = n => readFileSync(new URL(`../fixtures/detail/${n}`, import.meta.url), 'utf8');
 const fxJson = n => JSON.parse(fx(n));
@@ -86,6 +87,7 @@ test('amazon: keeps Description/Qualifications, drops nav, sidebar, script and t
   const u = 'https://www.amazon.jobs/en/jobs/10559372/software-engineer-ii?x=1';
   assert.ok(amazon.matches({ url: u }));
   assert.ok(!amazon.matches({ url: 'https://www.amazon.jobs/en/search' }));
+  assert.ok(amazon.matches({ url: 'https://www.amazon.jobs/en/jobs/SF260123206/customer-service-associate' }));  // SF-prefixed ids skipped the rule
   const c = ctx(fx('amazon-job.html'));
   const r = await amazon.fetch({ url: u, title: 'Software Engineer II' }, c);
   assert.equal(c.calls[0], 'https://www.amazon.jobs/en/jobs/10559372/software-engineer-ii');
@@ -100,6 +102,24 @@ test('amazon: 404 or redirect-away is closed; a page without the body block give
   assert.equal((await amazon.fetch({ url: u }, ctx(httpErr(404)))).closed, true);
   assert.equal((await amazon.fetch({ url: u }, ctx(httpErr(302)))).closed, true);
   assert.equal(await amazon.fetch({ url: u }, ctx('<html>Loading</html>')), null);
+});
+
+test('pyjamahr: job_id + company_uuid from the query, the API the page calls, facts + JD; 404 or another id is closed', async () => {
+  const d = ruleDetailer('pyjamahr');
+  const u = 'https://app.pyjamahr.com/careers?company=Kuku%20FM&job_id=412216&company_uuid=8B92017E1E';
+  assert.ok(d.matches({ url: u }));
+  assert.ok(!d.matches({ url: 'https://app.pyjamahr.com/careers?company=Kuku%20FM&company_uuid=8B92017E1E' }));  // the board itself
+  assert.ok(!d.matches({ url: 'https://evil.example/careers?job_id=1&company_uuid=8B92017E1E' }));
+  const c = ctx(fxJson('pyjamahr-job.json'));
+  const r = await d.fetch({ url: u }, c);
+  assert.equal(c.calls[0], 'https://api.pyjamahr.com/api/career/jobs/412216/?company_uuid=8B92017E1E&is_careers_page=false');
+  assert.equal(r.final, true);
+  assert.match(r.text, /^iOS Developer\n\nLocation: Bengaluru, Karnataka, India \| Type: fulltime \| Workplace: on-site \| Experience: 3-6 years\n\nWe are looking for an iOS Developer/);
+  assert.match(r.text, /Duties and Responsibilities:\n/);
+  assert.doesNotMatch(r.text, /<p>|&nbsp;|refer@/);
+  assert.deepEqual(await d.fetch({ url: u }, ctx(httpErr(404))), { text: '', closed: true });
+  assert.deepEqual(await d.fetch({ url: u }, ctx({ ...fxJson('pyjamahr-job.json'), id: 1 })), { text: '', closed: true });
+  assert.equal(await d.fetch({ url: u }, ctx({ detail: 'x' })), null);
 });
 
 test('oraclecloud: any tenant host, ById finder URL, sections combined', async () => {

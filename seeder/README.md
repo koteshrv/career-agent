@@ -8,7 +8,7 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
 
 1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 307 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,138 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
 2. **3-Stage Quality-Gated Content Retriever** (`fetcher/jd_fetcher.py`):
-   - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints return the real JD without rendering a page. Each site is a rule file in `config/jd_rules/` (24 today: SuccessFactors, Phenom, Radancy, Eightfold, Oracle Cloud, Greenhouse, Lever, SmartRecruiters, Darwinbox, TCS, Infosys, Google, ...) run by `sources/detail/_rules.mjs` — see [JD rules](#-jd-rules-adding-or-fixing-a-site).
+   - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints return the real JD without rendering a page. Each site is a rule file in `config/jd_rules/` (25 today: SuccessFactors, Phenom, Radancy, Eightfold, Oracle Cloud, Greenhouse, Lever, SmartRecruiters, Darwinbox, TCS, Infosys, Google, ...) run by `sources/detail/_rules.mjs` — see [JD rules](#-jd-rules-adding-or-fixing-a-site).
    - **Stage 2 (Fast HTTP)**: Fetches static job postings in < 150ms.
    - **Stage 3 (Playwright fallback)**: Launches headless Chromium for client-side SPAs (e.g. TCS iBegin, Oracle Cloud) to render dynamic DOM and extract hydrated descriptions.
 
@@ -267,7 +267,7 @@ broken site can be fixed on the Pi without a code deploy; the next run picks it 
   (plus `hosts_from_providers`, read from `providers.json`) is what `jd_fetcher.py` routes on;
   `gate` adds a host check: `host`, `host_or_provider` (or the row's `ats_provider` is this id),
   `provider_or_unclaimed_host`. A regex is `"pattern"` or `["pattern", "flags"]` (JavaScript syntax).
-- **`vars`** — derived vars: `{"from": "code", "decode": true, "replace": [["/", "_"]], "encode": true}`,
+- **`vars`** — derived vars: `{"from": "code", "decode": true, "replace": [["/", "_"]], "encode": true}` (`base64: true` decodes first),
   `{"template": "ById;Id=\"{id}\",siteNumber={site}"}`, or a `provider_lookup` into `providers.json`.
   Built in: `{url}`, `{origin}`, `{host}`, `{hostname}`, `{url_nohash}`, `{url_noquery}`, `{ua_browser}`, `{ua_macos}`.
 - **`steps`** — requests in order: `url` (`{var}`, `{var|uri}` to percent-encode), `query` (empty values

@@ -1,6 +1,6 @@
 {
   "id": "zwayam",
-  "description": "Zwayam career sites are an Angular shell; the page POSTs {jobUrl, externalSource, campusUrl} to public.zwayam.com's jobs-service. Tenant hosts also come from providers.json zwayam_domain, so a row stored without ats_provider (or as generic) still gets the API. 404 = no longer accepting applications.",
+  "description": "Zwayam career sites are an Angular shell; the page POSTs {jobUrl, externalSource, campusUrl, companyId} to public.zwayam.com's jobs-service. companyId (the tenant's numeric id; base64 in providers.json company_id) scopes the slug lookup: without it ITC Infotech's slugs answer 404 while the job is open, and an empty one still works for a tenant missing from providers.json. Tenant hosts also come from providers.json zwayam_domain, so a row stored without ats_provider (or as generic) still gets the API. 404 = no longer accepting applications.",
   "match": {
     "path": "/jobview/(?<slug>[^/]+)/?$",
     "hosts": [
@@ -17,7 +17,10 @@
     "hosts_from_providers": [{"provider": "zwayam", "fields": ["zwayam_domain"]}],
     "gate": "provider_or_unclaimed_host"
   },
-  "vars": {"slug": {"from": "slug", "decode": true}},
+  "vars": {
+    "slug": {"from": "slug", "decode": true},
+    "company_id": {"provider_lookup": {"provider": "zwayam", "key_fields": ["zwayam_domain"], "value_field": "company_id"}, "base64": true}
+  },
   "steps": [
     {
       "url": "https://public.zwayam.com/jobs-service/v1/jobs/careersite",
@@ -29,7 +32,7 @@
         "origin": "{origin}",
         "referer": "{origin}/"
       },
-      "body": {"json": {"jobUrl": "{slug}", "externalSource": "CAREERSITE", "campusUrl": "empty"}},
+      "body": {"json": {"jobUrl": "{slug}", "externalSource": "CAREERSITE", "campusUrl": "empty", "companyId": "{company_id}"}},
       "redirect": "error",
       "timeout_ms": 15000,
       "retries": 1

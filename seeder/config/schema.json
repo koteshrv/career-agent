@@ -153,6 +153,7 @@
             "value_param": {"type": "string"}
           }
         },
+        "base64": {"type": "boolean"},
         "decode": {"type": "boolean"},
         "encode": {"type": "boolean"},
         "replace": {"$ref": "#/defs/replacements"}

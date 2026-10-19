@@ -32,10 +32,11 @@ test('placeholders: raw, |uri, unknown -> empty', () => {
 test('match: named groups and query params become vars; decode/replace/encode; malformed escape is no match', () => {
   const c = compileRule(rule({
     match: { scheme: 'https', host: '^(?!www\\.)[a-z]+\\.t\\.example$', path: '^/job/(?<code>[^/]+)$', query: { ref: '^\\w+$' }, hosts: ['t.example'] },
-    vars: { code: { from: 'code', decode: true, replace: [['/', '_']], encode: true }, finder: { template: 'Id="{code}",r={ref}' } },
+    vars: { code: { from: 'code', decode: true, replace: [['/', '_']], encode: true }, finder: { template: 'Id="{code}",r={ref}' }, b64: { from: 'ref', base64: true } },
   }));
   const v = c.match({ url: 'https://acme.t.example/job/A%2FB%2F1?ref=x1' });
   assert.equal(v.code, 'A_B_1');
+  assert.equal(c.match({ url: 'https://acme.t.example/job/1?ref=MTUxNTQ' }).b64, '15154');
   assert.equal(v.ref, 'x1');
   assert.equal(v.finder, 'Id="A_B_1",r=x1');
   assert.equal(v.origin, 'https://acme.t.example');

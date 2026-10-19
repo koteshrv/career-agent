@@ -1,8 +1,8 @@
 {
   "id": "amazon",
-  "description": "Amazon (www.amazon.jobs/<lang>/jobs/<id>/...): the JD is <div id=job-detail-body> (Description / Basic / Preferred qualifications), before the sidebar. A removed job redirects away from /jobs/<id>.",
+  "description": "Amazon (www.amazon.jobs/<lang>/jobs/<id>/..., id numeric or SF-prefixed): the JD is <div id=job-detail-body> (Description / Basic / Preferred qualifications), before the sidebar. A removed job redirects away from /jobs/<id>.",
   "match": {
-    "url": [["^https://(?:www\\.)?amazon\\.jobs/(?:[a-z]{2}(?:-[a-z]{2})?/)?jobs/(?<id>\\d+)", "i"]],
+    "url": [["^https://(?:www\\.)?amazon\\.jobs/(?:[a-z]{2}(?:-[a-z]{2})?/)?jobs/(?<id>[A-Z]*\\d+)", "i"]],
     "hosts": ["amazon.jobs"]
   },
   "steps": [{"url": "{url_noquery}", "as": "text", "redirect": "manual", "timeout_ms": 15000}],

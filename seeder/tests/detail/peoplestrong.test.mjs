@@ -33,11 +33,11 @@ test('parse: title + stripped JD, no markup', () => {
   assert.doesNotMatch(r.text, /<|&nbsp;|&amp;|style=/);
 });
 
-test('parse: unknown code -> closed; non-OPEN status -> closed; no JD -> null', () => {
+test('parse: unknown code -> closed; non-OPEN status -> closed; no JD -> final empty (the page renders the same record)', () => {
   const stubOnly = { response: { minSalary: '0', maxSalary: '0', Username: null }, messageCode: { code: 200 } };
   assert.deepEqual(parsePeopleStrongJob(stubOnly), { text: '', closed: true });
   assert.deepEqual(parsePeopleStrongJob({ response: { ...fx.response, requisitionStatus: 'CLOSED' } }), { text: '', closed: true });
-  assert.equal(parsePeopleStrongJob({ response: { ...fx.response, jobDescription: '' } }), null);
+  assert.deepEqual(parsePeopleStrongJob({ response: { ...fx.response, jobDescription: '' } }), { text: '', final: true });
   assert.equal(parsePeopleStrongJob({ response: null, messageCode: { code: 201 } }), null);
   assert.equal(parsePeopleStrongJob(null), null);
 });

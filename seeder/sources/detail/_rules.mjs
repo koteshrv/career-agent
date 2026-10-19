@@ -325,6 +325,7 @@ export function compileRule(raw) {
       try {
         let v = s.from != null ? vars[s.from] : s.template != null ? fill(s.template, vars) : look ? look(vars[s.key || 'hostname']) : undefined;
         if (v != null) {
+          if (s.base64) v = Buffer.from(String(v), 'base64').toString('utf8');
           if (s.decode) v = decodeURIComponent(v);
           for (const [r, to] of s.replace || []) v = String(v).replace(r, to);
           if (s.encode) v = encodeURIComponent(v);
