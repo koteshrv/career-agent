@@ -10437,5 +10437,29 @@
     "careers_url": "https://careers.indegene.com",
     "domain": "it-services",
     "sfLocation": "India"
+  },
+  {
+    "company": "SBI Funds Management",
+    "provider": "workline",
+    "careers_url": "https://app1397.workline.hr/CPortal/GeneralOpening.aspx",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Truhome Finance",
+    "provider": "workline",
+    "careers_url": "https://app1331.workline.hr/CPortal/GeneralOpening.aspx",
+    "domain": "banking-finance"
+  },
+  {
+    "company": "Cloudnine Hospitals",
+    "provider": "zinghr",
+    "careers_url": "https://zingnext.zinghr.com/portal/embed/career-website?CareerClientKey=RTY55-856EF-SDF88",
+    "domain": "healthcare"
+  },
+  {
+    "company": "LoanTap",
+    "provider": "zinghr",
+    "careers_url": "https://zingnext.zinghr.com/portal/embed/career-website?CareerClientKey=IJ5X7-BNT5F-7NMFG",
+    "domain": "banking-finance"
   }
 ]
