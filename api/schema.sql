@@ -592,3 +592,48 @@ END $$;
 
 DROP TRIGGER IF EXISTS jobs_before_write ON jobs;
 CREATE TRIGGER jobs_before_write BEFORE INSERT OR UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION jobs_before_write();
+
+-- 0027_account_sync: the full profile, pipeline, drafts and saved answers in the account (src/saas/sync.ts).
+ALTER TABLE user_job_scores ADD COLUMN IF NOT EXISTS verdict TEXT CHECK (verdict IN ('PASS', 'MARGINAL', 'FAIL'));
+ALTER TABLE user_job_scores ADD COLUMN IF NOT EXISTS matches JSONB;
+ALTER TABLE user_job_scores ADD COLUMN IF NOT EXISTS gaps JSONB;
+ALTER TABLE user_job_scores ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'match' CHECK (source IN ('match', 'evaluate'));
+
+CREATE TABLE IF NOT EXISTS user_profile_details (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data BYTEA NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS user_pipeline (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    job_id UUID REFERENCES jobs(id) ON DELETE SET NULL,
+    status TEXT NOT NULL CHECK (status IN ('SAVED', 'APPLIED', 'INTERVIEWING', 'OFFER', 'ARCHIVED')),
+    applied_at TIMESTAMP WITH TIME ZONE,
+    follow_up_at TIMESTAMP WITH TIME ZONE,
+    followed_up BOOLEAN NOT NULL DEFAULT FALSE,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_pipeline_job ON user_pipeline(job_id, status) WHERE job_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS user_drafts (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key_hash TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('resume', 'cover_letter', 'cold_email')),
+    job_id UUID REFERENCES jobs(id) ON DELETE SET NULL,
+    data BYTEA NOT NULL,
+    saved_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, key_hash)
+);
+
+CREATE TABLE IF NOT EXISTS user_answers (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key_hash TEXT NOT NULL,
+    data BYTEA NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, key_hash)
+);

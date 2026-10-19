@@ -33,7 +33,7 @@ The index itself is public and anonymous — nobody signs up to search it, submi
 | Route group | Credential |
 |---|---|
 | The index (`GET /v1/jobs`, `/v1/companies`, `/v1/countries`, every `POST` contribution route) | `Authorization: Bearer <reader JWT>`, issued by `POST /v1/auth/session` against a Cloudflare Turnstile token. Or `x-api-key: $NODE_API_KEY` for trusted server-to-server callers (the seeder), or `x-node-token: <token>` from `POST /v1/account/node-tokens` for self-hosted installs. |
-| Accounts, billing and AI (`/v1/auth/email/*`, `/v1/auth/oauth/*`, `/v1/account`, `/v1/account/node-tokens`, `/v1/billing/*` except the two below, `/v1/ai/*`, `/v1/profile`, `/v1/matches`) | The `ca_session` cookie (`HttpOnly`, 30 days, sliding, capped at 90). State-changing calls also need an allowlisted `Origin` and a JSON body — see `ALLOWED_ORIGIN`. |
+| Accounts, billing and AI (`/v1/auth/email/*`, `/v1/auth/oauth/*`, `/v1/account`, `/v1/account/node-tokens`, `/v1/billing/*` except the two below, `/v1/ai/*`, `/v1/profile`, `/v1/matches`, and the account sync routes below) | The `ca_session` cookie (`HttpOnly`, 30 days, sliding, capped at 90). State-changing calls also need an allowlisted `Origin` and a JSON body — see `ALLOWED_ORIGIN`. |
 | `POST /v1/billing/webhooks/razorpay` | `x-razorpay-signature` over the raw body. |
 | `POST /v1/billing/reconcile`, `POST /v1/cron/match`, `POST /v1/cron/digest` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
 | `POST /v1/digest/unsubscribe?token=` | The signed token in the digest's `List-Unsubscribe` header (RFC 8058 one-click). No session. |
@@ -98,11 +98,17 @@ Accounts, billing and the paid AI layer:
 | `GET /v1/billing/plans` | Public: the plans on sale (`{plan, interval, currency, amount}`: Pro `month` and `quarter`, Basic `month`), `credits: {free, basic, pro}` a month, the `weights`, and `free_credits` (Free's credits, for older web builds) |
 | `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified); the events to register are under [Razorpay setup](#razorpay-setup). A full refund ends Pro at once and cancels the subscription. |
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
-| `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each) |
+| `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each); scores for CareerAgent jobs are kept in the account (`GET /v1/scores`), replacing an earlier score of the same job |
 | `POST /v1/ai/draft` | Cover letter, cold email or application answer (1 credit) |
 | `POST /v1/ai/resume-import` | Turn resume text into a structured profile (1 credit); also seeds the matching profile |
 | `GET`/`PUT /v1/profile` | The matching profile background matching and the alerts use. Alerts: `push_enabled`, `digest_enabled` (default `false`), `digest_frequency` (`weekly` default, or `daily`), `digest_weekday` (0 = Sunday … 6, UTC; weekly digests go on Monday when unset). Optional India fields: `current_ctc_lpa`, `expected_ctc_lpa`, `notice_days`, `serving_notice`, `last_working_day`, `preferred_cities`, `work_mode` (`remote`/`hybrid`/`onsite`), `total_yoe`, `relevant_yoe`, `fresher`, `grad_year`; the matcher filters on `preferred_cities` and `work_mode` |
-| `GET /v1/matches` | Stored background scores at or above the profile's `min_score` (`limit`, `before`) |
+| `GET /v1/matches` | Stored scores (background and `POST /v1/ai/evaluate`) at or above the profile's `min_score` (`limit`, `before`) |
+| `GET`/`PUT /v1/profile/details` | Account sync: the web app's whole profile (contact, experience, education, search defaults, pins) as one JSON document, `{ details }`, at most 400,000 characters. Encrypted at rest |
+| `GET /v1/pipeline`, `PUT`/`DELETE /v1/pipeline/:id` | Account sync: tracked postings, `{ item: { status, company, title, url, notes, appliedDate, followUpDate, followedUp, ... } }`. `:id` is a CareerAgent job id or the client's own (`[A-Za-z0-9_.:-]{1,64}`); at most 2,000 per account. Status, dates and job id are plain columns (per-job counts are a `GROUP BY job_id, status`); the rest is encrypted. `DELETE` is idempotent |
+| `GET /v1/scores` | Account sync: every score the account holds, newest 5,000, `{ scores: [{ id, score, verdict, reason, matches, gaps, scoredAt }] }` |
+| `GET`/`PUT /v1/drafts` | Account sync: generated drafts, `{ draft: { key, kind, text, ... } }`, newest 24 kept. Encrypted |
+| `GET`/`PUT /v1/answers`, `DELETE /v1/answers/:key` | Account sync: saved application answers `{ question, answer }`, keyed by the normalized question, newest 200 kept. Encrypted |
+| `POST /v1/account/import` | Account sync: a browser's copy (`details`, `pipeline`, `scores`, `drafts`, `answers`), once. Adds only what the account does not have, never overwrites; returns how many of each were added. 20 an hour |
 | `GET /v1/matches/candidates` | Stage 1 alone, no AI: up to `limit` (default 50, max 200) likely matches, best first, `{ mode: 'vector' \| 'keyword', candidates: [{ job, similarity, score }] }`; `score` is set once stage 2 scored the job |
 | `POST /v1/cron/embed` | Cron: embed new or changed active jobs and changed profiles (pgvector only) |
 | `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (its own daily allowance, not the monthly ones) |
@@ -111,6 +117,7 @@ Accounts, billing and the paid AI layer:
 | `GET`/`POST`/`DELETE /v1/telegram/link` | Telegram alerts (Pro): `GET` is `{available, linked, username, linked_at}`; `POST` returns `{url}`, a `https://t.me/<bot>?start=<code>` link whose one-time code lasts 15 minutes (`403 upgrade_required` below Pro, `503` without the bot); `DELETE` unlinks |
 | `POST /v1/telegram/webhook/:secret` | Telegram's webhook: `/start <code>` links the chat, `/stop` unlinks it |
 | `GET /v1/config` | Public: `{extension: {storeUrl?, id, version?}}` for the web app |
+| `GET /v1/account/export` | Everything stored for the account as one JSON file: account, matching and full profile, pipeline, drafts, saved answers, scores, resumes and documents (base64), AI request log, push and Telegram links. 5 an hour |
 | `POST`/`GET /v1/account/node-tokens`, `DELETE /v1/account/node-tokens/:id` | Tokens a self-hosted install sends as `x-node-token` |
 | `GET /v1/feed/jobs?cursor=&limit=&countries=&remote=&since=` | The self-hosted feed: `x-node-token` only. Active jobs changed since the cursor in `(updated_at, id)` order, plus `{id, status:'closed'}` tombstones once a cursor is given; `{jobs, next_cursor, has_more}`, at most 500 per page. Counted against the token owner's daily feed quota (`X-Quota-Limit`/`X-Quota-Remaining`, `429` + `Retry-After` when spent). See `src/saas/feed.ts` |
 

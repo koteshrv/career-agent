@@ -2,7 +2,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import { config } from '../config';
 import { pool } from '../db';
 import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
-import { evaluateJobs, geminiClient, type Job, type ModelClient } from './ai';
+import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } from './ai';
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { profileHash, runEmbedding, vectorReady } from './embed';
@@ -57,10 +57,14 @@ export const minScoreSql = (p: string) => `COALESCE((${p}.profile->>'min_score')
  */
 export async function withRunLock<T>(key: number, run: () => Promise<T>): Promise<T | null> {
   const client = await pool.connect();
+  let got = false;
   try {
-    const { rows } = await client.query('SELECT pg_try_advisory_lock($1) AS got', [key]);
-    return rows[0].got ? await run() : null;
+    got = (await client.query('SELECT pg_try_advisory_lock($1) AS got', [key])).rows[0].got;
+    return got ? await run() : null;
   } finally {
+    // Unlock first: destroying the connection frees the lock only once the server notices, so a run started right
+    // after could answer 409.
+    if (got) await client.query('SELECT pg_advisory_unlock($1)', [key]).catch(() => {});
     client.release(true);
   }
 }
@@ -218,31 +222,11 @@ export function openToSql(p: Profile, next: (v: unknown) => string): string {
   return ors.length ? `(${ors.join(' OR ')})` : 'false';
 }
 
-/**
- * clock_timestamp() gives each row its own scored_at, so paging GET
- * /v1/matches by `before` never skips rows that would share one. Rows go in
- * lowest score first, so within a batch the best match is the newest.
- */
-async function storeScores(
-  userId: string, results: { id: string; score: number; reason: string }[]
-): Promise<{ job_id: string; score: number }[]> {
-  const sorted = [...results].sort((a, b) => a.score - b.score);
-  const { rows } = await pool.query(
-    `INSERT INTO user_job_scores (user_id, job_id, score, reason, scored_at)
-     SELECT $1, r.job_id, r.score, r.reason, clock_timestamp()
-     FROM unnest($2::uuid[], $3::int[], $4::text[]) AS r(job_id, score, reason)
-     ON CONFLICT (user_id, job_id) DO NOTHING
-     RETURNING job_id::text, score`,
-    [userId, sorted.map((r) => r.id), sorted.map((r) => r.score), sorted.map((r) => r.reason)]
-  );
-  return rows;
-}
-
-/** Jobs scored for this user since UTC midnight: their background allowance used today. */
+/** Jobs the cron scored for this user since UTC midnight: their background allowance used today. */
 async function scoredToday(userId: string): Promise<number> {
   const { rows } = await pool.query(
     `SELECT COUNT(*)::int AS n FROM user_job_scores
-     WHERE user_id = $1 AND scored_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+     WHERE user_id = $1 AND source = 'match' AND scored_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
     [userId]
   );
   return rows[0].n;
@@ -275,7 +259,7 @@ async function matchUser(
     // Unbilled: the allowance above is counted from stored scores, so a failed store costs the user nothing.
     const out = await evaluateJobs(model, { userId, account }, candidate, jobs.slice(i, i + BATCH), log, false);
     if (!out.ok) break; // the model is down: the rest waits for the next run
-    stored.push(...(await storeScores(userId, out.parsed)));
+    stored.push(...(await storeScores(userId, out.parsed, 'match')));
   }
   const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
   const byId = new Map(jobs.map((j) => [j.id.toLowerCase(), j]));
@@ -290,11 +274,11 @@ async function matchUser(
 }
 
 /**
- * Drops scores past SCORE_RETENTION. The keyword path only looks back days; the vector path has no lookback, so a job
+ * Drops the cron's scores past SCORE_RETENTION (ones the user asked for stay until the job goes). The keyword path only looks back days; the vector path has no lookback, so a job
  * still open after SCORE_RETENTION is scored once more.
  */
 async function pruneScores(log: FastifyBaseLogger): Promise<void> {
-  const { rowCount } = await pool.query(`DELETE FROM user_job_scores WHERE scored_at < now() - INTERVAL '${SCORE_RETENTION}'`);
+  const { rowCount } = await pool.query(`DELETE FROM user_job_scores WHERE source = 'match' AND scored_at < now() - INTERVAL '${SCORE_RETENTION}'`);
   if (rowCount) log.info({ pruned: rowCount }, 'Old match scores pruned');
 }
 
@@ -343,7 +327,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const before = q.before ? new Date(q.before) : null;
     if (before && Number.isNaN(before.getTime())) throw new SaasError(400, 'invalid_input', '`before` must be an ISO date.');
     const { rows } = await pool.query(
-      `SELECT ${JOB_ITEM_COLUMNS}, s.score, s.reason, s.scored_at
+      `SELECT ${JOB_ITEM_COLUMNS}, s.score, s.verdict, s.reason, s.matches, s.gaps, s.scored_at
        FROM user_job_scores s
        JOIN jobs j ON j.id = s.job_id
        LEFT JOIN user_profiles p ON p.user_id = s.user_id
@@ -356,7 +340,9 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     );
     reply.header('Cache-Control', 'no-store');
     return {
-      matches: rows.map(({ score, reason, scored_at, ...job }) => ({ job, score, reason, scored_at })),
+      matches: rows.map(({ score, verdict, reason, matches, gaps, scored_at, ...job }) => ({
+        job, score, reason, scored_at, ...(verdict ? { verdict, matches: matches ?? [], gaps: gaps ?? [] } : {}),
+      })),
     };
   });
 

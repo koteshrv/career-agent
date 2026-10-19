@@ -107,7 +107,7 @@ export async function runDigest(log: FastifyBaseLogger, weekday = new Date().get
        JOIN user_profiles p ON p.user_id = s.user_id
        JOIN users u ON u.id = s.user_id
        JOIN jobs j ON j.id = s.job_id
-       WHERE s.emailed_at IS NULL
+       WHERE s.emailed_at IS NULL AND s.source = 'match'
          AND s.score >= ${minScoreSql('p')}
          AND COALESCE((p.profile->>'digest_enabled')::boolean, false)
          AND (p.profile->>'digest_frequency' = 'daily'

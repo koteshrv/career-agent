@@ -12,6 +12,7 @@ import { pushRoutes } from './push';
 import { referralRoutes } from './referrals';
 import { SaasError, applySessionRefresh, extensionBearer } from './session';
 import { storageRoutes } from './storage';
+import { syncRoutes } from './sync';
 import { telegramRoutes } from './telegram';
 import { resumeRoutes } from './resume';
 
@@ -23,7 +24,8 @@ const DEFAULT_CODES: Record<number, string> = {
 /**
  * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai, /v1/profile,
  * /v1/matches, /v1/cron, /v1/digest, /v1/resumes, /v1/resume/render, /v1/documents, /v1/push, /v1/telegram, /v1/feed, /v1/config,
- * /v1/referrals), as one
+ * /v1/referrals, and account sync: /v1/profile/details, /v1/pipeline, /v1/scores, /v1/drafts, /v1/answers,
+ * /v1/account/import), as one
  * encapsulated plugin: its CSRF check, JSON parser and `{ error, code }`
  * error shape apply to these routes only.
  */
@@ -113,4 +115,5 @@ export async function saasPlugin(app: FastifyInstance) {
   });
 
   await app.register(referralRoutes);
+  await app.register(syncRoutes);
 }

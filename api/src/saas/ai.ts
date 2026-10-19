@@ -319,6 +319,44 @@ export const evaluateJobs = (
     (text) => parseEvaluations(text, jobs.map((j) => j.id)),
     (results) => results.length, log);
 
+export type Evaluation = ReturnType<typeof parseEvaluations>[number];
+
+/**
+ * Stores scores in user_job_scores, the account's copy of every score (GET /v1/scores). Ids that are not CareerAgent
+ * jobs are skipped. 'match' (the cron) and 'import' (the one-time upload) keep a score already there; 'evaluate' (the
+ * user asked again) replaces it. clock_timestamp() gives each row its own scored_at, so paging GET /v1/matches by
+ * `before` never skips rows that would share one; rows go in lowest score first, so within a batch the best is newest.
+ */
+export async function storeScores(
+  userId: string, results: (Evaluation & { scoredAt?: string })[], mode: 'match' | 'evaluate' | 'import'
+): Promise<{ job_id: string; score: number }[]> {
+  const ids = results.map((r) => r.id).filter(isValidUuid);
+  if (!ids.length) return [];
+  const { rows: known } = await pool.query('SELECT id::text FROM jobs WHERE id = ANY($1::uuid[])', [ids]);
+  const exists = new Set(known.map((r) => r.id));
+  const rows = results.filter((r) => isValidUuid(r.id) && exists.has(r.id.toLowerCase())).sort((a, b) => a.score - b.score);
+  if (!rows.length) return [];
+  const col = <T>(f: (r: (typeof rows)[number]) => T) => rows.map(f);
+  const { rows: stored } = await pool.query(
+    `INSERT INTO user_job_scores (user_id, job_id, score, verdict, reason, matches, gaps, source, scored_at)
+     SELECT $1, r.job_id, r.score, r.verdict, r.reason, r.matches::jsonb, r.gaps::jsonb, $9, COALESCE(r.at, clock_timestamp())
+     FROM unnest($2::uuid[], $3::int[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[])
+       AS r(job_id, score, verdict, reason, matches, gaps, at)
+     ON CONFLICT (user_id, job_id) DO ${mode === 'evaluate'
+      ? `UPDATE SET score = EXCLUDED.score, verdict = EXCLUDED.verdict, reason = EXCLUDED.reason, matches = EXCLUDED.matches,
+           gaps = EXCLUDED.gaps, source = EXCLUDED.source, scored_at = EXCLUDED.scored_at`
+      : 'NOTHING'}
+     RETURNING job_id::text, score`,
+    [
+      userId, col((r) => r.id), col((r) => r.score), col((r) => r.verdict), col((r) => r.reason),
+      col((r) => JSON.stringify(r.matches ?? [])), col((r) => JSON.stringify(r.gaps ?? [])),
+      col((r) => (mode === 'import' && r.scoredAt && !Number.isNaN(Date.parse(r.scoredAt)) ? r.scoredAt : null)),
+      mode === 'match' ? 'match' : 'evaluate',
+    ]
+  );
+  return stored;
+}
+
 /** meter() for a route: replies 402 or 502 itself and returns null on failure. */
 async function metered<T>(reply: FastifyReply, g: { userId: string; account: Account }, out: Promise<Metered<T>>) {
   const r = await out;
@@ -505,6 +543,8 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
 
     const out = await metered(reply, g, evaluateJobs(model, g, body.profile, batch, reply.log));
     if (!out) return reply;
+    // The account keeps every score, so each device shows the same (GET /v1/scores). The credits are spent either way.
+    await storeScores(g.userId, out.parsed, 'evaluate').catch((err) => reply.log.error({ err }, 'Scores not stored'));
     const evaluatedAt = new Date().toISOString();
     return { results: out.parsed.map((r) => ({ ...r, evaluatedAt })), creditsLeft: out.creditsLeft };
   });

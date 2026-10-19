@@ -9,6 +9,7 @@ import { checkRateLimit } from '../redis';
 import { accountFor } from './credits';
 import { getProfile } from './profile';
 import { mintToken, requireUser, requireUserOrExtension, SaasError, verifyToken } from './session';
+import { getDetails, listAnswers, listDrafts, listPipeline } from './sync';
 
 /**
  * Stored resumes and generated documents: PDFs encrypted with AES-256-GCM (FILE_ENC_KEY) and kept in S3-compatible
@@ -63,6 +64,12 @@ export function decrypt(blob: Buffer, storageKey: string): Buffer {
   d.setAuthTag(blob.subarray(12, 28));
   return Buffer.concat([d.update(blob.subarray(28)), d.final()]);
 }
+
+/** JSON to an encrypted blob and back (account sync, src/saas/sync.ts); `aad` binds the blob to its row. */
+export const sealJson = (value: unknown, aad: string) => encrypt(Buffer.from(JSON.stringify(value)), aad);
+export const openJson = <T>(blob: Buffer, aad: string): T => JSON.parse(decrypt(blob, aad).toString('utf-8'));
+/** An HMAC of a client key that can hold free text (a question, a company), so the plain column does not. */
+export const keyHash = (s: string) => createHmac('sha256', fileKey()).update(`key:${s}`).digest('hex');
 
 // ---------------------------------------------------------------- object store
 
@@ -401,10 +408,14 @@ export async function storageRoutes(app: FastifyInstance) {
       throw new SaasError(429, 'rate_limited', 'You can export your data five times an hour. Please try again later.', 3600);
     }
     const q = async (sql: string) => (await pool.query(sql, [user.id])).rows;
-    const [[account], profile, matches, resumes, documents, aiRequests, push, telegram] = await Promise.all([
+    const [[account], profile, details, pipeline, drafts, answers, matches, resumes, documents, aiRequests, push, telegram] = await Promise.all([
       q('SELECT id, email, name, email_verified, sign_in_method, created_at FROM users WHERE id = $1'),
       getProfile(user.id),
-      q(`SELECT s.job_id, j.company, j.title, s.score, s.reason, s.scored_at FROM user_job_scores s
+      getDetails(user.id),
+      listPipeline(user.id),
+      listDrafts(user.id),
+      listAnswers(user.id),
+      q(`SELECT s.job_id, j.company, j.title, s.score, s.verdict, s.reason, s.matches, s.gaps, s.source, s.scored_at FROM user_job_scores s
          JOIN jobs j ON j.id = s.job_id WHERE s.user_id = $1 ORDER BY s.scored_at DESC`),
       q('SELECT id, filename, size, sha256, is_primary, text, storage_key, created_at FROM resumes WHERE user_id = $1 ORDER BY created_at'),
       q('SELECT id, kind, filename, size, sha256, job_id, storage_key, created_at FROM documents WHERE user_id = $1 ORDER BY created_at'),
@@ -420,7 +431,9 @@ export async function storageRoutes(app: FastifyInstance) {
       .header('Content-Disposition', 'attachment; filename="careeragent-export.json"');
     return {
       exported_at: new Date().toISOString(),
-      account, profile, matches,
+      account, profile,
+      profile_details: details.details, pipeline, drafts, saved_answers: answers,
+      matches,
       resumes: await withData(resumes),
       documents: await withData(documents),
       ai_requests: aiRequests,

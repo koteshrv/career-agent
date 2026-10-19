@@ -969,6 +969,265 @@ paths:
         '403':
           $ref: '#/components/responses/Csrf'
 
+  /v1/profile/details:
+    get:
+      summary: Full Profile
+      description: >
+        The web app's whole profile (contact, experience, education, search defaults, pins) as one JSON document,
+        encrypted at rest. `details` is null until the first save. The extension bearer works too.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The document.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  details: { type: object, nullable: true }
+                  updated_at: { type: string, format: date-time, nullable: true }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    put:
+      summary: Save the Full Profile
+      description: Replaces the document. At most 400,000 characters (413 `too_large`); 600 sync writes per 10 minutes.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [details]
+              properties:
+                details: { type: object }
+      responses:
+        '200':
+          description: Saved; the stored document.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Csrf'
+
+  /v1/pipeline:
+    get:
+      summary: Pipeline
+      description: Every tracked posting, newest applied first.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PipelineItem' } }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/pipeline/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: A CareerAgent job id, or the client's own id (`[A-Za-z0-9_.:-]{1,64}`).
+        schema: { type: string }
+    put:
+      summary: Save a Pipeline Entry
+      description: >
+        Creates or replaces the entry. Status, dates and the job id are stored as plain columns, so per-job counts
+        are plain SQL; company, title, url, notes and contact are encrypted. At most 2,000 entries (409
+        `pipeline_limit`).
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item]
+              properties:
+                item: { $ref: '#/components/schemas/PipelineItem' }
+      responses:
+        '200':
+          description: The stored entry.
+        '400':
+          description: '`invalid_input`: a bad status or id.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: '`pipeline_limit`.'
+    delete:
+      summary: Delete a Pipeline Entry
+      description: Idempotent.
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Gone.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/scores:
+    get:
+      summary: Every Score
+      description: >
+        The account's scores, from the match cron and from `POST /v1/ai/evaluate`, newest 5,000. `score` is 0-100.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The scores.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scores:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        score: { type: integer }
+                        verdict: { type: string, enum: [PASS, MARGINAL, FAIL], nullable: true }
+                        reason: { type: string }
+                        matches: { type: array, items: { type: string } }
+                        gaps: { type: array, items: { type: string } }
+                        scoredAt: { type: string, format: date-time }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/drafts:
+    get:
+      summary: Drafts
+      description: Generated drafts (cover letters, cold emails, tailored resumes), newest first, encrypted at rest.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: '`{ drafts: [{ key, kind, jobId?, company, title, text, changes?, pdf?, savedAt }] }`.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    put:
+      summary: Save a Draft
+      description: Creates or replaces the draft with this `key`. The newest 24 are kept.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [draft]
+              properties:
+                draft:
+                  type: object
+                  required: [key, kind]
+                  properties:
+                    key: { type: string, maxLength: 400 }
+                    kind: { type: string, enum: [resume, cover_letter, cold_email] }
+                    jobId: { type: string }
+                    company: { type: string }
+                    title: { type: string }
+                    text: { type: string, maxLength: 200000 }
+                    changes: { type: array, items: { type: string } }
+                    pdf: { type: string, nullable: true, description: 'Base64; only for a draft that cannot be rendered again.' }
+      responses:
+        '200':
+          description: Saved.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/answers:
+    get:
+      summary: Saved Answers
+      description: Saved application answers, newest first, encrypted at rest.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: '`{ answers: [{ key, question, answer, updatedAt }] }`.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    put:
+      summary: Save an Answer
+      description: Keyed by the normalized question (lowercase, letters, digits and spaces); a second save replaces it. The newest 200 are kept.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, answer]
+              properties:
+                question: { type: string, maxLength: 300 }
+                answer: { type: string, maxLength: 5000 }
+      responses:
+        '200':
+          description: '`{ key }`.'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/answers/{key}:
+    delete:
+      summary: Delete an Answer
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: The question or its normalized key.
+          schema: { type: string }
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Gone.
+
+  /v1/account/import:
+    post:
+      summary: Upload a Browser's Copy
+      description: >
+        The one-time upload of what a browser kept before the account did. Adds only what the account does not
+        have yet (the account wins on every conflict) and returns how many of each were added. 20 an hour.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                details: { type: object }
+                pipeline: { type: array, items: { $ref: '#/components/schemas/PipelineItem' } }
+                scores: { type: array, items: { type: object } }
+                drafts: { type: array, items: { type: object } }
+                answers: { type: array, items: { type: object } }
+      responses:
+        '200':
+          description: Added counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  details: { type: boolean }
+                  pipeline: { type: integer }
+                  scores: { type: integer }
+                  drafts: { type: integer }
+                  answers: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
   /v1/referrals:
     get:
       summary: Invite Link and Progress
@@ -1796,6 +2055,26 @@ components:
             $ref: '#/components/schemas/SaasError'
 
   schemas:
+    PipelineItem:
+      type: object
+      required: [status]
+      properties:
+        id: { type: string }
+        jobId: { type: string, format: uuid, description: 'Set when the entry is a CareerAgent job.' }
+        status: { type: string, enum: [SAVED, APPLIED, INTERVIEWING, OFFER, ARCHIVED] }
+        company: { type: string }
+        title: { type: string }
+        location: { type: string }
+        url: { type: string }
+        salary: { type: string }
+        notes: { type: string, maxLength: 5000 }
+        contactName: { type: string }
+        contactEmail: { type: string }
+        atsProvider: { type: string }
+        appliedDate: { type: string, format: date-time }
+        followUpDate: { type: string, format: date-time }
+        followedUp: { type: boolean }
+        updatedAt: { type: string, format: date-time }
     Resume:
       type: object
       description: Every field optional on input; responses always carry all of them.
