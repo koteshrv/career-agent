@@ -1,5 +1,5 @@
 import { sendExtensionMessage } from './extensionBridge';
-import { answersImport, hydrateFromExtension, importFromKeys, refreshAccount, type ExtensionAnswers } from './profileStorage';
+import { answersImport, cleanPipeline, hydrateFromExtension, importFromKeys, refreshAccount, type ExtensionAnswers } from './profileStorage';
 import { saas } from './saas/client';
 import { DEFAULT_PROFILE, type CandidateProfile } from '../types/profile';
 import type { TrackedApplication } from '../types/tracker';
@@ -70,7 +70,7 @@ export async function restoreBackup(b: Backup): Promise<string> {
   }
   if (Array.isArray(ext?.applications)) {
     const ids = new Set((body.pipeline ?? []).map((a) => a.id));
-    body.pipeline = [...(body.pipeline ?? []), ...ext.applications.filter((a) => !ids.has(a.id))];
+    body.pipeline = [...(body.pipeline ?? []), ...cleanPipeline(ext.applications.filter((a) => !ids.has(a.id)))];
   }
   const answers = answersImport(ext?.answers);
   if (answers.length) body.answers = answers;

@@ -151,7 +151,8 @@ export async function loadAccount(id: string | null): Promise<void> {
   }
   if (!id) return;
   try {
-    await uploadBrowserCopy(id);
+    // A failed upload keeps the local copies for the next sign-in; it must not keep the account from loading.
+    await uploadBrowserCopy(id).catch((err) => failed('what this browser saved before', err));
     const next = await fetchAccount();
     if (userId !== id) return; // signed out meanwhile
     replace(next);
@@ -198,6 +199,24 @@ export const hasBrowserCopy = () => {
   }
 };
 
+const STATUSES = ['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFER', 'ARCHIVED'];
+const DRAFT_KINDS = ['resume', 'cover_letter', 'cold_email'];
+const VERDICTS = ['PASS', 'MARGINAL', 'FAIL'];
+const cut = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined);
+const cutList = (v: unknown, items: number, n: number) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, items).map((x) => x.slice(0, n)) : undefined);
+
+/** Old entries held to the import's limits (career-agent-api src/saas/sync.ts), so one odd record cannot fail the whole upload. */
+export function cleanPipeline(list: unknown[]): TrackedApplication[] {
+  return list.filter((a): a is TrackedApplication => Boolean(a && typeof a === 'object' && /^[\w.:-]{1,64}$/.test(String((a as TrackedApplication).id)) && STATUSES.includes((a as TrackedApplication).status)))
+    .slice(0, 2000)
+    .map((a) => ({
+      ...a, company: cut(a.company, 300) ?? '', title: cut(a.title, 300) ?? '', location: cut(a.location, 300), url: cut(a.url, 2048) ?? '',
+      salary: cut(a.salary, 128), notes: cut(a.notes, 5000), contactName: cut(a.contactName, 300), contactEmail: cut(a.contactEmail, 300),
+      atsProvider: cut(a.atsProvider, 32), appliedDate: cut(a.appliedDate, 40) ?? '', followUpDate: cut(a.followUpDate, 40), updatedAt: cut(a.updatedAt, 40) ?? '',
+      followedUp: a.followedUp === true,
+    }));
+}
+
 /** An import body from the old browser keys, read through `raw` (localStorage, or a backup file's `web` part). */
 export function importFromKeys(raw: (key: string) => string | null | undefined): AccountImport {
   const read = (k: string): unknown => {
@@ -213,21 +232,32 @@ export function importFromKeys(raw: (key: string) => string | null | undefined):
   const filters = read(LEGACY_KEYS.filters) as Partial<SearchDefaults> | null;
   const pins = read(LEGACY_KEYS.pins);
   if (profile || filters || (Array.isArray(pins) && pins.length)) {
-    body.details = { profile: { ...DEFAULT_PROFILE, ...profile }, filters: { ...EMPTY_FILTERS, ...filters }, pins: Array.isArray(pins) ? pins.map(String) : [] };
+    // The resume's text is the bulk of a profile; the account takes a document of at most 400,000 characters.
+    const p = { ...DEFAULT_PROFILE, ...profile, ...(typeof profile?.resumeText === 'string' ? { resumeText: profile.resumeText.slice(0, 100_000) } : {}) };
+    body.details = { profile: p, filters: { ...EMPTY_FILTERS, ...filters }, pins: Array.isArray(pins) ? pins.map(String).slice(0, 200) : [] };
   }
   const apps = read(LEGACY_KEYS.applications);
-  if (Array.isArray(apps) && apps.length) body.pipeline = apps as TrackedApplication[];
+  if (Array.isArray(apps) && apps.length) body.pipeline = cleanPipeline(apps);
   const evals = read(LEGACY_KEYS.evaluations);
   if (evals && typeof evals === 'object') {
-    body.scores = Object.values(evals as Record<string, JobEvaluation>).map((e) => ({
-      id: e.id, score: Math.round(Math.min(100, Math.max(0, e.score * 20))), verdict: e.verdict, reason: e.reason?.slice(0, 2000),
-      matches: e.matches?.slice(0, 8), gaps: e.gaps?.slice(0, 8), scoredAt: e.evaluatedAt,
-    }));
+    body.scores = Object.values(evals as Record<string, JobEvaluation>)
+      .filter((e) => e && typeof e.id === 'string' && e.id.length <= 64 && Number.isFinite(e.score) && VERDICTS.includes(e.verdict))
+      .slice(0, 5000)
+      .map((e) => ({
+        id: e.id, score: Math.round(Math.min(100, Math.max(0, e.score * 20))), verdict: e.verdict, reason: cut(e.reason, 2000),
+        matches: cutList(e.matches, 8, 200), gaps: cutList(e.gaps, 8, 200), scoredAt: cut(e.evaluatedAt, 40),
+      }));
   }
   const drafts = read(LEGACY_KEYS.drafts);
   if (drafts && typeof drafts === 'object') {
-    // A PDF goes up only where nothing can render it again: a resume typeset from LaTeX before the JSON drafts.
-    body.drafts = Object.values(drafts as Record<string, SavedDraft>).map(({ pdf, ...d }) => ({ ...d, ...(pdf && !isJson(d.text) && pdf.length < 1_000_000 ? { pdf } : {}) }));
+    body.drafts = Object.values(drafts as Record<string, SavedDraft>)
+      .filter((d) => d && typeof d.key === 'string' && d.key.length >= 1 && d.key.length <= 400 && DRAFT_KINDS.includes(d.kind))
+      .map(({ pdf, ...d }) => ({
+        ...d, text: cut(d.text, 200_000) ?? '', company: cut(d.company, 300) ?? '', title: cut(d.title, 300) ?? '', jobId: cut(d.jobId, 64),
+        changes: cutList(d.changes, 20, 500), savedAt: cut(d.savedAt, 40) ?? '',
+        // A PDF goes up only where nothing can render it again: a resume typeset from LaTeX before the JSON drafts.
+        ...(pdf && !isJson(d.text) && pdf.length < 1_000_000 ? { pdf } : {}),
+      }));
   }
   return body;
 }
