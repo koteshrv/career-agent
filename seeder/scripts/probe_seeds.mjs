@@ -28,6 +28,10 @@ const dir = opt('dir');
 if (!dir) { console.error('--dir required'); process.exit(2); }
 const RPS = Number(opt('rps', 6));
 const LIMIT = Number(opt('limit', 0));
+// --browser: run each board through the module's browser transport (what curated darwinbox
+// entries use), one board at a time with a pause between boards; no CAPTCHA/login handling.
+const BROWSER = argv.includes('--browser');
+const PAUSE_MS = Number(opt('pause', 3000));
 const PER_HOST = 4, BLOCK_AFTER = 12, RETRY_AFTER_CAP = 120_000;
 
 // candidate ats -> [provider id, careers_url builder]
@@ -182,7 +186,15 @@ async function probe(rec) {
     else {
       const entry = { name: out.name, provider: id, careers_url: build(rec), max_pages: 1 };
       const det = provider.detect ? provider.detect(entry) : null;
-      const jobs = await provider.fetch(det ? { ...entry, ...det, keywords: [] } : entry, politeCtx(o.pages));
+      let ctx, close = async () => {};
+      if (BROWSER) {
+        const { makeBrowserCtx } = await import(path.join(providersDir, '_browser.mjs'));
+        ({ ctx, close } = await makeBrowserCtx(entry.careers_url));
+        ctx.maxPages = 1;
+      } else ctx = politeCtx(o.pages);
+      let jobs;
+      try { jobs = await provider.fetch(det ? { ...entry, ...det, keywords: [] } : entry, ctx); } finally { await close(); }
+      if (BROWSER) await sleep(PAUSE_MS);
       out.jobs = jobs.length;
       out.india = jobs.filter((j) => INDIA.test(j.location || '')).length;
       Object.assign(out, topTitle(jobs.map((j) => j.title)));
@@ -207,6 +219,6 @@ function progress() {
 
 console.error(`[probe-node] ${rows.length} to probe, ${done.size} already done, rps ${RPS}`);
 let idx = 0;
-await Promise.all(Array.from({ length: 40 }, async () => { while (idx < rows.length) await probe(rows[idx++]); }));
+await Promise.all(Array.from({ length: BROWSER ? 1 : 40 }, async () => { while (idx < rows.length) await probe(rows[idx++]); }));
 progress();
 if (blocked.size) fs.writeFileSync(path.join(dir, 'blocked-node.json'), JSON.stringify(Object.fromEntries(blocked), null, 1));

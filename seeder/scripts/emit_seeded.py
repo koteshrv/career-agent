@@ -87,6 +87,8 @@ def entry(rec):
               "darwinbox": rec.get("url"), "icims": rec.get("url"),
               "paylocity": f"https://recruiting.paylocity.com/Recruiting/Jobs/All/{slug}"}[ats]
         e.update(provider=ats, careers_url=cu)
+    if ats == "darwinbox":
+        e["transport"] = "browser"  # Cloudflare refuses plain HTTP; same as the curated darwinbox entries
     e.update(tier="seeded", jobs_found=rec["jobs"], india_jobs=rec.get("india") or 0)
     # workday's CXS search never reports more than 2000 hits, and the join/icims probes read page 1 only
     if rec.get("capped") or (ats == "workday" and rec["jobs"] >= 2000) or (ats in PAGE1_ONLY and rec["jobs"] >= 10):
