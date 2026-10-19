@@ -1,6 +1,6 @@
 {
   "id": "darwinbox",
-  "description": "Darwinbox job pages are an Angular SPA. The board's public list endpoint (POST /ms/candidateapi/job/alljobs) carries the full jd HTML and honours an id filter; the single-job GET is behind a Cloudflare block page. Cloudflare also 403s Node's HTTP client on these tenants; it works over a browser-transport ctx (fetch-detail.mjs retries a 403 there). Plugin: cookie handshake + paging until the id is found.",
+  "description": "Darwinbox job pages are an Angular SPA. The board's public list endpoint (POST /ms/candidateapi/job/alljobs) carries the full jd HTML and honours an id filter; the single-job GET is behind a Cloudflare block page. Cloudflare also 403s Node's HTTP client on these tenants; it works over a browser-transport ctx (fetch-detail.mjs retries a 403 there). Plugin: cookie handshake + paging until the id is found. The list record is what the page renders (final): a job without a jd shows Darwinbox's own \"No job description at the moment!\" (Porter, PhysicsWallah), not worth a browser render.",
   "plugin": true,
   "match": {
     "scheme": "https",
@@ -19,6 +19,7 @@
     "timeout_ms": 15000,
     "total_field": "job_counts"
   },
+  "final": true,
   "extract": {
     "text": [
       {

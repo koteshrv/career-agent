@@ -23,7 +23,7 @@ export const { hosts } = c;
 export default pluginDetailer('darwinbox', {
   parse: (body, { vars }) => {
     const hit = Array.isArray(body?.data) ? body.data.find(r => r?.id === vars.id) : null;
-    return hit ? { text: darwinboxItemText(hit), closed: false } : null;
+    return hit ? { text: darwinboxItemText(hit), closed: false, final: true } : null;
   },
   async fetch(job, ctx, vars) {
     const pageUrl = fill(P.page_url, vars);
@@ -49,8 +49,7 @@ export default pluginDetailer('darwinbox', {
       if (!rows) return null;
       const hit = rows.find(r => r?.id === vars.id);
       if (hit) {
-        const text = darwinboxItemText(hit);
-        return text ? { text, closed: false } : null;
+        return { text: darwinboxItemText(hit), closed: false, final: true };  // the record the page renders, even when it has no jd
       }
       seen += rows.length;
       const total = Number.isFinite(json[P.total_field]) ? json[P.total_field] : 0;

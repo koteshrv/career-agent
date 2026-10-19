@@ -39,7 +39,10 @@ test('fetch: primes cookie, POSTs alljobs with id filter, returns the matching i
   const ctx = stub(() => fx);
   const r = await darwinbox.fetch({ url: JOB }, ctx);
   assert.equal(r.closed, false);
+  assert.equal(r.final, true);
   assert.match(r.text, /Payroll SME/);
+  const bare = stub(() => ({ ...fx, data: fx.data.map(x => ({ ...x, jd: '', jd_summary: '' })) }));
+  assert.match((await darwinbox.fetch({ url: JOB }, bare)).text, /^Payroll SME/);  // title-only, final: no Playwright for "No job description at the moment!"
   const { url, opts } = ctx.calls[0];
   assert.equal(url, 'https://dbx.darwinbox.in/ms/candidateapi/job/alljobs?companyId=main');
   assert.equal(opts.headers.cookie, '__cf_bm=zzz');
