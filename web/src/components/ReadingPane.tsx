@@ -16,8 +16,8 @@ import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
 import { formatFullDate, formatRelativeTime, formatSalary, cn } from '../lib/utils';
 import { useReportedJobs } from '../lib/useReportedJobs';
-import { MatchEstimate } from './MatchEstimate';
-import type { Candidate } from '../lib/saas/client';
+import { ScoreBadge } from './MatchEstimate';
+import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
 import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
@@ -30,7 +30,6 @@ import { UpgradeDialog } from './billing/UpgradeDialog';
 import { AppliedButton } from './AppliedButton';
 import { ResumeFirst } from './ResumeFirst';
 import { QuotaNotice } from './QuotaNotice';
-import { ApplyAnswers } from './ApplyAnswers';
 import { AppliedPrompt } from './AppliedPrompt';
 import { noteApplyTap } from '../lib/applyFlow';
 import { parseResumeDraft } from '../lib/tailoredResume';
@@ -42,7 +41,7 @@ interface ReadingPaneProps {
   onBack?: () => void;
 }
 
-export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Candidate }) {
+export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Estimate }) {
   const [showReportModal, setShowReportModal] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -219,7 +218,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                 {location && <> · {location}</>}
                 {current.country_code && <> · {current.country_code}</>}
               </p>
-              {estimate && <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><MatchEstimate c={estimate} labelled={Boolean(evaluation)} /></p>}
             </div>
           </header>
 
@@ -252,7 +250,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </Button>
             )}
           </div>
-          <ApplyAnswers job={current} description={description} />
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
           <div className="2xl:col-start-2 2xl:row-start-1 2xl:row-span-5 2xl:sticky 2xl:top-0 2xl:self-start 2xl:[&>*:first-child]:mt-0">
@@ -336,6 +333,14 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </button>
             </div>
           </section>
+          {!evaluation && estimate && typeof estimate.match === 'number' && (
+            <section aria-label="Match estimate" className="mt-5 rounded-md border border-border bg-muted/50 p-3.5">
+              <p className="flex text-sm"><ScoreBadge estimate={estimate} /></p>
+              {haveLine(estimate.skills_have) && <p className="mt-2 text-sm text-foreground">{haveLine(estimate.skills_have)}</p>}
+              {missingLine(estimate.skills_missing) && <p className="mt-1 text-sm text-foreground">{missingLine(estimate.skills_missing)}</p>}
+              <p className="mt-2 text-xs text-muted-foreground">Estimate from your skills, target roles and experience. Run an AI evaluation for a full read.</p>
+            </section>
+          )}
           {evaluation && (
             <section aria-label="AI evaluation" className={cn('mt-5 rounded-md border border-border p-3.5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
               <div className="flex flex-wrap items-center gap-2">
@@ -385,7 +390,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   <h3 className="mb-1.5 text-xs text-muted-foreground">Stack</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {meta.tech_stack.map((item) => (
-                      <Chip key={item} size="sm">{item}</Chip>
+                      <Chip key={item} size="sm" tone={hasSkill(estimate?.skills_have, item) ? 'good' : 'neutral'}>{hasSkill(estimate?.skills_have, item) && <Check aria-label="You have this" />}{item}</Chip>
                     ))}
                   </div>
                 </div>
@@ -395,7 +400,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   <h3 className="mb-1.5 text-xs text-muted-foreground">Skills they ask for</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {meta.required_skills.map((s) => (
-                      <Chip key={s} size="sm">{s}</Chip>
+                      <Chip key={s} size="sm" tone={hasSkill(estimate?.skills_have, s) ? 'good' : 'neutral'}>{hasSkill(estimate?.skills_have, s) && <Check aria-label="You have this" />}{s}</Chip>
                     ))}
                   </div>
                 </div>

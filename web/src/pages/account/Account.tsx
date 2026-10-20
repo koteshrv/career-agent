@@ -105,7 +105,7 @@ export function Account() {
         </dl>
       </Section>
 
-      <Section id="plan" title="Plan" description={plan.tagline} panel actions={<PlanBadge plan={subscription.plan} />}>
+      <Section id="plan" title="Plan" description={BETA_FREE ? 'Free beta: every feature is free while we test.' : plan.tagline} panel actions={<span className="flex items-center gap-2">{BETA_FREE && <span className="inline-flex h-6 items-center rounded-full bg-tint-green px-2 text-xs font-semibold text-foreground">Early user · free beta</span>}<PlanBadge plan={subscription.plan} /></span>}>
         {/* Every plan has a monthly pool (Free and Basic too); an account without one (an older API) gets the plan summary. */}
         {usage.features || (usage.credits?.limit ?? usage.creditsIncluded) > 0 || (usage.credits?.bonus ?? 0) > 0 ? (
           <CreditMeter usage={usage} />

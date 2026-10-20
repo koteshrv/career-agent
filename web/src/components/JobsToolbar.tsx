@@ -25,7 +25,7 @@ interface JobsToolbarProps {
   action?: React.ReactNode;
   /** Rendered under the filters, e.g. which search defaults are in play. */
   note?: React.ReactNode;
-  /** For you: the list is already a search, so no free-text box and no companies link. */
+  /** For you: no companies link. */
   compact?: boolean;
 }
 
@@ -68,7 +68,6 @@ export function JobsToolbar({ resultSummary, action, note, compact }: JobsToolba
 
   return (
     <div className="shrink-0 space-y-3">
-      {!compact && (
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -159,7 +158,6 @@ export function JobsToolbar({ resultSummary, action, note, compact }: JobsToolba
           </button>
         )}
       </form>
-      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-2">

@@ -8,6 +8,7 @@ import type { TailoredResume } from '../tailoredResume';
 import type { TrackedApplication } from '../../types/tracker';
 import type { SavedDraft } from '../drafts';
 import type { SearchDefaults } from '../jobQuery';
+import { candidateParams, type Estimate, type ForYouFilters } from '../matchEstimate';
 
 /**
  * Talks to the account endpoints described in docs/SAAS_API_CONTRACT.md.
@@ -52,7 +53,9 @@ export interface SaasClient {
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
   listMatches(input: { limit?: number; before?: string }): Promise<{ matches: ServerMatch[] }>;
   /** Jobs ranked by embedding similarity to the profile (best first, no paging). mode 'keyword': the profile has no vectors yet. */
-  listCandidates(limit?: number): Promise<CandidatesResponse>;
+  listCandidates(input?: number | CandidateQuery): Promise<CandidatesResponse>;
+  /** Signed in. Up to 100 ids; an API without it answers 404 and callers show no estimate. */
+  estimateMatches(jobIds: string[]): Promise<{ estimates: Record<string, Estimate> }>;
   // Account sync (career-agent-api src/saas/sync.ts): what the browser used to keep.
   getProfileDetails(): Promise<{ details: AccountDetails | null; updated_at: string | null }>;
   putProfileDetails(details: AccountDetails): Promise<unknown>;
@@ -132,6 +135,10 @@ export interface AiUsage {
   plan: string;
   today: Record<string, number>;
   month_tokens: number;
+  /** What each feature's daily cap counts: 'calls' or 'jobs'. Absent on an older API. */
+  units?: Record<string, string>;
+  /** Credits one call spends, by feature (bulk_evaluate, evaluate, draft, resume_import, tailor, answer). Absent on an older API. */
+  weights?: Record<string, number>;
   limits: { daily?: Record<string, number>; today?: Record<string, number>; month_tokens?: number; rpm?: number };
   /** The monthly allowances, as in the session; absent on an older API. */
   usage?: Session['usage'];
@@ -167,9 +174,10 @@ export interface AccountImport {
 }
 /** A posting the server scored for this user. `score` is 0–100. */
 /** similarity is cosine 0..1 (a ranking signal, not a percent of fit); score is the LLM score 0–100 once that job was scored. */
-/** match is a 0-100 estimate computed without AI; skills_matched is null when the profile lists no skills (skills_total 0). */
-export interface Candidate { job: Job; similarity: number | null; score: number | null; match: number; skills_matched: number | null; skills_total: number }
-export interface CandidatesResponse { mode: 'vector' | 'keyword'; candidates: Candidate[] }
+/** score is the AI score 0-100 once the job was scored; the rest is the no-AI estimate (absent on an API without it). */
+export interface Candidate extends Estimate { job: Job; similarity: number | null }
+export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword'; has_more?: boolean; candidates: Candidate[] }
+export interface CandidateQuery extends ForYouFilters { limit?: number; offset?: number }
 export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string; verdict?: JobEvaluation['verdict']; matches?: string[]; gaps?: string[] }
 
 /**
@@ -294,7 +302,12 @@ const http: SaasClient = {
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
-  listCandidates: (limit = 50) => call(`/v1/matches/candidates?limit=${limit}`),
+  listCandidates: (input = 50) => {
+    if (typeof input === 'number') return call(`/v1/matches/candidates?limit=${input}`);
+    const { limit = 50, offset = 0, ...f } = input;
+    return call(`/v1/matches/candidates?${candidateParams(f, limit, offset)}`);
+  },
+  estimateMatches: (job_ids) => call('/v1/matches/estimate', { method: 'POST', body: JSON.stringify({ job_ids }) }),
   getProfileDetails: () => call('/v1/profile/details'),
   putProfileDetails: (details) => call('/v1/profile/details', { method: 'PUT', body: JSON.stringify({ details }) }),
   listPipeline: () => call('/v1/pipeline'),

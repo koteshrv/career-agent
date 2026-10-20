@@ -21,7 +21,9 @@ import { InviteCard } from '../components/account/InviteCard';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { useAuth, useEntitlement } from '../context/AuthContext';
-import { saas, type Candidate, type ServerMatch } from '../lib/saas/client';
+import { saas, type Candidate, type CandidatesResponse, type ServerMatch } from '../lib/saas/client';
+import { useEstimates } from '../lib/saas/estimates';
+import type { Estimate } from '../lib/matchEstimate';
 import { useAiGate } from '../lib/saas/flags';
 import { ResumeFirst } from '../components/ResumeFirst';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
@@ -54,23 +56,33 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
   const needsResume = !useProfileReadyForAi() && evaluateGate === 'ok';
 
-  // For you (signed in, on the profile's defaults, no search or filters) lists the server's embedding ranking of the
-  // profile (GET /v1/matches/candidates), best first, with LLM scores overlaid where the job was scored. Signed out,
-  // filtered, an error, mode 'keyword' or an empty list: the Pro list of scored matches below, else the search.
-  const candActive = matches && Boolean(session) && hasDefaults && !['q', 'company', 'date', 'country', 'workplace_type'].some((k) => searchParams.get(k));
-  const { data: candData, error: candError } = useSWR(candActive ? 'v1/matches/candidates' : null, () => saas().listCandidates(100), {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-  });
-  const candidates = useMemo<Candidate[]>(() => (candData?.mode === 'vector' ? candData.candidates ?? [] : []), [candData]);
-  const fromCand = candidates.length > 0;
-  const estimateOf = useMemo(() => Object.fromEntries(candidates.map((c) => [c.job.id, c])), [candidates]);
-  const candPending = candActive && !candData && !candError;
-  const rankingPreparing = candActive && candData?.mode === 'keyword';
-  const candEvaluations = useMemo(
-    () => Object.fromEntries(candidates.filter((c) => c.score !== null).map((c) => [c.job.id, fromServerMatch({ job: c.job, score: c.score as number, reason: '', scored_at: '' })])),
-    [candidates]
+  const filters = {
+    q: searchParams.get('q') || '',
+    company: searchParams.get('company') || '',
+    date: searchParams.get('date') || '',
+    country: searchParams.get('country') || '',
+    workplace: searchParams.get('workplace_type') || '',
+  };
+  const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace);
+
+  // For you (signed in, with search defaults) lists the server's ranking of the profile (GET /v1/matches/candidates), best
+  // first, with the toolbar's search and filters applied server-side. Each page asks for the next offset. Signed out,
+  // an error, or an empty unfiltered list: the Pro list of scored matches below, else the old search.
+  const candFilters = { q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date };
+  const candQuery = JSON.stringify(candFilters);
+  const candActive = matches && Boolean(session) && hasDefaults;
+  const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
+    (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
+    ([, q, i]: [string, string, number]) => saas().listCandidates({ ...JSON.parse(q), limit: PAGE_SIZE, offset: i * PAGE_SIZE }),
+    { revalidateFirstPage: false, revalidateOnFocus: false, shouldRetryOnError: false }
   );
+  const candidates = useMemo<Candidate[]>(() => (candPages ? candPages.flatMap((p) => p?.candidates ?? []) : []), [candPages]);
+  const candLast = candPages?.[candPages.length - 1];
+  const candPending = candActive && !candPages && !candError;
+  const candFailed = Boolean(candError) && candidates.length === 0;
+  const fromCand = candActive && !candFailed && !candPending && (candidates.length > 0 || hasActiveFilters);
+  const rankingPreparing = fromCand && candPages?.[0]?.mode === 'keyword' && !hasActiveFilters;
+  const candLoadingMore = candActive && candSize > 0 && candPages !== undefined && typeof candPages[candSize - 1] === 'undefined';
 
   // On Pro, when the ranking above is unusable, For you lists what the server's background matching scored (GET /v1/matches).
   // Other plans, an empty list (nothing scored yet) or an error: the search below, ranked by the account's scores
@@ -88,7 +100,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const fromServer = fromCand || serverMatches.length > 0;
   const serverPending = candPending || (matches && session?.subscription.plan === 'pro' && !fromCand && !serverData && !serverError);
   const matchEvaluations = useMemo(() => Object.fromEntries(serverMatches.map((m) => [m.job.id, fromServerMatch(m)])), [serverMatches]);
-  const evaluationOf = useCallback((job: Job) => matchEvaluations[job.id] ?? evaluations[job.id] ?? candEvaluations[job.id], [matchEvaluations, evaluations, candEvaluations]);
 
   // Pinned postings that the search did not bring in are fetched by id.
   const [pinnedJobs, setPinnedJobs] = useState<Job[]>([]);
@@ -108,15 +119,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // For you without search defaults has nothing to search for; only hand-picked postings show.
   const nothingToMatch = matches && !hasDefaults;
 
-  const filters = {
-    q: searchParams.get('q') || '',
-    company: searchParams.get('company') || '',
-    date: searchParams.get('date') || '',
-    country: searchParams.get('country') || '',
-    workplace: searchParams.get('workplace_type') || '',
-  };
   const selectedJobId = pathId || searchParams.get('job') || '';
-  const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace);
   const baseParams = jobsParams(mode, filters, defaults, place);
   const baseKey = baseParams.toString();
 
@@ -169,6 +172,19 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   };
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
+  // One estimate per job: from the candidates themselves, else POST /v1/matches/estimate for the loaded postings (signed in only).
+  const rawIds = useMemo(() => rawJobs.map((j) => j.id), [rawJobs]);
+  const fetchedEstimates = useEstimates(rawIds, Boolean(session) && !fromCand);
+  const estimateOf = useMemo<Record<string, Estimate>>(
+    () => (fromCand ? Object.fromEntries(candidates.map((c) => [c.job.id, c])) : fetchedEstimates),
+    [fromCand, candidates, fetchedEstimates]
+  );
+  // An AI score the estimate sources carry counts as the job's evaluation.
+  const estEvaluations = useMemo(
+    () => Object.fromEntries(Object.entries(estimateOf).filter(([, e]) => typeof e.score === 'number').map(([id, e]) => [id, fromServerMatch({ job: { id }, score: e.score as number, reason: '', scored_at: '', verdict: e.verdict ?? undefined })])),
+    [estimateOf]
+  );
+  const evaluationOf = useCallback((job: Job) => matchEvaluations[job.id] ?? evaluations[job.id] ?? estEvaluations[job.id], [matchEvaluations, evaluations, estEvaluations]);
   const excludes = useMemo(() => (matches ? excludeTerms(defaults) : []), [matches, defaults]);
   // For you re-applies title exclusions and "Open to" here, for API versions that ignore `exclude`, `remote` or a second `country`.
   const keep = useCallback(
@@ -192,9 +208,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const last = data?.[data.length - 1];
   const serverLast = serverData?.[serverData.length - 1];
   const isLoadingInitialData = serverPending || (!fromServer && !nothingToMatch && !data && !error);
-  const isLoadingMore = isLoadingInitialData || (fromCand ? false : fromServer ? serverValidating : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
+  const isLoadingMore = isLoadingInitialData || (fromCand ? candLoadingMore : fromServer ? serverValidating : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
-  const isReachingEnd = isEmpty || (fromCand ? true : fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
+  const isReachingEnd = isEmpty || (fromCand ? candLast?.has_more !== true : fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
   // The API stopped this search at the caller's result cap (20 signed out, 200 Free, 400 Pro).
   const capped = !fromServer && last?.capped ? last : null;
   const dailyLimit = error instanceof ApiError && error.daily;
@@ -209,7 +225,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   useEffect(() => {
     const root = scrollRef.current;
     const target = sentinelRef.current;
-    if (!root || !target || isReachingEnd || error) return;
+    if (!root || !target || isReachingEnd || error || fromCand) return;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting) && !isLoadingMore && !isValidating) (fromServer ? setServerSize : setSize)((s) => s + 1);
@@ -218,7 +234,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     );
     io.observe(target);
     return () => io.disconnect();
-  }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length, fromServer, setServerSize, jobs.length]);
+  }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length, fromServer, fromCand, setServerSize, jobs.length]);
 
   // Put the list back where this feed was left once enough pages have loaded to reach it, on mount, on a filter change
   // (a different feed, so usually the top) and when a phone closes a posting and the list shows again.
@@ -468,10 +484,18 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                     {jobs.map((job) => (
                       <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
                     ))}
-                    {!isReachingEnd && !error && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
+                    {!isReachingEnd && !error && !fromCand && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>
                 )}
                 <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+
+                {fromCand && candLast?.has_more && (
+                  <div className="flex justify-center p-3">
+                    <Button size="sm" onClick={() => (candError ? candMutate() : setCandSize((n) => n + 1))} disabled={candLoadingMore || candValidating}>
+                      {candLoadingMore ? 'Loading' : candError ? 'Try again' : 'Load more'}
+                    </Button>
+                  </div>
+                )}
 
                 {error && jobs.length > 0 && (dailyLimit ? (
                   <QuotaNotice className="sticky bottom-0 border-t border-border-strong" />

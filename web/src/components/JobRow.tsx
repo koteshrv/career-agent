@@ -2,9 +2,9 @@ import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { formatRelativeTime, formatFullDate } from '../lib/utils';
 import { cn } from '../lib/utils';
-import { MatchEstimate } from './MatchEstimate';
-import type { Candidate } from '../lib/saas/client';
-import { VERDICT_LABEL, VERDICT_PILL, score100, type JobEvaluation } from '../lib/evaluations';
+import { ScoreBadge, RowSkills } from './MatchEstimate';
+import type { Estimate } from '../lib/matchEstimate';
+import type { JobEvaluation } from '../lib/evaluations';
 
 export function primaryLocation(job: Job): string | null {
   if (!job.location || job.location.toLowerCase() === 'unknown') return null;
@@ -16,8 +16,8 @@ interface JobRowProps {
   selected: boolean;
   onSelect: (job: Job) => void;
   evaluation?: JobEvaluation;
-  /** For you candidates only: the no-AI estimate. Hidden once an AI score exists. */
-  estimate?: Candidate;
+  /** The no-AI estimate. Its score is hidden once an AI score exists; its skills line stays. */
+  estimate?: Estimate;
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
@@ -45,15 +45,10 @@ export function JobRow({ job, selected, onSelect, evaluation, estimate }: JobRow
           <p className="mt-0.5 truncate text-sm text-foreground">{job.company}</p>
           {where && <p className="truncate text-xs text-muted-foreground">{where}</p>}
           <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
-            {evaluation && (
-              <span className={cn('inline-flex h-5 items-center gap-1 rounded-full px-2 font-medium text-foreground', VERDICT_PILL[evaluation.verdict])} title={evaluation.reason}>
-                <span className="tabular-nums">{score100(evaluation)}</span>
-                {VERDICT_LABEL[evaluation.verdict]}
-              </span>
-            )}
-            {!evaluation && estimate && <MatchEstimate c={estimate} />}
+            <ScoreBadge evaluation={evaluation} estimate={estimate} />
             {formatRelativeTime(posted)}
           </p>
+          <RowSkills estimate={estimate} />
         </div>
       </div>
     </li>
