@@ -85,13 +85,13 @@ export function Header() {
             <>
             <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
             <Link
-              to="/settings"
+              to="/extension"
               className={cn(
                 // Phones get the bottom tabs and no room for a status pill; Settings shows the extension state there.
                 'hidden sm:inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
                 'border-border-strong bg-card text-foreground hover:bg-muted'
               )}
-              aria-label="Install the extension. Open settings"
+              aria-label="Install the extension"
             >
               <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground/60" />
               <span className="hidden whitespace-nowrap sm:max-lg:inline xl:inline">Install extension</span>

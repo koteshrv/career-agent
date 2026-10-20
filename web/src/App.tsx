@@ -28,6 +28,10 @@ import { RequireAccount } from './components/auth/RequireAccount';
 import { SignIn } from './pages/auth/SignIn';
 import { AuthCallback } from './pages/auth/AuthCallback';
 import { ExtensionConnect } from './pages/ExtensionConnect';
+import { BetaBanner } from './components/BetaBanner';
+import { Extension } from './pages/Extension';
+import { Report } from './pages/Report';
+import { AdminReports } from './pages/AdminReports';
 import { Share } from './pages/Share';
 import { Pricing } from './pages/billing/Pricing';
 import { Checkout } from './pages/billing/Checkout';
@@ -60,6 +64,7 @@ function App() {
               <>
                 <div className="h-[100dvh] flex flex-col bg-background text-foreground">
                   <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xs focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
+                  {HOSTED && <BetaBanner />}
                   <Header />
                   <ResumeImportDialog />
                   <ErrorBoundary>
@@ -103,6 +108,9 @@ function App() {
                         <Route path="/signin" element={<SignIn />} />
                         <Route path="/auth/callback" element={<AuthCallback />} />
                         <Route path="/extension/connect" element={<ExtensionConnect />} />
+                        {HOSTED && <Route path="/extension" element={<Extension />} />}
+                        {HOSTED && <Route path="/report" element={<Report />} />}
+                        {HOSTED && <Route path="/admin/reports" element={<RequireAuth><AdminReports /></RequireAuth>} />}
                         <Route path="/share" element={<Share />} />
                         <Route path="/pricing" element={<Pricing />} />
                         <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />

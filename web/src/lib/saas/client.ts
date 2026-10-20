@@ -241,6 +241,19 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json().catch(() => ({}))) as T;
 }
 
+export type FeedbackKind = 'bug' | 'job' | 'idea' | 'other';
+export interface FeedbackInput { kind: FeedbackKind; message: string; page_url?: string; job_id?: string; contact_email?: string }
+/** POST /v1/feedback. Works signed out. 429: too many reports. */
+export const sendFeedback = (input: FeedbackInput) => call<unknown>('/v1/feedback', { method: 'POST', body: JSON.stringify(input) });
+
+export interface AdminReport {
+  source: 'feedback' | 'job_report'; id: string; created_at: string; kind_or_reason: string; message: string | null;
+  page_url: string | null; job: { id: string; title: string; company: string; url: string } | null; user_email: string | null;
+}
+/** GET /v1/admin/reports, newest first; `before` is the last item's created_at. 403: not an admin. */
+export const listAdminReports = (before?: string) =>
+  call<{ items: AdminReport[] }>(`/v1/admin/reports?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`);
+
 const form = (fields: Record<string, string | Blob | undefined>, filename?: string) => {
   const f = new FormData();
   for (const [k, v] of Object.entries(fields)) if (v !== undefined) (v instanceof Blob ? f.append(k, v, filename) : f.append(k, v));

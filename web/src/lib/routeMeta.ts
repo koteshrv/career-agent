@@ -12,6 +12,8 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/refund': { title: 'Cancellation and refunds | CareerAgent', description: 'Cancel Basic or Pro any time. Payments are non-refundable, except when you are charged in error.' },
   '/shipping': { title: 'Shipping and delivery | CareerAgent', description: 'CareerAgent Pro is delivered digitally to your account. Nothing physical is shipped.' },
   '/contact': { title: 'Contact | CareerAgent', description: 'Support, bug reports, privacy requests and the grievance officer.' },
+  '/extension': { title: 'Install the extension | CareerAgent', description: 'Install the CareerAgent browser extension from GitHub while the Chrome Web Store review is pending.' },
+  '/report': { title: 'Report a problem | CareerAgent' },
   '/signin': { title: 'Sign in | CareerAgent' },
   '/drafts': { title: 'Drafts | CareerAgent' },
   '/pipeline': { title: 'Pipeline | CareerAgent' },
