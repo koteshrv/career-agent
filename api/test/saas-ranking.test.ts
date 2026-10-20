@@ -222,7 +222,7 @@ describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
     expect((await candidates(u.cookie)).mode).toBe('keyword');
     await cron('embed');
     const out = await candidates(u.cookie);
-    expect(out.mode).toBe('vector');
+    expect(out.mode).toBe('hybrid'); // the profile has roles and skills: both retrievals ran
     const ids = out.candidates.map((c) => c.job.id);
     expect(new Set(ids)).toEqual(new Set([best, mixed, far, okYoe, aiWins, junk]));
     expect(ids.slice(-2)).toEqual([mixed, far]);
@@ -238,7 +238,7 @@ describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
     await seedJob({ title: 'Rust Engineer' });
     await seedJob({ title: 'Python Engineer' });
     await cron('embed');
-    expect((await candidates(u.cookie)).mode).toBe('vector');
+    expect((await candidates(u.cookie)).mode).toBe('hybrid');
     await putProfile(u.cookie, { target_roles: ['Python Engineer'] });
     const out = await candidates(u.cookie);
     expect(out.mode).toBe('keyword');
@@ -286,7 +286,7 @@ describe('fallback', () => {
     const plain = await seedJob({ title: 'Software Engineer' });
     const kotlin = await seedJob({ title: 'Android Engineer', raw_description: 'Kotlin, Kotlin and more Kotlin.' });
     await seedJob({ title: 'Designer' });
-    await seedJob({ title: 'Engineer', created_at: new Date(Date.now() - 5 * 86_400_000) }); // older than the lookback
+    const old = await seedJob({ title: 'Engineer', created_at: new Date(Date.now() - 5 * 86_400_000) }); // no date lookback any more
     await seedJob({ title: 'Staff Engineer', structured_metadata: { rules: { yoe_min: 8 } } }); // experience band
 
     if (!HAS_VECTOR) {
@@ -297,18 +297,22 @@ describe('fallback', () => {
     }
     const out = await candidates(u.cookie);
     expect(out.mode).toBe('keyword');
-    // ts_rank over the skills first, then newest.
-    expect(out.candidates.map((c) => c.job.id)).toEqual([kotlin, plain]);
+    // Best estimated match first (Kotlin in the text and a role match), then the two role-only matches; the 5-day-old job is no longer dropped.
+    const ids = out.candidates.map((c) => c.job.id);
+    expect(ids[0]).toBe(kotlin);
+    expect(new Set(ids)).toEqual(new Set([kotlin, plain, old]));
     expect(out.candidates[0].similarity).toBeNull();
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 2, skipped: 0 });
+    expect((await cron('match')).json()).toEqual({ users: 1, scored: 3, skipped: 0 });
   });
 
-  it('a profile without target roles has no keyword candidates', async () => {
+  it('a profile without target roles still finds jobs by its skills; one with neither has no keyword candidates', async () => {
     const u = await signIn();
     await putProfile(u.cookie, { skills: ['Kotlin'] });
-    await seedJob({ title: 'Kotlin Engineer' });
+    const k = await seedJob({ title: 'Kotlin Engineer' });
+    expect((await candidates(u.cookie)).candidates.map((c) => c.job.id)).toEqual([k]);
+    expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
+    await putProfile(u.cookie, { target_roles: [], skills: [] });
     expect((await candidates(u.cookie)).candidates).toEqual([]);
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
   });
 
   it('needs a session', async () => {

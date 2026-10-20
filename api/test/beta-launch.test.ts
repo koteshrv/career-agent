@@ -68,7 +68,7 @@ beforeEach(async () => {
   await pool.query('TRUNCATE users, subscriptions, jobs, ai_requests CASCADE');
   const counters = await redis.keys('ratelimit:*');
   if (counters.length > 0) await redis.del(...counters);
-  for (const k of ['EMBED_COUNTRIES', 'EMBED_BUDGET_EXEMPT', 'MATCH_ALL_USERS', 'MATCH_DAILY_FREE', 'ADMIN_EMAILS', 'AI_DAILY_BUDGET_USD', 'EMBED_DAILY_MAX']) delete process.env[k];
+  for (const k of ['EMBED_COUNTRIES', 'EMBED_BUDGET_EXEMPT', 'MATCH_ALL_USERS', 'MATCH_DAILY_FREE', 'ADMIN_EMAILS', 'AI_DAILY_BUDGET_USD', 'EMBED_DAILY_MAX', 'MATCH_MAX_PER_COMPANY']) delete process.env[k];
   embedCalls = [];
   scored = [];
   stubFetch();
@@ -110,6 +110,7 @@ describe.runIf(HAS_VECTOR)('embedding scope', () => {
 
 describe('MATCH_ALL_USERS', () => {
   const setup = async () => {
+    process.env.MATCH_MAX_PER_COMPANY = '100'; // one seed company: the per-company cap now applies to every path, not what this tests
     const free = await signIn();
     const pro = await signIn(undefined, 'pro');
     for (const u of [free, pro]) await putProfile(u.cookie, { target_roles: ['Engineer'], skills: ['Go'], country: 'IN' });

@@ -6,7 +6,7 @@ import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } f
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
-import { matchScore } from './matchscore';
+import { jobSkills, jobYears, matchScore, type MatchResult } from './matchscore';
 import { profileHash, runEmbedding, vectorReady } from './embed';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 import { matchesUrl, matchPushText, pushToUser } from './push';
@@ -22,9 +22,11 @@ import { sendTelegramAlerts } from './telegram';
  * jobs per UTC day, counted from user_job_scores itself, so a job only counts
  * once its score is stored.
  *
- * Two stages per user: stage1() ranks jobs without AI (embedding similarity
- * after hard filters, or keywords without pgvector), then the LLM scores the
- * best few of them. GET /v1/matches/candidates shows stage 1 directly.
+ * Two stages per user: stage1() ranks jobs without AI (full-text retrieval on
+ * roles/skills plus, with pgvector, embedding similarity, after hard filters,
+ * ordered by the estimated match of matchscore.ts), then the LLM scores the
+ * best few of them. GET /v1/matches/candidates shows stage 1 directly;
+ * POST /v1/matches/estimate gives the same estimate for given job ids.
  *
  * Env (read here, like src/saas/ai.ts): MATCH_MAX_PER_USER (per run, default
  * 50), MATCH_DAILY_PER_USER (per UTC day, default 40), MATCH_STAGE1_K (jobs
@@ -132,81 +134,139 @@ function hardFilters(p: Profile, next: (v: unknown) => string): string {
   return where;
 }
 
-export interface Candidate extends Job {
-  similarity: number | null; score: number | null; item: Record<string, unknown>;
-  /** matchscore.ts: the estimated 0-100 match and how many of the profile's skills the job mentions. */
-  match: number; skills_matched: number | null; skills_total: number;
+export interface Candidate extends Job, MatchResult {
+  similarity: number | null; score: number | null; verdict: string | null; item: Record<string, unknown>;
+}
+
+/** GET /v1/matches/candidates' extra filters, all optional (validated by the route). */
+export interface CandidateFilters {
+  q?: string; company?: string; country?: string; workplace_type?: string; posted_within_days?: number;
+}
+
+const KEYWORD_TERMS = 30; // skills put in the keyword tsquery (a profile may list 100)
+
+/** websearch_to_tsquery text: a role's words are ANDed, roles and skills are alternatives. Operators in user text are dropped. */
+function keywordQuery(p: Profile): string {
+  const clean = (t: string) => t.replace(/["'()|&!<>:*\\-]/g, ' ').replace(/\bor\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return [...new Set([...p.target_roles, ...p.skills.slice(0, KEYWORD_TERMS)].map(clean).filter(Boolean))].join(' or ');
+}
+
+/** The profile's embedding as pgvector text, when pgvector is set up and the embedding was made from the current profile. */
+async function profileVector(userId: string, p: Profile): Promise<string | null> {
+  if (!(await vectorReady())) return null;
+  const { rows } = await pool.query('SELECT embedding::text, profile_hash FROM profile_embeddings WHERE user_id = $1', [userId]);
+  return rows[0] && rows[0].profile_hash === profileHash(p) ? rows[0].embedding : null;
+}
+
+/** Cosine similarity of the profile vector to each of these jobs' embeddings (jobs without one are absent). */
+async function similarities(vec: string | null, ids: string[]): Promise<Map<string, number>> {
+  if (!vec || !ids.length) return new Map();
+  const { rows } = await pool.query(
+    `SELECT job_id, 1 - (embedding <=> $1::vector) AS similarity FROM job_embeddings WHERE job_id = ANY($2::uuid[])`, [vec, ids]
+  );
+  return new Map(rows.map((r) => [r.job_id, Number(r.similarity)]));
+}
+
+/** Rows of `jobs j` (JOB_ITEM_COLUMNS, description, meta, score, verdict, similarity) -> Candidate, with the estimated match. */
+function shape(p: Profile, rows: any[]): Candidate[] {
+  return rows.map(({ description, meta, score, verdict, similarity, ...item }) => ({
+    id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
+    similarity: similarity ?? null, score: score ?? null, verdict: verdict ?? null, item,
+    ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...jobYears(meta) }, similarity ?? null),
+  }));
 }
 
 /**
- * Stage 1: up to `limit` jobs for this user, best first, without any model call.
- *   - 'vector': the hard filters, then cosine similarity between the job's and the profile's embeddings (pgvector,
- *     HNSW with an iterative scan so the filters do not starve the index). Needs a profile embedding made from the
- *     current profile (POST /v1/cron/embed); jobs not embedded yet wait for the next embedding run.
- *   - 'keyword', when pgvector, the profile's embedding or the vector query is missing: the matcher's original path,
- *     the hard filters plus a title that matches a target role, from the last LOOKBACK, ranked by ts_rank_cd of the
- *     skills over the posting, then newest first.
+ * Stage 1: the best `limit` jobs (after skipping `offset`) for this user, without any model call. Two retrievals over the
+ * same filters (hardFilters plus `f`), run when they can, then merged by job id:
+ *   - keyword: jobs.search_tsv (GIN) against the profile's target roles OR skills (or `f.q` when given), ordered by
+ *     ts_rank_cd, with no date lookback.
+ *   - vector: needs pgvector and an embedding made from the current profile (POST /v1/cron/embed); nearest first
+ *     (HNSW with an iterative scan so the filters do not starve the index).
+ * Each retrieval fetches min((offset + limit) * 4, 1000): copies and the per-company cap are dropped afterwards. The union is
+ * scored with matchScore (the similarity included when the job has a vector), sorted by match then similarity, diversified.
+ * mode is 'hybrid' when both ran, else 'vector' or 'keyword'. has_more: a further job exists past this page.
  * `unscored`: leave out jobs this user already has a score for (the NOT EXISTS, not a "since the last run" bound, is
  * what makes a re-run safe and lets jobs left over by a cap be picked up next time).
  */
 export async function stage1(
-  userId: string, p: Profile, limit: number, unscored: boolean, log: FastifyBaseLogger
-): Promise<{ mode: 'vector' | 'keyword'; jobs: Candidate[] }> {
+  userId: string, p: Profile, opts: { limit: number; offset?: number; unscored: boolean; filters?: CandidateFilters }, log: FastifyBaseLogger
+): Promise<{ mode: 'hybrid' | 'vector' | 'keyword'; jobs: Candidate[]; has_more: boolean }> {
+  const { limit, offset = 0, unscored, filters: f = {} } = opts;
   const params: unknown[] = [userId];
   const next = (v: unknown) => `$${params.push(v)}`;
   let where = hardFilters(p, next);
   if (unscored) where += ` AND s.job_id IS NULL`;
-  const select = `SELECT ${JOB_ITEM_COLUMNS}, s.score,
+  if (f.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(f.company)}%`)}`;
+  if (f.country) where += ` AND j.country_code = ${next(f.country)}`;
+  if (f.workplace_type) where += ` AND j.workplace_type = ${next(f.workplace_type)}`;
+  if (f.posted_within_days) where += ` AND COALESCE(j.posted_at, j.created_at) >= now() - (INTERVAL '1 day' * ${next(f.posted_within_days)}::int)`;
+  // Free text: a websearch query on search_tsv, or title/company ILIKE when it parses to nothing (only stop words, symbols).
+  let search: string | null = null;
+  const q = f.q?.trim();
+  if (q) {
+    const { rows } = await pool.query(`SELECT numnode(websearch_to_tsquery('english', $1)) AS n`, [q]);
+    if (rows[0].n > 0) { search = q; where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`; } // both retrievals
+    else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
+  }
+  const select = `SELECT ${JOB_ITEM_COLUMNS}, s.score, s.verdict, j.structured_metadata AS meta,
       left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description`;
   const from = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
-  // Best match first (ties: closer vectors first), the same for both paths so a list reads alike either way.
-  const shape = (rows: any[]): Candidate[] => rows.map(({ description, score, similarity, ...item }) => ({
-    id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
-    similarity: similarity ?? null, score: score ?? null, item,
-    ...matchScore(p, { title: item.title, description }, similarity ?? null),
-  })).sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
+  const fetch = Math.min((offset + limit) * 4, 1000);
 
-  if (await vectorReady()) {
-    const { rows } = await pool.query('SELECT embedding::text, profile_hash FROM profile_embeddings WHERE user_id = $1', [userId]);
-    if (rows[0] && rows[0].profile_hash === profileHash(p)) {
-      // Fetch extra: copies and the per-company cap are dropped afterwards, and `limit` jobs must still come back.
-      const fetch = Math.min(limit * 4, 1000);
-      const vp = [...params, rows[0].embedding, fetch];
-      const q = `$${vp.length - 1}`;
-      // A transaction of its own for the SET LOCALs; any error (an old pgvector without iterative scans) falls back.
-      const client = await pool.connect();
-      let broken = false;
-      try {
-        await client.query('BEGIN');
-        await client.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
-        await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(fetch, 200), 1000)}`);
-        const res = await client.query(
-          `${select}, 1 - (e.embedding <=> ${q}::vector) AS similarity
-           ${from} JOIN job_embeddings e ON e.job_id = j.id
-           WHERE ${where} ORDER BY e.embedding <=> ${q}::vector LIMIT $${vp.length}`,
-          vp
-        );
-        await client.query('COMMIT');
-        // relaxed_order may return a near neighbour slightly out of place; shape() sorts by match anyway.
-        return { mode: 'vector', jobs: diversify(shape(res.rows), limit, maxPerCompany()) };
-      } catch (err) {
-        broken = true;
-        log.warn({ err, userId }, 'Vector retrieval failed; using the keyword path');
-      } finally {
-        client.release(broken);
-      }
+  const vec = await profileVector(userId, p);
+  const tsq = search ?? keywordQuery(p);
+
+  const keyword = async (): Promise<any[]> => {
+    if (!tsq) return [];
+    const kp = [...params, tsq, fetch];
+    const t = `websearch_to_tsquery('english', $${kp.length - 1})`;
+    // ts_rank_cd only runs on the rows the @@ (GIN) already matched.
+    const { rows } = await pool.query(
+      `${select} ${from} WHERE ${where}${search ? '' : ` AND j.search_tsv @@ ${t}`} ORDER BY ts_rank_cd(j.search_tsv, ${t}, 33) DESC, j.id LIMIT $${kp.length}`, kp
+    );
+    return rows;
+  };
+  const vector = async (): Promise<any[] | null> => {
+    if (!vec) return null;
+    const vp = [...params, vec, fetch];
+    const qv = `$${vp.length - 1}`;
+    // A transaction of its own for the SET LOCALs; any error (an old pgvector without iterative scans) leaves the keyword path alone.
+    const client = await pool.connect();
+    let broken = false;
+    try {
+      await client.query('BEGIN');
+      await client.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
+      await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(fetch, 200), 1000)}`);
+      const res = await client.query(
+        `${select}, 1 - (e.embedding <=> ${qv}::vector) AS similarity
+         ${from} JOIN job_embeddings e ON e.job_id = j.id
+         WHERE ${where} ORDER BY e.embedding <=> ${qv}::vector LIMIT $${vp.length}`, vp
+      );
+      await client.query('COMMIT');
+      return res.rows;
+    } catch (err) {
+      broken = true;
+      log.warn({ err, userId }, 'Vector retrieval failed; using the keyword path');
+      return null;
+    } finally {
+      client.release(broken);
     }
-  }
+  };
+  const [kRows, vRows] = await Promise.all([keyword(), vector()]);
 
-  if (!p.target_roles.length) return { mode: 'keyword', jobs: [] };
-  where += ` AND j.created_at > now() - INTERVAL '${LOOKBACK}' AND j.title ILIKE ANY(${next(patterns(p.target_roles))}::text[])`;
-  const skills = p.skills.length ? next(p.skills.join(' or ')) : null;
-  const rank = skills ? `ts_rank_cd(j.search_tsv, websearch_to_tsquery('english', ${skills}), 33) DESC, ` : '';
-  const { rows } = await pool.query(
-    `${select} ${from} WHERE ${where} ORDER BY ${rank}j.created_at DESC LIMIT ${next(limit)}`,
-    params
-  );
-  return { mode: 'keyword', jobs: shape(rows) };
+  const byId = new Map<string, any>();
+  for (const r of vRows ?? []) byId.set(r.id, r);
+  const missing = kRows.filter((r) => !byId.has(r.id));
+  const sims = vRows ? await similarities(vec, missing.map((r) => r.id)) : await similarities(vec, kRows.map((r) => r.id));
+  for (const r of missing) byId.set(r.id, { ...r, similarity: sims.get(r.id) ?? null });
+  const ranked = shape(p, [...byId.values()]).sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
+  const page = diversify(ranked, offset + limit + 1, maxPerCompany());
+  return {
+    mode: vRows ? (tsq ? 'hybrid' : 'vector') : 'keyword',
+    jobs: page.slice(offset, offset + limit),
+    has_more: page.length > offset + limit,
+  };
 }
 
 /** Remote regions (structured_metadata.remote_region, set by the seeder) each `open_to.remote` setting accepts. */
@@ -262,7 +322,7 @@ async function matchUser(
   // Stage 2 scores the best stage2N() of stage 1's stage1K(), within the run and daily allowances.
   const budget = Math.min(maxPerUser(), stage2N(), (pro ? dailyPerUser() : dailyFree()) - (await scoredToday(userId)));
   if (budget <= 0) return 0;
-  const jobs: Job[] = (await stage1(userId, profile, stage1K(), true, log)).jobs.slice(0, budget)
+  const jobs: Job[] = (await stage1(userId, profile, { limit: stage1K(), unscored: true }, log)).jobs.slice(0, budget)
     .map(({ id, title, company, location, description }) => ({ id, title, company, location, description }));
   // The model sees what describes the candidate: not the digest, push and location settings, and not pay, which it cannot score.
   const {
@@ -363,20 +423,69 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     };
   });
 
-  // Stage 1 alone, no AI: the UI's "likely matches" while stage 2 has not scored them. score is set once it has.
+  // Stage 1 alone, no AI: the UI's "likely matches" while stage 2 has not scored them. score/verdict are set once it has.
   app.get('/v1/matches/candidates', async (request, reply) => {
     const user = await requireUser(request);
-    const q = request.query as { limit?: string };
-    const limit = Math.min(Math.max(parseInt(q.limit ?? '', 10) || 50, 1), 200);
+    const q = request.query as Record<string, string | undefined>;
+    const int = (v: string | undefined, def: number, min: number, max: number) => Math.min(Math.max(parseInt(v ?? '', 10) || def, min), max);
+    const filters: CandidateFilters = {};
+    if (q.q?.trim()) filters.q = q.q.trim().slice(0, 200);
+    if (q.company?.trim()) filters.company = q.company.trim().slice(0, 100);
+    if (q.country) {
+      if (!/^[A-Za-z]{2}$/.test(q.country)) throw new SaasError(400, 'invalid_input', '`country` must be a two-letter code.');
+      filters.country = q.country.toUpperCase();
+    }
+    if (q.workplace_type) {
+      if (!['onsite', 'hybrid', 'remote'].includes(q.workplace_type)) throw new SaasError(400, 'invalid_input', '`workplace_type` must be onsite, hybrid or remote.');
+      filters.workplace_type = q.workplace_type;
+    }
+    if (q.posted_within_days) {
+      const d = parseInt(q.posted_within_days, 10);
+      if (!(d >= 1) || d > 3650) throw new SaasError(400, 'invalid_input', '`posted_within_days` must be a positive integer.');
+      filters.posted_within_days = d;
+    }
+    const limit = int(q.limit, 50, 1, 200), offset = int(q.offset, 0, 0, 1000);
     const profile = await getProfile(user.id);
-    const { mode, jobs } = profile ? await stage1(user.id, profile, limit, false, request.log) : { mode: 'keyword', jobs: [] };
+    const out = profile
+      ? await stage1(user.id, profile, { limit, offset, unscored: false, filters }, request.log)
+      : { mode: 'keyword' as const, jobs: [] as Candidate[], has_more: false };
     reply.header('Cache-Control', 'no-store');
     return {
-      mode,
-      candidates: jobs.map((c) => ({
-        job: c.item, similarity: c.similarity, score: c.score, match: c.match, skills_matched: c.skills_matched, skills_total: c.skills_total,
+      mode: out.mode,
+      has_more: out.has_more,
+      candidates: out.jobs.map((c) => ({
+        job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
+        skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
       })),
     };
+  });
+
+  // The estimated match (no AI call) for jobs the web already lists, e.g. the Jobs tab. Ids that do not exist are left out.
+  app.post('/v1/matches/estimate', {
+    schema: {
+      body: {
+        type: 'object', required: ['job_ids'], additionalProperties: false,
+        properties: { job_ids: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', format: 'uuid' } } },
+      },
+    },
+  }, async (request, reply) => {
+    const user = await requireUser(request);
+    const { job_ids } = request.body as { job_ids: string[] };
+    const profile = (await getProfile(user.id)) ?? ({ skills: [], target_roles: [] } as unknown as Profile);
+    const { rows } = await pool.query(
+      `SELECT j.id, j.title, j.structured_metadata AS meta, s.score, s.verdict,
+         left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
+       FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id WHERE j.id = ANY($2::uuid[])`,
+      [user.id, job_ids]
+    );
+    const sims = await similarities(await profileVector(user.id, profile), rows.map((r) => r.id));
+    const estimates: Record<string, unknown> = {};
+    for (const r of rows) {
+      const m = matchScore(profile, { title: r.title, description: r.description, skills: jobSkills(r.meta), ...jobYears(r.meta) }, sims.get(r.id) ?? null);
+      estimates[r.id] = { ...m, score: r.score ?? null, verdict: r.verdict ?? null };
+    }
+    reply.header('Cache-Control', 'no-store');
+    return { estimates };
   });
 
   // Cron, not a browser: any content-type, no CSRF check (src/saas/index.ts).

@@ -1,31 +1,117 @@
 import { describe, expect, it } from 'vitest';
-import { matchScore } from '../src/saas/matchscore';
+import { jobSkills, jobYears, matchScore, skillKey } from '../src/saas/matchscore';
 
-const profile = { skills: ['Python', 'PyTorch', 'C++', 'Kafka', 'Go'], target_roles: ['Machine Learning Engineer'] };
+const me = { skills: ['Python', 'Node.js', 'Go', 'K8s', 'GCP'], target_roles: ['Machine Learning Engineer'], total_yoe: 4 };
 
-describe('matchScore', () => {
-  it('counts whole-word skills, including C++ and not "go" inside "google"', () => {
-    const r = matchScore(profile, { title: 'ML Engineer', description: 'We use Python, PyTorch and C++ at Google. Apache Kafka a plus.' }, null);
-    expect(r).toMatchObject({ skills_matched: 4, skills_total: 5 }); // Python, PyTorch, C++, Kafka; not Go
+describe('matchScore: skills', () => {
+  it('is job-centric: share of the job skills the candidate has, with have/missing lists', () => {
+    const r = matchScore(me, { title: 'x', skills: ['python', 'NodeJS', 'Golang', 'Rust'] }, null);
+    expect(r).toMatchObject({ skills_matched: 3, skills_total: 4, skills_missing: ['Rust'] });
+    expect(r.skills_have).toEqual(['python', 'NodeJS', 'Golang']);
   });
-  it('scores a strong job above a weak one, on both the vector and the keyword path', () => {
-    const strong = { title: 'Machine Learning Engineer', description: 'Python PyTorch C++ Kafka Go' };
-    const weak = { title: 'Sales Lead', description: 'Retail branch sales and territory management' };
-    for (const sim of [0.78, null]) {
-      const a = matchScore(profile, strong, sim === null ? null : sim).match;
-      const b = matchScore(profile, weak, sim === null ? null : sim === 0.78 ? 0.52 : null).match;
-      expect(a).toBeGreaterThanOrEqual(85);
-      expect(b).toBeLessThanOrEqual(15);
+  it('treats the usual variants as equal', () => {
+    for (const [a, b] of [['Node.js', 'node'], ['nodejs', 'Node JS'], ['go', 'golang'], ['k8s', 'Kubernetes'], ['gcp', 'Google Cloud'], ['aws', 'Amazon Web Services'], ['Vue.js', 'vue'], ['C++', 'c++']]) {
+      expect(skillKey(a), `${a} = ${b}`).toBe(skillKey(b));
     }
+    expect(skillKey('C++')).not.toBe(skillKey('C'));
+    expect(skillKey('Java')).not.toBe(skillKey('JavaScript'));
   });
-  it('leaves out parts that do not exist and scales the rest up', () => {
-    expect(matchScore({ skills: [], target_roles: [] }, { title: 'x' }, 0.8).match).toBe(100); // similarity alone
-    expect(matchScore({ skills: [], target_roles: [] }, { title: 'x' }, null)).toEqual({ match: 0, skills_matched: null, skills_total: 0 });
-    expect(matchScore({ skills: ['Rust'], target_roles: [] }, { title: 'Rust dev', description: '' }, null).match).toBe(100);
+  it('caps the lists at 8 and dedupes the job list', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `Tool${i}`);
+    const r = matchScore({ skills: ['python'] }, { skills: ['Python', 'python', ...many] }, null);
+    expect(r).toMatchObject({ skills_total: 13, skills_matched: 1 });
+    expect(r.skills_missing).toHaveLength(8);
   });
-  it('matches role words ignoring filler and keeps the score within 0-100', () => {
-    const r = matchScore({ skills: [], target_roles: ['Senior Backend Engineer'] }, { title: 'Backend Engineer - Payments' }, 0.3);
-    expect(r.match).toBeGreaterThanOrEqual(0);
-    expect(r.match).toBeLessThanOrEqual(100);
+  it('without a job list falls back to whole-word hits in title+description out of min(profile skills, 8)', () => {
+    const r = matchScore({ skills: ['Python', 'Go', 'Kafka'] }, { title: 'ML Engineer', description: 'Python at Google. Apache Kafka.' }, null);
+    expect(r).toMatchObject({ skills_matched: 2, skills_total: 3, skills_missing: [] }); // not Go inside Google
+    expect(r.skills_have).toEqual(['Python', 'Kafka']);
+    const ten = Array.from({ length: 10 }, (_, i) => `s${i}`);
+    expect(matchScore({ skills: ten }, { description: 's0 s1' }, null).skills_total).toBe(8);
+  });
+  it('fallback sees aliases in text', () => {
+    expect(matchScore({ skills: ['Kubernetes', 'Go'] }, { description: 'We run k8s and golang.' }, null).skills_matched).toBe(2);
+  });
+  it('no skills anywhere leaves the part out', () => {
+    expect(matchScore({ skills: [] }, { title: 'x' }, null)).toMatchObject({ match: 0, skills_matched: null, skills_total: 0 });
+  });
+});
+
+describe('matchScore: title', () => {
+  const t = (title: string, roles = me.target_roles) => matchScore({ target_roles: roles }, { title }, null).match;
+  it('exact phrase is 1, partial overlap is a share, filler is ignored', () => {
+    expect(t('Senior Machine Learning Engineer')).toBe(100);
+    expect(t('Backend Engineer')).toBe(50); // "engineer" of [ml, engineer] (machine learning -> ml)
+    expect(t('Chef')).toBe(0);
+    expect(t('Head of Platform', ['Head of Platform'])).toBe(100);
+  });
+  it('knows ml, ai, sre, swe, dev and mgr', () => {
+    expect(t('ML Engineer')).toBe(100);
+    expect(t('AI Engineer', ['Artificial Intelligence Engineer'])).toBe(100);
+    expect(t('SRE', ['Site Reliability Engineer'])).toBe(50);
+    expect(t('Software Engineer II', ['SWE'])).toBe(100);
+    expect(t('Python Developer', ['Python Dev'])).toBe(100);
+    expect(t('Product Manager', ['Product Mgr'])).toBe(100);
+  });
+});
+
+describe('matchScore: experience', () => {
+  const e = (yoe: number, yoe_min: number | null, yoe_max: number | null) => matchScore({ total_yoe: yoe }, { yoe_min, yoe_max }, null).match;
+  it('in range (min-1 .. max+2) is 1', () => {
+    expect(e(4, 3, 5)).toBe(100);
+    expect(e(2, 3, 5)).toBe(100);
+    expect(e(7, 3, 5)).toBe(100);
+    expect(e(9, 5, null)).toBe(100);
+  });
+  it('below the minimum falls off, floored at 0', () => {
+    expect(e(1, 5, 8)).toBe(20); // 1 - 4/5
+    expect(e(0, 2, 3)).toBe(0);
+  });
+  it('far above the maximum is 0.6', () => {
+    expect(e(12, 2, 4)).toBe(60);
+  });
+  it('leaves the part out without job or profile years', () => {
+    expect(matchScore({ total_yoe: 4, skills: ['a'] }, { skills: ['a', 'b'] }, null).match).toBe(50);
+    expect(matchScore({ skills: ['a'] }, { skills: ['a', 'b'], yoe_min: 9 }, null).match).toBe(50);
+  });
+  it('a fresher counts as 0 years', () => {
+    expect(matchScore({ fresher: true }, { yoe_min: 5 }, null).match).toBe(0);
+  });
+});
+
+describe('matchScore: weights, bonus, labels', () => {
+  it('weights skills 0.5, title 0.3, experience 0.2', () => {
+    // skills 1, title 0, experience 1 -> (0.5 + 0.2) / 1.0
+    expect(matchScore({ skills: ['a'], target_roles: ['Chef'], total_yoe: 3 }, { title: 'Dev', skills: ['a'], yoe_min: 3 }, null).match).toBe(70);
+    // skills 0, title 1, experience 0.5 missing -> only the two: 0.3 / 0.8
+    expect(matchScore({ skills: ['a'], target_roles: ['Dev'] }, { title: 'Dev', skills: ['b'] }, null).match).toBe(38);
+  });
+  it('similarity is only a bonus of up to 10 points, 0 below 0.6 and full at 0.8', () => {
+    const base = { skills: ['a'] }, job = { skills: ['a', 'b'] }; // 50
+    expect(matchScore(base, job, null).match).toBe(50);
+    expect(matchScore(base, job, 0.55).match).toBe(50);
+    expect(matchScore(base, job, 0.7).match).toBe(55);
+    expect(matchScore(base, job, 0.95).match).toBe(60);
+    expect(matchScore({}, {}, 0.8).match).toBe(10); // alone
+    expect(matchScore({ skills: ['a'] }, { skills: ['a'] }, 0.9).match).toBe(100); // clamped
+  });
+  it('labels: >=75 strong, 60-74 good, 40-59 fair, else low', () => {
+    const m = (have: number) => matchScore({ skills: ['a', 'b', 'c', 'd'] }, { skills: ['a', 'b', 'c', 'd'].map((s, i) => (i < have ? s : s + 'zz')) }, null);
+    expect([m(4), m(3), m(2), m(1), m(0)].map((r) => r.match_label)).toEqual(['strong', 'strong', 'fair', 'low', 'low']);
+    const sixty = matchScore({ skills: ['a', 'b', 'c'] }, { skills: ['a', 'b', 'c', 'd', 'e'] }, null);
+    expect([sixty.match, sixty.match_label]).toEqual([60, 'good']);
+  });
+});
+
+describe('job metadata helpers', () => {
+  it('unions tech_stack, required_skills and rules.skills, deduped', () => {
+    expect(jobSkills({ tech_stack: ['Node.js', 'Go'], required_skills: ['nodejs', 'SQL'], rules: { skills: ['golang', 'AWS'] } }))
+      .toEqual(['Node.js', 'Go', 'SQL', 'AWS']);
+    expect(jobSkills(null)).toEqual([]);
+    expect(jobSkills({ tech_stack: 'x', required_skills: [1, null] })).toEqual([]);
+  });
+  it('years: the AI field wins over rules, per key; junk is ignored', () => {
+    expect(jobYears({ yoe_min: 3, rules: { yoe_min: 12, yoe_max: 15 } })).toEqual({ yoe_min: 3, yoe_max: 15 });
+    expect(jobYears({ rules: { yoe_min: 'ten' } })).toEqual({ yoe_min: null, yoe_max: null });
   });
 });
