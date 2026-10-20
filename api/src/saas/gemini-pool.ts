@@ -55,7 +55,7 @@ type State = { cooldownUntil: number; exhaustedUntil: number; strikes: number };
 // Per process. ponytail: cooldowns are in memory, only exhaustion is shared through Redis; share cooldowns too if
 // several replicas keep hitting the same per-minute limit.
 const state = new Map<string, State>();
-const retiredKeys = new Set<string>();
+export const retiredKeys = new Set<string>();
 const retiredModels = new Set<string>();
 const roundRobin = new Map<string, number>();
 
@@ -67,8 +67,8 @@ export function resetGeminiPool() {
   roundRobin.clear();
 }
 
-const slotId = (key: string, model: string) => createHash('sha256').update(`${key}\0${model}`).digest('hex').slice(0, 24);
-const redisKey = (id: string) => `ratelimit:gemini-slot:${id}`;
+export const slotId = (key: string, model: string) => createHash('sha256').update(`${key}\0${model}`).digest('hex').slice(0, 24);
+export const redisKey = (id: string) => `ratelimit:gemini-slot:${id}`;
 const stateOf = (id: string) => {
   let s = state.get(id);
   if (!s) state.set(id, (s = { cooldownUntil: 0, exhaustedUntil: 0, strikes: 0 }));
@@ -123,7 +123,7 @@ function pick(live: Slot[], tried: Set<string>): Slot | undefined {
   return ofModel[n % ofModel.length];
 }
 
-function retryAfterSeconds(res: Response, body: string): number {
+export function retryAfterSeconds(res: Response, body: string): number {
   const header = Number(res.headers.get('retry-after'));
   if (Number.isFinite(header) && header > 0) return header;
   const m = body.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);

@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import { pool } from '../db';
 import { aiPaused, costUsd, DAY_START, embedDailyMax } from './caps';
-import { geminiKeys } from './gemini-pool';
+import { redis } from '../redis';
+import { geminiKeys, maskKey, redisKey, retiredKeys, retryAfterSeconds, secondsToPacificMidnight, slotId } from './gemini-pool';
 import type { Profile } from './profile';
 
 /**
@@ -14,7 +15,8 @@ import type { Profile } from './profile';
  * Each call is logged in ai_requests as feature 'embed' with no user, so it counts toward AI_DAILY_BUDGET_USD,
  * and the run stops once that budget is spent (src/saas/caps.ts). Without pgvector the route does nothing.
  *
- * Env (read at call time): the first of GEMINI_API_KEYS (else GEMINI_API_KEY), GEMINI_EMBED_MODEL (default gemini-embedding-2), EMBED_DAILY_MAX.
+ * Env (read at call time): GEMINI_API_KEYS (else GEMINI_API_KEY), all used round-robin; GEMINI_EMBED_MODEL (default
+ * gemini-embedding-2), EMBED_DAILY_MAX; per-key pacing EMBED_TPM, EMBED_RPM, EMBED_RPD (see embedTexts).
  */
 export const EMBED_DIMS = 768;
 const BATCH = 100; // batchEmbedContents' per-call maximum
@@ -32,30 +34,139 @@ export async function vectorReady(): Promise<boolean> {
 /** pgvector's text form, for a `$n::vector` parameter. */
 export const toVector = (v: number[]) => `[${v.join(',')}]`;
 
+const num = (name: string, d: number) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : d;
+};
+
+/** Every key is retired, out of its daily quota or at EMBED_RPD: the run stops and keeps what it stored. */
+export class EmbedKeysExhausted extends Error {}
+
+// Per key (slotId of key + model), per process. ponytail: request counts are in memory (a restart forgets them; only a
+// real PerDay 429 is kept in Redis, through gemini-pool's marker) and one request is in flight at a time.
+type KeyState = { reqs: { t: number; tokens: number }[]; dayN: number; dayEnds: number; cooldownUntil: number; exhaustedUntil: number };
+const keyStates = new Map<string, KeyState>();
+let nextKey = 0;
+const stateOf = (id: string) => {
+  let s = keyStates.get(id);
+  if (!s) keyStates.set(id, (s = { reqs: [], dayN: 0, dayEnds: 0, cooldownUntil: 0, exhaustedUntil: 0 }));
+  return s;
+};
+
+/** Tests: forget pacing, cooldowns and exhaustion. */
+export function resetEmbedKeys() {
+  keyStates.clear();
+  nextKey = 0;
+}
+
+export interface EmbedDeps { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; now?: () => number }
+const MAX_FAILURES = 6;
+
 /**
- * One batchEmbedContents call. Tokens are estimated at 4 characters each: the embedding API reports no usage.
+ * batchEmbedContents over the pool of GEMINI_API_KEYS (one per Google Cloud project: quotas are per project),
+ * round-robin, one request in flight. Tokens are estimated at 4 characters each: the embedding API reports no usage.
+ * Per key it stays under EMBED_TPM (default 28000 tokens/min), EMBED_RPM (90/min) and EMBED_RPD (950/day), against
+ * Gemini's 30000 / 100 / 1000: a batch over the token ceiling is split into sub-batches, and a key at its ceiling is
+ * skipped, or waited for when every key is. A 429/5xx cools the key down for Retry-After; a PerDay body exhausts it
+ * until midnight Pacific; 401/403/400 API_KEY_INVALID retires it. After MAX_FAILURES failed requests it throws;
+ * with no key left it throws EmbedKeysExhausted.
  * gemini-embedding-2 takes no task_type; the task goes in the text instead (see jobText and profileText).
  */
-export async function embedTexts(texts: string[]): Promise<{ vectors: number[][]; model: string; tokens: number }> {
-  const key = geminiKeys()[0];
-  if (!key) throw new Error('GEMINI_API_KEY is not set');
+export async function embedTexts(
+  texts: string[], log?: FastifyBaseLogger, deps: EmbedDeps = {}
+): Promise<{ vectors: number[][]; model: string; tokens: number }> {
+  const keys = geminiKeys();
+  if (!keys.length) throw new Error('GEMINI_API_KEY is not set');
+  const { fetchImpl = fetch, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), now = Date.now } = deps;
   const model = embedModel();
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      requests: texts.map((text) => ({
-        model: `models/${model}`, content: { parts: [{ text }] }, outputDimensionality: EMBED_DIMS,
-      })),
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  // Status only: the provider's body never reaches logs.
-  if (!res.ok) throw new Error(`gemini embed responded ${res.status}`);
-  const body: any = await res.json();
-  const vectors: number[][] = (body?.embeddings ?? []).map((e: any) => e?.values);
-  if (vectors.length !== texts.length || vectors.some((v) => !Array.isArray(v) || v.length !== EMBED_DIMS)) {
-    throw new Error('gemini embed returned an unexpected shape');
+  const TPM = num('EMBED_TPM', 28_000), RPM = num('EMBED_RPM', 90), RPD = num('EMBED_RPD', 950);
+  const est = (t: string) => Math.ceil(t.length / 4);
+
+  // Sub-batches of at most TPM estimated tokens (a lone text is always allowed), in order.
+  const parts: string[][] = [];
+  for (let cur = 0, i = 0; i < texts.length; i++) {
+    const t = est(texts[i]);
+    if (!parts.length || cur + t > TPM) { parts.push([]); cur = 0; }
+    parts[parts.length - 1].push(texts[i]);
+    cur += t;
+  }
+
+  const vectors: number[][] = [];
+  let failures = 0, lastStatus = 0;
+  for (const part of parts) {
+    const tokens = Math.min(part.reduce((n, t) => n + est(t), 0), TPM);
+    for (;;) {
+      const ids = keys.map((k) => slotId(k, model));
+      const shared = await redis.mget(...ids.map(redisKey)).catch(() => ids.map(() => null));
+      const t0 = now();
+      let pick = -1, wake = Infinity, dead = 0;
+      for (let n = 0; n < keys.length; n++) {
+        const i = (nextKey + n) % keys.length;
+        const st = stateOf(ids[i]);
+        if (t0 > st.dayEnds) { st.dayN = 0; st.dayEnds = t0 + secondsToPacificMidnight() * 1000; }
+        st.reqs = st.reqs.filter((r) => r.t > t0 - 60_000);
+        if (retiredKeys.has(keys[i]) || shared[i] || st.exhaustedUntil > t0 || st.dayN >= RPD) { dead++; continue; }
+        const used = st.reqs.reduce((s, r) => s + r.tokens, 0);
+        if (st.cooldownUntil <= t0 && st.reqs.length < RPM && used + tokens <= TPM) { pick = i; break; }
+        // When this key frees up: its cooldown ends, or enough of the minute's requests have aged out.
+        let at = st.cooldownUntil, over = used + tokens - TPM;
+        for (let k = 0; k < st.reqs.length && (over > 0 || st.reqs.length - k >= RPM); k++) {
+          over -= st.reqs[k].tokens;
+          at = Math.max(at, st.reqs[k].t + 60_000);
+        }
+        wake = Math.min(wake, at);
+      }
+      if (dead === keys.length) throw new EmbedKeysExhausted('every Gemini embedding key is exhausted or retired');
+      if (pick < 0) { await sleep(Math.min(Math.max(wake - t0, 50), 60_000)); continue; }
+
+      nextKey = pick + 1;
+      const key = keys[pick], st = stateOf(ids[pick]);
+      st.reqs.push({ t: t0, tokens });
+      st.dayN++;
+      let res: Response | undefined, errBody = '';
+      try {
+        res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            requests: part.map((text) => ({
+              model: `models/${model}`, content: { parts: [{ text }] }, outputDimensionality: EMBED_DIMS,
+            })),
+          }),
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (!res.ok) errBody = await res.text().catch(() => '');
+      } catch { /* network error or timeout: cool the key down like a 5xx */ }
+      if (res?.ok) {
+        const json: any = await res.json();
+        const out: number[][] = (json?.embeddings ?? []).map((e: any) => e?.values);
+        if (out.length !== part.length || out.some((v) => !Array.isArray(v) || v.length !== EMBED_DIMS)) {
+          throw new Error('gemini embed returned an unexpected shape');
+        }
+        vectors.push(...out);
+        break;
+      }
+      // Status only: the provider's body is read for its quota fields and never reaches logs.
+      const status = res?.status ?? 0;
+      lastStatus = status;
+      if (status === 401 || status === 403 || (status === 400 && errBody.includes('API_KEY_INVALID'))) {
+        if (!retiredKeys.has(key)) log?.error({ key: maskKey(key), status }, 'Gemini key rejected, retiring it');
+        retiredKeys.add(key);
+        continue; // not counted as a failure: the next key may be fine
+      }
+      if (status !== 0 && status !== 429 && status < 500) throw new Error(`gemini embed responded ${status}`);
+      if (status === 429 && errBody.includes('PerDay')) {
+        const s = secondsToPacificMidnight();
+        st.exhaustedUntil = now() + s * 1000;
+        log?.warn({ keyIndex: pick, key: maskKey(key), seconds: s }, 'Gemini embedding key out of daily quota');
+        await redis.set(redisKey(ids[pick]), '1', 'EX', s).catch(() => {});
+      } else {
+        const wait = res ? retryAfterSeconds(res, errBody) : 20;
+        st.cooldownUntil = now() + wait * 1000;
+        log?.warn({ keyIndex: pick, key: maskKey(key), status, wait }, 'Gemini embedding key cooling down');
+      }
+      if (++failures >= MAX_FAILURES) throw new Error(`gemini embed responded ${lastStatus || 'with a network error'}`);
+    }
   }
   return { vectors, model, tokens: Math.ceil(texts.reduce((n, t) => n + t.length, 0) / 4) };
 }
@@ -72,10 +183,14 @@ async function logEmbed(model: string, tokens: number, status: string) {
 async function embedLogged(texts: string[], log: FastifyBaseLogger): Promise<number[][] | null> {
   if (await aiPaused(false, log)) return null;
   try {
-    const out = await embedTexts(texts);
+    const out = await embedTexts(texts, log);
     await logEmbed(out.model, out.tokens, 'ok');
     return out.vectors;
   } catch (err) {
+    if (err instanceof EmbedKeysExhausted) { // not an upstream failure: the caller stops and keeps what it stored
+      log.warn('All Gemini embedding keys are exhausted for the day, stopping the run');
+      return null;
+    }
     await logEmbed(embedModel(), 0, 'upstream_error');
     log.warn({ err: (err as Error).message }, 'Embedding call failed');
     return null;
