@@ -302,6 +302,43 @@ export function Settings() {
  * API that has /v1/push/key; on iOS that means the Home Screen app, so a Safari tab gets the install steps instead.
  * Permission is asked on the switch's click, never on load.
  */
+/** During the beta the alerts are shown but not offered: the same three rows for everyone, signed in or not, controls disabled. */
+function ComingSoonAlerts() {
+  const soon = <span className="ml-1 rounded-full bg-muted px-2 py-0.5 align-middle text-xs font-medium text-muted-foreground">Coming soon</span>;
+  const row = 'flex flex-wrap items-start justify-between gap-3 rounded-md border border-border bg-card p-3.5';
+  return (
+    <>
+      <div className={row}>
+        <span className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+          <input type="checkbox" role="switch" disabled aria-labelledby="soon-push" className="mt-0.5 size-4 cursor-not-allowed accent-primary" />
+          <span>
+            <span id="soon-push" className="block text-base font-medium text-foreground">New match alerts on this device {soon}</span>
+            <span className="mt-1 block text-sm text-muted-foreground">A notification when your account finds postings that match your profile; tap it to open For you.</span>
+          </span>
+        </span>
+      </div>
+      <div className={row}>
+        <span className="min-w-0 flex-1 basis-64">
+          <span id="soon-digest" className="block text-base font-medium text-foreground">Email digest {soon}</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Your new matches in one email, daily or weekly, with a one-click unsubscribe.</span>
+        </span>
+        <div role="group" aria-labelledby="soon-digest" className="inline-flex gap-0.5 rounded-xs bg-muted p-0.5">
+          {['Off', 'Weekly', 'Daily'].map((l) => (
+            <button key={l} type="button" disabled className="cursor-not-allowed rounded-xs px-2.5 py-1 text-sm text-muted-foreground">{l}</button>
+          ))}
+        </div>
+      </div>
+      <div className={row}>
+        <span className="min-w-0 flex-1 basis-64">
+          <span id="soon-telegram" className="block text-base font-medium text-foreground">Telegram alerts {soon}</span>
+          <span className="mt-1 block text-sm text-muted-foreground">A Telegram message with your new matches after each match run.</span>
+        </span>
+        <Button size="sm" disabled aria-describedby="soon-telegram">Connect</Button>
+      </div>
+    </>
+  );
+}
+
 function NotificationsSection() {
   const toast = useToast();
   const supported = pushSupported();
@@ -317,7 +354,7 @@ function NotificationsSection() {
   }, [supported, data]);
   const canPush = supported && Boolean(data?.publicKey);
   // Self-hosted builds have no push, alerts or help pages.
-  if (import.meta.env.VITE_APP_MODE === 'selfhosted' || (!canPush && !installPrompt && !ios && !session)) return null;
+  if (import.meta.env.VITE_APP_MODE === 'selfhosted' || (!BETA_FREE && !canPush && !installPrompt && !ios && !session)) return null;
   const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
   // The match cron only runs for Pro (src/saas/matching.ts in the API); a Free or Basic account never gets a push.
   const pro = session?.subscription?.plan === 'pro';
@@ -347,40 +384,7 @@ function NotificationsSection() {
     <Section id="notifications" title="Notifications">
       <div className="space-y-3">
         {BETA_FREE ? (
-          <div className="relative">
-            <div aria-hidden="true" {...({ inert: '' } as object)} className="pointer-events-none select-none space-y-3 opacity-60 blur-[3px]">
-        {canPush && (
-          <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={Boolean(on)}
-              disabled={busy || on === null || (blocked && !on)}
-              onChange={toggle}
-              className="mt-0.5 size-4 accent-primary"
-            />
-            <span>
-              <span className="block text-base font-medium text-foreground">New match alerts on this device <span className="ml-1 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-xs font-medium text-primary-text">Pro</span></span>
-              <span className="block text-sm text-muted-foreground mt-1">
-                {blocked && !on
-                  ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back.'
-                  : 'A notification when your account finds postings that match your profile; tap it to open For you. Your browser asks for permission when you turn this on. Each device is switched on separately.'}
-              </span>
-              {!pro && (
-                <span className="block text-sm text-muted-foreground mt-1">
-                  Alerts come from background matching, which is part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>. On Free and Basic you can turn this on, but nothing is sent.
-                </span>
-              )}
-            </span>
-          </label>
-        )}
-        {session && <EmailDigestRow pro={pro} />}
-        {session && <TelegramRow pro={pro} />}
-            </div>
-            <div className="absolute inset-0 grid place-items-center">
-              <span className="rounded-full border border-border-strong bg-card px-4 py-1.5 text-sm font-medium text-foreground">Coming soon</span>
-            </div>
-          </div>
+          <ComingSoonAlerts />
         ) : (
           <>
         {canPush && (
