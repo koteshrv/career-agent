@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetEmbedKeys } from '../src/saas/embed';
 import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
@@ -189,6 +189,9 @@ describe.runIf(HAS_VECTOR)('POST /v1/cron/embed', () => {
 // ---------------------------------------------------------------- stage 1
 
 describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
+  // These tests seed every job under one company; the per-company cap (test/diversify.pure.test.ts) is not what they check.
+  beforeEach(() => { process.env.MATCH_MAX_PER_COMPANY = '100'; });
+  afterEach(() => { delete process.env.MATCH_MAX_PER_COMPANY; });
   it('orders by similarity after the hard filters, null-tolerant on experience', async () => {
     const u = await signIn();
     await putProfile(u.cookie, {

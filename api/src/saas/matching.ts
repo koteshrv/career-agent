@@ -5,6 +5,7 @@ import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '.
 import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } from './ai';
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
+import { diversify } from './diversify';
 import { profileHash, runEmbedding, vectorReady } from './embed';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 import { matchesUrl, matchPushText, pushToUser } from './push';
@@ -27,7 +28,7 @@ import { sendTelegramAlerts } from './telegram';
  * Env (read here, like src/saas/ai.ts): MATCH_MAX_PER_USER (per run, default
  * 50), MATCH_DAILY_PER_USER (per UTC day, default 40), MATCH_STAGE1_K (jobs
  * stage 1 returns, default 200), MATCH_STAGE2_N (of those, how many the model
- * scores per run, default 30).
+ * scores per run, default 30), MATCH_MAX_PER_COMPANY (places one employer may take in a stage 1 list, default 5).
  * Free beta: MATCH_ALL_USERS=true serves every user with a profile, not only Pro: stage 1 for all, stage 2 limited to
  * MATCH_DAILY_FREE (default 15) scored jobs per UTC day for anyone not on Pro; Pro keeps MATCH_DAILY_PER_USER.
  * Paid users are matched first, so a spent AI budget or quota costs the free users their turn, not them.
@@ -42,6 +43,7 @@ const matchAllUsers = () => process.env.MATCH_ALL_USERS === 'true';
 const dailyFree = () => envInt('MATCH_DAILY_FREE', 15);
 const stage1K = () => Math.min(envInt('MATCH_STAGE1_K', 200), 1000);
 const stage2N = () => envInt('MATCH_STAGE2_N', 30);
+const maxPerCompany = () => Math.max(envInt('MATCH_MAX_PER_COMPANY', 5), 1); // stage 1: one employer's places in a list
 const SCORE_RETENTION = '90 days';
 const LOOKBACK = '3 days';
 const BATCH = 20; // POST /v1/ai/evaluate's per-call maximum
@@ -160,7 +162,9 @@ export async function stage1(
   if (await vectorReady()) {
     const { rows } = await pool.query('SELECT embedding::text, profile_hash FROM profile_embeddings WHERE user_id = $1', [userId]);
     if (rows[0] && rows[0].profile_hash === profileHash(p)) {
-      const vp = [...params, rows[0].embedding, limit];
+      // Fetch extra: copies and the per-company cap are dropped afterwards, and `limit` jobs must still come back.
+      const fetch = Math.min(limit * 4, 1000);
+      const vp = [...params, rows[0].embedding, fetch];
       const q = `$${vp.length - 1}`;
       // A transaction of its own for the SET LOCALs; any error (an old pgvector without iterative scans) falls back.
       const client = await pool.connect();
@@ -168,7 +172,7 @@ export async function stage1(
       try {
         await client.query('BEGIN');
         await client.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
-        await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(limit, 200), 1000)}`);
+        await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(fetch, 200), 1000)}`);
         const res = await client.query(
           `${select}, 1 - (e.embedding <=> ${q}::vector) AS similarity
            ${from} JOIN job_embeddings e ON e.job_id = j.id
@@ -177,7 +181,8 @@ export async function stage1(
         );
         await client.query('COMMIT');
         // relaxed_order may return a near neighbour slightly out of place.
-        return { mode: 'vector', jobs: shape(res.rows).sort((a, b) => b.similarity! - a.similarity!) };
+        const ranked = shape(res.rows).sort((a, b) => b.similarity! - a.similarity!);
+        return { mode: 'vector', jobs: diversify(ranked, limit, maxPerCompany()) };
       } catch (err) {
         broken = true;
         log.warn({ err, userId }, 'Vector retrieval failed; using the keyword path');
