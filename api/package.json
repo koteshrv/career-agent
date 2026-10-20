@@ -18,7 +18,7 @@
     "dev": "tsx src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "vitest run",
+    "test": "vitest run && vitest run -c vitest.pure.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
