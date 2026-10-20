@@ -6,6 +6,7 @@ const TINT = { strong: 'bg-tint-green', fair: 'bg-tint-yellow', weak: 'bg-muted'
 
 /** The no-AI "Match 72%" chip plus "5 of 12 skills". `labelled` says "Estimated match" where an AI score sits beside it. */
 export function MatchEstimate({ c, labelled = false }: { c: Pick<Candidate, 'match' | 'skills_matched' | 'skills_total'>; labelled?: boolean }) {
+  if (typeof c.match !== 'number') return null; // an API without the estimate yet
   const skills = skillsLine(c.skills_matched, c.skills_total);
   return (
     <>
