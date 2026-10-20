@@ -137,6 +137,8 @@ export interface AiUsage {
   month_tokens: number;
   /** What each feature's daily cap counts: 'calls' or 'jobs'. Absent on an older API. */
   units?: Record<string, string>;
+  /** The API's per-feature daily caps with their unit ('calls'), e.g. { score: { limit: 20, used: 1, unit: 'calls' } }. */
+  daily_limits?: Record<string, { limit: number; used: number; unit?: string }>;
   /** Credits one call spends, by feature (bulk_evaluate, evaluate, draft, resume_import, tailor, answer). Absent on an older API. */
   weights?: Record<string, number>;
   limits: { daily?: Record<string, number>; today?: Record<string, number>; month_tokens?: number; rpm?: number };

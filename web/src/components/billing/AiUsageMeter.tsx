@@ -45,13 +45,15 @@ export function AiUsageMeter({ className }: { className?: string }) {
   const { data } = useAiUsage();
   if (!data) return null;
   // The API sends per-feature caps as limits.daily (score, draft, tailor, resume_import, autofill_map).
+  // The API sends units inside daily_limits ({ score: { limit, used, unit } }); older builds sent a flat `units` map.
+  const units = data.units ?? (data.daily_limits ? Object.fromEntries(Object.entries(data.daily_limits).map(([k, v]) => [k, v.unit ?? 'calls'])) : undefined);
   const caps = data.limits?.daily ?? data.limits?.today ?? {};
   // A feature the plan does not include (cap 0) and that was not used shows nothing, so Free shows no meter at all.
   const features = [...new Set([...Object.keys(caps), ...Object.keys(data.today ?? {})])].filter((k) => (caps[k] ?? 0) > 0 || (data.today?.[k] ?? 0) > 0);
   const monthly = !!(data.usage?.credits || data.usage?.features);
   const budget = monthly ? 0 : data.limits?.month_tokens ?? 0;
   const tokens = data.month_tokens ?? 0;
-  if (budget <= 0 && features.length === 0 && !data.units && !data.weights) return null;
+  if (budget <= 0 && features.length === 0 && !units && !data.weights) return null;
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       {budget > 0 && (
@@ -73,8 +75,8 @@ export function AiUsageMeter({ className }: { className?: string }) {
               return (
                 <div key={k} className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-2 text-sm">
-                    <dt className="text-muted-foreground">{label(k)}{data.units?.[k] === 'jobs' ? ' (jobs)' : ''}</dt>
-                    <dd className="tabular-nums text-foreground">{max > 0 ? `${used} of ${max}${data.units ? ' a day' : ''}` : used}</dd>
+                    <dt className="text-muted-foreground">{label(k)}{units?.[k] === 'jobs' ? ' (jobs)' : ''}</dt>
+                    <dd className="tabular-nums text-foreground">{max > 0 ? `${used} of ${max}${units ? ' a day' : ''}` : used}</dd>
                   </div>
                   {max > 0 && <Bar used={used} max={max} name={`${label(k)} today`} />}
                 </div>
@@ -83,7 +85,7 @@ export function AiUsageMeter({ className }: { className?: string }) {
           </dl>
         </div>
       )}
-      {(data.units || data.weights || data.usage?.weights) && (
+      {(units || data.weights || data.usage?.weights) && (
         <div>
           <p className="text-sm font-medium text-foreground">What costs credits</p>
           <ul className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
