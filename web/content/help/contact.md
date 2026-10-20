@@ -8,7 +8,7 @@ order: 10
 
 ## Questions about your account or billing
 
-Our [Contact](/contact) page has the email address and other ways to reach us. If your question is about billing or AI credits, write from the email address on your account, and include the payment reference from your receipt for anything about a payment.
+Our [Contact](/contact) page has the email address and other ways to reach us. If your question is about AI credits, write from the email address on your account, and include the payment reference from your receipt for anything about a payment.
 
 Before you write, these pages answer the most common questions:
 

@@ -50,7 +50,7 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
       <>
         <Button variant="primary" size={size} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Sparkles />
-          {BETA_FREE ? 'Not available on your plan' : 'Upgrade'}
+          {BETA_FREE ? 'Not available' : 'Upgrade'}
         </Button>
         <UpgradeDialog open={open} onClose={() => setOpen(false)} />
       </>
@@ -60,7 +60,7 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
   const usage = session?.usage;
   const resets = usage?.resets_at ?? usage?.resetsAt;
   const day = resets ? new Date(resets).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
-  const plan = session?.subscription.plan ?? 'free';
+  const plan = BETA_FREE ? 'pro' : session?.subscription.plan ?? 'free'; // no upgrade offers during the beta
   const allowance = ALLOWANCE_OF[feature];
   // The credit pool (a tailored resume can need more than is left); an older API's per-feature allowance, or its unweighted pool.
   const left = usage ? creditsLeft(usage) : 0;

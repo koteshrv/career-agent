@@ -54,7 +54,7 @@ export function Header() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
           {/* About lives in the footer; the header links the blog (hosted build only: self-hosted has no blog). */}
           {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
             <Link

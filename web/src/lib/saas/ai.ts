@@ -2,6 +2,7 @@ import { ApiError, saas, type AiJob, type AiProfile, type AiDraftKind, type Impo
 import { mutate } from 'swr';
 import { currentPlan, setCreditsLeft } from '../../context/AuthContext';
 import { limitInfo, type Allowance } from './limits';
+import { BETA_FREE } from '../beta';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 
@@ -41,14 +42,14 @@ async function meter<T extends { creditsLeft: number }>(feature: Allowance, call
       if (e.status === 402) {
         // out_of_credits carries what is left of the pool (a tailored resume can need more than is left); an older
         // API's allowance_exhausted names the feature that ran out.
-        const info = limitInfo(402, e.body, currentPlan());
+        const info = limitInfo(402, e.body, BETA_FREE ? 'pro' : currentPlan());
         setCreditsLeft(typeof e.body.left === 'number' ? e.body.left : 0, (e.body.feature as Allowance | undefined) ?? feature);
         if (info && !info.upgrade) throw new AiGateError('limit', info.message);
         upgradeReason = info?.message ?? '';
         throw new AiGateError('credits', info?.message ?? e.message);
       }
       // 429 ai_limit (daily or monthly cap, with resets_at) and 503 ai_paused: a plain message, no upgrade dialog.
-      const limit = limitInfo(e.status, e.body);
+      const limit = limitInfo(e.status, e.body, BETA_FREE ? 'pro' : undefined);
       if (limit) throw new AiGateError(limit.kind === 'ai_paused' ? 'paused' : 'limit', limit.message);
     }
     throw e;

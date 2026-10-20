@@ -22,7 +22,7 @@ Your account stores:
 - your match scores, with the reasons;
 - the drafts you generate (the latest 24) and the answers you save for application forms;
 - resume PDFs and documents, only if you upload or save them ([Resumes and documents](/help/resumes-and-documents));
-- your plan and billing records.
+- your plan and usage records.
 
 **What you write is encrypted.** Your profile, notes, drafts and saved answers are encrypted on our servers. A pipeline entry's stage and dates are not, so the service can sort and count them.
 
@@ -48,7 +48,6 @@ We never sell your data, never show ads, and never apply to jobs for you.
 
 Deletion **cannot be undone**. Your access ends immediately. It:
 
-- ends any Basic or Pro subscription at once, with no further charges;
 - signs you out everywhere and disconnects the extension, Telegram and any self-hosted install;
 - frees your email address, so it can open a brand-new account.
 

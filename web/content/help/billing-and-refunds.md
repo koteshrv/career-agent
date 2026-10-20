@@ -6,6 +6,8 @@ updated: 2026-10-19
 order: 8
 ---
 
+> **Free during the beta.** Nothing is charged and there are no plans to choose. The rest of this page describes how paid plans will work once the beta ends.
+
 ## Plans and payment
 
 Basic is monthly; Pro is monthly or every 3 months. Prices are on the [Pricing](/pricing) page, and the price you see is the whole amount you pay. Payments are taken in Indian rupees through Razorpay, which handles your payment details.

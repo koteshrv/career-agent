@@ -1,6 +1,6 @@
 ---
 title: Install CareerAgent on your phone and get match alerts
-description: Add CareerAgent to your home screen on Android or iPhone, share jobs to it from LinkedIn or Naukri, turn on notifications for new matches, Telegram alerts and the email digest on Pro, and who gets them.
+description: Add CareerAgent to your home screen on Android or iPhone, share jobs to it from LinkedIn or Naukri, turn on notifications for new matches, Telegram alerts and the email digest, and who gets them.
 date: 2026-10-19
 updated: 2026-10-19
 order: 11
@@ -44,13 +44,13 @@ Each phone or browser is switched on separately, and you can have alerts on in u
 
 ## Who gets alerts, and when
 
-Alerts come from background matching, which is part of **Pro**. You can turn the switch on with a Free or Basic account, but nothing is sent until you're on Pro.
+Alerts come from background matching. Notification settings are coming soon in the beta.
 
 Every few hours, CareerAgent scores new postings against your [profile](/profile): your target roles, skills, locations and exclusions. If a run finds postings at or above your **Minimum score for match alerts** (70 unless you change it in your profile), you get one notification listing them, best first. A run that finds nothing new above your minimum score sends nothing, so quiet days are normal. The more complete your profile, especially your target roles, the better the matches.
 
-## Telegram alerts and the email digest (Pro)
+## Telegram alerts and the email digest
 
-Two more ways to hear about new matches, both on **Pro** only and both off until you turn them on. They list the same matches as the notifications, at or above your minimum score.
+Two more ways to hear about new matches, both coming soon and both off until you turn them on. They list the same matches as the notifications, at or above your minimum score.
 
 **Telegram alerts**
 

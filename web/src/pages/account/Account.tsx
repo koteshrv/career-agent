@@ -149,8 +149,8 @@ export function Account() {
           <p className="text-sm text-foreground max-w-prose">
             This deletes your account and everything kept in it on our servers: your profile, pipeline, match scores, drafts,
             saved answers{keepsFiles ? ', resumes and documents' : ''}
-            {isPro ? ', and ends your Pro subscription now, with no further charges' : ''}. Invoices are kept, detached from your account, as tax law requires.
-            Download your data first from Settings if you want a copy. The extension keeps its own copy on your computer until you clear it there.
+            {isPro && !BETA_FREE ? ', and ends your Pro subscription now, with no further charges' : ''}.
+            {BETA_FREE ? ' Your account and everything in it is deleted.' : ' Invoices are kept, detached from your account, as tax law requires. Download your data first from Settings if you want a copy.'} The extension keeps its own copy on your computer until you clear it there.
           </p>
           <Button variant="danger" className="mt-4" onClick={() => setConfirmOpen(true)}>
             Delete account
@@ -182,7 +182,7 @@ export function Account() {
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               <li>Your account, email and sign-in</li>
               <li>Your profile, pipeline, match scores, drafts and saved answers</li>
-              <li>{isPro ? 'Your Pro subscription, cancelled now with no further charges' : 'Your plan and AI usage history'}</li>
+              <li>{BETA_FREE ? 'Your AI usage history' : isPro ? 'Your Pro subscription, cancelled now with no further charges' : 'Your plan and AI usage history'}</li>
               {keepsFiles && <li>Resumes and documents kept in your account</li>}
             </ul>
           </div>
@@ -192,7 +192,7 @@ export function Account() {
               <li>What the extension stores, until you clear it there</li>
             </ul>
           </div>
-          <p className="text-muted-foreground">Invoices we are required to keep for tax purposes are retained.</p>
+          {!BETA_FREE && <p className="text-muted-foreground">Invoices we are required to keep for tax purposes are retained.</p>}
           <Field label={`Type ${CONFIRM_WORD} to confirm`} error={error || undefined}>
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
           </Field>

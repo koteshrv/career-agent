@@ -1,17 +1,13 @@
 ---
 title: AI credits and limits
-description: How the monthly AI credits work on Free, Basic and Pro, what each AI action spends, what never counts, when credits and daily limits reset, and what happens when they run out.
+description: How the monthly AI credits work, what each AI action spends, what never counts, when credits and daily limits reset, and what happens when they run out.
 date: 2026-10-19
 order: 4
 ---
 
 ## Monthly AI credits
 
-Every plan has one pool of AI credits each month:
-
-- **Free:** 10 credits a month.
-- **Basic:** 400 credits a month.
-- **Pro:** 1,000 credits a month.
+Everything is free during the beta. Each account has one pool of AI credits each month; the account menu shows what is left.
 
 Each AI action spends its share of the pool:
 
@@ -23,28 +19,28 @@ Each AI action spends its share of the pool:
 
 So one credit buys 1 job evaluation, 1 draft, half a tailored resume or 4 extension answers.
 
-If an AI request fails, nothing is taken. Searching, filtering, tracking applications and using your pipeline never count. Neither does the background scoring your account does for you on Pro.
+If an AI request fails, nothing is taken. Searching, filtering, tracking applications and using your pipeline never count. Neither does the background scoring your account does for you.
 
 You can see what is left in the account menu at the top right, and in detail under [Account](/account).
 
 ## When credits reset
 
-On Free, credits reset on the 1st of each month (midnight UTC, 5:30 AM India time). On Basic and Pro, they reset each month on the same date as your subscription's renewal. Unused credits do not carry over. On the 3-month Pro plan, or a one-time payment for 3 months, you get the full 1,000 each month, not three months' worth at once.
+Credits reset on the 1st of each month (midnight UTC, 5:30 AM India time). Unused credits do not carry over.
 
 ## Daily limits
 
-To keep the service fair for everyone, each AI feature also has a daily limit. Basic and Pro share the paid limits.
+To keep the service fair for everyone, each AI feature also has a daily limit. The limits are:
 
-- **Job scores:** 200 a day on Basic and Pro, 10 on Free.
-- **Drafts and answers:** 50 a day on Basic and Pro, 5 on Free.
-- **Tailored resumes:** 20 a day on Basic and Pro, 2 on Free.
-- **Reading your resume:** 10 a day on Basic and Pro, 3 on Free.
-- **Form-field help in the extension:** 300 a day on Basic and Pro, 30 on Free.
+- **Job scores:** 10 a day.
+- **Drafts and answers:** 5 a day.
+- **Tailored resumes:** 2 a day.
+- **Reading your resume:** 3 a day.
+- **Form-field help in the extension:** 30 a day.
 
 Daily limits reset at 5:30 AM India time (midnight UTC). There is also a short limit of 10 AI requests a minute, and a fair-use limit on the total amount of text the AI reads in a month.
 
 ## When you run out
 
-You will see a message saying how many credits the action needs, how many you have left and when they reset. On Free you can move to Basic or Pro straight away, and on Basic to Pro. Everything that does not need AI keeps working.
+You will see a message saying how many credits the action needs, how many you have left and when they reset. Everything that does not need AI keeps working.
 
 Very occasionally, when the whole service is under heavy load, AI features pause for a while. Paying members' own requests are the last to be paused. Try again a little later; nothing else is affected.

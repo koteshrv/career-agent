@@ -17,6 +17,7 @@ import { readResumeText } from '../lib/resumeText';
 import { ApiError, saas } from '../lib/saas/client';
 import { useResumes } from '../lib/saas/hooks';
 import { limitInfo } from '../lib/saas/limits';
+import { BETA_FREE } from '../lib/beta';
 
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
@@ -128,7 +129,7 @@ export function ResumeImportDialog() {
         .uploadResume({ file: pdf.file, text: pdf.text })
         .then(() => resumes.mutate())
         .catch((e) => {
-          const limit = e instanceof ApiError ? limitInfo(e.status, e.body, session?.subscription.plan) : null;
+          const limit = e instanceof ApiError ? limitInfo(e.status, e.body, BETA_FREE ? 'pro' : session?.subscription.plan) : null;
           toast(limit ? `Profile updated; the PDF was not kept. ${limit.message}` : 'Profile updated; the PDF could not be kept in your account.', 'error');
         });
     }

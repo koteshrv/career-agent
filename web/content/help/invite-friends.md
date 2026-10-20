@@ -17,7 +17,7 @@ The link is remembered in your friend's browser for 30 days, so they can look ar
 
 ## Bonus credits
 
-Invite credits sit on top of your plan's monthly [AI credits](/help/ai-credits):
+Invite credits sit on top of your monthly [AI credits](/help/ai-credits):
 
 - They are spent only after your monthly credits run out, the ones expiring soonest first.
 - They do not reset at the start of the month. Each batch lasts **60 days** from the day it was given, then expires.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { CircleCheck, Search } from 'lucide-react';
+import { CircleCheck, Search, Building2, Sparkles, ScanSearch, FileText, KanbanSquare, MousePointerClick, type LucideIcon } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { AutofillDemo } from '../components/AutofillDemo';
@@ -13,10 +13,11 @@ import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-// Shown until the bot check passes, and to crawlers: the index totals and six real rows, copied on 18 Oct 2026.
+// Shown until the bot check passes, and to crawlers: the index totals and six real rows, copied on 20 Oct 2026.
+// Refresh these numbers when the corpus changes materially (live: /v1/companies?limit=1 totals), or the page shows one count, then another.
 // ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
 // except the remote count, which has no endpoint of its own.
-const SNAPSHOT_TOTALS = { active_jobs: 198_214, companies: 266 };
+const SNAPSHOT_TOTALS = { active_jobs: 178_578, companies: 264 };
 const SNAPSHOT_COUNTRIES = 62;
 const REMOTE_ROLES = '5,900';
 const SAMPLE: Job[] = [
@@ -81,21 +82,16 @@ function Posting({ job, sample, className }: { job: Job; sample: boolean; classN
 const IN_INDIA = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Calcutta' || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Kolkata'; } catch { return false; } })();
 
 /** The hero: the newest postings from the job index, or the saved sample until the bot check passes. */
-function LatestPostings() {
+function LatestPostings({ totals, countryCount }: { totals: { active_jobs: number; companies: number }; countryCount: number }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
   // The public default feed: no bot check and not counted against a visitor's searches. India first on Indian time.
   const { data, error } = useSWR<JobsResponse>(DEFAULT_FEED_URL, defaultFeedFetcher, opts);
-  // Same key as the jobs toolbar, so the feed opens with the count already loaded.
-  const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
-  const { data: countries } = useSWR<CountriesResponse>('/v1/countries', fetcher, opts);
   const inIndia = IN_INDIA && data?.jobs ? data.jobs.filter((j) => j.country_code === 'IN') : [];
   const indiaOnly = inIndia.length >= PANEL_SIZE || (IN_INDIA && !data);
   const newest = inIndia.length >= PANEL_SIZE ? inIndia : data?.jobs;
   const live = newest?.length ? newest.slice(0, PANEL_SIZE) : null;
-  const totals = index?.totals ?? SNAPSHOT_TOTALS;
-  const countryCount = countries?.countries?.length || SNAPSHOT_COUNTRIES;
 
   return (
     // One grid for the whole page: on very wide screens the text sits in the left column and the postings in the
@@ -166,6 +162,18 @@ function LatestPostings() {
   );
 }
 
+/** "178k+" from a total: the thousands, rounded down. */
+const thousands = (n: number) => `${Math.floor(n / 1000)}k+`;
+
+const FEATURES: { icon: LucideIcon; title: string; body: (jobs: string) => string; to?: string }[] = [
+  { icon: Building2, title: 'Search jobs straight from employers', body: (j) => `${j} postings from employers’ own career sites. Filter by country, workplace and date. Every posting links to its source.` },
+  { icon: Sparkles, title: 'A ranked list made for you', body: () => 'Add your resume once. Jobs are ranked against your skills, target roles and experience, with the skills you have and the ones the job still wants.' },
+  { icon: ScanSearch, title: 'AI evaluation', body: () => 'Ask for a full read of any posting against your profile: a score, why, and the gaps.' },
+  { icon: FileText, title: 'Tailored resume and cover letter', body: () => 'Drafts written from your own profile and the posting. You edit before sending.' },
+  { icon: KanbanSquare, title: 'Track every application', body: () => 'A simple pipeline from saved to offer, with notes and follow-ups.' },
+  { icon: MousePointerClick, title: 'Autofill with the browser extension', body: () => 'Fills application forms from your profile and stops before Submit. Nothing is sent without you. Installed from GitHub during the beta.', to: '/extension' },
+];
+
 const DIFFERENCES = [
   ['You press Submit', 'The extension fills the form from your profile and stops there. Nothing goes to an employer in your name without you.'],
   ['Fewer, better, first', 'Each score comes with the skills you bring and the ones they also want, so your evening goes on the ten postings worth it, while they are new.'],
@@ -222,13 +230,34 @@ function Points({ items, className }: { items: readonly (readonly [string, strin
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
+  // Same key as the jobs toolbar. The snapshot shows (static, no animation) until the live totals arrive, then swaps in place.
+  const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
+  const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
+  const { data: countries } = useSWR<CountriesResponse>('/v1/countries', fetcher, opts);
+  const totals = index?.totals ?? SNAPSHOT_TOTALS;
+  const countryCount = countries?.countries?.length || SNAPSHOT_COUNTRIES;
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
     <Page width="full">
       <div className="pt-2 sm:pt-8">
-        <LatestPostings />
+        <LatestPostings totals={totals} countryCount={countryCount} />
       </div>
+
+      <section aria-labelledby="what" className="mt-16 border-t border-border pt-10">
+        <h2 id="what" className="text-2xl font-semibold tracking-tight text-foreground">What you can do</h2>
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(({ icon: Icon, title, body, to }) => (
+            <li key={title} className="relative rounded-md border border-border bg-card p-5 hover:bg-muted/60">
+              <Icon aria-hidden="true" className="size-6 text-primary-text" />
+              <h3 className="mt-3 text-lg font-medium text-foreground">
+                {to ? <Link to={to} className="after:absolute after:inset-0">{title}</Link> : title}
+              </h3>
+              <p className="mt-1.5 text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <Band
         id="differ"
