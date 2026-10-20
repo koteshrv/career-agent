@@ -242,8 +242,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export type FeedbackKind = 'bug' | 'job' | 'idea' | 'other';
-export interface FeedbackInput { kind: FeedbackKind; message: string; page_url?: string; job_id?: string; contact_email?: string }
-/** POST /v1/feedback. Works signed out. 429: too many reports. */
+export interface FeedbackInput { kind: FeedbackKind; message: string; page_url?: string; job_id?: string }
+/** POST /v1/feedback. Signed in only (401 otherwise). 429: too many reports. */
 export const sendFeedback = (input: FeedbackInput) => call<unknown>('/v1/feedback', { method: 'POST', body: JSON.stringify(input) });
 
 export interface AdminReport {
