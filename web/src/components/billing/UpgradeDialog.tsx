@@ -39,9 +39,9 @@ export function UpgradeDialog({ open, onClose: close, reason }: { open: boolean;
 
   if (BETA_FREE) {
     return (
-      <Dialog open={open} onClose={onClose} title="Free during the beta" description="Paid plans will come later."
-        footer={<Button asChild variant="ghost"><Link to="/report" onClick={onClose}>Tell us what you would pay for</Link></Button>}>
-        <p className="text-sm text-foreground">You can use everything for now.</p>
+      <Dialog open={open} onClose={onClose} title="CareerAgent is free" description="Everything is included."
+        footer={<Button asChild variant="ghost"><Link to="/report" onClick={onClose}>Report a problem</Link></Button>}>
+        <p className="text-sm text-foreground">If something here does not work for you, tell us.</p>
       </Dialog>
     );
   }

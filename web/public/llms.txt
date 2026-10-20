@@ -5,7 +5,7 @@
 ## Web application
 - URL: https://careeragent.fyi
 - Job pages: https://careeragent.fyi/jobs/{id}
-- Free during the beta: every feature is free while we test
+- Free: every feature is free
 - Help: https://careeragent.fyi/help
 - Blog: https://careeragent.fyi/blog (including a dated, sourced comparison with other job search tools: https://careeragent.fyi/blog/careeragent-vs-other-job-search-tools)
 - Browser extension: autofills job application forms; it never signs in or submits for the user (https://careeragent.fyi/help/browser-extension)

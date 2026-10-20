@@ -17,6 +17,7 @@ import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { UpgradeDialog } from '../components/billing/UpgradeDialog';
 import { useAiGate } from '../lib/saas/flags';
+import { BETA_FREE } from '../lib/beta';
 import { aiError, draftWithAi, tailorResume } from '../lib/saas/ai';
 import { ApiError, saas } from '../lib/saas/client';
 import { parseResumeDraft, profileResume, resumeText, type TailoredResume } from '../lib/tailoredResume';
@@ -265,8 +266,8 @@ export function Drafts() {
         title="Drafts"
         description={
           isResume
-            ? 'AI reorders and rewords your profile for the posting. It never adds employers, dates, degrees or numbers you did not list. Edit the wording, then download the PDF. Tailoring uses one AI credit; the PDF is free.'
-            : 'Written by AI from your profile and the posting. Each draft uses one AI credit. Edit before you send.'
+            ? 'AI reorders and rewords your profile for the posting. It never adds employers, dates, degrees or numbers you did not list. Edit the wording, then download the PDF.' + (BETA_FREE ? '' : ' Tailoring uses one AI credit; the PDF is free.')
+            : 'Written by AI from your profile and the posting.' + (BETA_FREE ? '' : ' Each draft uses one AI credit.') + ' Edit before you send.'
         }
       />
 

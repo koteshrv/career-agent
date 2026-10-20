@@ -22,7 +22,7 @@ Your account stores:
 - your match scores, with the reasons;
 - the drafts you generate (the latest 24) and the answers you save for application forms;
 - resume PDFs and documents, only if you upload or save them ([Resumes and documents](/help/resumes-and-documents));
-- your plan and usage records.
+- your usage records.
 
 **What you write is encrypted.** Your profile, notes, drafts and saved answers are encrypted on our servers. A pipeline entry's stage and dates are not, so the service can sort and count them.
 
@@ -34,7 +34,7 @@ Match scores, drafts, AI answers and reading your resume run on Google's Gemini 
 
 - Your CTC is left out of match scoring. It is sent only with AI answers and tailored resumes, so an answer to "What is your expected CTC?" can use it.
 - Equal-opportunity answers and consent questions are never sent to the AI.
-- We keep a record that an AI request happened, for limits and billing, but not what you sent. What the AI returns is kept only where it is part of your account: your match scores and your drafts.
+- We keep a record that an AI request happened, for fair-use limits, but not what you sent. What the AI returns is kept only where it is part of your account: your match scores and your drafts.
 
 ## What we never do
 
@@ -51,7 +51,7 @@ Deletion **cannot be undone**. Your access ends immediately. It:
 - signs you out everywhere and disconnects the extension, Telegram and any self-hosted install;
 - frees your email address, so it can open a brand-new account.
 
-We erase the data within 90 days: your account, email and sign-in; your profile, pipeline, match scores, drafts, saved answers, AI usage history and AI credit usage; and every resume and document stored in your account. Until then it is kept only for fraud and billing checks, and never used otherwise.
+We erase the data within 90 days: your account, email and sign-in; your profile, pipeline, match scores, drafts, saved answers, AI usage history; and every resume and document stored in your account. Until then it is kept only for fraud checks, and never used otherwise.
 
 To keep a copy, use **Download your data** in [Settings](/settings) first.
 

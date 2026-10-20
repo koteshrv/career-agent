@@ -2,7 +2,7 @@ import { BETA_FREE } from '../lib/beta';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
-import { capNotice, DAILY_LIMITS, RESULT_LIMITS, resetPhrase } from '../lib/saas/limits';
+import { capNotice, DAILY_LIMIT_NOTICE, DAILY_LIMITS, RESULT_LIMITS, resetPhrase } from '../lib/saas/limits';
 import { cn } from '../lib/utils';
 
 const n = (v: number) => v.toLocaleString('en-US');
@@ -34,7 +34,7 @@ export function QuotaNotice({ className }: { className?: string }) {
   // Basic browses as Free does.
   const plan = session ? (session.subscription.plan === 'basic' ? 'free' : session.subscription.plan) : null;
 
-  const title = plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
+  const title = BETA_FREE && plan ? DAILY_LIMIT_NOTICE : plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
   const body =
     plan === 'pro' || (BETA_FREE && plan)
       ? null
@@ -47,7 +47,7 @@ export function QuotaNotice({ className }: { className?: string }) {
       <p className="text-sm font-medium text-foreground">{title}</p>
       {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
       {plan !== 'pro' && !(BETA_FREE && plan) && <Cta action={plan ? 'upgrade' : 'sign_in'} />}
-      <p className="mt-2 text-xs text-muted-foreground">{resetLine()}</p>
+      {!(BETA_FREE && plan) && <p className="mt-2 text-xs text-muted-foreground">{resetLine()}</p>}
     </div>
   );
 }

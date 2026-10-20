@@ -1,7 +1,8 @@
-import { parseArticle, sortArticles, articleTitle, SECTIONS, type Article, type Section } from './articles';
+import { BETA_FREE } from './beta';
+import { shown, parseArticle, sortArticles, articleTitle, SECTIONS, type Article, type Section } from './articles';
 
 const load = (section: Section, files: Record<string, string>) =>
-  sortArticles(section, Object.entries(files).map(([path, raw]) => parseArticle(path.replace(/^.*\/|\.md$/g, ''), raw)));
+  sortArticles(section, shown(Object.entries(files).map(([path, raw]) => parseArticle(path.replace(/^.*\/|\.md$/g, ''), raw)), BETA_FREE));
 
 export const ARTICLES: Record<Section, Article[]> = {
   help: load('help', import.meta.glob<string>('/content/help/*.md', { query: '?raw', import: 'default', eager: true })),

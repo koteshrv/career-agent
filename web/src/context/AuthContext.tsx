@@ -1,3 +1,4 @@
+import { BETA_FREE } from '../lib/beta';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, saas } from '../lib/saas/client';
 import { clearRef, isNewAccount, pendingRef } from '../lib/referral';
@@ -99,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (r) => {
         clearRef();
         if (r.status !== 'rewarded') return;
-        toast(`A friend invited you: you both got ${r.credits ?? 20} AI credits.`, 'success');
+        if (!BETA_FREE) toast(`A friend invited you: you both got ${r.credits ?? 20} AI credits.`, 'success');
         void refresh();
       },
       (e) => { if (e instanceof ApiError && e.status > 0 && e.status < 500) clearRef(); },

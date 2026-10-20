@@ -2,12 +2,12 @@
  * Help and blog articles: markdown files in content/help and content/blog with a small frontmatter block.
  * No imports, so scripts/build-content.mjs (the static HTML for crawlers) runs the same code in node.
  */
-export interface ArticleMeta { title: string; description: string; date: string; updated: string; order: number }
+export interface ArticleMeta { title: string; description: string; date: string; updated: string; order: number; hidden?: boolean }
 export interface Article extends ArticleMeta { slug: string; body: string }
 export type Section = 'help' | 'blog';
 
 export const SECTIONS: Record<Section, { path: string; name: string; description: string }> = {
-  help: { path: '/help', name: 'Help centre', description: 'How CareerAgent works: jobs, match scores, AI credits, the browser extension, your pipeline, billing and privacy.' },
+  help: { path: '/help', name: 'Help centre', description: 'How CareerAgent works: jobs, match scores, AI features, the browser extension, your pipeline and privacy.' },
   blog: { path: '/blog', name: 'Blog', description: 'Notes from the people building CareerAgent on job searching in India and how hiring systems really work.' },
 };
 
@@ -24,8 +24,11 @@ export function parseArticle(slug: string, raw: string): Article {
     if (kv) meta[kv[1]] = kv[2].replace(/^"(.*)"$/, '$1');
   }
   for (const key of ['title', 'description', 'date'] as const) if (!meta[key]) throw new Error(`${slug}: frontmatter needs ${key}`);
-  return { slug, title: meta.title, description: meta.description, date: meta.date, updated: meta.updated || meta.date, order: Number(meta.order) || 0, body: m[2].trim() };
+  return { slug, title: meta.title, description: meta.description, date: meta.date, updated: meta.updated || meta.date, order: Number(meta.order) || 0, ...(meta.hidden === 'true' && { hidden: true }), body: m[2].trim() };
 }
+
+/** Drops articles marked `hidden: true` while the app is free (BETA_FREE): their pages describe plans and billing. */
+export const shown = (list: Article[], free: boolean) => list.filter((a) => !(a.hidden && free));
 
 /** Help by `order`, blog newest first. */
 export const sortArticles = (section: Section, list: Article[]) =>

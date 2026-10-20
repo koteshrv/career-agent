@@ -20,6 +20,7 @@ import { ScoreBadge } from './MatchEstimate';
 import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
 import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
+import { BETA_FREE } from '../lib/beta';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
 import { useAiGate } from '../lib/saas/flags';
 import { usePins, togglePin } from '../lib/foryou';
@@ -125,7 +126,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
     const job = { id: current.id, title: current.title, company: current.company, location: location || undefined, description: description.slice(0, 4000) };
     try {
       const { results } = await evaluateJobs([job], getStoredProfile());
-      if (results.length === 0) toast('The AI could not score this posting. No credit was used.', 'error');
+      if (results.length === 0) toast('The AI could not score this posting. Try again.', 'error');
       else saveEvaluations(results);
     } catch (e) {
       const { message, upgrade } = aiError(e);
@@ -295,7 +296,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                      </Button>
                    </UpgradeGate>
                    <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
-                     {!description ? 'No description to read' : aiGate === 'ok' ? '1 AI credit' : 'Scores this posting against your profile'}
+                     {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? '1 AI credit' : 'Scores this posting against your profile'}
                    </span>
                    <p className="text-[11px] text-muted-foreground max-w-[200px] leading-tight">
                      For batch evaluation, go to <Link to="/matches" className="text-primary hover:underline font-medium">For you</Link>.

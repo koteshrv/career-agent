@@ -1,3 +1,4 @@
+import { BETA_FREE } from './lib/beta';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { Header } from './components/Header';
@@ -112,10 +113,10 @@ function App() {
                         {HOSTED && <Route path="/report" element={<Report />} />}
                         {HOSTED && <Route path="/admin/reports" element={<RequireAuth><AdminReports /></RequireAuth>} />}
                         <Route path="/share" element={<Share />} />
-                        <Route path="/pricing" element={<Pricing />} />
-                        <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
+                        <Route path="/pricing" element={BETA_FREE ? <Navigate to="/" replace /> : <Pricing />} />
+                        <Route path="/checkout" element={BETA_FREE ? <Navigate to="/" replace /> : <RequireAuth><Checkout /></RequireAuth>} />
                         <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
-                        <Route path="/account/billing" element={<RequireAuth><AccountBilling /></RequireAuth>} />
+                        <Route path="/account/billing" element={<RequireAuth>{BETA_FREE ? <Navigate to="/account" replace /> : <AccountBilling />}</RequireAuth>} />
 
                         <Route path="*" element={<Navigate to="/jobs" replace />} />
                       </Routes>

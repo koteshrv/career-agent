@@ -2,6 +2,7 @@
 title: Invite friends, get AI credits
 description: How invite links work, how many credits you and a friend get, the monthly cap, the 60-day expiry, and the rules that keep invites fair.
 date: 2026-10-19
+hidden: true
 order: 4.6
 ---
 

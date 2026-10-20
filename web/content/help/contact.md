@@ -1,19 +1,18 @@
 ---
 title: Contact and support
-description: How to reach a person about your account, billing, a wrong job posting, privacy or a bug.
+description: How to reach a person about your account, a wrong job posting, privacy or a bug.
 date: 2026-10-18
 updated: 2026-10-19
 order: 10
 ---
 
-## Questions about your account or billing
+## Questions about your account
 
-Our [Contact](/contact) page has the email address and other ways to reach us. If your question is about AI credits, write from the email address on your account, and include the payment reference from your receipt for anything about a payment.
+Our [Contact](/contact) page has the email address and other ways to reach us. For a question about your account, write from the email address on it.
 
 Before you write, these pages answer the most common questions:
 
-- [Billing, refunds and cancelling](/help/billing-and-refunds)
-- [AI credits and limits](/help/ai-credits)
+- [AI features](/help/ai-credits)
 - [Search limits](/help/search-limits)
 - [Resumes and documents](/help/resumes-and-documents)
 

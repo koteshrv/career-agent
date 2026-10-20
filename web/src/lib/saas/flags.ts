@@ -1,4 +1,5 @@
 import { useEntitlement } from '../../context/AuthContext';
+import { BETA_FREE } from '../beta';
 import type { Feature } from './types';
 
 export type AiGate = 'ok' | 'loading' | 'signin' | 'upgrade' | 'empty';
@@ -9,5 +10,5 @@ export function useAiGate(feature: Feature): AiGate {
   if (loading) return 'loading';
   if (!signedIn) return 'signin';
   if (!allowed) return 'upgrade';
-  return creditsLeft > 0 ? 'ok' : 'empty';
+  return BETA_FREE || creditsLeft > 0 ? 'ok' : 'empty';
 }

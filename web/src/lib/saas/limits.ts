@@ -5,7 +5,9 @@
 export interface LimitBody {
   code?: unknown; limit?: unknown; scope?: unknown; resets_at?: unknown; feature?: unknown; resetsAt?: unknown; needed?: unknown; left?: unknown;
 }
-type Plan = 'free' | 'basic' | 'pro';
+/** 'beta' is the free-for-everyone build (BETA_FREE): every limit reads as the plain daily message, with no numbers or upgrade. */
+type Plan = 'free' | 'basic' | 'pro' | 'beta';
+export const DAILY_LIMIT_NOTICE = 'You\u2019ve reached today\u2019s limit for this. Try again tomorrow.';
 export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused' | 'allowance'; message: string; upgrade: boolean }
 
 /** What one call of each kind spends (career-agent-api src/saas/credits.ts), when the API does not say. */
@@ -131,6 +133,10 @@ const upgradeHint = (plan: Plan) =>
   plan === 'basic' ? ` Upgrade to Pro for ${PLAN_CREDITS.pro.toLocaleString('en-IN')} a month.` : ' Upgrade to Basic or Pro for more.';
 
 export function limitInfo(status: number, body: LimitBody, plan: Plan = 'free', now = new Date()): LimitInfo | null {
+  if (plan === 'beta' && ((status === 402 && (body.code === 'out_of_credits' || body.code === 'allowance_exhausted')) || (status === 429 && body.code === 'ai_limit'))) {
+    return { kind: status === 429 ? 'ai_limit' : 'allowance', upgrade: false, message: DAILY_LIMIT_NOTICE };
+  }
+  if (plan === 'beta') plan = 'pro';
   if (status === 402 && body.code === 'out_of_credits') {
     const day = resetDay(body.resetsAt);
     const resets = day ? ` Credits reset on ${day}.` : '';

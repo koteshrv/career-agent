@@ -121,3 +121,11 @@ test('cannotRecur spots a card that cannot hold a recurring mandate', () => {
   assert.equal(cannotRecur({ error: { description: 'Your payment was declined by the bank' } }), false);
   assert.equal(cannotRecur({}), false);
 });
+
+test('beta: credit and daily limits read as one plain message, no numbers or upgrade', () => {
+  const msg = 'You\u2019ve reached today\u2019s limit for this. Try again tomorrow.';
+  for (const [s, b] of [[402, { code: 'out_of_credits', needed: 2, left: 1 }], [402, { code: 'allowance_exhausted', limit: 5 }], [429, { code: 'ai_limit', resets_at: '2026-10-21T00:00:00Z' }]] as const) {
+    assert.deepEqual(limitInfo(s, b, 'beta')?.message, msg);
+    assert.equal(limitInfo(s, b, 'beta')?.upgrade, false);
+  }
+});

@@ -50,7 +50,7 @@ When an employer's site confirms that your application went through, the extensi
 
 ## AI help in forms
 
-Once the extension is connected to your account (see above), it can ask the AI which profile field an unusual question wants, and draft an answer to an open question for you to edit. Only the form's question labels and options are sent to work out which field is which, never your profile values. Answering a question uses one of your monthly [AI answers](/help/ai-credits); working out an unusual field uses one only when the AI has to be asked, and the usual fields never do. Without a connection, autofill still works from your profile, without AI.
+Once the extension is connected to your account (see above), it can ask the AI which profile field an unusual question wants, and draft an answer to an open question for you to edit. Only the form's question labels and options are sent to work out which field is which, never your profile values. The usual fields never need the AI; it is only asked for an unusual field or an open question. Without a connection, autofill still works from your profile, without AI.
 
 ## What it stores
 

@@ -54,7 +54,7 @@ export function AccountResumes() {
       await mutate();
       toast(`Kept ${file.name} in your account`, 'success');
     } catch (err) {
-      const info = err instanceof ApiError ? limitInfo(err.status, err.body, BETA_FREE ? 'pro' : plan) : null;
+      const info = err instanceof ApiError ? limitInfo(err.status, err.body, BETA_FREE ? 'beta' : plan) : null;
       if (info) setLimit(info);
       else toast(say(err), 'error');
     } finally {
@@ -78,7 +78,7 @@ export function AccountResumes() {
       title="Resumes"
       description={`PDFs kept in your account, so they follow you to any browser. Mark the one to use by default as primary.${BETA_FREE ? "" : " "}${BETA_FREE ? "" : plan === 'pro' ? `Pro keeps ${cap}.` : `Free keeps ${cap}; Pro keeps ${RESUME_LIMITS.pro}.`}`}
       panel
-      actions={<span className="shrink-0 text-sm tabular-nums text-muted-foreground">{resumes.length} of {cap}</span>}
+      actions={BETA_FREE ? undefined : <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{resumes.length} of {cap}</span>}
     >
       {resumes.length === 0 ? (
         <p className="text-sm text-muted-foreground">No resumes yet. Add a PDF up to 2 MB.</p>
@@ -159,7 +159,7 @@ export function AccountDocuments() {
     <Section
       id="documents"
       title="Documents"
-      description={`Tailored resumes and cover letters you saved from Drafts. We keep your latest ${DOCUMENT_LIMITS[plan]}${plan === 'free' && !BETA_FREE ? ` (${DOCUMENT_LIMITS.pro} on Pro)` : ''}, each for ${DOCUMENT_DAYS} days; download anything you want to keep longer.`}
+      description={BETA_FREE ? 'Tailored resumes and cover letters you saved from Drafts.' : `Tailored resumes and cover letters you saved from Drafts. We keep your latest ${DOCUMENT_LIMITS[plan]}${plan === 'free' && !BETA_FREE ? ` (${DOCUMENT_LIMITS.pro} on Pro)` : ''}, each for ${DOCUMENT_DAYS} days; download anything you want to keep longer.`}
       panel
     >
       {docs.length === 0 ? (

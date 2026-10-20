@@ -1,3 +1,4 @@
+import { BETA_FREE } from '../../lib/beta';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Gift, Loader2 } from 'lucide-react';
@@ -137,7 +138,7 @@ export function SignIn() {
           )}
         </p>
 
-        {invited && (
+        {invited && !BETA_FREE && (
           <p className="mt-5 flex gap-2.5 rounded-md border border-border bg-card px-3.5 py-3 text-sm text-foreground">
             <Gift className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
             <span>A friend invited you: you&rsquo;ll both get 20 AI credits when you create your account.</span>
@@ -223,8 +224,8 @@ export function SignIn() {
 
         <p className="mt-10 border-t border-border pt-6 text-sm text-muted-foreground">
           <span className="text-foreground">Why sign in?</span> A free account gets you up to {RESULT_LIMITS.free} results per search
-          ({RESULT_LIMITS.anon} without one), {freeCredits.toLocaleString('en-IN')} <Link to="/help/ai-credits" className={a}>AI credits</Link> a
-          month for match scores and drafts, a stored resume, and AI help in the browser extension. No card needed.
+          ({RESULT_LIMITS.anon} without one), {BETA_FREE ? 'AI match scores and drafts' : <>{freeCredits.toLocaleString('en-IN')} <Link to="/help/ai-credits" className={a}>AI credits</Link> a
+          month for match scores and drafts</>}, a stored resume, and AI help in the browser extension. No card needed.
         </p>
       </div>
     </Page>

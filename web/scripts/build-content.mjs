@@ -15,7 +15,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { build } from 'vite';
-import { parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
+import { BETA_FREE } from '../src/lib/beta.ts';
+import { shown, parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
 
 if (process.env.VITE_APP_MODE === 'selfhosted') {
   console.log('build-content: self-hosted build, no help or blog pages');
@@ -71,7 +72,7 @@ const rssItems = [];
 for (const section of /** @type {const} */ (['help', 'blog'])) {
   const { path, name, description } = SECTIONS[section];
   const dir = new URL(`content/${section}/`, root);
-  const list = sortArticles(section, readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => parseArticle(f.slice(0, -3), readFileSync(new URL(f, dir), 'utf8'))));
+  const list = sortArticles(section, shown(readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => parseArticle(f.slice(0, -3), readFileSync(new URL(f, dir), 'utf8'))), BETA_FREE));
 
   const links = list.map((a) => `<li><a href="${path}/${a.slug}">${esc(a.title)}</a><p>${esc(a.description)}</p></li>`).join('');
   sitemap.push({ loc: writePage(path, { title: `${name} | CareerAgent`, description, body: `<h1>${esc(name)}</h1><p>${esc(description)}</p><ul>${links}</ul>` }), lastmod: list.map((a) => a.updated).sort().at(-1) });

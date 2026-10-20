@@ -16,13 +16,12 @@ Under [Account](/account), **Resumes** keeps PDF copies of your resume in your C
 - Mark one as **primary** to use it by default.
 - Files are encrypted before they are stored. You can download or delete them at any time.
 
-If you use **Fill from resume with AI** (1 AI credit) while signed in, the PDF you choose is also kept here when you apply the results, if it is 2 MB or smaller.
+If you use **Fill from resume with AI** while signed in, the PDF you choose is also kept here when you apply the results, if it is 2 MB or smaller.
 
 ## In your account: generated documents
 
 Tailored resume PDFs you save to your account from [Drafts](/drafts) appear under **Documents**.
 
-- **Your latest 5 are kept.** When you save a new one past the limit, the oldest is removed.
 - **Each document is kept for 90 days**, then deleted automatically. Download anything you want to keep for longer.
 
 ## In the browser extension
@@ -31,7 +30,7 @@ The resumes on your [Profile](/profile) page are stored inside the browser exten
 
 ## Drafts
 
-Cover letters, cold emails and tailored resumes written on [Drafts](/drafts) are saved in your account, encrypted, so you can reopen them on any device. The 24 most recent are kept. Each AI draft or tailored resume uses one of your monthly [drafts](/help/ai-credits). A tailored resume only reorders and rewords what your profile says: an employer, date, degree or number that is not in your profile is removed. You can edit the summary, skills and bullets before you download the PDF, which costs nothing and works on your phone too.
+Cover letters, cold emails and tailored resumes written on [Drafts](/drafts) are saved in your account, encrypted, so you can reopen them on any device. A tailored resume only reorders and rewords what your profile says: an employer, date, degree or number that is not in your profile is removed. You can edit the summary, skills and bullets before you download the PDF, which costs nothing and works on your phone too.
 
 ## Deleting
 

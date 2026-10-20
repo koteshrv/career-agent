@@ -64,7 +64,7 @@ export function Report() {
   }
   return (
     <Page>
-      <PageHeader title="Report a problem" description="CareerAgent is in free beta. Tell us what went wrong or what you would change." />
+      <PageHeader title="Report a problem" description="CareerAgent is free. Tell us what went wrong or what you would change." />
       <form onSubmit={submit} className="mt-6 space-y-4">
         {error && <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
         <Field label="What is this about?">

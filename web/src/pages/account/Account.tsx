@@ -105,7 +105,7 @@ export function Account() {
         </dl>
       </Section>
 
-      <Section id="plan" title="Plan" description={BETA_FREE ? 'Free beta: every feature is free while we test.' : plan.tagline} panel actions={<PlanBadge plan={subscription.plan} />}>
+      {!BETA_FREE && <Section id="plan" title="Plan" description={BETA_FREE ? 'Free beta: every feature is free while we test.' : plan.tagline} panel actions={<PlanBadge plan={subscription.plan} />}>
         {/* Every plan has a monthly pool (Free and Basic too); an account without one (an older API) gets the plan summary. */}
         {usage.features || (usage.credits?.limit ?? usage.creditsIncluded) > 0 || (usage.credits?.bonus ?? 0) > 0 ? (
           <CreditMeter usage={usage} />
@@ -127,9 +127,9 @@ export function Account() {
             </Button>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      {referrals.data && (
+      {!BETA_FREE && referrals.data && (
         <Section
           id="invite"
           title="Invite friends, get credits"

@@ -65,10 +65,10 @@ export function AccountMenu() {
         <div className="px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-sm font-semibold text-foreground">{user.name || user.email}</p>
-            <PlanBadge plan={subscription.plan} />
+            {!BETA_FREE && <PlanBadge plan={subscription.plan} />}
           </div>
           {user.name && <p className="truncate text-sm text-muted-foreground">{user.email}</p>}
-          {left && <p className="mt-1 text-xs text-muted-foreground tabular-nums">{left}</p>}
+          {!BETA_FREE && left && <p className="mt-1 text-xs text-muted-foreground tabular-nums">{left}</p>}
         </div>
         <div className="my-1 h-px bg-border" aria-hidden="true" />
         <nav aria-label="Account">

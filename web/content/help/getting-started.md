@@ -18,7 +18,7 @@ Before the first jobs load you may see a short "One quick check" screen. That is
 
 ## When you need to sign in
 
-You only need an account for the AI features (AI match scores, AI drafts, filling your profile from your resume) and for keeping resumes in your account. Everything is free during the beta; each account gets a monthly pool of [AI credits](/help/ai-credits). Sign in from the top right of any page with:
+You only need an account for the AI features (AI match scores, AI drafts, filling your profile from your resume) and for keeping resumes in your account. CareerAgent is free; [how the AI features work](/help/ai-credits). Sign in from the top right of any page with:
 
 - **Google**,
 - **GitHub**, or

@@ -14,13 +14,13 @@ A match score is an AI's reading of how well a job fits your profile. It reads t
 - a verdict: **Apply**, **Maybe** or **Skip**;
 - a short reason, with what **you bring** and what **they also want**.
 
-A score is an opinion, not a guarantee. It can miss things a recruiter would notice, so read the posting before you decide. Each score uses an [AI credit](/help/ai-credits).
+A score is an opinion, not a guarantee. It can miss things a recruiter would notice, so read the posting before you decide.
 
 ## How to get one
 
-- **One job at a time.** Open a posting and press **Evaluate**. It uses 1 of your monthly [AI credits](/help/ai-credits). If the AI cannot score the posting, none is used.
-- **Many at once.** On [For you](/matches), choose **Evaluate with AI** and pick how many postings to score (20, 50, 100 or all). You see the most it can cost before you start, and you can stop at any time.
-- **Automatically.** Your account also scores new postings that look like a fit in the background, without using your credits. These appear in For you, marked "Scored by your account". Background scores are kept for 90 days.
+- **One job at a time.** Open a posting and press **Evaluate**. If the AI cannot score the posting, it is not counted.
+- **Many at once.** On [For you](/matches), choose **Evaluate with AI** and pick how many postings to score (20, 50, 100 or all). You can stop at any time.
+- **Automatically.** Your account also scores new postings that look like a fit in the background, These appear in For you, marked "Scored by your account". Background scores are kept for 90 days.
 
 Every score is kept in your account, so it shows on every device you sign in on, and For you is the same list everywhere. Scores you ask for are kept until you delete your account.
 

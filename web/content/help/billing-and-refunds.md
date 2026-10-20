@@ -3,6 +3,7 @@ title: Billing, refunds and cancelling
 description: How Basic and Pro are billed, paying once when your card cannot auto-renew, switching plans, how to cancel, why payments are not refunded, and what happens when a plan ends.
 date: 2026-10-19
 updated: 2026-10-19
+hidden: true
 order: 8
 ---
 

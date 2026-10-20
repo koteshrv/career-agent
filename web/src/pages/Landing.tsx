@@ -193,7 +193,7 @@ const FORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
-    a: 'Yes. While CareerAgent is in beta, everything is free: search, your ranked For you list, AI evaluations, tailored resumes and cover letters, and the tracker. AI features come with a generous monthly allowance, shown on your Account page.',
+    a: 'Yes. CareerAgent is free: search, your ranked For you list, AI evaluations, tailored resumes and cover letters, and the tracker.',
   },
   {
     q: 'Where do the jobs come from?',
@@ -268,7 +268,7 @@ export function Landing() {
         <LatestPostings totals={totals} countryCount={countryCount} />
       </div>
 
-      <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing. Everything here is free while CareerAgent is in beta.">
+      <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing. Everything here is free.">
         <ul className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
           {FEATURES.map(({ icon: Icon, title, body, to }) => (
             <li key={title}>
