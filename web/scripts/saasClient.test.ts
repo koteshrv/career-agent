@@ -31,3 +31,15 @@ test('body-less mutations still send content-type: application/json (the API 415
     ['GET /v1/auth/session', undefined],
   ]);
 });
+
+test('listCandidates asks for the vector ranking with a limit and returns the body as is', async () => {
+  const seen: string[] = [];
+  const body = { mode: 'vector', candidates: [{ job: { id: 'j1' }, similarity: 0.8, score: null }] };
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    seen.push(`${init.method ?? 'GET'} ${new URL(url).pathname}${new URL(url).search}`);
+    return Response.json(body);
+  }) as typeof fetch;
+  assert.deepEqual(await saas().listCandidates(100), body);
+  await saas().listCandidates();
+  assert.deepEqual(seen, ['GET /v1/matches/candidates?limit=100', 'GET /v1/matches/candidates?limit=50']);
+});
