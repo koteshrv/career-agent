@@ -192,12 +192,36 @@ const FORMS = [
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
+    q: 'Is it free?',
+    a: 'Yes. While CareerAgent is in beta, everything is free: search, your ranked For you list, AI evaluations, tailored resumes and cover letters, and the tracker. AI features come with a generous monthly allowance, shown on your Account page.',
+  },
+  {
+    q: 'Where do the jobs come from?',
+    a: <>From employers’ own career sites, not from job boards or recruiting agencies. Each posting links to its source and shows when we last saw it there; roles that close there leave the feed. See <Link to="/portals" className={a}>every company we index</Link>.</>,
+  },
+  {
+    q: 'How does the match score work?',
+    a: 'Each job gets an estimate from your skills, target roles and experience, with the skills you have and the ones the job still wants. When you ask for an AI evaluation, the AI reads the whole posting against your profile and gives a score, the reasons and the gaps.',
+  },
+  {
+    q: 'Does it apply to jobs for me?',
+    a: 'No. The browser extension fills the application form from your profile and stops there. You check it and press Submit yourself, so nothing goes to an employer in your name without you.',
+  },
+  {
+    q: 'Which countries does it cover?',
+    a: 'Coverage is deepest in India so far, then the US, the UK, Europe, Singapore and the Middle East, plus remote roles. Filter by country on any list.',
+  },
+  {
+    q: 'Who is it for?',
+    a: 'Anyone looking for work, from new graduates to mid-career, in tech and outside it.',
+  },
+  {
     q: 'What happens to my data and my resume?',
     a: <>You can browse and search jobs without an account. Your profile, pipeline, scores and drafts are kept in your account so every device shows the same; what you write is encrypted, we never sell your data or show ads, and deleting your account deletes all of it. <Link to="/help/privacy-and-deleting-your-account" className={a}>Privacy and deleting your account</Link> sums it up; the <Link to="/privacy" className={a}>privacy policy</Link> lists every field and processor.</>,
   },
   {
-    q: 'Who is it for?',
-    a: 'Anyone 18 or older looking for work, from new graduates to mid-career, tech and non-tech, wherever you apply. Coverage is deepest in India so far.',
+    q: 'How do I report a problem or suggest something?',
+    a: <>Use <Link to="/report" className={a}>Report a problem</Link>, also linked in the banner at the top of every page. For a posting that is closed or wrong, use the flag on the posting itself.</>,
   },
 ];
 
@@ -244,20 +268,19 @@ export function Landing() {
         <LatestPostings totals={totals} countryCount={countryCount} />
       </div>
 
-      <section aria-labelledby="what" className="mt-16 border-t border-border pt-10">
-        <h2 id="what" className="text-2xl font-semibold tracking-tight text-foreground">What you can do</h2>
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing. Everything here is free while CareerAgent is in beta.">
+        <ul className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
           {FEATURES.map(({ icon: Icon, title, body, to }) => (
-            <li key={title} className="relative rounded-md border border-border bg-card p-5 hover:bg-muted/60">
-              <Icon aria-hidden="true" className="size-6 text-primary-text" />
-              <h3 className="mt-3 text-lg font-medium text-foreground">
-                {to ? <Link to={to} className="after:absolute after:inset-0">{title}</Link> : title}
+            <li key={title}>
+              <h3 className="flex items-center gap-2 text-lg font-medium text-foreground">
+                <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                {to ? <Link to={to} className="underline-offset-4 hover:underline">{title}</Link> : title}
               </h3>
-              <p className="mt-1.5 text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
+              <p className="mt-1.5 max-w-[60ch] text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
             </li>
           ))}
         </ul>
-      </section>
+      </Band>
 
       <Band
         id="differ"

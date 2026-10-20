@@ -579,7 +579,7 @@ export function Contact() {
         <h2>Support</h2>
         <p>
           Email <Email k="supportEmail" /><If k={['supportPhone']}> or call <F k="supportPhone" /></If>.
-          <If k={['supportResponseTime']}> We aim to answer within <F k="supportResponseTime" />.</If> Include the email address on your account if your question is about billing or
+          <If k={['supportResponseTime']}> We aim to answer within <F k="supportResponseTime" />.</If> Include the email address on your account if your question is about your account or
           AI credits.
         </p>
       </section>
@@ -587,8 +587,9 @@ export function Contact() {
       <section>
         <h2>Bugs and feature requests</h2>
         <p>
-          Email <Email k="supportEmail" /> with what happened and the page you were on. For a posting that is dead,
-          closed or wrong, use the flag on the posting itself.
+          Use <Link to="/report">Report a problem</Link> (also in the banner at the top of every page) and say what happened and
+          the page you were on, or email <Email k="supportEmail" />. For a posting that is dead, closed or wrong, use the flag on
+          the posting itself.
         </p>
       </section>
 
