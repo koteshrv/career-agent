@@ -24,7 +24,7 @@ export function AccountMenu() {
     const onAuthPage = pathname === '/signin' || pathname.startsWith('/auth/');
     return (
       <>
-        <PricingLink />
+        {!BETA_FREE && <PricingLink />}
         {!onAuthPage && (
           <Button asChild variant="primary" size="sm">
             <Link to={`/signin?next=${encodeURIComponent(pathname + search)}`}>Sign in</Link>
@@ -73,7 +73,7 @@ export function AccountMenu() {
         <div className="my-1 h-px bg-border" aria-hidden="true" />
         <nav aria-label="Account">
           <Link to="/account" onClick={close} className={item}>Account</Link>
-          <Link to="/account/billing" onClick={close} className={item}>Billing</Link>
+          {!BETA_FREE && <Link to="/account/billing" onClick={close} className={item}>Billing</Link>}
           {!isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>{subscription.plan === 'basic' ? 'Upgrade to Pro' : 'Upgrade'}</Link>}
           <div className="my-1 h-px bg-border" aria-hidden="true" />
           <button

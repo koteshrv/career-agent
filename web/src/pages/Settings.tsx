@@ -20,6 +20,7 @@ import { saas } from '../lib/saas/client';
 import { pushServerProfile } from '../lib/serverProfile';
 import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
 import { iosNotInstalled, promptInstall, useInstallPrompt } from '../lib/install';
+import { BETA_FREE } from '../lib/beta';
 import { useAuth } from '../context/AuthContext';
 
 export function Settings() {
@@ -203,6 +204,8 @@ export function Settings() {
             </dd>
           </div>
         </dl>
+        {/* Hidden during the beta: the default (off) stays. */}
+        {!BETA_FREE && (
         <label className="mt-4 flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
           <input
             type="checkbox"
@@ -218,6 +221,9 @@ export function Settings() {
             <span className="block text-sm text-muted-foreground mt-1">Off unless you turn it on. When on, the extension shares the job descriptions it sees on supported job boards, anonymous application outcomes (company and stage) for company response statistics, and autofill success counts. It never sends your name, email, resume or AI keys.</span>
           </span>
         </label>
+        )}
+        {/* Download, import, AI activity log and clear: hidden during the beta. */}
+        {!BETA_FREE && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button onClick={exportData} disabled={busy !== null || !signedIn} title={signedIn ? 'One JSON file with everything your account holds: profile, pipeline, scores, drafts, saved answers, resumes and documents.' : 'Sign in to download your data'}>
             <Download />
@@ -240,6 +246,7 @@ export function Settings() {
             Clear this browser
           </Button>
         </div>
+        )}
       </Section>
 
       
@@ -339,6 +346,9 @@ function NotificationsSection() {
   return (
     <Section id="notifications" title="Notifications">
       <div className="space-y-3">
+        {BETA_FREE ? (
+          <div className="relative">
+            <div aria-hidden="true" {...({ inert: '' } as object)} className="pointer-events-none select-none space-y-3 opacity-60 blur-[3px]">
         {canPush && (
           <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
             <input
@@ -366,6 +376,42 @@ function NotificationsSection() {
         )}
         {session && <EmailDigestRow pro={pro} />}
         {session && <TelegramRow pro={pro} />}
+            </div>
+            <div className="absolute inset-0 grid place-items-center">
+              <span className="rounded-full border border-border-strong bg-card px-4 py-1.5 text-sm font-medium text-foreground">Coming soon</span>
+            </div>
+          </div>
+        ) : (
+          <>
+        {canPush && (
+          <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={Boolean(on)}
+              disabled={busy || on === null || (blocked && !on)}
+              onChange={toggle}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span>
+              <span className="block text-base font-medium text-foreground">New match alerts on this device <span className="ml-1 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-xs font-medium text-primary-text">Pro</span></span>
+              <span className="block text-sm text-muted-foreground mt-1">
+                {blocked && !on
+                  ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back.'
+                  : 'A notification when your account finds postings that match your profile; tap it to open For you. Your browser asks for permission when you turn this on. Each device is switched on separately.'}
+              </span>
+              {!pro && (
+                <span className="block text-sm text-muted-foreground mt-1">
+                  Alerts come from background matching, which is part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>. On Free and Basic you can turn this on, but nothing is sent.
+                </span>
+              )}
+            </span>
+          </label>
+        )}
+        {session && <EmailDigestRow pro={pro} />}
+        {session && <TelegramRow pro={pro} />}
+          </>
+        )}
         {installPrompt && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card p-3.5">
             <span className="text-sm text-muted-foreground">Open CareerAgent from your home screen, like an app.</span>

@@ -121,9 +121,11 @@ export function Account() {
               <Link to="/pricing">Upgrade to Pro</Link>
             </Button>
           )}
-          <Button asChild>
-            <Link to="/account/billing">{isPro ? 'Manage billing' : 'Billing and invoices'}</Link>
-          </Button>
+          {!BETA_FREE && (
+            <Button asChild>
+              <Link to="/account/billing">{isPro ? 'Manage billing' : 'Billing and invoices'}</Link>
+            </Button>
+          )}
         </div>
       </Section>
 

@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { BETA_FREE } from '../lib/beta';
 
 const item = 'hover:text-foreground transition-colors';
 const LEGAL = [
@@ -9,6 +10,9 @@ const LEGAL = [
   { to: '/contact', label: 'Contact' },
 ] as const;
 
+/** Refund and shipping policies only matter once there is billing; they return with BETA_FREE off. */
+const PAYMENT_PAGES = new Set(['/refund', '/shipping']);
+
 /** The site's links, in one order, for both footers. */
 function FooterLinks() {
   const hosted = import.meta.env.VITE_APP_MODE !== 'selfhosted';
@@ -16,10 +20,10 @@ function FooterLinks() {
     <>
       <span className="text-foreground">CareerAgent</span>
       <Link to="/about" className={item}>About</Link>
-      <Link to="/pricing" className={item}>Pricing</Link>
+      {!BETA_FREE && <Link to="/pricing" className={item}>Pricing</Link>}
       {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
       {hosted && <Link to="/blog" className={item}>Blog</Link>}
-      {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
+      {LEGAL.filter((l) => !BETA_FREE || !PAYMENT_PAGES.has(l.to)).map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
       <Link to="/portals" className={item}>Companies we index</Link>
       {hosted && <Link to="/extension" className={item}>Extension</Link>}
       {hosted && <Link to="/report" className={item}>Report a problem</Link>}
@@ -43,12 +47,12 @@ export function SiteFooter() {
 
 const WORKSPACES = ['/jobs', '/matches', '/pipeline'];
 
-/** Jobs, For you and Pipeline fill the screen: the same links as SiteFooter on one scrollable line, above the phone tab bar. */
+/** Jobs, For you and Pipeline fill the screen: the same links as SiteFooter on one line. Not shown on a phone, where the tab bar is the whole bottom edge. */
 export function WorkspaceFooter() {
   const { pathname } = useLocation();
   if (!WORKSPACES.some((w) => pathname === w || pathname.startsWith(`${w}/`))) return null;
   return (
-    <footer className="shrink-0 mb-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-border text-xs text-muted-foreground lg:mb-0">
+    <footer className="hidden shrink-0 border-t border-border text-xs text-muted-foreground lg:block">
       <nav aria-label="Site" className="no-scrollbar mx-auto flex w-full max-w-[1920px] items-center gap-x-5 overflow-x-auto whitespace-nowrap px-4 py-3 sm:px-8">
         <FooterLinks />
       </nav>

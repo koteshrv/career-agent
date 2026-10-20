@@ -17,7 +17,6 @@ export function ScoreBadge({ evaluation, estimate }: { evaluation?: JobEvaluatio
   return (
     <span className={cn('inline-flex h-5 items-center gap-1.5 rounded-full px-2 font-medium tabular-nums text-foreground', TINT[labelOf(estimate.match as number, estimate.match_label)])} title="Estimate from your skills, target roles and experience">
       {text}
-      <span className="text-[10px] font-normal uppercase text-muted-foreground">est.</span>
     </span>
   );
 }
