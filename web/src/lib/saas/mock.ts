@@ -329,6 +329,7 @@ export const mockClient: SaasClient = {
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
   // ponytail: the mock has no server-side matcher, so For you always falls back to in-browser evaluation.
   listMatches: () => withState(() => ({ matches: [] })),
+  listCandidates: () => withState(() => ({ mode: 'keyword' as const, candidates: [] })),
   getProfileDetails: () => withState((s) => ({ details: s.details ?? null, updated_at: null })),
   putProfileDetails: (details) => withState((s) => { s.details = details; return { details }; }),
   listPipeline: () => withState((s) => ({ items: s.pipeline ?? [] })),

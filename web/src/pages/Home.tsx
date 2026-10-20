@@ -21,7 +21,7 @@ import { InviteCard } from '../components/account/InviteCard';
 import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { useAuth, useEntitlement } from '../context/AuthContext';
-import { saas, type ServerMatch } from '../lib/saas/client';
+import { saas, type Candidate, type ServerMatch } from '../lib/saas/client';
 import { useAiGate } from '../lib/saas/flags';
 import { ResumeFirst } from '../components/ResumeFirst';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
@@ -54,23 +54,40 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
   const needsResume = !useProfileReadyForAi() && evaluateGate === 'ok';
 
-  // On Pro, For you lists what the server's background matching scored against the account's profile (GET /v1/matches).
+  // For you (signed in, on the profile's defaults, no search or filters) lists the server's embedding ranking of the
+  // profile (GET /v1/matches/candidates), best first, with LLM scores overlaid where the job was scored. Signed out,
+  // filtered, an error, mode 'keyword' or an empty list: the Pro list of scored matches below, else the search.
+  const candActive = matches && Boolean(session) && hasDefaults && !['q', 'company', 'date', 'country', 'workplace_type'].some((k) => searchParams.get(k));
+  const { data: candData, error: candError } = useSWR(candActive ? 'v1/matches/candidates' : null, () => saas().listCandidates(100), {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  const candidates = useMemo<Candidate[]>(() => (candData?.mode === 'vector' ? candData.candidates ?? [] : []), [candData]);
+  const fromCand = candidates.length > 0;
+  const candPending = candActive && !candData && !candError;
+  const rankingPreparing = candActive && candData?.mode === 'keyword';
+  const candEvaluations = useMemo(
+    () => Object.fromEntries(candidates.filter((c) => c.score !== null).map((c) => [c.job.id, fromServerMatch({ job: c.job, score: c.score as number, reason: '', scored_at: '' })])),
+    [candidates]
+  );
+
+  // On Pro, when the ranking above is unusable, For you lists what the server's background matching scored (GET /v1/matches).
   // Other plans, an empty list (nothing scored yet) or an error: the search below, ranked by the account's scores
   // (GET /v1/scores, which also holds every Evaluate with AI result).
   const { data: serverData, error: serverError, setSize: setServerSize, isValidating: serverValidating } = useSWRInfinite<{ matches: ServerMatch[] }>(
     (_i, prev: { matches: ServerMatch[] } | null) => {
-      if (!matches || session?.subscription.plan !== 'pro') return null;
+      if (!matches || session?.subscription.plan !== 'pro' || candPending || fromCand) return null;
       if (prev && prev.matches.length < PAGE_SIZE) return null;
       return ['v1/matches', prev?.matches[prev.matches.length - 1]?.scored_at ?? ''];
     },
     ([, before]: [string, string]) => saas().listMatches({ limit: PAGE_SIZE, before: before || undefined }),
     { revalidateFirstPage: false, revalidateOnFocus: false, shouldRetryOnError: false }
   );
-  const serverMatches = useMemo(() => serverData?.flatMap((p) => p.matches ?? []) ?? [], [serverData]);
-  const fromServer = serverMatches.length > 0;
-  const serverPending = matches && session?.subscription.plan === 'pro' && !serverData && !serverError;
+  const serverMatches = useMemo(() => (fromCand ? [] : serverData?.flatMap((p) => p.matches ?? []) ?? []), [serverData, fromCand]);
+  const fromServer = fromCand || serverMatches.length > 0;
+  const serverPending = candPending || (matches && session?.subscription.plan === 'pro' && !fromCand && !serverData && !serverError);
   const matchEvaluations = useMemo(() => Object.fromEntries(serverMatches.map((m) => [m.job.id, fromServerMatch(m)])), [serverMatches]);
-  const evaluationOf = useCallback((job: Job) => matchEvaluations[job.id] ?? evaluations[job.id], [matchEvaluations, evaluations]);
+  const evaluationOf = useCallback((job: Job) => matchEvaluations[job.id] ?? evaluations[job.id] ?? candEvaluations[job.id], [matchEvaluations, evaluations, candEvaluations]);
 
   // Pinned postings that the search did not bring in are fetched by id.
   const [pinnedJobs, setPinnedJobs] = useState<Job[]>([]);
@@ -159,6 +176,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   );
 
   const jobs = useMemo(() => {
+    if (fromCand) return candidates.map((c) => c.job);
     if (fromServer) return serverMatches.map((m) => m.job);
     if (!matches) return excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
     const list = rawJobs.filter(keep);
@@ -167,15 +185,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
     return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1) || placeRank(b, place) - placeRank(a, place));
-  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromServer, serverMatches, place, keep]);
+  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromCand, candidates, fromServer, serverMatches, place, keep]);
 
   const total = fromServer ? undefined : data?.[0]?.total;
   const last = data?.[data.length - 1];
   const serverLast = serverData?.[serverData.length - 1];
   const isLoadingInitialData = serverPending || (!fromServer && !nothingToMatch && !data && !error);
-  const isLoadingMore = isLoadingInitialData || (fromServer ? serverValidating : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
+  const isLoadingMore = isLoadingInitialData || (fromCand ? false : fromServer ? serverValidating : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
-  const isReachingEnd = isEmpty || (fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
+  const isReachingEnd = isEmpty || (fromCand ? true : fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
   // The API stopped this search at the caller's result cap (20 signed out, 200 Free, 400 Pro).
   const capped = !fromServer && last?.capped ? last : null;
   const dailyLimit = error instanceof ApiError && error.daily;
@@ -372,7 +390,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             note={
               matches ? (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'}${place.cities.length ? ` in ${place.cities.slice(0, 3).join(', ')} first` : place.country === 'IN' ? ' in India' : ''} and postings you pin from Jobs`} (
+                  {fromCand ? 'Ranked by your profile' : fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'}${place.cities.length ? ` in ${place.cities.slice(0, 3).join(', ')} first` : place.country === 'IN' ? ' in India' : ''} and postings you pin from Jobs`} (
                   <Link to="/profile#search-defaults" className="text-primary-text underline-offset-2 hover:underline">edit</Link>).
                   {runStatus && <span className={cn('ml-2', run.failure ? 'text-destructive' : 'text-foreground')}>{runStatus}</span>}
                 </p>
@@ -410,6 +428,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                       <JobRowSkeleton key={i} />
                     ))}
                   </ul>
+                )}
+
+                {rankingPreparing && (
+                  <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Your ranking is still being prepared. It improves as jobs are indexed.</p>
                 )}
 
                 {failedEmpty && dailyLimit && <QuotaNotice className="px-5 py-6" />}

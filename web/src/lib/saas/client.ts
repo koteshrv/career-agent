@@ -51,6 +51,8 @@ export interface SaasClient {
   getProfile(): Promise<{ profile: ServerProfile | null }>;
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
   listMatches(input: { limit?: number; before?: string }): Promise<{ matches: ServerMatch[] }>;
+  /** Jobs ranked by embedding similarity to the profile (best first, no paging). mode 'keyword': the profile has no vectors yet. */
+  listCandidates(limit?: number): Promise<CandidatesResponse>;
   // Account sync (career-agent-api src/saas/sync.ts): what the browser used to keep.
   getProfileDetails(): Promise<{ details: AccountDetails | null; updated_at: string | null }>;
   putProfileDetails(details: AccountDetails): Promise<unknown>;
@@ -164,6 +166,9 @@ export interface AccountImport {
   answers?: Array<{ question: string; answer: string; updatedAt?: string }>;
 }
 /** A posting the server scored for this user. `score` is 0–100. */
+/** similarity is cosine 0..1 (a ranking signal, not a percent of fit); score is the LLM score 0–100 once that job was scored. */
+export interface Candidate { job: Job; similarity: number | null; score: number | null }
+export interface CandidatesResponse { mode: 'vector' | 'keyword'; candidates: Candidate[] }
 export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string; verdict?: JobEvaluation['verdict']; matches?: string[]; gaps?: string[] }
 
 /**
@@ -288,6 +293,7 @@ const http: SaasClient = {
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
+  listCandidates: (limit = 50) => call(`/v1/matches/candidates?limit=${limit}`),
   getProfileDetails: () => call('/v1/profile/details'),
   putProfileDetails: (details) => call('/v1/profile/details', { method: 'PUT', body: JSON.stringify({ details }) }),
   listPipeline: () => call('/v1/pipeline'),
