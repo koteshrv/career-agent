@@ -1236,7 +1236,7 @@ paths:
     post:
       summary: Send a report (bug, bad job, idea)
       description: >
-        Signed in (ca_session cookie) or anonymous. Needs an allowlisted Origin and a JSON body. Limited per client
+        Signed in only (ca_session cookie; 401 otherwise). Needs an allowlisted Origin and a JSON body. Limited per client
         to FEEDBACK_PER_HOUR (default 10) an hour. An unknown job_id is stored as no job.
       requestBody:
         required: true
@@ -1250,7 +1250,6 @@ paths:
                 message: { type: string, minLength: 1, maxLength: 4000 }
                 page_url: { type: string, maxLength: 2048 }
                 job_id: { type: string, format: uuid }
-                contact_email: { type: string, maxLength: 254 }
       responses:
         '201':
           description: Stored.
@@ -1258,6 +1257,7 @@ paths:
             application/json:
               schema: { type: object, properties: { ok: { type: boolean, example: true } } }
         '400': { description: Invalid body (code invalid_input). }
+        '401': { description: Not signed in (code unauthenticated). }
         '403': { description: Missing or foreign Origin (code csrf). }
         '429': { description: Too many reports (code rate_limited, Retry-After). }
 

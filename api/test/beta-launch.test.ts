@@ -151,34 +151,38 @@ describe('MATCH_ALL_USERS', () => {
 describe('POST /v1/feedback', () => {
   const send = (payload: object, headers: Record<string, string> = { origin: ORIGIN }) => json('/v1/feedback', 'POST', payload, headers);
 
-  it('stores an anonymous and a signed-in report, 201 {ok:true}', async () => {
+  const asUser = async (email?: string) => ({ origin: ORIGIN, cookie: (await signIn(email)).cookie });
+
+  it('needs an account: 401 signed out, 201 {ok:true} and stored with the user when signed in', async () => {
     const jobId = await seedJob();
+    expect((await send({ kind: 'bug', message: 'Broken' })).statusCode).toBe(401);
     const u = await signIn('me@example.com');
-    const res = await send({ kind: 'job', message: ' Dead link ', job_id: jobId, page_url: 'https://x.test/j/1', contact_email: 'a@b.co' });
+    const res = await send({ kind: 'job', message: ' Dead link ', job_id: jobId, page_url: 'https://x.test/j/1' }, { origin: ORIGIN, cookie: u.cookie });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toEqual({ ok: true });
-    expect((await send({ kind: 'bug', message: 'Broken' }, { origin: ORIGIN, cookie: u.cookie })).statusCode).toBe(201);
     const { rows } = await pool.query('SELECT * FROM app_feedback ORDER BY created_at');
-    expect(rows[0]).toMatchObject({ user_id: null, kind: 'job', message: 'Dead link', job_id: jobId, contact_email: 'a@b.co', page_url: 'https://x.test/j/1' });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ user_id: u.id, kind: 'job', message: 'Dead link', job_id: jobId, page_url: 'https://x.test/j/1' });
     expect(rows[0].ip_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(rows[1].user_id).toBe(u.id);
   });
 
   it('validates the body and ignores an unknown job id', async () => {
+    const h = await asUser();
     for (const bad of [{ kind: 'nope', message: 'x' }, { kind: 'bug', message: '' }, { kind: 'bug', message: '   ' }, { kind: 'bug' },
-      { kind: 'bug', message: 'x'.repeat(4001) }, { kind: 'bug', message: 'x', job_id: 'abc' }, { kind: 'bug', message: 'x', contact_email: 'nope' },
+      { kind: 'bug', message: 'x'.repeat(4001) }, { kind: 'bug', message: 'x', job_id: 'abc' },
       { kind: 'bug', message: 'x', page_url: 'u'.repeat(2049) }]) {
-      expect((await send(bad)).statusCode, JSON.stringify(bad).slice(0, 60)).toBe(400);
+      expect((await send(bad, h)).statusCode, JSON.stringify(bad).slice(0, 60)).toBe(400);
     }
-    expect((await send({ kind: 'bug', message: 'ok', job_id: crypto.randomUUID() })).statusCode).toBe(201);
+    expect((await send({ kind: 'bug', message: 'ok', job_id: crypto.randomUUID() }, h)).statusCode).toBe(201);
     expect((await pool.query('SELECT job_id FROM app_feedback')).rows[0].job_id).toBeNull();
   });
 
   it('follows the CSRF rules and rate-limits per client', async () => {
-    expect((await send({ kind: 'bug', message: 'x' }, {})).statusCode).toBe(403);
-    expect((await send({ kind: 'bug', message: 'x' }, { origin: 'https://evil.test' })).statusCode).toBe(403);
-    for (let i = 0; i < 10; i++) expect((await send({ kind: 'idea', message: `m${i}` })).statusCode).toBe(201);
-    const res = await send({ kind: 'idea', message: 'm10' });
+    const h = await asUser();
+    expect((await send({ kind: 'bug', message: 'x' }, { cookie: h.cookie })).statusCode).toBe(403);
+    expect((await send({ kind: 'bug', message: 'x' }, { origin: 'https://evil.test', cookie: h.cookie })).statusCode).toBe(403);
+    for (let i = 0; i < 10; i++) expect((await send({ kind: 'idea', message: `m${i}` }, h)).statusCode).toBe(201);
+    const res = await send({ kind: 'idea', message: 'm10' }, h);
     expect(res.statusCode).toBe(429);
     expect(res.json().code).toBe('rate_limited');
   });
