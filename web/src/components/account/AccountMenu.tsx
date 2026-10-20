@@ -1,3 +1,4 @@
+import { BETA_FREE } from '../../lib/beta';
 import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -34,7 +35,7 @@ export function AccountMenu() {
   }
 
   const { user, subscription, usage } = session;
-  const isPro = subscription.plan === 'pro';
+  const isPro = subscription.plan === 'pro' || BETA_FREE; // no Upgrade prompts during the beta
   // The credit pool; an older API's two allowances people spend most, or its unweighted pool.
   const left = usage.features && !usage.credits
     ? `${allowanceLeft(usage, 'ai_evaluate').toLocaleString()} evaluations · ${allowanceLeft(usage, 'ai_drafts').toLocaleString()} drafts left`

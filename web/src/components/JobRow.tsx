@@ -2,6 +2,8 @@ import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { formatRelativeTime, formatFullDate } from '../lib/utils';
 import { cn } from '../lib/utils';
+import { MatchEstimate } from './MatchEstimate';
+import type { Candidate } from '../lib/saas/client';
 import { VERDICT_LABEL, VERDICT_PILL, score100, type JobEvaluation } from '../lib/evaluations';
 
 export function primaryLocation(job: Job): string | null {
@@ -14,10 +16,12 @@ interface JobRowProps {
   selected: boolean;
   onSelect: (job: Job) => void;
   evaluation?: JobEvaluation;
+  /** For you candidates only: the no-AI estimate. Hidden once an AI score exists. */
+  estimate?: Candidate;
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
-export function JobRow({ job, selected, onSelect, evaluation }: JobRowProps) {
+export function JobRow({ job, selected, onSelect, evaluation, estimate }: JobRowProps) {
   const meta = job.structured_metadata;
   const location = primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
@@ -47,6 +51,7 @@ export function JobRow({ job, selected, onSelect, evaluation }: JobRowProps) {
                 {VERDICT_LABEL[evaluation.verdict]}
               </span>
             )}
+            {!evaluation && estimate && <MatchEstimate c={estimate} />}
             {formatRelativeTime(posted)}
           </p>
         </div>

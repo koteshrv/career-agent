@@ -12,6 +12,7 @@ import { RESULT_LIMITS, RESUME_LIMITS, creditBuys } from '../../lib/saas/limits'
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { PlanCompare } from '../../components/billing/PlanCompare';
+import { BETA_FREE } from '../../lib/beta';
 import { cn } from '../../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -68,7 +69,7 @@ function PlanCard({ name, tagline, current, price, unit, billing, cta, points, p
 }
 
 /** Free, Basic and Pro, with INR/USD prices; Pro also sells 3 months at once. Browsable without signing in. */
-export function Pricing() {
+function PricingPlans() {
   const { session } = useAuth();
   const [proInterval, setProInterval] = useState<BillingInterval>('month');
   const catalogue = usePlanCatalogue();
@@ -237,6 +238,20 @@ export function Pricing() {
           Something else? Read <Link to="/privacy" className={a}>how your data is handled</Link> or <Link to="/contact" className={a}>get in touch</Link>.
         </p>
       </Section>
+    </Page>
+  );
+}
+
+/** During the beta the page says only that it is free (see BETA_FREE); the full plans page above returns when the flag is false. */
+export function Pricing() {
+  if (!BETA_FREE) return <PricingPlans />;
+  return (
+    <Page>
+      <PageHeader title="Pricing" />
+      <div>
+        <p className="text-base text-foreground">Free during the beta; paid plans will come later.</p>
+        <p className="mt-3 text-base"><Link to="/report" className={a}>Tell us what you would pay for</Link></p>
+      </div>
     </Page>
   );
 }

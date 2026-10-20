@@ -1,3 +1,4 @@
+import { BETA_FREE } from '../../lib/beta';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
@@ -110,12 +111,12 @@ export function Account() {
           <CreditMeter usage={usage} />
         ) : (
           <p className="text-sm text-muted-foreground max-w-prose">
-            Free covers search, the pipeline, follow-ups and extension autofill. Pro adds AI match scores, drafts and resume import.
+            Search, the pipeline, follow-ups and extension autofill are free.{!BETA_FREE && ' Pro adds AI match scores, drafts and resume import.'}
           </p>
         )}
         <AiUsageMeter className="mt-5 border-t border-border pt-5" />
         <div className="mt-4 flex flex-wrap gap-2">
-          {!isPro && (
+          {!isPro && !BETA_FREE && (
             <Button asChild variant="primary">
               <Link to="/pricing">Upgrade to Pro</Link>
             </Button>

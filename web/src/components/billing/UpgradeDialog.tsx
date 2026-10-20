@@ -6,6 +6,7 @@ import { billableCurrency, formatPrice, offeredPrices, planById, planFeatures } 
 import { usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
 import { clearUpgradeReason, lastUpgradeReason } from '../../lib/saas/ai';
 import { getInitialCurrency } from '../../lib/geoPricing';
+import { BETA_FREE } from '../../lib/beta';
 import { useAuth } from '../../context/AuthContext';
 import type { PaidPlan } from '../../lib/saas/types';
 
@@ -35,6 +36,15 @@ export function UpgradeDialog({ open, onClose: close, reason }: { open: boolean;
       </Button>
     );
   };
+
+  if (BETA_FREE) {
+    return (
+      <Dialog open={open} onClose={onClose} title="Free during the beta" description="Paid plans will come later."
+        footer={<Button asChild variant="ghost"><Link to="/report" onClick={onClose}>Tell us what you would pay for</Link></Button>}>
+        <p className="text-sm text-foreground">You can use everything for now.</p>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog

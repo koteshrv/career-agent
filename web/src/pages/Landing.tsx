@@ -6,15 +6,12 @@ import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
-import { PlanCompare } from '../components/billing/PlanCompare';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
-import { formatPrice, planById, priceFor } from '../lib/saas/plans';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
-const basic = priceFor(planById('basic'), 'INR', 'month');
 
 // Shown until the bot check passes, and to crawlers: the index totals and six real rows, copied on 18 Oct 2026.
 // ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
@@ -174,7 +171,7 @@ const DIFFERENCES = [
   ['Fewer, better, first', 'Each score comes with the skills you bring and the ones they also want, so your evening goes on the ten postings worth it, while they are new.'],
   ['Every posting links to its source', 'Each one shows the employer’s own site and when we last saw it there. Roles that close there leave the feed.'],
   ['Drafts from your own resume', 'Cover letters and answers are written from your profile and the posting, and you edit them before they go anywhere.'],
-  ['Pricing you can leave', 'No ads, and your resume is never sold. Cancel Pro from Account at any time; it runs to the end of the period you paid for.'],
+  ['No ads, no selling', 'No ads, and your resume is never sold. Delete your account and everything in it goes with it.'],
 ] as const;
 
 const FORMS = [
@@ -234,14 +231,6 @@ export function Landing() {
       </div>
 
       <Band
-        id="plans"
-        title="Free, Basic and Pro"
-        intro={<>Everything that doesn’t need AI is free. Basic and Pro add the AI{basic ? ` from ${formatPrice(basic)} a month` : ''}. <Link to="/pricing" className={a}>See plans and prices</Link>.</>}
-      >
-        <PlanCompare className="max-w-[860px]" />
-      </Band>
-
-      <Band
         id="differ"
         title="How we differ from auto-apply bots"
         intro="Auto-apply tools send hundreds of applications a week in your name. Many are screened out unread, and people report hundreds sent with no interviews to show for it."
@@ -275,7 +264,7 @@ export function Landing() {
           ))}
         </div>
         <p className="mt-6 text-base text-muted-foreground">
-          Plans, billing and refunds are answered on <Link to="/pricing" className={a}>Pricing</Link>, everything else in the{' '}
+          Questions are answered in the{' '}
           <Link to="/help" className={a}>help centre</Link>. See <Link to="/portals" className={a}>every company we index</Link>, or{' '}
           <Link to="/about" className={a}>where the jobs come from</Link>.
         </p>

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Sparkles, LogIn } from 'lucide-react';
 import { Button, type ButtonProps } from '../ui/button';
 import { UpgradeDialog } from './UpgradeDialog';
+import { BETA_FREE } from '../../lib/beta';
 import { useAuth } from '../../context/AuthContext';
 import { useAiGate } from '../../lib/saas/flags';
 import type { Feature } from '../../lib/saas/types';
@@ -49,7 +50,7 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
       <>
         <Button variant="primary" size={size} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Sparkles />
-          Upgrade
+          {BETA_FREE ? 'Not available on your plan' : 'Upgrade'}
         </Button>
         <UpgradeDialog open={open} onClose={() => setOpen(false)} />
       </>

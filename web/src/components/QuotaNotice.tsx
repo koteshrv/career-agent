@@ -1,3 +1,4 @@
+import { BETA_FREE } from '../lib/beta';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
@@ -35,9 +36,9 @@ export function QuotaNotice({ className }: { className?: string }) {
 
   const title = plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
   const body =
-    plan === 'pro'
+    plan === 'pro' || (BETA_FREE && plan)
       ? null
-      : plan === 'free'
+      : plan === 'free' && !BETA_FREE
         ? `Pro raises it to ${n(DAILY_LIMITS.pro)} postings a day, with up to ${n(RESULT_LIMITS.pro)} results per search.`
         : `Create a free account to keep searching, with up to ${n(RESULT_LIMITS.free)} results per search.`;
 
@@ -45,7 +46,7 @@ export function QuotaNotice({ className }: { className?: string }) {
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>
       <p className="text-sm font-medium text-foreground">{title}</p>
       {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
-      {plan !== 'pro' && <Cta action={plan ? 'upgrade' : 'sign_in'} />}
+      {plan !== 'pro' && !(BETA_FREE && plan) && <Cta action={plan ? 'upgrade' : 'sign_in'} />}
       <p className="mt-2 text-xs text-muted-foreground">{resetLine()}</p>
     </div>
   );
@@ -53,7 +54,8 @@ export function QuotaNotice({ className }: { className?: string }) {
 
 /** The end of a search the API capped for this caller (`capped: true`): sign in, upgrade, or narrow the search. */
 export function ResultCapNotice({ reason, cap, className }: { reason: unknown; cap: unknown; className?: string }) {
-  const { title, body, action } = capNotice(reason, cap);
+  // During the beta an 'upgrade' cap reads as a plain narrow-your-search notice, with no Pro numbers or button.
+  const { title, body, action } = capNotice(BETA_FREE && reason === 'upgrade' ? 'narrow' : reason, cap);
   return (
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>
       <p className="text-sm font-medium text-foreground">{title}</p>

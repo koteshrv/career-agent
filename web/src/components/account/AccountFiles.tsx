@@ -1,3 +1,4 @@
+import { BETA_FREE } from '../../lib/beta';
 import { useState } from 'react';
 import { Download, Star, Trash2, Upload } from 'lucide-react';
 import { ApiError, saas } from '../../lib/saas/client';
@@ -111,7 +112,7 @@ export function AccountResumes() {
       {limit && (
         <div role="alert" className="mt-4 rounded-md border border-warning/30 bg-warning-soft p-3.5 text-sm text-foreground">
           <p>{limit.message}</p>
-          {limit.upgrade && (
+          {limit.upgrade && !BETA_FREE && (
             <Button size="sm" variant="primary" className="mt-3" onClick={() => setUpgradeOpen(true)}>
               Upgrade to Pro
             </Button>

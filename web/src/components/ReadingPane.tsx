@@ -16,6 +16,8 @@ import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
 import { formatFullDate, formatRelativeTime, formatSalary, cn } from '../lib/utils';
 import { useReportedJobs } from '../lib/useReportedJobs';
+import { MatchEstimate } from './MatchEstimate';
+import type { Candidate } from '../lib/saas/client';
 import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
@@ -40,7 +42,7 @@ interface ReadingPaneProps {
   onBack?: () => void;
 }
 
-export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean }) {
+export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Candidate }) {
   const [showReportModal, setShowReportModal] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -217,6 +219,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou }: ReadingPanePro
                 {location && <> · {location}</>}
                 {current.country_code && <> · {current.country_code}</>}
               </p>
+              {estimate && <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><MatchEstimate c={estimate} labelled={Boolean(evaluation)} /></p>}
             </div>
           </header>
 

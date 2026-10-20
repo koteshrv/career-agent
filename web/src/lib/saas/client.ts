@@ -167,7 +167,8 @@ export interface AccountImport {
 }
 /** A posting the server scored for this user. `score` is 0–100. */
 /** similarity is cosine 0..1 (a ranking signal, not a percent of fit); score is the LLM score 0–100 once that job was scored. */
-export interface Candidate { job: Job; similarity: number | null; score: number | null }
+/** match is a 0-100 estimate computed without AI; skills_matched is null when the profile lists no skills (skills_total 0). */
+export interface Candidate { job: Job; similarity: number | null; score: number | null; match: number; skills_matched: number | null; skills_total: number }
 export interface CandidatesResponse { mode: 'vector' | 'keyword'; candidates: Candidate[] }
 export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string; verdict?: JobEvaluation['verdict']; matches?: string[]; gaps?: string[] }
 

@@ -64,6 +64,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   });
   const candidates = useMemo<Candidate[]>(() => (candData?.mode === 'vector' ? candData.candidates ?? [] : []), [candData]);
   const fromCand = candidates.length > 0;
+  const estimateOf = useMemo(() => Object.fromEntries(candidates.map((c) => [c.job.id, c])), [candidates]);
   const candPending = candActive && !candData && !candError;
   const rankingPreparing = candActive && candData?.mode === 'keyword';
   const candEvaluations = useMemo(
@@ -465,7 +466,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {jobs.length > 0 && (
                   <ul>
                     {jobs.map((job) => (
-                      <JobRow key={job.id} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
+                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
                     ))}
                     {!isReachingEnd && !error && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>
@@ -499,7 +500,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {/* Reading pane */}
             {selectedJob ? (
               <section aria-label="Job details" className={cn('min-h-0 min-w-0 flex-1', detailOpen ? 'block' : 'hidden lg:block')}>
-                <ReadingPane forYou={matches} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
+                <ReadingPane forYou={matches} estimate={estimateOf[selectedJob.id]} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
               </section>
             ) : selectedJobId ? (
               <section aria-label="Job details" className="min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card">
