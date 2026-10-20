@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Fully mocked: no database, no Redis, no network.
 vi.mock('../src/db', () => ({ pool: { query: vi.fn() } }));
-vi.mock('../src/saas/caps', () => ({ aiPaused: vi.fn(), costUsd: vi.fn(), DAY_START: '', embedDailyMax: () => 0 })); // imports the whole app
+vi.mock('../src/saas/caps', () => ({ aiPaused: vi.fn(), costUsd: vi.fn(), DAY_START: '', embedDailyMax: () => 0, embedBudgetExempt: () => false })); // imports the whole app
 const store = new Map<string, string>();
 vi.mock('../src/redis', () => ({
   redis: {
@@ -146,5 +146,14 @@ describe('embedTexts over several keys', () => {
   it('rejects a response with the wrong number of vectors', async () => {
     reply = () => Response.json({ embeddings: [{ values: vec() }] });
     await expect(run(texts(2))).rejects.toThrow('unexpected shape');
+  });
+});
+
+describe('PerDay exhaustion', () => {
+  it('is not counted as a failure: more exhausted keys than MAX_FAILURES still ends in EmbedKeysExhausted', async () => {
+    process.env.GEMINI_API_KEYS = Array.from({ length: 8 }, (_, i) => `key-${i}${i}${i}${i}`).join(',');
+    reply = () => quota429(true);
+    await expect(run(texts(2))).rejects.toBeInstanceOf(EmbedKeysExhausted);
+    expect(calls).toHaveLength(8);
   });
 });

@@ -28,6 +28,9 @@ import { sendTelegramAlerts } from './telegram';
  * 50), MATCH_DAILY_PER_USER (per UTC day, default 40), MATCH_STAGE1_K (jobs
  * stage 1 returns, default 200), MATCH_STAGE2_N (of those, how many the model
  * scores per run, default 30).
+ * Free beta: MATCH_ALL_USERS=true serves every user with a profile, not only Pro: stage 1 for all, stage 2 limited to
+ * MATCH_DAILY_FREE (default 15) scored jobs per UTC day for anyone not on Pro; Pro keeps MATCH_DAILY_PER_USER.
+ * Paid users are matched first, so a spent AI budget or quota costs the free users their turn, not them.
  */
 const envInt = (name: string, fallback: number) => {
   const n = parseInt(process.env[name] ?? '', 10);
@@ -35,6 +38,8 @@ const envInt = (name: string, fallback: number) => {
 };
 const maxPerUser = () => envInt('MATCH_MAX_PER_USER', 50);
 const dailyPerUser = () => envInt('MATCH_DAILY_PER_USER', 40);
+const matchAllUsers = () => process.env.MATCH_ALL_USERS === 'true';
+const dailyFree = () => envInt('MATCH_DAILY_FREE', 15);
 const stage1K = () => Math.min(envInt('MATCH_STAGE1_K', 200), 1000);
 const stage2N = () => envInt('MATCH_STAGE2_N', 30);
 const SCORE_RETENTION = '90 days';
@@ -241,9 +246,10 @@ type Alert = { userId: string; text: string };
 async function matchUser(
   model: ModelClient, userId: string, account: Account, profile: Profile, log: FastifyBaseLogger, alerts: Alert[]
 ): Promise<number> {
-  if (!entitlementsFor(account.plan).includes('ai_evaluate')) return 0;
+  const pro = entitlementsFor(account.plan).includes('ai_evaluate');
+  if (!pro && !matchAllUsers()) return 0;
   // Stage 2 scores the best stage2N() of stage 1's stage1K(), within the run and daily allowances.
-  const budget = Math.min(maxPerUser(), stage2N(), dailyPerUser() - (await scoredToday(userId)));
+  const budget = Math.min(maxPerUser(), stage2N(), (pro ? dailyPerUser() : dailyFree()) - (await scoredToday(userId)));
   if (budget <= 0) return 0;
   const jobs: Job[] = (await stage1(userId, profile, stage1K(), true, log)).jobs.slice(0, budget)
     .map(({ id, title, company, location, description }) => ({ id, title, company, location, description }));
@@ -282,13 +288,13 @@ async function pruneScores(log: FastifyBaseLogger): Promise<void> {
   if (rowCount) log.info({ pruned: rowCount }, 'Old match scores pruned');
 }
 
-/** One pass over every paid user with a profile, CONCURRENCY users at a time. */
+/** One pass over every paid user with a profile (every user with MATCH_ALL_USERS), CONCURRENCY users at a time. */
 export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
   const { rows } = await pool.query(
     `SELECT p.user_id, p.profile FROM user_profiles p JOIN users u ON u.id = p.user_id
      WHERE u.deleted_at IS NULL
-       AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = p.user_id AND s.status <> 'created')
-     ORDER BY p.updated_at`
+       AND (${matchAllUsers() ? 'true' : 'false'} OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = p.user_id AND s.status <> 'created'))
+     ORDER BY EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = p.user_id AND s.status <> 'created') DESC, p.updated_at`
   );
   let users = 0, scored = 0, skipped = 0;
   const alerts: Alert[] = [];
@@ -296,9 +302,9 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
   await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
     for (let row = queue.shift(); row; row = queue.shift()) {
       try {
-        // Free, Basic or lapsed accounts are not counted at all: background matching is Pro-only.
+        // Free, Basic or lapsed accounts are not counted at all: background matching is Pro-only (or MATCH_ALL_USERS).
         const account = await accountFor(row.user_id);
-        if (account.plan !== 'pro') continue;
+        if (account.plan !== 'pro' && !matchAllUsers()) continue;
         users++;
         const n = await matchUser(model, row.user_id, account, row.profile, log, alerts);
         scored += n;

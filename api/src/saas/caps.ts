@@ -17,7 +17,9 @@ import type { PlanId } from './session';
  *      (the background matcher has its own allowance and is not counted here, only in the global budget).
  * 2-4 answer 429 { code: 'ai_limit', scope: 'minute' | 'day' | 'month', resets_at }.
  * Embeddings (src/saas/embed.ts) are logged as feature 'embed' with no user: they count toward 1 only, and the
- * embedding cron has its own daily cap, embedDailyMax() jobs (EMBED_DAILY_MAX, default 50,000).
+ * embedding cron has its own daily cap, embedDailyMax() jobs (EMBED_DAILY_MAX, default 50,000). With
+ * EMBED_BUDGET_EXEMPT=true (free-tier keys) embedding is not checked against 1 and logs no cost, so a ~100k-job backfill
+ * (~$9 at paid rates) cannot pause matching and the other AI features.
  * Env is read at call time, like src/saas/ai.ts.
  */
 export type CapFeature = 'score' | 'draft' | 'tailor' | 'resume_import' | 'autofill_map';
@@ -90,6 +92,8 @@ export function costUsd(model: string | null | undefined, tokensIn: number, toke
 }
 
 export const embedDailyMax = () => num('EMBED_DAILY_MAX', 50_000);
+/** EMBED_BUDGET_EXEMPT=true: embedding is free-tier (no billed spend), so it neither stops on nor counts toward AI_DAILY_BUDGET_USD. */
+export const embedBudgetExempt = () => process.env.EMBED_BUDGET_EXEMPT === 'true';
 
 export const DAY_START = `date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`;
 const MONTH_START = `date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`;

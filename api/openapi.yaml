@@ -1232,6 +1232,71 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  /v1/feedback:
+    post:
+      summary: Send a report (bug, bad job, idea)
+      description: >
+        Signed in (ca_session cookie) or anonymous. Needs an allowlisted Origin and a JSON body. Limited per client
+        to FEEDBACK_PER_HOUR (default 10) an hour. An unknown job_id is stored as no job.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, message]
+              properties:
+                kind: { type: string, enum: [bug, job, idea, other] }
+                message: { type: string, minLength: 1, maxLength: 4000 }
+                page_url: { type: string, maxLength: 2048 }
+                job_id: { type: string, format: uuid }
+                contact_email: { type: string, maxLength: 254 }
+      responses:
+        '201':
+          description: Stored.
+          content:
+            application/json:
+              schema: { type: object, properties: { ok: { type: boolean, example: true } } }
+        '400': { description: Invalid body (code invalid_input). }
+        '403': { description: Missing or foreign Origin (code csrf). }
+        '429': { description: Too many reports (code rate_limited, Retry-After). }
+
+  /v1/admin/reports:
+    get:
+      summary: The owner's inbox (feedback and job reports)
+      description: >
+        Newest first, app_feedback merged with job_reports. Only for users whose email is in ADMIN_EMAILS (403
+        otherwise, 401 when signed out). Page with `before` set to the last item's created_at.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: before, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        source: { type: string, enum: [feedback, job_report] }
+                        id: { type: string }
+                        created_at: { type: string, format: date-time }
+                        kind_or_reason: { type: string, description: "bug|job|idea|other, or dead_link|already_closed|spam_or_scam|incorrect_metadata" }
+                        message: { type: string, nullable: true }
+                        page_url: { type: string, nullable: true }
+                        user_email: { type: string, nullable: true }
+                        job:
+                          type: object
+                          nullable: true
+                          properties: { id: { type: string }, title: { type: string }, company: { type: string }, url: { type: string } }
+        '401': { description: Not signed in. }
+        '403': { description: Not the owner (code forbidden). }
+
   /v1/referrals:
     get:
       summary: Invite Link and Progress

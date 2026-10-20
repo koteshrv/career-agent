@@ -148,6 +148,13 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the monthly AI credits (default 40). |
 | `MATCH_STAGE1_K` | no | Stage 1: jobs ranked per user without AI, of which stage 2 takes the best (default 200, max 1,000). |
 | `MATCH_STAGE2_N` | no | Stage 2: of those, how many the model scores per user per run, also bounded by `MATCH_MAX_PER_USER` and what is left of `MATCH_DAILY_PER_USER` (default 30). |
+| `EMBED_COUNTRIES` | no | Comma list of ISO codes; `POST /v1/cron/embed` then embeds only active, unflagged jobs in those countries (a job with no country counts when `IN` is listed and its location names an Indian city) and deletes the embeddings of jobs outside them. Empty = all. Beta: `IN`. |
+| `EMBED_BUDGET_EXEMPT` | no | `true` (free-tier Gemini keys): embedding ignores `AI_DAILY_BUDGET_USD` and logs no cost, so a ~100k-job backfill (~$9 at paid rates) cannot pause matching. Default off. |
+| `EMBED_TPM` / `EMBED_RPM` / `EMBED_RPD` | no | Per-key embedding pacing (28000 tokens/min, 90 requests/min, 950 requests/day). |
+| `MATCH_ALL_USERS` | no | `true`: `POST /v1/cron/match` serves every user with a profile, not only Pro (stage 1 for all, stage 2 for non-Pro limited to `MATCH_DAILY_FREE`); Pro users go first. `GET /v1/matches` and `/candidates` are open to every signed-in user either way. Default off. |
+| `MATCH_DAILY_FREE` | no | Jobs scored per non-Pro user per UTC day when `MATCH_ALL_USERS=true` (default 15, one model call). |
+| `ADMIN_EMAILS` | no | Comma list of owner addresses allowed to read `GET /v1/admin/reports`; unset = nobody. |
+| `FEEDBACK_PER_HOUR` | no | `POST /v1/feedback` per client per hour (default 10). |
 | `EMBED_DAILY_MAX` | no | Jobs `POST /v1/cron/embed` embeds per UTC day (default 50,000). Profiles are not counted. |
 | `GEMINI_EMBED_MODEL` | no | Embedding model (default `gemini-embedding-2`, 768 dimensions). Changing it re-embeds every job and profile, within `EMBED_DAILY_MAX`. |
 | `DIGEST_FROM` | no | Sender of the match digest (default `EMAIL_FROM`). Replies go to `EMAIL_REPLY_TO` (default `support@careeragent.fyi`), like every email. |

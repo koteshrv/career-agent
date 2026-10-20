@@ -639,3 +639,18 @@ CREATE TABLE IF NOT EXISTS user_answers (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, key_hash)
 );
+
+-- 0029_app_feedback: user reports from POST /v1/feedback (src/saas/feedback.ts).
+CREATE TABLE IF NOT EXISTS app_feedback (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    kind VARCHAR(8) NOT NULL CHECK (kind IN ('bug', 'job', 'idea', 'other')),
+    message TEXT NOT NULL,
+    page_url TEXT,
+    job_id UUID REFERENCES jobs(id) ON DELETE SET NULL,
+    contact_email VARCHAR(254),
+    ip_hash VARCHAR(64) NOT NULL,
+    user_agent TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_app_feedback_created ON app_feedback(created_at DESC);

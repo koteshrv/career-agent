@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetEmbedKeys } from '../src/saas/embed';
 import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
@@ -38,7 +39,7 @@ function stubFetch() {
       const texts = body.requests.map((r: any) => r.content.parts[0].text);
       expect(body.requests.every((r: any) => r.outputDimensionality === 768)).toBe(true);
       embedCalls.push(texts);
-      if (embedDown) return new Response('{}', { status: 503 });
+      if (embedDown) return new Response('{}', { status: 503, headers: { 'retry-after': '0.001' } }); // a short cooldown: the pool waits it out for real
       return Response.json({ embeddings: texts.map((t: string) => ({ values: vec(t) })) });
     }
     const prompt: string = body.contents[0].parts[0].text;
@@ -107,6 +108,7 @@ beforeEach(async () => {
   await pool.query('TRUNCATE users, subscriptions, jobs, ai_requests CASCADE');
   const counters = await redis.keys('ratelimit:*');
   if (counters.length > 0) await redis.del(...counters);
+  resetEmbedKeys(); // key cooldowns and counters are per process
   embedCalls = [];
   embedDown = false;
   scorePrompts = [];

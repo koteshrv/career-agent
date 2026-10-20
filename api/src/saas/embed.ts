@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import { pool } from '../db';
-import { aiPaused, costUsd, DAY_START, embedDailyMax } from './caps';
+import { aiPaused, costUsd, DAY_START, embedBudgetExempt, embedDailyMax } from './caps';
 import { redis } from '../redis';
 import { geminiKeys, maskKey, redisKey, retiredKeys, retryAfterSeconds, secondsToPacificMidnight, slotId } from './gemini-pool';
 import type { Profile } from './profile';
@@ -14,6 +14,10 @@ import type { Profile } from './profile';
  *   - and drops the embeddings of jobs that are no longer active, so the HNSW index only holds live jobs.
  * Each call is logged in ai_requests as feature 'embed' with no user, so it counts toward AI_DAILY_BUDGET_USD,
  * and the run stops once that budget is spent (src/saas/caps.ts). Without pgvector the route does nothing.
+ *
+ * Scope: only active, non-flagged jobs in EMBED_COUNTRIES (comma list of ISO codes, empty = all; a job with no country
+ * counts when IN is listed and its location names an Indian place) are embedded, and embeddings of jobs that leave it
+ * are removed. EMBED_BUDGET_EXEMPT=true skips the global budget stop and logs no cost (see caps.ts).
  *
  * Env (read at call time): GEMINI_API_KEYS (else GEMINI_API_KEY), all used round-robin; GEMINI_EMBED_MODEL (default
  * gemini-embedding-2), EMBED_DAILY_MAX; per-key pacing EMBED_TPM, EMBED_RPM, EMBED_RPD (see embedTexts).
@@ -160,6 +164,7 @@ export async function embedTexts(
         st.exhaustedUntil = now() + s * 1000;
         log?.warn({ keyIndex: pick, key: maskKey(key), seconds: s }, 'Gemini embedding key out of daily quota');
         await redis.set(redisKey(ids[pick]), '1', 'EX', s).catch(() => {});
+        continue; // the key is out for the day, not a failed request: the next key (or EmbedKeysExhausted) decides
       } else {
         const wait = res ? retryAfterSeconds(res, errBody) : 20;
         st.cooldownUntil = now() + wait * 1000;
@@ -175,13 +180,13 @@ async function logEmbed(model: string, tokens: number, status: string) {
   await pool.query(
     `INSERT INTO ai_requests (id, user_id, feature, model, credits, tokens_in, tokens_out, cost_usd, status)
      VALUES ($1, NULL, 'embed', $2, 0, $3, 0, $4, $5)`,
-    [randomUUID(), model, tokens, status === 'ok' ? costUsd(model, tokens, 0) : null, status]
+    [randomUUID(), model, tokens, status === 'ok' && !embedBudgetExempt() ? costUsd(model, tokens, 0) : null, status]
   ).catch(() => {});
 }
 
 /** embedTexts, logged; null when the call failed (logged too) or the global budget is spent. */
 async function embedLogged(texts: string[], log: FastifyBaseLogger): Promise<number[][] | null> {
-  if (await aiPaused(false, log)) return null;
+  if (!embedBudgetExempt() && (await aiPaused(false, log))) return null;
   try {
     const out = await embedTexts(texts, log);
     await logEmbed(out.model, out.tokens, 'ok');
@@ -217,6 +222,14 @@ export const profileHash = (p: Profile) => createHash('sha256').update(`${embedM
 // What a job's embedding is made from, as SQL over `jobs j`. content_hash stands in for the description so the
 // check never reads the description itself. ponytail: a cleaned_description that changes on its own is not re-embedded.
 const EMBED_INPUT_HASH = `md5(concat_ws('|', j.title, j.company, j.location, j.content_hash))`;
+
+/** Jobs in scope, as a condition on `jobs j`; `next` adds a parameter. 'true' when EMBED_COUNTRIES is empty. */
+export async function countryScope(next: (v: unknown) => string): Promise<string> {
+  const cs = (process.env.EMBED_COUNTRIES ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+  if (!cs.length) return 'true';
+  const nullCountry = cs.includes('IN') ? ` OR (j.country_code IS NULL AND j.location ~* ${next((await import('../app.js')).INDIA_PLACE_SQL_RE)})` : '';
+  return `COALESCE(j.country_code = ANY(${next(cs)}::text[])${nullCountry}, false)`;
+}
 
 async function embedProfiles(log: FastifyBaseLogger): Promise<number> {
   const model = embedModel();
@@ -254,14 +267,16 @@ async function embedJobs(log: FastifyBaseLogger): Promise<number> {
   let done = 0;
   while (left > 0) {
     // PAGE jobs per scan of the anti-join, embedded BATCH at a time.
+    const params: unknown[] = [model, Math.min(PAGE, left)];
+    const scope = await countryScope((v) => `$${params.push(v)}`);
     const { rows } = await pool.query(
       `SELECT j.id::text, j.title, j.company, j.location, ${EMBED_INPUT_HASH} AS hash,
               left(coalesce(j.cleaned_description, j.raw_description, ''), ${JD_CHARS}) AS jd
        FROM jobs j LEFT JOIN job_embeddings e ON e.job_id = j.id
-       WHERE j.status = 'active' AND j.is_flagged = false
+       WHERE j.status = 'active' AND j.is_flagged = false AND ${scope}
          AND (e.job_id IS NULL OR e.input_hash <> ${EMBED_INPUT_HASH} OR e.model <> $1)
        ORDER BY j.created_at DESC NULLS LAST LIMIT $2`,
-      [model, Math.min(PAGE, left)]
+      params
     );
     if (!rows.length) break;
     for (let i = 0; i < rows.length; i += BATCH) {
@@ -287,8 +302,11 @@ export async function runEmbedding(log: FastifyBaseLogger) {
   if (!(await vectorReady())) return { vector: false, profiles: 0, jobs: 0, pruned: 0 };
   const profiles = await embedProfiles(log);
   const jobs = await embedJobs(log);
+  const params: unknown[] = [];
+  const scope = await countryScope((v) => `$${params.push(v)}`);
   const { rowCount } = await pool.query(
-    `DELETE FROM job_embeddings e USING jobs j WHERE j.id = e.job_id AND (j.status <> 'active' OR j.is_flagged)`
+    `DELETE FROM job_embeddings e USING jobs j WHERE j.id = e.job_id AND (j.status <> 'active' OR j.is_flagged OR NOT ${scope})`,
+    params
   );
   if (profiles || jobs || rowCount) log.info({ profiles, jobs, pruned: rowCount }, 'Embedding run finished');
   return { vector: true, profiles, jobs, pruned: rowCount ?? 0 };
