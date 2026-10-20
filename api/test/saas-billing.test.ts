@@ -181,7 +181,7 @@ describe('billing', () => {
       { plan: 'basic', interval: 'month', currency: 'INR', amount: 149 },
     ],
     credits: { free: 10, basic: 400, pro: 1000 },
-    weights: { evaluate: 1, draft: 1, tailor: 2, resume_import: 1, answer: 0.25 },
+    weights: { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 },
     free_credits: 10 }); // Free's credits again, for older web builds
     const saved = config.priceInrQuarterly;
     config.priceInrQuarterly = 849;

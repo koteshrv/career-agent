@@ -259,10 +259,10 @@ describe('bonus credits', () => {
     // Through meter(): a failed model call gives a bonus-funded draft back.
     await reserve(u.id, 40, a);
     const g = { userId: u.id, account: a };
-    const failed = await meter(g, 'ai_drafts', 1, () => Promise.reject(new Error('down')), (t) => t);
+    const failed = await meter(g, 'ai_tailor', 1, () => Promise.reject(new Error('down')), (t) => t);
     expect(failed).toMatchObject({ ok: false, code: 'upstream' });
     expect(await left(u.id)).toEqual([8]);
-    const ok = await meter(g, 'ai_drafts', 1, async () => ({ text: '{}', model: 'm', tokensIn: 1, tokensOut: 1 }), (t) => t);
+    const ok = await meter(g, 'ai_tailor', 1, async () => ({ text: '{}', model: 'm', tokensIn: 1, tokensOut: 1 }), (t) => t);
     expect(ok).toMatchObject({ ok: true, creditsLeft: 1 });
     expect(await left(u.id)).toEqual([4]);
   });

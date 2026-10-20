@@ -3,11 +3,11 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import { pool } from '../db';
 import { isValidUuid } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
-import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters, refund, reserve, type Account } from './credits';
+import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters, refund, reserve, type Account, type CreditKind } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
 import { groundResume, normalizeResume, type Resume } from './resume';
 import { AiUnavailable, generateOnPool, type Chain } from './gemini-pool';
-import { blockedByCaps, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
+import { blockedByCaps, CAP_FEATURES, CAP_UNITS, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
 /**
  * /v1/ai/* (contract section 6). Every route: session, entitlement (403
@@ -283,10 +283,11 @@ export async function meter<T>(
   call: () => Promise<ModelResult>,
   parse: (text: string) => T,
   billed: (parsed: T) => number = () => credits,
-  log?: FastifyBaseLogger
+  log?: FastifyBaseLogger,
+  kindOverride?: CreditKind
 ): Promise<Metered<T>> {
   const id = randomUUID();
-  const kind = KIND_OF[feature];
+  const kind = kindOverride ?? KIND_OF[feature];
   const q = quarters(kind, credits);
   const r = q > 0 ? await reserve(g.userId, q, g.account) : null;
   if (q > 0 && !r) return { ok: false, code: 'out_of_credits', neededQ: q, leftQ: await leftQuarters(g.userId, g.account) };
@@ -309,15 +310,18 @@ export async function meter<T>(
   }
 }
 
-/** Scores `jobs` against `profile`, one `evaluate` per result the model returns; `bill` false charges nothing. */
+/** The credit kind of an evaluation call: one job is `evaluate`, 2 or more are `evaluate_bulk` (a flat price per call). */
+export const evaluateKind = (n: number): CreditKind => (n === 1 ? 'evaluate' : 'evaluate_bulk');
+
+/** Scores `jobs` against `profile`, charged per CALL (1 call of evaluateKind); `bill` false charges nothing. */
 export const evaluateJobs = (
   model: ModelClient, g: { userId: string; account: Account }, profile: unknown, jobs: Job[], log?: FastifyBaseLogger,
   bill = true
 ) =>
-  meter(g, bill ? 'ai_evaluate' : 'background_match', bill ? jobs.length : 0,
+  meter(g, bill ? 'ai_evaluate' : 'background_match', bill ? 1 : 0,
     () => model.generateJson(evaluatePrompt(profile, jobs), MAX_OUTPUT.scorePerJob * jobs.length + 200),
     (text) => parseEvaluations(text, jobs.map((j) => j.id)),
-    (results) => results.length, log);
+    undefined, log, evaluateKind(jobs.length));
 
 export type Evaluation = ReturnType<typeof parseEvaluations>[number];
 
@@ -534,11 +538,11 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const jobs = await resolveJobs(body.jobs);
     if (jobs.length === 0) return fail(reply, 404, 'not_found', 'None of those jobs could be found.');
 
-    // Score as many as the remaining credits allow (contract 6, rule 2).
-    const perJob = quarters('evaluate', 1);
+    // One call, one price (evaluate for 1 job, evaluate_bulk for 2..20): no partial batches.
+    const need = quarters(evaluateKind(jobs.length), 1);
     const leftQ = await leftQuarters(g.userId, g.account);
-    const batch = perJob > 0 ? jobs.slice(0, Math.floor(leftQ / perJob)) : jobs;
-    if (batch.length === 0) return outOfCredits(reply, g.account, perJob, leftQ);
+    if (need > leftQ) return outOfCredits(reply, g.account, need, leftQ);
+    const batch = jobs;
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
 
     const out = await metered(reply, g, evaluateJobs(model, g, body.profile, batch, reply.log));
@@ -724,7 +728,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (!profile && !resume) {
       return { answer: '', grounded: false, notes: 'Add your profile or upload a resume first, so answers come from your own experience.' };
     }
-    if (await blockedByCaps(reply, g.userId, g.account.plan, 'draft')) return reply;
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'autofill_map')) return reply;
     const candidate = profile ? Object.fromEntries(Object.entries(profile).filter(([k]) => !SETTINGS_KEYS.includes(k))) : null;
     const prompt = draftAnswerPrompt({
       question: body.question.trim(),
@@ -805,6 +809,11 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     reply.header('Cache-Control', 'no-store');
     return {
       plan: account.plan, usage, today, month_tokens, limits: limitsFor(account.plan),
+      // New: per-feature daily limit with its unit and today's count, the weights, the monthly credits. `limits`,
+      // `today`, `month_tokens` and `usage` above stay as they were for the live web.
+      daily_limits: Object.fromEntries(CAP_FEATURES.map((f) => [f, { limit: limitsFor(account.plan).daily[f], used: today[f], unit: CAP_UNITS[f] }])),
+      weights: usage.weights,
+      monthly_credits: { used: usage.credits.used, total: usage.credits.limit, bonus: usage.credits.bonus, resets_at: usage.resets_at },
       resets_at: { day: nextUtcDay(), month: nextUtcMonth() },
     };
   });

@@ -358,7 +358,7 @@ describe('AI caps', () => {
   });
 
   it('per day, per feature: counted from successful requests', async () => {
-    process.env.AI_DAILY_FREE = JSON.stringify({ draft: 1 });
+    process.env.AI_DAILY_FREE = JSON.stringify({ autofill_map: 1 });
     const u = await signIn('free');
     await putProfile(u.cookie, { headline: 'Backend engineer' });
     await logRow(u.id, 'draft_answer', 10, 0, 'upstream_error'); // failures do not count
@@ -367,8 +367,8 @@ describe('AI caps', () => {
     expect(res.statusCode).toBe(429);
     expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'day' });
     expect(new Date(res.json().resets_at).getUTCHours()).toBe(0);
-    // Another feature still has its own allowance.
-    expect((await autofill(u.cookie, [{ label: 'Favourite colour', type: 'text' }])).statusCode).toBe(200);
+    // Draft-answer and autofill-map share one cheap-calls cap; the other features have their own.
+    expect((await autofill(u.cookie, [{ label: 'Favourite colour', type: 'text' }])).statusCode).toBe(429);
   });
 
   it('per month: the token budget from ai_requests, excluding background matching', async () => {
@@ -376,7 +376,7 @@ describe('AI caps', () => {
     await putProfile(u.cookie, { headline: 'Backend engineer' });
     await logRow(u.id, 'background_match', 500_000, 0);
     expect((await answer(u.cookie)).statusCode).toBe(200);
-    await logRow(u.id, 'ai_drafts', 200_000, 0);
+    await logRow(u.id, 'ai_drafts', 1_500_000, 0);
     const res = await answer(u.cookie);
     expect(res.statusCode).toBe(429);
     expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'month' });
@@ -425,9 +425,12 @@ describe('AI caps', () => {
     expect(res.json()).toMatchObject({
       plan: 'pro',
       usage: { credits: { used: 0, limit: 1000 }, resets_at: expect.any(String) },
-      today: { score: 1, draft: 2, tailor: 0, resume_import: 0, autofill_map: 0 },
+      today: { score: 1, draft: 1, tailor: 0, resume_import: 0, autofill_map: 1 },
       month_tokens: 600,
-      limits: { rpm: 10, daily: { score: 200, draft: 50, tailor: 20, resume_import: 10, autofill_map: 300 }, month_tokens: 3_000_000 },
+      limits: { rpm: 10, daily: { score: 100, draft: 50, tailor: 25, resume_import: 15, autofill_map: 300 }, month_tokens: 10_000_000 },
+      daily_limits: { score: { limit: 100, used: 1, unit: 'calls' }, autofill_map: { limit: 300, used: 1, unit: 'calls' } },
+      weights: { evaluate: 0.5, evaluate_bulk: 2 },
+      monthly_credits: { used: 0, total: 1000 },
     });
   });
 });

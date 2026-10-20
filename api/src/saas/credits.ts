@@ -6,12 +6,13 @@ import type { Feature, PlanId, Usage } from './session';
  * One weighted pool of AI credits a month, what a plan sells (the daily caps, token caps and budget pause of
  * src/saas/caps.ts are extra safety under it). Free: AI_CREDITS_FREE (10) per calendar month (UTC).
  * Basic: AI_CREDITS_BASIC (400) and Pro: AI_CREDITS_PAID (1,000), per billing month. Each kind of call spends its weight (AI_CREDIT_WEIGHTS, JSON merged over
- * the defaults): a job scored 1, a cover letter or cold email 1, a tailored resume 2, a resume import 1, an extension
- * answer (draft-answer, or an autofill-map call that reaches the model) 0.25. Usage is stored in quarter-credits, so
+ * the defaults): a single-job evaluation 0.5, a bulk evaluation (2..20 jobs in one call) 2 flat per call, a cover letter or cold
+ * email 0.5, a tailored resume 1, a resume import 0.5, an extension answer (draft-answer, or an autofill-map call that
+ * reaches the model) 0.25. Usage is stored in quarter-credits, so
  * weights are multiples of 0.25. Env is read at call time.
  */
-export type CreditKind = 'evaluate' | 'draft' | 'tailor' | 'resume_import' | 'answer';
-const WEIGHT_DEFAULTS: Record<CreditKind, number> = { evaluate: 1, draft: 1, tailor: 2, resume_import: 1, answer: 0.25 };
+export type CreditKind = 'evaluate' | 'evaluate_bulk' | 'draft' | 'tailor' | 'resume_import' | 'answer';
+const WEIGHT_DEFAULTS: Record<CreditKind, number> = { evaluate: 0.5, evaluate_bulk: 2, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 };
 
 /** The weights, in credits. An override that is not a multiple of 0.25 (or not >= 0) keeps the default. */
 export function creditWeights(): Record<CreditKind, number> {

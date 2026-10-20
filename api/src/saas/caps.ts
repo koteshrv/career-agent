@@ -13,7 +13,7 @@ import type { PlanId } from './session';
  *   2. per user per minute: AI_RPM_USER (Redis window).
  *   3. per user per UTC day, per feature: AI_DAILY_FREE / AI_DAILY_PAID (JSON, merged over the defaults below),
  *      counted from ai_requests rows with status 'ok'.
- *   4. per user per UTC month: AI_MONTHLY_TOKENS_FREE / AI_MONTHLY_TOKENS_PAID, tokens in + out from ai_requests
+ *   4. per user per UTC month: AI_MONTHLY_TOKENS_FREE / AI_MONTHLY_TOKENS_PAID, tokens in + out from ai_requests (free default 1.5M, paid 10M: sized for a full month of credits, see tests)
  *      (the background matcher has its own allowance and is not counted here, only in the global budget).
  * 2-4 answer 429 { code: 'ai_limit', scope: 'minute' | 'day' | 'month', resets_at }.
  * Embeddings (src/saas/embed.ts) are logged as feature 'embed' with no user: they count toward 1 only, and the
@@ -27,14 +27,18 @@ export const CAP_FEATURES: CapFeature[] = ['score', 'draft', 'tailor', 'resume_i
 
 /** ai_requests.feature -> the cap it counts against. background_match counts against none. */
 const LOGGED: Record<string, CapFeature> = {
-  ai_evaluate: 'score', ai_drafts: 'draft', draft_answer: 'draft', ai_tailor: 'tailor',
+  ai_evaluate: 'score', ai_drafts: 'draft', draft_answer: 'autofill_map', ai_tailor: 'tailor',
   ai_resume_import: 'resume_import', autofill_map: 'autofill_map',
 };
 const loggedAs = (f: CapFeature) => Object.keys(LOGGED).filter((k) => LOGGED[k] === f);
 
 const DAILY_DEFAULTS: Record<'free' | 'paid', Record<CapFeature, number>> = {
-  free: { score: 10, draft: 5, tailor: 2, resume_import: 3, autofill_map: 30 },
-  paid: { score: 200, draft: 50, tailor: 20, resume_import: 10, autofill_map: 300 },
+  free: { score: 20, draft: 10, tailor: 5, resume_import: 5, autofill_map: 30 },
+  paid: { score: 100, draft: 50, tailor: 25, resume_import: 15, autofill_map: 300 },
+};
+/** What one count of a daily cap is. Every cap counts calls (ai_requests rows): a 20-job bulk evaluation is 1 'score'. */
+export const CAP_UNITS: Record<CapFeature, 'calls' | 'jobs'> = {
+  score: 'calls', draft: 'calls', tailor: 'calls', resume_import: 'calls', autofill_map: 'calls',
 };
 
 const num = (name: string, fallback: number) => {
@@ -63,7 +67,7 @@ export function limitsFor(plan: PlanId) {
   return {
     rpm: num('AI_RPM_USER', 10),
     daily: daily(tier),
-    month_tokens: num(tier === 'paid' ? 'AI_MONTHLY_TOKENS_PAID' : 'AI_MONTHLY_TOKENS_FREE', tier === 'paid' ? 3_000_000 : 200_000),
+    month_tokens: num(tier === 'paid' ? 'AI_MONTHLY_TOKENS_PAID' : 'AI_MONTHLY_TOKENS_FREE', tier === 'paid' ? 10_000_000 : 1_500_000),
   };
 }
 
