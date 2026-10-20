@@ -6,6 +6,7 @@ import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } f
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
+import { matchScore } from './matchscore';
 import { profileHash, runEmbedding, vectorReady } from './embed';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 import { matchesUrl, matchPushText, pushToUser } from './push';
@@ -131,7 +132,11 @@ function hardFilters(p: Profile, next: (v: unknown) => string): string {
   return where;
 }
 
-export interface Candidate extends Job { similarity: number | null; score: number | null; item: Record<string, unknown> }
+export interface Candidate extends Job {
+  similarity: number | null; score: number | null; item: Record<string, unknown>;
+  /** matchscore.ts: the estimated 0-100 match and how many of the profile's skills the job mentions. */
+  match: number; skills_matched: number | null; skills_total: number;
+}
 
 /**
  * Stage 1: up to `limit` jobs for this user, best first, without any model call.
@@ -154,10 +159,12 @@ export async function stage1(
   const select = `SELECT ${JOB_ITEM_COLUMNS}, s.score,
       left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description`;
   const from = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
+  // Best match first (ties: closer vectors first), the same for both paths so a list reads alike either way.
   const shape = (rows: any[]): Candidate[] => rows.map(({ description, score, similarity, ...item }) => ({
     id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
     similarity: similarity ?? null, score: score ?? null, item,
-  }));
+    ...matchScore(p, { title: item.title, description }, similarity ?? null),
+  })).sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
 
   if (await vectorReady()) {
     const { rows } = await pool.query('SELECT embedding::text, profile_hash FROM profile_embeddings WHERE user_id = $1', [userId]);
@@ -180,9 +187,8 @@ export async function stage1(
           vp
         );
         await client.query('COMMIT');
-        // relaxed_order may return a near neighbour slightly out of place.
-        const ranked = shape(res.rows).sort((a, b) => b.similarity! - a.similarity!);
-        return { mode: 'vector', jobs: diversify(ranked, limit, maxPerCompany()) };
+        // relaxed_order may return a near neighbour slightly out of place; shape() sorts by match anyway.
+        return { mode: 'vector', jobs: diversify(shape(res.rows), limit, maxPerCompany()) };
       } catch (err) {
         broken = true;
         log.warn({ err, userId }, 'Vector retrieval failed; using the keyword path');
@@ -367,7 +373,9 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     reply.header('Cache-Control', 'no-store');
     return {
       mode,
-      candidates: jobs.map((c) => ({ job: c.item, similarity: c.similarity, score: c.score })),
+      candidates: jobs.map((c) => ({
+        job: c.item, similarity: c.similarity, score: c.score, match: c.match, skills_matched: c.skills_matched, skills_total: c.skills_total,
+      })),
     };
   });
 
