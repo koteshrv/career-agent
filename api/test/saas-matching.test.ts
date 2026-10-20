@@ -125,6 +125,7 @@ beforeEach(async () => {
   geminiDelayMs = 0;
   sentEmails = [];
   config.emailProvider = 'log';
+  process.env.MATCH_MAX_PER_COMPANY = '100'; // these tests seed one company; the per-company cap now applies to the keyword path too
   delete process.env.MATCH_MAX_PER_USER;
   delete process.env.MATCH_DAILY_PER_USER;
   delete process.env.DIGEST_DAILY_LIMIT;
@@ -265,14 +266,15 @@ describe('POST /v1/cron/match', () => {
     await seedJob({ title: 'Engineer', company: 'BadCorp Ltd', country_code: 'IN' });
     await seedJob({ title: 'Designer', country_code: 'IN' });
     await seedJob({ title: 'Engineer', country_code: 'US' });
-    await seedJob({ title: 'Engineer', country_code: 'IN', created_at: new Date(Date.now() - 5 * 86_400_000) });
+    const old = await seedJob({ title: 'Old Engineer', country_code: 'IN', created_at: new Date(Date.now() - 5 * 86_400_000) }); // no date lookback any more
 
     const res = await cron('match');
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ users: 1, scored: 2, skipped: 0 });
+    expect(res.json()).toEqual({ users: 1, scored: 3, skipped: 0 });
     expect(geminiCalls).toBe(1);
     const rows = (await pool.query('SELECT user_id, job_id, score, reason FROM user_job_scores ORDER BY reason')).rows;
     expect(rows).toEqual([
+      { user_id: pro.id, job_id: old, score: 80, reason: 'Fits Old Engineer' },
       { user_id: pro.id, job_id: remoteHit, score: 80, reason: 'Fits Platform Engineer' },
       { user_id: pro.id, job_id: hit, score: 80, reason: 'Fits Software Engineer' },
     ]);
@@ -292,7 +294,7 @@ describe('POST /v1/cron/match', () => {
   it('uses preferred_cities and work_mode, and keeps pay out of the prompt', async () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { target_roles: ['engineer'], preferred_cities: ['Pune'], work_mode: 'hybrid', expected_ctc_lpa: 40 });
-    const pune = await seedJob({ title: 'Engineer', location: 'Pune, India', workplace_type: 'hybrid' });
+    const pune = await seedJob({ title: 'Engineer Pune', location: 'Pune, India', workplace_type: 'hybrid' });
     const remote = await seedJob({ title: 'Engineer', location: 'Anywhere', workplace_type: 'remote' });
     await seedJob({ title: 'Engineer', location: 'Pune, India', workplace_type: 'onsite' }); // not hybrid
     await seedJob({ title: 'Engineer', location: 'Mumbai, India', workplace_type: 'hybrid' }); // not a preferred city
