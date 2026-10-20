@@ -5,6 +5,7 @@ import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
+import { storeScores } from '../src/saas/ai';
 
 /** Hybrid stage 1 (keyword + vector), the candidates filters and paging, and POST /v1/matches/estimate. */
 const { rows: ext } = await pool.query(`SELECT 1 FROM pg_available_extensions WHERE name = 'vector'`);
@@ -213,5 +214,28 @@ describe('POST /v1/matches/estimate', () => {
       score: 61, verdict: 'MARGINAL',
     });
     expect(estimates[b]).toMatchObject({ match_label: 'low', score: null, verdict: null });
+  });
+});
+
+describe('the candidates list is cached for 15 minutes', () => {
+  it('serves a repeat request from Redis, and a stored score or a new profile drops it', async () => {
+    const u = await signIn();
+    expect((await putProfile(u.cookie, { target_roles: ['Rust Engineer'], skills: ['Rust'], open_to: { india: true } })).statusCode).toBe(200);
+    const first = await seedJob({ title: 'Rust Engineer', country_code: 'IN' });
+    const a = await get(u.cookie);
+    expect(ids(a.body)).toEqual([first]);
+
+    const second = await seedJob({ title: 'Rust Engineer', country_code: 'IN' });
+    expect(ids((await get(u.cookie)).body)).toEqual([first]); // cached: the new job is not there yet
+
+    await storeScores(u.id, [{ id: first, score: 80, verdict: 'PASS', reason: 'ok', matches: [], gaps: [] }], 'evaluate');
+    const after = await get(u.cookie);
+    expect(ids(after.body).sort()).toEqual([first, second].sort()); // the score busted it
+    expect(after.body.candidates.find((c: any) => c.job.id === first).score).toBe(80);
+
+    const third = await seedJob({ title: 'Rust Engineer', country_code: 'IN' });
+    expect(ids((await get(u.cookie)).body)).not.toContain(third); // cached again
+    expect((await putProfile(u.cookie, { target_roles: ['Rust Engineer'], skills: ['Rust', 'Go'], open_to: { india: true } })).statusCode).toBe(200);
+    expect(ids((await get(u.cookie)).body)).toContain(third); // another profile, another key
   });
 });

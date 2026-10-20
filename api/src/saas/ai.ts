@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
+import { redis } from '../redis';
 import { isValidUuid } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
 import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters, refund, reserve, type Account, type CreditKind } from './credits';
@@ -360,6 +361,8 @@ export async function storeScores(
       mode === 'match' ? 'match' : 'evaluate',
     ]
   );
+  // A new score changes what the candidates list shows: drop this user's cached lists (key: src/saas/matching.ts candidatesBody).
+  if (stored.length) await redis.incr(`cand:ver:${userId}`).catch(() => undefined);
   return stored;
 }
 

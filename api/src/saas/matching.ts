@@ -1,6 +1,8 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
+import { createHash } from 'node:crypto';
 import { pool } from '../db';
+import { redis } from '../redis';
 import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
 import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } from './ai';
 import { accountFor, entitlementsFor, type Account } from './credits';
@@ -384,6 +386,8 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
         users++;
         const n = await matchUser(model, row.user_id, account, row.profile, log, alerts);
         scored += n;
+        // The scores just stored busted this user's cached list; compute the default view now so their next visit is instant.
+        if (n > 0) await candidatesBody(row.user_id, row.profile, { limit: 50, offset: 0, filters: {} }, log).catch(() => undefined);
         if (n === 0) skipped++;
       } catch (err) {
         skipped++;
@@ -397,6 +401,35 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
   await pruneScores(log).catch((err) => log.warn({ err }, 'Pruning old match scores failed'));
   await pruneDocuments(log).catch((err) => log.warn({ err }, 'Pruning old documents failed'));
   return { users, scored, skipped };
+}
+
+// ---------------------------------------------------------------- the candidates list, cached
+const CANDIDATES_TTL_S = 15 * 60;
+const candVersionKey = (userId: string) => `cand:ver:${userId}`;
+/**
+ * The body of GET /v1/matches/candidates. Ranking is the slow part (3-8 s on prod), so each user's answer is kept for
+ * 15 minutes in Redis, keyed by the exact request and the profile; a stored AI score busts it (storeScores bumps the user's cand:ver counter), and the
+ * matching cron warms the default view. Redis trouble is never an error: the list is just computed.
+ */
+export async function candidatesBody(
+  userId: string, profile: Profile | null, opts: { limit: number; offset: number; filters: CandidateFilters }, log: FastifyBaseLogger
+) {
+  if (!profile) return { mode: 'keyword' as const, has_more: false, candidates: [] };
+  const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
+  const key = `cand:${userId}:${ver}:${createHash('sha256').update(JSON.stringify([opts, profile])).digest('hex').slice(0, 32)}`;
+  const hit = await redis.get(key).catch(() => null);
+  if (hit) { try { return JSON.parse(hit); } catch { /* recompute */ } }
+  const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters }, log);
+  const body = {
+    mode: out.mode,
+    has_more: out.has_more,
+    candidates: out.jobs.map((c) => ({
+      job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
+      skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
+    })),
+  };
+  await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_TTL_S).catch(() => undefined);
+  return body;
 }
 
 export async function matchingRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
@@ -451,18 +484,8 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     }
     const limit = int(q.limit, 50, 1, 200), offset = int(q.offset, 0, 0, 1000);
     const profile = await getProfile(user.id);
-    const out = profile
-      ? await stage1(user.id, profile, { limit, offset, unscored: false, filters }, request.log)
-      : { mode: 'keyword' as const, jobs: [] as Candidate[], has_more: false };
     reply.header('Cache-Control', 'no-store');
-    return {
-      mode: out.mode,
-      has_more: out.has_more,
-      candidates: out.jobs.map((c) => ({
-        job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
-        skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
-      })),
-    };
+    return candidatesBody(user.id, profile, { limit, offset, filters }, request.log);
   });
 
   // The estimated match (no AI call) for jobs the web already lists, e.g. the Jobs tab. Ids that do not exist are left out.

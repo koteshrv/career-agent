@@ -92,6 +92,9 @@ const putProfile = (cookie: string, profile: object) =>
   });
 const cron = (what: 'match' | 'embed') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });
 const candidates = async (cookie: string, limit = 50) => {
+  // These tests ask again after changing jobs and vectors, so each call starts with an empty candidates cache.
+  const cached = await redis.keys('cand:*');
+  if (cached.length) await redis.del(...cached);
   const res = await app.inject({ method: 'GET', url: `/v1/matches/candidates?limit=${limit}`, headers: { cookie } });
   expect(res.statusCode).toBe(200);
   return res.json() as { mode: string; candidates: { job: { id: string; title: string }; similarity: number | null; score: number | null }[] };
