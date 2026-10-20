@@ -87,10 +87,11 @@ export function Profile() {
   };
 
   // Lists
+  // "Python, SQL" adds two; duplicates (any case) are skipped.
   const addSkill = () => {
-    const s = newSkill.trim();
-    if (!s) return;
-    if (!profile.skills.includes(s)) change('skills', [...profile.skills, s]);
+    const have = new Set(profile.skills.map((x) => x.toLowerCase()));
+    const fresh = newSkill.split(',').map((x) => x.trim()).filter((x) => x && !have.has(x.toLowerCase()) && have.add(x.toLowerCase()));
+    if (fresh.length) change('skills', [...profile.skills, ...fresh]);
     setNewSkill('');
   };
   const addAccomplishment = () => {
@@ -540,19 +541,16 @@ export function Profile() {
             <Textarea rows={4} value={profile.summary} onChange={(e) => change('summary', e.target.value)} />
           </Field>
           <div>
-            <Field label="Skills" hint="Press Enter to add.">
-              <Input
-                value={newSkill}
-                onChange={(e) => setNewSkill(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addSkill();
-                  }
-                }}
-                placeholder="Go"
-              />
-            </Field>
+            {/* A form, so a phone keyboard's Enter or Go adds the skill: a keydown check misses keyboards mid-suggestion. */}
+            <form onSubmit={(e) => { e.preventDefault(); addSkill(); }}>
+              <div className="flex items-start gap-2">
+                <Field label="Skills" hint="Press Enter or Add. Separate several with commas." className="min-w-0 flex-1">
+                  <Input value={newSkill} onChange={(e) => setNewSkill(e.target.value)} placeholder="Go, Kubernetes" enterKeyHint="done" />
+                </Field>
+                {/* mt: the label's line (20px) plus Field's 6px gap, so the button sits level with the input */}
+                <Button type="submit" className="mt-[26px]" disabled={!newSkill.trim()}>Add</Button>
+              </div>
+            </form>
             {profile.skills.length > 0 && (
               <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Skills">
                 {profile.skills.map((s) => (
@@ -567,19 +565,14 @@ export function Profile() {
             )}
           </div>
           <div>
-            <Field label="Accomplishments" hint="Concrete outcomes with numbers. Press Enter to add.">
-              <Input
-                value={newAccomplishment}
-                onChange={(e) => setNewAccomplishment(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addAccomplishment();
-                  }
-                }}
-                placeholder="Cut p99 checkout latency 40%"
-              />
-            </Field>
+            <form onSubmit={(e) => { e.preventDefault(); addAccomplishment(); }}>
+              <div className="flex items-start gap-2">
+                <Field label="Accomplishments" hint="Concrete outcomes with numbers. Press Enter or Add." className="min-w-0 flex-1">
+                  <Input value={newAccomplishment} onChange={(e) => setNewAccomplishment(e.target.value)} placeholder="Cut p99 checkout latency 40%" enterKeyHint="done" />
+                </Field>
+                <Button type="submit" className="mt-[26px]" disabled={!newAccomplishment.trim()}>Add</Button>
+              </div>
+            </form>
             {profile.keyAccomplishments.length > 0 && (
               <ul className="mt-2 divide-y divide-border rounded-md border border-border bg-card">
                 {profile.keyAccomplishments.map((a, i) => (

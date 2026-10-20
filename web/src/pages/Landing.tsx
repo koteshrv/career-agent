@@ -99,7 +99,7 @@ function LatestPostings({ totals, countryCount }: { totals: { active_jobs: numbe
     <div className="grid gap-x-16 gap-y-8 2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] 2xl:items-start">
       <div className="2xl:pt-2">
         <h1 className="max-w-[32ch] text-[30px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[44px]">
-          Search {totals.active_jobs.toLocaleString()} jobs, read straight from employers’ own career sites.
+          Search {totals.active_jobs.toLocaleString()} jobs, straight from company career sites.
         </h1>
         <p className="mt-4 max-w-[62ch] text-lg leading-relaxed text-muted-foreground">
           {totals.companies.toLocaleString()} employers in {countryCount} countries, from Accenture, Google and Deutsche Bank to Infosys and TCS.
@@ -151,7 +151,7 @@ function LatestPostings({ totals, countryCount }: { totals: { active_jobs: numbe
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border px-4 py-4 sm:px-6">
           <Button asChild variant="primary" size="lg">
-            <Link to="/signin">Create a free account</Link>
+            <Link to="/signin">Create an account</Link>
           </Button>
           <Button asChild variant="secondary" size="lg">
             <Link to="/jobs">Browse all jobs</Link>
@@ -166,7 +166,7 @@ function LatestPostings({ totals, countryCount }: { totals: { active_jobs: numbe
 const thousands = (n: number) => `${Math.floor(n / 1000)}k+`;
 
 const FEATURES: { icon: LucideIcon; title: string; body: (jobs: string) => string; to?: string }[] = [
-  { icon: Building2, title: 'Search jobs straight from employers', body: (j) => `${j} postings from employers’ own career sites. Filter by country, workplace and date. Every posting links to its source.` },
+  { icon: Building2, title: 'Search jobs straight from employers', body: (j) => `${j} postings straight from company career sites. Filter by country, workplace and date. Every posting links to its source.` },
   { icon: Sparkles, title: 'A ranked list made for you', body: () => 'Add your resume once. Jobs are ranked against your skills, target roles and experience, with the skills you have and the ones the job still wants.' },
   { icon: ScanSearch, title: 'AI evaluation', body: () => 'Ask for a full read of any posting against your profile: a score, why, and the gaps.' },
   { icon: FileText, title: 'Tailored resume and cover letter', body: () => 'Drafts written from your own profile and the posting. You edit before sending.' },
@@ -186,7 +186,7 @@ const FORMS = [
   ['Salary in the units the form asks for', 'Current and expected CTC in LPA, the way Indian forms ask, is in your profile today; salary in other currencies is coming. Notice period, serving notice and last working day are profile fields too, and the extension fills them in.'],
   ['Work authorization and sponsorship', 'Whether you can work in a country, and whether you will need a visa, are set once in your profile and used to answer the eligibility and sponsorship questions forms ask.'],
   ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, for you to edit before you submit.'],
-  ['Strong in India', 'Jobs from employers’ own career sites, including Indian hiring systems. On forms like Keka, the extension’s toolbar button or Alt+Shift+F fills the usual fields.'],
+  ['Strong in India', 'Jobs from company career sites, including Indian hiring systems. On forms like Keka, the extension’s toolbar button or Alt+Shift+F fills the usual fields.'],
   ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles at employers like Deutsche Bank, Barclays, Deloitte, EY and Kotak sit beside the engineering ones, for new graduates and mid-career alike.'],
 ] as const;
 
@@ -197,7 +197,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Where do the jobs come from?',
-    a: <>From employers’ own career sites, not from job boards or recruiting agencies. Each posting links to its source and shows when we last saw it there; roles that close there leave the feed. See <Link to="/portals" className={a}>every company we index</Link>.</>,
+    a: <>From company career sites, not from job boards or recruiting agencies. Each posting links to its source and shows when we last saw it there; roles that close there leave the feed. See <Link to="/portals" className={a}>every company we index</Link>.</>,
   },
   {
     q: 'How does the match score work?',
@@ -323,10 +323,10 @@ export function Landing() {
       </Band>
 
       <section aria-labelledby="start" className="mt-16 mb-4 flex flex-col items-start gap-4 border-t border-border pt-10 sm:flex-row sm:items-center sm:justify-between">
-        <h2 id="start" className="text-2xl font-semibold tracking-tight text-foreground">Start with a free account.</h2>
+        <h2 id="start" className="text-2xl font-semibold tracking-tight text-foreground">Start with your resume.</h2>
         <div className="flex flex-wrap gap-3">
           <Button asChild variant="primary" size="lg">
-            <Link to="/signin">Create a free account</Link>
+            <Link to="/signin">Create an account</Link>
           </Button>
           <Button asChild variant="secondary" size="lg">
             <Link to="/jobs">Browse jobs</Link>
