@@ -84,7 +84,9 @@ export function parseEvaluations(text: string, ids: string[]) {
   const wanted = new Set(ids);
   const seen = new Set<string>();
   const results = [];
-  for (const r of Array.isArray(out?.results) ? out.results : []) {
+  // The prompt asks for {"results":[...]}; a model sometimes returns the bare list, or names the list differently.
+  const list = Array.isArray(out) ? out : [out?.results, out?.evaluations, out?.jobs].find(Array.isArray) ?? [];
+  for (const r of list) {
     const id = typeof r?.id === 'string' ? r.id : '';
     const score = Number(r?.score);
     if (!wanted.has(id) || seen.has(id) || !Number.isFinite(score) || !VERDICTS.includes(r?.verdict)) continue;

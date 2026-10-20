@@ -163,7 +163,7 @@ export async function generateOnPool(
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': slot.key },
         body: JSON.stringify(requestBody(prompt, maxOutputTokens, slot.model)),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(Number(process.env.GEMINI_TIMEOUT_MS) || 75_000), // free-tier Flash-Lite took 25-35 s per call at peak; Cloudflare cuts a request at 100 s
       }
     );
     if (res.ok) {
