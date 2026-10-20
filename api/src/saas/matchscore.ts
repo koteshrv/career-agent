@@ -23,6 +23,9 @@ export const LABELS = { strong: 75, good: 60, fair: 40 }; // minimum match for e
 const YOE_BEFORE = 1, YOE_AFTER = 2; // years outside [min, max] that still count as in range
 const YOE_OVER_PENALTY = 0.6; // score for a candidate well above the job's maximum
 const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
+// Job lists run to 20-30 skills (the AI's stack plus the rules' list); having SKILL_CAP of them counts as full coverage.
+// Tuned on prod: dividing by the whole list put most AI-scored 60-90 jobs at 0-30.
+export const SKILL_CAP = 6;
 
 /** Spellings treated as one skill; the first is shown. Compared after key() normalisation. */
 const ALIASES = [['go', 'golang'], ['kubernetes', 'k8s'], ['google cloud', 'gcp', 'google cloud platform'], ['aws', 'amazon web services']];
@@ -99,9 +102,12 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
   let skills: number | null = null, have: string[] = [], missing: string[] = [], matched: number | null = null, total = 0;
   if (theirs.length) {
     const mineKeys = new Set(mine.map(skillKey));
-    const hit = theirs.filter((s) => mineKeys.has(skillKey(s)));
-    have = hit; missing = theirs.filter((s) => !mineKeys.has(skillKey(s)));
-    matched = hit.length; total = theirs.length; skills = matched / total;
+    // Same skill, or one names the other as a whole word ("AWS" and "AWS Lambda", "React" and "React Native").
+    const mineLow = mine.map((m) => m.toLowerCase());
+    const has = (s: string) => mineKeys.has(skillKey(s)) || mineLow.some((m) => hasWord(s.toLowerCase(), m) || hasWord(m, s.toLowerCase()));
+    const hit = theirs.filter(has);
+    have = hit; missing = theirs.filter((s) => !has(s));
+    matched = hit.length; total = theirs.length; skills = Math.min(matched / Math.min(total, SKILL_CAP), 1);
   } else if (mine.length) {
     have = mine.filter((s) => spellings(s).some((x) => hasWord(hay, x)));
     total = Math.min(mine.length, FALLBACK_SKILLS); matched = Math.min(have.length, total);

@@ -50,6 +50,7 @@ const maxPerCompany = () => Math.max(envInt('MATCH_MAX_PER_COMPANY', 5), 1); // 
 const SCORE_RETENTION = '90 days';
 const LOOKBACK = '3 days';
 const BATCH = 20; // POST /v1/ai/evaluate's per-call maximum
+const KEYWORD_POOL = 4000; // stage 1's keyword path ranks only this many of the newest matches (see keyword())
 const CONCURRENCY = 3;
 const MATCH_LOCK = 727275; // migrate.ts holds 727274
 const EMBED_LOCK = 727276;
@@ -219,13 +220,17 @@ export async function stage1(
 
   const keyword = async (): Promise<any[]> => {
     if (!tsq) return [];
-    const kp = [...params, tsq, fetch];
-    const t = `websearch_to_tsquery('english', $${kp.length - 1})`;
-    // ts_rank_cd only runs on the rows the @@ (GIN) already matched.
+    const kp = [...params, tsq, KEYWORD_POOL, fetch];
+    const t = `websearch_to_tsquery('english', $${kp.length - 2})`;
+    // A profile's roles OR skills match most of the corpus, and ranking every match by ts_rank_cd took >10 s on prod.
+    // So: the KEYWORD_POOL newest matches first (created_at index), ranked by ts_rank_cd within that pool only.
+    // ponytail: a recency-bounded pool, an older strong match outside the newest KEYWORD_POOL is missed; widen it or add a title pool if that shows.
     const { rows } = await pool.query(
-      `${select} ${from} WHERE ${where}${search ? '' : ` AND j.search_tsv @@ ${t}`} ORDER BY ts_rank_cd(j.search_tsv, ${t}, 33) DESC, j.id LIMIT $${kp.length}`, kp
+      `SELECT * FROM (${select}, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank ${from}
+         WHERE ${where}${search ? '' : ` AND j.search_tsv @@ ${t}`} ORDER BY j.created_at DESC LIMIT $${kp.length - 1}) c
+       ORDER BY c.kw_rank DESC, c.id LIMIT $${kp.length}`, kp
     );
-    return rows;
+    return rows.map(({ kw_rank, ...r }) => r);
   };
   const vector = async (): Promise<any[] | null> => {
     if (!vec) return null;
