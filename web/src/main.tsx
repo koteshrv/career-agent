@@ -23,6 +23,18 @@ if (import.meta.env.VITE_APP_MODE !== 'selfhosted' && 'serviceWorker' in navigat
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
 
+// A tab holding an old index.html asks for a chunk the new deploy no longer has: reload once to pick up the new build.
+window.addEventListener('vite:preloadError', (e) => {
+  try {
+    if (sessionStorage.getItem('preload-reloaded')) return
+    sessionStorage.setItem('preload-reloaded', '1')
+  } catch {
+    return
+  }
+  e.preventDefault()
+  window.location.reload()
+})
+
 void ready.then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
