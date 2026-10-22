@@ -15,13 +15,15 @@ interface JobRowProps {
   job: Job;
   selected: boolean;
   onSelect: (job: Job) => void;
+  /** The posting's own URL, so open-in-new-tab and copy-link work. A plain click still calls onSelect. */
+  href?: string;
   evaluation?: JobEvaluation;
   /** The no-AI estimate. Its score is hidden once an AI score exists; its skills line stays. */
   estimate?: Estimate;
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
-export function JobRow({ job, selected, onSelect, evaluation, estimate }: JobRowProps) {
+export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: JobRowProps) {
   const meta = job.structured_metadata;
   const location = primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
@@ -31,9 +33,14 @@ export function JobRow({ job, selected, onSelect, evaluation, estimate }: JobRow
   return (
     <li className={cn('relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
       {selected && <span aria-hidden="true" className="absolute left-0 top-3 bottom-3 w-[3px] rounded-full bg-primary" />}
-      <button
-        type="button"
-        onClick={() => onSelect(job)}
+      <a
+        href={href}
+        onClick={(e) => {
+          // Modified clicks (new tab, new window, download) keep the browser's own behaviour.
+          if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          onSelect(job);
+        }}
         aria-current={selected ? 'true' : undefined}
         aria-label={`${job.title} at ${job.company}${location ? `, ${location}` : ''}`}
         className="absolute inset-0 w-full cursor-pointer focus-visible:outline-offset-[-2px]"

@@ -1,4 +1,3 @@
-import { LINKS } from '../config/links';
 import type { CandidateProfile } from '../types/profile';
 import type { TrackedApplication } from '../types/tracker';
 
@@ -127,7 +126,8 @@ export interface HostedState {
 /**
  * The Chrome Web Store link, for when GET /v1/config has none (useExtensionInstallUrl prefers the API's).
  */
-export const EXTENSION_INSTALL_URL: string = import.meta.env?.VITE_EXTENSION_STORE_URL || LINKS.extensionStore;
+export const EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/flinemhgajjplodcfjnplecffnilcnoi';
+export const EXTENSION_INSTALL_URL: string = import.meta.env?.VITE_EXTENSION_STORE_URL || EXTENSION_STORE_URL;
 
 /** null when the extension does not answer. An extension older than set_hosted_token has no `hosted` and reads as 'none'. */
 export async function getHostedState(): Promise<HostedState | null> {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
-import { Sparkles, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft, SearchX } from 'lucide-react';
+import { Sparkles, Upload, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft, SearchX } from 'lucide-react';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
 import { jobsParams, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
@@ -55,7 +55,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const { session } = useAuth();
   const evaluateGate = useAiGate('ai_evaluate');
   // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
-  const needsResume = !useProfileReadyForAi() && evaluateGate === 'ok';
+  const profileReady = useProfileReadyForAi();
+  const needsResume = !profileReady && evaluateGate === 'ok';
 
   const filters = {
     q: searchParams.get('q') || '',
@@ -119,6 +120,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   }, [matches, pins]);
   // For you without search defaults has nothing to search for; only hand-picked postings show.
   const nothingToMatch = matches && !hasDefaults;
+  // Signed in with no resume or profile yet: the first step is the resume, not search defaults.
+  const noProfile = Boolean(session) && !profileReady;
 
   const selectedJobId = pathId || searchParams.get('job') || '';
   const baseParams = jobsParams(mode, filters, defaults, place);
@@ -422,13 +425,27 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         {nothingToMatch && pinnedJobs.length === 0 && !fromServer && !serverPending ? (
           <EmptyState
             icon={<UserRound />}
-            title="Batch evaluate matches with AI"
-            body="Set up your search defaults and For you keeps finding matching roles. Then score all of them against your profile in one batch with AI."
+            title={noProfile ? 'Start with your resume' : 'Batch evaluate matches with AI'}
+            body={noProfile ? 'Upload your resume or add your skills and For you finds roles that fit them. Then score all of them against your profile in one batch with AI.' : 'Set up your search defaults and For you keeps finding matching roles. Then score all of them against your profile in one batch with AI.'}
             action={
               <>
-                <Button asChild variant="primary">
-                  <Link to="/profile#search-defaults">Set search defaults</Link>
-                </Button>
+                {noProfile ? (
+                  <>
+                    <UpgradeGate feature="ai_resume_import">
+                      <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))}>
+                        <Upload />
+                        Upload resume
+                      </Button>
+                    </UpgradeGate>
+                    <Button asChild variant="secondary">
+                      <Link to="/profile#summary">Add skills</Link>
+                    </Button>
+                  </>
+                ) : (
+                  <Button asChild variant="primary">
+                    <Link to="/profile#search-defaults">Set search defaults</Link>
+                  </Button>
+                )}
                 <Button asChild variant="secondary">
                   <Link to="/jobs">Browse jobs</Link>
                 </Button>
@@ -483,7 +500,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {jobs.length > 0 && (
                   <ul>
                     {jobs.map((job) => (
-                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} onSelect={(j) => setJob(j.id)} />
+                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={(j) => setJob(j.id)} />
                     ))}
                     {!isReachingEnd && !error && !fromCand && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>

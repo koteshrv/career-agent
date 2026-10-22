@@ -5,10 +5,9 @@ const mail = (subject: string) => `mailto:${LEGAL.supportEmail}?subject=${encode
 
 /**
  * Every external URL the site prints, once. Pages import the contextual ones
- * (problem reports). The extension's install link is LINKS.extensionStore (useExtensionInstallUrl lets GET /v1/config override it).
+ * (problem reports). The extension's install link is EXTENSION_STORE_URL in lib/extensionBridge.
  */
 export const LINKS = {
-  extensionStore: 'https://chromewebstore.google.com/detail/flinemhgajjplodcfjnplecffnilcnoi',
   reportIssue: mail('Problem report'),
   addEmployer: mail('Add employer: '),
 } as const;
