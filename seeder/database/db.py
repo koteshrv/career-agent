@@ -22,7 +22,7 @@ except ImportError:
     from database.geo import classify_location, company_presence, infer_country, jd_tier, normalize_location, remote_region
 from extractor import rules_extract
 from fetcher.jd_quality import assess
-from fetcher.jd_markdown import repair
+from fetcher.jd_markdown import apply_format_hints, repair
 
 Base = declarative_base()
 
@@ -630,6 +630,7 @@ def _row_for_sync(r) -> Dict:
     except Exception:
         meta = {}
     meta = meta if isinstance(meta, dict) else {}
+    hints = meta.pop("format_hints", None)  # seeder-local: applied to cleaned_description, never pushed
     text = r.raw_description or ""
     location, cc, location_wp = normalize_location(r.location)
     if cc is None:
@@ -666,7 +667,8 @@ def _row_for_sync(r) -> Dict:
         "workplace": workplace,
         "ats_provider": r.ats_provider,
         "raw_description": raw,
-        "cleaned_description": repair(raw) if raw else None,  # never a stored model text
+        "cleaned_description": apply_format_hints(repair(raw), hints) if raw else None,  # never a stored model text
+        "format_hints": hints,
         "structured_metadata": meta,
         "date_posted": getattr(r, "date_posted", None),
     }

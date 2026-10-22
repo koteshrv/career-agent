@@ -22,7 +22,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
 from database.db import plausible_posted_at
-from fetcher.jd_markdown import repair
+from fetcher.jd_markdown import apply_format_hints, repair
 
 MAX_TEXT = 60_000  # jobs.raw_description / cleaned_description are documented as <= 64 KB
 MAX_SHORT = 512
@@ -125,7 +125,8 @@ def detect_ats_provider(url: str) -> str:
 
 def to_params(row: Dict) -> Dict:
     """Maps one seeder row (database.db._row_for_sync) to the jobs-table insert parameters."""
-    meta = row.get("structured_metadata") or {}
+    meta = dict(row.get("structured_metadata") or {})
+    hints = meta.pop("format_hints", None) or row.get("format_hints")  # seeder-local: never pushed
     # database.db.normalize_workplace has already vetted row["workplace"]; the AI's
     # raw remote_policy ("unknown", "no", "field", "not specified", ...) never
     # reaches this column, so nothing is coerced to "onsite" behind our backs.
@@ -146,7 +147,7 @@ def to_params(row: Dict) -> Dict:
         "raw_description": raw,
         # Always the fetched text rendered as Markdown (deterministic, never model-written),
         # so a re-pull overwrites whatever an earlier run stored.
-        "cleaned_description": _clean(repair(raw) if raw else row.get("cleaned_description"), MAX_TEXT),
+        "cleaned_description": _clean(apply_format_hints(repair(raw), hints) if raw else row.get("cleaned_description"), MAX_TEXT),
         "content_hash": hashlib.sha256(raw.encode("utf-8")).hexdigest() if raw else None,
         "structured_metadata": json.dumps(meta).replace("\\u0000", ""),
         # The posting's own date when plausible; LEAST() in the upsert keeps the earliest.

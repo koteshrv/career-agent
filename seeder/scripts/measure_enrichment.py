@@ -11,6 +11,7 @@ projected jobs/day = sum over models of keys * min(rpd * jobs_per_request, tpm *
 """
 import argparse
 import asyncio
+import json
 import os
 import sqlite3
 import sys
@@ -18,6 +19,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from extractor import ai_extractor as ax
+from fetcher.jd_markdown import apply_format_hints, is_flat, repair
 
 
 def load_jobs(db_path: str, n: int):
@@ -37,12 +39,23 @@ async def run_variant(jobs, pool, batch_size: int, key_points: bool) -> dict:
     os.environ["ENRICH_KEY_POINTS"] = "1" if key_points else "0"
     try:
         t_in = t_out = batches = failed = 0
+        flat = hinted = hints_n = matched = hint_chars = 0
         secs = 0.0
         for i in range(0, len(jobs), batch_size):
             batch = jobs[i:i + batch_size]
             res = await ax.extract_batch_metadata_async(batch, pool, http_client=object())
             batches += 1
             failed += sum(1 for r in res if "schema_version" not in r)
+            for job, r in zip(batch, res):
+                md = repair((job["raw_description"] or "")[:8000].strip())
+                if not is_flat(md):
+                    continue
+                flat += 1
+                hints = r.get("format_hints") or []
+                hinted += bool(hints)
+                hints_n += len(hints)
+                hint_chars += len(json.dumps(hints)) if hints else 0
+                matched += sum(apply_format_hints(md, hints[:k + 1]) != apply_format_hints(md, hints[:k]) for k in range(len(hints)))
             tok = next((r["_tokens"] for r in res if "_tokens" in r), {})
             t_in += tok.get("in", 0)
             t_out += tok.get("out", 0)
@@ -54,7 +67,10 @@ async def run_variant(jobs, pool, batch_size: int, key_points: bool) -> dict:
             os.environ["ENRICH_KEY_POINTS"] = prev
     n = len(jobs) or 1
     return {"jobs": len(jobs), "in_per_job": t_in / n, "out_per_job": t_out / n, "sec_per_batch": secs / max(batches, 1),
-            "fail_rate": failed / n}
+            "fail_rate": failed / n,
+            # format_hints: output tokens are per batch, so hint cost is estimated from its JSON size (chars/4)
+            "flat_share": flat / n, "hint_tokens_per_flat": hint_chars / 4 / max(flat, 1),
+            "hint_match_share": matched / max(hints_n, 1), "flat_with_hints": hinted / max(flat, 1)}
 
 
 def project(stats: dict, keys: int, model_limits: dict, tpm: int = 0) -> float:
@@ -73,7 +89,9 @@ def project(stats: dict, keys: int, model_limits: dict, tpm: int = 0) -> float:
 def report(name: str, stats: dict, keys: int, model_limits: dict, tpm: int) -> str:
     return (f"{name:<14} in/job={stats['in_per_job']:.0f} out/job={stats['out_per_job']:.0f} "
             f"s/batch={stats['sec_per_batch']:.1f} fail={stats['fail_rate']:.1%} "
-            f"projected jobs/day={project(stats, keys, model_limits, tpm):,.0f}")
+            f"projected jobs/day={project(stats, keys, model_limits, tpm):,.0f} "
+            f"| format_hints: flat={stats['flat_share']:.1%} answered={stats['flat_with_hints']:.1%} "
+            f"~tokens/flat={stats['hint_tokens_per_flat']:.0f} matched={stats['hint_match_share']:.1%}")
 
 
 def parse_limits(s: str) -> dict:

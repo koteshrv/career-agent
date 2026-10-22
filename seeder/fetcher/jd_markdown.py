@@ -223,3 +223,49 @@ def repair(text):
     elif _ENTITY.search(text):
         text = html_lib.unescape(text)  # "&amp;" / "&#39;" left in plain text
     return to_markdown(text)
+
+
+def is_flat(md: str) -> bool:
+    """Still one big paragraph after repair(): fewer than max(3, chars/600) line breaks. The one place for this rule."""
+    return bool(md) and md.count("\n") < max(3, len(md) / 600)
+
+
+_HINT_KINDS = ("heading", "bullet", "para")
+
+
+def apply_format_hints(md: str, hints) -> str:
+    """Insert line breaks where the model said lines start. Pure insertion: only whitespace,
+    "- " and "### " are added, so the wording cannot change. Hints are matched exactly, in
+    order; unmatched, mid-word, or already-at-line-start hints are skipped."""
+    if not md or not isinstance(hints, list):
+        return md
+    out, pos, last = [], 0, 0  # pos: search cursor; last: md[:last] already copied to out
+    for h in hints:
+        at = h.get("at") if isinstance(h, dict) else None
+        kind = h.get("kind") if isinstance(h, dict) else None
+        if not isinstance(at, str) or kind not in _HINT_KINDS or not at.strip():
+            continue
+        i = md.find(at, pos)
+        while i != -1 and ((i > 0 and md[i - 1].isalnum() and at[0].isalnum())
+                           or (i + len(at) < len(md) and md[i + len(at)].isalnum() and at[-1].isalnum())):
+            i = md.find(at, i + 1)
+        if i <= 0 or i < last:
+            continue
+        pos = i + len(at)
+        if md[i - 1] == "\n":
+            continue  # already starts a line
+        rest = md[pos:]
+        if kind == "heading":
+            ends = not rest.strip() or at.rstrip().endswith(":") or re.match(r"\s+(?:[A-Z0-9]|[-•●▪*] )", rest)
+            if len(at.split()) > 8 or not ends:
+                kind = "para"
+        if kind == "heading":
+            out += [md[last:i].rstrip(" \t"), "\n\n### ", at, "" if rest.startswith("\n") or not rest.strip() else "\n\n"]
+            last = pos
+            while last < len(md) and md[last] in " \t":
+                last += 1
+        else:
+            out += [md[last:i].rstrip(" \t"), "\n- " if kind == "bullet" else "\n\n"]
+            last = i
+    out.append(md[last:])
+    return "".join(out)

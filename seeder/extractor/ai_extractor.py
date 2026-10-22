@@ -16,6 +16,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
 
+from fetcher.jd_markdown import is_flat, repair
+
 logger = logging.getLogger(__name__)
 
 # (model, nominal daily request limit). A name the API does not know answers 404
@@ -434,6 +436,21 @@ def _list(v, cap):
     return out[:n]
 
 
+HINT_MAX, HINT_AT_CHARS = 40, 80
+
+
+def normalize_format_hints(v) -> List[Dict]:
+    """Untrusted model hints -> at most 40 {"at", "kind"} dicts; malformed entries are dropped."""
+    out = []
+    for h in v if isinstance(v, list) else []:
+        at = h.get("at") if isinstance(h, dict) else None
+        kind = h.get("kind") if isinstance(h, dict) else None
+        kind = kind.strip().lower() if isinstance(kind, str) else None
+        if isinstance(at, str) and kind in ("heading", "bullet", "para") and at.strip() and len(at) <= HINT_AT_CHARS:
+            out.append({"at": at.strip(), "kind": kind})
+    return out[:HINT_MAX]
+
+
 def normalize_metadata(raw, model: str = "", key_points: Optional[bool] = None, now: Optional[datetime] = None) -> Dict:
     """Untrusted model output -> a v2 structured_metadata dict (only contract keys, valid types).
     Returns {} when `raw` is not a dict or carries no contract key at all (a failed answer)."""
@@ -461,6 +478,9 @@ def normalize_metadata(raw, model: str = "", key_points: Optional[bool] = None, 
         m["key_points"] = _list(raw.get("key_points"), KEY_POINTS)[:KEY_POINTS[0]]
     if not any(raw.get(k) not in (None, "", [], {}, False) for k in m):
         return {}  # a truncated answer such as {"batch_id": 0}
+    hints = normalize_format_hints(raw.get("format_hints"))
+    if hints:
+        m["format_hints"] = hints  # seeder-local: applied to cleaned_description, never pushed
     m["schema_version"] = SCHEMA_VERSION
     m["enriched_at"] = (now or datetime.now(timezone.utc)).isoformat()
     m["enrich_model"] = model
@@ -531,13 +551,22 @@ Description:
 JSON:"""
 
 
+_HINTS_RULE = ('\nPostings marked NEEDS_HINTS also get "format_hints": up to 40 {"at": first 3-8 words of a line, '
+               'copied EXACTLY from its Description, "kind": "heading"|"bullet"|"para"}, in text order. Other postings omit it.')
+
+
 def build_batch_extraction_prompt(batch: List[Dict]) -> str:
+    items = []
+    for j in batch:
+        text = (j.get('raw_description') or j.get('description') or '')[:8000].strip()
+        rep = repair(text)
+        items.append((rep, True) if is_flat(rep) else (text, False))  # hints must match the repaired text
     postings = "\n---\n".join(
-        f"### POSTING [batch_id={i}]\nCompany: {j.get('company', 'Unknown')}\nTitle: {j.get('title', 'Unknown')}\n"
-        f"Description:\n{(j.get('raw_description') or j.get('description') or '')[:8000].strip()}\n"
-        for i, j in enumerate(batch)
+        f"### POSTING [batch_id={i}]{' NEEDS_HINTS' if flat else ''}\nCompany: {j.get('company', 'Unknown')}\nTitle: {j.get('title', 'Unknown')}\n"
+        f"Description:\n{text}\n"
+        for i, (j, (text, flat)) in enumerate(zip(batch, items))
     )
-    return f"""Extract job facts for each of the {len(batch)} postings below. Output ONLY a JSON array of exactly {len(batch)} objects (start with '[', no prose, no code fences). Each object has "batch_id" (the integer from its posting) plus the keys below. Never rewrite or reproduce descriptions.
+    return f"""Extract job facts for each of the {len(batch)} postings below. Output ONLY a JSON array of exactly {len(batch)} objects (start with '[', no prose, no code fences). Each object has "batch_id" (the integer from its posting) plus the keys below. Never rewrite or reproduce descriptions.{_HINTS_RULE if any(f for _, f in items) else ''}
 {_spec()}
 {_RULES}
 Example item: {_example()[:-1]},"batch_id":0}}

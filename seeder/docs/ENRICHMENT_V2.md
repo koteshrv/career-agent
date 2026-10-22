@@ -8,6 +8,14 @@ promoted columns derived from it). Change it here first, then both sides.
 - The AI extracts fields only. It never rewrites, summarises into, or replaces the
   description. `cleaned_description` is produced by `fetcher/jd_markdown.to_markdown`
   (deterministic), never by a model.
+- `format_hints` (seeder-local, **not** a pushed key): for items whose `repair()`ed text is
+  still flat (`jd_markdown.is_flat`), the batch call also returns up to 40
+  `{"at": "<first 3-8 words of a line, copied exactly>", "kind": "heading"|"bullet"|"para"}`
+  in text order. `normalize_metadata` validates and caps them; they live in the local
+  `structured_metadata` only. `database.db._row_for_sync` / `database.pg.to_params` strip them
+  from the pushed metadata and apply them to `cleaned_description` with
+  `jd_markdown.apply_format_hints` (pure insertion of breaks, so wording cannot change;
+  unmatched hints are skipped).
 - Unknown is `null` (or `[]` for lists). Never guess a value the text does not state.
 - India first: only jobs that pass the India gate are fetched and enriched.
 - `schema_version: 2` marks a v2 record. v1 keys keep their meaning, so old readers work.
