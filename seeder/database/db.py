@@ -21,6 +21,7 @@ except ImportError:
     from database.geo import infer_country, jd_tier, normalize_location, remote_region
 from extractor import rules_extract
 from fetcher.jd_quality import assess
+from fetcher.jd_markdown import to_markdown
 
 Base = declarative_base()
 
@@ -664,7 +665,7 @@ def _row_for_sync(r) -> Dict:
         "workplace": workplace,
         "ats_provider": r.ats_provider,
         "raw_description": raw,
-        "cleaned_description": r.cleaned_description,
+        "cleaned_description": to_markdown(raw) if raw else None,  # never a stored model text
         "structured_metadata": meta,
         "date_posted": getattr(r, "date_posted", None),
     }
