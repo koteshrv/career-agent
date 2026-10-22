@@ -53,7 +53,7 @@ test('career-site platform detailers route by tenant host or ats_provider, not b
   // An unlisted tenant is reached through the row's ats_provider (fetcher/jd_fetcher.py spawns on it too).
   assert.equal(route({ url: 'https://careers.acme.example/job/Pune-Dev/123456/' }), undefined);
   assert.equal(route({ url: 'https://careers.acme.example/job/Pune-Dev/123456/', ats_provider: 'successfactors' }), 'successfactors');
-  assert.equal(route({ url: 'https://fractal.wd1.myworkdayjobs.com/Careers/job/AWS-Engineer_SR-16220' }), undefined);
+  assert.equal(route({ url: 'https://fractal.wd1.myworkdayjobs.com/Careers/job/AWS-Engineer_SR-16220' }), 'workday');
 });
 
 test('run: none / text / closed / cap / timeout', async () => {

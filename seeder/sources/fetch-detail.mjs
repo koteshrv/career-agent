@@ -29,7 +29,7 @@ export async function run(job, detailers, ctx, timeoutMs) {
     if (!r || (!r.text && !r.closed && !r.final)) return { none: true };
     // final: this is everything the platform publishes for the posting, so the
     // page tiers would render the same (no) JD - see fetch_jd_two_tier.
-    return { text: (r.text || '').slice(0, d.limits?.max_chars ?? MAX_CHARS), closed: !!r.closed, via: d.id, ...(r.final && { final: true }) };
+    return { text: (r.text || '').slice(0, d.limits?.max_chars ?? MAX_CHARS), closed: !!r.closed, via: d.id, ...(r.final && { final: true }), ...(r.locations?.length && { locations: r.locations }) };
   } finally { clearTimeout(timer); }
 }
 
