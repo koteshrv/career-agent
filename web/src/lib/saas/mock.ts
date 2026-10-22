@@ -400,7 +400,7 @@ export const mockClient: SaasClient = {
   // Set localStorage `careeragent-saas-mock-store-url` to a URL to mock a published extension.
   publicConfig: () => withState(() => {
     const storeUrl = localStorage.getItem('careeragent-saas-mock-store-url');
-    return { extension: { id: 'plkniphjimejobodnkckdjndalimcicp', ...(storeUrl ? { storeUrl } : {}) } };
+    return { extension: { id: 'flinemhgajjplodcfjnplecffnilcnoi', ...(storeUrl ? { storeUrl } : {}) } };
   }),
   telegramStatus: () => withState((s) => ({ available: true, linked: Boolean(s.telegram), username: s.telegram?.username ?? null, linked_at: s.telegram?.linked_at ?? null })),
   // ponytail: no bot to tap Start in, so the mock links at once and the link goes nowhere useful.

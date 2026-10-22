@@ -66,7 +66,7 @@ export interface ExtensionState {
 const EXTENSION_ID_KEY = 'careeragent_extension_id';
 
 /** The released extension's id, pinned by the public key in its manifest; the same for unpacked and Web Store installs. */
-export const RELEASED_EXTENSION_ID = 'plkniphjimejobodnkckdjndalimcicp';
+export const RELEASED_EXTENSION_ID = 'flinemhgajjplodcfjnplecffnilcnoi';
 
 /** The id GET /v1/config names (usePublicConfig sets it); until it answers, the built-in one. */
 let configuredId: string | null = null;
