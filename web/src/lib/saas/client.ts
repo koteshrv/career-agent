@@ -114,7 +114,7 @@ export interface Referrals {
 /** `answer` is '' with `notes` saying why when the account has no profile or resume to answer from. */
 export interface DraftAnswer { answer: string; grounded: boolean; notes: string }
 export interface ExtensionToken { token: string; expiresAt: string }
-/** GET /v1/config. storeUrl is absent until the extension is on the Chrome Web Store. */
+/** GET /v1/config. storeUrl overrides the built-in Chrome Web Store link. */
 export interface PublicConfig { extension: { storeUrl?: string; id: string; version?: string } }
 /** `available`: the API has an alerts bot. `username`: the linked Telegram account's, when it has one. */
 export interface TelegramStatus { available: boolean; linked: boolean; username: string | null; linked_at: string | null }

@@ -10,7 +10,7 @@ The CareerAgent extension fills job application forms from your profile, saves j
 
 ## Installing it
 
-The extension works in **Google Chrome**. It will be on the Chrome Web Store (coming soon); until then, [Settings](/settings#extension) shows **Coming soon to the Chrome Web Store** where the install button will be.
+The extension works in **Google Chrome**. Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/flinemhgajjplodcfjnplecffnilcnoi); [Settings](/settings#extension) has an install button too.
 
 ## Connecting it to your account
 

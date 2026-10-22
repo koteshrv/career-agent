@@ -72,7 +72,7 @@ The overflow check needs Playwright with Chromium, which is not a dependency: `P
 |---|---|---|
 | `VITE_API_BASE_URL` | empty | Job index base URL. Empty uses the proxy in development and the production API in builds. |
 | `VITE_EXTENSION_ID` | empty | Chrome Web Store id of the extension. Overridable at runtime in Settings. |
-| `VITE_EXTENSION_STORE_URL` | unset | Fallback Chrome Web Store link when `GET /v1/config` has none; unset, the install buttons say "coming soon". |
+| `VITE_EXTENSION_STORE_URL` | built-in store link | Fallback Chrome Web Store link when `GET /v1/config` has none; unset, the built-in store link is used. |
 
 Copy `.env.example` to `.env` and fill in what you need; `.env` and `.env.local` are ignored by git.
 

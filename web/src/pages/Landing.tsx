@@ -171,7 +171,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: (jobs: string) => strin
   { icon: ScanSearch, title: 'AI evaluation', body: () => 'Ask for a full read of any posting against your profile: a score, why, and the gaps.' },
   { icon: FileText, title: 'Tailored resume and cover letter', body: () => 'Drafts written from your own profile and the posting. You edit before sending.' },
   { icon: KanbanSquare, title: 'Track every application', body: () => 'A simple pipeline from saved to offer, with notes and follow-ups.' },
-  { icon: MousePointerClick, title: 'Autofill with the browser extension', body: () => 'Fills application forms from your profile and stops before Submit. Nothing is sent without you. Installed from GitHub during the beta.', to: '/extension' },
+  { icon: MousePointerClick, title: 'Autofill with the browser extension', body: () => 'Fills application forms from your profile and stops before Submit. Nothing is sent without you. Installed from the Chrome Web Store.', to: '/extension' },
 ];
 
 const DIFFERENCES = [
@@ -296,7 +296,7 @@ export function Landing() {
           <figure className="self-start">
             <AutofillDemo />
             <figcaption className="mt-3 text-sm text-muted-foreground">
-              Sample data. The extension (coming to the Chrome Web Store) fills Greenhouse, Lever, Ashby and Workday forms, and
+              Sample data. The extension fills Greenhouse, Lever, Ashby and Workday forms, and
               other sites when you click its toolbar button. It stops there: you check the form and click Submit.
             </figcaption>
           </figure>
