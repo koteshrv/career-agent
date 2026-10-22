@@ -5,6 +5,7 @@ import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
+import { lastMatchRun } from '../src/saas/matching';
 
 /**
  * Two-stage ranking: POST /v1/cron/embed, stage 1 (GET /v1/matches/candidates) and stage 2 (POST /v1/cron/match).
@@ -90,7 +91,14 @@ const putProfile = (cookie: string, profile: object) =>
     method: 'PUT', url: '/v1/profile', payload: JSON.stringify(profile),
     headers: { 'content-type': 'application/json', origin: ORIGIN, cookie },
   });
-const cron = (what: 'match' | 'embed') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });
+const rawCron = (what: 'match' | 'embed') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });
+/** POST /v1/cron/match answers 202 and works in the background: wait for that run and return its counts as json(). */
+const cron = async (what: 'match' | 'embed') => {
+  const res = await rawCron(what);
+  if (what !== 'match') return res;
+  const result = await lastMatchRun;
+  return { statusCode: res.statusCode, json: () => result };
+};
 const candidates = async (cookie: string, limit = 50) => {
   // These tests ask again after changing jobs and vectors, so each call starts with an empty candidates cache.
   const cached = await redis.keys('cand:*');

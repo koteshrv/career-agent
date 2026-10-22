@@ -4,6 +4,7 @@ import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
+import { lastMatchRun } from '../src/saas/matching';
 
 /** Free-beta switches: EMBED_COUNTRIES, EMBED_BUDGET_EXEMPT, MATCH_ALL_USERS/MATCH_DAILY_FREE, POST /v1/feedback, GET /v1/admin/reports. */
 const { rows: ext } = await pool.query(`SELECT 1 FROM pg_available_extensions WHERE name = 'vector'`);
@@ -56,7 +57,14 @@ async function seedJob(fields: Record<string, unknown> = {}): Promise<string> {
 const json = (url: string, method: string, payload: object | undefined, headers: Record<string, string> = {}) =>
   app.inject({ method: method as any, url, payload: payload && JSON.stringify(payload), headers: { 'content-type': 'application/json', ...headers } });
 const putProfile = (cookie: string, p: object) => json('/v1/profile', 'PUT', p, { origin: ORIGIN, cookie });
-const cron = (what: 'match' | 'embed') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });
+const rawCron = (what: 'match' | 'embed') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });
+/** POST /v1/cron/match answers 202 and works in the background: wait for that run and return its counts as json(). */
+const cron = async (what: 'match' | 'embed') => {
+  const res = await rawCron(what);
+  if (what !== 'match') return res;
+  const result = await lastMatchRun;
+  return { statusCode: res.statusCode, json: () => result };
+};
 const n = async (sql: string) => Number((await pool.query(sql)).rows[0].n);
 
 beforeAll(async () => {

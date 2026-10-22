@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { singleFlight } from './singleflight';
 import { config } from '../config';
 import { createHash } from 'node:crypto';
 import { pool } from '../db';
@@ -68,6 +69,11 @@ export const minScoreSql = (p: string) => `COALESCE((${p}.profile->>'min_score')
  * The lock lives on its own connection, which is destroyed afterwards, so a
  * failed unlock can never hand a locked connection back to the pool.
  */
+const MATCH_REDIS_LOCK = 'lock:cron:match';
+const MATCH_LOCK_TTL_S = 3 * 3600;
+/** The latest background /v1/cron/match run; tests await it. */
+export let lastMatchRun: Promise<{ users: number; scored: number; skipped: number } | null | void> | undefined;
+
 export async function withRunLock<T>(key: number, run: () => Promise<T>): Promise<T | null> {
   const client = await pool.connect();
   let got = false;
@@ -405,6 +411,8 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
 
 // ---------------------------------------------------------------- the candidates list, cached
 const CANDIDATES_TTL_S = 15 * 60;
+// Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
+const candidatesInflight = new Map<string, Promise<unknown>>();
 const candVersionKey = (userId: string) => `cand:ver:${userId}`;
 /**
  * The body of GET /v1/matches/candidates. Ranking is the slow part (3-8 s on prod), so each user's answer is kept for
@@ -419,6 +427,7 @@ export async function candidatesBody(
   const key = `cand:${userId}:${ver}:${createHash('sha256').update(JSON.stringify([opts, profile])).digest('hex').slice(0, 32)}`;
   const hit = await redis.get(key).catch(() => null);
   if (hit) { try { return JSON.parse(hit); } catch { /* recompute */ } }
+  return singleFlight(candidatesInflight, key, async () => {
   const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters }, log);
   const body = {
     mode: out.mode,
@@ -430,6 +439,7 @@ export async function candidatesBody(
   };
   await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_TTL_S).catch(() => undefined);
   return body;
+  });
 }
 
 export async function matchingRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
@@ -522,9 +532,17 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     cron.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
     cron.post('/v1/cron/match', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
-      const result = await withRunLock(MATCH_LOCK, () => runMatching(model, request.log));
-      if (!result) return reply.code(409).send({ error: 'A matching run is already in progress.', code: 'conflict' });
-      return result;
+      // 202 at once; the run (minutes) continues in the background. A Redis NX lock (released when the run ends, TTL as a
+      // crash backstop) stops a second call from starting another; the pg advisory lock stays as the cross-process backstop.
+      const got = await redis.set(MATCH_REDIS_LOCK, '1', 'EX', MATCH_LOCK_TTL_S, 'NX').catch(() => 'OK'); // Redis down: fall back to the advisory lock
+      if (got !== 'OK') return reply.code(202).send({ status: 'already_running' });
+      const log = request.log;
+      log.info('Matching run started');
+      lastMatchRun = withRunLock(MATCH_LOCK, () => runMatching(model, log))
+        .then((r) => { log.info({ ...(r ?? {}), skippedLocked: !r }, 'Matching run finished (cron)'); return r; })
+        .catch((err) => log.error({ err }, 'Matching run failed'))
+        .finally(() => redis.del(MATCH_REDIS_LOCK).catch(() => undefined));
+      return reply.code(202).send({ status: 'started' });
     });
     // Run before /v1/cron/match: stage 1 only ranks jobs and profiles that have embeddings.
     cron.post('/v1/cron/embed', async (request, reply) => {

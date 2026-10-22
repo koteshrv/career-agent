@@ -8,12 +8,19 @@ import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
+import { lastMatchRun } from '../src/saas/matching';
 import { autofillCacheKey, normalizeLabel } from '../src/saas/ai';
 import { resetGeminiPool } from '../src/saas/gemini-pool';
 import { getUsage } from '../src/saas/credits';
 import { decrypt, encrypt, pruneDocuments, signV4 } from '../src/saas/storage';
 
 const ORIGIN = 'http://localhost:5173';
+/** POST /v1/cron/match answers 202 and works in the background: waits for that run and returns its counts as json(). */
+const cronMatch = async () => {
+  const res = await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+  const result = await lastMatchRun;
+  return { statusCode: res.statusCode, json: () => result };
+};
 const CRON = { 'x-cron-token': 'cron-secret' };
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const storageDir = mkdtempSync(path.join(tmpdir(), 'ca-storage-'));
@@ -404,7 +411,7 @@ describe('AI caps', () => {
     await putProfile(pro.cookie, { target_roles: ['Engineer'] });
     await seedJob({ title: 'Backend Engineer' });
     const calls = geminiBodies.length;
-    expect((await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON })).json().scored).toBe(0);
+    expect((await cronMatch()).json().scored).toBe(0);
     expect(geminiBodies.length).toBe(calls);
 
     await logRow(someone.id, 'background_match', 0, 10);
@@ -671,7 +678,7 @@ describe('web push', () => {
     await seedJob({ company: 'Zeta', title: 'Backend Developer' });
     await seedJob({ company: 'Acme', title: 'QA Engineer' });
 
-    const res = await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+    const res = await cronMatch();
     expect(res.json()).toMatchObject({ users: 2, scored: 6 });
     // One notification per subscription of the opted-in user, none for the other.
     expect(sent.map((s) => s.endpoint).sort()).toEqual([sub(1).endpoint, sub(2).endpoint]);
@@ -683,7 +690,7 @@ describe('web push', () => {
 
     // Nothing new on the next run: no push.
     sent.length = 0;
-    await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+    await cronMatch();
     expect(sent).toHaveLength(0);
   });
 });
@@ -786,7 +793,7 @@ describe('Telegram alerts', () => {
     await seedJob({ company: 'Zeta', title: 'Backend Developer' });
     await seedJob({ company: 'Acme', title: 'QA Engineer' });
 
-    expect((await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON })).json()).toMatchObject({ users: 2, scored: 6 });
+    expect((await cronMatch()).json()).toMatchObject({ users: 2, scored: 6 });
     expect(telegramSent).toEqual([{
       url: 'https://api.telegram.org/bot123:bot-token/sendMessage', chat_id: '4242', disable_web_page_preview: true,
       text: `2 new matches ≥ 75: Razorpay SDE-2 (88), Zeta Backend Developer (81)\n\n${config.webAppUrl}/matches`,
@@ -795,7 +802,7 @@ describe('Telegram alerts', () => {
     // The user blocked the bot: Telegram answers 403 and the link goes.
     telegramStatus = 403;
     await seedJob({ company: 'Kite', title: 'SDE-2 Platform' });
-    await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+    await cronMatch();
     expect(telegramSent).toHaveLength(2);
     expect(await links()).toEqual([]);
   });
@@ -814,7 +821,7 @@ describe('GET /v1/config', () => {
     let res = await get('/v1/config');
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('public, max-age=300');
-    expect(res.json()).toEqual({ extension: { id: 'plkniphjimejobodnkckdjndalimcicp' } });
+    expect(res.json()).toEqual({ extension: { id: 'flinemhgajjplodcfjnplecffnilcnoi' } });
     process.env.EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/x';
     process.env.EXTENSION_ID = 'abcdefghijklmnopabcdefghijklmnop';
     process.env.EXTENSION_VERSION = '1.4.0';
@@ -855,7 +862,7 @@ describe('profile open_to', () => {
       await pool.query('DELETE FROM user_job_scores');
       const u = await signIn('pro');
       await putProfile(u.cookie, { target_roles: ['Engineer'], open_to });
-      await app.inject({ method: 'POST', url: '/v1/cron/match', headers: CRON });
+      await cronMatch();
       const { rows } = await pool.query('SELECT job_id FROM user_job_scores WHERE user_id = $1', [u.id]);
       const ids = new Set(rows.map((r) => r.job_id));
       await pool.query('DELETE FROM users WHERE id = $1', [u.id]);

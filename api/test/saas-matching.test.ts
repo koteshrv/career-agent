@@ -4,6 +4,7 @@ import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
+import { lastMatchRun } from '../src/saas/matching';
 import { creditPeriod, getUsage } from '../src/saas/credits';
 import { runDigest, unsubscribeToken, verifyUnsubscribeToken } from '../src/saas/digest';
 
@@ -100,6 +101,13 @@ const post = (url: string, payload: object, headers: Record<string, string> = {}
   app.inject({ method: 'POST', url, payload: JSON.stringify(payload), headers: { 'content-type': 'application/json', ...headers } });
 const DAILY = { digest_enabled: true, digest_frequency: 'daily' };
 const cron = (what: 'match' | 'digest') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });
+/** POST /v1/cron/match answers 202 and works in the background: waits for that run and returns its counts as json(). */
+const runMatch = async () => {
+  const res = await cron('match');
+  expect(res.statusCode).toBe(202);
+  const result = await lastMatchRun;
+  return { statusCode: res.statusCode, json: () => result };
+};
 
 async function addScore(userId: string, jobId: string, s: number, ago = '1 hour', emailed = false) {
   await pool.query(
@@ -268,8 +276,8 @@ describe('POST /v1/cron/match', () => {
     await seedJob({ title: 'Engineer', country_code: 'US' });
     const old = await seedJob({ title: 'Old Engineer', country_code: 'IN', created_at: new Date(Date.now() - 5 * 86_400_000) }); // no date lookback any more
 
-    const res = await cron('match');
-    expect(res.statusCode).toBe(200);
+    const res = await runMatch();
+    expect(res.statusCode).toBe(202);
     expect(res.json()).toEqual({ users: 1, scored: 3, skipped: 0 });
     expect(geminiCalls).toBe(1);
     const rows = (await pool.query('SELECT user_id, job_id, score, reason FROM user_job_scores ORDER BY reason')).rows;
@@ -283,12 +291,12 @@ describe('POST /v1/cron/match', () => {
     expect(logged).toEqual([{ feature: 'background_match', credits: 0, status: 'ok' }]);
 
     // A re-run finds nothing new: no model call.
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
     expect(geminiCalls).toBe(1);
 
     // A job that arrives later is picked up on the next run.
     await seedJob({ title: 'Data Engineer', country_code: 'IN' });
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
   });
 
   it('uses preferred_cities and work_mode, and keeps pay out of the prompt', async () => {
@@ -306,7 +314,7 @@ describe('POST /v1/cron/match', () => {
       prompt = JSON.parse(init.body).contents?.[0]?.parts?.[0]?.text ?? prompt;
       return original(url, init);
     });
-    expect((await cron('match')).json()).toMatchObject({ scored: 2 });
+    expect((await runMatch()).json()).toMatchObject({ scored: 2 });
     const scored = (await pool.query('SELECT job_id FROM user_job_scores')).rows.map((r) => r.job_id);
     expect(scored.sort()).toEqual([pune, remote].sort());
     expect(prompt).toContain('"preferred_cities":["Pune"]');
@@ -321,14 +329,14 @@ describe('POST /v1/cron/match', () => {
 
     process.env.MATCH_MAX_PER_USER = '3';
     process.env.MATCH_DAILY_PER_USER = '4';
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 3, skipped: 0 });
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 3, skipped: 0 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
     expect((await getUsage(u.id)).credits.used).toBe(1000);
 
     // Yesterday's scores do not count against today.
     await pool.query(`UPDATE user_job_scores SET scored_at = now() - INTERVAL '25 hours'`);
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 2, skipped: 0 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 2, skipped: 0 });
     expect(Number((await pool.query('SELECT COUNT(*) FROM user_job_scores')).rows[0].count)).toBe(6);
   });
 
@@ -337,7 +345,7 @@ describe('POST /v1/cron/match', () => {
     await addScore(u.id, await seedJob(), 80, '91 days');
     const kept = await seedJob();
     await addScore(u.id, kept, 80, '89 days');
-    await cron('match');
+    await runMatch();
     expect((await pool.query('SELECT job_id FROM user_job_scores')).rows).toEqual([{ job_id: kept }]);
   });
 
@@ -346,9 +354,12 @@ describe('POST /v1/cron/match', () => {
     await putProfile(u.cookie, { target_roles: ['engineer'] });
     await seedJob();
     geminiDelayMs = 300;
-    const [a, b] = await Promise.all([cron('match'), new Promise((r) => setTimeout(r, 50)).then(() => cron('match'))]);
-    expect([a.statusCode, b.statusCode]).toEqual([200, 409]);
-    expect(b.json().code).toBe('conflict');
+    const a = await cron('match');
+    const b = await cron('match');
+    expect([a.statusCode, b.statusCode]).toEqual([202, 202]);
+    expect([a.json().status, b.json().status]).toEqual(['started', 'already_running']);
+    await lastMatchRun;
+    expect(await redis.get('lock:cron:match')).toBeNull();
     expect(Number((await pool.query('SELECT COUNT(*) FROM user_job_scores')).rows[0].count)).toBe(1);
   });
 
@@ -356,12 +367,12 @@ describe('POST /v1/cron/match', () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { target_roles: ['engineer'] });
     for (let i = 0; i < 25; i++) await seedJob({ title: `Engineer ${i}` });
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 25, skipped: 0 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 25, skipped: 0 });
     expect(geminiCalls).toBe(2);
 
     await seedJob({ title: 'Engineer late' });
     geminiDown = true;
-    expect((await cron('match')).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
+    expect((await runMatch()).json()).toEqual({ users: 1, scored: 0, skipped: 1 });
     expect((await getUsage(u.id)).creditsUsed).toBe(0);
   });
 });
