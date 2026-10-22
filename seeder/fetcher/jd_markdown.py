@@ -51,6 +51,7 @@ _FLAT_HEAD = re.compile(
 )
 _BULLET = re.compile(r"^\s*(?:[-*•●▪◦·‣–—]|\d{1,2}[.)])\s+(?=\S)")
 _NUMBERED = re.compile(r"^\s*(\d{1,2})[.)]\s+")
+_INLINE_GLYPH = re.compile(r"\s*[•●▪]\s*")
 _LONE_GLYPH = re.compile(r"^(?:[-*•●▪◦·‣–—] ?)+$")  # "•", "- •", "• •": glyphs and nothing else
 _RULE = re.compile(r"^\s*[-=_*]{3,}\s*$")
 _HEAD_MARK = re.compile(r"^\s*#{2,6}\s+")  # the converters emit "### "; a lone "# LI-Hybrid" stays text
@@ -90,8 +91,6 @@ def _split_flat(text: str) -> str:
     """One-paragraph text: break before known section titles and inline bullet glyphs."""
     text = _FLAT_HEAD.sub(lambda m: "\n### " + m.group(1) + "\n", text)
     text = _FLAT_CAPS_HEAD.sub(lambda m: "\n### " + m.group(1).rstrip(":") + "\n", text).lstrip("\n")
-    if len(re.findall(r"\s[•●▪]\s", text)) >= 2:
-        text = re.sub(r"\s[•●▪]\s+", "\n- ", text)
     # " - Candidate should ... - Should have ..." — three or more dashes before a capital read as a list.
     # Not in the first 150 chars: a title like "Front Line Manager - BCM - Leasing" is not a list.
     head, tail = text[:150], text[150:]
@@ -106,6 +105,10 @@ def to_markdown(text):
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\xa0", " ")
     if "\n" not in text.strip() and len(text) > 400:
         text = _split_flat(text)
+    # Inline bullet glyphs ("Business•Revenue generation •Gold loans"): two or more on a line make a list.
+    text = "\n".join(
+        _INLINE_GLYPH.sub("\n- ", ln) if len(_INLINE_GLYPH.findall(ln.lstrip(" •●▪"))) >= 2 else ln
+        for ln in text.split("\n"))
 
     blocks = []  # (kind, text): kind in head | item | para | gap
     glyph = ""  # a bullet glyph alone on its line marks the next line as the item
@@ -146,8 +149,10 @@ def to_markdown(text):
         # A short title-case line that opens a list is that list's heading ("General Profile").
         if kind == "para" and nxt == "item" and _titleish(body):
             blocks[i] = ("head", body.rstrip(":"))
-    # A heading straight after another ("Job Description" then "Key Responsibilities") titles nothing.
-    blocks = [b for i, b in enumerate(blocks) if not (b[0] == "head" and i + 1 < len(blocks) and blocks[i + 1][0] == "head")]
+    # A heading straight after another ("Job Description" then "Key Responsibilities") titles
+    # nothing: keep its words as a plain line.
+    blocks = [("para", b[1]) if b[0] == "head" and i + 1 < len(blocks) and blocks[i + 1][0] == "head" else b
+              for i, b in enumerate(blocks)]
 
     out = []
     for i, (kind, body) in enumerate(blocks):

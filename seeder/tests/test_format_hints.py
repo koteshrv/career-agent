@@ -38,7 +38,7 @@ def strip_markers(s):
 
 
 def test_is_flat():
-    assert is_flat(repair(FLAT["bajaj"]))
+    assert is_flat(repair(FLAT["axis"]))
     assert not is_flat("a\n\nb\n\nc\n\nd")
     assert not is_flat("")
     assert is_flat("x" * 5000 + "\n" * 5)  # needs max(3, 5000/600) = 8.3 breaks
@@ -46,7 +46,7 @@ def test_is_flat():
 
 
 def test_pure_insertion_and_stability():
-    for key, hints in (("bajaj", BAJAJ), ("axis", AXIS)):
+    for key, hints in (("axis", AXIS),):
         md = repair(FLAT[key])
         out = apply_format_hints(md, hints)
         assert out != md and not is_flat(out)
@@ -101,7 +101,7 @@ def test_normalize_bad_hints():
 
 
 def test_prompt_marks_only_flat_items():
-    flat = FLAT["bajaj"]
+    flat = FLAT["axis"]
     shaped = "Intro\n\n### Duties\n\n- one\n- two\n- three\n- four\n\nMore text"
     p = ax.build_batch_extraction_prompt([{"company": "A", "title": "t", "raw_description": flat},
                                           {"company": "B", "title": "t", "raw_description": shaped}])
@@ -118,3 +118,10 @@ def test_push_strips_hints_and_applies_them():
     assert "format_hints" in row["structured_metadata"]  # caller's dict untouched
     assert p["cleaned_description"] == apply_format_hints(repair(FLAT["bajaj"]), BAJAJ)
     assert not is_flat(p["cleaned_description"])
+
+
+def test_inline_glyphs_become_items_and_stacked_headings_keep_text():
+    md = repair(FLAT["bajaj"])  # "Business•Revenue …" glyphs with no spaces
+    assert "\n- Revenue generations through Cross Selling" in md and "•" not in md
+    out = repair("Job Description\nKey Responsibilities\nDo things.")
+    assert "Job Description" in out and "### Key Responsibilities" in out
