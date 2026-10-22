@@ -11,6 +11,10 @@ const ALLOWED_GREENHOUSE_HOSTS = new Set([
   'job-boards.eu.greenhouse.io',
 ]);
 
+// content=true inlines every description, so a big board (Anduril: 2.5k postings)
+// outgrows _http.mjs's 10s default and the abort looked like an empty board.
+const GREENHOUSE_TIMEOUT_MS = 60_000;
+
 /** @param {string} url */
 function assertGreenhouseUrl(url) {
   let parsed;
@@ -144,7 +148,7 @@ export default {
     assertGreenhouseUrl(apiUrl);
     // redirect:'error' prevents SSRF via server-side redirects; combined with
     // assertGreenhouseUrl above it guarantees the final hostname stays in the allowlist.
-    const json = /** @type {any} */ (await ctx.fetchJson(apiUrl, { redirect: 'error' }));
+    const json = /** @type {any} */ (await ctx.fetchJson(apiUrl, { redirect: 'error', timeoutMs: GREENHOUSE_TIMEOUT_MS }));
     const jobs = Array.isArray(json?.jobs) ? json.jobs : [];
     const usable = jobs.filter(/** @param {any} j */ j => j.absolute_url);
 
@@ -155,7 +159,7 @@ export default {
       if (officesUrl) {
         try {
           assertGreenhouseUrl(officesUrl);
-          officeMap = buildOfficeMap(await ctx.fetchJson(officesUrl, { redirect: 'error' }));
+          officeMap = buildOfficeMap(await ctx.fetchJson(officesUrl, { redirect: 'error', timeoutMs: GREENHOUSE_TIMEOUT_MS }));
         } catch (err) {
           // No /offices on this board, or it failed — fall back to the bare
           // work-model string. Enrichment is best-effort; a scan must never

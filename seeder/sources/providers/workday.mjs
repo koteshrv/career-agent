@@ -183,6 +183,46 @@ export function workdayFacets(json) {
   return out;
 }
 
+/**
+ * The country facet values whose descriptor matches one of `wanted` (case-insensitive),
+ * searched through nested location groups. Returns { param, ids } for the first
+ * country facet that matches, { param, ids: [] } when a country facet exists but
+ * holds none of them, or null when the board has no country facet at all.
+ */
+export function findCountryFacet(json, wanted) {
+  const want = wanted.map((w) => w.trim().toLowerCase()).filter(Boolean);
+  let empty = null;
+  const walk = (list) => {
+    for (const f of Array.isArray(list) ? list : []) {
+      if (!f?.facetParameter || !Array.isArray(f.values)) continue;
+      if (f.values.some((v) => v?.facetParameter)) { const r = walk(f.values); if (r) return r; continue; }
+      if (!/country/i.test(f.facetParameter)) continue;
+      const ids = f.values.filter((v) => v?.id && want.includes(String(v.descriptor || '').trim().toLowerCase())).map((v) => String(v.id));
+      if (ids.length) return { param: f.facetParameter, ids };
+      empty ||= { param: f.facetParameter, ids: [] };
+    }
+    return null;
+  };
+  const hit = walk(json?.facets);
+  if (hit) return hit;
+  if (empty) return empty;
+  // No country facet: use location values whose descriptor names the country
+  // ("Bengaluru, India"). Zero matches proves nothing here, so it stays null.
+  const loc = workdayFacets(json).find((f) => f.dim === 'locations');
+  const named = [];
+  // Descriptors like "1401-GIPL: Kharadi Park, Pune" never say "India" (Genpact: ~20% of its
+  // Indian jobs), so India also matches its major cities.
+  const cities = want.includes('india') ? '|bengaluru|bangalore|hyderabad|pune|chennai|mumbai|gurgaon|gurugram|noida|kolkata|delhi|ahmedabad|kochi|coimbatore|jaipur|chandigarh|indore|vadodara|thiruvananthapuram|mysuru|nagpur|bhubaneswar|lucknow' : '';
+  const re = new RegExp(`\\b(${want.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}${cities})\\b`, 'i');
+  const named_ok = (d) => re.test(d);
+  const scan = (list) => { for (const f of Array.isArray(list) ? list : []) {
+    if (f?.facetParameter === 'locations') for (const v of f.values || []) { if (v?.id && named_ok(String(v.descriptor || ''))) named.push(String(v.id)); }
+    else if (Array.isArray(f?.values)) scan(f.values);
+  } };
+  if (loc) scan(json.facets);
+  return named.length ? { param: 'locations', ids: named, viaLocations: true } : null;
+}
+
 /** @type {Provider} */
 export default {
   id: 'workday',
@@ -223,13 +263,13 @@ export default {
         referer: `${ep.jobBase}/`,
       },
     };
-    const makeBody = (offset, appliedFacets = {}) => JSON.stringify({ limit: PAGE_SIZE, offset, searchText: ctx?.keyword || '', appliedFacets });
+    const makeBody = (offset, appliedFacets = {}, text) => JSON.stringify({ limit: PAGE_SIZE, offset, searchText: text ?? (ctx?.keyword || ''), appliedFacets });
     const sinceMs = typeof ctx?.sinceMs === 'number' ? ctx.sinceMs : null;
 
     // 1. Initial Pre-Flight Request to grab Facets & First Page
     const entryFacets = entry.workday?.appliedFacets;
     let activeFacets = entryFacets && typeof entryFacets === 'object' && !Array.isArray(entryFacets) ? { ...entryFacets } : {};
-    const request = (offset, facets) => fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(offset, facets) }, RETRY_POLICY);
+    const request = (offset, facets, text) => fetchJsonWithRetry(ctx, ep.api, { ...postOpts, body: makeBody(offset, facets, text) }, RETRY_POLICY);
     let first = await request(0, activeFacets);
     
     // 2. Dynamic Auto-Facet Mapping
@@ -264,6 +304,40 @@ export default {
         }
     }
 
+    // 3. Country mode (entry.countries or SEEDER_WORKDAY_COUNTRIES): list only the
+    // matching country facet values. No country facet -> full listing, tagged.
+    const wanted = Array.isArray(entry.countries) && entry.countries.length ? entry.countries.map(String)
+      : (process.env.SEEDER_WORKDAY_COUNTRIES || '').split(',').filter((c) => c.trim());
+    let countryFilter = null;
+    if (wanted.length) {
+      const hit = findCountryFacet(first, wanted);
+      if (!hit && typeof first?.total === 'number' && first.total >= WORKDAY_CAP) {
+        // A huge board with no country handle: Workday's keyword search narrows it
+        // to postings mentioning the country, kept only where the location names it.
+        // Multi-location postings ("30 Locations") can't be told apart and are missed.
+        const re = new RegExp(`\\b(${wanted.map((w) => w.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
+        const kw = { ...ctx, keyword: wanted[0] };
+        const raw = await fetchAllKeyword(kw);
+        const kept = raw.filter((j) => re.test(j.location));
+        return Object.defineProperty(report(kept, { total: kept.length, truncated: raw.truncated }), 'country_filter', { value: 'keyword', configurable: true, writable: true, enumerable: false });
+      }
+      if (!hit) countryFilter = 'unavailable';
+      else if (!hit.ids.length) {
+        // The board has a country facet but no posting in these countries.
+        return Object.defineProperty(report([], { total: 0 }), 'country_filter', { value: 'empty', configurable: true, writable: true, enumerable: false });
+      } else {
+        countryFilter = hit.viaLocations ? 'applied-via-locations' : 'applied';
+        activeFacets[hit.param] = hit.ids;
+        await sleep(INTER_PAGE_DELAY_MS, ctx);
+        first = await request(0, activeFacets);
+      }
+    }
+    async function fetchAllKeyword(kctx) {
+      const f = await request(0, activeFacets, kctx.keyword);
+      return pullQuery(activeFacets, f, kctx.keyword);
+    }
+    const tag = (jobs) => (countryFilter ? Object.defineProperty(jobs, 'country_filter', { value: countryFilter, configurable: true, writable: true, enumerable: false }) : jobs);
+
     // A full pull (not a liveness probe, not a --since window) of a board at
     // the cap is sliced by facet; anything else is one paginated query.
     const firstTotal = typeof first?.total === 'number' ? first.total : null;
@@ -273,7 +347,7 @@ export default {
         ...activeFacets,
         ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, [v]])),
       });
-      return sliceCrawl({
+      return tag(await sliceCrawl({
         name: `workday: ${entry.name}`,
         cap: WORKDAY_CAP,
         order: SLICING.order,
@@ -286,12 +360,12 @@ export default {
           return { total: typeof json?.total === 'number' ? json.total : null, facets: workdayFacets(json), json };
         },
         fetchAll: (filters, probed) => pullQuery(withFilters(filters), probed.json),
-      });
+      }));
     }
-    return pullQuery(activeFacets, first);
+    return tag(await pullQuery(activeFacets, first));
 
     /** Page one query (appliedFacets) to its end, starting from its fetched first page. */
-    async function pullQuery(activeFacets, first) {
+    async function pullQuery(activeFacets, first, text) {
       const jobs = parseWorkdayResponse(first, entry);
 
       const total = typeof first?.total === 'number' ? first.total : null;
@@ -350,7 +424,7 @@ export default {
           await sleep(INTER_PAGE_DELAY_MS, ctx);
           let json;
           try {
-            json = await request(page * PAGE_SIZE, activeFacets);
+            json = await request(page * PAGE_SIZE, activeFacets, text);
           } catch (err) {
             const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
             // err.attempts (set by fetchJsonWithRetry) is the actual request count —

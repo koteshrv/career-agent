@@ -88,7 +88,8 @@ export default {
     if (!apiUrl) throw new Error(`lever: cannot derive API URL for ${entry.name}`);
     assertLeverUrl(apiUrl);
     const json = await ctx.fetchJson(apiUrl, { redirect: 'error', timeoutMs: LEVER_TIMEOUT_MS });
-    if (!Array.isArray(json)) return [];
+    // An error body ({ok:false,...}) is a failed fetch, not an empty board.
+    if (!Array.isArray(json)) throw new Error(`lever: ${entry.name}: unexpected response (${JSON.stringify(json)?.slice(0, 120)})`);
     return json.map(j => ({
       title: j.text || '',
       url: j.hostedUrl || '',

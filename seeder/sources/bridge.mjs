@@ -26,7 +26,16 @@ export function completeness(provider, jobs) {
     : provider.complete ? jobs.length : null;
   const truncated = Boolean(jobs.truncated || jobs.workdayTruncated)
     || (total !== null && jobs.length < total * 0.95);
-  return { total_reported: total, truncated, ...(jobs.slices != null ? { slices: jobs.slices } : {}) };
+  return { total_reported: total, truncated, ...(jobs.slices != null ? { slices: jobs.slices } : {}), ...(jobs.country_filter ? { country_filter: jobs.country_filter } : {}) };
+}
+
+// A failed board must not look like an empty one: callers read stdout as
+// `{jobs}` and treated `{"error"}` as zero jobs. Exit non-zero and say why on
+// stderr (runner.py / pull scripts surface stderr when returncode != 0).
+function fail(message) {
+  originalLog(JSON.stringify({ error: message }));
+  console.error(message);
+  process.exitCode = 1;
 }
 
 async function main() {
@@ -34,11 +43,11 @@ async function main() {
   try {
     entry = JSON.parse(process.argv[2] || '');
   } catch {
-    originalLog(JSON.stringify({ error: "argv[2] must be a JSON PortalEntry object" }));
+    fail("argv[2] must be a JSON PortalEntry object");
     return;
   }
   if (!entry || typeof entry !== 'object') {
-    console.log(JSON.stringify({ error: "argv[2] must be a JSON PortalEntry object" }));
+    fail("argv[2] must be a JSON PortalEntry object");
     return;
   }
 
@@ -52,7 +61,7 @@ async function main() {
   const resolved = resolveProvider(entry, providers);
 
   if (!resolved || !resolved.provider) {
-    originalLog(JSON.stringify({ error: resolved?.error || "No provider found" }));
+    fail(resolved?.error || "No provider found");
     return;
   }
 
@@ -90,7 +99,7 @@ async function main() {
     
     originalLog(JSON.stringify({ provider: resolved.provider.id, jobs, raw_network_count: rawNetworkCount, ...coverage }));
   } catch (err) {
-    originalLog(JSON.stringify({ error: err.message }));
+    fail(err.message);
   } finally {
     await closeBrowser();
   }

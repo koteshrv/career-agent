@@ -290,3 +290,73 @@ test('eightfold PCSX: 10,500 postings past the 1,000-page ceiling are sliced by 
   assert.equal(jobs.truncated, false);
   assert.equal(jobs.slices, 2);
 });
+
+// ------------------------------------------------- Workday country mode
+test('workday: countries ["India"] lists only the India facet and reports its total', async () => {
+  const rows = board(300, { India: 1, 'United States': 2 }); // 100 / 200
+  const ctx = fakeWorkday(rows);
+  const jobs = await workday.fetch({ name: 'Acme', countries: ['india'], careers_url: 'https://acme.wd1.myworkdayjobs.com/External' }, ctx);
+  assert.equal(jobs.length, 100);
+  assert.equal(jobs.total_reported, 100);
+  assert.equal(jobs.country_filter, 'applied');
+  assert.equal(completeness({ id: 'workday' }, jobs).country_filter, 'applied');
+  assert.deepEqual(ctx.calls.at(-1).appliedFacets, { locationCountry: ['India'] });
+});
+
+test('workday: a board with no Indian jobs returns 0 after one request', async () => {
+  const ctx = fakeWorkday(board(500, { 'United States': 1 }));
+  const jobs = await workday.fetch({ name: 'Acme', countries: ['India'], careers_url: 'https://acme.wd1.myworkdayjobs.com/External' }, ctx);
+  assert.equal(jobs.length, 0);
+  assert.equal(jobs.total_reported, 0);
+  assert.equal(jobs.country_filter, 'empty');
+  assert.equal(ctx.calls.length, 1);
+});
+
+test('workday: no country facet falls back to the full listing, tagged unavailable', async () => {
+  const ctx = {
+    sleep: noSleep,
+    fetchJson: async () => ({ total: 2, jobPostings: [{ title: 'A', externalPath: '/job/X/A_1' }, { title: 'B', externalPath: '/job/X/B_2' }], facets: [{ facetParameter: 'jobFamilyGroup', values: [{ id: 'a', descriptor: 'A', count: 2 }] }] }),
+  };
+  const jobs = await workday.fetch({ name: 'Acme', countries: ['India'], careers_url: 'https://acme.wd1.myworkdayjobs.com/External' }, ctx);
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs.total_reported, 2);
+  assert.equal(jobs.country_filter, 'unavailable');
+});
+
+test('workday: default (no countries) is unchanged and untagged', async () => {
+  const jobs = await workday.fetch({ name: 'Acme', careers_url: 'https://acme.wd1.myworkdayjobs.com/External' }, fakeWorkday(board(30, { India: 1 })));
+  assert.equal(jobs.country_filter, undefined);
+});
+
+test('workday: without a country facet, location values naming the country are applied', async () => {
+  const seen = [];
+  const ctx = {
+    sleep: noSleep,
+    fetchJson: async (url, opts) => {
+      const b = JSON.parse(opts.body); seen.push(b);
+      return { total: 1, jobPostings: [{ title: 'A', externalPath: '/job/Pune/A_1', locationsText: 'Pune, India' }],
+        facets: [{ facetParameter: 'locationMainGroup', values: [{ facetParameter: 'locations', values: [{ id: 'l1', descriptor: 'Pune, India', count: 1 }, { id: 'l2', descriptor: 'IN-Indianapolis', count: 5 }, { id: 'l3', descriptor: 'Austin', count: 9 }] }] }] };
+    },
+  };
+  const jobs = await workday.fetch({ name: 'Acme', countries: ['India'], careers_url: 'https://acme.wd1.myworkdayjobs.com/External' }, ctx);
+  assert.equal(jobs.country_filter, 'applied-via-locations');
+  assert.deepEqual(seen.at(-1).appliedFacets, { locations: ['l1'] });
+});
+
+test('workday: a capped board with no country handle falls back to keyword search, kept where the location names the country', async () => {
+  const ctx = {
+    sleep: noSleep,
+    fetchJson: async (url, opts) => {
+      const b = JSON.parse(opts.body);
+      if (!b.searchText) return { total: 2000, jobPostings: [], facets: [] };
+      return { total: 3, jobPostings: [
+        { title: 'A', externalPath: '/job/Pune/A_1', locationsText: 'Pune, India' },
+        { title: 'B', externalPath: '/job/Indy/B_2', locationsText: 'IN-Indianapolis' },
+        { title: 'C', externalPath: '/job/Multi/C_3', locationsText: '3 Locations' }], facets: [] };
+    },
+  };
+  const jobs = await workday.fetch({ name: 'Acme', countries: ['India'], careers_url: 'https://acme.wd1.myworkdayjobs.com/External' }, ctx);
+  assert.equal(jobs.country_filter, 'keyword');
+  assert.deepEqual(jobs.map((j) => j.title), ['A']);
+  assert.equal(jobs.total_reported, 1);
+});

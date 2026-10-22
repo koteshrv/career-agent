@@ -26,8 +26,10 @@
   },
   {
     "company": "Visa",
-    "url": "https://careers.smartrecruiters.com/Visa",
-    "domain": "fintech-payments"
+    "provider": "workday",
+    "careers_url": "https://visa.wd5.myworkdayjobs.com/Visa",
+    "domain": "fintech-payments",
+    "notes": "Moved from SmartRecruiters (careers.smartrecruiters.com/Visa is empty) to Workday; corporate.visa.com/en/jobs links to visa.wd5.myworkdayjobs.com/Visa."
   },
   {
     "company": "IBM",
@@ -190,9 +192,9 @@
   },
   {
     "company": "Temporal",
-    "url": "https://job-boards.greenhouse.io/temporal",
-    "api": "https://boards-api.greenhouse.io/v1/boards/temporal/jobs?content=true",
-    "notes": "Workflow orchestration."
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/temporal",
+    "notes": "Workflow orchestration. Moved from Greenhouse (board 404s) to Ashby."
   },
   {
     "company": "Arize AI",
@@ -202,9 +204,9 @@
   },
   {
     "company": "RunPod",
-    "url": "https://job-boards.greenhouse.io/runpod",
-    "api": "https://boards-api.greenhouse.io/v1/boards/runpod/jobs?content=true",
-    "notes": "GPU cloud for AI."
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/runpod",
+    "notes": "GPU cloud for AI. Moved from Greenhouse (board 404s) to Ashby; runpod.io/careers links to it."
   },
   {
     "company": "Weights & Biases (CoreWeave)",
@@ -220,8 +222,9 @@
   },
   {
     "company": "Ada",
-    "url": "https://job-boards.greenhouse.io/ada",
-    "notes": "Toronto + remote. AI customer service."
+    "provider": "greenhouse",
+    "careers_url": "https://job-boards.greenhouse.io/ada18",
+    "notes": "Toronto + remote. AI customer service. Greenhouse slug is ada18 (job-boards.greenhouse.io/ada 404s)."
   },
   {
     "company": "Sierra",
@@ -277,8 +280,9 @@
   },
   {
     "company": "Mistral AI",
-    "url": "https://jobs.lever.co/mistral",
-    "notes": "Paris. European AI lab."
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/mistral.ai",
+    "notes": "Paris. European AI lab. Moved from Lever (board now empty) to Ashby; mistral.ai/careers links to it."
   },
   {
     "company": "Palantir",
@@ -355,9 +359,9 @@
   },
   {
     "company": "Black Forest Labs",
-    "url": "https://job-boards.greenhouse.io/blackforestlabs",
-    "api": "https://boards-api.greenhouse.io/v1/boards/blackforestlabs/jobs?content=true",
-    "notes": "Freiburg DE / SF. FLUX image models, ex-Stable Diffusion team."
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/black-forest-labs",
+    "notes": "Freiburg DE / SF. FLUX image models, ex-Stable Diffusion team. Moved from Greenhouse (board 404s) to Ashby."
   },
   {
     "company": "Helsing",
@@ -467,9 +471,9 @@
   },
   {
     "company": "Wayve",
-    "url": "https://job-boards.greenhouse.io/wayve",
-    "api": "https://boards-api.greenhouse.io/v1/boards/wayve/jobs?content=true",
-    "notes": "London UK. Embodied AI for self-driving, ML & robotics roles."
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/wayve",
+    "notes": "London UK. Embodied AI for self-driving, ML & robotics roles. Moved from Greenhouse (board 404s) to Ashby."
   },
   {
     "company": "Isomorphic Labs",
@@ -572,9 +576,9 @@
   },
   {
     "company": "Templafy",
-    "url": "https://job-boards.greenhouse.io/templafy",
-    "api": "https://boards-api.greenhouse.io/v1/boards/templafy/jobs?content=true",
-    "notes": "Copenhagen DK. Document-generation / content-enablement platform."
+    "provider": "teamtailor",
+    "careers_url": "https://templafy.teamtailor.com",
+    "notes": "Copenhagen DK. Document-generation / content-enablement platform. Moved from Greenhouse (board 404s) to Teamtailor; templafy.com/careers links to it."
   },
   {
     "company": "Amplemarket",
@@ -594,15 +598,15 @@
   },
   {
     "company": "Runway",
-    "url": "https://job-boards.greenhouse.io/runwayml",
-    "api": "https://boards-api.greenhouse.io/v1/boards/runwayml/jobs?content=true",
-    "notes": "Generative AI video and creative tooling platform."
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/runway-ml",
+    "notes": "Generative AI video and creative tooling platform. Moved from Greenhouse (board 404s) to Ashby; runwayml.com/careers links to it."
   },
   {
     "company": "Hightouch",
-    "url": "https://job-boards.greenhouse.io/hightouch",
-    "api": "https://boards-api.greenhouse.io/v1/boards/hightouch/jobs?content=true",
-    "notes": "Data activation platform with AI agents and solutions engineering roles."
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/hightouch",
+    "notes": "Data activation platform with AI agents and solutions engineering roles. Moved from Greenhouse (board 404s) to Ashby."
   },
   {
     "company": "WorkOS",
@@ -1096,11 +1100,9 @@
   },
   {
     "company": "Swiggy",
-    "provider": "mynexthire",
-    "careers_url": "https://swiggy.mynexthire.com",
-    "mynexthire": {
-      "tenant": "swiggy"
-    },
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/SWIGGY",
+    "notes": "Moved from MyNextHire (subscription expired) to SmartRecruiters; careers.swiggy.in/explore-jobs lists the same 205 postings.",
     "domain": "ecommerce-retail"
   },
   {
@@ -9827,10 +9829,10 @@
   {
     "company": "HGS",
     "provider": "successfactors",
-    "careers_url": "https://careers.joinhgs.com/India",
-    "sfLocation": "India",
+    "careers_url": "https://careers.joinhgs.com",
+    "sfFacets": {"custState": ["Karnataka", "Tamil Nadu", "Maharashtra", "Telangana", "Andhra Pradesh", "Kerala", "Delhi", "New Delhi", "Haryana", "Uttar Pradesh", "West Bengal", "Gujarat", "Rajasthan", "Punjab", "Madhya Pradesh", "Odisha", "Bihar", "Jharkhand", "Assam", "Chandigarh", "Goa", "Uttarakhand", "Himachal Pradesh", "Chhattisgarh", "Jammu and Kashmir"]},
     "domain": "it-services",
-    "notes": "Listed NSE/BSE. BPM/CX + digital; India brand of SuccessFactors RMK (company=hindujagloP) linked from joinhgs.com/in/en. 0 India jobs open at test time."
+    "notes": "Listed NSE/BSE. BPM/CX + digital; India brand of SuccessFactors RMK (company=hindujagloP) linked from joinhgs.com/in/en. Scoped to Indian states via sfFacets: the /India brand path 302s on the jobs API and free-text sfLocation matches nothing (rows carry only custState)."
   },
   {
     "company": "Redington",

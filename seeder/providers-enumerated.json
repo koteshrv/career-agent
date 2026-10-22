@@ -6084,8 +6084,8 @@
   },
   {
     "company": "Scout AI",
-    "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/scoutai/jobs?content=true",
+    "provider": "ashby",
+    "url": "https://jobs.ashbyhq.com/scout-ai",
     "tier": "enumerated",
     "jobs_found": 27
   },
@@ -11418,8 +11418,8 @@
   },
   {
     "company": "Visier Solutions Inc",
-    "provider": "greenhouse",
-    "api": "https://boards-api.greenhouse.io/v1/boards/visiersolutionsinc/jobs?content=true",
+    "provider": "ashby",
+    "url": "https://jobs.ashbyhq.com/visier",
     "tier": "enumerated",
     "jobs_found": 8
   },
