@@ -118,7 +118,7 @@ def test_raw_description_is_pushed_when_cleaning_left_nothing():
         runner.push_jobs_to_central_api = original
     assert sent[0]["raw_description"] == "RAW JD \u20ac" * 50
     assert sent[0]["raw_description"] == sent[0]["description_raw"]
-    assert sent[0]["cleaned_description"] is None
+    assert sent[0]["cleaned_description"].startswith("RAW JD")
     # the 63 KB cap still holds and never splits a multi-byte character
     assert runner._cap_utf8("\u20ac" * 40_000) == "\u20ac" * 21_000
 
@@ -162,7 +162,7 @@ def test_push_sends_the_raw_jd_not_the_ai_summary():
     finally:
         runner.push_jobs_to_central_api = original
     assert sent[0]["raw_description"] == "FULL JD " * 500 == sent[0]["description_raw"]
-    assert sent[0]["cleaned_description"] == "# short summary"
+    assert sent[0]["cleaned_description"] != "# short summary"  # re-rendered from the raw JD
 
 
 def test_sync_only_reports_what_it_did_on_stdout():

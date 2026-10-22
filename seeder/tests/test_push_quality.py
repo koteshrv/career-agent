@@ -181,12 +181,10 @@ def test_push_fixes_currency_on_indian_jobs():
 def test_prompts_forbid_invented_pay_benefits_and_years():
     for prompt in (ax.build_batch_extraction_prompt([{"company": "Acme", "title": "Eng", "raw_description": JD}]),
                    ax.build_extraction_prompt("Acme", "Eng", JD)):
-        assert "Never invent compensation or benefits" in prompt
-        assert '"Competitive salary", "Standard benefits"' in prompt
-        assert "Never widen, round into or invent a range" in prompt and '"7.5 years" is yoe_min 7' in prompt
-        assert '"INR"' in prompt
+        assert "benefits/has_equity: only what the posting lists" in prompt
+        assert "Never infer from title or seniority" in prompt and '"3+ years" = 3/null' in prompt
+        assert "Never guess a currency" in prompt and "INR" in prompt
         assert "Unlimited PTO" not in prompt and "401k" not in prompt  # the examples no longer model invented perks
-    assert "omit unknown sections entirely" in ax.build_extraction_prompt("Acme", "Eng", JD)
 
 
 # ---------------------------------------------------------------- 8. employer's text
@@ -198,7 +196,7 @@ def test_both_writers_send_the_employer_jd_and_the_summary():
                     "structured_metadata": {"seniority": "mid"}, "status": "enriched"})
     row = _pushed(sf, "a")
     p = pg.to_params(row)
-    assert p["raw_description"] == JD and p["cleaned_description"] == "AI summary"
+    assert p["raw_description"] == JD and p["cleaned_description"] != "AI summary" and p["cleaned_description"].startswith("Build backend")
     sent = []
     original = runner.push_jobs_to_central_api
     try:
@@ -207,7 +205,7 @@ def test_both_writers_send_the_employer_jd_and_the_summary():
     finally:
         runner.push_jobs_to_central_api = original
     rec = sent[0]
-    assert rec["raw_description"] == JD and rec["description_raw"] == JD and rec["cleaned_description"] == "AI summary"
+    assert rec["raw_description"] == JD and rec["description_raw"] == JD and rec["cleaned_description"] != "AI summary"
     assert rec["location"] == "Pune, India" and rec["country_code"] == "IN" and rec["country"] == "India"
 
 

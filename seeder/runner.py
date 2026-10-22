@@ -96,7 +96,7 @@ def build_slot_pool(api_keys: Optional[List[str]] = None) -> SlotPool:
 # was written as status='enriched' with structured_metadata = {} — 237 such rows
 # exist in seeder.db, 234 of them already pushed and unreachable, because the
 # enrichment queue only looks at status='fetched'.
-METADATA_FIELDS = ("seniority", "yoe_min", "tech_stack", "required_skills", "remote_policy")
+METADATA_FIELDS = ("seniority", "yoe_min", "tech_stack", "required_skills", "remote_policy", "job_category", "core_title")
 
 
 def has_metadata(extraction: Dict) -> bool:
@@ -1381,20 +1381,18 @@ async def job_worker(
                 live_dashboard.increment_done()
                 live_dashboard.render()
 
-            metadata = extraction.get("structured_metadata") or {
-                k: v for k, v in extraction.items() if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec")
-            }
-            cleaned_jd = extraction.get("cleaned_description") or jd_text
+            metadata = extraction.get("structured_metadata") or {k: v for k, v in extraction.items() if not k.startswith("_")}
+            cleaned_jd = None  # the description is never model-written; pg.to_params renders it with jd_markdown
 
             if verbose or not live_dashboard:
                 pct = round((current_num / total_count) * 100, 1)
-                preview = cleaned_jd[:280].replace("\n", " ").strip()
+                preview = jd_text[:280].replace("\n", " ").strip()
                 print("\n" + "=" * 80)
                 print(f"📌 [W{worker_id}] [{current_num}/{total_count} ({pct}%)] {company} — {title}")
                 print(f"🔗 URL: {url}")
                 print(f"📍 Location: {location} | ATS: {ats_provider}")
                 print(f"⏱️  Timings: Fetch: {fetch_duration:.2f}s | Gemma Extraction: {ai_duration:.2f}s")
-                print(f"📄 Cleaned Description: {len(cleaned_jd)} chars (Raw Scraped: {len(jd_text)})")
+                print(f"📄 Description: {len(jd_text)} chars")
                 print(f"⏱️  Timeline:")
                 print(f"   • Started at       : {start_clock}")
                 print(f"   • Finished at      : {end_clock}")
@@ -1549,15 +1547,8 @@ async def batch_enrich_worker(
                 location = job.get("location", "")
                 jd_text = job.get("raw_description") or ""
 
-                metadata = extraction.get("structured_metadata") or {
-                    k: v for k, v in extraction.items()
-                    if k not in ("cleaned_description", "_slot_used", "_tokens", "_elapsed_sec", "batch_id")
-                }
-                # The batch prompt no longer asks for a description (15 Markdown JDs
-                # in one answer made the model compress them to ~20% of the raw text).
-                # No cleaned_description from the model means the column stays as it
-                # was; raw_description remains the full JD.
-                cleaned_jd = extraction.get("cleaned_description")
+                metadata = extraction.get("structured_metadata") or {k: v for k, v in extraction.items() if not k.startswith("_")}
+                cleaned_jd = None  # never model-written; the push renders raw_description with jd_markdown
 
                 is_expired = bool(extraction.get("is_expired", False) or metadata.get("is_expired", False))
                 status = "expired" if is_expired else "enriched"
@@ -1808,7 +1799,7 @@ async def run_seeder_async(
     api_keys: Optional[List[str]] = None,
     verbose: bool = False,
     skip_discovery: bool = False,
-    ai_batch_size: int = 15,
+    ai_batch_size: int = 8,
     scheduled: bool = False,
     sync_only: bool = False,
     refetch: bool = False,
@@ -2309,7 +2300,7 @@ def main():
     parser.add_argument("--verbose", action="store_true", help="Print verbose raw per-job logs instead of live dashboard")
 
     # AI Batching
-    parser.add_argument("--ai-batch-size", type=int, default=int(os.environ.get("AI_BATCH_SIZE", "15")), help="Batch size of jobs per AI extraction request (default: 15)")
+    parser.add_argument("--ai-batch-size", type=int, default=int(os.environ.get("AI_BATCH_SIZE", "8")), help="Batch size of jobs per AI extraction request (default: 8)")
 
     args = parser.parse_args()
 

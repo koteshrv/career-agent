@@ -152,12 +152,12 @@ def test_batch_prompt_asks_for_metadata_only():
     raw text, and that summary then became the stored description."""
     prompt = ax.build_batch_extraction_prompt([{"company": "Acme", "title": "Eng", "raw_description": GOOD}] * 3)
     assert '"cleaned_description": "#' not in prompt and "## Responsibilities" not in prompt
-    assert "Do NOT output a 'cleaned_description'" in prompt
-    for rule in ('"yoe_min": null', '"currency": null', '"remote", "hybrid", "onsite"', '"intern", "junior", "mid"'):
+    assert "cleaned_description" not in prompt and "Never rewrite" in prompt
+    for rule in ("yoe_min, yoe_max: int|null", "currency: ISO-4217", "onsite|hybrid|remote", "intern|entry|junior|mid"):
         assert rule in prompt, rule
-    # the single-job prompt still produces a description, but gets the same null rules
+    # the single-job prompt has the same rules and no description either
     single = ax.build_extraction_prompt("Acme", "Eng", GOOD)
-    assert "cleaned_description" in single and "never guess a currency" in single
+    assert "cleaned_description" not in single and "Never guess a currency" in single
 
 
 # ---------------------------------------------------------------- batch worker

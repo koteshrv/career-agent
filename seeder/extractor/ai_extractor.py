@@ -11,6 +11,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
@@ -355,137 +356,235 @@ async def call_gemma_api(
     return raw_text, usage, elapsed
 
 
-# Shared by both prompt builders. Without these rules the model fills every field:
-# of the 29,706 enriched rows in seeder.db, 99.6% had a yoe_min and 21% of those
-# JDs contain no "year"/"yr" token at all, while 68% of rows carried a currency
-# with no salary figure anywhere (Stripe Dublin -> USD).
-_FIELD_RULES = """FIELD RULES (null is the correct answer when the posting does not say it — a guess is worse than null):
-- yoe_min / yoe_max: integers taken ONLY from an explicit statement of years of experience ("3+ years", "5-8 yrs"), copying the posting's own numbers: "3+ years" is yoe_min 3, yoe_max null; "7.5 years" is yoe_min 7, yoe_max null. Never widen, round into or invent a range. If the posting states no number of years, BOTH MUST be null. Never infer years from the job title or from seniority.
-- salary_min / salary_max / currency: ONLY from an explicit pay figure in the text. No figure in the text means all three are null; never guess a currency from the company, the country or the location. A figure in rupees (₹, INR, Rs, LPA, lakh, crore) is currency "INR".
-- benefits / has_equity: ONLY what the posting itself lists. Never invent compensation or benefits ("Competitive salary", "Standard benefits", "Health insurance") the text does not state; nothing stated means [] / null.
-- seniority: exactly one of "intern", "junior", "mid", "senior", "staff", "principal", "executive", or null.
-- remote_policy: exactly one of "remote", "hybrid", "onsite", or null when the posting does not say. Never any other word (not "unknown", "no", "flexible", "office", "on-site", "not specified").
-- employment_type: one of "full_time", "part_time", "contract", "internship", "temporary", or null.
-- degree_required: one of "none", "associates", "bachelors", "masters", "phd", or null.
-- Every other field: null (or [] for a list) when the posting does not state it."""
+# ---- Enrichment v2 (docs/ENRICHMENT_V2.md) --------------------------------
+SCHEMA_VERSION = 2
+ENUMS = {
+    "job_category": ("software_engineering data_ai devops_cloud qa_testing security it_support_infra product design "
+                     "sales marketing customer_support operations finance hr legal consulting healthcare "
+                     "core_engineering other").split(),
+    # v1 values (junior, staff, principal) stay valid beside the v2 ones.
+    "seniority": "intern entry junior mid senior staff principal lead manager director executive".split(),
+    "role_type": ["individual_contributor", "people_manager"],
+    "employment_type": ["full_time", "part_time", "contract", "internship", "temporary"],
+    "remote_policy": ["onsite", "hybrid", "remote"],
+    "salary_period": ["year", "month", "hour"],
+    "shift": ["day", "night", "rotational", "us_hours", "uk_hours"],
+    "degree_required": "none diploma associates bachelors masters phd".split(),
+}
+INT_FIELDS = ("yoe_min", "yoe_max", "notice_period_days")
+NUM_FIELDS = ("salary_min", "salary_max", "travel_percentage")
+BOOL_FIELDS = ("is_expired", "visa_sponsorship", "has_equity", "clearance_required")
+# field -> (max items, max chars per item)
+LIST_FIELDS = {"tech_stack": (20, 60), "required_skills": (15, 80), "cities": (10, 60), "degree_fields": (8, 80),
+               "certifications_required": (10, 100), "benefits": (12, 100)}
+STR_FIELDS = {"core_title": 100, "requirements_summary": 300}
+KEY_POINTS = (5, 120)
+
+
+def key_points_enabled() -> bool:
+    return os.getenv("ENRICH_KEY_POINTS") == "1"
+
+
+def _enum(v, allowed):
+    v = re.sub(r"[\s_-]+", "", v.lower()) if isinstance(v, str) else None
+    return next((a for a in allowed if a.replace("_", "") == v), None)
+
+
+def _int(v):
+    if isinstance(v, bool) or v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return int(f) if f == f and abs(f) < 1e12 and f >= 0 else None
+
+
+def _num(v):
+    i = _int(v)
+    if i is None:
+        return None
+    f = float(v)
+    return int(f) if f == int(f) else round(f, 2)
+
+
+def _bool(v):
+    if isinstance(v, bool):
+        return v
+    return {"true": True, "false": False}.get(v.strip().lower()) if isinstance(v, str) else None
+
+
+def _str(v, limit):
+    if not isinstance(v, str):
+        return None
+    v = " ".join(v.replace("\x00", "").split())
+    return v[:limit].rstrip() or None
+
+
+def _list(v, cap):
+    n, limit = cap
+    if isinstance(v, str):
+        v = [v]
+    out, seen = [], set()
+    for x in v if isinstance(v, list) else []:
+        s = _str(x, limit) if isinstance(x, str) else (str(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None)
+        if s and s.lower() not in seen:
+            seen.add(s.lower())
+            out.append(s)
+    return out[:n]
+
+
+def normalize_metadata(raw, model: str = "", key_points: Optional[bool] = None, now: Optional[datetime] = None) -> Dict:
+    """Untrusted model output -> a v2 structured_metadata dict (only contract keys, valid types).
+    Returns {} when `raw` is not a dict or carries no contract key at all (a failed answer)."""
+    if not isinstance(raw, dict):
+        return {}
+    want_kp = key_points_enabled() if key_points is None else key_points
+    m: Dict = {}
+    for k, allowed in ENUMS.items():
+        m[k] = _enum(raw.get(k), allowed)
+    for k in INT_FIELDS:
+        m[k] = _int(raw.get(k))
+    for k in NUM_FIELDS:
+        m[k] = _num(raw.get(k))
+    for k in BOOL_FIELDS:
+        m[k] = _bool(raw.get(k))
+    m["is_expired"] = bool(m["is_expired"])
+    for k, cap in LIST_FIELDS.items():
+        m[k] = _list(raw.get(k), cap)
+    for k, limit in STR_FIELDS.items():
+        m[k] = _str(raw.get(k), limit)
+    cc, cur = raw.get("location_country"), raw.get("currency")
+    m["location_country"] = cc.strip().upper() if isinstance(cc, str) and re.fullmatch(r"[A-Za-z]{2}", cc.strip()) else None
+    m["currency"] = cur.strip().upper() if isinstance(cur, str) and re.fullmatch(r"[A-Za-z]{3}", cur.strip()) else None
+    if want_kp:
+        m["key_points"] = _list(raw.get("key_points"), KEY_POINTS)[:KEY_POINTS[0]]
+    if not any(raw.get(k) not in (None, "", [], {}, False) for k in m):
+        return {}  # a truncated answer such as {"batch_id": 0}
+    m["schema_version"] = SCHEMA_VERSION
+    m["enriched_at"] = (now or datetime.now(timezone.utc)).isoformat()
+    m["enrich_model"] = model
+    return m
+
+
+# Evidence-based rules (v1 audit of 29,706 rows: 99.6% had a yoe_min though 21% of JDs
+# never mention years; 68% carried a currency with no salary figure).
+_RULES = """Rules: null/[] is correct when the posting does not say it; a guess is worse than null.
+- yoe_min/yoe_max: only from an explicit years-of-experience statement, copying its numbers ("3+ years" = 3/null). Never infer from title or seniority.
+- salary_*: only an explicit pay figure, else salary_*, currency, salary_period all null. Never guess a currency from company or country. Rupees/INR/Rs/LPA/lakh/crore = INR.
+- benefits/has_equity: only what the posting lists.
+- Enum fields take exactly one listed value, else null."""
+
+_SPEC = """Keys (all required):
+is_expired bool: true only if the text says the job is closed/filled/expired (not for errors, access denied or scraper blocks)
+core_title: role name only, no level/team/location/req code ("Senior SDE II - Payments (Bangalore)" = "Software Engineer")
+job_category: {job_category}
+seniority: {seniority}
+role_type: individual_contributor|people_manager
+yoe_min, yoe_max: int|null
+tech_stack: [languages, frameworks, tools, platforms] max 20
+required_skills: [non-tool skills] max 15
+employment_type: {employment_type}
+remote_policy: onsite|hybrid|remote
+cities: [canonical names: Bengaluru, Gurugram, Mumbai, Chennai]
+location_country: ISO-2
+salary_min, salary_max: number as stated; currency: ISO-4217; salary_period: year|month|hour
+notice_period_days: int ("immediate joiners" = 0)
+shift: {shift}
+degree_required: {degree_required}
+degree_fields: ["B.E./B.Tech in CS/IT" = ["Computer Science","Information Technology"]]
+certifications_required, benefits: [string]
+travel_percentage: number; visa_sponsorship, has_equity, clearance_required: bool
+requirements_summary: 1-2 factual sentences, max 300 chars, plain text{kp}"""
+
+
+def _spec() -> str:
+    kp = "\nkey_points: [3-5 facts about the role, max 120 chars each]" if key_points_enabled() else ""
+    return _SPEC.format(kp=kp, **{k: "|".join(v) for k, v in ENUMS.items()})
+
+
+_EXAMPLE = ('{"is_expired":false,"core_title":"Software Engineer","job_category":"software_engineering",'
+            '"seniority":"mid","role_type":"individual_contributor","yoe_min":3,"yoe_max":null,'
+            '"tech_stack":["Python"],"required_skills":["API Design"],"employment_type":"full_time",'
+            '"remote_policy":"hybrid","cities":["Bengaluru"],"location_country":"IN","salary_min":null,'
+            '"salary_max":null,"currency":null,"salary_period":null,"notice_period_days":null,"shift":null,'
+            '"degree_required":"bachelors","degree_fields":["Computer Science"],"certifications_required":[],'
+            '"benefits":[],"travel_percentage":null,"visa_sponsorship":null,"has_equity":null,'
+            '"clearance_required":null,"requirements_summary":"3+ years of Python; B.Tech in CS."%s}')
+
+
+def _example() -> str:
+    return _EXAMPLE % (',"key_points":["Builds payment APIs","Hybrid in Bengaluru"]' if key_points_enabled() else "")
 
 
 def build_extraction_prompt(company: str, title: str, raw_description: str) -> str:
-    return f"""You are an automated JSON-only data extraction engine. Your sole task is to extract factual attributes from a job posting and format a clean Markdown job description.
-
-CRITICAL CONSTRAINTS:
-- Output MUST be a single, valid JSON object starting with '{{' and ending with '}}'.
-- Do NOT output any analysis, notes, thinking steps, checklists, self-corrections, or text before or after the JSON.
-- Exclude all legal boilerplate (EEOC, Equal Opportunity, privacy disclaimers, cookie banners) from cleaned_description.
-- cleaned_description restates ONLY what the posting says. Never invent compensation or benefits ("Competitive salary", "Standard benefits") and never add a section the posting has no content for: omit unknown sections entirely instead of filling them.
-- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false). IMPORTANT: Do NOT set to true if the text merely states "technical difficulties", "access denied", "page not found", or indicates a scraper block.
-- Do NOT output markdown code blocks (like ```json). Start directly with '{{'.
-
-{_FIELD_RULES}
-
-Example JSON output structure (its yoe_min, salary and currency are filled ONLY because this example's text says "3+ years" and "$120,000 - $140,000"; a posting that says neither gets null):
-{{
-  "is_expired": false,
-  "cleaned_description": "# Software Engineer\\n\\n## About the Role\\nAcme is building scalable payment platforms...\\n\\n## Key Responsibilities\\n- Build backend services\\n- Collaborate with partners\\n\\n## Qualifications & Skills\\n- 3+ years experience with Python\\n\\n## Compensation & Benefits\\n$120,000 - $140,000 annual salary",
-  "yoe_min": 3,
-  "yoe_max": null,
-  "seniority": "mid",
-  "tech_stack": ["Python"],
-  "required_skills": ["Backend Services", "API Development"],
-  "remote_policy": "remote",
-  "location_restrictions": ["US Only"],
-  "location_city": "San Francisco",
-  "location_state": "CA",
-  "location_country": "US",
-  "clearance_required": false,
-  "visa_sponsorship": null,
-  "salary_min": 120000,
-  "salary_max": 140000,
-  "currency": "USD",
-  "employment_type": "full_time",
-  "degree_required": "bachelors",
-  "has_equity": null,
-  "benefits": [],
-  "travel_percentage": 0,
-  "certifications_required": []
-}}
-
----
-Now process the following posting. Return ONLY the JSON object:
+    return f"""Extract job facts as ONE JSON object only (start with '{{', no prose, no code fences). Never rewrite or reproduce the description.
+{_spec()}
+{_RULES}
+Example: {_example()}
 
 Company: {company}
 Title: {title}
-
-Raw Scraped Job Description:
-----------------------------------------
+Description:
 {raw_description[:10000]}
-----------------------------------------
 
 JSON:"""
 
 
 def build_batch_extraction_prompt(batch: List[Dict]) -> str:
-    postings_text = []
-    for idx, job in enumerate(batch):
-        company = job.get("company", "Unknown")
-        title = job.get("title", "Unknown")
-        raw_desc = job.get("raw_description") or job.get("description") or ""
-        truncated_desc = raw_desc[:8000].strip()
-        postings_text.append(
-            f"### POSTING [batch_id={idx}]\n"
-            f"Company: {company}\n"
-            f"Title: {title}\n"
-            f"Description:\n{truncated_desc}\n"
-        )
+    postings = "\n---\n".join(
+        f"### POSTING [batch_id={i}]\nCompany: {j.get('company', 'Unknown')}\nTitle: {j.get('title', 'Unknown')}\n"
+        f"Description:\n{(j.get('raw_description') or j.get('description') or '')[:8000].strip()}\n"
+        for i, j in enumerate(batch)
+    )
+    return f"""Extract job facts for each of the {len(batch)} postings below. Output ONLY a JSON array of exactly {len(batch)} objects (start with '[', no prose, no code fences). Each object has "batch_id" (the integer from its posting) plus the keys below. Never rewrite or reproduce descriptions.
+{_spec()}
+{_RULES}
+Example item: {_example()[:-1]},"batch_id":0}}
 
-    jobs_block = "\n---\n".join(postings_text)
+{postings}
 
-    return f"""You are an automated JSON-only data extraction engine.
-Process the following batch of {len(batch)} job postings. For each posting, extract factual structured metadata. Do NOT rewrite, summarise or reproduce the job description: the description is stored as scraped.
+JSON array:"""
 
-CRITICAL CONSTRAINTS:
-- Output MUST be a single, valid JSON array containing exactly {len(batch)} objects, starting with '[' and ending with ']'.
-- Each object in the array MUST include 'batch_id' matching the integer batch_id in the input.
-- Do NOT output any analysis, notes, thinking steps, markdown explanations, or text before or after the JSON.
-- Do NOT output a 'cleaned_description' or any other long free text; metadata fields only.
-- "is_expired": boolean (set to true ONLY if the text explicitly states the job has expired, was filled, is closed, is unavailable, or is no longer accepting applications; otherwise false). IMPORTANT: Do NOT set to true if the text merely states "technical difficulties", "access denied", "page not found", or indicates a scraper block.
-- Do NOT wrap in markdown code blocks (no ```json). Start directly with '[' and end with ']'.
 
-{_FIELD_RULES}
+def _json_items(text: str):
+    """Model text -> list of candidate dicts. Accepts a bare array, a wrapper object holding an
+    array ({"results": [...]}), or a lone object. Raises ValueError when nothing parses."""
+    for cand in (text, *(m.group(0) for m in (re.search(r"\[[\s\S]*\]", text), re.search(r"\{[\s\S]*\}", text)) if m)):
+        try:
+            data = json.loads(cand, strict=False)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            data = next((v for v in data.values() if isinstance(v, list)), [data])
+        if isinstance(data, list):
+            return data
+    raise ValueError("No JSON found in model response")
 
-Required schema for each item in the array (null here means "the posting did not say"):
-{{
-  "batch_id": 0,
-  "is_expired": false,
-  "yoe_min": null,
-  "yoe_max": null,
-  "seniority": "mid",
-  "tech_stack": ["Python", "Docker"],
-  "required_skills": ["Backend Development", "API Design"],
-  "remote_policy": "onsite",
-  "location_restrictions": ["US Only"],
-  "location_city": "San Francisco",
-  "location_state": "CA",
-  "location_country": "US",
-  "clearance_required": false,
-  "visa_sponsorship": null,
-  "salary_min": null,
-  "salary_max": null,
-  "currency": null,
-  "employment_type": "full_time",
-  "degree_required": "bachelors",
-  "has_equity": null,
-  "benefits": [],
-  "travel_percentage": null,
-  "certifications_required": []
-}}
 
----
-INPUT BATCH OF {len(batch)} POSTINGS:
+def map_batch_results(items: list, n: int) -> List[Dict]:
+    """Maps parsed items back to the n postings by batch_id. Items without a usable batch_id are
+    used positionally only when none has one and the count matches. A bad item yields {}."""
+    by_id: Dict[int, Dict] = {}
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        bid = it.get("batch_id")
+        if isinstance(bid, str) and bid.strip().isdigit():
+            bid = int(bid)
+        if isinstance(bid, int) and not isinstance(bid, bool) and 0 <= bid < n:
+            by_id.setdefault(bid, it)
+    if not by_id and len(items) == n:
+        return [it if isinstance(it, dict) else {} for it in items]
+    return [by_id.get(i, {}) for i in range(n)]
 
-{jobs_block}
 
-JSON Array:"""
+def request_timeout() -> float:
+    return float(os.getenv("AI_REQUEST_TIMEOUT", "180"))
+
+
+def default_batch_size() -> int:
+    return max(1, int(os.getenv("AI_BATCH_SIZE", "8")))
 
 
 async def extract_batch_metadata_async(
@@ -508,7 +607,7 @@ async def extract_batch_metadata_async(
     close_client = False
     client = http_client
     if client is None:
-        client = httpx.AsyncClient(timeout=120.0)
+        client = httpx.AsyncClient(timeout=request_timeout())
         close_client = True
 
     try:
@@ -527,58 +626,22 @@ async def extract_batch_metadata_async(
                 batch_desc = f"{len(batch)} jobs (e.g. {batch[0].get('company', 'Unknown')})"
                 logger.info(f"[{slot.name}] 🚀 Initiated batch AI extraction for {batch_desc} (Attempt {attempt}/{max_retries})")
                 raw_text, usage, elapsed = await call_gemma_api(
-                    prompt, slot, client, timeout=120.0, max_output_tokens=max_output_tokens
+                    prompt, slot, client, timeout=request_timeout(), max_output_tokens=max_output_tokens
                 )
                 clean_text = strip_thought_and_code_fences(raw_text)
 
-                # Search for JSON array [ ... ]
-                match = re.search(r'\[\s*\{[\s\S]*\}\s*\]', clean_text)
-                if not match:
-                    match = re.search(r'\[\s*\{[\s\S]*\}\s*\]', raw_text)
-                if not match:
-                    match = re.search(r'\[[\s\S]*\]', clean_text)
-
-                if not match:
-                    raise ValueError(f"No JSON array found in response from {slot.name}")
-
-                json_str = match.group(0)
-                parsed_list = json.loads(json_str, strict=False)
-                if not isinstance(parsed_list, list):
-                    raise ValueError(f"Expected JSON array, got {type(parsed_list).__name__}")
+                parsed_list = _json_items(clean_text or raw_text)
 
                 slot.strikes = 0
                 slot_pool.report_success(slot, usage.get("in", 0), usage.get("out", 0), elapsed)
 
-                # Map returned objects by batch_id
-                id_map = {}
-                unindexed = []
-                for item in parsed_list:
-                    if isinstance(item, dict):
-                        item["_slot_used"] = slot.name
-                        item["_tokens"] = usage
-                        item["_elapsed_sec"] = elapsed
-                        bid = item.get("batch_id")
-                        if bid is not None and isinstance(bid, int):
-                            id_map[bid] = item
-                        else:
-                            unindexed.append(item)
-
-                # Reconstruct results corresponding to each job in batch
                 results = []
-                unindexed_idx = 0
-                for idx in range(len(batch)):
-                    if idx in id_map:
-                        results.append(id_map[idx])
-                    elif unindexed_idx < len(unindexed):
-                        results.append(unindexed[unindexed_idx])
-                        unindexed_idx += 1
-                    else:
-                        logger.warning(f"[{slot.name}] batch_id {idx} missing in model output array")
-                        results.append({
-                            "_slot_used": slot.name,
-                            "_tokens": usage,
-                            "_elapsed_sec": elapsed,
-                        })
+                for item in map_batch_results(parsed_list, len(batch)):
+                    meta = normalize_metadata(item, model=slot.model)
+                    if not meta:
+                        logger.warning(f"[{slot.name}] unusable item in batch output")
+                    meta.update(_slot_used=slot.name, _tokens=usage, _elapsed_sec=elapsed)
+                    results.append(meta)
                 return results
 
             except RateLimitException as rle:

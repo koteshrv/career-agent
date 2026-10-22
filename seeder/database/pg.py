@@ -22,11 +22,17 @@ from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
 from database.db import plausible_posted_at
-from fetcher.jd_markdown import to_markdown
+from fetcher.jd_markdown import repair
 
 MAX_TEXT = 60_000  # jobs.raw_description / cleaned_description are documented as <= 64 KB
 MAX_SHORT = 512
 VALID_WORKPLACE = {"remote", "hybrid", "onsite"}
+
+# Empty metadata never wipes; v2 replaces v1; an older schema_version never replaces a newer one.
+_META = """CASE WHEN EXCLUDED.structured_metadata = '{}'::jsonb THEN jobs.structured_metadata
+         WHEN COALESCE((jobs.structured_metadata->>'schema_version')::int, 0)
+            > COALESCE((EXCLUDED.structured_metadata->>'schema_version')::int, 0) THEN jobs.structured_metadata
+         ELSE EXCLUDED.structured_metadata END"""
 
 _UPSERT = """
 INSERT INTO jobs (
@@ -50,8 +56,7 @@ ON CONFLICT (job_fingerprint) DO UPDATE SET
     raw_description     = COALESCE(EXCLUDED.raw_description, jobs.raw_description),
     cleaned_description = COALESCE(EXCLUDED.cleaned_description, jobs.cleaned_description),
     content_hash        = COALESCE(EXCLUDED.content_hash, jobs.content_hash),
-    structured_metadata = CASE WHEN EXCLUDED.structured_metadata <> '{}'::jsonb
-                               THEN EXCLUDED.structured_metadata ELSE jobs.structured_metadata END,
+    structured_metadata = {META},
     posted_at           = LEAST(jobs.posted_at, EXCLUDED.posted_at),
     last_verified_at    = now()
 -- Only a real change writes the row: on the API's jobs table every UPDATE fires
@@ -67,10 +72,9 @@ WHERE (jobs.company, jobs.title, jobs.location, jobs.url, jobs.ats_provider, job
        COALESCE(EXCLUDED.country_code, jobs.country_code), 'active',
        COALESCE(EXCLUDED.cleaned_description, jobs.cleaned_description),
        COALESCE(EXCLUDED.content_hash, jobs.content_hash),
-       CASE WHEN EXCLUDED.structured_metadata <> '{}'::jsonb
-            THEN EXCLUDED.structured_metadata ELSE jobs.structured_metadata END,
+       {META},
        LEAST(jobs.posted_at, EXCLUDED.posted_at))
-"""
+""".replace("{META}", _META)
 
 # What an existing row holds of everything _UPSERT would set (md5 stands in for the summary).
 _EXISTING = """
@@ -140,8 +144,9 @@ def to_params(row: Dict) -> Dict:
         "workplace_type": workplace,
         "country_code": cc if len(cc) == 2 and cc.isalpha() else None,
         "raw_description": raw,
-        # The AI's cleaned text when enriched, else the fetched text rendered as Markdown.
-        "cleaned_description": _clean(row.get("cleaned_description") or to_markdown(raw), MAX_TEXT),
+        # Always the fetched text rendered as Markdown (deterministic, never model-written),
+        # so a re-pull overwrites whatever an earlier run stored.
+        "cleaned_description": _clean(repair(raw) if raw else row.get("cleaned_description"), MAX_TEXT),
         "content_hash": hashlib.sha256(raw.encode("utf-8")).hexdigest() if raw else None,
         "structured_metadata": json.dumps(meta).replace("\\u0000", ""),
         # The posting's own date when plausible; LEAST() in the upsert keeps the earliest.
@@ -160,7 +165,8 @@ def _is_noop(p: Dict, existing) -> bool:
         and (company, title, location, url, workplace) == (p["company"], p["title"], p["location"], p["url"], p["workplace_type"])
         and kept(p["ats_provider"], ats) and kept(p["country_code"], cc) and kept(p["content_hash"], chash)
         and kept(cleaned and hashlib.md5(cleaned.encode("utf-8")).hexdigest(), cleaned_md5)
-        and (not new_meta or new_meta == meta)
+        and (not new_meta or new_meta == meta
+             or int((meta or {}).get("schema_version") or 0) > int(new_meta.get("schema_version") or 0))
         and (p["posted_at"] is None or (posted is not None and posted <= datetime.fromisoformat(p["posted_at"])))
     )
 
