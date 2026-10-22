@@ -1,0 +1,53 @@
+# Enrichment v2 — field contract (seeder ↔ API)
+
+Shared by the seeder (writes `jobs.structured_metadata`) and the API (reads it, and the
+promoted columns derived from it). Change it here first, then both sides.
+
+## Rules
+
+- The AI extracts fields only. It never rewrites, summarises into, or replaces the
+  description. `cleaned_description` is produced by `fetcher/jd_markdown.to_markdown`
+  (deterministic), never by a model.
+- Unknown is `null` (or `[]` for lists). Never guess a value the text does not state.
+- India first: only jobs that pass the India gate are fetched and enriched.
+- `schema_version: 2` marks a v2 record. v1 keys keep their meaning, so old readers work.
+
+## `structured_metadata` keys
+
+| key | type | notes |
+|---|---|---|
+| `schema_version` | int | `2` |
+| `enriched_at` | ISO string | set by code |
+| `enrich_model` | string | set by code, e.g. `gemma-4-31b-it` |
+| `is_expired` | bool | v1 meaning |
+| `core_title` | string | role without level, location, team or req codes: "Senior SDE II - Payments (Bangalore)" → "Software Engineer" |
+| `job_category` | enum | `software_engineering`, `data_ai`, `devops_cloud`, `qa_testing`, `security`, `it_support_infra`, `product`, `design`, `sales`, `marketing`, `customer_support`, `operations`, `finance`, `hr`, `legal`, `consulting`, `healthcare`, `core_engineering` (mechanical/civil/electrical/manufacturing), `other` |
+| `seniority` | enum | `intern`, `entry`, `mid`, `senior`, `lead`, `manager`, `director`, `executive` (v1 values stay valid) |
+| `role_type` | enum | `individual_contributor`, `people_manager` |
+| `yoe_min`, `yoe_max` | int\|null | v1 |
+| `tech_stack` | string[] | v1: languages, frameworks, tools, platforms. Max 20 |
+| `required_skills` | string[] | v1: non-tool skills. Max 15 |
+| `employment_type` | enum | `full_time`, `part_time`, `contract`, `internship`, `temporary` |
+| `remote_policy` | enum | v1: `onsite`, `hybrid`, `remote` |
+| `cities` | string[] | canonical names (Bengaluru, Gurugram, Mumbai, Chennai) |
+| `location_country` | ISO-2\|null | v1 |
+| `salary_min`, `salary_max` | number\|null | as stated, in `currency` per `salary_period` |
+| `currency` | ISO-4217\|null | v1 |
+| `salary_period` | enum\|null | `year`, `month`, `hour` |
+| `notice_period_days` | int\|null | "immediate joiners" → 0 |
+| `shift` | enum\|null | `day`, `night`, `rotational`, `us_hours`, `uk_hours` |
+| `degree_required` | enum\|null | `none`, `diploma`, `bachelors`, `masters`, `phd` |
+| `degree_fields` | string[] | "B.E./B.Tech in CS/IT" → ["Computer Science", "Information Technology"] |
+| `certifications_required`, `benefits` | string[] | v1 |
+| `travel_percentage`, `visa_sponsorship`, `has_equity`, `clearance_required` | v1 | |
+| `requirements_summary` | string\|null | one or two sentences, ≤ 300 chars, plain text, only facts from the JD |
+| `key_points` | string[] | 3–5 items ≤ 120 chars each. Only when `ENRICH_KEY_POINTS=1`; otherwise omitted |
+
+`salary_lpa_min/max` are not model fields: the API derives them (INR, `year`) or leaves them null.
+
+## Promoted columns (API migration, derived by a DB trigger from `structured_metadata`)
+
+`core_title text`, `job_category text`, `seniority text`, `yoe_min int`, `yoe_max int`,
+`skills text[]` (lower-cased union of `tech_stack` + `required_skills`, GIN-indexed),
+`cities text[]`. The seeder's insert SQL does not change: it writes `structured_metadata`
+and the trigger fills the columns.
