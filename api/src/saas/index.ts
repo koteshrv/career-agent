@@ -111,7 +111,7 @@ export async function saasPlugin(app: FastifyInstance) {
     const { EXTENSION_STORE_URL: storeUrl, EXTENSION_VERSION: version } = process.env;
     reply.header('Cache-Control', 'public, max-age=300');
     return {
-      extension: { ...(storeUrl ? { storeUrl } : {}), id: process.env.EXTENSION_ID || 'plkniphjimejobodnkckdjndalimcicp', ...(version ? { version } : {}) },
+      extension: { ...(storeUrl ? { storeUrl } : {}), id: process.env.EXTENSION_ID || 'flinemhgajjplodcfjnplecffnilcnoi', ...(version ? { version } : {}) },
     };
   });
 

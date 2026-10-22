@@ -1157,18 +1157,26 @@ app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (
  * Every ISO 3166-1 alpha-2 country with active jobs, its display name and how
  * many, by name. Frontends build their country filter from it.
  */
+const COUNTRIES_CACHE_KEY = 'cache:countries';
 const regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
 app.get('/v1/countries', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
   // Counting is what the filter shows next to each country ("India (1,873)")
   // and costs nothing over the DISTINCT this replaced: the aggregate scans
   // the same rows either way (measured on 250,000 jobs: 146 ms -> 152 ms).
-  const result = await DB.prepare(`
-    SELECT UPPER(country_code) AS code, COUNT(*)::int AS count
-    FROM jobs
-    WHERE is_flagged = false AND status = 'active' AND country_code IS NOT NULL AND length(trim(country_code)) = 2
-    GROUP BY UPPER(country_code)
-  `).all();
+  // A full-table GROUP BY on every filter load: kept 10 minutes in Redis (shared by replicas). Redis trouble just recomputes.
+  let rows: { code: string; count: number }[] | null = null;
+  try { rows = JSON.parse((await redis.get(COUNTRIES_CACHE_KEY)) ?? 'null'); } catch { /* recompute */ }
+  if (!rows) {
+    rows = (await DB.prepare(`
+      SELECT UPPER(country_code) AS code, COUNT(*)::int AS count
+      FROM jobs
+      WHERE is_flagged = false AND status = 'active' AND country_code IS NOT NULL AND length(trim(country_code)) = 2
+      GROUP BY UPPER(country_code)
+    `).all<{ code: string; count: number }>()).results;
+    await redis.set(COUNTRIES_CACHE_KEY, JSON.stringify(rows), 'EX', 600).catch(() => undefined);
+  }
+  const result = { results: rows };
 
   const countries = result.results
     .map((row: any) => {
