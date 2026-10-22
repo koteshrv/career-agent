@@ -88,7 +88,7 @@ describe('migration runner', () => {
     expect(col.rows[0].attgenerated).toBe(''); // a plain column now
     expect((await pool.query("SELECT relfilenode FROM pg_class WHERE relname = 'jobs'")).rows[0].relfilenode).toBe(fileBefore); // no rewrite
     const triggers = await pool.query("SELECT tgname FROM pg_trigger WHERE tgrelid = 'jobs'::regclass AND NOT tgisinternal");
-    expect(triggers.rows.map((r) => r.tgname)).toEqual(['jobs_before_write']);
+    expect(triggers.rows.map((r) => r.tgname).sort()).toEqual(['jobs_before_write', 'jobs_promote_cols']); // 0030 adds the second
 
     // The trigger's expression is the generated one, byte for byte: recomputing a row gives back its 0011 value.
     await pool.query("UPDATE jobs SET title = title || ' x' WHERE job_fingerprint LIKE 'm%'");
