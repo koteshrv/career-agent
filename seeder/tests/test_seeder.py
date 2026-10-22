@@ -425,7 +425,7 @@ def _run_worker(jobs, fake_fetch, limiter=None):
 
 def _wjob(n, **kw):
     return {"fingerprint": f"{n:064x}", "company": "Acme", "title": "Data Engineer",
-            "url": f"https://jobs.acme.example/{n}", "provider": "greenhouse", **kw}
+            "url": f"https://jobs.acme.example/{n}", "provider": "greenhouse", "location": "Pune, India", **kw}
 
 
 GOOD_CARD = ("About the role: you will build data pipelines and services with the platform team. "

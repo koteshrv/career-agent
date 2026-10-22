@@ -127,7 +127,7 @@ def test_batch_pipeline_bounded_upserts_and_inline_skip():
         def fake_scrape(target):
             c = target["company"]
             jobs = [{"url": f"https://jobs.example/{c}/{n}", "title": f"Role {n}",
-                     "location": "Remote", "description": GOOD_JD} for n in range(10)]
+                     "location": "Pune, India", "description": GOOD_JD} for n in range(10)]
             jobs[0]["description"] = "apply now"  # fails the quality gate -> falls back to a real fetch
             return jobs
 

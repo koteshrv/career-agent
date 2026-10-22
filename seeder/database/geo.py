@@ -3,8 +3,12 @@ database/geo.py — Geographic inference and normalization for job locations.
 Maps messy freeform location strings to canonical ISO-2 country codes.
 """
 
+import json
 import re
-from typing import List, Optional, Tuple
+import unicodedata
+from functools import lru_cache
+from pathlib import Path
+from typing import Iterable, List, Optional, Tuple
 
 TAXONOMY: List[Tuple[str, str, List[str]]] = [
     ('IN', 'India', [
@@ -97,7 +101,7 @@ TAXONOMY: List[Tuple[str, str, List[str]]] = [
     ('ZA', 'South Africa', ['south africa', 'zaf', 'johannesburg', 'cape town', 'durban', 'pretoria']),
     ('KR', 'South Korea', ['south korea', 'korea', 'kor', 'seoul', 'busan', 'incheon', 'pangyo', 'daejeon', 'suwon']),
     ('TW', 'Taiwan', ['taiwan', 'twn', 'taipei', 'new taipei', 'hsinchu', 'taichung', 'kaohsiung']),
-    ('CN', 'China', ['china', 'chn', 'shanghai', 'beijing', 'shenzhen', 'hangzhou', 'guangzhou', 'chengdu', 'wuhan']),
+    ('CN', 'China', ['china', 'shanghai', 'beijing', 'shenzhen', 'hangzhou', 'guangzhou', 'chengdu', 'wuhan']),
     ('EG', 'Egypt', ['egypt', 'egy', 'cairo', 'alexandria', 'giza']),
     ('CO', 'Colombia', ['colombia', 'col', 'bogotá', 'bogota', 'medellín', 'medellin', 'cali', 'barranquilla']),
     ('AR', 'Argentina', ['argentina', 'arg', 'buenos aires', 'cordoba', 'córdoba', 'rosario', 'mendoza']),
@@ -147,9 +151,278 @@ US_STATE_REGEX = re.compile(r',\s*([A-Z]{2})\b')
 REMOTE_REGEX = re.compile(r'\b(remote|virtual|anywhere|worldwide|global|headquarter)\b', re.IGNORECASE)
 
 
+# ---------------------------------------------------------------------------
+# India gate. The seeder fetches, enriches and pushes only jobs located in India
+# or remote and open to India. Place names come from config/india_places.json
+# (scripts/build_india_places.py: GeoNames cities >= 50k + states, aliases, hubs).
+# ---------------------------------------------------------------------------
+def norm(text: Optional[str]) -> str:
+    """ASCII, lower case, words only: "Thāne (W)" -> "thane w". Non-Latin scripts drop out."""
+    s = unicodedata.normalize("NFKD", text or "")
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+
+
+def _load_places() -> dict:
+    try:
+        data = json.loads((Path(__file__).resolve().parent.parent / "config" / "india_places.json").read_text())
+    except (OSError, ValueError):
+        data = {}
+    return {k: frozenset(data.get(k, ())) for k in ("places", "ambiguous", "context", "foreign_phrases", "foreign")}
+
+
+_IP = _load_places()
+_PLACES, _AMBIGUOUS, _CONTEXT = _IP["places"], _IP["ambiguous"], _IP["context"]
+_FOREIGN_PHRASES, _FOREIGN = _IP["foreign_phrases"], _IP["foreign"]
+_MAX_WORDS = max((len(p.split()) for v in _IP.values() for p in v), default=1)
+
+_SEGMENTS = re.compile(r"[;|/·•\n]+|\(\s*also\b", re.I)
+_IN_SUBDIVISION = re.compile(r"\bIN-(?:AN|AP|AR|AS|BR|CH|CT|CG|DH|DN|DD|DL|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|ML|MN|MP"
+                             r"|MZ|NL|OR|OD|PB|PY|RJ|SK|TG|TS|TN|TR|UP|UT|UK|WB)\b")
+# India's ISO3 code, upper case only ("Bengaluru, IND-29, IND"): "Fort Wayne, Ind." is Indiana.
+_IND_CODE = re.compile(r"(?<![A-Za-z])IND(?![A-Za-z])")
+_PIN = re.compile(r"(?<!\d)[1-8]\d{5}(?!\d)")
+# A two-letter code standing alone between separators: "Austin, TX", "Delhi, NY 13753", "(CA)".
+_CODE = re.compile(r"(?:^|[,(\-–\s])\s*([A-Z]{2})\s*(?:\d{5}(?:-\d{4})?)?\s*(?=$|[,)])")
+_COMMA_CODE = re.compile(r",\s*([A-Z]{2})\s*(?:\d{5}(?:-\d{4})?)?\s*(?=$|[,)])")
+# Foreign ISO 3166 alpha-3 codes boards put in locations ("JPN - TOKYO", "München, BY, DEU").
+_ISO3_CODES = ("USA|GBR|CAN|DEU|FRA|CHN|JPN|SGP|ARE|AUS|NLD|IRL|POL|BRA|MEX|PHL|MYS|KOR|ESP|ITA|CHE|SWE|ISR|ZAF"
+               "|CRI|ARG|COL|CHL|PER|ROU|HUN|CZE|PRT|BEL|AUT|DNK|FIN|NOR|TUR|EGY|SAU|QAT|KWT|BHR|OMN|LKA|BGD"
+               "|PAK|NPL|IDN|THA|VNM|TWN|HKG|NZL|UKR|RUS|KAZ|GRC|BGR|SRB|HRV|SVK|SVN|LTU|LVA|EST|LUX|MAR|TUN"
+               "|NGA|KEN|GTM|UAE")
+# Bare CHN does not count: Indian boards use it for Chennai (Axis Bank). Workday's "CHN-190" does.
+_ISO3 = re.compile(rf"(?<![A-Za-z])(?!CHN)({_ISO3_CODES})(?![A-Za-z])")
+_ISO3_SUBDIVISION = re.compile(rf"(?<![A-Za-z])({_ISO3_CODES})-[A-Z0-9]{{1,3}}(?![A-Za-z0-9])")
+# US codes that are also Indian state abbreviations (TN Tamil Nadu, CT Chhattisgarh, LA Ladakh,
+# UT/UK Uttarakhand...) or India itself: next to an Indian place they mean India.
+_INDIAN_ABBREVIATIONS = {"TN", "MN", "AR", "CT", "LA", "IN", "OR", "GA", "DE", "UT", "UK"}
+_COUNTRY_WORDS = {"india", "republic of india", "bharat"}
+# India, a state (or IN-XX) beats a foreign name in the same segment; Delhi and Goa are also
+# places abroad (Delhi NY, Goa in the Philippines), so they do not.
+_WEAK_CONTEXT = {"delhi", "goa"}
+# Bengali and Devanagari are also Bangladesh's and Nepal's scripts.
+_SOUTH_ASIA_FOREIGN = ("বাংলাদেশ", "ঢাকা", "নেপাল", "नेपाल", "काठमाडौं", "काठमाण्डौ", "ढाका")
+_REMOTE_WORD = re.compile(r"\b(?:remote(?:ly)?|work from home|wfh|home[- ]?based|anywhere|worldwide|telecommut\w*"
+                          r"|telework|virtual|distributed)\b", re.I)
+_OPEN_REGION = re.compile(r"\b(?:worldwide|anywhere|global(?:ly)?|international|apac|asia[- ]?pacific|south asia"
+                          r"|(?<!east )(?<!central )(?<!west )asia)\b", re.I)
+_PLACELESS_WORDS = {
+    "unknown", "n", "a", "na", "none", "null", "nil", "tbd", "tba", "various", "multiple", "location", "locations",
+    "city", "cities", "site", "sites", "country", "countries", "office", "offices", "not", "specified", "applicable",
+    "any", "flexible", "hybrid", "onsite", "on", "in", "work", "field", "based", "all", "other", "others", "see",
+    "description", "job", "more", "several", "global", "headquarters", "hq", "to", "be", "determined",
+}
+
+# What a plain "Remote" may say besides: "Remote · Remote", "Remote WFH", "Fully remote (full time)".
+_PLAIN_REMOTE_WORDS = _PLACELESS_WORDS | {
+    "remote", "remotely", "wfh", "home", "from", "virtual", "telework", "telecommute", "distributed", "fully",
+    "full", "time", "first", "friendly", "only", "or", "and", "position", "role", "option", "opportunity", "100",
+}
+
+
+def _names(text: str) -> set:
+    """Every 1.._MAX_WORDS-word phrase of `text`, minus foreign places that contain an Indian name."""
+    toks = norm(text).split()
+    grams = [(i, n, " ".join(toks[i:i + n])) for n in range(1, min(_MAX_WORDS, len(toks)) + 1)
+             for i in range(len(toks) - n + 1)]
+    masked = {k for i, n, g in grams if g in _FOREIGN_PHRASES for k in range(i, i + n)}
+    return {g for i, n, g in grams if masked.isdisjoint(range(i, i + n))}
+
+
+def _segment(seg: str) -> Tuple[str, str]:
+    """One location segment -> ("india" | "foreign" | "ambiguous" | "", rule)."""
+    names = _names(seg)
+    places = names & _PLACES
+    sure = places - _AMBIGUOUS
+    context = names & _CONTEXT
+    code = _IN_SUBDIVISION.search(seg) or _IND_CODE.search(seg)
+    hint = bool(sure or context or code)
+    # Next to an Indian place only a ", XX" code counts as a US state ("Bengaluru, Noida - MT" is not Montana).
+    codes = set(_COMMA_CODE.findall(seg) if hint else _CODE.findall(seg))
+    us_codes = (codes & US_STATE_CODES) - (_INDIAN_ABBREVIATIONS if hint else set())
+    foreign = (names & _FOREIGN or _ISO3.search(seg) or _ISO3_SUBDIVISION.search(seg) or us_codes
+               or "US" in codes or (not hint and "UK" in codes))
+    if names & _COUNTRY_WORDS or (names & _CONTEXT) - _WEAK_CONTEXT or code:
+        return "india", "india_named"
+    if foreign:
+        return "foreign", "foreign_named"
+    if sure:
+        return "india", "india_place"
+    if context:
+        return "india", "india_region"
+    if places and _PIN.search(seg):
+        return "india", "india_pin"
+    if places:
+        return "ambiguous", "ambiguous_place"
+    return "", ""
+
+
+def _script(text: str) -> str:
+    """'indian' for Indian-script text, 'foreign' for other non-Latin letters, else ''."""
+    if any(m in text for m in _SOUTH_ASIA_FOREIGN):
+        return "foreign"
+    if any(0x0900 <= ord(c) <= 0x0D7F for c in text):
+        return "indian"
+    if any(c.isalpha() and ord(c) >= 0x0370 and not 0x1E00 <= ord(c) <= 0x1EFF for c in text):
+        return "foreign"
+    return ""
+
+
+def _foreign_country(loc: str) -> Optional[str]:
+    """The TAXONOMY country (other than India) a location names, e.g. "London" -> GB."""
+    for code, _, pattern in COMPILED_RULES:
+        if code != "IN" and pattern.search(loc):
+            return code
+    return None
+
+
+@lru_cache(maxsize=100_000)
+def classify_location(location: Optional[str]) -> Tuple[str, str]:
+    """
+    A location string -> (class, rule). Classes: "india", "remote", "foreign",
+    "ambiguous" (only an Indian name that is also a word or a foreign place, e.g. "Salem"),
+    "placeless" ("Unknown", "", "3 Locations"), "unknown" (a place not in the Indian list).
+    Segments split on ; | / · • and newlines: one Indian segment makes the whole string India
+    ("Bengaluru · Austin, TX"). Inside a segment a named foreign country or US state beats
+    an implicit Indian place ("Hyderabad, Pakistan", "Delhi, NY"); "India" itself beats both.
+    """
+    s = " ".join((location or "").split())
+    if s.upper() == "IN":  # India's ISO code or Indiana's: the JD decides
+        return "ambiguous", "bare_in"
+    segs = [_segment(p) for p in _SEGMENTS.split(s) if p.strip()]
+    india = [rule for cls, rule in segs if cls == "india"]
+    if india:
+        return "india", india[0]
+    script = _script(s)
+    if script == "indian":
+        return "india", "india_script"
+    if _REMOTE_WORD.search(s):
+        return "remote", "remote"
+    if any(cls == "foreign" for cls, _ in segs):
+        return "foreign", "foreign_named"
+    if script == "foreign":
+        return "foreign", "foreign_script"
+    if _foreign_country(s):
+        return "foreign", "foreign_city"
+    if any(cls == "ambiguous" for cls, _ in segs):
+        return "ambiguous", "ambiguous_place"
+    if {t for t in norm(s).split() if not t.isdigit()} <= _PLACELESS_WORDS:
+        return "placeless", "no_location"
+    return "unknown", "unknown_place"
+
+
+def is_india_location(location: Optional[str]) -> bool:
+    return classify_location(location)[0] == "india"
+
+
+INDIA_ONLY_MIN = 20
+
+
+def company_presence(location_counts: Iterable[Tuple[Optional[str], int]]) -> Tuple[bool, bool]:
+    """
+    One company's (location, listings) pairs -> (has an Indian listing, India-only). India-only:
+    at least INDIA_ONLY_MIN Indian listings and none clearly abroad (another country, or remote
+    limited to one), e.g. a bank whose branch towns are too small for the place list.
+    """
+    india = abroad = 0
+    for loc, n in location_counts:
+        cls, _ = classify_location(loc)
+        if cls == "india":
+            india += n
+        elif cls == "foreign" or (cls == "remote" and india_gate_rule(loc)[1] in ("remote_restricted", "remote_foreign")):
+            abroad += n
+    return india > 0, india >= INDIA_ONLY_MIN and not abroad
+
+
+# Location statements inside a JD: "Location: Pune", "### Job Location\nBengaluru",
+# "based out of Chennai", "Country: India".
+_JD_LOCATION = re.compile(
+    r"(?:^|\b)(?:(?:job|work|office|primary|preferred|base|posting)\s+)?(?:locations?|location\(s\)|country|city"
+    r"|place of work|work\s?place|based (?:in|out of|at)|located (?:in|at)|(?:position|role|job) is (?:based )?in)"
+    r"[ \t]*[:\-–]?\s*([^\n.]{1,120})", re.I)
+_JD_OPEN = re.compile(
+    r"\b(?:remote|work from home|wfh)\b[^.\n]{0,60}\b(?:india|apac|asia[- ]pacific)\b"
+    r"|\b(?:india|apac|asia[- ]pacific)\b[^.\n]{0,30}\b(?:remote|work from home|wfh)\b"
+    r"|\bwork from anywhere\b(?!\s+in\b)|\banywhere in the world\b"
+    r"|\bremote\b[^.\n]{0,20}\b(?:worldwide|globally)\b", re.I)
+_TAGS = re.compile(r"<[^>]+>")
+
+
+def _jd_names_india(text: str) -> bool:
+    for m in _JD_LOCATION.finditer(text[:20000]):
+        if any(_segment(p)[0] == "india" for p in _SEGMENTS.split(m.group(1))):
+            return True
+    return False
+
+
+def india_gate_rule(location: Optional[str], jd_text: Optional[str] = None,
+                    detail_locations: Optional[Iterable[str]] = None,
+                    company_has_india: bool = False, company_india_only: bool = False) -> Tuple[str, str]:
+    """
+    (decision, rule) for one job; see india_gate. `jd_text` and `detail_locations`
+    (the detail module's `locations`) are what the JD fetch returned: with either one
+    given, a location-less listing is decided instead of answering "need_jd".
+    """
+    cls, rule = classify_location(location)
+    if cls == "india":
+        return "keep", rule
+    if cls in ("unknown", "ambiguous") and company_india_only:
+        return "keep", "india_only_company"
+    for d in detail_locations or ():
+        if isinstance(d, str) and is_india_location(d):
+            return "keep", "detail_location"
+    text = _TAGS.sub(" ", jd_text) if jd_text else None
+    if cls == "remote":
+        loc = " ".join((location or "").split())
+        if _OPEN_REGION.search(loc):
+            return "keep", "remote_open"
+        if remote_region(loc, None):
+            return "drop", "remote_restricted"
+        if (any(_segment(p)[0] == "foreign" for p in _SEGMENTS.split(loc)) or _script(loc) == "foreign"
+                or _foreign_country(loc)):
+            return "drop", "remote_foreign"
+        if text:
+            if remote_region(None, text) not in (None, "APAC"):
+                return "drop", "remote_restricted_jd"
+            if _jd_names_india(text) or _JD_OPEN.search(text[:20000]):
+                return "keep", "remote_open_jd"
+        if not {t for t in norm(loc).split() if not t.isdigit()} <= _PLAIN_REMOTE_WORDS:
+            return "drop", "remote_unknown_place"  # "Bethesda Remote", "NYC or Remote"
+        if company_has_india:
+            return "keep", "remote_company_in_india"
+        return "drop", "remote_plain"
+    if cls in ("placeless", "ambiguous"):
+        if text is None and detail_locations is None:
+            return "need_jd", rule
+        if text and (_jd_names_india(text) or _JD_OPEN.search(text[:20000])):
+            return "keep", "jd_location"
+        return "drop", "jd_no_india"
+    return "drop", rule
+
+
+def india_gate(location: Optional[str], jd_text: Optional[str] = None,
+               detail_locations: Optional[Iterable[str]] = None, company_has_india: bool = False,
+               company_india_only: bool = False) -> str:
+    """
+    "keep" | "drop" | "need_jd": whether a job is in India or remote and open to India.
+      - An Indian place (or Indian script) in the location: keep. Another country: drop.
+      - Remote: keep when the location or JD names India / APAC / worldwide / anywhere; drop
+        when limited to another region (remote_region) or country; plain "Remote" is kept
+        only when the company has Indian listings (`company_has_india`).
+      - No usable location ("Unknown", "", "3 Locations") or only an ambiguous name ("Salem"):
+        need_jd until the JD is fetched; then keep only if a `detail_locations` entry or a
+        location statement in the JD ("Location: Pune") names India.
+      - Any other place (not in the Indian list): drop, unless `company_india_only`
+        (company_presence): then it, and an ambiguous name, is a small Indian town.
+    """
+    return india_gate_rule(location, jd_text, detail_locations, company_has_india, company_india_only)[0]
+
+
 def infer_country(location: Optional[str]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """
     Infers (country_code, country_name, workplace_override) from raw location string.
+    India is decided by classify_location (the India gate's place list), every other
+    country by TAXONOMY.
     """
     if not location:
         # No location says nothing about the workplace: calling it 'remote' put every
@@ -163,8 +436,10 @@ def infer_country(location: Optional[str]) -> Tuple[Optional[str], Optional[str]
     is_remote = bool(REMOTE_REGEX.search(loc))
     workplace = 'remote' if is_remote else None
 
+    if is_india_location(loc):
+        return 'IN', 'India', workplace
     for code, country_name, pattern in COMPILED_RULES:
-        if pattern.search(loc):
+        if code != 'IN' and pattern.search(loc):
             return code, country_name, workplace
 
     state_match = US_STATE_REGEX.search(loc)
@@ -309,23 +584,21 @@ def remote_region(location: Optional[str], text: Optional[str]) -> Optional[str]
     return None
 
 
-def jd_tier(location: Optional[str], target_countries=()) -> int:
+def jd_tier(location: Optional[str], target_countries=(), jd_text: Optional[str] = None,
+            detail_locations: Optional[Iterable[str]] = None, company_has_india: bool = False,
+            company_india_only: bool = False) -> int:
     """
-    JD fetch / AI priority of a listing. 1: India, or remote and open to India
-    (worldwide, APAC or no region named). 2: onsite (or remote limited to) a
-    country or region users target, or a location we cannot place at all, so an
-    unparsed Indian city is never starved. 3: everything else, fetched only on
-    request.
+    JD fetch / AI / push scope of a job (the India gate, india_gate). 1: keep (India,
+    or remote and open to India). 2: need_jd (no usable location yet), or onsite in /
+    remote limited to a non-India target country or region (target_countries, when
+    widened beyond IN). 3: out of scope: never fetched, enriched or pushed unless requested.
     """
-    cc, _, workplace = infer_country(location)
-    if cc == "IN":
+    decision = india_gate(location, jd_text, detail_locations, company_has_india, company_india_only)
+    if decision == "keep":
         return 1
-    targets = {t.upper() for t in target_countries}
-    if cc is None and workplace == "remote":
-        region = remote_region(location, None)
-        if region in (None, "APAC"):
-            return 1
-        return 2 if region in targets else 3
-    if cc is None:
-        return 2
-    return 2 if cc in targets else 3
+    others = {t.upper() for t in target_countries} - {"IN"}
+    if others:
+        cc, _, workplace = infer_country(location)
+        if cc in others or (cc is None and workplace == "remote" and remote_region(location, jd_text) in others):
+            return 2
+    return 2 if decision == "need_jd" else 3

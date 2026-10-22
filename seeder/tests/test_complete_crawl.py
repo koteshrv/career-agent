@@ -29,14 +29,15 @@ def _job(fp, location, **kw):
 def test_jd_tier_rules():
     targets = {"US", "EMEA"}
     assert jd_tier("Bengaluru, India", targets) == 1
-    assert jd_tier("Remote", targets) == 1                 # no region: open to India
+    assert jd_tier("Remote", targets, company_has_india=True) == 1   # no region, company hires in India
+    assert jd_tier("Remote", targets) == 3                 # no region, no Indian listings: India gate drops it
     assert jd_tier("Remote - Worldwide", targets) == 1
     assert jd_tier("Remote, APAC", targets) == 1
     assert jd_tier("Austin, TX", targets) == 2             # onsite in a target country
     assert jd_tier("Remote (EMEA)", targets) == 2          # remote limited to a targeted region
     assert jd_tier("Remote (EMEA)", set()) == 3
     assert jd_tier("Berlin, Germany", targets) == 3
-    assert jd_tier("2 Locations", targets) == 2            # cannot place it: never starved
+    assert jd_tier("2 Locations", targets) == 2            # cannot place it yet: fetched, judged on the JD
     assert jd_tier(None, targets) == 2
 
 
@@ -105,7 +106,7 @@ def test_target_countries_env_wins_and_missing_endpoints_are_tolerated(monkeypat
     monkeypatch.setenv("NODE_API_KEY", "k")
     monkeypatch.setattr(runner.httpx, "get", lambda *a, **k: types.SimpleNamespace(status_code=404))
     assert runner.remote_jd_requests("http://api.test") == []
-    assert "US" in runner.target_countries("http://api.test", refresh=True)   # falls back to the shipped file
+    assert runner.target_countries("http://api.test", refresh=True) == {"IN"}   # the shipped file: India only
     monkeypatch.setattr(runner, "_target_countries", None)
 
 

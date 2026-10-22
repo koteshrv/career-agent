@@ -10,15 +10,16 @@ import re
 import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from collections import Counter, defaultdict
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from sqlalchemy import Column, Integer, LargeBinary, String, Text, DateTime, create_engine, event, or_
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 try:
-    from .geo import infer_country, jd_tier, normalize_location, remote_region
+    from .geo import classify_location, company_presence, infer_country, jd_tier, normalize_location, remote_region
 except ImportError:
-    from database.geo import infer_country, jd_tier, normalize_location, remote_region
+    from database.geo import classify_location, company_presence, infer_country, jd_tier, normalize_location, remote_region
 from extractor import rules_extract
 from fetcher.jd_quality import assess
 
@@ -176,10 +177,10 @@ class SeededJob(Base):
     # Evergreen-slot sampling (SEEDER_SLOT_SAMPLE=1): id of the row whose JD was copied
     # here instead of fetching. Revert: see runner.SlotSampler.
     inferred_from = Column(Integer, nullable=True)
-    # JD fetch / AI priority (database.geo.jd_tier): 1 India or remote open to
-    # India, 2 a target country (or a location we cannot place), 3 the rest. A
-    # new tier-3 listing is stored with status 'listed' and never fetched until
-    # it is requested (jd_requests) or its tier changes.
+    # JD fetch / AI / push scope (database.geo.jd_tier, the India gate): 1 India or
+    # remote open to India, 2 waiting for its JD to place it (or a widened target
+    # country), 3 out of scope. A tier-3 row is stored with status 'listed' and never
+    # fetched, enriched or pushed until it is requested (jd_requests) or its tier changes.
     jd_tier = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -1000,3 +1001,72 @@ def promote_listed(session_factory, company: str, tier_of) -> int:
                 n += 1
         session.commit()
     return n
+
+
+def company_presence_map(session_factory, companies: Optional[Iterable[str]] = None,
+                         extra: Iterable[Tuple[str, Optional[str]]] = ()) -> Dict[str, Tuple[bool, bool]]:
+    """
+    {company: (has an Indian listing, India-only)} (database.geo.company_presence) over the
+    stored rows of `companies` (None: every company) plus `extra` (company, location) pairs
+    not stored yet, e.g. a board's new listings.
+    """
+    from sqlalchemy import func
+    counts: Dict[str, Counter] = defaultdict(Counter)
+    names = None if companies is None else sorted({c for c in companies if c})
+    with session_factory() as session:
+        for i in range(0, len(names), 500) if names is not None else [None]:
+            q = session.query(SeededJob.company, SeededJob.location, func.count()) \
+                .group_by(SeededJob.company, SeededJob.location)
+            if i is not None:
+                q = q.filter(SeededJob.company.in_(names[i:i + 500]))
+            for company, location, n in q:
+                counts[company][location] += n
+    for company, location in extra:
+        counts[company][location] += 1
+    return {c: company_presence(cnt.items()) for c, cnt in counts.items()}
+
+
+def retier_open_rows(session_factory, target_countries=()) -> int:
+    """
+    Re-applies the India gate (database.geo.jd_tier) to every open row still waiting to be
+    fetched, enriched or pushed, so rows stored before the gate (or whose company changed)
+    are not: a row now in tier 3 becomes 'listed'. Fetched rows are judged with their JD.
+    Left alone: on-demand requests ('discovered' + tier 3) and rows the gate already kept
+    on their JD or detail locations (tier 1 with no usable location). Returns how many rows
+    were set aside.
+    """
+    presence = company_presence_map(session_factory)
+    statuses = ("discovered", "fetched", "enriched")
+    open_rows = (SeededJob.status.in_(statuses), SeededJob.pushed_at.is_(None), SeededJob.closed_at.is_(None))
+    tiers: Dict[int, int] = {}
+    with session_factory() as session:
+        rows = session.query(SeededJob.id, SeededJob.company, SeededJob.location, SeededJob.status,
+                             SeededJob.jd_tier).filter(*open_rows).all()
+        need_text = []
+        for rid, company, location, status, tier in rows:
+            cls = classify_location(location)[0]
+            if (status == "discovered" and tier == 3) or (tier == 1 and cls in ("placeless", "ambiguous")):
+                continue
+            if status != "discovered" and cls in ("remote", "placeless", "ambiguous"):
+                need_text.append((rid, company, location))
+                continue
+            tiers[rid] = jd_tier(location, target_countries, None, None, *presence.get(company, (False, False)))
+        for i in range(0, len(need_text), 500):
+            chunk = need_text[i:i + 500]
+            texts = dict(session.query(SeededJob.id, SeededJob.raw_description)
+                         .filter(SeededJob.id.in_([r[0] for r in chunk])))
+            for rid, company, location in chunk:
+                tiers[rid] = jd_tier(location, target_countries, texts.get(rid) or "", [],
+                                     *presence.get(company, (False, False)))
+        by_tier: Dict[int, List[int]] = defaultdict(list)
+        current = {r[0]: r[4] for r in rows}
+        for rid, tier in tiers.items():
+            if tier == 3 or tier != current.get(rid):
+                by_tier[tier].append(rid)
+        for tier, ids in by_tier.items():
+            values = {SeededJob.jd_tier: tier, **({SeededJob.status: "listed"} if tier == 3 else {})}
+            for i in range(0, len(ids), 500):
+                session.query(SeededJob).filter(SeededJob.id.in_(ids[i:i + 500]), *open_rows) \
+                    .update(values, synchronize_session=False)
+        session.commit()
+    return len(by_tier.get(3, ()))
