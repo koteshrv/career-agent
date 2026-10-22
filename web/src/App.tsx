@@ -1,19 +1,9 @@
 import { BETA_FREE } from './lib/beta';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Header } from './components/Header';
 import { BottomTabs } from './components/BottomTabs';
-import { Home } from './pages/Home';
-import { Pipeline } from './pages/Pipeline';
-import { Drafts } from './pages/Drafts';
-import { Settings } from './pages/Settings';
-import { Profile } from './pages/Profile';
-import { Portals } from './pages/Portals';
-import { Logs } from './pages/Logs';
-import { About } from './pages/About';
-import { Privacy, Terms, Contact, Refund, Shipping } from './pages/Legal';
 import { Landing } from './pages/Landing';
-import { HelpIndex, HelpArticle, BlogIndex, BlogPost } from './pages/Content';
 import { BotCheck } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
 import { InstallHint } from './components/InstallHint';
@@ -28,16 +18,35 @@ import { RequireAuth } from './components/auth/RequireAuth';
 import { RequireAccount } from './components/auth/RequireAccount';
 import { SignIn } from './pages/auth/SignIn';
 import { AuthCallback } from './pages/auth/AuthCallback';
-import { ExtensionConnect } from './pages/ExtensionConnect';
 import { BetaBanner } from './components/BetaBanner';
-import { Extension } from './pages/Extension';
-import { Report } from './pages/Report';
-import { AdminReports } from './pages/AdminReports';
-import { Share } from './pages/Share';
-import { Pricing } from './pages/billing/Pricing';
-import { Checkout } from './pages/billing/Checkout';
-import { Account } from './pages/account/Account';
-import { AccountBilling } from './pages/account/Billing';
+
+// Pages other than the landing page and sign-in load on demand.
+const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
+const Pipeline = lazy(() => import('./pages/Pipeline').then((m) => ({ default: m.Pipeline })));
+const Drafts = lazy(() => import('./pages/Drafts').then((m) => ({ default: m.Drafts })));
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.Profile })));
+const Portals = lazy(() => import('./pages/Portals').then((m) => ({ default: m.Portals })));
+const Logs = lazy(() => import('./pages/Logs').then((m) => ({ default: m.Logs })));
+const About = lazy(() => import('./pages/About').then((m) => ({ default: m.About })));
+const Privacy = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Privacy })));
+const Terms = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Terms })));
+const Contact = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Contact })));
+const Refund = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Refund })));
+const Shipping = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Shipping })));
+const HelpIndex = lazy(() => import('./pages/Content').then((m) => ({ default: m.HelpIndex })));
+const HelpArticle = lazy(() => import('./pages/Content').then((m) => ({ default: m.HelpArticle })));
+const BlogIndex = lazy(() => import('./pages/Content').then((m) => ({ default: m.BlogIndex })));
+const BlogPost = lazy(() => import('./pages/Content').then((m) => ({ default: m.BlogPost })));
+const ExtensionConnect = lazy(() => import('./pages/ExtensionConnect').then((m) => ({ default: m.ExtensionConnect })));
+const Extension = lazy(() => import('./pages/Extension').then((m) => ({ default: m.Extension })));
+const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Report })));
+const AdminReports = lazy(() => import('./pages/AdminReports').then((m) => ({ default: m.AdminReports })));
+const Share = lazy(() => import('./pages/Share').then((m) => ({ default: m.Share })));
+const Pricing = lazy(() => import('./pages/billing/Pricing').then((m) => ({ default: m.Pricing })));
+const Checkout = lazy(() => import('./pages/billing/Checkout').then((m) => ({ default: m.Checkout })));
+const Account = lazy(() => import('./pages/account/Account').then((m) => ({ default: m.Account })));
+const AccountBilling = lazy(() => import('./pages/account/Billing').then((m) => ({ default: m.AccountBilling })));
 
 // Help and blog describe the hosted service (plans, credits, billing), so a self-hosted build leaves them out.
 const HOSTED = import.meta.env.VITE_APP_MODE !== 'selfhosted';
@@ -70,6 +79,7 @@ function App() {
                   <ResumeImportDialog />
                   <ErrorBoundary>
                     <div id="main" tabIndex={-1} className="flex-1 min-h-0 flex flex-col focus:outline-none">
+                      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground" role="status" aria-busy="true">Loading</p>}>
                       <Routes>
                         <Route path="/" element={<Landing />} />
                         <Route path="/jobs" element={<Home mode="all" />} />
@@ -120,6 +130,7 @@ function App() {
 
                         <Route path="*" element={<Navigate to="/jobs" replace />} />
                       </Routes>
+                      </Suspense>
                     </div>
                   </ErrorBoundary>
                   {HOSTED && <InstallHint />}
