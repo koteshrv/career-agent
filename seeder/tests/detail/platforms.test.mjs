@@ -147,7 +147,7 @@ test('greenhouse: hosted board URL, unescapes content, appends pay range, 404 cl
   const c = ctx(fxJson('greenhouse-job.json'));
   const r = await greenhouse.fetch({ url: u }, c);
   assert.equal(c.calls[0], 'https://boards-api.greenhouse.io/v1/boards/anthropic/jobs/5436826008?pay_transparency=true');
-  assert.match(r.text, /^Controls Specialist, Security GRC\n\nAbout the team\nWe build safe & reliable AI\./);
+  assert.match(r.text, /^Controls Specialist, Security GRC\n\n### About the team\nWe build safe & reliable AI\./);
   assert.match(r.text, /Responsibilities\n+- Run control testing/);
   assert.match(r.text, /Annual Salary: 270,000 - 345,000 USD$/);
   assert.doesNotMatch(r.text, /&lt;|&amp;|<div/);

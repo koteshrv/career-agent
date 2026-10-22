@@ -72,6 +72,7 @@ from fetcher.jd_fetcher import (
     compute_job_fingerprint,
     failure_kind,
     fetch_jd_two_tier,
+    html_fragment_to_text,
     is_http_failed,
     throttled_seconds,
 )
@@ -79,14 +80,10 @@ from fetcher.jd_quality import CAP as DESCRIPTION_CAP
 
 try:
     from fetcher.jd_quality import assess
-    from fetcher.jd_quality import _plain as _strip_html
 except ImportError:  # jd_quality not present: keep the old rule (>= 100 chars is usable)
     def assess(text: str, title: str = "", company: str = "") -> Dict:
         n = len((text or "").strip())
         return {"ok": n >= 100, "reason": None if n >= 100 else "too_short", "closed": False, "chars": n}
-
-    def _strip_html(text: str) -> str:
-        return text
 
 
 def build_slot_pool(api_keys: Optional[List[str]] = None) -> SlotPool:
@@ -1695,9 +1692,10 @@ async def run_enumerated_batches(
                 j["provider"] = target.get("provider", "generic")
                 # Some providers (e.g. greenhouse) ship the inline description as
                 # escaped HTML and rely on a page fetch; strip it to plain text
-                # here so the no-fetch path can use it directly.
+                # here so the no-fetch path can use it directly. Block structure
+                # stays as lines (`- ` items, `### ` headings) for jd_markdown.
                 if j.get("description"):
-                    j["description"] = _strip_html(j["description"])
+                    j["description"] = html_fragment_to_text(j["description"])
                 if target.get("skip_jd_fetch") or j.get("skip_jd_fetch"):
                     j["skip_jd_fetch"] = True
                 if target.get("retriever") == "playwright" or target.get("force_playwright"):

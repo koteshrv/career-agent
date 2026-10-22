@@ -50,6 +50,10 @@ def _any_of(patterns, flags=0):
     """One regex for a list of alternatives; an empty list never matches (it must not match everywhere)."""
     return re.compile("|".join(patterns) or r"(?!)", flags)
 
+from fetcher.jd_markdown import (  # noqa: E402,F401  (re-exported: tests and runner use jd_fetcher.html_fragment_to_text)
+    _BLOCK_END_RE, _HEAD_START_RE, _ITEM_START_RE, _MEDIA_RE, _TAG_RE, _norm, html_fragment_to_text,
+)
+
 try:
     from fetcher.jd_quality import CAP, assess as _quality_assess, signals as _signals
 except ImportError:  # quality module not present: accept any non-empty text
@@ -142,9 +146,6 @@ def _is_bot_wall(text: str) -> bool:
 # ---------------------------------------------------------------------------
 # HTML -> text
 # ---------------------------------------------------------------------------
-_MEDIA_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1\s*>", re.S | re.I)
-_BLOCK_END_RE = re.compile(r"<br\s*/?>|</(?:p|li|div|h[1-6]|tr|ul|ol|section)\s*>", re.I)
-_TAG_RE = re.compile(r"<(?:[^>\"']|\"[^\"]*\"|'[^']*')+>")
 _LEFTOVER_TAG_RE = re.compile(r"</?(?:p|div|span|li|ul|ol|br|strong|em|h[1-6]|table|tr|td)\b[^>]*>", re.I)
 
 # Containers that hold the JD itself, then generic page landmarks.
@@ -158,19 +159,6 @@ _MAIN_SELECTORS = 'main, article, [role="main"]'
 _CHROME = ("script, style, noscript, template, svg, iframe, nav, header, footer, "
            "[role=navigation], [role=banner], [role=contentinfo]")
 _BLOCK_TAGS = ["br", "p", "li", "div", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section"]
-
-
-def _norm(text: str) -> str:
-    text = re.sub(r"[ \t\r\f\v\xa0]+", " ", text)
-    return re.sub(r" ?\n[\n ]*", "\n", text).strip()
-
-
-def html_fragment_to_text(fragment: str) -> str:
-    """Markup (possibly entity-escaped, e.g. Greenhouse's `&lt;p&gt;`) -> plain text, uncapped."""
-    s = fragment or ""
-    for _ in range(2):  # 1st pass reveals escaped tags, 2nd strips them and decodes text entities
-        s = html_lib.unescape(_TAG_RE.sub(" ", _BLOCK_END_RE.sub("\n", _MEDIA_RE.sub(" ", s))))
-    return _norm(s)
 
 
 _ESCAPED_MARKUP_RE = re.compile(r"&lt;/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^&]{0,300})?/?&gt;")
@@ -368,8 +356,8 @@ def text_from_raw(content_type: Optional[str], payload: Optional[str], title: st
 def _container_text(soup: BeautifulSoup) -> str:
     for el in soup.select(_CHROME):
         el.decompose()
-    for el in soup.find_all(_BLOCK_TAGS):
-        el.insert_before("\n")
+    for el in soup.find_all(_BLOCK_TAGS):  # `- ` / `### ` markers: fetcher/jd_markdown.py renders them
+        el.insert_before("\n- " if el.name == "li" else "\n### " if el.name in _BLOCK_TAGS[4:10] else "\n")
 
     def largest(selector):
         best = ""

@@ -10,6 +10,7 @@ function strip(s) {
     .replace(MEDIA_RE, ' ')
     .replace(/<\s*br\s*\/?>|<\/\s*(p|div|h[1-6]|ul|ol|tr|table|section)\s*>/gi, '\n')
     .replace(/<\s*li\b[^>]*>/gi, '\n- ')
+    .replace(/<\s*h[1-6]\b[^>]*>/gi, '\n### ')
     .replace(TAG_RE, ' ');
 }
 

@@ -24,7 +24,7 @@ test('url parsing keeps the percent-encoded id canonical; rejects non-job urls',
 test('parse: JD + responsibilities + skills, recruiter email never included', () => {
   const r = parseTurbohireJob(fx);
   assert.equal(r.closed, false);
-  assert.match(r.text, /^Head of Corporate Development\n\nAbout the Team/);
+  assert.match(r.text, /^Head of Corporate Development\n\n### About the Team/);
   assert.match(r.text, /- Lead M&A\n- Own board decks/);
   assert.match(r.text, /Partner with the CFO\./);
   assert.match(r.text, /Skills: Corporate Development$/);

@@ -204,14 +204,14 @@ def test_extract_text_unescapes_and_keeps_lists():
                        + "&lt;p&gt;" + "x " * 300 + "&lt;/p&gt;"}) + '</script></head><body></body></html>')
     text = jf.extract_text_from_html(page)
     assert "<" not in text and "&lt;" not in text and "&amp;" not in text
-    assert "About & us\nPython\nSQL\n" in text
+    assert "About & us\n- Python\n- SQL\n" in text
     page = ('<html><body><nav>Home Teams Locations My profile Sign out</nav>'
             '<div id="job-detail"><h1>Engineer</h1><div class="section">' + "Build systems. " * 30
             + '</div><div class="section"><h2>Basic Qualifications</h2><ul><li>3+ years</li><li>Go</li></ul></div></div>'
             '<footer>Privacy</footer></body></html>')
     text = jf.extract_text_from_html(page)
     assert "My profile" not in text and "Privacy" not in text
-    assert "Basic Qualifications\n3+ years\nGo" in text
+    assert "### Basic Qualifications\n- 3+ years\n- Go" in text
 
 
 def test_redirect_away_is_bad_not_active():
@@ -386,7 +386,7 @@ def test_clean_jd_text_decodes_escaped_inline_markup():
           "&lt;li&gt;Experience with Spark&lt;/li&gt;&lt;/ul&gt;")
     out = jf.clean_jd_text(gh)
     assert "&lt;" not in out and "<" not in out and "&amp;" not in out
-    assert "About the role\nYou will build data pipelines & services.\n3+ years of Python\nExperience with Spark" == out
+    assert "### About the role\nYou will build data pipelines & services.\n- 3+ years of Python\n- Experience with Spark" == out
     # Plain text with stray entities (22.8k accepted rows: "Job Description &amp; Summary").
     assert jf.clean_jd_text("Job Description &amp; Summary &#39;x&#39;") == "Job Description & Summary 'x'"
     plain = "C++ & Go; salary > 10 LPA"

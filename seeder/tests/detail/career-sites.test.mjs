@@ -95,7 +95,7 @@ test('radancy: URL shape, JobPosting JSON-LD first, .ats-description fallback, 4
   assert.match(r.text, /^Citi Developer Concierge – Application Support Technical Specialist - Assistant Vice President\n\nEngineer the future of global finance/);
   noMarkup(r.text);
   const noLd = fx('radancy-job.html').replace(/<script[\s\S]*?<\/script>/, '');
-  assert.match(parseTalentBrewPage(noLd, 'Dev AVP').text, /^Dev AVP\n\nDiscover your future at Citi/);
+  assert.match(parseTalentBrewPage(noLd, 'Dev AVP').text, /^Dev AVP\n\n### Discover your future at Citi/);
   assert.equal(parseTalentBrewPage('<html></html>'), null);
   assert.deepEqual(await radancy.fetch({ url: 'https://jobs.citi.com/job/a/b/287/1' }, ctx(httpErr(404))), { text: '', closed: true });
 });

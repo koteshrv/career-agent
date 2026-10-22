@@ -15,7 +15,7 @@ try {
   };
   const ctx = { fetchJson: async () => [posting] };
   const [job] = await lever.fetch({ name: 'Acme', api: 'https://api.lever.co/v0/postings/acme' }, ctx);
-  const want = 'We build payments.\n\nWhat you will do\nOwn the ledger\n\nEqual opportunity employer.';
+  const want = 'We build payments.\n\n### What you will do\n- Own the ledger\n\nEqual opportunity employer.';
   if (job.description === want) pass('lever description = HTML intro (descriptionPlain empty) + lists + additional');
   else fail(`lever description was ${JSON.stringify(job.description)}`);
 } catch (e) {

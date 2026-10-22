@@ -22,6 +22,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
 from database.db import plausible_posted_at
+from fetcher.jd_markdown import to_markdown
 
 MAX_TEXT = 60_000  # jobs.raw_description / cleaned_description are documented as <= 64 KB
 MAX_SHORT = 512
@@ -139,7 +140,8 @@ def to_params(row: Dict) -> Dict:
         "workplace_type": workplace,
         "country_code": cc if len(cc) == 2 and cc.isalpha() else None,
         "raw_description": raw,
-        "cleaned_description": _clean(row.get("cleaned_description"), MAX_TEXT),
+        # The AI's cleaned text when enriched, else the fetched text rendered as Markdown.
+        "cleaned_description": _clean(row.get("cleaned_description") or to_markdown(raw), MAX_TEXT),
         "content_hash": hashlib.sha256(raw.encode("utf-8")).hexdigest() if raw else None,
         "structured_metadata": json.dumps(meta).replace("\\u0000", ""),
         # The posting's own date when plausible; LEAST() in the upsert keeps the earliest.

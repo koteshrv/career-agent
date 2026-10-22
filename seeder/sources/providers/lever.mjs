@@ -5,7 +5,7 @@
 // Auto-detects from careers_url via jobs.(eu.)?lever.co/<slug>.
 // Handles both explicit `api:` URLs and auto-detection from `careers_url`.
 
-import { DESCRIPTION_CAP, htmlToText } from './_html-to-text.mjs';
+import { htmlToTextFull as htmlToText } from '../detail/_text.mjs';
 
 const ALLOWED_LEVER_HOSTS = new Set(['api.lever.co', 'api.eu.lever.co']);
 
@@ -25,10 +25,11 @@ function leverDescription(j) {
   const parts = [str(j.descriptionPlain) || htmlToText(str(j.description))];
   for (const l of Array.isArray(j.lists) ? j.lists : []) {
     const body = htmlToText(str(l?.content));
-    if (body) parts.push([str(l?.text), body].filter(Boolean).join('\n'));
+    if (body) parts.push([str(l?.text) && `### ${str(l?.text)}`, body].filter(Boolean).join('\n'));
   }
   parts.push(str(j.additionalPlain) || htmlToText(str(j.additional)));
-  return parts.filter(Boolean).join('\n\n').slice(0, DESCRIPTION_CAP);
+  // Uncapped and with its line structure: this is the stored JD, not a list excerpt.
+  return parts.filter(Boolean).join('\n\n');
 }
 
 /** @param {string} url */
