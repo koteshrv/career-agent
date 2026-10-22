@@ -97,7 +97,7 @@ between them.
 | `SEEDER_CLOSE_AFTER_HOURS` | `24` | …and at least this many hours since its board last listed it |
 | `SEEDER_HEAVY_JOBS` / `SEEDER_HEAVY_SECONDS` / `SEEDER_HEAVY_EVERY_HOURS` | `2000` / `60` / `4` | `--scheduled` tiering |
 | `SEEDER_BROWSER_DISCOVERY_CONCURRENCY` | `3` | `transport: browser` boards discovered at once (each launches Chromium) |
-| `SEEDER_TARGET_COUNTRIES` | `config/target_countries.json` | JD tier 2: comma-separated country/region codes whose onsite jobs get their JD fetched at discovery |
+| `SEEDER_TARGET_COUNTRIES` | `config/target_countries.json` (`IN`) | Scope: India by default; extra comma-separated country/region codes whose onsite jobs also get fetched (tier 2) |
 | `SEEDER_LISTING_BUDGET_MS` / `SEEDER_BRIDGE_TIMEOUT` | providers' own (240 s) / `900` | wall-clock budget of one board pull / the bridge subprocess timeout (s) |
 | `NODE_API_KEY` | `CAREERAGENT_API_KEY` | `x-api-key` for `GET /v1/internal/target-countries` and `/v1/internal/jd-requests` (404 until the API ships them) |
 | `PUSH_UNENRICHED` | unset | `1`/`true`: also push open `fetched` rows (no AI yet) with rules-only metadata; the row is pushed again once the AI enriches it |
@@ -193,12 +193,16 @@ incomplete boards. Workday (2,000 per query), Oracle HCM and Feishu/ByteDance
 (10,000 offsets), Phenom and Eightfold PCSX split a capped query by their own
 facets (`sources/providers/_slicing.mjs`) until every slice is complete.
 
-Listings are always crawled completely; JD fetch and AI follow `jd_tier`
-(`database/geo.py`): 1 India or remote open to India, 2 onsite in a target
-country (or a location that cannot be placed), 3 the rest. A new tier-3 listing
-is stored as status `listed` (no fetch, no AI, no push) until a `jd_requests` row
-(or the hosted API's `GET /v1/internal/jd-requests`) asks for it or its country
-becomes a target.
+Listings are always crawled completely; JD fetch, AI and push follow the India
+gate (`india_gate` / `jd_tier` in `database/geo.py`): 1 India or remote open to
+India, 2 no usable location yet ("Unknown", "3 Locations": fetched, then judged on
+the JD and the detail module's `locations`) or onsite in a non-India target country,
+3 the rest. A tier-3 listing is stored as status `listed` (no fetch, no AI, no push)
+until a `jd_requests` row (or the hosted API's `GET /v1/internal/jd-requests`) asks
+for it or its country becomes a target; each run also sets aside stored rows the gate
+now rejects (`retier_open_rows`). Indian places come from `config/india_places.json`,
+built by `scripts/build_india_places.py` from GeoNames; `scripts/india_gate_report.py`
+shows what the gate decides on a DB.
 
 ## 🌐 Enumerated boards (25k-company tier)
 

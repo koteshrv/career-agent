@@ -31,6 +31,7 @@ import httpx
 from database.db import (
     apply_jd_requests,
     bump_enrich_attempts,
+    company_presence_map,
     count_jobs_for_enrichment,
     get_db_stats,
     get_existing_fingerprints,
@@ -55,11 +56,12 @@ from database.db import (
     record_company_run,
     record_company_sightings,
     record_crawl_run,
+    retier_open_rows,
     save_listed_jobs,
     upsert_job,
 )
 from database import pg
-from database.geo import infer_country, jd_tier
+from database.geo import india_gate, infer_country, jd_tier
 from extractor.ai_extractor import (
     QuotaExhausted,
     SlotPool,
@@ -331,13 +333,17 @@ def remote_jd_requests(api_url: Optional[str]) -> List[str]:
 
 def split_by_tier(session_factory, jobs: List[Dict]) -> List[Dict]:
     """
-    Sets each job's jd_tier and returns the ones to fetch. A tier-3 job never seen
-    before is stored as a 'listed' row instead (no fetch, no AI); one already
-    stored (requeued by a request, or a legacy row) is fetched as before.
+    Sets each job's jd_tier (the India gate on its location, with the company's
+    presence in India over its stored rows and these listings) and returns the ones
+    to fetch. A tier-3 job never seen before is stored as a 'listed' row instead (no
+    fetch, no AI, no push); one already stored (requeued by a request) is fetched as before.
     """
     targets = target_countries()
+    presence = company_presence_map(session_factory, {j.get("company") for j in jobs},
+                                    [(j.get("company"), j.get("location")) for j in jobs])
     for j in jobs:
-        j["jd_tier"] = jd_tier(j.get("location"), targets)
+        j["company_has_india"], j["company_india_only"] = presence.get(j.get("company"), (False, False))
+        j["jd_tier"] = jd_tier(j.get("location"), targets, None, None, j["company_has_india"], j["company_india_only"])
     tier3 = [j for j in jobs if j["jd_tier"] == 3]
     if not tier3:
         return jobs
@@ -1188,6 +1194,7 @@ async def job_worker(
             skip_jd_fetch = job.get("skip_jd_fetch", False)
             # Stored with the row: raw payload for job_raw, JSON-LD dates, inferred_from.
             extra: Dict[str, Any] = {}
+            detail_locations: List[str] = []  # the detail module's `locations` (Workday), for the India gate
             card_raw = {"tier": "inline", "content_type": "text/plain", "payload": card_text}
 
             if live_dashboard:
@@ -1279,6 +1286,7 @@ async def job_worker(
                     extra["raw"] = {**info, "latency_ms": int(fetch_duration * 1000)}
                 # A failed fetch is not proof the posting is gone: otherwise keep the
                 # provider's own (possibly truncated) description if it passes the quality check.
+                detail_locations = info.get("locations") or []
                 if liveness == "active" and text:
                     jd_text = text
                     if slot_sampler and not inferred:
@@ -1310,6 +1318,22 @@ async def job_worker(
                     live_dashboard.update_worker(worker_id, f"🟢 {company} - {title[:32]} ({fetch_duration:.2f}s)")
                 if metrics:
                     await metrics.record_fetch(company, success=True, duration=fetch_duration)
+
+            # India gate, second look (database.geo.india_gate): a listing queued with no
+            # usable location, or kept for its remote label, is judged again on its JD and
+            # the detail page's locations. Out of scope: stored 'listed', no AI, no push.
+            if mode != "enrich_only" and job.get("jd_tier") != 3:
+                job["jd_tier"] = jd_tier(location, target_countries(), jd_text, detail_locations,
+                                         job.get("company_has_india", False), job.get("company_india_only", False))
+                if job["jd_tier"] == 3:
+                    upsert_job(session_factory, {
+                        "fingerprint": job["fingerprint"], "company": company, "title": title, "url": url,
+                        "location": location, "ats_provider": ats_provider, "status": "listed", "jd_tier": 3})
+                    logger.info(f"[W{worker_id}] Outside India on its JD, stored as 'listed': {company} - {title}")
+                    if live_dashboard:
+                        live_dashboard.increment_done()
+                        live_dashboard.render()
+                    continue
 
             # If in fetch_only mode, save to SQLite with status='fetched' and stop
             if mode == "fetch_only":
@@ -1809,6 +1833,11 @@ async def run_seeder_async(
     metrics = MetricsCollector()
     if not sync_only and prune_raw(session_factory):
         logger.info("Pruned job_raw payloads older than SEEDER_RAW_RETENTION_DAYS.")
+    if not target_url:
+        # The India gate also covers rows stored before it: out of scope -> 'listed', never fetched, enriched or pushed.
+        set_aside = retier_open_rows(session_factory, target_countries(api_url, refresh=True))
+        if set_aside:
+            logger.info(f"India gate: {set_aside} stored rows out of scope set aside as 'listed'.")
 
     if sync_only:
         result = push_pending_jobs(session_factory, api_url)
@@ -1973,7 +2002,7 @@ async def run_seeder_async(
         # from SQLite: no board discovery, no AI.
         fetch_only = True
         companies = company_filter.split(",") if company_filter else None
-        delta_jobs = get_jobs_to_refetch(session_factory, companies, max_jobs, key=fetch_priority)
+        delta_jobs = split_by_tier(session_factory, get_jobs_to_refetch(session_factory, companies, max_jobs, key=fetch_priority))
         logger.info(f"=== Refetch: {len(delta_jobs)} 'discovered' rows (Concurrency: {effective_concurrency}) ===")
         print(f"\n📝 Full execution logs streaming to: {_log_file}\n")
         if not delta_jobs:
@@ -2119,8 +2148,12 @@ async def run_seeder_async(
                         if warn:
                             coverage_lines.append(warn)
                         if out_jobs:
-                            await asyncio.to_thread(promote_listed, session_factory, company,
-                                                    lambda loc: jd_tier(loc, target_countries()))
+                            has, only = (await asyncio.to_thread(
+                                company_presence_map, session_factory, [company],
+                                [(company, j.get("location")) for j in out_jobs])).get(company, (False, False))
+                            # A row set aside after its JD was read (need_jd on its location alone) stays set aside.
+                            await asyncio.to_thread(promote_listed, session_factory, company, lambda loc: 3 if india_gate(
+                                loc, company_india_only=only) == "need_jd" else jd_tier(loc, target_countries(), None, None, has, only))
                         discovery_db.update_worker(worker_id, f"✅ {company[:20]}: {len(out_jobs)} jobs ({co_duration:.1f}s)")
                     except Exception as e:
                         await asyncio.to_thread(record_company_run, session_factory, company, 0, time.perf_counter() - t_co_start, False)

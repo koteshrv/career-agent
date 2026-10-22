@@ -491,6 +491,8 @@ async def fetch_jd_detail(url: str, company: Optional[str] = None, title: str = 
         return None
     if info is not None:
         info.update(tier="detail", content_type="application/json", payload=out)
+        if isinstance(data.get("locations"), list):  # every location the posting names (Workday)
+            info["locations"] = [str(x) for x in data["locations"] if x]
     return data
 
 
@@ -843,8 +845,9 @@ async def fetch_jd_two_tier(
     passing text wins.
 
     `info`, when given, is filled with the raw payload behind the result: tier
-    (detail / jsonld / http / browser), content_type, payload (str), and the
-    JSON-LD date_posted / valid_through when the HTTP tier saw them. For a
+    (detail / jsonld / http / browser), content_type, payload (str), the
+    JSON-LD date_posted / valid_through when the HTTP tier saw them, and the
+    detail module's `locations` list when it returned one. For a
     failure it holds the last tier that returned a payload.
     """
     passing: List[Tuple[str, dict]] = []
@@ -882,7 +885,7 @@ async def fetch_jd_two_tier(
 
     def done(text: Optional[str], status: str, src: Optional[dict] = None) -> Tuple[Optional[str], str]:
         if info is not None:
-            dates = {k: d[k] for d in seen for k in ("date_posted", "valid_through") if d.get(k)}
+            dates = {k: d[k] for d in seen for k in ("date_posted", "valid_through", "locations") if d.get(k)}
             src = src if src is not None else next((d for d in reversed(seen) if d.get("payload")), {})
             info.update(src, **dates)
         return text, status
