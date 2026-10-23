@@ -1,13 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, X, Globe, Building2, Calendar, RotateCcw, MapPin, Briefcase, SlidersHorizontal, Wallet, Clock, Tag, Landmark } from 'lucide-react';
+import { Bookmark, Search, X, Globe, Building2, Calendar, RotateCcw, MapPin, Briefcase, SlidersHorizontal, Wallet, Clock, Tag, Landmark } from 'lucide-react';
 import { DropdownSelect } from './DropdownSelect';
 import { fetcher, type CountriesResponse } from '../lib/api';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
 import { CATEGORIES, FILTER_KEYS, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
+import { useAuth } from '../context/AuthContext';
+import { ApiError, saas } from '../lib/saas/client';
+import { useToast } from './ui/toast';
+
+const DAYS_TO_DATE: Record<string, string> = { '1': '24h', '7': 'week', '30': 'month' };
+/** A saved search's API params back into this page's URL params (the structured filters come back through its `nl` text). */
+function paramsFromSaved(p: Record<string, string>): URLSearchParams {
+  const n = new URLSearchParams();
+  if (p.q) n.set('q', p.q);
+  if (p.company) n.set('company', p.company);
+  if (p.country) n.set('country', p.country);
+  if (p.workplace_type) n.set('workplace_type', p.workplace_type);
+  if (DAYS_TO_DATE[p.posted_within_days]) n.set('date', DAYS_TO_DATE[p.posted_within_days]);
+  if (p.nl) {
+    const parsed = parseQuery(p.nl);
+    for (const [k, v] of Object.entries(filtersToParams(parsed.filters))) n.set(k, v);
+    if (parsed.text) n.set('q', [n.get('q'), parsed.text].filter(Boolean).join(', '));
+  }
+  return n;
+}
 
 const ANYWHERE = '__any';
 const CITIES = ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Chennai', 'Delhi', 'Gurugram', 'Noida', 'Kolkata', 'Ahmedabad', 'Kochi', 'Coimbatore', 'Jaipur', 'Indore', 'Chandigarh', 'Thiruvananthapuram', 'Nagpur', 'Bhubaneswar'];
@@ -45,10 +65,14 @@ interface JobsToolbarProps {
   compact?: boolean;
   /** The country the API applied when the request named none (response `country`). */
   servedCountry?: string;
+  /** Why the API chose that country: the request, the profile, or the visitor's IP. */
+  countrySource?: 'request' | 'profile' | 'ip';
+  /** Filters the API accepted but does not apply yet (response `parsed.ignored`). */
+  ignored?: string[];
 }
 
 /** Search with keyword chips plus three filters, owned by the Jobs page. */
-export function JobsToolbar({ resultSummary, action, note, compact, servedCountry }: JobsToolbarProps) {
+export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, countrySource, ignored }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
   const countryParam = searchParams.get('country') || '';
@@ -57,6 +81,10 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const companyParam = searchParams.get('company') || '';
   const keywords = useMemo(() => queryParam.split(',').map((k) => k.trim()).filter(Boolean), [queryParam]);
 
+  const { session } = useAuth();
+  const toast = useToast();
+  const [savedOpen, setSavedOpen] = useState(false);
+  const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
   const hiddenOn = searchParams.get('hidden') === '1';
   const anywhere = searchParams.get('anywhere') === '1';
   const filterChips = useMemo(() => chipsFromParams(searchParams), [searchParams]);
@@ -105,6 +133,23 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   // India is the default: the API's own pick when it names one, else Anywhere (what an API without the default returns).
   const countryValue = countryParam || (anywhere || !servedCountry ? ANYWHERE : servedCountry);
   const setRange = (k: 'yoe' | 'lpa', v: string) => (k === 'yoe' ? update({ yoe_min: v.split('-')[0] || null, yoe_max: v.split('-')[1] || null }) : update({ salary_lpa_min: v || null }));
+  const savable = Boolean(session) && !compact && !savedError && (keywords.length > 0 || filterChips.length > 0 || Boolean(companyParam || countryParam || workplaceParam || dateParam));
+  const saveSearch = async () => {
+    const days = ({ '24h': '1', week: '7', month: '30' } as Record<string, string>)[dateParam];
+    const nl = filterChips.map((c) => c.label).join(' ');
+    const params: Record<string, string> = {
+      ...(keywords.length ? { q: keywords.join(', ') } : {}), ...(companyParam ? { company: companyParam } : {}), ...(countryParam ? { country: countryParam } : {}),
+      ...(workplaceParam ? { workplace_type: workplaceParam } : {}), ...(days ? { posted_within_days: days } : {}), ...(nl ? { nl } : {}),
+    };
+    try {
+      await saas().saveSearch(keywords.join(', ') || nl || undefined, params);
+      await mutateSaved();
+      setSavedOpen(true);
+      toast('Search saved', 'success');
+    } catch (e) {
+      toast(e instanceof ApiError && e.status === 409 ? 'You can save up to 20 searches. Delete one first.' : 'Could not save this search.', 'error');
+    }
+  };
   const addCity = (c: string) => c && update({ cities: [...new Set([...(searchParams.get('cities') || '').split(',').filter(Boolean), c])].join(',') });
 
   return (
@@ -140,7 +185,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
             </span>
           )}
           {filterChips.map((c) => (
-            <span key={c.keys + c.label} className="inline-flex h-7 items-center gap-1 rounded-full bg-tint-blue pl-3 pr-1.5 text-sm font-medium text-foreground">
+            <span key={c.keys + c.label} className={cn('inline-flex h-7 items-center gap-1 rounded-full pl-3 pr-1.5 text-sm font-medium', c.keys.split(',').some((k) => ignored?.includes(k)) ? 'bg-muted text-muted-foreground' : 'bg-tint-blue text-foreground')} title={c.keys.split(',').some((k) => ignored?.includes(k)) ? 'The server does not apply this filter yet (available soon). Loaded results are filtered where the posting states it.' : undefined}>
               <span className="max-w-[180px] truncate">{c.label}</span>
               <button
                 type="button"
@@ -224,9 +269,23 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <DropdownSelect icon={<Globe />} value={countryValue} onChange={(v) => update(v === ANYWHERE ? { country: null, anywhere: '1' } : { country: v, anywhere: null })} options={countryOptions} placeholder="Anywhere" ariaLabel="Country" searchable />
+          {!countryParam && !anywhere && servedCountry && countrySource && countrySource !== 'request' && (
+            <span className="text-xs text-muted-foreground" aria-live="polite">{countrySource === 'ip' ? 'detected from your location' : 'from your profile'} · change</span>
+          )}
           <DropdownSelect icon={<MapPin />} value="" onChange={addCity} options={[{ value: '', label: 'Add city' }, ...CITIES.map((c) => ({ value: c, label: c }))]} placeholder="Add city" ariaLabel="City" searchable />
           <DropdownSelect icon={<Building2 />} value={workplaceParam} onChange={(v) => update({ workplace_type: v || null })} options={WORKPLACE} placeholder="Any workplace" ariaLabel="Workplace" />
           <DropdownSelect icon={<Calendar />} value={dateParam} onChange={(v) => update({ date: v || null })} options={DATES} placeholder="Any time" ariaLabel="Date posted" />
+          {savable && (
+            <button type="button" onClick={saveSearch} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs border border-border-strong px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer">
+              <Bookmark className="size-3.5" aria-hidden="true" />
+              Save this search
+            </button>
+          )}
+          {saved && saved.searches.length > 0 && (
+            <button type="button" aria-expanded={savedOpen} onClick={() => setSavedOpen((o) => !o)} className="inline-flex h-9 items-center whitespace-nowrap rounded-xs px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer">
+              Saved ({saved.searches.length})
+            </button>
+          )}
           <button
             type="button"
             aria-expanded={more}
@@ -254,6 +313,20 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
           )}
         </div>
       </div>
+      {savedOpen && saved && saved.searches.length > 0 && (
+        <ul className="rounded-md border border-border bg-card" aria-label="Saved searches">
+          {saved.searches.map((sv) => (
+            <li key={sv.id} className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-sm last:border-b-0">
+              <button type="button" className="min-w-0 truncate text-left font-medium text-primary-text hover:underline cursor-pointer" onClick={() => { setSearchParams(paramsFromSaved(sv.params)); setSavedOpen(false); }}>
+                {sv.name || sv.params.q || sv.params.nl || 'Saved search'}
+              </button>
+              <button type="button" aria-label={`Delete saved search ${sv.name || sv.params.q || ''}`} className="rounded-sm p-1 text-muted-foreground hover:text-foreground cursor-pointer" onClick={async () => { await saas().deleteSearch(sv.id).catch(() => toast('Could not delete it.', 'error')); void mutateSaved(); }}>
+                <X className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {more && (
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="More filters">
           <DropdownSelect icon={<Briefcase />} value={yoe === '-' ? '' : yoe} onChange={(v) => setRange('yoe', v)} options={EXPERIENCE} placeholder="Any experience" ariaLabel="Experience" />

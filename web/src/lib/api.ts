@@ -179,6 +179,9 @@ export interface JobsResponse {
   max_depth?: number;
   /** ISO code the API applied (from the visitor's IP when the request named none). */
   country?: string | null;
+  country_source?: 'request' | 'profile' | 'ip' | null;
+  /** GET /v1/jobs?nl=: what the API parsed; `ignored` lists filters it accepted but does not apply yet. */
+  parsed?: { text: string; explain: string[]; ignored: string[] };
   /** Filtered searches by a counted caller: whether the caller's result cap stopped this search, the cap, and what lifts it. */
   capped?: boolean;
   cap?: number;

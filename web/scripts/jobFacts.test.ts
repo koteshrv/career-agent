@@ -58,3 +58,9 @@ test('onboarding draft round-trips into profile and search defaults', () => {
   assert.equal(out.profile.isFresher, true);
   assert.deepEqual(out.defaults, { roles: 'Backend Engineer', keywords: 'Java, AWS', excludes: '', location: 'Pune' });
 });
+
+import { candidateParams } from '../src/lib/matchEstimate.ts';
+test('below_min is asked for on the first page only', () => {
+  assert.match(candidateParams({ below_min: 20 }, 50, 0), /below_min=20/);
+  assert.doesNotMatch(candidateParams({ below_min: 20 }, 50, 50), /below_min/);
+});

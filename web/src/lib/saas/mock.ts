@@ -171,6 +171,9 @@ const tryAsync = <T>(fn: () => T): Promise<T> => {
 };
 
 export const mockClient: SaasClient = {
+  listSearches: () => Promise.reject(new ApiError(404, 'Not in the mock.')),
+  saveSearch: () => Promise.reject(new ApiError(404, 'Not in the mock.')),
+  deleteSearch: () => Promise.reject(new ApiError(404, 'Not in the mock.')),
   getSession: () => {
     const s = load();
     return delay(s.signedIn ? s.account : null, 150);

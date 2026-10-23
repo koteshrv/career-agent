@@ -41,7 +41,7 @@ export function rowSkills(e: Pick<Estimate, 'skills_have' | 'skills_missing'>): 
 /** Does the user's skill list contain this job chip (case-insensitive)? */
 export const hasSkill = (have: string[] | undefined, name: string) => Boolean(have?.some((s) => s.trim().toLowerCase() === name.trim().toLowerCase()));
 
-export interface ForYouFilters { q?: string; company?: string; country?: string; workplace?: string; date?: string }
+export interface ForYouFilters { q?: string; company?: string; country?: string; workplace?: string; date?: string; below_min?: number }
 const DAYS: Record<string, number> = { '24h': 1, week: 7, month: 30 };
 /** The toolbar's filters as GET /v1/matches/candidates params; empty ones are left out. */
 export function candidateParams(f: ForYouFilters, limit: number, offset: number): string {
@@ -51,5 +51,6 @@ export function candidateParams(f: ForYouFilters, limit: number, offset: number)
   if (f.country) p.set('country', f.country);
   if (f.workplace) p.set('workplace_type', f.workplace);
   if (f.date && DAYS[f.date]) p.set('posted_within_days', String(DAYS[f.date]));
+  if (f.below_min && offset === 0) p.set('below_min', String(f.below_min));
   return p.toString();
 }

@@ -78,7 +78,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // For you (signed in, with search defaults) lists the server's ranking of the profile (GET /v1/matches/candidates), best
   // first, with the toolbar's search and filters applied server-side. Each page asks for the next offset. Signed out,
   // an error, or an empty unfiltered list: the Pro list of scored matches below, else the old search.
-  const candFilters = { q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date };
+  const [showBelow, setShowBelow] = useState(false);
+  const candFilters = { below_min: showBelow ? 20 : undefined, q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date };
   const candQuery = JSON.stringify(candFilters);
   const candActive = matches && Boolean(session) && hasDefaults;
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
@@ -86,11 +87,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     ([, q, i]: [string, string, number]) => saas().listCandidates({ ...JSON.parse(q), limit: PAGE_SIZE, offset: i * PAGE_SIZE }),
     { revalidateFirstPage: false, revalidateOnFocus: false, shouldRetryOnError: false }
   );
-  const candidates = useMemo<Candidate[]>(() => (candPages ? candPages.flatMap((p) => p?.candidates ?? []) : []), [candPages]);
+  // "Show them" adds the best candidates under the profile's minimum score (first page's below_min) after the rest.
+  const candidates = useMemo<Candidate[]>(() => (candPages ? [...candPages.flatMap((p) => p?.candidates ?? []), ...(showBelow ? candPages[0]?.below_min ?? [] : [])] : []), [candPages, showBelow]);
+  const hiddenBelow = showBelow ? 0 : candPages?.[0]?.hidden_below_min ?? 0;
   const candLast = candPages?.[candPages.length - 1];
   const candPending = candActive && !candPages && !candError;
   const candFailed = Boolean(candError) && candidates.length === 0;
-  const fromCand = candActive && !candFailed && !candPending && (candidates.length > 0 || hasActiveFilters);
+  const fromCand = candActive && !candFailed && !candPending && (candidates.length > 0 || hasActiveFilters || hiddenBelow > 0);
   const rankingPreparing = fromCand && candPages?.[0]?.mode === 'keyword' && !hasActiveFilters;
   const candLoadingMore = candActive && candSize > 0 && candPages !== undefined && typeof candPages[candSize - 1] === 'undefined';
 
@@ -418,6 +421,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             servedCountry={data?.[0]?.country ?? undefined}
+            countrySource={data?.[0]?.country_source ?? undefined}
+            ignored={data?.[0]?.parsed?.ignored}
             compact={matches}
             resultSummary={summary}
             action={evaluateControl || null}
@@ -426,6 +431,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {fromCand ? 'Ranked by your profile' : fromServer ? 'Scored by your account against your profile' : `${defaults.roles ? 'Matching your target roles' : 'Matching your keywords'}${place.cities.length ? ` in ${place.cities.slice(0, 3).join(', ')} first` : place.country === 'IN' ? ' in India' : ''} and postings you pin from Jobs`} (
                   <Link to="/profile#search-defaults" className="text-primary-text underline-offset-2 hover:underline">edit</Link>).
+                  {hiddenBelow > 0 && (
+                    <button type="button" onClick={() => setShowBelow(true)} className="ml-2 font-medium text-primary-text underline underline-offset-2 cursor-pointer">
+                      {hiddenBelow.toLocaleString()} more below your minimum ({candPages?.[0]?.min_score ?? 70}) — show them
+                    </button>
+                  )}
                   {runStatus && <span className={cn('ml-2', run.failure ? 'text-destructive' : 'text-foreground')}>{runStatus}</span>}
                 </p>
               ) : null
