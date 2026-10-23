@@ -9,7 +9,7 @@ import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } f
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
-import { jobSkills, jobYears, matchScore, type MatchResult } from './matchscore';
+import { jobSkills, jobYears, matchScore, skillParts, skillSpellings, type MatchResult } from './matchscore';
 import { profileHash, runEmbedding, vectorReady } from './embed';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 import { matchesUrl, matchPushText, pushToUser } from './push';
@@ -25,8 +25,8 @@ import { sendTelegramAlerts } from './telegram';
  * jobs per UTC day, counted from user_job_scores itself, so a job only counts
  * once its score is stored.
  *
- * Two stages per user: stage1() ranks jobs without AI (full-text retrieval on
- * roles/skills plus, with pgvector, embedding similarity, after hard filters,
+ * Two stages per user: stage1() ranks jobs without AI (retrieval on skills and
+ * titles plus, with pgvector, embedding similarity, after hard filters,
  * ordered by the estimated match of matchscore.ts), then the LLM scores the
  * best few of them. GET /v1/matches/candidates shows stage 1 directly;
  * POST /v1/matches/estimate gives the same estimate for given job ids.
@@ -152,12 +152,12 @@ export interface CandidateFilters {
   q?: string; company?: string; country?: string; workplace_type?: string; posted_within_days?: number;
 }
 
-const KEYWORD_TERMS = 30; // skills put in the keyword tsquery (a profile may list 100)
+const KEYWORD_TERMS = 30; // profile skills stage 1's keyword path retrieves on (a profile may list 100)
 
-/** websearch_to_tsquery text: a role's words are ANDed, roles and skills are alternatives. Operators in user text are dropped. */
-function keywordQuery(p: Profile): string {
+/** websearch_to_tsquery text: a term's words are ANDed, terms are alternatives. Operators in user text are dropped. */
+function keywordQuery(terms: string[]): string {
   const clean = (t: string) => t.replace(/["'()|&!<>:*\\-]/g, ' ').replace(/\bor\b/gi, ' ').replace(/\s+/g, ' ').trim();
-  return [...new Set([...p.target_roles, ...p.skills.slice(0, KEYWORD_TERMS)].map(clean).filter(Boolean))].join(' or ');
+  return [...new Set(terms.map(clean).filter(Boolean))].join(' or ');
 }
 
 /** The profile's embedding as pgvector text, when pgvector is set up and the embedding was made from the current profile. */
@@ -188,8 +188,8 @@ function shape(p: Profile, rows: any[]): Candidate[] {
 /**
  * Stage 1: the best `limit` jobs (after skipping `offset`) for this user, without any model call. Two retrievals over the
  * same filters (hardFilters plus `f`), run when they can, then merged by job id:
- *   - keyword: jobs.search_tsv (GIN) against the profile's target roles OR skills (or `f.q` when given), ordered by
- *     ts_rank_cd, with no date lookback.
+ *   - keyword: the profile's skills against jobs.skills plus its roles OR skills against the title (see keyword()), or
+ *     with `f.q`, jobs.search_tsv ranked by ts_rank_cd; no date lookback.
  *   - vector: needs pgvector and an embedding made from the current profile (POST /v1/cron/embed); nearest first
  *     (HNSW with an iterative scan so the filters do not starve the index).
  * Each retrieval fetches min((offset + limit) * 4, 1000): copies and the per-company cap are dropped afterwards. The union is
@@ -224,23 +224,52 @@ export async function stage1(
   const fetch = Math.min((offset + limit) * 4, 1000);
 
   const vec = await profileVector(userId, p);
-  const tsq = search ?? keywordQuery(p);
+  const parts = skillParts(p.skills).slice(0, KEYWORD_TERMS);
+  const spellings = skillSpellings(parts);
+  const titleQuery = keywordQuery([...p.target_roles, ...parts]);
+  const hasKeyword = Boolean(search || spellings.length || titleQuery);
 
   const keyword = async (): Promise<any[]> => {
-    if (!tsq) return [];
-    const kp = [...params, tsq, KEYWORD_POOL, fetch];
-    const t = `websearch_to_tsquery('english', $${kp.length - 2})`;
-    // A profile's roles OR skills match most of the corpus, and ranking every match by ts_rank_cd took >10 s on prod.
-    // So: the KEYWORD_POOL newest matches first (created_at index), ranked by ts_rank_cd within that pool only, on ids
-    // alone; only the `fetch` winners are read in full (description, metadata). Carrying the full rows through the pool
-    // took 3.8 s warm on prod, ids alone 0.96 s.
-    // ponytail: a recency-bounded pool, an older strong match outside the newest KEYWORD_POOL is missed; widen it or add a title pool if that shows.
+    if (!hasKeyword) return [];
+    const kp = [...params];
+    const nextK = (v: unknown) => `$${kp.push(v)}`;
+    if (search) {
+      // f.q is a real query, selective enough to rank its matches by ts_rank_cd: the KEYWORD_POOL newest, ids only, then
+      // only the `fetch` winners read in full (0b74984: 3.8 s -> 0.96 s warm on prod).
+      const t = `websearch_to_tsquery('english', ${nextK(search)})`;
+      const { rows } = await pool.query(
+        `WITH kw AS (
+           SELECT j.id, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank ${from}
+            WHERE ${where} ORDER BY j.created_at DESC LIMIT ${nextK(KEYWORD_POOL)}),
+         top AS (SELECT id, kw_rank FROM kw ORDER BY kw_rank DESC, id LIMIT ${nextK(fetch)})
+         ${select} ${from} JOIN top ON top.id = j.id ORDER BY top.kw_rank DESC, j.id`, kp
+      );
+      return rows;
+    }
+    // The profile's roles OR skills against search_tsv matched most of the corpus and read each row's whole-description
+    // tsvector: 6.7 s on prod (198k jobs), past the 10 s timeout under load. Two cheap pools instead, merged by id:
+    //   - skills: jobs.skills (GIN, 0030) overlapping the profile's spellings; of the KEYWORD_POOL newest, the `fetch` with
+    //     the most skills in common.
+    //   - title: the roles OR skills in the title alone (GIN on to_tsvector(title), 0031); the `fetch` newest. Covers jobs
+    //     whose skills column is NULL.
+    // Ids only; the winners are read in full afterwards.
+    // ponytail: recency-bounded pools, an older strong match outside them is missed; widen KEYWORD_POOL if that shows.
+    const sk = nextK(spellings);
+    const overlap = `(SELECT count(*) FROM unnest(j.skills) x WHERE x = ANY(${sk}::text[]))`;
+    const pools: string[] = [];
+    if (spellings.length) {
+      pools.push(`(SELECT id FROM (SELECT j.id, j.created_at, ${overlap} AS overlap ${from}
+          WHERE ${where} AND j.skills && ${sk}::text[] ORDER BY j.created_at DESC LIMIT ${nextK(KEYWORD_POOL)}) pool
+        ORDER BY overlap DESC, created_at DESC LIMIT ${nextK(fetch)})`);
+    }
+    if (titleQuery) {
+      pools.push(`(SELECT j.id ${from}
+          WHERE ${where} AND to_tsvector('english', coalesce(j.title, '')) @@ websearch_to_tsquery('english', ${nextK(titleQuery)})
+          ORDER BY j.created_at DESC LIMIT ${nextK(fetch)})`);
+    }
     const { rows } = await pool.query(
-      `WITH kw AS (
-         SELECT j.id, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank ${from}
-          WHERE ${where}${search ? '' : ` AND j.search_tsv @@ ${t}`} ORDER BY j.created_at DESC LIMIT $${kp.length - 1}),
-       top AS (SELECT id, kw_rank FROM kw ORDER BY kw_rank DESC, id LIMIT $${kp.length})
-       ${select} ${from} JOIN top ON top.id = j.id ORDER BY top.kw_rank DESC, j.id`, kp
+      `WITH top AS (${pools.join(' UNION ')})
+       ${select} ${from} JOIN top ON top.id = j.id ORDER BY ${overlap} DESC, j.created_at DESC, j.id`, kp
     );
     return rows;
   };
@@ -280,7 +309,7 @@ export async function stage1(
   const ranked = shape(p, [...byId.values()]).sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
   const page = diversify(ranked, offset + limit + 1, maxPerCompany());
   return {
-    mode: vRows ? (tsq ? 'hybrid' : 'vector') : 'keyword',
+    mode: vRows ? (hasKeyword ? 'hybrid' : 'vector') : 'keyword',
     jobs: page.slice(offset, offset + limit),
     has_more: page.length > offset + limit,
   };

@@ -72,13 +72,14 @@ beforeEach(async () => {
 });
 
 describe('keyword retrieval without vectors', () => {
-  it('finds jobs by roles OR skills over the whole corpus (no date lookback), ordered by the estimated match', async () => {
+  it('finds jobs by skills (jobs.skills) or by roles/skills in the title over the whole corpus (no date lookback), ordered by the estimated match', async () => {
     const u = await signIn();
     await putProfile(u.cookie, { target_roles: ['Backend Engineer'], skills: ['Kotlin', 'Postgres'] });
     const old = new Date(Date.now() - 90 * 86_400_000);
     const best = await seedJob({ title: 'Backend Engineer', created_at: old, structured_metadata: { tech_stack: ['Kotlin'], required_skills: ['postgres'] } });
     const roleOnly = await seedJob({ title: 'Backend Engineer', raw_description: 'Payments.' });
-    const skillOnly = await seedJob({ title: 'Android Developer', raw_description: 'We write Kotlin all day.' });
+    const skillOnly = await seedJob({ title: 'Android Developer', structured_metadata: { tech_stack: ['Kotlin', 'Java'] } });
+    await seedJob({ title: 'Android Developer', raw_description: 'We write Kotlin all day.' }); // a skill in the text alone: not retrieved
     await seedJob({ title: 'Pastry Chef', raw_description: 'Bread.' });
     await seedJob({ title: 'Backend Engineer', status: 'expired' });
     await seedJob({ title: 'Backend Engineer', is_flagged: true });
@@ -94,6 +95,36 @@ describe('keyword retrieval without vectors', () => {
     expect(body.candidates.map((c: any) => c.match)).toEqual([...body.candidates.map((c: any) => c.match)].sort((a, b) => b - a));
   });
 
+  it('the skills pool keeps the jobs with the most skills in common, matching the profile\'s spellings', async () => {
+    const u = await signIn();
+    await putProfile(u.cookie, { skills: ['Spring Boot', 'AWS (ECS, Lambda, SQS, RDS)', 'Java'] });
+    const day = 86_400_000;
+    // Oldest, but three skills in common, spelled as jobs.skills holds them (lower-cased, "springboot", the AWS parts).
+    const strong = await seedJob({ title: 'Analyst', created_at: new Date(Date.now() - 30 * day), structured_metadata: { tech_stack: ['SpringBoot', 'SQS', 'lambda'] } });
+    const weak: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      weak.push(await seedJob({ title: 'Analyst', created_at: new Date(Date.now() - i * day), structured_metadata: { tech_stack: ['Java', 'Cobol', 'Fortran', 'Pascal', 'Ada', 'Lisp'] } }));
+    }
+    await seedJob({ title: 'Analyst', structured_metadata: { tech_stack: ['Cobol'] } }); // nothing in common
+    // limit=1 fetches 4 per pool: by recency alone the strong job would be cut.
+    const one = (await get(u.cookie, '?limit=1')).body;
+    expect(ids(one)).toEqual([strong]);
+    expect(one.has_more).toBe(true);
+    const all = (await get(u.cookie)).body;
+    expect(new Set(ids(all))).toEqual(new Set([strong, ...weak]));
+  });
+
+  it('a title-only job without a skills list is still found; the hard filters apply to both pools', async () => {
+    const u = await signIn();
+    await putProfile(u.cookie, { target_roles: ['Backend Engineer'], skills: ['Java'], country: 'IN', preferred_cities: ['Bengaluru'], excludes: ['Intern'] });
+    const titled = await seedJob({ title: 'Senior Backend Engineers', location: 'Bengaluru, India', country_code: 'IN' }); // no metadata: jobs.skills NULL
+    const skilled = await seedJob({ title: 'Data Analyst', location: 'Bengaluru', country_code: 'IN', structured_metadata: { required_skills: ['java'] } });
+    await seedJob({ title: 'Data Analyst', location: 'Austin, TX', country_code: 'US', structured_metadata: { required_skills: ['java'] } });
+    await seedJob({ title: 'Backend Engineer', location: 'Pune', country_code: 'IN' });
+    await seedJob({ title: 'Backend Engineer Intern', location: 'Bengaluru', country_code: 'IN' });
+    await seedJob({ title: 'Data Analyst', location: 'Bengaluru', country_code: 'IN', status: 'expired', structured_metadata: { required_skills: ['java'] } });
+    expect(new Set(ids((await get(u.cookie)).body))).toEqual(new Set([titled, skilled]));
+  });
   it('returns the stored AI score and verdict', async () => {
     const u = await signIn();
     await putProfile(u.cookie, { target_roles: ['Engineer'] });
@@ -128,8 +159,11 @@ describe('filters and paging', () => {
 
   it('pages with limit/offset and has_more, clamping limit to 200 and offset to 1000', async () => {
     const u = await signIn();
-    await putProfile(u.cookie, { target_roles: ['Engineer'] });
-    for (let i = 0; i < 12; i++) await seedJob({ title: 'Engineer' });
+    await putProfile(u.cookie, { target_roles: ['Engineer'], skills: ['Rust'] });
+    // A third match the title, a third jobs.skills, a third both: each counted once.
+    for (let i = 0; i < 12; i++) {
+      await seedJob({ title: i % 3 === 1 ? 'Analyst' : 'Engineer', ...(i % 3 ? { structured_metadata: { tech_stack: ['Rust'] } } : {}) });
+    }
     const p1 = (await get(u.cookie, '?limit=5')).body;
     const p2 = (await get(u.cookie, '?limit=5&offset=5')).body;
     const p3 = (await get(u.cookie, '?limit=5&offset=10')).body;

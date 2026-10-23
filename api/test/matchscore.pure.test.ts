@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobSkills, jobYears, matchScore, skillKey } from '../src/saas/matchscore';
+import { jobSkills, jobYears, matchScore, skillKey, skillParts, skillSpellings } from '../src/saas/matchscore';
 
 const me = { skills: ['Python', 'Node.js', 'Go', 'K8s', 'GCP'], target_roles: ['Machine Learning Engineer'], total_yoe: 4 };
 
@@ -113,5 +113,20 @@ describe('job metadata helpers', () => {
   it('years: the AI field wins over rules, per key; junk is ignored', () => {
     expect(jobYears({ yoe_min: 3, rules: { yoe_min: 12, yoe_max: 15 } })).toEqual({ yoe_min: 3, yoe_max: 15 });
     expect(jobYears({ rules: { yoe_min: 'ten' } })).toEqual({ yoe_min: null, yoe_max: null });
+  });
+});
+
+describe('stage 1 skill spellings (for jobs.skills &&)', () => {
+  it('splits a profile entry into its skills', () => {
+    expect(skillParts(['AWS (ECS, Lambda, SQS, RDS)', 'CI/CD', ' aws ', ''])).toEqual(['AWS', 'ECS', 'Lambda', 'SQS', 'RDS', 'CI/CD', 'CI', 'CD']);
+  });
+  it('gives the lower-cased spellings skillKey treats as the same skill, aliases included', () => {
+    const s = skillSpellings(skillParts(['Spring Boot', 'Node.js', 'K8s', 'Go', 'C++']));
+    for (const v of ['spring boot', 'spring-boot', 'springboot', 'node.js', 'nodejs', 'node', 'k8s', 'kubernetes', 'go', 'golang', 'c++']) {
+      expect(s, v).toContain(v);
+    }
+    expect(s.every((v) => v === v.toLowerCase().trim())).toBe(true);
+    expect(s).not.toContain('c');
+    expect(skillSpellings([])).toEqual([]);
   });
 });

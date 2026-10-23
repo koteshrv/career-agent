@@ -713,3 +713,6 @@ CREATE INDEX IF NOT EXISTS idx_jobs_cities ON jobs USING GIN (cities);
 CREATE INDEX IF NOT EXISTS idx_jobs_job_category ON jobs (job_category);
 CREATE INDEX IF NOT EXISTS idx_jobs_seniority ON jobs (seniority);
 CREATE INDEX IF NOT EXISTS idx_jobs_yoe_min ON jobs (yoe_min);
+
+-- 0031_jobs_title_tsv_index: stage 1's title pool (see migrations/0031_jobs_title_tsv_index.sql).
+CREATE INDEX IF NOT EXISTS idx_jobs_title_tsv ON jobs USING GIN (to_tsvector('english', coalesce(title, '')));

@@ -72,6 +72,35 @@ const dedupe = (list: string[], limit?: number) => {
   return limit ? out.slice(0, limit) : out;
 };
 
+/** A profile's skills one per entry: "AWS (ECS, Lambda)" -> AWS, ECS, Lambda; "CI/CD" -> CI/CD, CI, CD. Deduped by skillKey. */
+export const skillParts = (skills: string[]) =>
+  dedupe(skills.flatMap((s) => s.split(/[(),;|]/)).flatMap((s) => (s.includes('/') ? [s, ...s.split('/')] : [s])).filter((s) => s.trim()));
+
+/**
+ * The spellings jobs.skills (migration 0030: lower-cased, trimmed) may hold for these skills, for stage 1's
+ * `j.skills && $spellings`: each skill's alias group, and the separator and ".js" forms skillKey treats as one skill
+ * ("spring boot", "spring-boot", "springboot"; "node", "node.js", "nodejs").
+ * ponytail: exact strings only, so matchScore's containment ("AWS" in "AWS Lambda") is not retrieved here; a job naming
+ * only the longer form is still found by its title or its other skills.
+ */
+export function skillSpellings(parts: string[]): string[] {
+  const out = new Set<string>();
+  for (const part of parts) {
+    const group = ALIASES.find((g) => g.some((x) => skillKey(x) === skillKey(part))) ?? [];
+    for (const s of [part, ...group]) {
+      const low = s.trim().toLowerCase().replace(/\s+/g, ' ');
+      out.add(low);
+      const w = low.split(/[\s._-]+/).filter(Boolean);
+      if (w.length > 1) for (const sep of [' ', '-', '']) out.add(w.join(sep));
+      if (w.length === 1 || w[w.length - 1] === 'js') {
+        const stem = rawKey(low); // "node.js", "nodejs" -> "node"
+        for (const v of [stem, `${stem}.js`, `${stem}js`]) if (skillKey(v) === skillKey(low)) out.add(v);
+      }
+    }
+  }
+  return [...out];
+}
+
 /** A job's skills from structured_metadata: tech_stack, required_skills and the seeder's rules.skills, deduped. */
 export function jobSkills(meta: any): string[] {
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
