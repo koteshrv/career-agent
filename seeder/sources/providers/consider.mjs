@@ -40,7 +40,7 @@ function toEpochMs(value) {
 }
 
 const ENDPOINT_PATH = '/api-boards/search-jobs';
-const DEFAULT_SIZE = 500;
+const DEFAULT_SIZE = 30000; // the whole board, 500 per request (was 500, which cut the big portfolio boards short)
 const PAGE_MAX = 500;
 
 // SSRF guard. The POST target host is config-driven (built from the portals.yml
@@ -115,6 +115,7 @@ export default {
     while (jobs.length < size) {
       const json = await ctx.fetchJson(origin + ENDPOINT_PATH, {
         method: 'POST',
+        timeoutMs: 60_000, // deep pages of a big board (Lightspeed: 1,500+ jobs) answer slower than the 10 s default
         // redirect:'error' so a 3xx from the (config-driven) board host can't be
         // followed to a private/metadata IP — the host guard above pins the first hop.
         redirect: 'error',

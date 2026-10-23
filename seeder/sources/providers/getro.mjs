@@ -63,7 +63,7 @@ function toEpochMs(value) {
 
 const API_BASE = 'https://api.getro.com/api/v2/collections';
 const HITS_PER_PAGE = 20;          // API hard-caps page size at 20
-const DEFAULT_MAX_PAGES = 40;      // safety cap: 40 x 20 = 800 newest jobs/board
+const DEFAULT_MAX_PAGES = 1000;    // safety cap: 1000 x 20 = 20,000 jobs/board (was 40 = 800, which cut Accel, Lightspeed, General Catalyst short)
 // Ceiling on the per-entry `getro_max_pages` override. Without it a typo'd or
 // hostile portals.yml value (getro_max_pages: 10000) turns one board into
 // 10k sequential API calls against a third party.
