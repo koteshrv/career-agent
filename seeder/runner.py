@@ -68,6 +68,7 @@ from extractor.ai_extractor import (
     extract_batch_metadata_async,
     extract_job_metadata_async,
 )
+from fetcher.host_limits import limits_for
 from fetcher.jd_fetcher import (
     FETCH_CONFIG,
     clean_jd_text,
@@ -711,7 +712,9 @@ class DomainRateLimiter:
 
     def get_domain_semaphore(self, domain: str) -> asyncio.Semaphore:
         if domain not in self.domain_semaphores:
-            self.domain_semaphores[domain] = asyncio.Semaphore(self.max_domain_concurrency)
+            # config/host_limits.json (learned from real pulls) can only lower a host's concurrency.
+            limit = limits_for(domain).get("concurrency") or self.max_domain_concurrency
+            self.domain_semaphores[domain] = asyncio.Semaphore(max(1, min(limit, self.max_domain_concurrency)))
         return self.domain_semaphores[domain]
 
     def penalize(self, url: str, seconds: float):
@@ -756,7 +759,8 @@ class DomainRateLimiter:
         if not url:
             return
         domain = self.get_domain(url)
-        delay = self.default_delay
+        # A host's learned delay (config/host_limits.json) can only slow it down, never speed it up.
+        delay = max(self.default_delay, float(limits_for(domain).get("delay_s") or 0))
         jitter = random.uniform(0.0, delay * self.jitter_ratio) if self.jitter_ratio > 0 else 0.0
         now = time.monotonic()
 

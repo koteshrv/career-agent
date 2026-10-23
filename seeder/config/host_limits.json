@@ -1,0 +1,576 @@
+[
+ {
+  "match": "*.darwinbox.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "browser renders, same behaviour as darwinbox.in tenants"
+ },
+ {
+  "match": "*.darwinbox.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "browser renders: median ~30 s, p90 ~70-80 s, 17-20% timeouts at concurrency 2"
+ },
+ {
+  "match": "*.talentrecruit.com",
+  "delay_s": 1.5,
+  "concurrency": 1,
+  "route": "home",
+  "why": "every tenant blocked the NL, JP and RO VPN exits (403); 1,444/1,667 fetched fine from the home IP"
+ },
+ {
+  "match": "accountingbaba.zohorecruit.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 17% timeouts, p50 17.1 s, p90 32.1 s"
+ },
+ {
+  "match": "app.dover.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 39% timeouts, p50 19.7 s, p90 39.5 s"
+ },
+ {
+  "match": "armstrongfluidtechnology.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 68% timeouts, p50 30.3 s, p90 44.5 s"
+ },
+ {
+  "match": "atlas.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 59% timeouts, p50 26.4 s, p90 None s"
+ },
+ {
+  "match": "auxoai.zohorecruit.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 9% timeouts, p90 33.4 s"
+ },
+ {
+  "match": "basf.jobs",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 43% timeouts, p50 18.6 s, p90 38.3 s"
+ },
+ {
+  "match": "cankidsindia.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 16% timeouts, p50 17.1 s, p90 36.6 s"
+ },
+ {
+  "match": "cardinalhealth.wd1.myworkdayjobs.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 14% timeouts, p90 40.4 s"
+ },
+ {
+  "match": "career10.successfactors.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 14% timeouts, p90 33.2 s"
+ },
+ {
+  "match": "career8.successfactors.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 30% timeouts, p50 25.0 s, p90 38.0 s"
+ },
+ {
+  "match": "careers-linesight.icims.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 90% timeouts, p50 9.2 s, p90 None s"
+ },
+ {
+  "match": "careers-pinkerton.icims.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 23% timeouts, p50 10.9 s, p90 17.1 s"
+ },
+ {
+  "match": "careers.absolute.ag",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 100% timeouts, p50 None s, p90 None s"
+ },
+ {
+  "match": "careers.cognizant.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "24 blocked of 565 on some VPN exits (525 deferred); others answered"
+ },
+ {
+  "match": "careers.cult.fit",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 50% timeouts, p50 3.7 s, p90 13.2 s"
+ },
+ {
+  "match": "careers.cyientdlm.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 7% timeouts, p90 36.9 s"
+ },
+ {
+  "match": "careers.ey.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 4% timeouts, p90 43.1 s"
+ },
+ {
+  "match": "careers.lupin.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 3% timeouts, p90 38.2 s"
+ },
+ {
+  "match": "careers.makemytrip.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 12% timeouts, p90 34.9 s"
+ },
+ {
+  "match": "careers.npci.org.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 19% timeouts, p50 16.2 s, p90 37.5 s"
+ },
+ {
+  "match": "careers.orica.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "home_candidate",
+  "why": "blocked on every VPN exit tried (18 blocked of 22); home IP not tried yet"
+ },
+ {
+  "match": "careers.se.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 12% timeouts, p90 33.9 s"
+ },
+ {
+  "match": "careers.techmahindra.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 44% timeouts, p50 11.6 s, p90 56.4 s"
+ },
+ {
+  "match": "coindcx.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "home_candidate",
+  "why": "blocked on every VPN exit tried (39 blocked of 39); home IP not tried yet"
+ },
+ {
+  "match": "dentalkart.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 16% timeouts, p50 15.5 s, p90 41.4 s"
+ },
+ {
+  "match": "ecoste.zohorecruit.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 18% timeouts, p50 14.8 s, p90 34.3 s"
+ },
+ {
+  "match": "elfonze.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 13% timeouts, p90 35.0 s"
+ },
+ {
+  "match": "english-stonex.icims.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 54% timeouts, p50 18.9 s, p90 27.3 s"
+ },
+ {
+  "match": "enterpriseplatform.dell.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 20% timeouts, p50 22.1 s, p90 32.0 s"
+ },
+ {
+  "match": "eplane.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 13% timeouts, p90 34.5 s"
+ },
+ {
+  "match": "exaze.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 90% timeouts, p50 33.5 s, p90 None s"
+ },
+ {
+  "match": "extensionerp.zohorecruit.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 8% timeouts, p90 37.3 s"
+ },
+ {
+  "match": "farmersforforests.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 16% timeouts, p50 15.2 s, p90 34.4 s"
+ },
+ {
+  "match": "fci-ccm.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 23% timeouts, p50 15.1 s, p90 36.2 s"
+ },
+ {
+  "match": "frostsullivan.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 68% timeouts, p50 33.8 s, p90 None s"
+ },
+ {
+  "match": "global-sas.icims.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 22% timeouts, p50 17.6 s, p90 39.6 s"
+ },
+ {
+  "match": "go-yubi.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 15% timeouts, p90 33.9 s"
+ },
+ {
+  "match": "hcbt.fa.em2.oraclecloud.com",
+  "delay_s": 1.5,
+  "concurrency": 1,
+  "route": "any",
+  "why": "195 HTTP 429 answers at 1 req/s in 11295 fetches"
+ },
+ {
+  "match": "healthminds.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 19% timeouts, p50 16.3 s, p90 31.3 s"
+ },
+ {
+  "match": "hire.medibuddy.in",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 73% timeouts, p50 8.8 s, p90 12.2 s"
+ },
+ {
+  "match": "hyatt.taleo.net",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 13% timeouts, p90 39.5 s"
+ },
+ {
+  "match": "igssl.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 15% timeouts, p90 32.3 s"
+ },
+ {
+  "match": "in-careers-seismic.icims.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 47% timeouts, p50 19.2 s, p90 23.3 s"
+ },
+ {
+  "match": "in.indeed.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "home_candidate",
+  "why": "blocked on every VPN exit tried (37 blocked of 48); home IP not tried yet"
+ },
+ {
+  "match": "innofied.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 4% timeouts, p90 31.1 s"
+ },
+ {
+  "match": "interiorswithart.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 88% timeouts, p50 35.9 s, p90 None s"
+ },
+ {
+  "match": "internal-avispl.icims.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 23% timeouts, p50 31.3 s, p90 38.9 s"
+ },
+ {
+  "match": "jobs.apple.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 24% timeouts, p50 13.9 s, p90 34.9 s"
+ },
+ {
+  "match": "jobs.deerns.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 100% timeouts, p50 None s, p90 None s"
+ },
+ {
+  "match": "jobs.mahindracareers.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "41 blocked of 145 on some VPN exits (1064 deferred); others answered"
+ },
+ {
+  "match": "jobs.siemens.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 11% timeouts, p90 32.7 s"
+ },
+ {
+  "match": "jord.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 70% timeouts, p50 31.6 s, p90 41.1 s"
+ },
+ {
+  "match": "jswgroup.turbohire.co",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 17% timeouts, p50 4.5 s, p90 8.7 s"
+ },
+ {
+  "match": "kanerika.zohorecruit.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 11% timeouts, p90 34.3 s"
+ },
+ {
+  "match": "leapfinance.freshteam.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 21% timeouts, p50 6.7 s, p90 10.8 s"
+ },
+ {
+  "match": "lenskart.turbohire.co",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 36% timeouts, p50 8.5 s, p90 23.7 s"
+ },
+ {
+  "match": "lji.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 70% timeouts, p50 29.0 s, p90 None s"
+ },
+ {
+  "match": "mobolutions.zohorecruit.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 20% timeouts, p50 15.6 s, p90 29.2 s"
+ },
+ {
+  "match": "ncircletech.zohorecruit.com",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 15% timeouts, p90 38.3 s"
+ },
+ {
+  "match": "nestack.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 10% timeouts, p90 31.2 s"
+ },
+ {
+  "match": "niitfoundation.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 24% timeouts, p50 15.3 s, p90 35.6 s"
+ },
+ {
+  "match": "rootsindia.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 19% timeouts, p50 16.5 s, p90 35.8 s"
+ },
+ {
+  "match": "securonix.bamboohr.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 71% timeouts, p50 29.6 s, p90 32.6 s"
+ },
+ {
+  "match": "smartworkconsultants.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 14% timeouts, p90 33.5 s"
+ },
+ {
+  "match": "snsin.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 24% timeouts, p50 23.9 s, p90 40.1 s"
+ },
+ {
+  "match": "starclinch.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 19% timeouts, p50 21.5 s, p90 37.5 s"
+ },
+ {
+  "match": "talentojo.kpit.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 41% timeouts, p50 16.1 s, p90 38.6 s"
+ },
+ {
+  "match": "tecvesten.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 23% timeouts, p50 13.8 s, p90 34.5 s"
+ },
+ {
+  "match": "transperfect.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 80% timeouts, p50 17.1 s, p90 21.3 s"
+ },
+ {
+  "match": "ucamind.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 17% timeouts, p50 13.9 s, p90 37.7 s"
+ },
+ {
+  "match": "ultraviolette.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 11% timeouts, p90 30.3 s"
+ },
+ {
+  "match": "wadhwaniai.zohorecruit.in",
+  "delay_s": 1.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow tail: 4% timeouts, p90 33.5 s"
+ },
+ {
+  "match": "withum.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 18% timeouts, p50 15.9 s, p90 33.3 s"
+ },
+ {
+  "match": "www.clio.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "home_candidate",
+  "why": "blocked on every VPN exit tried (17 blocked of 22); home IP not tried yet"
+ },
+ {
+  "match": "www.htcinc.com",
+  "delay_s": 3.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 56% timeouts, p50 3.6 s, p90 45.9 s"
+ },
+ {
+  "match": "www.indeed.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "home_candidate",
+  "why": "blocked on every VPN exit tried (28 blocked of 29); home IP not tried yet"
+ },
+ {
+  "match": "www.justdial.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "29 blocked of 58 on some VPN exits (27 deferred); others answered"
+ },
+ {
+  "match": "www.pepsicojobs.com",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 26% timeouts, p50 17.5 s, p90 33.4 s"
+ },
+ {
+  "match": "zentechnologies.zohorecruit.in",
+  "delay_s": 2.0,
+  "concurrency": 1,
+  "route": "any",
+  "why": "slow host: 26% timeouts, p50 18.9 s, p90 37.9 s"
+ }
+]
