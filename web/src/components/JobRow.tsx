@@ -35,7 +35,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
   const credit = sourceCredit(job);
   const summary = requirementsLine(job);
   const hidden = hiddenReason(job);
-  const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter(Boolean).join(' · ');
+  const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter((x, i, a) => x && a.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(' · ');
 
   return (
     <li className={cn('relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
