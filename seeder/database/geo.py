@@ -204,8 +204,9 @@ _WEAK_CONTEXT = {"delhi", "goa"}
 _SOUTH_ASIA_FOREIGN = ("বাংলাদেশ", "ঢাকা", "নেপাল", "नेपाल", "काठमाडौं", "काठमाण्डौ", "ढाका")
 _REMOTE_WORD = re.compile(r"\b(?:remote(?:ly)?|work from home|wfh|home[- ]?based|anywhere|worldwide|telecommut\w*"
                           r"|telework|virtual|distributed)\b", re.I)
-_OPEN_REGION = re.compile(r"\b(?:worldwide|anywhere|global(?:ly)?|international|apac|asia[- ]?pacific|south asia"
-                          r"|(?<!east )(?<!central )(?<!west )asia)\b", re.I)
+# Bare "global" / "Asia" are left to _WEAK_REGION; "anywhere in <place>" is that place only.
+_OPEN_REGION = re.compile(r"\b(?:worldwide|anywhere(?!\s+in\b(?!\s+the\s+world))|international|apac|asia[- ]?pacific"
+                          r"|south asia)\b", re.I)
 _PLACELESS_WORDS = {
     "unknown", "n", "a", "na", "none", "null", "nil", "tbd", "tba", "various", "multiple", "location", "locations",
     "city", "cities", "site", "sites", "country", "countries", "office", "offices", "not", "specified", "applicable",
@@ -358,8 +359,12 @@ def _jd_names_india(text: str) -> bool:
 # A region or time zone that includes India, named anywhere in the location, even without "Remote"
 # and even next to other regions: "APAC", "Asia Pacific", "Europe, USA, Canada, APAC", "Global",
 # "Remote (IST ±3h)", "UTC+5:30", "UTC+3 to UTC+8". Southeast/East/Central/West Asia exclude India.
-_INDIA_REGION = re.compile(r"\b(?:apac|apj|japac|asia[- /]?pacific|south asia|worldwide|anywhere|global(?:ly)?"
-                           r"|(?<!east )(?<!central )(?<!west )asia)\b", re.I)
+_INDIA_REGION = re.compile(r"\b(?:apac|apj|japac|asia[- /]?pacific|south asia|worldwide)\b", re.I)
+# "Anywhere", "Global" and a bare "Asia" count only when the location says nothing else: "Remote - Global",
+# "Asia", "Anywhere" yes; "Anywhere in France", "All Asia Broadcast Centre", "(Asia) Misawa Air Base-Japan",
+# "Global HQ, New York" no.
+_WEAK_REGION = re.compile(r"\b(?:anywhere|global(?:ly)?|(?<!east )(?<!central )(?<!west )asia)\b", re.I)
+_REGION_ONLY_WORDS = _PLAIN_REMOTE_WORDS | {"anywhere", "global", "globally", "asia", "world", "the", "region"}
 _IST = re.compile(r"\bIST\b|India Standard Time|\b(?:UTC|GMT)\s*\+\s*0?5(?::?30)?\b")
 _UTC_RANGE = re.compile(r"\b(?:UTC|GMT)\s*([+-−]\s*\d{1,2}(?::?\d{2})?)\s*(?:to|-|–|and)\s*(?:UTC|GMT)?\s*([+-−]\s*\d{1,2}(?::?\d{2})?)", re.I)
 
@@ -376,6 +381,8 @@ def _utc_hours(v: str) -> float:
 def _open_to_india(location: str) -> Optional[str]:
     """The rule name when the location names a region or time zone that includes India, else None."""
     if _INDIA_REGION.search(location):
+        return "india_region"
+    if _WEAK_REGION.search(location) and set(norm(location).split()) <= _REGION_ONLY_WORDS:
         return "india_region"
     if _IST.search(location):
         return "ist_timezone"

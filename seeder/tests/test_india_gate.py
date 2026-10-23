@@ -215,6 +215,7 @@ from database.geo import india_gate_rule as _rule
     "APAC", "Asia", "Asia-Pacific", "Asia Pacific", "South Asia", "APJ", "JAPAC", "APAC, EMEA",
     "Europe, LATAM, APAC, the U.S., Canada", "Americas, EMEA, APAC", "Remote (IST ±3h)", "Remote (UTC+5:30)",
     "IST +/- 3 hours", "UTC+3 to UTC+8", "Remote (UTC-1 to UTC+8)", "Global", "Worldwide", "Remote - Asia",
+    "Anywhere", "Remote, anywhere", "Remote - anywhere in the world", "Remote (Global)",
 ])
 def test_india_inclusive_region_or_timezone_is_kept(loc):
     assert _rule(loc)[0] == "keep"
@@ -223,6 +224,9 @@ def test_india_inclusive_region_or_timezone_is_kept(loc):
 @_pytest.mark.parametrize("loc", [
     "Southeast Asia", "East Asia", "Central Asia", "CET (+/- 3 hours)", "Remote - US",
     "Remote (UTC-8 to UTC-5)", "Remote, EMEA", "Singapore", "Tokyo, Japan", "Remote (Europe)",
+    # Seen in the board sweep: a weak region word inside a foreign place or name, and Madras, Oregon.
+    "All Asia Broadcast Centre", "(Asia) Misawa Air Base-Japan", "Anywhere in France",
+    "Anywhere in France, Belgium, Spain", "Global HQ, New York", "Madras, OR",
 ])
 def test_regions_and_timezones_without_india_are_not_kept(loc):
     assert _rule(loc)[0] != "keep"

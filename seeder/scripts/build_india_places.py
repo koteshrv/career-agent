@@ -143,7 +143,8 @@ def main(argv):
     ambiguous = (auto | _list(AMBIGUOUS)) - _list(NOT_AMBIGUOUS)
     places |= ambiguous
     # Foreign multi-word places that contain an Indian name as whole words ("kota kinabalu").
-    foreign_phrases = set()
+    # Plus small foreign towns GeoNames' >= 15k list misses, seen in real listings ("Madras, OR").
+    foreign_phrases = {"madras or", "madras oregon"}
     for f_name in foreign_multi - places:
         padded = f" {f_name} "
         if any(f" {p} " in padded for p in places if p != f_name):
