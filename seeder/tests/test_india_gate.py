@@ -203,3 +203,26 @@ def test_retier_sets_aside_stored_rows_outside_india_but_keeps_requests():
         got = {r.fingerprint: (r.status, r.jd_tier) for r in s.query(SeededJob)}
     assert got == {"in": ("fetched", 1), "us": ("listed", 3), "us-old": ("listed", 3), "asked": ("discovered", 3),
                    "unk-in": ("enriched", 1), "unk": ("listed", 3), "kept": ("fetched", 1), "todo": ("discovered", 2)}
+
+
+# A region or time zone that includes India keeps the job, with or without "Remote" and next to
+# other regions; Southeast/East/Central Asia and non-IST time zones do not.
+import pytest as _pytest
+from database.geo import india_gate_rule as _rule
+
+
+@_pytest.mark.parametrize("loc", [
+    "APAC", "Asia", "Asia-Pacific", "Asia Pacific", "South Asia", "APJ", "JAPAC", "APAC, EMEA",
+    "Europe, LATAM, APAC, the U.S., Canada", "Americas, EMEA, APAC", "Remote (IST ±3h)", "Remote (UTC+5:30)",
+    "IST +/- 3 hours", "UTC+3 to UTC+8", "Remote (UTC-1 to UTC+8)", "Global", "Worldwide", "Remote - Asia",
+])
+def test_india_inclusive_region_or_timezone_is_kept(loc):
+    assert _rule(loc)[0] == "keep"
+
+
+@_pytest.mark.parametrize("loc", [
+    "Southeast Asia", "East Asia", "Central Asia", "CET (+/- 3 hours)", "Remote - US",
+    "Remote (UTC-8 to UTC-5)", "Remote, EMEA", "Singapore", "Tokyo, Japan", "Remote (Europe)",
+])
+def test_regions_and_timezones_without_india_are_not_kept(loc):
+    assert _rule(loc)[0] != "keep"

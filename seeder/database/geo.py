@@ -355,6 +355,37 @@ def _jd_names_india(text: str) -> bool:
     return False
 
 
+# A region or time zone that includes India, named anywhere in the location, even without "Remote"
+# and even next to other regions: "APAC", "Asia Pacific", "Europe, USA, Canada, APAC", "Global",
+# "Remote (IST ±3h)", "UTC+5:30", "UTC+3 to UTC+8". Southeast/East/Central/West Asia exclude India.
+_INDIA_REGION = re.compile(r"\b(?:apac|apj|japac|asia[- /]?pacific|south asia|worldwide|anywhere|global(?:ly)?"
+                           r"|(?<!east )(?<!central )(?<!west )asia)\b", re.I)
+_IST = re.compile(r"\bIST\b|India Standard Time|\b(?:UTC|GMT)\s*\+\s*0?5(?::?30)?\b")
+_UTC_RANGE = re.compile(r"\b(?:UTC|GMT)\s*([+-−]\s*\d{1,2}(?::?\d{2})?)\s*(?:to|-|–|and)\s*(?:UTC|GMT)?\s*([+-−]\s*\d{1,2}(?::?\d{2})?)", re.I)
+
+
+def _utc_hours(v: str) -> float:
+    v = v.replace(" ", "").replace("−", "-")
+    sign = -1 if v.startswith("-") else 1
+    h, _, m = v.lstrip("+-").partition(":")
+    if not m and len(h) > 2:  # "+0530"
+        h, m = h[:-2], h[-2:]
+    return sign * (int(h) + (int(m) / 60 if m else 0))
+
+
+def _open_to_india(location: str) -> Optional[str]:
+    """The rule name when the location names a region or time zone that includes India, else None."""
+    if _INDIA_REGION.search(location):
+        return "india_region"
+    if _IST.search(location):
+        return "ist_timezone"
+    for a, b in _UTC_RANGE.findall(location):
+        lo, hi = sorted((_utc_hours(a), _utc_hours(b)))
+        if lo <= 5.5 <= hi:
+            return "ist_timezone"
+    return None
+
+
 def india_gate_rule(location: Optional[str], jd_text: Optional[str] = None,
                     detail_locations: Optional[Iterable[str]] = None,
                     company_has_india: bool = False, company_india_only: bool = False) -> Tuple[str, str]:
@@ -366,6 +397,9 @@ def india_gate_rule(location: Optional[str], jd_text: Optional[str] = None,
     cls, rule = classify_location(location)
     if cls == "india":
         return "keep", rule
+    open_rule = _open_to_india(" ".join((location or "").split()))
+    if open_rule:
+        return "keep", open_rule
     if cls in ("unknown", "ambiguous") and company_india_only:
         return "keep", "india_only_company"
     for d in detail_locations or ():
