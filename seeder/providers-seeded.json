@@ -58249,5 +58249,22 @@
 {"company": "Ww Early", "provider": "workday", "careers_url": "https://webberwentzel.wd3.myworkdayjobs.com/ww_earlycareers", "tier": "seeded", "jobs_found": 1, "india_jobs": 0, "source": ["kalil", "feash"]},
 {"company": "wilhelmsen (wilhelmsen)", "provider": "workday", "careers_url": "https://wilhelmsen.wd3.myworkdayjobs.com/norsea_norway", "tier": "seeded", "jobs_found": 1, "india_jobs": 0, "source": ["feash"]},
 {"company": "workday (workday) [workday]", "provider": "workday", "careers_url": "https://workday.wd5.myworkdayjobs.com/workday_executive_site", "tier": "seeded", "jobs_found": 1, "india_jobs": 0, "source": ["feash"]},
-{"company": "yanolja", "provider": "workday", "careers_url": "https://yanolja.wd102.myworkdayjobs.com/external_yanolja", "tier": "seeded", "jobs_found": 1, "india_jobs": 0, "source": ["feash"]}
+{"company": "yanolja", "provider": "workday", "careers_url": "https://yanolja.wd102.myworkdayjobs.com/external_yanolja", "tier": "seeded", "jobs_found": 1, "india_jobs": 0, "source": ["feash"]},
+{"company": "Unity", "provider": "workday", "careers_url": "https://unitytech.wd1.myworkdayjobs.com/Unity", "tier": "seeded", "jobs_found": 7, "india_jobs": 7, "source": ["claude-discovery"]},
+{"company": "Richemont", "provider": "workday", "careers_url": "https://richemont.wd3.myworkdayjobs.com/richemont", "tier": "seeded", "jobs_found": 4, "india_jobs": 4, "source": ["claude-discovery"]},
+{"company": "TIBCO (Cloud Software Group)", "provider": "workday", "careers_url": "https://tibco.wd5.myworkdayjobs.com/cloud_software_group", "tier": "seeded", "jobs_found": 2, "india_jobs": 2, "source": ["claude-discovery"]},
+{"company": "FTI Consulting", "provider": "workday", "careers_url": "https://fticonsulting.wd108.myworkdayjobs.com/FTIConsultingCareers", "tier": "seeded", "jobs_found": 2, "india_jobs": 2, "source": ["claude-discovery"]},
+{"company": "Rio Tinto", "provider": "workday", "careers_url": "https://riotinto.wd3.myworkdayjobs.com/riotinto_careers", "tier": "seeded", "jobs_found": 5, "india_jobs": 5, "source": ["claude-discovery"]},
+{"company": "Cisive", "provider": "workday", "careers_url": "https://cisive.wd108.myworkdayjobs.com/Cisive", "tier": "seeded", "jobs_found": 7, "india_jobs": 7, "source": ["claude-discovery"]},
+{"company": "Criteo", "provider": "workday", "careers_url": "https://criteo.wd3.myworkdayjobs.com/Criteo_Career_Site", "tier": "seeded", "jobs_found": 6, "india_jobs": 6, "source": ["claude-discovery"]},
+{"company": "Cooper Standard", "provider": "workday", "careers_url": "https://cooperstandard.wd1.myworkdayjobs.com/CooperStandard", "tier": "seeded", "jobs_found": 73, "india_jobs": 1, "source": ["claude-discovery"]},
+{"company": "Brambles", "provider": "workday", "careers_url": "https://brambles.wd5.myworkdayjobs.com/Brambles_Careers", "tier": "seeded", "jobs_found": 2, "india_jobs": 2, "source": ["claude-discovery"]},
+{"company": "Zebra Technologies", "provider": "workday", "careers_url": "https://zebra.wd501.myworkdayjobs.com/Zebra_careers", "tier": "seeded", "jobs_found": 34, "india_jobs": 34, "source": ["claude-discovery"]},
+{"company": "Likewize", "provider": "workday", "careers_url": "https://likewize.wd1.myworkdayjobs.com/External", "tier": "seeded", "jobs_found": 1, "india_jobs": 1, "source": ["claude-discovery"]},
+{"company": "Vialto Partners", "provider": "workday", "careers_url": "https://vialto.wd107.myworkdayjobs.com/vialtoexternalcareers", "tier": "seeded", "jobs_found": 30, "india_jobs": 23, "source": ["claude-discovery"]},
+{"company": "Beyondsoft", "provider": "icims", "careers_url": "https://careers-beyondsoft.icims.com/jobs/search?ss=1", "tier": "seeded", "jobs_found": 20, "india_jobs": 4, "source": ["claude-discovery"]},
+{"company": "Netflix", "provider": "eightfold", "careers_url": "https://netflix.eightfold.ai/careers", "tier": "seeded", "jobs_found": 389, "india_jobs": 7, "source": ["claude-discovery"]},
+{"company": "Fluor", "provider": "eightfold", "careers_url": "https://fluor.eightfold.ai/careers", "tier": "seeded", "jobs_found": 640, "india_jobs": 30, "source": ["claude-discovery"]},
+{"company": "Kantiv", "provider": "ashby", "careers_url": "https://jobs.ashbyhq.com/kantiv", "tier": "seeded", "jobs_found": 11, "india_jobs": 9, "source": ["claude-discovery"]},
+{"company": "Agrocorp International", "provider": "teamtailor", "careers_url": "https://agrocorpinternational.teamtailor.com", "tier": "seeded", "jobs_found": 13, "india_jobs": 3, "source": ["claude-discovery"]}
 ]

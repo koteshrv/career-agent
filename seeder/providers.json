@@ -10813,5 +10813,104 @@
     "careers_url": "https://career.hrone.cloud/career-portal?appId=6YxX23eqtwshPSTFPNk3Qz4X0QMCf5-mK6fQ_QAngIkmAcIzyOhH5dvf9QeMs5kOjj8B0kRCcRqvItav2wUneDVvWgs0k8r5u9PYicIIiwBRAxsXiN630qpSKsvn8yVa&dc=infra&rqt=UVozgs-AUV1ILPLBxDlf7A&cc=wsfN2dASB51O-xE0FRHd_g",
     "provider": "hrone",
     "domain": "ecommerce-retail"
+  },
+  {
+    "company": "DocuSign",
+    "provider": "icims",
+    "careers_url": "https://indiacareers-docusign.icims.com/jobs/search?ss=1",
+    "domain": "enterprise-saas",
+    "notes": "India-only iCIMS portal; list rows have blank location, sample detail JSON-LD = Bengaluru IN"
+  },
+  {
+    "company": "Bechtel",
+    "provider": "phenom",
+    "careers_url": "https://jobs.bechtel.com",
+    "phenom": {
+      "urlPrefix": "us/en",
+      "lang": "en_us",
+      "country": "us"
+    },
+    "domain": "engineering",
+    "notes": "global board 1035 jobs; 79 India"
+  },
+  {
+    "company": "Ingersoll Rand",
+    "provider": "successfactors",
+    "careers_url": "https://careers.irco.com",
+    "sfLocation": "India",
+    "domain": "engineering",
+    "notes": "80 returned, 5 non-India rows (Warsaw/Brno/etc.) leak through sfLocation"
+  },
+  {
+    "company": "Worley",
+    "provider": "eightfold",
+    "api": "https://worley.eightfold.ai/careers?domain=worley.com",
+    "careers_url": "https://jobs.worley.com/careers",
+    "domain": "engineering",
+    "notes": "global board 1290 jobs; branded host jobs.worley.com, API must use worley.eightfold.ai"
+  },
+  {
+    "company": "Indian Hotels (IHCL/Taj)",
+    "provider": "successfactors",
+    "careers_url": "https://careers.ihcltata.com",
+    "domain": "travel-hospitality",
+    "notes": "760 total; 82 blank location, 19 foreign (Dubai, Colombo...)"
+  },
+  {
+    "company": "Komax",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.komaxgroup.com",
+    "sfLocation": "India",
+    "domain": "manufacturing"
+  },
+  {
+    "company": "Cadila Pharmaceuticals",
+    "provider": "phenom",
+    "careers_url": "https://careers.cadilapharma.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_in",
+      "country": "in"
+    },
+    "domain": "pharma"
+  },
+  {
+    "company": "Kalpataru",
+    "provider": "phenom",
+    "careers_url": "https://careers.kalpataru.com",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_in",
+      "country": "in"
+    },
+    "domain": "real-estate"
+  },
+  {
+    "company": "Pratiti Technologies",
+    "provider": "zohorecruit",
+    "careers_url": "https://pratititech.zohorecruit.com/jobs/Careers",
+    "domain": "it-services"
+  },
+  {
+    "company": "Jubilant Pharmova (incl. Jubilant Generics)",
+    "provider": "successfactors",
+    "careers_url": "https://jubilantcareer.jubl.com",
+    "sfLocation": "India",
+    "domain": "pharma",
+    "notes": "locations are bare 'IND'; without sfLocation 223 global rows"
+  },
+  {
+    "company": "Nuvoco Vistas",
+    "provider": "successfactors",
+    "careers_url": "https://careers.nuvoco.com",
+    "domain": "manufacturing",
+    "notes": "all rows India (locations like 'Bhurai In')"
+  },
+  {
+    "company": "TUV SUD South Asia",
+    "provider": "successfactors",
+    "careers_url": "https://jobs.tuvsud.com",
+    "sfLocation": "India",
+    "domain": "engineering"
   }
 ]
