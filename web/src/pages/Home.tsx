@@ -13,6 +13,8 @@ import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
+import { passes, FILTER_KEYS } from '../lib/searchFilters';
+import { Onboarding } from '../components/Onboarding';
 import { JobsToolbar } from '../components/JobsToolbar';
 import { ReadingPane } from '../components/ReadingPane';
 import { Button } from '../components/ui/button';
@@ -58,14 +60,20 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const profileReady = useProfileReadyForAi();
   const needsResume = !profileReady && evaluateGate === 'ok';
 
+  const extraKey = new URLSearchParams(FILTER_KEYS.flatMap((k) => (searchParams.get(k) ? [[k, searchParams.get(k)!] as [string, string]] : []))).toString();
+  const extraParams = useMemo(() => new URLSearchParams(extraKey), [extraKey]);
   const filters = {
     q: searchParams.get('q') || '',
     company: searchParams.get('company') || '',
     date: searchParams.get('date') || '',
     country: searchParams.get('country') || '',
     workplace: searchParams.get('workplace_type') || '',
+    // The search box's parsed filters and the filter bar's choices (see lib/searchFilters.ts).
+    extra: extraParams,
+    hidden: searchParams.get('hidden') === '1',
+    anywhere: searchParams.get('anywhere') === '1',
   };
-  const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace);
+  const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace || extraKey || filters.hidden || filters.anywhere);
 
   // For you (signed in, with search defaults) lists the server's ranking of the profile (GET /v1/matches/candidates), best
   // first, with the toolbar's search and filters applied server-side. Each page asks for the next offset. Signed out,
@@ -199,14 +207,17 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const jobs = useMemo(() => {
     if (fromCand) return candidates.map((c) => c.job);
     if (fromServer) return serverMatches.map((m) => m.job);
-    if (!matches) return excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
+    if (!matches) {
+      const listed = excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
+      return extraParams.size ? listed.filter((j) => passes(j, extraParams)) : listed;
+    }
     const list = rawJobs.filter(keep);
     // Hand-picked postings join the search results; evaluated postings float to the top by score, then the
     // user's own cities, then the rest of their country, abroad last.
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
     return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1) || placeRank(b, place) - placeRank(a, place));
-  }, [rawJobs, excludes, matches, evaluationOf, pinnedJobs, fromCand, candidates, fromServer, serverMatches, place, keep]);
+  }, [rawJobs, excludes, matches, extraParams, evaluationOf, pinnedJobs, fromCand, candidates, fromServer, serverMatches, place, keep]);
 
   const total = fromServer ? undefined : data?.[0]?.total;
   const last = data?.[data.length - 1];
@@ -402,9 +413,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   return (
     <main className="flex-1 min-h-0 flex flex-col">
+      <Onboarding />
       <div className="mx-auto flex w-full max-w-[1920px] flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
+            servedCountry={data?.[0]?.country ?? undefined}
             compact={matches}
             resultSummary={summary}
             action={evaluateControl || null}

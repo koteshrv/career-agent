@@ -22,6 +22,7 @@ import { BetaBanner } from './components/BetaBanner';
 
 // Pages other than the landing page and sign-in load on demand.
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
+const SkillCity = lazy(() => import('./pages/SkillCity').then((m) => ({ default: m.SkillCity })));
 const Pipeline = lazy(() => import('./pages/Pipeline').then((m) => ({ default: m.Pipeline })));
 const Drafts = lazy(() => import('./pages/Drafts').then((m) => ({ default: m.Drafts })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
@@ -84,6 +85,7 @@ function App() {
                         <Route path="/" element={<Landing />} />
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
+                        <Route path="/jobs/:skill/:city" element={<SkillCity />} />
                         <Route path="/matches" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
                         <Route path="/matches/:id" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
                         <Route path="/explore" element={<Navigate to="/jobs" replace />} />

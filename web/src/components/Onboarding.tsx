@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Upload, FileText } from 'lucide-react';
+import { Dialog } from './ui/dialog';
+import { Button } from './ui/button';
+import { Field, Input } from './ui/field';
+import { useToast } from './ui/toast';
+import { useAuth } from '../context/AuthContext';
+import { getStoredProfile, saveStoredProfile, setSearchDefaults, useAccountStatus, useProfileReadyForAi } from '../lib/profileStorage';
+import { aiError, importResumeText } from '../lib/saas/ai';
+import { readResumeText } from '../lib/resumeText';
+import { pushServerProfile } from '../lib/serverProfile';
+import { applyDraft, draftFrom, type OnboardingDraft } from '../lib/onboarding';
+import { mergeProfile } from './ResumeImportDialog';
+
+const FLAG = 'careeragent_onboarded';
+const seen = () => {
+  try { return localStorage.getItem(FLAG) === 'true'; } catch { return false; }
+};
+const markSeen = () => {
+  try { localStorage.setItem(FLAG, 'true'); } catch { /* private window: it may show again next visit */ }
+};
+
+/**
+ * First sign-in with no profile: 1 upload the resume, 2 confirm six fields, 3 land on For you. Skippable at any step.
+ * Reuses the resume-import AI call and the profile and search-default stores; nothing here has its own API.
+ */
+export function Onboarding() {
+  const { session } = useAuth();
+  const status = useAccountStatus();
+  const profileReady = useProfileReadyForAi();
+  const [dismissed, setDismissed] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<OnboardingDraft | null>(null);
+  const imported = useRef<ReturnType<typeof getStoredProfile> | null>(null);
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [wasSeen] = useState(seen);
+
+  useEffect(() => {
+    if (profileReady) markSeen();
+  }, [profileReady]);
+
+  const open = Boolean(session) && status === 'ready' && !profileReady && !wasSeen && !dismissed;
+  if (!open) return null;
+
+  const skip = () => {
+    markSeen();
+    setDismissed(true);
+  };
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    if (file.size > 5 * 1024 * 1024) return setError('Keep the file under 5 MB.');
+    setBusy(true);
+    try {
+      const text = await readResumeText(file);
+      if (text.length < 50) throw new Error('No text could be read from that file. If it is a scan, export a text-based PDF and try again.');
+      const res = await importResumeText(text.slice(0, 50_000));
+      const merged = mergeProfile(getStoredProfile(), { ...res.profile, resumeFileName: file.name }, false);
+      imported.current = merged;
+      setDraft(draftFrom(merged));
+      setStep(2);
+    } catch (err) {
+      setError(aiError(err).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = () => {
+    if (!draft) return;
+    const { profile, defaults } = applyDraft(imported.current ?? getStoredProfile(), draft);
+    saveStoredProfile(profile);
+    setSearchDefaults(defaults);
+    markSeen();
+    setDismissed(true);
+    pushServerProfile().catch(() => toast('Profile saved, but matching did not update. Try again from your profile.', 'error'));
+    navigate('/matches');
+  };
+
+  const set = (k: keyof OnboardingDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => (d ? { ...d, [k]: e.target.value } : d));
+
+  return (
+    <Dialog
+      open
+      onClose={skip}
+      size="md"
+      title={step === 1 ? 'Start with your resume' : 'Check what we found'}
+      description={`Step ${step} of 3 · ${step === 1 ? 'Upload your resume' : 'Review your profile'} · then your matches`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={skip}>Skip for now</Button>
+          {step === 2 && <Button variant="primary" onClick={save}>Save and see my jobs</Button>}
+        </>
+      }
+    >
+      {step === 1 || !draft ? (
+        <>
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border-strong bg-card p-8 text-center hover:bg-muted">
+            {busy ? <FileText className="size-7 text-muted-foreground" aria-hidden="true" /> : <Upload className="size-7 text-muted-foreground" aria-hidden="true" />}
+            <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : 'Choose your resume'}</span>
+            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : 'PDF, .txt or .md, up to 5 MB. We read it in your browser and send the text to the AI.'}</span>
+            <input type="file" accept=".pdf,.txt,.md,.markdown" onChange={onFile} disabled={busy} className="sr-only" />
+          </label>
+          {error && <p role="alert" className="mt-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        </>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Current or target role" className="sm:col-span-2"><Input value={draft.role} onChange={set('role')} placeholder="Backend Engineer" /></Field>
+          <Field label="Total experience (years)"><Input inputMode="decimal" value={draft.years} onChange={set('years')} placeholder="4" /></Field>
+          <Field label="Preferred cities" hint="Comma separated"><Input value={draft.cities} onChange={set('cities')} placeholder="Bengaluru, Pune" /></Field>
+          <Field label="Skills" hint="Comma separated" className="sm:col-span-2"><Input value={draft.skills} onChange={set('skills')} placeholder="Java, Spring Boot, AWS" /></Field>
+          <Field label="Notice period (days)"><Input inputMode="numeric" value={draft.notice} onChange={set('notice')} placeholder="30" /></Field>
+          <Field label="Expected CTC (LPA)"><Input inputMode="decimal" value={draft.ctc} onChange={set('ctc')} placeholder="25" /></Field>
+        </div>
+      )}
+    </Dialog>
+  );
+}

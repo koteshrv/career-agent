@@ -78,6 +78,24 @@ export interface StructuredMetadata {
   location_restrictions?: string[];
   clearance_required?: boolean | null;
   visa_sponsorship?: boolean | null;
+  // Enrichment v2 (career-agent-seeder docs/ENRICHMENT_V2.md). Every key may be absent or null.
+  core_title?: string | null;
+  job_category?: string | null;
+  cities?: string[];
+  salary_period?: 'year' | 'month' | 'hour' | null;
+  notice_period_days?: number | null;
+  requirements_summary?: string | null;
+  /** Fields the posting's own site shows, e.g. { apply_process: 'easy' }. */
+  site_fields?: { apply_process?: string | null } & Record<string, unknown>;
+}
+
+/** One posting of a grouped job: the same role at another location, with its own apply link. */
+export interface GroupMember {
+  id: string;
+  location: string | null;
+  country_code?: string | null;
+  url: string;
+  posted_at?: string | null;
 }
 
 export interface Job {
@@ -102,6 +120,21 @@ export interface Job {
   created_at: string;
   posted_at?: string | null;
   last_verified_at?: string | null;
+  // Job groups (career-agent-api migration 0031): list rows carry group_size and group_locations, job detail adds group.
+  group_size?: number;
+  group_locations?: string[];
+  group?: GroupMember[];
+  // Expected from the API once enrichment lands; each is optional and the UI hides what is missing.
+  /** gcc | product | startup | mnc | service */
+  company_type?: string | null;
+  /** 'easy' | 'account' (or free text containing login/account/easy), when the apply page is known. */
+  apply_process?: string | null;
+  /** Aggregator the posting came from (himalayas, remotive, weworkremotely, workatastartup); null for direct ATS and career sites. */
+  source?: string | null;
+  /** The posting's page at that aggregator: the Apply target when the aggregator must be credited. */
+  source_url?: string | null;
+  /** staffing | scam | ghost, on a job returned only because include_hidden=1 was sent. */
+  hidden_reason?: string | null;
 }
 
 export interface CountryFacet {
@@ -144,6 +177,8 @@ export interface JobsResponse {
   /** Filtered searches only, on the first page: how many postings match in all. */
   total?: number;
   max_depth?: number;
+  /** ISO code the API applied (from the visitor's IP when the request named none). */
+  country?: string | null;
   /** Filtered searches by a counted caller: whether the caller's result cap stopped this search, the cap, and what lifts it. */
   capped?: boolean;
   cap?: number;
