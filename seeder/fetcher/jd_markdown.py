@@ -227,7 +227,14 @@ def repair(text):
         text = html_fragment_to_text(text)
     elif _ENTITY.search(text):
         text = html_lib.unescape(text)  # "&amp;" / "&#39;" left in plain text
-    return to_markdown(text)
+    text = _INVISIBLE.sub("", text)
+    return _EMPTY_HEADING.sub("", to_markdown(text)).strip()
+
+
+# Zero-width / grapheme-joiner characters some ATS editors leave as spacer paragraphs (Wipro's "### \u034f"),
+# and the empty headings they leave behind.
+_INVISIBLE = re.compile("[\u034f\u200b-\u200d\u2060\ufeff]")
+_EMPTY_HEADING = re.compile(r"^#{1,6}[ \t]*\n+", re.M)
 
 
 def is_flat(md: str) -> bool:

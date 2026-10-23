@@ -71,3 +71,10 @@ def test_repair_decodes_entities_and_keeps_title_dashes():
     assert out.startswith("Front Line Manager - BCM - Commercial") and "\n- BCM" not in out
     assert repair("&lt;h2&gt;About&lt;/h2&gt;&lt;p&gt;We hire.&lt;/p&gt;") == "### About\n\nWe hire."
     assert repair(repair(text)) == repair(text)
+
+
+def test_repair_drops_invisible_spacers_and_empty_headings():
+    from fetcher.jd_markdown import repair
+    md = repair("### Role Purpose\n\nText.\n\n### ͏\n\n### ͏\n\nMandatory Skills: X .\n\n## ​\n\nEnd.")
+    assert md == "### Role Purpose\n\nText.\n\nMandatory Skills: X .\n\nEnd."
+    assert repair(md) == md
