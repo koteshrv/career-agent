@@ -231,14 +231,18 @@ export async function stage1(
     const kp = [...params, tsq, KEYWORD_POOL, fetch];
     const t = `websearch_to_tsquery('english', $${kp.length - 2})`;
     // A profile's roles OR skills match most of the corpus, and ranking every match by ts_rank_cd took >10 s on prod.
-    // So: the KEYWORD_POOL newest matches first (created_at index), ranked by ts_rank_cd within that pool only.
+    // So: the KEYWORD_POOL newest matches first (created_at index), ranked by ts_rank_cd within that pool only, on ids
+    // alone; only the `fetch` winners are read in full (description, metadata). Carrying the full rows through the pool
+    // took 3.8 s warm on prod, ids alone 0.96 s.
     // ponytail: a recency-bounded pool, an older strong match outside the newest KEYWORD_POOL is missed; widen it or add a title pool if that shows.
     const { rows } = await pool.query(
-      `SELECT * FROM (${select}, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank ${from}
-         WHERE ${where}${search ? '' : ` AND j.search_tsv @@ ${t}`} ORDER BY j.created_at DESC LIMIT $${kp.length - 1}) c
-       ORDER BY c.kw_rank DESC, c.id LIMIT $${kp.length}`, kp
+      `WITH kw AS (
+         SELECT j.id, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank ${from}
+          WHERE ${where}${search ? '' : ` AND j.search_tsv @@ ${t}`} ORDER BY j.created_at DESC LIMIT $${kp.length - 1}),
+       top AS (SELECT id, kw_rank FROM kw ORDER BY kw_rank DESC, id LIMIT $${kp.length})
+       ${select} ${from} JOIN top ON top.id = j.id ORDER BY top.kw_rank DESC, j.id`, kp
     );
-    return rows.map(({ kw_rank, ...r }) => r);
+    return rows;
   };
   const vector = async (): Promise<any[] | null> => {
     if (!vec) return null;
