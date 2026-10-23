@@ -187,9 +187,13 @@ async function linkIdentity(provider: 'google' | 'github', p: OAuthProfile & { e
 
 export async function authRoutes(app: FastifyInstance) {
   app.get('/v1/auth/session', async (request, reply) => {
-    const user = await requireUser(request);
     reply.header('Cache-Control', 'no-store');
-    return getSessionPayload(user.id);
+    // Signed out is an answer, not an error: a 401 here logged a console error on every page load for visitors.
+    const user = await requireUser(request).catch((err) => {
+      if (err instanceof SaasError && err.statusCode === 401) return null;
+      throw err;
+    });
+    return user ? getSessionPayload(user.id) : { user: null };
   });
 
   app.post('/v1/auth/email/start', async (request) => {

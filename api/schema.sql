@@ -716,3 +716,13 @@ CREATE INDEX IF NOT EXISTS idx_jobs_yoe_min ON jobs (yoe_min);
 
 -- 0031_jobs_title_tsv_index: stage 1's title pool (see migrations/0031_jobs_title_tsv_index.sql).
 CREATE INDEX IF NOT EXISTS idx_jobs_title_tsv ON jobs USING GIN (to_tsvector('english', coalesce(title, '')));
+
+-- 0033_saved_searches: see migrations/0033_saved_searches.sql.
+CREATE TABLE IF NOT EXISTS saved_searches (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(80),
+    params JSONB NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_saved_searches_user ON saved_searches(user_id, created_at DESC);

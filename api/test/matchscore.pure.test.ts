@@ -130,3 +130,29 @@ describe('stage 1 skill spellings (for jobs.skills &&)', () => {
     expect(skillSpellings([])).toEqual([]);
   });
 });
+
+describe('matchScore: seniority penalty', () => {
+  const skills = ['python'];
+  const four = { skills, total_yoe: 4 }, twelve = { skills, total_yoe: 12 };
+  const score = (p: typeof four, title: string, extra: object = {}) => matchScore(p, { title, skills, ...extra }, null).match;
+
+  it('ranks Head/Staff/Lead/Director roles down for a 4-year profile, in order', () => {
+    const plain = score(four, 'Backend Engineer');
+    const [senior, staff, head] = ['Senior Backend Engineer', 'Staff Backend Engineer', 'Head of Engineering'].map((t) => score(four, t));
+    expect(plain).toBeGreaterThan(senior);
+    expect(senior).toBeGreaterThan(staff);
+    expect(staff).toBeGreaterThan(head);
+    expect(score(four, 'Lead Engineer')).toBeLessThan(plain);
+  });
+  it('ranks junior roles down for a 12-year profile, not for a 4-year one', () => {
+    expect(score(twelve, 'Backend Engineer Intern')).toBeLessThan(score(twelve, 'Staff Backend Engineer'));
+    expect(score(twelve, 'Junior Backend Engineer')).toBeLessThan(score(twelve, 'Backend Engineer'));
+    expect(score(four, 'Junior Backend Engineer')).toBe(score(four, 'Backend Engineer'));
+  });
+  it('prefers the seniority column to the title, and does nothing without years or level', () => {
+    expect(score(four, 'Backend Engineer', { seniority: 'director' })).toBeLessThan(score(four, 'Backend Engineer'));
+    expect(score(four, 'Head of Engineering', { seniority: 'mid' })).toBe(score(four, 'Backend Engineer'));
+    expect(score({ skills }, 'Head of Engineering')).toBe(score({ skills }, 'Backend Engineer'));
+    expect(score(four, 'Product Manager')).toBe(score(four, 'Backend Engineer')); // "manager" alone says nothing
+  });
+});

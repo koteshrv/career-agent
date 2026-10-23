@@ -88,7 +88,7 @@ async function seedJob(fields: Record<string, unknown> = {}): Promise<string> {
 
 const putProfile = (cookie: string, profile: object) =>
   app.inject({
-    method: 'PUT', url: '/v1/profile', payload: JSON.stringify(profile),
+    method: 'PUT', url: '/v1/profile', payload: JSON.stringify({ min_score: 0, ...profile }), // stage 1 tests list low estimates
     headers: { 'content-type': 'application/json', origin: ORIGIN, cookie },
   });
 const rawCron = (what: 'match' | 'embed') => app.inject({ method: 'POST', url: `/v1/cron/${what}`, headers: CRON });

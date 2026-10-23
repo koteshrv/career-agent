@@ -6,11 +6,17 @@
  *                      as whole words in the title and text, out of min(profile skills, FALLBACK_SKILLS).
  *   title      (0.3) - the best overlap between a target role's words and the title's words
  *   experience (0.2) - the profile's years against the job's yoe_min/yoe_max
+ * Then a seniority penalty (up to SENIORITY_MAX points) when the job's level is far from the profile's years: Head/Staff/Lead/
+ * Director roles for a 4-year profile, intern/junior roles for a 12-year one (see seniorityPenalty).
  * The embedding similarity is only a bonus of up to SIM_BONUS points on top. A heuristic for ranking and display, not a
  * measurement: the AI score (stage 2) is the real one.
  */
 export interface MatchProfile { skills?: string[]; target_roles?: string[]; total_yoe?: number; fresher?: boolean }
-export interface MatchJob { title?: string; description?: string; skills?: string[]; yoe_min?: number | null; yoe_max?: number | null }
+export interface MatchJob {
+  title?: string; description?: string; skills?: string[]; yoe_min?: number | null; yoe_max?: number | null;
+  /** jobs.seniority (migration 0030: intern|entry|mid|senior|lead|director|executive); else the title's words decide. */
+  seniority?: string | null;
+}
 export interface MatchResult {
   match: number; match_label: 'strong' | 'good' | 'fair' | 'low';
   skills_have: string[]; skills_missing: string[]; skills_matched: number | null; skills_total: number;
@@ -22,6 +28,7 @@ export const SIM_BONUS = 10, SIM_LOW = 0.6, SIM_SPAN = 0.2; // bonus = clamp((si
 export const LABELS = { strong: 75, good: 60, fair: 40 }; // minimum match for each label; below fair is 'low'
 const YOE_BEFORE = 1, YOE_AFTER = 2; // years outside [min, max] that still count as in range
 const YOE_OVER_PENALTY = 0.6; // score for a candidate well above the job's maximum
+const SENIORITY_UP = 12, SENIORITY_DOWN = 10, SENIORITY_MAX = 36; // points per level above / below the profile's, and the cap
 const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
 // Job lists run to 20-30 skills (the AI's stack plus the rules' list); having SKILL_CAP of them counts as full coverage.
 // Tuned on prod: dividing by the whole list put most AI-scored 60-90 jobs at 0-30.
@@ -122,6 +129,30 @@ function experiencePart(yoe: number | undefined, min: number | null | undefined,
   return 1;
 }
 
+const LEVELS: Record<string, number> = { intern: 0, entry: 1, mid: 2, senior: 3, lead: 4, director: 5, executive: 6 };
+/** A job's level 0-6: the seniority column, else words in the title; null when neither says. */
+export function jobLevel(title: string, seniority?: string | null): number | null {
+  if (seniority && seniority in LEVELS) return LEVELS[seniority];
+  const t = title.toLowerCase();
+  if (/\b(chief|cto|ceo|cfo|coo)\b/.test(t)) return 6;
+  if (/\b(head|director|vp|avp|vice president)\b/.test(t)) return 5;
+  if (/\b(staff|principal|lead|architect)\b/.test(t)) return 4;
+  if (/\b(senior|sr)\b/.test(t)) return 3;
+  if (/\b(intern|interns|internship|trainee)\b/.test(t)) return 0;
+  if (/\b(junior|jr|graduate|entry|associate)\b/.test(t)) return 1;
+  return null;
+}
+/** The level a profile's years point at: under 2 entry, 2-4 mid, 5-8 senior, 9-12 lead, more director. */
+const profileLevel = (yoe: number) => (yoe < 2 ? 1 : yoe < 5 ? 2 : yoe < 9 ? 3 : yoe < 13 ? 4 : 5);
+/** Points to subtract: above the profile's level SENIORITY_UP per level; below it SENIORITY_DOWN per level, for 5+ years only. */
+export function seniorityPenalty(yoe: number | undefined, title: string, seniority?: string | null): number {
+  const job = jobLevel(title, seniority);
+  if (yoe === undefined || job === null) return 0;
+  const me = profileLevel(yoe), gap = job - me;
+  const pts = gap > 0 ? gap * SENIORITY_UP : me >= 3 && gap < 0 ? -gap * SENIORITY_DOWN : 0;
+  return Math.min(pts, SENIORITY_MAX);
+}
+
 export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | null): MatchResult {
   const title = (job.title ?? '').toLowerCase();
   const hay = `${title} ${(job.description ?? '').toLowerCase()}`;
@@ -160,7 +191,8 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
   const weight = parts.reduce((n, [w]) => n + w, 0);
   const base = weight ? (100 * parts.reduce((n, [w, v]) => n + w * v, 0)) / weight : 0;
   const bonus = similarity === null ? 0 : Math.min(Math.max((similarity - SIM_LOW) / SIM_SPAN, 0), 1) * SIM_BONUS;
-  const match = Math.min(Math.max(Math.round(base + bonus), 0), 100);
+  const penalty = seniorityPenalty(p.total_yoe ?? (p.fresher ? 0 : undefined), title, job.seniority);
+  const match = Math.min(Math.max(Math.round(base + bonus - penalty), 0), 100);
   const match_label = match >= LABELS.strong ? 'strong' : match >= LABELS.good ? 'good' : match >= LABELS.fair ? 'fair' : 'low';
   return {
     match, match_label, skills_have: have.slice(0, MAX_LISTED), skills_missing: missing.slice(0, MAX_LISTED),

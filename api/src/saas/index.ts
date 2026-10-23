@@ -12,6 +12,7 @@ import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
 import { referralRoutes } from './referrals';
 import { SaasError, applySessionRefresh, extensionBearer } from './session';
+import { searchRoutes } from './searches';
 import { storageRoutes } from './storage';
 import { syncRoutes } from './sync';
 import { telegramRoutes } from './telegram';
@@ -116,6 +117,7 @@ export async function saasPlugin(app: FastifyInstance) {
   });
 
   await app.register(feedbackRoutes);
+  await app.register(searchRoutes);
   await app.register(referralRoutes);
   await app.register(syncRoutes);
 }

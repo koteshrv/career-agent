@@ -46,7 +46,7 @@ async function seedJob(fields: Record<string, unknown> = {}): Promise<string> {
   return id;
 }
 const putProfile = (cookie: string, profile: object) =>
-  app.inject({ method: 'PUT', url: '/v1/profile', payload: JSON.stringify(profile), headers: { 'content-type': 'application/json', origin: ORIGIN, cookie } });
+  app.inject({ method: 'PUT', url: '/v1/profile', payload: JSON.stringify({ min_score: 0, ...profile }), headers: { 'content-type': 'application/json', origin: ORIGIN, cookie } });
 const get = async (cookie: string, qs = '') => {
   const res = await app.inject({ method: 'GET', url: `/v1/matches/candidates${qs}`, headers: { cookie } });
   return { status: res.statusCode, body: res.json() as any };
@@ -178,7 +178,7 @@ describe('filters and paging', () => {
   it('needs a session; a user without a profile gets an empty list', async () => {
     expect((await app.inject({ method: 'GET', url: '/v1/matches/candidates?q=x' })).statusCode).toBe(401);
     const u = await signIn();
-    expect((await get(u.cookie)).body).toEqual({ mode: 'keyword', has_more: false, candidates: [] });
+    expect((await get(u.cookie)).body).toEqual({ mode: 'keyword', has_more: false, min_score: 70, hidden_below_min: 0, candidates: [] });
   });
 });
 

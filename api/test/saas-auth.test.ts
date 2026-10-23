@@ -78,10 +78,11 @@ describe('email code sign-in', () => {
     expect(session.json().user.email).toBe(email);
   });
 
-  it('answers 401 unauthenticated when signed out or the cookie is unknown', async () => {
+  it('answers 200 {user: null} when signed out or the cookie is unknown', async () => {
     for (const res of [await getSession(), await getSession('ca_session=nope')]) {
-      expect(res.statusCode).toBe(401);
-      expect(res.json().code).toBe('unauthenticated');
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.json()).toEqual({ user: null });
     }
   });
 
@@ -207,7 +208,7 @@ describe('sessions', () => {
     const cookie = await signIn(freshEmail());
     await pool.query(`UPDATE sessions SET created_at = NOW() - INTERVAL '90 days', last_seen_at = NOW() - INTERVAL '2 days'`);
     expect((await getSession(cookie)).statusCode).toBe(200); // still before the old expires_at
-    expect((await getSession(cookie)).statusCode).toBe(401); // expiry was capped to the 90-day mark
+    expect((await getSession(cookie)).json().user).toBeNull(); // expiry was capped to the 90-day mark
   });
 
   it('signs out: deletes the row and clears the cookie, idempotently', async () => {
@@ -216,7 +217,7 @@ describe('sessions', () => {
     expect(res.statusCode).toBe(204);
     expect(res.cookies.find((c) => c.name === 'ca_session')?.maxAge).toBe(0);
     expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
-    expect((await getSession(cookie)).statusCode).toBe(401);
+    expect((await getSession(cookie)).json().user).toBeNull();
     expect((await post('/v1/auth/signout')).statusCode).toBe(204);
   });
 
@@ -239,7 +240,7 @@ describe('sessions', () => {
     await post('/v1/auth/email/start', { email }, { cookie: first });
     const res = await post('/v1/auth/email/verify', { email, code: String(CODE) }, { cookie: first });
     expect(cookieOf(res)).not.toBe(first);
-    expect((await getSession(first)).statusCode).toBe(401);
+    expect((await getSession(first)).json().user).toBeNull();
   });
 });
 
@@ -421,7 +422,7 @@ describe('DELETE /v1/account', () => {
     expect((await pool.query('SELECT 1 FROM telegram_links')).rowCount).toBe(0);
     expect((await pool.query('SELECT 1 FROM ai_credits_used')).rowCount).toBe(1);
     expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([{ user_id: userId, status: 'canceled' }]);
-    expect((await getSession(cookie)).statusCode).toBe(401);
+    expect((await getSession(cookie)).json().user).toBeNull();
 
     // The same address opens a brand-new account (the per-address send limit is not what is under test).
     await redis.del(...(await redis.keys('ratelimit:*')));
@@ -446,7 +447,8 @@ describe('DELETE /v1/account', () => {
       `INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')`,
       [crypto.createHash('sha256').update(cookie.split('=')[1]).digest('hex'), userId]
     );
-    for (const url of ['/v1/auth/session', '/v1/account/export', '/v1/profile', '/v1/pipeline']) {
+    expect((await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie } })).json()).toEqual({ user: null });
+    for (const url of ['/v1/account/export', '/v1/profile', '/v1/pipeline']) {
       expect((await app.inject({ method: 'GET', url, headers: { cookie } })).statusCode, url).toBe(401);
     }
     expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } })).statusCode).toBe(401);
@@ -497,7 +499,7 @@ describe('DELETE /v1/account', () => {
     expect(res.statusCode).toBe(204);
     expect((await users())[0].deleted_at).not.toBeNull();
     expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
-    expect((await getSession(cookie)).statusCode).toBe(401);
+    expect((await getSession(cookie)).json().user).toBeNull();
     // Still cancellable: a live status on a deleted user is what reconcile acts on.
     expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([{ user_id: userId, status: 'active' }]);
 
