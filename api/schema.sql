@@ -449,8 +449,10 @@ CREATE TABLE IF NOT EXISTS resumes (
     size INT NOT NULL,
     sha256 TEXT NOT NULL,
     storage_key TEXT NOT NULL,
-    text TEXT,                                        -- extracted by the client
+    text TEXT,                                        -- extracted by the client (plain text of a .tex)
     is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+    name TEXT NOT NULL DEFAULT 'Resume',              -- shown and renamed by the user (migration 0034)
+    data JSONB,                                       -- structured content tailoring edits (src/saas/resume.ts)
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_resumes_user ON resumes(user_id, created_at DESC);
@@ -466,6 +468,7 @@ CREATE TABLE IF NOT EXISTS documents (
     sha256 TEXT NOT NULL,
     storage_key TEXT NOT NULL,
     job_id UUID REFERENCES jobs(id) ON DELETE SET NULL,
+    resume_id UUID REFERENCES resumes(id) ON DELETE SET NULL, -- the base a tailored resume was made from
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(user_id, created_at DESC);

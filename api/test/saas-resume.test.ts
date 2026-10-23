@@ -1,11 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import Fastify from 'fastify';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pool } from '../src/db';
 import { aiRoutes, type ModelClient, type ModelResult } from '../src/saas/ai';
 import { getUsage } from '../src/saas/credits';
-import { groundResume, normalizeResume, resumeRoutes } from '../src/saas/resume';
+import { normalizeResume, resumeRoutes, TEMPLATES } from '../src/saas/resume';
+import { storageRoutes } from '../src/saas/storage';
 
 let nextReply: (prompt: string) => string;
 let lastPrompt = '';
@@ -21,11 +25,25 @@ const fakeModel: ModelClient = {
 const app = Fastify();
 app.register(aiRoutes, { model: fakeModel });
 app.register(resumeRoutes);
+app.register(storageRoutes);
+const storageDir = mkdtempSync(join(tmpdir(), 'resume-test-'));
 
 const profile = {
   firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com', skills: ['TypeScript', 'Postgres'],
-  experiences: [{ company: 'Acme', role: 'Software Engineer', startDate: '2020-01', endDate: '', current: true, description: 'Built billing APIs; cut p95 latency 40%.' }],
+  summary: 'Backend engineer.',
+  experiences: [{ company: 'Acme', role: 'Software Engineer', startDate: '2020-01', endDate: '', current: true, description: 'Built billing APIs.\nCut p95 latency 40%.\nRan on-call for payments.' }],
   education: [{ institution: 'IIT Madras', degree: 'B.Tech', fieldOfStudy: 'Computer Science', graduationYear: '2020' }],
+  keyAccomplishments: ['Won the 2019 Smart India Hackathon.'],
+};
+const base = {
+  name: 'Asha Rao', contact: ['asha@example.com'], summary: 'Backend engineer.', skills: ['TypeScript', 'Postgres', 'Redis'],
+  experience: [
+    { company: 'Acme', title: 'Software Engineer', start: '2020-01', end: 'Present', bullets: ['Built billing APIs in TypeScript.', 'Cut p95 latency 40%.', 'Ran on-call for payments.'] },
+    { company: 'Initech', title: 'Intern', start: '2019', end: '2019', bullets: ['Wrote tests.'] },
+  ],
+  education: [{ institution: 'IIT Madras', degree: 'B.Tech', field: 'Computer Science', year: '2020' }],
+  sections: [{ title: 'Projects', items: ['A Redis rate limiter.'] }, { title: 'Certifications', items: ['AWS Certified Developer'] }],
+  template: 'india',
 };
 const job = { title: 'Backend Engineer', company: 'Stripe', description: 'Payments APIs in TypeScript and Postgres. Kubernetes a plus.' };
 
@@ -41,119 +59,172 @@ async function signIn(): Promise<{ id: string; cookie: string }> {
 const post = (url: string, cookie: string | null, payload: object) =>
   app.inject({ method: 'POST', url, payload, headers: cookie ? { cookie } : {} });
 
-const tailored = (overrides: object = {}) => JSON.stringify({
-  resume: {
-    name: 'Asha Rao', headline: 'Backend engineer', contact: ['asha@example.com'],
-    summary: 'Backend engineer building payments-grade APIs in TypeScript and Postgres.',
-    skills: ['TypeScript', 'Postgres', 'Kubernetes'],
-    experience: [
-      { company: 'Acme', title: 'Software Engineer', start: '2020-01', end: 'Present', bullets: ['Built billing APIs in TypeScript.', 'Cut p95 latency 40%.', 'Cut costs 75%.'] },
-      { company: 'Google', title: 'Staff Engineer', start: '2018', end: '2020', bullets: ['Led search.'] },
-    ],
-    education: [{ institution: 'Stanford', degree: 'PhD', field: 'AI', year: '2017' }],
-    ...overrides,
+async function uploadResume(cookie: string, body: Buffer, filename: string, name: string) {
+  const form = new FormData();
+  form.set('file', new Blob([new Uint8Array(body)]), filename);
+  form.set('name', name);
+  const req = new Request('http://x/', { method: 'POST', body: form });
+  const res = await app.inject({
+    method: 'POST', url: '/v1/resumes', payload: Buffer.from(await req.arrayBuffer()), headers: { 'content-type': req.headers.get('content-type')!, cookie },
+  });
+  return res.json().resume;
+}
+
+/** A plan with one good edit of each kind and one invented one of each kind. */
+const plan = JSON.stringify({
+  summary: 'Backend engineer who built billing APIs in TypeScript.',
+  skills: ['Postgres', 'TypeScript', 'Kubernetes'],
+  order: { e1: ['e1.3', 'e1.1'] },
+  rewrite: {
+    'e1.1': 'Built TypeScript billing APIs.',
+    'e1.2': 'Cut p95 latency 75%.', // a metric the base does not state
+    'e2.1': 'Wrote tests at Google.', // an employer
+    's1.1': 'A Redis rate limiter on Kubernetes.', // a skill from the posting
   },
-  changes: ['Moved billing work first; see https://evil.example.com'],
+  notes: ['Led with payments work; see https://evil.example.com'],
 });
 
 beforeAll(async () => {
+  process.env.STORAGE_DIR = storageDir;
   await app.ready();
 });
+afterAll(() => rmSync(storageDir, { recursive: true, force: true }));
 
 beforeEach(() => {
   modelCalls = 0;
-  nextReply = () => tailored();
+  nextReply = () => plan;
 });
 
 describe('POST /v1/ai/tailor', () => {
   it('401 without a session', async () => {
-    expect((await post('/v1/ai/tailor', null, { job, profile })).statusCode).toBe(401);
+    expect((await post('/v1/ai/tailor', null, { job, base })).statusCode).toBe(401);
   });
 
-  it('drops invented employers, skills, schools and metrics, keeps the rest, and costs one credit on Free', async () => {
+  it('applies the grounded edits to a copy, rejects the invented ones, drops nothing, and costs one credit', async () => {
     const u = await signIn();
-    const res = await post('/v1/ai/tailor', u.cookie, { job, profile });
+    const sent = JSON.parse(JSON.stringify(base));
+    const res = await post('/v1/ai/tailor', u.cookie, { job, base: sent });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.resume.experience).toHaveLength(1);
-    expect(body.resume.experience[0]).toMatchObject({ company: 'Acme', title: 'Software Engineer', start: '2020-01', end: 'Present' });
-    // 40% is in the source; 75% is not.
-    expect(body.resume.experience[0].bullets).toEqual(['Built billing APIs in TypeScript.', 'Cut p95 latency 40%.']);
-    expect(body.resume.skills).toEqual(['TypeScript', 'Postgres']);
-    // Education and contact come from the profile itself, not the model.
-    expect(body.resume.education).toEqual([{ institution: 'IIT Madras', degree: 'B.Tech', field: 'Computer Science', year: '2020' }]);
-    expect(body.resume.name).toBe('Asha Rao');
-    expect(body.dropped.join('\n')).toMatch(/Google/);
-    expect(body.dropped.join('\n')).toMatch(/Kubernetes/);
-    expect(body.changes[0]).not.toMatch(/evil/);
-    expect((await getUsage(u.id)).creditsUsed).toBe(1); // a tailored resume is 1 credit
-    // The posting goes in as data; the source is the profile alone.
-    expect(lastPrompt).toContain('Never invent');
+    expect(body.resume.experience).toEqual([
+      { ...base.experience[0], location: '', bullets: ['Ran on-call for payments.', 'Built TypeScript billing APIs.', 'Cut p95 latency 40%.'] },
+      { ...base.experience[1], location: '' },
+    ]);
+    expect(body.resume.skills).toEqual(['Postgres', 'TypeScript', 'Redis']);
+    expect(body.resume.summary).toBe('Backend engineer who built billing APIs in TypeScript.');
+    expect(body.resume.sections).toEqual(base.sections);
+    expect(body.resume.education).toEqual(base.education);
+    expect(body.resume.template).toBe('india');
+    const rejected = body.rejected.join('\n');
+    expect(rejected).toMatch(/Kubernetes/);
+    expect(rejected).toMatch(/google/);
+    expect(rejected).toMatch(/number/);
+    expect(body.edits.map((e: any) => e.kind).sort()).toEqual(['order', 'rewrite', 'skills', 'summary']);
+    expect(body.changes).toHaveLength(4);
+    expect(body.notes[0]).not.toMatch(/evil/);
+    expect(sent).toEqual(base);
+    expect((await getUsage(u.id)).creditsUsed).toBe(1);
+    // The model sees an outline by id and the posting as data, never asked for a whole resume.
+    expect(lastPrompt).toContain('"e1.1":"Built billing APIs in TypeScript."');
+    expect(lastPrompt).toContain('Do not rewrite the resume');
   });
 
-  it('uses the stored resume text when the request has no profile, and a job id from the jobs table', async () => {
+  it('without a base, starts from the whole profile (accomplishments included)', async () => {
     const u = await signIn();
-    await pool.query(
-      `INSERT INTO resumes (id, user_id, filename, content_type, size, sha256, storage_key, text, is_primary)
-       VALUES (gen_random_uuid(), $1, 'r.pdf', 'application/pdf', 1, 'x', 'k', $2, TRUE)`,
-      [u.id, 'Asha Rao. Software Engineer at Acme, 2020-01 to present. Built billing APIs; cut p95 latency 40%. TypeScript, Postgres. IIT Madras, B.Tech 2020.']
-    );
-    const { rows: [j] } = await pool.query(
-      `INSERT INTO jobs (id, job_fingerprint, title, company, url, raw_description)
-       VALUES (gen_random_uuid(), $1, 'Backend Engineer', 'Stripe', 'https://example.com/j/1', 'Payments APIs') RETURNING id::text AS id`, [randomBytes(16).toString('hex')]
-    );
-    const payload = { job_id: j.id };
-    nextReply = () => tailored({ education: [{ institution: 'IIT Madras', degree: 'B.Tech', field: '', year: '2020' }] });
-    const res = await post('/v1/ai/tailor', u.cookie, payload);
+    nextReply = () => '{}';
+    const res = await post('/v1/ai/tailor', u.cookie, { job, profile });
     expect(res.statusCode).toBe(200);
-    expect(res.json().resume.education).toEqual([{ institution: 'IIT Madras', degree: 'B.Tech', field: '', year: '2020' }]);
-    expect(res.json().resume.experience.map((e: any) => e.company)).toEqual(['Acme']);
+    expect(res.json().resume).toMatchObject({
+      name: 'Asha Rao', experience: [{ company: 'Acme', end: 'Present', bullets: ['Built billing APIs.', 'Cut p95 latency 40%.', 'Ran on-call for payments.'] }],
+      sections: [{ title: 'Achievements', items: ['Won the 2019 Smart India Hackathon.'] }],
+    });
+    expect(res.json().edits).toEqual([]);
   });
 
-  it('400 no_source with neither a profile nor a resume, without calling the model', async () => {
+  it('tailors inside the user\'s own LaTeX, and refuses unsafe LaTeX before calling the model', async () => {
+    const u = await signIn();
+    const tex = String.raw`\documentclass{article}
+\newcommand{\me}{Asha}
+\begin{document}
+\section{Experience}
+\begin{itemize}
+  \item Built billing APIs in TypeScript.
+  \item Ran on-call for payments.
+\end{itemize}
+\end{document}`;
+    nextReply = () => JSON.stringify({ order: { g1: ['g1.2'] } });
+    const res = await post('/v1/ai/tailor', u.cookie, { job, tex });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().tex).toBe(tex.replace('\\item Built billing APIs in TypeScript.\n  \\item Ran on-call for payments.', '\\item Ran on-call for payments.\n  \\item Built billing APIs in TypeScript.'));
+
+    const bad = await post('/v1/ai/tailor', u.cookie, { job, tex: tex.replace('\\me}{Asha}', '\\me}{\\input{/etc/passwd}}') });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().code).toBe('invalid_latex');
+    const none = await post('/v1/ai/tailor', u.cookie, { job, tex: '\\documentclass{article}\\begin{document}Hello\\end{document}' });
+    expect(none.json().code).toBe('no_source');
+    expect(modelCalls).toBe(1);
+  });
+
+  it('starts from a stored base resume by id, and never changes it', async () => {
+    const u = await signIn();
+    const pdf = await uploadResume(u.cookie, Buffer.from('%PDF-1.7\n%%EOF\n'), 'backend.pdf', 'Backend');
+    const needs = await post('/v1/ai/tailor', u.cookie, { job, resume_id: pdf.id });
+    expect(needs.json().code).toBe('needs_structure');
+    await app.inject({ method: 'PATCH', url: `/v1/resumes/${pdf.id}`, payload: { data: base }, headers: { cookie: u.cookie } });
+    const before = (await pool.query('SELECT data, name, size FROM resumes WHERE id = $1', [pdf.id])).rows[0];
+    const res = await post('/v1/ai/tailor', u.cookie, { job, resume_id: pdf.id });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ resume_id: pdf.id, resume: { sections: base.sections } });
+    expect((await pool.query('SELECT data, name, size FROM resumes WHERE id = $1', [pdf.id])).rows[0]).toEqual(before);
+
+    const tex = await uploadResume(u.cookie, Buffer.from('\\documentclass{article}\\begin{document}\\begin{itemize}\\item Built billing APIs in TypeScript.\\item Ran on-call.\\end{itemize}\\end{document}'), 'cv.tex', 'LaTeX');
+    nextReply = () => JSON.stringify({ order: { g1: ['g1.2'] } });
+    const t = await post('/v1/ai/tailor', u.cookie, { job, resume_id: tex.id });
+    expect(t.json().tex).toContain('\\item Ran on-call.\\item Built billing APIs in TypeScript.');
+    const other = await signIn();
+    expect((await post('/v1/ai/tailor', other.cookie, { job, resume_id: tex.id })).statusCode).toBe(404);
+  });
+
+  it('400 no_source with nothing to tailor, 400 without a job, both without calling the model', async () => {
     const u = await signIn();
     const res = await post('/v1/ai/tailor', u.cookie, { job });
     expect(res.statusCode).toBe(400);
     expect(res.json().code).toBe('no_source');
+    expect((await post('/v1/ai/tailor', u.cookie, { base })).statusCode).toBe(400);
     expect(modelCalls).toBe(0);
   });
 
-  it('400 without a job id or description', async () => {
+  it('a reply that is not a plan is a refunded 502', async () => {
     const u = await signIn();
-    expect((await post('/v1/ai/tailor', u.cookie, { profile })).statusCode).toBe(400);
-  });
-
-  it('a reply with nothing grounded is a refunded 502', async () => {
-    const u = await signIn();
-    nextReply = () => JSON.stringify({ resume: { summary: '', experience: [{ company: 'Initech', title: 'CTO', bullets: [] }] } });
-    const res = await post('/v1/ai/tailor', u.cookie, { job, profile });
+    nextReply = () => 'Sure! Here is your resume.';
+    const res = await post('/v1/ai/tailor', u.cookie, { job, base });
     expect(res.statusCode).toBe(502);
     expect((await getUsage(u.id)).creditsUsed).toBe(0);
   });
 });
 
-describe('groundResume', () => {
-  it('blanks a date the source does not have and keeps a reformatted one', () => {
-    const r = normalizeResume({ experience: [{ company: 'Acme', title: 'Engineer', start: 'Jan 2020', end: '2031', bullets: [] }] });
-    const { resume, dropped } = groundResume(r, 'Engineer at Acme since 2020-01');
-    expect(resume.experience[0]).toMatchObject({ start: 'Jan 2020', end: '' });
-    expect(dropped).toEqual(['Date: 2031']);
-  });
-});
+const available = (bin: string) => {
+  try {
+    execFileSync(bin, ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
-let typst = false;
-try {
-  execFileSync(process.env.TYPST_BIN || 'typst', ['--version'], { stdio: 'ignore' });
-  typst = true;
-} catch { /* not installed: the render tests are skipped */ }
-
-describe.skipIf(!typst)('POST /v1/resume/render', () => {
-  it('returns a PDF', async () => {
+describe.skipIf(!available(process.env.TYPST_BIN || 'typst'))('POST /v1/resume/render', () => {
+  it.each(TEMPLATES)('renders the %s template to a PDF with selectable text', async (template) => {
     const u = await signIn();
-    const res = await post('/v1/resume/render', u.cookie, JSON.parse(tailored()).resume);
+    const res = await post('/v1/resume/render', u.cookie, { ...base, template, details: ['Notice period: 30 days'] });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
     expect(res.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
+    if (available('pdftotext')) {
+      const text = execFileSync('pdftotext', ['-', '-'], { input: res.rawPayload }).toString();
+      expect(text).toContain('Cut p95 latency 40%.');
+      expect(text).toContain('AWS Certified Developer');
+      expect(text).toContain('Notice period: 30 days');
+    }
   });
 
   it('renders Typst syntax in user text literally', async () => {
@@ -163,8 +234,8 @@ describe.skipIf(!typst)('POST /v1/resume/render', () => {
       name,
       summary: '#read("/etc/passwd") #import "@preview/x:0.1.0": * ] ) } \\',
       experience: [{ company: '#eval("1/0")', title: '<b>', bullets: ['#sys.inputs', '`code` @ref _x_'] }],
+      sections: [{ title: '#panic()', items: ['#read("/etc/passwd")'] }],
     });
-    // Evaluated, #panic would fail the compile; as text it lands in the PDF's title as written.
     expect(res.statusCode).toBe(200);
     expect(res.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
     expect(res.rawPayload.toString('latin1')).toContain('*Asha* $x$ = Rao');
@@ -175,5 +246,51 @@ describe.skipIf(!typst)('POST /v1/resume/render', () => {
     expect((await post('/v1/resume/render', u.cookie, { name: 'x'.repeat(500) })).statusCode).toBe(400);
     expect((await post('/v1/resume/render', u.cookie, {})).statusCode).toBe(400);
     expect((await post('/v1/resume/render', null, { name: 'Asha' })).statusCode).toBe(401);
+  });
+});
+
+describe('POST /v1/resume/render?format=tex and /v1/resume/render-latex', () => {
+  it('exports the resume as escaped LaTeX that passes the upload check', async () => {
+    const u = await signIn();
+    const res = await post('/v1/resume/render?format=tex', u.cookie, { ...base, summary: 'C# & 100% $ {x}' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('C\\# \\& 100\\% \\$ \\{x\\}');
+    expect(res.body).toContain('\\section*{Certifications}');
+    const check = await post('/v1/resume/render-latex', u.cookie, { tex: res.body });
+    expect([200, 503]).toContain(check.statusCode); // 503: no LaTeX set up here
+  });
+
+  it('refuses unsafe LaTeX with 400, and is 503 when no LaTeX compiler is set up', async () => {
+    const u = await signIn();
+    const bad = await post('/v1/resume/render-latex', u.cookie, { tex: '\\documentclass{article}\\begin{document}\\immediate\\write18{id}\\end{document}' });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().code).toBe('invalid_latex');
+    const prev = process.env.LATEX_LOCAL;
+    delete process.env.LATEX_LOCAL;
+    const off = await post('/v1/resume/render-latex', u.cookie, { tex: '\\documentclass{article}\\begin{document}Hi\\end{document}' });
+    expect(off.statusCode).toBe(503);
+    if (prev !== undefined) process.env.LATEX_LOCAL = prev;
+  });
+
+  it.skipIf(!available('pdflatex'))('compiles a document in the sandbox, and reports a TeX error as 422', async () => {
+    const u = await signIn();
+    process.env.LATEX_LOCAL = '1';
+    try {
+      const ok = await post('/v1/resume/render-latex', u.cookie, { tex: '\\documentclass{article}\\begin{document}Hi\\end{document}' });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
+      const broken = await post('/v1/resume/render-latex', u.cookie, { tex: '\\documentclass{article}\\begin{document}\\oops\\end{document}' });
+      expect(broken.statusCode).toBe(422);
+      expect(broken.json().message ?? broken.json().error).toMatch(/Undefined control sequence/);
+    } finally {
+      delete process.env.LATEX_LOCAL;
+    }
+  }, 30_000);
+});
+
+describe('normalizeResume', () => {
+  it('fills every field, keeps extra sections and an unknown template becomes classic', () => {
+    const r = normalizeResume({ sections: [{ title: 'Projects', items: [' a ', ''] }, { title: '', items: ['x'] }], template: 'fancy' });
+    expect(r).toMatchObject({ sections: [{ title: 'Projects', items: ['a'] }], details: [], template: 'classic', paper: 'a4' });
   });
 });

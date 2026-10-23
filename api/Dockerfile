@@ -32,6 +32,9 @@ RUN set -eu; \
     install -m 0755 "/tmp/typst-$t-unknown-linux-musl/typst" /usr/local/bin/typst; \
     rm -rf /tmp/typst*; \
     typst --version
+# Liberation Sans (Arial metrics) for the modern and India resume templates; Typst ignores other system fonts.
+RUN apk add --no-cache font-liberation
+ENV FONT_PATH=/usr/share/fonts
 # Applied by dist/migrate.js on boot: schema.sql to an empty database,
 # migrations/ to an existing one.
 COPY schema.sql ./
@@ -46,3 +49,15 @@ EXPOSE 3000
 # node directly, not `npm start`: as PID 1, npm does not reliably pass SIGTERM
 # on to the server, which then gets killed mid-request on `docker stop`.
 CMD ["node", "dist/index.js"]
+
+# --- LaTeX sandbox (`docker build --target latex`): compiles users' own .tex resumes (src/latex-worker.ts). ---
+# Its own container, so pdflatex never runs where the API's secrets are: see the `latex` service in docker-compose.yml.
+# TeX Live from Alpine with the collections common resume templates need (Jake's resume: titlesec, enumitem,
+# fullpage, marvosym); about 1.1 GB on top of the runtime image.
+FROM runtime AS latex
+USER root
+RUN apk add --no-cache texlive texmf-dist-latexrecommended texmf-dist-latexextra texmf-dist-fontsrecommended && pdflatex --version | head -1
+USER node
+ENV PORT=3100
+EXPOSE 3100
+CMD ["node", "dist/latex-worker.js"]

@@ -24,6 +24,8 @@ services:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - PORT=3000
+      # Users' own LaTeX resumes compile in the `latex` sandbox below; unset, POST /v1/resume/render-latex is 503.
+      - LATEX_URL=http://latex:3100
     depends_on:
       postgres:
         condition: service_healthy
@@ -31,6 +33,26 @@ services:
         condition: service_healthy
     networks:
       - db-network
+      - latex-network
+
+  # The LaTeX sandbox: the same image built with `--target latex`. No secrets in its environment, no route out
+  # (latex-network is internal), read-only with a small tmpfs, capped memory, processes and CPU. pdflatex has
+  # primitives that read any file, so it must never run in the api container, whose environment holds the keys.
+  latex:
+    image: ghcr.io/koteshrv/career-agent-api:latex
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    environment:
+      - PORT=3100
+    mem_limit: 512m
+    pids_limit: 64
+    cpus: 1
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks:
+      - latex-network
 
   # Add your reverse proxy here as its own service, on `db-network`, proxying
   # to `api:3000` — its shape depends entirely on what you're using (a
@@ -75,3 +97,6 @@ volumes:
 networks:
   db-network:
     driver: bridge
+  latex-network:
+    driver: bridge
+    internal: true
