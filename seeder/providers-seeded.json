@@ -178,7 +178,6 @@
 {"company": "Caesars Entertainment", "provider": "oraclecloud", "careers_url": "https://edmn.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1", "tier": "seeded", "jobs_found": 1407, "india_jobs": 0, "jobs_lower_bound": true, "source": ["kalil"], "review": "oracle"},
 {"company": "Magna", "provider": "workday", "careers_url": "https://magna.wd3.myworkdayjobs.com/magna", "tier": "seeded", "jobs_found": 1404, "india_jobs": 120, "source": ["kalil"]},
 {"company": "ClubCorp", "provider": "oraclecloud", "careers_url": "https://ecwl.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1", "tier": "seeded", "jobs_found": 1402, "india_jobs": 0, "jobs_lower_bound": true, "source": ["kalil"], "review": "oracle"},
-{"company": "OneCo", "provider": "jobvite", "careers_url": "https://jobs.jobvite.com/oneco", "tier": "seeded", "jobs_found": 1398, "india_jobs": 32, "source": ["kalil"]},
 {"company": "Meijer Stores Hourly", "provider": "workday", "careers_url": "https://meijer.wd5.myworkdayjobs.com/meijer_stores_hourly", "tier": "seeded", "jobs_found": 1397, "india_jobs": 329, "source": ["kalil", "feash"]},
 {"company": "Boydgroup", "provider": "workday", "careers_url": "https://boydgroup.wd1.myworkdayjobs.com/boydcareers", "tier": "seeded", "jobs_found": 1381, "india_jobs": 47, "source": ["kalil", "feash"]},
 {"company": "LifeStance Health", "provider": "lever", "api": "https://api.lever.co/v0/postings/lifestance", "tier": "seeded", "jobs_found": 1376, "india_jobs": 0, "source": ["kalil", "feash"]},

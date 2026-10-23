@@ -1398,12 +1398,6 @@
     "transport": "browser"
   },
   {
-    "company": "Vedantu",
-    "domain": "enterprise-saas",
-    "provider": "workable",
-    "careers_url": "https://apply.workable.com/vedantu/"
-  },
-  {
     "company": "PayU",
     "provider": "successfactors",
     "careers_url": "https://careers.payu.in",
@@ -1965,12 +1959,6 @@
     "company": "Remotive",
     "provider": "remotive",
     "url": "https://remotive.com/",
-    "domain": "aggregator"
-  },
-  {
-    "company": "Jobicy",
-    "provider": "jobicy",
-    "url": "https://jobicy.com/",
     "domain": "aggregator"
   },
   {
@@ -9293,17 +9281,6 @@
     "domain": "manufacturing-auto"
   },
   {
-    "company": "Royal Enfield",
-    "provider": "phenom",
-    "careers_url": "https://careers.royalenfield.com",
-    "domain": "manufacturing-auto",
-    "phenom": {
-      "urlPrefix": "us/en",
-      "lang": "en_us",
-      "country": "us"
-    }
-  },
-  {
     "company": "Sonalika Tractors",
     "provider": "darwinbox",
     "careers_url": "https://sonalika.darwinbox.in/ms/candidatev2/main/careers/allJobs",
@@ -9831,7 +9808,35 @@
     "company": "HGS",
     "provider": "successfactors",
     "careers_url": "https://careers.joinhgs.com",
-    "sfFacets": {"custState": ["Karnataka", "Tamil Nadu", "Maharashtra", "Telangana", "Andhra Pradesh", "Kerala", "Delhi", "New Delhi", "Haryana", "Uttar Pradesh", "West Bengal", "Gujarat", "Rajasthan", "Punjab", "Madhya Pradesh", "Odisha", "Bihar", "Jharkhand", "Assam", "Chandigarh", "Goa", "Uttarakhand", "Himachal Pradesh", "Chhattisgarh", "Jammu and Kashmir"]},
+    "sfFacets": {
+      "custState": [
+        "Karnataka",
+        "Tamil Nadu",
+        "Maharashtra",
+        "Telangana",
+        "Andhra Pradesh",
+        "Kerala",
+        "Delhi",
+        "New Delhi",
+        "Haryana",
+        "Uttar Pradesh",
+        "West Bengal",
+        "Gujarat",
+        "Rajasthan",
+        "Punjab",
+        "Madhya Pradesh",
+        "Odisha",
+        "Bihar",
+        "Jharkhand",
+        "Assam",
+        "Chandigarh",
+        "Goa",
+        "Uttarakhand",
+        "Himachal Pradesh",
+        "Chhattisgarh",
+        "Jammu and Kashmir"
+      ]
+    },
     "domain": "it-services",
     "notes": "Listed NSE/BSE. BPM/CX + digital; India brand of SuccessFactors RMK (company=hindujagloP) linked from joinhgs.com/in/en. Scoped to Indian states via sfFacets: the /India brand path 302s on the jobs API and free-text sfLocation matches nothing (rows carry only custState)."
   },
@@ -10620,5 +10625,193 @@
     "careers_url": "https://careers.novonordisk.com",
     "domain": "pharma",
     "notes": "Classic portal career2 company=novonordisk redirects job pages here (RMK)."
+  },
+  {
+    "company": "Himalayas (India-open)",
+    "provider": "himalayas-india",
+    "url": "https://himalayas.app/jobs",
+    "max_pages": 100,
+    "domain": "remote-job-board"
+  },
+  {
+    "company": "Jobicy (Anywhere + APAC)",
+    "provider": "jobicy-geo",
+    "url": "https://jobicy.com/",
+    "domain": "remote-job-board"
+  },
+  {
+    "company": "We Work Remotely (categories)",
+    "provider": "weworkremotely-categories",
+    "url": "https://weworkremotely.com/",
+    "domain": "remote-job-board"
+  },
+  {
+    "company": "Antler (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://careers.antler.co/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "8VC (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://jobs.8vc.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Redpoint (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://careers.redpoint.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Cowboy Ventures (portfolio)",
+    "provider": "getro",
+    "careers_url": "https://careers.cowboy.vc/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "GV (portfolio)",
+    "provider": "consider",
+    "consider_board": "gv",
+    "consider_size": 30000,
+    "url": "https://jobs.gv.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "IVP (portfolio)",
+    "provider": "consider",
+    "consider_board": "ivp",
+    "consider_size": 30000,
+    "url": "https://careers.ivp.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Battery Ventures (portfolio)",
+    "provider": "consider",
+    "consider_board": "battery-ventures",
+    "consider_size": 30000,
+    "url": "https://jobs.battery.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "CRV (portfolio)",
+    "provider": "consider",
+    "consider_board": "crv",
+    "consider_size": 30000,
+    "url": "https://jobs.crv.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Gradient Ventures (portfolio)",
+    "provider": "consider",
+    "consider_board": "gradient-ventures",
+    "consider_size": 30000,
+    "url": "https://careers.gradient.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Hashed (portfolio)",
+    "provider": "consider",
+    "consider_board": "hashed",
+    "consider_size": 30000,
+    "url": "https://jobs.hashed.com/jobs",
+    "domain": "startup"
+  },
+  {
+    "company": "Snitch",
+    "provider": "keka",
+    "careers_url": "https://snitch.keka.com/careers/",
+    "domain": "ecommerce-retail"
+  },
+  {
+    "company": "Apna",
+    "provider": "workable",
+    "careers_url": "https://careers.apna.co/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "CynLr",
+    "provider": "ashby",
+    "careers_url": "https://jobs.ashbyhq.com/cynlr",
+    "domain": "engineering"
+  },
+  {
+    "company": "Vedantu",
+    "provider": "zohorecruit",
+    "careers_url": "https://vedantu.zohorecruit.in/jobs/Careers",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "Ola Electric",
+    "provider": "smartrecruiters",
+    "careers_url": "https://careers.smartrecruiters.com/olaelectricmobility",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Royal Enfield (Eicher Motors)",
+    "provider": "phenom",
+    "careers_url": "https://careers.royalenfield.com",
+    "domain": "manufacturing-auto",
+    "phenom": {
+      "urlPrefix": "in/en",
+      "lang": "en_in",
+      "country": "in"
+    },
+    "notes": "Replaces the existing 'Royal Enfield' entry, which uses the us/en prefix (UK/US internships only). The in/en prefix returns the India board (Chennai, Gurugram, Pune, Bengaluru): 81 of 84 India at test. Eicher Motors' own site has no separate board."
+  },
+  {
+    "company": "Nestle India",
+    "provider": "successfactors",
+    "careers_url": "https://jobdetails.nestle.com",
+    "sfLocation": "India",
+    "domain": "fmcg",
+    "notes": "Nestle global SuccessFactors Jobs2Web (jobdetails.nestle.com, linked from nestle.in/jobs). sfLocation India scopes the RMK path; ~64 rows, some non-India leakage (Indiana-style substring matches) and 44 clear India rows."
+  },
+  {
+    "company": "Zerodha",
+    "provider": "zerodha",
+    "careers_url": "https://careers.zerodha.com/",
+    "domain": "fintech-payments",
+    "notes": "New module sources/providers/zerodha.mjs; JSON feed careers.zerodha.com/api/jobs. 1 role (Bengaluru) at test."
+  },
+  {
+    "company": "M2P Fintech",
+    "provider": "m2pfintech",
+    "careers_url": "https://careers.m2pfintech.com/view-jobs",
+    "domain": "fintech-payments"
+  },
+  {
+    "company": "Shadowfax",
+    "provider": "shadowfax",
+    "careers_url": "https://www.shadowfax.in/careers",
+    "domain": "logistics"
+  },
+  {
+    "company": "Neysa",
+    "provider": "neysa",
+    "careers_url": "https://neysa.ai/careers/job-openings/",
+    "domain": "enterprise-saas"
+  },
+  {
+    "company": "GreyOrange",
+    "provider": "zwayam",
+    "api_url": "https://public.zwayam.com/jobs/search",
+    "zwayam_domain": "careers.greyorange.com",
+    "company_id": "MTYwOTA=",
+    "zwayam_path": "greyorange",
+    "careers_url": "https://careers.greyorange.com/greyorange/",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Addverb",
+    "careers_url": "https://career.hrone.cloud/career-portal?appId=7tWNRPWSUZu0VguJmvSJXMyljfO8M7QCdHmvF4VcAcNIOcixYwKl-ii2unEc37eeaSQ0cNuvKQZ9w-Mm0DSY-sptVvdx4sR5aFgWpv1_fBiLiCQ_FjkslFnESW19alwz&dc=addverb&rqt=UVozgs-AUV1ILPLBxDlf7A&cc=P3WIS3az9HUC6WAJ9eS1Rg",
+    "provider": "hrone",
+    "domain": "manufacturing-auto"
+  },
+  {
+    "company": "Infra.Market",
+    "careers_url": "https://career.hrone.cloud/career-portal?appId=6YxX23eqtwshPSTFPNk3Qz4X0QMCf5-mK6fQ_QAngIkmAcIzyOhH5dvf9QeMs5kOjj8B0kRCcRqvItav2wUneDVvWgs0k8r5u9PYicIIiwBRAxsXiN630qpSKsvn8yVa&dc=infra&rqt=UVozgs-AUV1ILPLBxDlf7A&cc=wsfN2dASB51O-xE0FRHd_g",
+    "provider": "hrone",
+    "domain": "ecommerce-retail"
   }
 ]
