@@ -43,6 +43,8 @@ const PLAN_PAISE: Record<string, number> = { plan_month: 29900, plan_quarter: 79
 
 /** A fake Razorpay: GET /subscriptions/:id answers `status` (merged with `extra`). */
 function mockRazorpay(status = 'active', extra: Record<string, unknown> = {}) {
+  // One timestamp per mock: two reconcile runs straddling a second boundary must see the same remote state.
+  const t0 = now();
   http.fetch = vi.fn(async (url: any, init: any) => {
     const path = String(url).replace('https://api.razorpay.com/v1', '');
     const id = path.split('/')[2];
@@ -55,7 +57,7 @@ function mockRazorpay(status = 'active', extra: Record<string, unknown> = {}) {
     if (path.startsWith('/payments/')) return payments[id] ? Response.json(payments[id]) : new Response('not found', { status: 404 });
     if (path.startsWith('/plans/')) return Response.json({ id, item: { amount: PLAN_PAISE[id] } });
     if (path.startsWith('/invoices/')) return Response.json({ id, short_url: `https://rzp.io/i/${id}` });
-    if (init.method === 'GET') return Response.json({ id, status, current_start: now(), current_end: now() + 30 * 86400, ...extra });
+    if (init.method === 'GET') return Response.json({ id, status, current_start: t0, current_end: t0 + 30 * 86400, ...extra });
     return Response.json({ ok: true });
   }) as any;
 }
