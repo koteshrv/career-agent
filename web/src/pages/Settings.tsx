@@ -10,7 +10,7 @@ import { SegmentedControl } from '../components/ui/segmented';
 import { PALETTES, getPalette, setPalette, type PaletteId } from '../lib/palette';
 import { Page, PageHeader, Section } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
-import { hydrateFromExtension, LEGACY_KEYS, useApplicationsStore, useStoredProfile } from '../lib/profileStorage';
+import { hydrateFromExtension, LEGACY_KEYS } from '../lib/profileStorage';
 import { getHostedState, type HostedState } from '../lib/extensionBridge';
 import { InstallExtension } from '../components/InstallExtension';
 import { useTheme } from '../components/ThemeProvider';
@@ -74,8 +74,6 @@ export function Settings() {
   };
   // Opt-in: off until the user turns it on.
   const [telemetry, setTelemetry] = useState(() => localStorage.getItem('careeragent_telemetry') === 'true');
-  const profile = useStoredProfile();
-  const applications = useApplicationsStore();
 
   const check = async () => {
     setChecking(true);
@@ -192,21 +190,9 @@ export function Settings() {
           </>
         }
       >
-        <dl className="grid grid-cols-2 gap-4 rounded-md border border-border bg-card p-4 text-sm">
-          <div>
-            <dt className="text-muted-foreground">Profile</dt>
-            <dd className="font-medium text-foreground">{profile.firstName ? `${profile.firstName} ${profile.lastName}`.trim() : 'Empty'}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Pipeline</dt>
-            <dd className="font-medium text-foreground">
-              {applications.length} {applications.length === 1 ? 'job' : 'jobs'}
-            </dd>
-          </div>
-        </dl>
         {/* Hidden during the beta: the default (off) stays. */}
         {!BETA_FREE && (
-        <label className="mt-4 flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
+        <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
           <input
             type="checkbox"
             checked={telemetry}
