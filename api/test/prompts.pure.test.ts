@@ -254,3 +254,42 @@ describe('pay fit in scoring', () => {
     expect(ai.payLpa(null)).toBeUndefined();
   });
 });
+
+describe('resume import: the other sections, for the structured base resume', () => {
+  const bullets = [
+    'RateLimiter | Go, Redis | 2023',
+    'Built a token-bucket rate limiter serving 12k req/s with p99 under 3 ms.',
+  ];
+  const reply = JSON.stringify({
+    profile: {
+      headline: 'Engineer', skills: ['Go'],
+      sections: [
+        { title: 'Projects', items: bullets },
+        { title: 'Certifications', items: ['AWS Certified Developer – Associate (2022)'] },
+        { title: 'Achievements', items: ['Winner, Smart India Hackathon 2019'] },
+        { title: 'Technical Skills', items: ['Go, Redis'] }, // already in skills: dropped
+        { title: 'Volunteering', items: [] }, // empty: dropped
+        { title: '', items: ['orphan'] }, // untitled: dropped
+      ],
+    },
+  });
+  it('returns { title, items } sections with the lines exactly as the model copied them', () => {
+    expect(ai.parseProfile(reply).sections).toEqual([
+      { title: 'Projects', items: bullets },
+      { title: 'Certifications', items: ['AWS Certified Developer – Associate (2022)'] },
+      { title: 'Achievements', items: ['Winner, Smart India Hackathon 2019'] },
+    ]);
+  });
+  it('caps at 10 sections of 25 items, and is [] without sections', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ title: `S${i}`, items: Array.from({ length: 30 }, (_, j) => `item ${j}`) }));
+    const out = ai.sectionsOf(many);
+    expect(out).toHaveLength(10);
+    expect(out[0].items).toHaveLength(25);
+    expect(ai.parseProfile(JSON.stringify({ profile: { headline: 'x' } })).sections).toEqual([]);
+  });
+  it('the prompt asks for word-for-word items and the section shape', () => {
+    const prompt = ai.importPrompt('resume');
+    expect(prompt).toContain('copied word for word');
+    expect(prompt).toContain('"sections":[{"title":"","items":[""]}]');
+  });
+});

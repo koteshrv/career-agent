@@ -39,7 +39,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
-  scorePerJob: 250, draft: 1200, resumeImport: 6000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400,
+  scorePerJob: 250, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400,
   tailor: 3000,
 } as const;
 
@@ -251,7 +251,24 @@ export function parseProfile(text: string) {
     currentCtcLpa: numIn(p.currentCtcLpa, 1000),
     expectedCtcLpa: numIn(p.expectedCtcLpa, 1000),
     targetRoles: strList(p.targetRoles, 5, 100),
+    sections: sectionsOf(p.sections),
   };
+}
+
+/** Headings the profile's own fields already hold: a section by one of these names would repeat them. */
+const PROFILE_HEADINGS = /^(professional |career )?(summary|profile|objective|about me|(technical |key )?skills|(work |professional )?experience|employment( history)?|work history|education|contact( details)?)$/i;
+
+/**
+ * The resume's other sections (projects, certifications, achievements, publications, volunteering, ...) in the
+ * structured base resume's shape (ResumeSection in src/saas/resume.ts: { title, items }), with the same caps
+ * (10 sections, 25 items of 500 characters). Items are the resume's lines as written; nothing is reworded here.
+ */
+export function sectionsOf(v: unknown): { title: string; items: string[] }[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x) => x && typeof x === 'object')
+    .map((x: any) => ({ title: str(x.title, 80).replace(/\s+/g, ' '), items: strList(x.items, 25, 500) }))
+    .filter((x) => x.title && x.items.length && !PROFILE_HEADINGS.test(x.title))
+    .slice(0, 10);
 }
 
 // ---------------------------------------------------------------- prompts
@@ -413,7 +430,8 @@ Dates: "YYYY-MM", or "YYYY" when only the year is given; a present role has endD
 description: the role's bullets as written, joined with "\\n".
 noticePeriodDays, only if stated: "60 days" or "2 months" = 60, "immediate joiner" = 0. currentCtcLpa and expectedCtcLpa, only if stated, in lakhs per annum: "12 LPA" or "₹12,00,000" = 12.
 targetRoles: 2-4 job titles they would search for, from their titles and skills (e.g. "Backend Engineer", "Software Engineer").
-Return JSON only: {"profile":{"firstName":"","lastName":"","email":"","phone":"","location":"","linkedinUrl":"","githubUrl":"","portfolioUrl":"","headline":"","summary":"","skills":[""],"keyAccomplishments":[""],"experiences":[{"company":"","role":"","startDate":"","endDate":"","current":false,"description":""}],"education":[{"institution":"","degree":"","fieldOfStudy":"","graduationYear":""}],"noticePeriodDays":null,"currentCtcLpa":null,"expectedCtcLpa":null,"targetRoles":[""]}}`;
+sections: every other section of the resume (projects, certifications, achievements or awards, publications, volunteering, languages, extracurriculars, ...), in the resume's order, titled as the resume titles it. items: each line or bullet copied word for word without its bullet mark, never reworded, merged or shortened; an entry's name line (a project, certificate or award with its dates or tools) is its own item, before its bullets. Not the summary, skills, experience or education.
+Return JSON only: {"profile":{"firstName":"","lastName":"","email":"","phone":"","location":"","linkedinUrl":"","githubUrl":"","portfolioUrl":"","headline":"","summary":"","skills":[""],"keyAccomplishments":[""],"experiences":[{"company":"","role":"","startDate":"","endDate":"","current":false,"description":""}],"education":[{"institution":"","degree":"","fieldOfStudy":"","graduationYear":""}],"noticePeriodDays":null,"currentCtcLpa":null,"expectedCtcLpa":null,"targetRoles":[""],"sections":[{"title":"","items":[""]}]}}`;
 
 // ---------------------------------------------------------------- request schemas
 
