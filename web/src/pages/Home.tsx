@@ -298,7 +298,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     : total !== undefined
     ? `${total.toLocaleString()} ${total === 1 ? 'match' : 'matches'}`
     : !matches && !hasActiveFilters
-    ? `Latest from ${jobs.length.toLocaleString()}${isReachingEnd ? "" : "+"} employers`
+    ? 'Latest postings'
     : `${jobs.length.toLocaleString()}${isReachingEnd ? '' : '+'} ${jobs.length === 1 ? 'posting' : 'postings'}`;
 
   const runStatus =
@@ -401,7 +401,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   );
 
   return (
-    <main className="flex-1 min-h-0 flex flex-col">
+    <div className="flex-1 min-h-0 flex flex-col">
       <div className="mx-auto flex w-full max-w-[1920px] flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
@@ -542,7 +542,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {/* Reading pane */}
             {selectedJob ? (
               <section aria-label="Job details" className={cn('min-h-0 min-w-0 flex-1', detailOpen ? 'block' : 'hidden lg:block')}>
-                <ReadingPane forYou={matches} estimate={estimateOf[selectedJob.id]} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
+                <ReadingPane key={selectedJob.id} forYou={matches} estimate={estimateOf[selectedJob.id]} evaluation={evaluationOf(selectedJob)} job={selectedJob} onBack={() => setJob(null)} />
               </section>
             ) : selectedJobId ? (
               <section aria-label="Job details" className="min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card">
@@ -575,6 +575,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

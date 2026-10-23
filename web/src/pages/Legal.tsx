@@ -597,7 +597,7 @@ export function Contact() {
         <h2>Privacy, data and grievances</h2>
         <p>
           Write to <Email k="privacyEmail" /> for a copy of your data or a correction. You can delete the whole account
-          yourself from <Link to="/account" className={a}>Account</Link>; what that removes is set out in the{' '}
+          yourself: open the menu on your avatar (top right) and choose <Link to="/account" className={a}>Account</Link>; what that removes is set out in the{' '}
           <Link to="/privacy" className={a}>privacy policy</Link>. Complaints go to <Grievance />, and if we do not
           resolve yours you can take it to the Data Protection Board of India.
         </p>

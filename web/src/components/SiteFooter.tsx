@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { BETA_FREE } from '../lib/beta';
 
-const item = 'hover:text-foreground transition-colors';
+const item = 'inline-flex items-center hover:text-foreground transition-colors max-lg:min-h-11';
 const LEGAL = [
   { to: '/privacy', label: 'Privacy' },
   { to: '/terms', label: 'Terms' },

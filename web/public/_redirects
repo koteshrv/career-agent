@@ -1,0 +1,39 @@
+# Cloudflare Pages. A top-level 404.html turns OFF the automatic SPA fallback (index.html with a 200 for every
+# unknown path), so unknown URLs get a real 404 and each client-side route below is rewritten to the app shell.
+# Adding a route to src/App.tsx means adding it here: `npm test` (scripts/redirects.test.ts) fails until you do.
+# Static pages written by scripts/build-content.mjs (/privacy, /terms, /refund, /shipping, /contact, /help*, /blog*)
+# are real files and need no rule.
+/signup /signin 301
+/jobs /index.html 200
+/jobs/* /index.html 200
+/matches /index.html 200
+/matches/* /index.html 200
+/portals /index.html 200
+/about /index.html 200
+/pipeline /index.html 200
+/pipeline/* /index.html 200
+/drafts /index.html 200
+/profile /index.html 200
+/settings /index.html 200
+/settings/* /index.html 200
+/signin /index.html 200
+/auth/* /index.html 200
+/extension /index.html 200
+/extension/* /index.html 200
+/report /index.html 200
+/admin/* /index.html 200
+/share /index.html 200
+/pricing /index.html 200
+/checkout /index.html 200
+/account /index.html 200
+/account/* /index.html 200
+/explore /index.html 200
+/dashboard /index.html 200
+/home /index.html 200
+/security /index.html 200
+/quick-generate /index.html 200
+/tracker /index.html 200
+/applications /index.html 200
+/followups /index.html 200
+/analytics /index.html 200
+/logs /index.html 200

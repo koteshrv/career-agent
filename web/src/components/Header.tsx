@@ -21,7 +21,7 @@ export function Header() {
   const [apps] = useStoredApplications();
   const dueCount = groupFollowUps(apps).actionable;
   const extension = useExtensionStatus();
-  const { session } = useAuth();
+  const { session, loading } = useAuth();
 
   return (
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
@@ -31,7 +31,7 @@ export function Header() {
             <Logo />
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {NAV.map((item) => (
+            {(session || loading ? NAV : NAV.filter((n) => n.to === '/jobs')).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

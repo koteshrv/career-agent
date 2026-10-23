@@ -18,6 +18,8 @@ import { RequireAuth } from './components/auth/RequireAuth';
 import { RequireAccount } from './components/auth/RequireAccount';
 import { SignIn } from './pages/auth/SignIn';
 import { AuthCallback } from './pages/auth/AuthCallback';
+import { PageSkeleton } from './components/ui/skeleton';
+import { NotFound } from './pages/NotFound';
 import { BetaBanner } from './components/BetaBanner';
 
 // Pages other than the landing page and sign-in load on demand.
@@ -72,14 +74,14 @@ function App() {
             <Route path="/security" element={<Navigate to="/jobs" replace />} />
             <Route path="*" element={
               <>
-                <div className="h-[100dvh] flex flex-col bg-background text-foreground">
+                <div className="h-[100dvh] flex flex-col bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
                   <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xs focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
                   {HOSTED && <BetaBanner />}
                   <Header />
                   <ResumeImportDialog />
                   <ErrorBoundary>
-                    <div id="main" tabIndex={-1} className="flex-1 min-h-0 flex flex-col focus:outline-none">
-                      <Suspense fallback={<p className="p-6 text-sm text-muted-foreground" role="status" aria-busy="true">Loading</p>}>
+                    <main id="main" tabIndex={-1} className="flex-1 min-h-0 flex flex-col focus:outline-none">
+                      <Suspense fallback={<PageSkeleton />}>
                       <Routes>
                         <Route path="/" element={<Landing />} />
                         <Route path="/jobs" element={<Home mode="all" />} />
@@ -128,10 +130,11 @@ function App() {
                         <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
                         <Route path="/account/billing" element={<RequireAuth>{BETA_FREE ? <Navigate to="/account" replace /> : <AccountBilling />}</RequireAuth>} />
 
-                        <Route path="*" element={<Navigate to="/jobs" replace />} />
+                        <Route path="/signup" element={<Navigate to="/signin" replace />} />
+                        <Route path="*" element={<NotFound />} />
                       </Routes>
                       </Suspense>
-                    </div>
+                    </main>
                   </ErrorBoundary>
                   {HOSTED && <InstallHint />}
                   <WorkspaceFooter />

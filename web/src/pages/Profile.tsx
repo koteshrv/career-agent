@@ -28,6 +28,7 @@ const readFilters = getSearchDefaults;
 
 export function Profile() {
   const [profile, setProfile] = useState<CandidateProfile>(getStoredProfile);
+  const [saving, setSaving] = useState(false);
   const [filters, setFilters] = useState<Filters>(readFilters);
   // The cities box keeps what is typed (spaces, a trailing comma); the profile keeps the list.
   const [citiesText, setCitiesText] = useState(() => (getStoredProfile().preferredCities ?? []).join(', '));
@@ -66,6 +67,15 @@ export function Profile() {
   };
 
   const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveAll();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveAll = async () => {
     saveStoredProfile(profile);
     setSearchDefaults(filters);
     try {
@@ -649,8 +659,8 @@ export function Profile() {
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {dirty ? 'Unsaved changes' : !fullName && !profile.email ? 'Nothing saved yet' : extensionOk === null ? fullName : extensionOk ? 'Saved · synced to extension' : 'Saved · extension not connected'}
           </p>
-          <Button variant="primary" onClick={save} disabled={!dirty}>
-            Save
+          <Button variant="primary" onClick={save} disabled={!dirty} loading={saving}>
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </div>

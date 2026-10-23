@@ -178,9 +178,8 @@ export function SignIn() {
                   disabled={busy !== null}
                 />
               </Field>
-              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy !== null}>
-                {busy === 'send' && <Loader2 className="animate-spin" aria-hidden="true" />}
-                Email me a code
+              <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy !== null} loading={busy === 'send'}>
+                {busy === 'send' ? 'Sending…' : 'Email me a code'}
               </Button>
             </form>
 
@@ -205,9 +204,8 @@ export function SignIn() {
                 disabled={busy === 'verify'}
               />
             </Field>
-            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy !== null}>
-              {busy === 'verify' && <Loader2 className="animate-spin" aria-hidden="true" />}
-              Verify and continue
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy !== null} loading={busy === 'verify'}>
+              {busy === 'verify' ? 'Verifying…' : 'Verify and continue'}
             </Button>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <Button variant="link" onClick={changeEmail}>Use a different email</Button>

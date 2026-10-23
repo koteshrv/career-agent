@@ -18,6 +18,7 @@ import { formatFullDate, formatRelativeTime, formatSalary, cn } from '../lib/uti
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { ScoreBadge } from './MatchEstimate';
 import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
+import { Skeleton } from './ui/skeleton';
 import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { BETA_FREE } from '../lib/beta';
@@ -264,24 +265,11 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </div>
             {!evaluation && (
               <div className="mt-3 relative overflow-hidden rounded-md border border-border bg-card">
-                 {/* Blurred dummy evaluation */}
-                 <div aria-hidden="true" className="p-3.5 opacity-30 blur-[4px] select-none pointer-events-none grayscale-[0.8] bg-tint-green/30">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-lg font-medium tabular-nums text-foreground">90<span className="text-sm text-muted-foreground">/100</span></span>
-                      <span className="text-sm font-medium text-foreground">Apply</span>
-                      <span className="text-xs text-muted-foreground">AI triage against your profile</span>
-                    </div>
-                    <p className="mt-1.5 text-sm text-foreground">Strong match. You have the exact 3+ years of experience and distributed systems knowledge required.</p>
-                    <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                      <div>
-                        <dt className="text-xs text-muted-foreground">You bring</dt>
-                        <dd className="text-foreground">Required skills · Domain experience</dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-muted-foreground">They also want</dt>
-                        <dd className="text-foreground">Specific tool knowledge</dd>
-                      </div>
-                    </dl>
+                 {/* Placeholder bars, so no made-up score ever reads as this posting's result */}
+                 <div aria-hidden="true" className="space-y-2 p-3.5 pb-24">
+                    <Skeleton className="h-5 w-1/3" />
+                    <Skeleton className="h-3.5 w-full" />
+                    <Skeleton className="h-3.5 w-3/4" />
                  </div>
                  
                  {/* Overlay CTA */}
@@ -290,17 +278,19 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                      <ResumeFirst className="flex-col rounded-md border border-border bg-background/90 p-3 shadow-sm" />
                    ) : (<>
                    <UpgradeGate feature="ai_evaluate" className="shadow-lg mb-2">
-                     <Button onClick={evaluateOne} disabled={evaluating || !description} variant="primary" className="shadow-lg mb-2">
-                       <Sparkles className={cn('size-4', evaluating && 'animate-pulse')} />
-                       {evaluating ? 'Scoring this posting' : 'Evaluate with AI'}
+                     <Button onClick={evaluateOne} disabled={!description} loading={evaluating} variant="primary" className="shadow-lg mb-2">
+                       {!evaluating && <Sparkles className="size-4" />}
+                       {evaluating ? 'Scoring this posting…' : 'Evaluate with AI'}
                      </Button>
                    </UpgradeGate>
                    <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
                      {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? '1 AI credit' : 'Scores this posting against your profile'}
                    </span>
-                   <p className="text-[11px] text-muted-foreground max-w-[200px] leading-tight">
-                     For batch evaluation, go to <Link to="/matches" className="text-primary hover:underline font-medium">For you</Link>.
-                   </p>
+                   {!forYou && (
+                     <p className="text-[11px] text-muted-foreground max-w-[200px] leading-tight">
+                       For batch evaluation, go to <Link to="/matches" className="text-primary hover:underline font-medium">For you</Link>.
+                     </p>
+                   )}
                    </>)}
                  </div>
               </div>

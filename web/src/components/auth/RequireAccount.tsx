@@ -4,6 +4,7 @@ import { AlertCircle, LogIn } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { hasBrowserCopy, refreshAccount, useAccountStatus } from '../../lib/profileStorage';
 import { Button } from '../ui/button';
+import { PageSkeleton } from '../ui/skeleton';
 import { EmptyState } from '../ui/empty-state';
 
 /**
@@ -13,7 +14,7 @@ import { EmptyState } from '../ui/empty-state';
 export function RequireAccount({ what, children }: { what: string; children: ReactNode }) {
   const { session, loading } = useAuth();
   const status = useAccountStatus();
-  if (loading || (session && status === 'loading')) return <p className="p-6 text-sm text-muted-foreground" role="status" aria-busy="true">Loading your account</p>;
+  if (loading || (session && status === 'loading')) return <PageSkeleton label="Loading your account" />;
   if (!session) return <SignInPrompt what={what} />;
   if (status === 'error') {
     return (

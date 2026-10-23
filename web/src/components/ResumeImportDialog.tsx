@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Upload, FileText, CheckCircle2 } from 'lucide-react';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
+import { Spinner } from './ui/skeleton';
 import { useToast } from './ui/toast';
 import type { ResumeImport } from '../lib/extensionBridge';
 import { getStoredProfile, saveStoredProfile, setSearchDefaults } from '../lib/profileStorage';
@@ -50,6 +51,8 @@ const filtersFrom = (p: Partial<CandidateProfile>) => ({
 export function ResumeImportDialog() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Which step is running while busy: the file is read in this browser, then the AI extracts the fields.
+  const [stage, setStage] = useState<'reading' | 'ai'>('reading');
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ResumeImport | null>(null);
@@ -88,10 +91,12 @@ export function ResumeImportDialog() {
       e.target.value = '';
       return;
     }
+    setStage('reading');
     setBusy(true);
     try {
       const text = await readResumeText(file);
       if (text.length < 50) throw new Error('No text could be read from that file. If it is a scan or an image, export a text-based PDF and try again.');
+      setStage('ai');
       const res = await importResumeText(text.slice(0, 50_000));
       read.current = { file, text };
       setResult({ profile: { ...res.profile, resumeFileName: file.name }, filters: filtersFrom(res.profile) });
@@ -190,7 +195,18 @@ export function ResumeImportDialog() {
           >
             {fileName && !error ? <FileText className="size-7 text-muted-foreground" /> : <Upload className="size-7 text-muted-foreground" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName && !error ? fileName : 'Choose your resume'}</span>
-            <span className="text-sm text-muted-foreground">{busy ? 'This usually takes 15 to 45 seconds.' : 'PDF, .txt or .md, up to 5 MB.'}</span>
+            {busy ? (
+              <ol role="status" className="mt-1 space-y-1 text-left text-sm text-muted-foreground">
+                {([['reading', 'Reading the file'], ['ai', 'Finding your details with AI (15 to 45 seconds)']] as const).map(([s, label]) => (
+                  <li key={s} className={cn('flex items-center gap-2', stage === s && 'text-foreground')}>
+                    {s === 'reading' && stage === 'ai' ? <CheckCircle2 className="size-4 text-success" aria-hidden="true" /> : stage === s ? <Spinner className="size-4" /> : <span className="size-4" aria-hidden="true" />}
+                    {label}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <span className="text-sm text-muted-foreground">PDF, .txt or .md, up to 5 MB.</span>
+            )}
             <input type="file" accept=".pdf,.txt,.md,.markdown" onChange={handleFile} disabled={busy} className="sr-only" />
           </label>
           {error && (

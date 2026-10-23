@@ -252,9 +252,9 @@ export function Drafts() {
   );
 
   const submit = (
-    <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
-      <Sparkles className={busy ? 'animate-pulse' : ''} />
-      {busy ? 'Writing' : isResume ? 'Tailor resume with AI' : `Write ${current.label.toLowerCase()} with AI`}
+    <Button type="submit" variant="primary" disabled={!description.trim()} loading={busy}>
+      {!busy && <Sparkles />}
+      {busy ? 'Writing…' : isResume ? 'Tailor resume with AI' : `Write ${current.label.toLowerCase()} with AI`}
     </Button>
   );
   const hasOutput = isResume ? !!resume || !!pdf : !!output;
