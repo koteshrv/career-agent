@@ -1009,7 +1009,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, pageLimit + 1, offset])
       .then(async (r) => ({ results: await withGroupInfo(r.results as any[], pref) })),
     // The total is only computed for the first page; later pages reuse the client's copy.
-    offset === 0 ? run(`SELECT COUNT(DISTINCT ${GROUP_KEY()})::int AS total FROM jobs WHERE ${where}`, params) : Promise.resolve(null),
+    offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM (SELECT 1 FROM jobs WHERE ${where} GROUP BY ${GROUP_KEY()}) g`, params) : Promise.resolve(null),
   ]);
   const countryOnly = offset === 0 && Boolean(country) && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
