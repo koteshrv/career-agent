@@ -26,7 +26,8 @@ def stored(row, **over):
     r = {"status": "active", "company": p["company"], "title": p["title"], "location": p["location"], "url": p["url"],
          "ats": p["ats_provider"], "workplace": p["workplace_type"], "cc": p["country_code"],
          "cleaned_md5": hashlib.md5(p["cleaned_description"].encode()).hexdigest(), "hash": p["content_hash"],
-         "meta": json.loads(p["structured_metadata"]), "posted": datetime.fromisoformat(p["posted_at"])}
+         "meta": json.loads(p["structured_metadata"]), "posted": datetime.fromisoformat(p["posted_at"]),
+         "group": p["group_id"]}
     r.update(over)
     return (p["fingerprint"], *r.values())
 
@@ -130,3 +131,12 @@ def test_postgres_noop_upsert_writes_nothing():
             assert pg.mark_verified(conn, fps) == 1  # rows[0] only; the others were refreshed just now
         finally:
             conn.execute("DELETE FROM jobs WHERE job_fingerprint = ANY(%s)", (fps,))
+
+
+def test_group_id_is_pushed_and_a_missing_one_keeps_the_stored_group():
+    sql = pg._UPSERT
+    assert "%(group_id)s" in sql and "group_id            = COALESCE(EXCLUDED.group_id, jobs.group_id)" in sql
+    assert "jobs.group_id)" in sql.split("IS DISTINCT FROM")[0]
+    p = pg.to_params({"fingerprint": "f", "company": "A", "title": "T", "url": "https://a.example/1",
+                      "raw_description": "Role\n\n" + "line of text " * 30, "group_id": "g1"})
+    assert p["group_id"] == "g1"

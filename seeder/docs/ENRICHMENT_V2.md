@@ -59,3 +59,15 @@ promoted columns derived from it). Change it here first, then both sides.
 `skills text[]` (lower-cased union of `tech_stack` + `required_skills`, GIN-indexed),
 `cities text[]`. The seeder's insert SQL does not change: it writes `structured_metadata`
 and the trigger fills the columns.
+
+## Job groups (`jobs.group_id`, API migration 0031)
+
+An employer often posts one job once per location (Accenture: one "Custom Software Engineer"
+description 678 times). The seeder sets `group_id` = sha1(company | title without its location
+words | description text) via `database/groups.py`; the API shows one result per group (members
+listed as locations, each with its own apply link) and treats a NULL `group_id` as a group of one.
+Each posting keeps its own row, URL and expiry. Enrichment runs once per group and its metadata is
+copied to every member, with `cities` = the union of member locations.
+
+Not grouped (`group_id` NULL): no description, a description that failed the quality check, or text
+shared by 5+ different role titles at one company (boilerplate such as Wipro's company intro).

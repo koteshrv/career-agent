@@ -88,7 +88,8 @@ def test_pg_cleaned_is_rendered_markdown_and_meta_sql():
     def noop(existing_meta, new_meta):
         q = dict(p, structured_metadata=json.dumps(new_meta))
         ex = ("active", q["company"], q["title"], q["location"], q["url"], q["ats_provider"], q["workplace_type"],
-              q["country_code"], md5, q["content_hash"], existing_meta, datetime.now(timezone.utc) - timedelta(days=1))
+              q["country_code"], md5, q["content_hash"], existing_meta, datetime.now(timezone.utc) - timedelta(days=1),
+              None)
         return pg._is_noop(q, ex)
     assert not noop({"seniority": "mid"}, {"schema_version": 2, "seniority": "mid"})  # v1 -> v2 rewrites
     assert noop({"schema_version": 2, "seniority": "mid"}, {})                       # empty never wipes

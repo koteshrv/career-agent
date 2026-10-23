@@ -38,11 +38,11 @@ _UPSERT = """
 INSERT INTO jobs (
     id, job_fingerprint, company, title, location, url, ats_provider,
     workplace_type, country_code, status, raw_description, cleaned_description,
-    content_hash, structured_metadata, posted_at, last_verified_at
+    content_hash, structured_metadata, posted_at, last_verified_at, group_id
 ) VALUES (
     gen_random_uuid(), %(fingerprint)s, %(company)s, %(title)s, %(location)s, %(url)s, %(ats_provider)s,
     %(workplace_type)s, %(country_code)s, 'active', %(raw_description)s, %(cleaned_description)s,
-    %(content_hash)s, %(structured_metadata)s::jsonb, %(posted_at)s::timestamptz, now()
+    %(content_hash)s, %(structured_metadata)s::jsonb, %(posted_at)s::timestamptz, now(), %(group_id)s
 )
 ON CONFLICT (job_fingerprint) DO UPDATE SET
     company             = EXCLUDED.company,
@@ -58,6 +58,8 @@ ON CONFLICT (job_fingerprint) DO UPDATE SET
     content_hash        = COALESCE(EXCLUDED.content_hash, jobs.content_hash),
     structured_metadata = {META},
     posted_at           = LEAST(jobs.posted_at, EXCLUDED.posted_at),
+    -- One listing per job posted in many places (database/groups.py); a row sent without one keeps its group.
+    group_id            = COALESCE(EXCLUDED.group_id, jobs.group_id),
     last_verified_at    = now()
 -- Only a real change writes the row: on the API's jobs table every UPDATE fires
 -- jobs_before_write() and writes a new row version. The tuple mirrors the SET list;
@@ -65,7 +67,7 @@ ON CONFLICT (job_fingerprint) DO UPDATE SET
 -- row this skips is refreshed by _VERIFIED, run over the whole batch afterwards.
 WHERE (jobs.company, jobs.title, jobs.location, jobs.url, jobs.ats_provider, jobs.workplace_type,
        jobs.country_code, jobs.status, jobs.cleaned_description, jobs.content_hash,
-       jobs.structured_metadata, jobs.posted_at)
+       jobs.structured_metadata, jobs.posted_at, jobs.group_id)
       IS DISTINCT FROM
       (EXCLUDED.company, EXCLUDED.title, EXCLUDED.location, EXCLUDED.url,
        COALESCE(EXCLUDED.ats_provider, jobs.ats_provider), EXCLUDED.workplace_type,
@@ -73,13 +75,14 @@ WHERE (jobs.company, jobs.title, jobs.location, jobs.url, jobs.ats_provider, job
        COALESCE(EXCLUDED.cleaned_description, jobs.cleaned_description),
        COALESCE(EXCLUDED.content_hash, jobs.content_hash),
        {META},
-       LEAST(jobs.posted_at, EXCLUDED.posted_at))
+       LEAST(jobs.posted_at, EXCLUDED.posted_at),
+       COALESCE(EXCLUDED.group_id, jobs.group_id))
 """.replace("{META}", _META)
 
 # What an existing row holds of everything _UPSERT would set (md5 stands in for the summary).
 _EXISTING = """
 SELECT job_fingerprint, status, company, title, location, url, ats_provider, workplace_type,
-       country_code, md5(cleaned_description), content_hash, structured_metadata, posted_at
+       country_code, md5(cleaned_description), content_hash, structured_metadata, posted_at, group_id
 FROM jobs WHERE job_fingerprint = ANY(%s)
 """
 
@@ -152,12 +155,13 @@ def to_params(row: Dict) -> Dict:
         "structured_metadata": json.dumps(meta).replace("\\u0000", ""),
         # The posting's own date when plausible; LEAST() in the upsert keeps the earliest.
         "posted_at": plausible_posted_at(row.get("date_posted")),
+        "group_id": row.get("group_id"),
     }
 
 
 def _is_noop(p: Dict, existing) -> bool:
     """True when _UPSERT would leave the existing row exactly as it is."""
-    status, company, title, location, url, ats, workplace, cc, cleaned_md5, chash, meta, posted = existing
+    status, company, title, location, url, ats, workplace, cc, cleaned_md5, chash, meta, posted, group = existing
     kept = lambda new, old: new is None or new == old  # COALESCE(EXCLUDED.x, jobs.x)
     cleaned = p["cleaned_description"]
     new_meta = json.loads(p["structured_metadata"])
@@ -165,6 +169,7 @@ def _is_noop(p: Dict, existing) -> bool:
         status == "active"
         and (company, title, location, url, workplace) == (p["company"], p["title"], p["location"], p["url"], p["workplace_type"])
         and kept(p["ats_provider"], ats) and kept(p["country_code"], cc) and kept(p["content_hash"], chash)
+        and kept(p["group_id"], group)
         and kept(cleaned and hashlib.md5(cleaned.encode("utf-8")).hexdigest(), cleaned_md5)
         and (not new_meta or new_meta == meta
              or int((meta or {}).get("schema_version") or 0) > int(new_meta.get("schema_version") or 0))
