@@ -359,11 +359,14 @@ def _jd_names_india(text: str) -> bool:
 # A region or time zone that includes India, named anywhere in the location, even without "Remote"
 # and even next to other regions: "APAC", "Asia Pacific", "Europe, USA, Canada, APAC", "Global",
 # "Remote (IST ±3h)", "UTC+5:30", "UTC+3 to UTC+8". Southeast/East/Central/West Asia exclude India.
-_INDIA_REGION = re.compile(r"\b(?:apac|apj|japac|asia[- /]?pacific|south asia|worldwide)\b", re.I)
-# "Anywhere", "Global" and a bare "Asia" count only when the location says nothing else: "Remote - Global",
-# "Asia", "Anywhere" yes; "Anywhere in France", "All Asia Broadcast Centre", "(Asia) Misawa Air Base-Japan",
-# "Global HQ, New York" no.
-_WEAK_REGION = re.compile(r"\b(?:anywhere|global(?:ly)?|(?<!east )(?<!central )(?<!west )asia)\b", re.I)
+# "Global" counts next to other places ("United Kingdom, The Netherlands, Global / Remote") but not as a
+# name ("Global HQ", "Global Campus"); "Anywhere in France" is France only.
+_INDIA_REGION = re.compile(r"\b(?:apac|apj|japac|asia[- /]?pacific|south asia|worldwide"
+                           r"|global(?:ly)?(?!\s+(?:hq|headquarters|head office|campus)\b)"
+                           r"|anywhere(?!\s+in\b(?!\s+the\s+world)))\b", re.I)
+# A bare "Asia" counts only when the location says nothing else: "Asia", "Remote - Asia" yes;
+# "All Asia Broadcast Centre", "(Asia) Misawa Air Base-Japan" no.
+_WEAK_REGION = re.compile(r"\b(?<!east )(?<!central )(?<!west )asia\b", re.I)
 _REGION_ONLY_WORDS = _PLAIN_REMOTE_WORDS | {"anywhere", "global", "globally", "asia", "world", "the", "region"}
 _IST = re.compile(r"\bIST\b|India Standard Time|\b(?:UTC|GMT)\s*\+\s*0?5(?::?30)?\b")
 _UTC_RANGE = re.compile(r"\b(?:UTC|GMT)\s*([+-−]\s*\d{1,2}(?::?\d{2})?)\s*(?:to|-|–|and)\s*(?:UTC|GMT)?\s*([+-−]\s*\d{1,2}(?::?\d{2})?)", re.I)
