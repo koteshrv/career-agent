@@ -273,6 +273,9 @@ const NOT_FACTS = new Set([
 ]);
 /** Who they are and how to reach them: a cover letter signs with it, a score does not need it. */
 const CONTACT_KEYS = ['firstName', 'lastName', 'email', 'phone', 'linkedinUrl', 'githubUrl', 'portfolioUrl'];
+/** Pay keys, server and web names. Scoring gets the expected CTC only; drafts get neither; extension answers get both. */
+export const CURRENT_PAY = ['current_ctc_lpa', 'currentCtcLpa', 'currentCtcFixedLpa', 'currentCtcVariableLpa'];
+export const EXPECTED_PAY = ['expected_ctc_lpa', 'expectedCtcLpa'];
 const isSet = (v: unknown) => (typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null);
 
 /**
@@ -282,7 +285,9 @@ const isSet = (v: unknown) => (typeof v === 'string' ? v.trim() !== '' : v !== u
  * Strings are clipped to `maxChars`. With dated roles and no stated total, the total years are added, worked out in
  * code (yearsFromRoles). Settings keys (NOT_FACTS) and, without `contact`, name and contact details are left out.
  */
-export function promptProfile(profile: unknown, opts: { contact?: boolean; maxChars?: number } = {}): Record<string, unknown> | null {
+export function promptProfile(
+  profile: unknown, opts: { contact?: boolean; maxChars?: number; drop?: string[] } = {}
+): Record<string, unknown> | null {
   if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return null;
   const p = profile as Record<string, unknown>;
   const authSet = isSet(p.workAuthorization) || isSet(p.work_authorization);
@@ -305,7 +310,7 @@ export function promptProfile(profile: unknown, opts: { contact?: boolean; maxCh
     }
     return undefined;
   };
-  const kept = Object.fromEntries(Object.entries(p).filter(([k]) => opts.contact || !CONTACT_KEYS.includes(k)));
+  const kept = Object.fromEntries(Object.entries(p).filter(([k]) => (opts.contact || !CONTACT_KEYS.includes(k)) && !opts.drop?.includes(k)));
   const out = (prune(kept) ?? {}) as Record<string, unknown>;
   if (!isSet(out.totalExperienceYears) && !isSet(out.total_yoe)) {
     const years = yearsFromRoles(p.experiences);
@@ -338,19 +343,22 @@ export const EVALUATE_RUBRIC = `Score each job 0-100 for this candidate, step by
 3. Function: a different kind of job from their target roles and recent titles (QA for a developer, sales for an engineer): minus 20 to 40.
 4. Location and work mode: a city they did not list with no remote option, or onsite when they want remote: minus 10.
 5. Notice period: the posting needs joining sooner than their notice: minus 5 to 10.
-6. Nice-to-haves they have: plus up to 5. Never above 98.
+6. Pay: the job's pay_lpa maximum against their expected CTC (expected_ctc_lpa or expectedCtcLpa, lakhs per annum). More than 20% below it: minus 10 to 20. Within or above it, or either unknown: no change.
+7. Nice-to-haves they have: plus up to 5. Never above 98.
 A step without facts on both sides changes nothing: never assume a fact the profile or posting does not state. Brand and writing style do not count.
 Anchors, for a backend engineer with 4 years of Java and Spring in Bengaluru: SDE-2 backend, 3-6 years, Java/Spring, Bengaluru hybrid = 92. Backend, 4-7 years, also needs Kubernetes they lack, Pune hybrid = 76. Full-stack, 5-8 years, mostly React = 58. Staff engineer, 10+ years = 35. Sales manager = 10.
 Most jobs land between 35 and 85; above 90 only when every must-have, the level and the place fit.`;
 
 export const evaluatePrompt = (profile: unknown, jobs: Job[]) => {
   const max = jobs.length > 1 ? JD_CHARS_BULK : JD_CHARS;
-  const trimmed = jobs.map((j) => ({ ...j, description: trimJd(j.description, max) }));
+  const trimmed = jobs.map((j) => ({
+    id: j.id, title: j.title, company: j.company, location: j.location, pay_lpa: j.pay_lpa, description: trimJd(j.description, max),
+  }));
   return `You are a strict recruiter in India scoring how well one candidate fits each job posting.
 ${DATA_NOTE}
 ${EVALUATE_RUBRIC}
 Candidate profile:
-${data(promptProfile(profile, { maxChars: 800 }))}
+${data(promptProfile(profile, { maxChars: 800, drop: CURRENT_PAY }))}
 Jobs:
 ${data(trimmed)}
 Return JSON only, one entry per job in the order given: {"results":[{"id":"<job id>","matches":["must-haves they have: at most 4, each at most 6 words"],"gaps":["missing must-haves or mismatches: at most 4, each at most 6 words"],"reason":"one sentence, at most 25 words: the steps that set the score","score":0}]}`;
@@ -369,7 +377,7 @@ export const draftPrompt = (b: DraftBody) => `${DRAFT_ASK[b.kind]}
 ${GROUNDING}
 ${DATA_NOTE}
 Candidate profile:
-${data(promptProfile(b.profile, { contact: true }))}
+${data(promptProfile(b.profile, { contact: true, drop: [...CURRENT_PAY, ...EXPECTED_PAY] }))}
 Job:
 ${data({ ...b.job, description: trimJd(b.job.description, JD_CHARS) })}
 ${b.kind === 'answer' ? `Question:\n${data(b.question ?? '')}\n` : ''}Return JSON only: {"text":"..."}, plain text with \\n between paragraphs.`;
@@ -423,7 +431,28 @@ const jobSchema = {
   },
 };
 
-export interface Job { id: string; title?: string; company?: string; location?: string; description?: string }
+/** `pay_lpa`: the posting's pay in lakhs per annum ("12-18", "up to 18"), from its structured_metadata (payLpa). */
+export interface Job { id: string; title?: string; company?: string; location?: string; description?: string; pay_lpa?: string }
+
+/**
+ * A job's pay for the scoring prompt, in lakhs per annum: "min-max", or "up to max" (the rubric needs the maximum).
+ * From structured_metadata's own salary fields, else the seeder's rules (annual amounts; a monthly figure is already
+ * annualised). INR only: an Indian expected CTC is not compared with pay in another currency. Hourly figures are skipped.
+ */
+export function payLpa(meta: any): string | undefined {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+  // ponytail: an INR figure under 1,000 is taken as already in lakhs (an AI that wrote 18 for "18 LPA").
+  const lakhs = (v: number) => Math.round((v >= 1000 ? v / 1e5 : v) * 10) / 10;
+  for (const m of [meta, meta?.rules]) {
+    if (!m || typeof m !== 'object' || String(m.currency ?? '').toUpperCase() !== 'INR' || m.salary_period === 'hour') continue;
+    const max = num(m.salary_max), min = num(m.salary_min);
+    if (max === null || (min !== null && min > max)) continue;
+    const hi = lakhs(max);
+    if (hi > 1000) continue;
+    return min === null ? `up to ${hi}` : `${lakhs(min)}-${hi}`;
+  }
+  return undefined;
+}
 
 /** Whether a profile has anything to score or write from: the web's profileReadyForAi, checked before credits are spent. */
 export function profileHasSource(profile: unknown): boolean {
@@ -616,19 +645,27 @@ const tooBig = (profile: unknown) => JSON.stringify(profile ?? {}).length > MAX_
 
 /** Fills id-only jobs from the jobs table; unknown ids are dropped (and not billed). An id-only job needs a UUID. */
 async function resolveJobs(jobs: Job[]): Promise<Job[]> {
-  const ids = jobs.filter((j) => !j.description).map((j) => j.id);
-  if (!ids.every(isValidUuid)) throw new SaasError(400, 'invalid_input', 'A job sent without a description needs its CareerAgent job id.');
+  if (!jobs.filter((j) => !j.description).every((j) => isValidUuid(j.id))) {
+    throw new SaasError(400, 'invalid_input', 'A job sent without a description needs its CareerAgent job id.');
+  }
+  // Every CareerAgent id: its text when none was sent, and its pay (from the index only, never from the request).
+  const ids = jobs.map((j) => j.id).filter(isValidUuid);
   const byId = new Map<string, any>();
   if (ids.length) {
     const { rows } = await pool.query(
-      `SELECT id::text, title, company, location, left(coalesce(cleaned_description, raw_description, ''), 4000) AS description
+      `SELECT id::text, title, company, location, left(coalesce(cleaned_description, raw_description, ''), 4000) AS description,
+         structured_metadata AS meta
        FROM jobs WHERE id = ANY($1::uuid[])`,
       [ids]
     );
-    for (const r of rows) byId.set(r.id, r);
+    for (const { meta, ...r } of rows) byId.set(r.id, { ...r, pay_lpa: payLpa(meta) });
   }
   return jobs
-    .map((j) => (j.description ? j : byId.get(j.id.toLowerCase()) ? { ...byId.get(j.id.toLowerCase()), id: j.id } : null))
+    .map((j) => {
+      const known = byId.get(j.id.toLowerCase());
+      if (j.description) return { id: j.id, title: j.title, company: j.company, location: j.location, description: j.description, pay_lpa: known?.pay_lpa };
+      return known ? { ...known, id: j.id } : null;
+    })
     .filter((j): j is Job => j !== null);
 }
 
@@ -839,7 +876,8 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'draft')) return reply;
     const out = await metered(reply, g,
       meter(g, 'ai_drafts', 1, () => model.generateJson(draftPrompt({ ...body, job }), MAX_OUTPUT.draft),
-        (text) => (body.kind === 'answer' ? parseDraft(text) : parseDraft(text, promptProfile(body.profile))), undefined, reply.log));
+        (text) => (body.kind === 'answer' ? parseDraft(text) : parseDraft(text, promptProfile(body.profile, { drop: [...CURRENT_PAY, ...EXPECTED_PAY] }))),
+        undefined, reply.log));
     if (!out) return reply;
     return { kind: body.kind, text: out.parsed, creditsLeft: out.creditsLeft };
   });

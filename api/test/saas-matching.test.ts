@@ -324,10 +324,13 @@ describe('POST /v1/cron/match', () => {
     expect((await runMatch()).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
   });
 
-  it('uses preferred_cities and work_mode, and keeps pay out of the prompt', async () => {
+  it('uses preferred_cities and work_mode; the prompt has the expected CTC and the posting\'s pay in LPA, not the current CTC', async () => {
     const u = await signIn('pro');
-    await putProfile(u.cookie, { target_roles: ['engineer'], preferred_cities: ['Pune'], work_mode: 'hybrid', expected_ctc_lpa: 40 });
-    const pune = await seedJob({ title: 'Engineer Pune', location: 'Pune, India', workplace_type: 'hybrid' });
+    await putProfile(u.cookie, { target_roles: ['engineer'], preferred_cities: ['Pune'], work_mode: 'hybrid', expected_ctc_lpa: 40, current_ctc_lpa: 31 });
+    const pune = await seedJob({
+      title: 'Engineer Pune', location: 'Pune, India', workplace_type: 'hybrid',
+      structured_metadata: JSON.stringify({ rules: { salary_min: 1800000, salary_max: 2400000, currency: 'INR', salary_period: 'year' } }),
+    });
     const remote = await seedJob({ title: 'Engineer', location: 'Anywhere', workplace_type: 'remote' });
     await seedJob({ title: 'Engineer', location: 'Pune, India', workplace_type: 'onsite' }); // not hybrid
     await seedJob({ title: 'Engineer', location: 'Mumbai, India', workplace_type: 'hybrid' }); // not a preferred city
@@ -343,7 +346,10 @@ describe('POST /v1/cron/match', () => {
     const scored = (await pool.query('SELECT job_id FROM user_job_scores')).rows.map((r) => r.job_id);
     expect(scored.sort()).toEqual([pune, remote].sort());
     expect(prompt).toContain('"preferred_cities":["Pune"]');
-    expect(prompt).not.toContain('ctc');
+    // Owner decision (Oct 24): pay fit is scored. The expected CTC goes in; the current CTC stays out.
+    expect(prompt).toContain('"expected_ctc_lpa":40');
+    expect(prompt).not.toContain('current_ctc_lpa');
+    expect(prompt).toContain('"pay_lpa":"18-24"');
   });
 
   it('caps each user at MATCH_MAX_PER_USER per run and MATCH_DAILY_PER_USER per UTC day, credits or not', async () => {

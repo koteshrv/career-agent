@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { pool } from '../db';
 import { redis } from '../redis';
 import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
-import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } from './ai';
+import { evaluateJobs, geminiClient, payLpa, storeScores, type Job, type ModelClient } from './ai';
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
@@ -179,7 +179,7 @@ async function similarities(vec: string | null, ids: string[]): Promise<Map<stri
 /** Rows of `jobs j` (JOB_ITEM_COLUMNS, description, meta, score, verdict, similarity) -> Candidate, with the estimated match. */
 function shape(p: Profile, rows: any[]): Candidate[] {
   return rows.map(({ description, meta, score, verdict, similarity, ...item }) => ({
-    id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
+    id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description, pay_lpa: payLpa(meta),
     similarity: similarity ?? null, score: score ?? null, verdict: verdict ?? null, item,
     ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...jobYears(meta) }, similarity ?? null),
   }));
@@ -369,11 +369,11 @@ async function matchUser(
   const budget = Math.min(maxPerUser(), stage2N(), (pro ? dailyPerUser() : dailyFree()) - (await scoredToday(userId)));
   if (budget <= 0) return 0;
   const jobs: Job[] = (await stage1(userId, profile, { limit: stage1K(), unscored: true }, log)).jobs.slice(0, budget)
-    .map(({ id, title, company, location, description }) => ({ id, title, company, location, description }));
-  // The model sees what describes the candidate: not the digest, push and location settings, and not pay, which it cannot score.
+    .map(({ id, title, company, location, description, pay_lpa }) => ({ id, title, company, location, description, pay_lpa }));
+  // The model sees what describes the candidate: not the digest, push and location settings, and of pay only the
+  // expected CTC, which the rubric compares with a posting's stated pay (evaluatePrompt drops the current CTC).
   const {
-    min_score: _m, digest_enabled: _d, digest_frequency: _f, digest_weekday: _w, push_enabled: _p, open_to: _o,
-    current_ctc_lpa: _c, expected_ctc_lpa: _e, ...candidate
+    min_score: _m, digest_enabled: _d, digest_frequency: _f, digest_weekday: _w, push_enabled: _p, open_to: _o, ...candidate
   } = profile;
   const stored: { job_id: string; score: number }[] = [];
   for (let i = 0; i < jobs.length; i += BATCH) {

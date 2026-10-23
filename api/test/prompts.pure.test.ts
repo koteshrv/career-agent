@@ -228,3 +228,29 @@ describe('parseJson', () => {
     expect(ai.parseJson(reply).text).toContain('```bash');
   });
 });
+
+describe('pay fit in scoring', () => {
+  it('the rubric compares the posting\'s maximum with the expected CTC, penalty only, unknown changes nothing', () => {
+    expect(ai.EVALUATE_RUBRIC).toMatch(/pay_lpa maximum against their expected CTC.*More than 20% below it: minus 10 to 20\. Within or above it, or either unknown: no change\./);
+  });
+  it('scoring gets the expected CTC only; drafts get no pay; answers get both', () => {
+    const p = { headline: 'Dev', skills: ['Go'], expected_ctc_lpa: 30, current_ctc_lpa: 22, expectedCtcLpa: 30, currentCtcFixedLpa: 20 };
+    const scored = blocks(ai.evaluatePrompt(p, [{ id: 'a', title: 'Dev', pay_lpa: '18-24' }])).parsed;
+    expect(scored[0]).toMatchObject({ expected_ctc_lpa: 30, expectedCtcLpa: 30 });
+    expect(scored[0]).not.toHaveProperty('current_ctc_lpa');
+    expect(scored[0]).not.toHaveProperty('currentCtcFixedLpa');
+    expect(scored[1][0].pay_lpa).toBe('18-24');
+    const draft = blocks(ai.draftPrompt({ kind: 'cover_letter', job: { title: 'Dev', company: 'Acme' }, profile: p })).found[0];
+    expect(draft).not.toMatch(/ctc/i);
+    expect(blocks(ai.draftAnswerPrompt({ question: 'CTC?', job: {}, maxWords: 20, profile: ai.promptProfile(p, { contact: true }), resume: '' })).found[0]).toMatch(/current_ctc_lpa/);
+  });
+  it('payLpa: INR to lakhs, rules as fallback, "up to" without a minimum, nothing for other currencies or hourly pay', () => {
+    expect(ai.payLpa({ salary_min: 1200000, salary_max: 1800000, currency: 'INR' })).toBe('12-18');
+    expect(ai.payLpa({ rules: { salary_max: 2450000, currency: 'INR', salary_period: 'year' } })).toBe('up to 24.5');
+    expect(ai.payLpa({ salary_min: 12, salary_max: 18, currency: 'inr' })).toBe('12-18'); // already in lakhs
+    expect(ai.payLpa({ salary_min: 120000, salary_max: 150000, currency: 'USD' })).toBeUndefined();
+    expect(ai.payLpa({ rules: { salary_min: 500, salary_max: 800, currency: 'INR', salary_period: 'hour' } })).toBeUndefined();
+    expect(ai.payLpa({ salary_min: 1200000, currency: 'INR' })).toBeUndefined(); // no maximum to compare
+    expect(ai.payLpa(null)).toBeUndefined();
+  });
+});
