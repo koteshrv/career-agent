@@ -23,4 +23,9 @@ try {
   if (urls[1] === 'https://join.com/companies/acme?page=2') pass('page 2 url'); else fail(urls.join());
   try { await p.fetch({ name: 'A', careers_url: 'https://join.com/companies/a' }, { fetchText: async () => '<html></html>' }); fail('should throw without __NEXT_DATA__'); }
   catch { pass('throws when __NEXT_DATA__ missing'); }
+
+  const now = `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { pageData: {
+    company: { domain: 'acme' }, jobs: { items: [{ title: 'Dev', idParam: '1-dev', city: { cityName: 'Pune', countryName: 'India' } }], pagination: { pageCount: 1 } } } } } })}</script></html>`;
+  const nowJobs = await p.fetch({ name: 'Acme', careers_url: 'https://join.com/companies/acme' }, { fetchText: async () => now });
+  if (nowJobs.length === 1 && nowJobs[0].location === 'Pune, India') pass('reads the pageData layout, city + country'); else fail(JSON.stringify(nowJobs));
 } catch (e) { fail(`join tests crashed: ${e.message}`); }

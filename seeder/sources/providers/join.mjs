@@ -38,6 +38,12 @@ export function extractNextData(html) {
   try { return JSON.parse(match[1]); } catch { return null; }
 }
 
+// Since late 2026 join.com nests the board under pageProps.pageData; older pages used initialState.
+function pageState(data) {
+  const pp = data?.props?.pageProps;
+  return pp?.pageData || pp?.initialState || null;
+}
+
 /** @type {Provider} */
 export default {
   id: 'join',
@@ -58,7 +64,7 @@ export default {
     // regardless of the original careers_url.
     const firstHtml = await ctx.fetchText(baseUrl, { redirect: 'error' });
     const firstData = extractNextData(firstHtml);
-    const state = firstData?.props?.pageProps?.initialState;
+    const state = pageState(firstData);
     if (!state) throw new Error('join: __NEXT_DATA__ not found or unexpected structure');
 
     const firstJobs = state.jobs?.items;
@@ -79,9 +85,7 @@ export default {
     for (let page = 2; page <= pageCount; page++) {
       const html = await ctx.fetchText(`${baseUrl}?page=${page}`, { redirect: 'error' });
       const data = extractNextData(html);
-      const pageState = data?.props?.pageProps?.initialState;
-      if (!pageState) throw new Error('join: __NEXT_DATA__ not found or unexpected structure');
-      const pageItems = pageState.jobs?.items;
+      const pageItems = pageState(data)?.jobs?.items;
       if (!Array.isArray(pageItems)) throw new Error('join: __NEXT_DATA__ not found or unexpected structure');
       allItems.push(...pageItems);
     }
@@ -94,7 +98,8 @@ export default {
       title: j.title || '',
       url: `https://join.com/companies/${companySlug}/jobs/${j.idParam}`,
       company: entry.name,
-      location: j.city?.cityName || '',
+      // "Augsburg, Germany": the country lets the India gate tell foreign cities apart
+      location: [j.city?.cityName, j.city?.countryName].filter(Boolean).join(', '),
     }));
   },
 };
