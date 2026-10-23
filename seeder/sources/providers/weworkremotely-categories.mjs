@@ -19,11 +19,23 @@ export default {
     const cats = Array.isArray(entry?.categories) && entry.categories.length ? entry.categories : CATEGORIES;
     const seen = new Set();
     const out = [];
+    let failed = 0;
+    let lastError;
     for (const cat of cats) {
       if (!/^[a-z0-9-]+$/.test(cat)) continue;
-      const xml = await ctx.fetchText(`https://weworkremotely.com/categories/${cat}.rss`, { redirect: 'error' });
+      // Feeds run to ~850 KB and WWR answers slowly at times: a long deadline, and one slow
+      // category must not cost the others.
+      let xml;
+      try {
+        xml = await ctx.fetchText(`https://weworkremotely.com/categories/${cat}.rss`, { redirect: 'error', timeoutMs: 45_000 });
+      } catch (e) {
+        failed += 1;
+        lastError = e;
+        continue;
+      }
       for (const j of parseWwrFeed(xml)) if (!seen.has(j.url)) { seen.add(j.url); out.push(j); }
     }
+    if (failed && !out.length) throw lastError;
     return out;
   },
 };
