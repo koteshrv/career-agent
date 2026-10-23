@@ -155,8 +155,8 @@ export function Privacy() {
         <p>
           Resume PDFs you upload (one on Free and Basic, up to four on Pro) and the text your browser read from them, and
           tailored resumes or cover letters you choose to save (the latest five on Free and Basic, thirty on Pro, each deleted
-          after 90 days). The PDF files are encrypted (AES-256-GCM) and stored on our own server in India; the resume text is kept in
-          our database beside them. Your stored resume's text is used for AI answers and tailored resumes, and is
+          after 90 days). The PDF files are encrypted (AES-256-GCM) and stored on our own server in India; the resume text (and the sections you fill in
+          for tailoring) is kept in our database beside them. Your stored resumes' text is used for AI answers and tailored resumes, and is
           processed by our AI provider as described below. You can download or delete any of them at any time, and
           deleting your account deletes them all.
         </p>
@@ -389,7 +389,7 @@ export function Terms() {
         <ul>
           <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit. With an account, Free also includes a few AI credits each month.</li>
           <li><strong>Basic.</strong> Everything in Free with more AI credits each month, for the AI features you run yourself.</li>
-          <li><strong>Pro.</strong> Everything in Basic with more AI credits still and up to four stored resumes. Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by push notification.</li>
+          <li><strong>Pro.</strong> Everything in Basic with more AI credits still and up to ten stored resumes (five on Free and Basic). Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by push notification.</li>
           <li>Every plan has one monthly pool of AI credits, and each AI action spends its share: one credit per job match evaluation, per cover letter or cold email and per resume import, two per tailored resume, and a quarter of a credit per application question the extension answers. The <Link to="/pricing" className={a}>Pricing</Link> page lists the current credits for each plan.</li>
           <li>Credits reset at the start of each monthly period (the 1st of the month on Free, the billing date on Basic and Pro) and do not roll over. 3-month and one-time periods get the credits each month, not all at once.</li>
           <li>A failed AI request costs nothing: whatever it reserved is returned automatically.</li>

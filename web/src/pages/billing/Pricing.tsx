@@ -24,7 +24,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What is the difference between Basic and Pro?',
-    a: 'Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, keeps up to 4 resumes, and adds background matching: new jobs are scored for you every few hours, without using your credits, with alerts by push or Telegram.',
+    a: `Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, keeps up to ${RESUME_LIMITS.pro} resumes, and adds background matching: new jobs are scored for you every few hours, without using your credits, with alerts by push or Telegram.`,
   },
   {
     q: 'Can I cancel, switch plans or get a refund?',

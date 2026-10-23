@@ -1,10 +1,12 @@
 import { BETA_FREE } from '../../lib/beta';
 import { useState } from 'react';
-import { Download, Star, Trash2, Upload } from 'lucide-react';
+import { Download, Pencil, Star, Trash2, Upload } from 'lucide-react';
 import { ApiError, saas } from '../../lib/saas/client';
 import { useDocuments, useResumes } from '../../lib/saas/hooks';
 import { DOCUMENT_DAYS, DOCUMENT_LIMITS, limitInfo, RESUME_LIMITS } from '../../lib/saas/limits';
-import { readResumeText } from '../../lib/resumeText';
+import { BASE_ACCEPT, baseName, baseReady, structureBase, supportsBases, typeLabel, uploadBase } from '../../lib/resumeBases';
+import { getStoredProfile } from '../../lib/profileStorage';
+import { Input } from '../ui/field';
 import { useAuth } from '../../context/AuthContext';
 import { Section } from '../ui/page';
 import { Button } from '../ui/button';
@@ -16,7 +18,6 @@ import { formatDate } from './format';
 
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const MAX_BYTES = 2 * 1024 * 1024;
 
 function saveBlob(blob: Blob, name: string) {
   const a = document.createElement('a');
@@ -26,31 +27,32 @@ function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** PDFs kept in the account (1 free, 4 Pro). Hidden on an API without /v1/resumes. */
+/**
+ * Base resumes kept in the account (5 on Free, 10 on Pro): PDF, Word, text or the user's own LaTeX, each named, one
+ * the default. Tailoring starts from one and never changes it. Hidden on an API without /v1/resumes.
+ */
 export function AccountResumes() {
   const { session } = useAuth();
   const plan = session?.subscription.plan === 'pro' ? 'pro' : 'free';
   const { data, mutate } = useResumes();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [limit, setLimit] = useState<{ message: string; upgrade: boolean } | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   if (!data) return null;
   const resumes = data.resumes ?? [];
   const cap = RESUME_LIMITS[plan];
+  const named = resumes.some(supportsBases);
 
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setLimit(null);
-    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return toast('Choose a PDF.', 'error');
-    if (file.size > MAX_BYTES) return toast('Keep the PDF under 2 MB.', 'error');
-    setBusy(true);
+    setBusy('upload');
     try {
-      const text = await readResumeText(file);
-      if (text.length < 50) throw new Error('No text could be read from that PDF. Export a text-based PDF rather than a scan.');
-      await saas().uploadResume({ file, text: text.slice(0, 50_000) });
+      await uploadBase(file);
       await mutate();
       toast(`Kept ${file.name} in your account`, 'success');
     } catch (err) {
@@ -58,50 +60,79 @@ export function AccountResumes() {
       if (info) setLimit(info);
       else toast(say(err), 'error');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
-  const act = async (fn: () => Promise<unknown>, done?: string) => {
+  const act = async (key: string, fn: () => Promise<unknown>, done?: string) => {
+    setBusy(key);
     try {
       await fn();
       await mutate();
       if (done) toast(done, 'success');
     } catch (err) {
       toast(say(err), 'error');
+    } finally {
+      setBusy(null);
     }
+  };
+  const rename = (id: string, name: string) => {
+    setRenaming(null);
+    if (name.trim()) void act(`rename:${id}`, () => saas().updateResume(id, { name: name.trim() }));
   };
 
   return (
     <Section
       id="resumes"
       title="Resumes"
-      description={`PDFs kept in your account, so they follow you to any browser. Mark the one to use by default as primary.${BETA_FREE ? "" : " "}${BETA_FREE ? "" : plan === 'pro' ? `Pro keeps ${cap}.` : `Free keeps ${cap}; Pro keeps ${RESUME_LIMITS.pro}.`}`}
+      description={`Keep a resume for each kind of role (say Backend and Data engineering): a PDF, a Word file, plain text or your own LaTeX. Tailoring starts from the one you pick, the default first, and never changes it.${BETA_FREE ? '' : plan === 'pro' ? ` Pro keeps ${cap}.` : ` Free keeps ${cap}; Pro keeps ${RESUME_LIMITS.pro}.`}`}
       panel
       actions={BETA_FREE ? undefined : <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{resumes.length} of {cap}</span>}
     >
       {resumes.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No resumes yet. Add a PDF up to 2 MB.</p>
+        <p className="text-sm text-muted-foreground">No resumes yet. Add one up to 2 MB.</p>
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border">
           {resumes.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3">
               <div className="min-w-0 flex-1 basis-48">
-                <p className="truncate text-sm font-medium text-foreground" title={r.filename}>{r.filename}</p>
-                <p className="text-xs text-muted-foreground">{kb(r.size)} · added {formatDate(r.created_at)}</p>
+                {renaming?.id === r.id ? (
+                  <form onSubmit={(e) => { e.preventDefault(); rename(r.id, renaming.name); }} className="flex gap-2">
+                    <Input aria-label="Resume name" autoFocus maxLength={80} value={renaming.name} onChange={(e) => setRenaming({ id: r.id, name: e.target.value })} onBlur={() => rename(r.id, renaming.name)} onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)} />
+                  </form>
+                ) : (
+                  <p className="truncate text-sm font-medium text-foreground" title={r.filename}>{baseName(r)}</p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {[named && typeLabel(r), r.filename !== baseName(r) && r.filename, kb(r.size), `added ${formatDate(r.created_at)}`].filter(Boolean).join(' · ')}
+                </p>
+                {supportsBases(r) && !baseReady(r) && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Not ready for tailoring yet: fill its sections{' '}
+                    <button type="button" className="underline hover:text-foreground" disabled={busy !== null} onClick={() => act(`data:${r.id}`, () => structureBase(r.id, 'profile', getStoredProfile()), 'Filled from your profile')}>from your profile</button>{' '}
+                    or{' '}
+                    <button type="button" className="underline hover:text-foreground" disabled={busy !== null} onClick={() => act(`data:${r.id}`, () => structureBase(r.id, 'ai', getStoredProfile()), 'Read with AI')}>by reading it with AI</button>
+                    {BETA_FREE ? '' : ' (1 credit)'}.{busy === `data:${r.id}` && ' Working…'}
+                  </p>
+                )}
               </div>
               {r.is_primary ? (
-                <Chip size="sm" tone="good">Primary</Chip>
+                <Chip size="sm" tone="good">Default</Chip>
               ) : (
-                <Button size="sm" variant="ghost" onClick={() => act(() => saas().setPrimaryResume(r.id), `${r.filename} is now primary`)}>
+                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => act(`primary:${r.id}`, () => saas().setPrimaryResume(r.id), `${baseName(r)} is now the default`)}>
                   <Star />
-                  Make primary
+                  Make default
                 </Button>
+              )}
+              {supportsBases(r) && (
+                <IconButton label={`Rename ${baseName(r)}`} size="sm" onClick={() => setRenaming({ id: r.id, name: baseName(r) })}>
+                  <Pencil />
+                </IconButton>
               )}
               <IconButton label={`Download ${r.filename}`} size="sm" onClick={() => saas().resumeFile(r.id).then((b) => saveBlob(b, r.filename), (err) => toast(say(err), 'error'))}>
                 <Download />
               </IconButton>
-              <IconButton label={`Delete ${r.filename}`} size="sm" tone="danger" onClick={() => act(() => saas().deleteResume(r.id), `Deleted ${r.filename}`)}>
+              <IconButton label={`Delete ${baseName(r)}`} size="sm" tone="danger" disabled={busy !== null} onClick={() => act(`delete:${r.id}`, () => saas().deleteResume(r.id), `Deleted ${baseName(r)}`)}>
                 <Trash2 />
               </IconButton>
             </li>
@@ -121,13 +152,14 @@ export function AccountResumes() {
       )}
 
       <div className="mt-4">
-        <Button asChild disabled={busy}>
+        <Button asChild disabled={busy === 'upload'}>
           <label className="cursor-pointer">
             <Upload />
-            {busy ? 'Uploading' : 'Add a PDF'}
-            <input type="file" accept="application/pdf,.pdf" onChange={upload} disabled={busy} className="sr-only" />
+            {busy === 'upload' ? 'Uploading' : 'Add a resume'}
+            <input type="file" accept={named || resumes.length === 0 ? BASE_ACCEPT : 'application/pdf,.pdf'} onChange={upload} disabled={busy === 'upload'} className="sr-only" />
           </label>
         </Button>
+        <p className="mt-1.5 text-xs text-muted-foreground">PDF, Word (.docx), .txt, .md or .tex, up to 2 MB. A .tex is checked: no \input, images or shell commands.</p>
       </div>
       <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </Section>

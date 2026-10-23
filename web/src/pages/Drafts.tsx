@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound } from 'lucide-react';
-import { diffResumes } from '../lib/resumeDiff';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound, FileCode, Loader2 } from 'lucide-react';
 import { draftKey, getDraft, saveDraft } from '../lib/drafts';
 import { Button } from '../components/ui/button';
-import { Field, Input, Textarea } from '../components/ui/field';
+import { Field, Input, Select, Textarea } from '../components/ui/field';
 import { SegmentedControl } from '../components/ui/segmented';
 import { Page, PageHeader } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
@@ -13,16 +12,16 @@ import { ResumeFirst } from '../components/ResumeFirst';
 import { sendExtensionMessage, type MaterialKind } from '../lib/extensionBridge';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
-import { cn } from '../lib/utils';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { UpgradeDialog } from '../components/billing/UpgradeDialog';
 import { useAiGate } from '../lib/saas/flags';
 import { BETA_FREE } from '../lib/beta';
 import { aiError, draftWithAi, tailorResume } from '../lib/saas/ai';
 import { ApiError, saas } from '../lib/saas/client';
-import { parseResumeDraft, profileResume, resumeText, type TailoredResume } from '../lib/tailoredResume';
-import { ResumeEditor, ResumePreview } from '../components/ResumeEditor';
-import { useDocuments } from '../lib/saas/hooks';
+import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
+import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
+import { ResumeEditor, ResumePreview, TailorChanges } from '../components/ResumeEditor';
+import { useDocuments, useResumes } from '../lib/saas/hooks';
 
 const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
@@ -41,6 +40,24 @@ function readContext(): { jobId?: string; company: string; title: string; descri
 
 /** An API that predates a route answers 404 with no `code` (a missing job is 404 not_found). */
 const notOnServer = (e: unknown) => e instanceof ApiError && e.status === 404 && !e.code;
+const isTex = (text: string) => /\\begin\s*\{document\}/.test(text);
+const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// The look and the personal lines are the user's choice across jobs: remembered in this browser.
+const LOOK_KEY = 'careeragent_resume_look';
+function readLook(): { template: ResumeTemplate; details: string[] } {
+  try {
+    const v = JSON.parse(localStorage.getItem(LOOK_KEY) || 'null');
+    return { template: TEMPLATES.some((t) => t.value === v?.template) ? v.template : 'classic', details: Array.isArray(v?.details) ? v.details : [] };
+  } catch {
+    return { template: 'classic', details: [] };
+  }
+}
+const writeLook = (look: { template: ResumeTemplate; details: string[] }) => {
+  try {
+    localStorage.setItem(LOOK_KEY, JSON.stringify(look));
+  } catch { /* private mode: not remembered */ }
+};
 
 const toBase64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -51,6 +68,7 @@ const toBase64 = (blob: Blob) =>
   });
 const fromBase64 = (b64: string) => new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'application/pdf' });
 
+type View = 'changes' | 'edit' | 'preview';
 
 export function Drafts() {
   const [params] = useSearchParams();
@@ -61,76 +79,155 @@ export function Drafts() {
   const [company, setCompany] = useState(params.get('company') || ctx?.company || '');
   const [jobTitle, setJobTitle] = useState(params.get('title') || ctx?.title || '');
   const [description, setDescription] = useState(ctx?.description || '');
-  // Letters and emails are text; a resume is the structured JSON from POST /v1/ai/tailor.
+  // Letters and emails are text; a tailored resume is the structured JSON, or the user's own LaTeX, tailored.
   const [output, setOutput] = useState('');
   const [resume, setResume] = useState<TailoredResume | null>(null);
+  const [tex, setTex] = useState<string | null>(null);
   // Bumped when a different resume loads, so the editor drops its local text.
   const [resumeVersion, setResumeVersion] = useState(0);
-  const [dropped, setDropped] = useState<string[]>([]);
+  const [edits, setEdits] = useState<TailorEdit[]>([]);
+  const [changes, setChanges] = useState<string[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [notes, setNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const aiGate = useAiGate('ai_drafts');
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [pdf, setPdf] = useState<string | null>(null);
+  // A PDF from before JSON resumes: it still downloads, there is nothing to edit.
+  const [legacyPdf, setLegacyPdf] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   // Which of the new routes this API does not have yet (web can deploy before the API).
   const [missing, setMissing] = useState<{ tailor?: boolean; render?: boolean }>({});
-  const [view, setView] = useState<'edit' | 'preview' | 'compare'>('edit');
-  const [changes, setChanges] = useState<string[]>([]);
+  const [view, setView] = useState<View>('changes');
   const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [look, setLookState] = useState(readLook);
+  const setLook = (next: Partial<typeof look>) => setLookState((l) => {
+    const v = { ...l, ...next };
+    writeLook(v);
+    return v;
+  });
+
+  // The base: a stored resume (the default preselected) or the profile.
+  const resumes = useResumes();
+  const bases = (resumes.data?.resumes ?? []).filter(supportsBases);
+  const [baseId, setBaseId] = useState<string>('');
+  const chosen = bases.find((r) => r.id === baseId);
+  const [baseBusy, setBaseBusy] = useState<string | null>(null);
+  useEffect(() => {
+    if (!baseId && resumes.data) setBaseId(bases.find((r) => r.is_primary)?.id ?? 'profile');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumes.data, baseId]);
+
   const key = draftKey(kind, ctx?.jobId, company, jobTitle);
   const isResume = kind === 'resume';
   useEffect(() => {
     const d = getDraft(key);
     const r = isResume && d ? parseResumeDraft(d.text) : null;
+    const t = isResume && d && !r && isTex(d.text) ? d.text : null;
     setOutput(isResume ? '' : d?.text ?? '');
     setResume(r);
+    setTex(t);
     setResumeVersion((v) => v + 1);
-    setDropped([]);
-    // An older draft's PDF was typeset from LaTeX; it still downloads, but there is nothing to edit.
-    setPdf(d?.pdf ?? null);
+    setEdits([]);
+    setRejected([]);
+    setNotes([]);
+    setLegacyPdf(isResume && !r && !t ? d?.pdf ?? null : null);
     setChanges(d?.changes ?? []);
     setSavedAt(d?.savedAt ?? null);
-    setView('edit');
+    if (d?.baseId) setBaseId(d.baseId);
+    setView('changes');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  const persist = (text: string, pdfData: string | null, changeList: string[]) => {
+  const persist = (text: string, changeList: string[]) => {
     const now = new Date().toISOString();
-    saveDraft({ key, jobId: ctx?.jobId, company, title: jobTitle, kind, text, pdf: pdfData, changes: changeList, savedAt: now });
+    saveDraft({ key, jobId: ctx?.jobId, company, title: jobTitle, kind, text, pdf: null, changes: changeList, ...(isResume ? { baseId } : {}), savedAt: now });
     setSavedAt(now);
   };
   const profile = getStoredProfile();
   const current = KINDS.find((k) => k.value === kind)!;
-  const needsResume = !useProfileReadyForAi() && aiGate === 'ok';
+  const needsResume = !useProfileReadyForAi() && aiGate === 'ok' && !(isResume && chosen && baseReady(chosen));
 
   useEffect(() => {
     const k = params.get('kind') as MaterialKind | null;
     if (k && KINDS.some((x) => x.value === k)) setKind(k);
   }, [params]);
 
-  const loadResume = (r: TailoredResume, changeList: string[]) => {
+  // What renders: the tailored resume in the chosen look, with the personal lines the user ticked.
+  const details = personalDetails(profile);
+  const rendered = useMemo<TailoredResume | null>(
+    () => (resume ? { ...resume, template: look.template, details: details.filter((d) => look.details.includes(d.key)).map((d) => d.line) } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resume, look]
+  );
+
+  // One cached PDF for what is on screen; any edit, template or detail change makes it stale.
+  const pdfKey = tex ?? (rendered ? JSON.stringify(rendered) : '');
+  const pdfCache = useRef<{ key: string; blob: Blob } | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  const loadResult = (r: TailoredResume | null, t: string | null, changeList: string[]) => {
     setResume(r);
+    setTex(t);
     setResumeVersion((v) => v + 1);
-    setPdf(null);
+    setLegacyPdf(null);
     setChanges(changeList);
-    setView('edit');
-    persist(JSON.stringify(r), null, changeList);
+    setView('changes');
+    persist(t ?? JSON.stringify(r), changeList);
   };
-  // An edit makes the PDF stale; the next download renders again.
   const editResume = (r: TailoredResume) => {
     setResume(r);
-    setPdf(null);
-    persist(JSON.stringify(r), null, changes);
+    persist(JSON.stringify(r), changes);
+  };
+  const editTex = (t: string) => {
+    setTex(t);
+    persist(t, changes);
   };
   const fromProfile = () => {
     setError(null);
-    setDropped([]);
-    loadResume(profileResume(profile), []);
+    setEdits([]);
+    setRejected([]);
+    setNotes([]);
+    loadResult(profileResume(profile), null, []);
+  };
+
+  const prepareBase = async (how: 'profile' | 'ai') => {
+    if (!chosen) return;
+    setBaseBusy(how);
+    try {
+      await structureBase(chosen.id, how, profile);
+      await resumes.mutate();
+      toast(how === 'profile' ? 'Filled from your profile. You can tailor it now.' : 'Read with AI. You can tailor it now.', 'success');
+    } catch (e) {
+      const { message, upgrade } = aiError(e);
+      if (upgrade) setUpgradeOpen(true);
+      else toast(message, 'error');
+    } finally {
+      setBaseBusy(null);
+    }
+  };
+  const uploadNewBase = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBaseBusy('upload');
+    try {
+      const { resume: stored } = await uploadBase(file);
+      await resumes.mutate();
+      setBaseId(stored.id);
+      toast(`Kept ${file.name} as a resume in your account`, 'success');
+    } catch (err) {
+      toast(say(err), 'error');
+    } finally {
+      setBaseBusy(null);
+    }
   };
 
   const generate = async () => {
     if (aiGate !== 'ok' || needsResume) return; // Enter in a field submits even when the button is gated.
+    if (isResume && chosen && !baseReady(chosen)) return;
     setError(null);
     setCopied(false);
     setBusy(true);
@@ -138,15 +235,17 @@ export function Drafts() {
     const endpoint = isResume ? 'POST /v1/ai/tailor' : 'POST /v1/ai/draft';
     try {
       if (isResume) {
-        const res = await tailorResume({ job, profile });
-        loadResume(res.resume, res.changes ?? []);
-        setDropped(res.dropped ?? []);
-        addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle }, responseBody: { experience: res.resume.experience.length, dropped: res.dropped?.length ?? 0, creditsLeft: res.creditsLeft } });
+        const res = await tailorResume({ job, profile, ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) });
+        setEdits(res.edits ?? []);
+        setRejected(res.rejected ?? res.dropped ?? []);
+        setNotes(res.notes ?? []);
+        loadResult(res.resume ?? null, res.tex ?? null, res.changes ?? []);
+        addLog({ endpoint, action: 'Draft: Tailored resume', timestamp: new Date().toISOString(), status: 200, requestBody: { company, title: jobTitle, base: chosen ? typeLabel(chosen) : 'profile' }, responseBody: { edits: res.edits?.length ?? res.changes.length, rejected: res.rejected?.length ?? 0, creditsLeft: res.creditsLeft } });
       } else {
         const res = await draftWithAi({ kind, job, profile });
         setOutput(res.text);
         setChanges([]);
-        persist(res.text, null, []);
+        persist(res.text, []);
         addLog({
           endpoint,
           action: `Draft: ${current.label}`,
@@ -170,7 +269,7 @@ export function Drafts() {
     }
   };
 
-  const plainText = isResume ? (resume ? resumeText(resume) : '') : output;
+  const plainText = isResume ? (tex ?? (rendered ? resumeText(rendered) : '')) : output;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(plainText);
@@ -193,19 +292,19 @@ export function Drafts() {
   const downloadText = () => saveFile(new Blob([output], { type: 'text/markdown' }), `${fileStem}.md`);
 
   /** The current resume's PDF: the cached one, or a fresh render on the server. Null after telling the user why not. */
-  const ensurePdf = async (): Promise<Blob | null> => {
-    if (pdf) return fromBase64(pdf);
-    if (!resume) return null;
+  const ensurePdf = async (quiet = false): Promise<Blob | null> => {
+    if (legacyPdf) return fromBase64(legacyPdf);
+    if (pdfCache.current?.key === pdfKey) return pdfCache.current.blob;
+    if (!tex && !rendered) return null;
     setRendering(true);
     try {
-      const blob = await saas().renderResume(resume);
-      const b64 = await toBase64(blob);
-      setPdf(b64);
-      persist(JSON.stringify(resume), b64, changes);
+      const blob = tex ? await saas().renderLatex(tex) : await saas().renderResume(rendered!);
+      pdfCache.current = { key: pdfKey, blob };
       return blob;
     } catch (e) {
       if (notOnServer(e)) setMissing((m) => ({ ...m, render: true }));
-      else toast(e instanceof Error ? e.message : String(e), 'error');
+      else if (quiet) setPreviewError(say(e));
+      else toast(say(e), 'error');
       return null;
     } finally {
       setRendering(false);
@@ -215,8 +314,29 @@ export function Drafts() {
     const blob = await ensurePdf();
     if (blob) saveFile(blob, `${fileStem}.pdf`);
   };
+  const downloadTex = async () => {
+    try {
+      const blob = tex ? new Blob([tex], { type: 'application/x-tex' }) : await saas().renderResume(rendered!, 'tex');
+      saveFile(blob, `${fileStem}.tex`);
+    } catch (e) {
+      toast(say(e), 'error');
+    }
+  };
 
-  // Signed in on an API with /v1/documents, the PDF can be kept in the account (Account, Documents).
+  // The Preview tab shows the real PDF, typeset again whenever what it shows changed.
+  useEffect(() => {
+    if (view !== 'preview' || !isResume || missing.render) return;
+    let live = true;
+    setPreviewError(null);
+    void ensurePdf(true).then((blob) => {
+      if (live && blob) setPreviewUrl(URL.createObjectURL(blob));
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, pdfKey, isResume, missing.render]);
+
+  // Signed in on an API with /v1/documents, the PDF can be kept in the account (Account, Documents): one version per
+  // save, linked to the job and to the base resume it came from.
   const documents = useDocuments();
   const [keeping, setKeeping] = useState(false);
   const keepInAccount = async () => {
@@ -224,11 +344,11 @@ export function Drafts() {
     try {
       const file = await ensurePdf();
       if (!file) return;
-      await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: 'tailored_resume', company: company || undefined, title: jobTitle || undefined });
+      await saas().uploadDocument({ file, filename: `${fileStem}.pdf`, kind: 'tailored_resume', company: company || undefined, title: jobTitle || undefined, jobId: ctx?.jobId, resumeId: chosen?.id });
       await documents.mutate();
       toast('Saved to your account, under Account, Documents', 'success');
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
+      toast(say(e), 'error');
     } finally {
       setKeeping(false);
     }
@@ -241,23 +361,19 @@ export function Drafts() {
       await sendExtensionMessage({ action: 'save_resume', payload: { name: `${fileStem}.pdf`, type: 'application/pdf', data: await toBase64(file) } });
       toast('The extension will upload this resume when a form asks for one', 'success');
     } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
+      toast(say(e), 'error');
     }
   };
 
-  const diff = useMemo(
-    () => (isResume && resume ? diffResumes(resumeText(profileResume(profile)), resumeText(resume)) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isResume, resume]
-  );
-
+  const baseBlocked = isResume && chosen && !baseReady(chosen);
   const submit = (
-    <Button type="submit" variant="primary" disabled={busy || !description.trim()}>
-      <Sparkles className={busy ? 'animate-pulse' : ''} />
-      {busy ? 'Writing' : isResume ? 'Tailor resume with AI' : `Write ${current.label.toLowerCase()} with AI`}
+    <Button type="submit" variant="primary" disabled={busy || !description.trim() || Boolean(baseBlocked)}>
+      {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
+      {busy ? (isResume ? 'Tailoring' : 'Writing') : isResume ? 'Tailor resume with AI' : `Write ${current.label.toLowerCase()} with AI`}
     </Button>
   );
-  const hasOutput = isResume ? !!resume || !!pdf : !!output;
+  const hasResult = Boolean(resume || tex);
+  const hasOutput = isResume ? hasResult || !!legacyPdf : !!output;
 
   return (
     <Page width="wide">
@@ -266,7 +382,7 @@ export function Drafts() {
         title="Drafts"
         description={
           isResume
-            ? 'AI reorders and rewords your profile for the posting. It never adds employers, dates, degrees or numbers you did not list. Edit the wording, then download the PDF.' + (BETA_FREE ? '' : ' Tailoring uses one AI credit; the PDF is free.')
+            ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ' Tailoring uses one AI credit; the PDF is free.')
             : 'Written by AI from your profile and the posting.' + (BETA_FREE ? '' : ' Each draft uses one AI credit.') + ' Edit before you send.'
         }
       />
@@ -283,6 +399,47 @@ export function Drafts() {
             <p className="mb-1.5 text-sm font-medium text-foreground">What to draft</p>
             <SegmentedControl ariaLabel="Material" value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.value, label: k.label }))} />
           </div>
+          {isResume && (
+            <div className="space-y-2">
+              <Field label="Start from" hint={bases.length ? <>Your resumes are under <Link to="/account#resumes" className="underline">Account, Resumes</Link>.</> : 'Your profile, or a resume you upload (PDF, Word, text or your own LaTeX).'}>
+                <div className="flex flex-wrap gap-2">
+                  <Select className="min-w-0 flex-1" value={baseId || 'profile'} onChange={(e) => setBaseId(e.target.value)} disabled={busy}>
+                    <option value="profile">My profile</option>
+                    {bases.map((r) => (
+                      <option key={r.id} value={r.id}>{baseName(r)} · {typeLabel(r)}{r.is_primary ? ' · default' : ''}</option>
+                    ))}
+                  </Select>
+                  {resumes.data && (
+                    <Button asChild disabled={baseBusy === 'upload' || busy}>
+                      <label className="cursor-pointer">
+                        {baseBusy === 'upload' ? <Loader2 className="animate-spin" /> : <Upload />}
+                        {baseBusy === 'upload' ? 'Uploading' : 'Upload'}
+                        <input type="file" accept={BASE_ACCEPT} onChange={uploadNewBase} disabled={baseBusy === 'upload' || busy} className="sr-only" />
+                      </label>
+                    </Button>
+                  )}
+                </div>
+              </Field>
+              {baseBlocked && (
+                <div className="rounded-sm border border-border bg-muted p-3 text-sm">
+                  <p className="text-foreground">To tailor {baseName(chosen!)}, its sections need filling in once. Its file stays as it is.</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button type="button" size="sm" onClick={() => prepareBase('profile')} disabled={baseBusy !== null}>
+                      {baseBusy === 'profile' ? <Loader2 className="animate-spin" /> : <UserRound />}
+                      Use my profile’s details
+                    </Button>
+                    <Button type="button" size="sm" onClick={() => prepareBase('ai')} disabled={baseBusy !== null}>
+                      {baseBusy === 'ai' ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                      {baseBusy === 'ai' ? 'Reading' : `Read it with AI${BETA_FREE ? '' : ' (1 credit)'}`}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {chosen && isTexBase(chosen) && (
+                <p className="text-xs text-muted-foreground">Your LaTeX is tailored in place: the preamble, macros and layout stay yours; only bullet order and wording change.</p>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Company">
               <Input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Stripe" />
@@ -317,18 +474,24 @@ export function Drafts() {
               {current.title}
               {savedAt && <span className="whitespace-nowrap text-xs font-normal text-muted-foreground">saved {new Date(savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
             </h2>
-            {hasOutput && (
+            {hasOutput && !busy && (
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {isResume ? (
                   <>
                     {!missing.render && (
                       <Button size="sm" variant="primary" onClick={downloadPdf} disabled={rendering}>
-                        <Download />
-                        {rendering ? 'Making PDF' : 'Download PDF'}
+                        {rendering ? <Loader2 className="animate-spin" /> : <Download />}
+                        {rendering ? 'Making PDF' : 'PDF'}
+                      </Button>
+                    )}
+                    {hasResult && !missing.render && (
+                      <Button size="sm" onClick={downloadTex} title="The LaTeX source, to edit in Overleaf or the like">
+                        <FileCode />
+                        .tex
                       </Button>
                     )}
                     {documents.data && !missing.render && (
-                      <Button size="sm" onClick={keepInAccount} disabled={keeping || rendering} title="Keep this PDF in your account">
+                      <Button size="sm" onClick={keepInAccount} disabled={keeping || rendering} title="Keep this PDF in your account, linked to this job and the resume it came from">
                         <CloudUpload />
                         {keeping ? 'Saving' : 'Save to account'}
                       </Button>
@@ -364,83 +527,85 @@ export function Drafts() {
                   : 'PDF download is coming soon. Copy the text for now.'}
             </p>
           )}
-          {isResume && resume && !busy && (
-            <div className="border-b border-border px-4 py-2">
+          {isResume && hasResult && !busy && (
+            <div className="space-y-2 border-b border-border px-4 py-2">
               <SegmentedControl
                 size="sm"
                 ariaLabel="Resume view"
                 value={view}
                 onChange={setView}
                 options={[
+                  { value: 'changes', label: 'What changed' },
                   { value: 'edit', label: 'Edit' },
                   { value: 'preview', label: 'Preview' },
-                  { value: 'compare', label: 'Compare' },
                 ]}
               />
+              {resume && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+                  <label className="flex items-center gap-2">
+                    <span className="text-muted-foreground">Template</span>
+                    <Select aria-label="Template" value={look.template} onChange={(e) => setLook({ template: e.target.value as ResumeTemplate })} className="h-8 w-auto py-0">
+                      {TEMPLATES.map((t) => <option key={t.value} value={t.value} title={t.hint}>{t.label}</option>)}
+                    </Select>
+                  </label>
+                  {details.length > 0 && (
+                    <details className="relative">
+                      <summary className="cursor-pointer text-muted-foreground">Personal details ({look.details.filter((k) => details.some((d) => d.key === k)).length} shown)</summary>
+                      <fieldset className="mt-1.5 space-y-1">
+                        <legend className="sr-only">Personal details to show</legend>
+                        <p className="text-xs text-muted-foreground">Hidden unless you tick them. Common on Indian resumes; leave CTC off unless a recruiter asks.</p>
+                        {details.map((d) => (
+                          <label key={d.key} className="flex items-center gap-2">
+                            <input type="checkbox" checked={look.details.includes(d.key)} onChange={(e) => setLook({ details: e.target.checked ? [...look.details, d.key] : look.details.filter((k) => k !== d.key) })} />
+                            {d.line}
+                          </label>
+                        ))}
+                      </fieldset>
+                    </details>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {busy ? (
-            <div className="space-y-3 p-5" aria-busy="true">
+            <div className="space-y-3 p-5" aria-busy="true" aria-live="polite">
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" />
+                {isResume ? 'Tailoring: the AI plans edits to your resume, then each one is checked against what your resume says. Usually 10 to 30 seconds.' : 'Writing'}
+              </p>
               <div className="h-4 w-1/2 animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-full animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-11/12 animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-5/6 animate-pulse rounded-sm bg-muted" />
             </div>
-          ) : isResume && resume ? (
+          ) : isResume && hasResult ? (
             <div className="flex-1 overflow-auto">
-              {(changes.length > 0 || dropped.length > 0) && view !== 'preview' && (
-                <div className="space-y-2 border-b border-border px-4 py-3 text-sm">
-                  {changes.length > 0 && (
-                    <div>
-                      <p className="text-xs text-muted-foreground">What the AI says it changed</p>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-foreground">
-                        {changes.map((c, i) => <li key={i}>{c}</li>)}
-                      </ul>
-                    </div>
-                  )}
-                  {dropped.length > 0 && (
-                    <details>
-                      <summary className="cursor-pointer text-xs text-muted-foreground">Removed because your profile does not say it ({dropped.length})</summary>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-5 break-words text-muted-foreground">
-                        {dropped.map((d, i) => <li key={i}>{d}</li>)}
-                      </ul>
-                    </details>
-                  )}
+              {view === 'changes' ? (
+                <TailorChanges edits={edits} changes={changes} rejected={rejected} notes={notes} />
+              ) : view === 'edit' ? (
+                resume ? (
+                  <ResumeEditor key={resumeVersion} resume={resume} onChange={editResume} />
+                ) : (
+                  <Textarea aria-label="LaTeX source" value={tex ?? ''} onChange={(e) => editTex(e.target.value)} spellCheck={false} className="min-h-[480px] flex-1 rounded-none border-0 font-mono text-xs leading-relaxed focus:ring-0" />
+                )
+              ) : missing.render ? (
+                rendered ? <ResumePreview resume={rendered} /> : <p className="p-6 text-sm text-muted-foreground">PDF preview is coming soon.</p>
+              ) : rendering || (!previewUrl && !previewError) ? (
+                <p className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground" aria-live="polite">
+                  <Loader2 className="size-4 animate-spin" />
+                  Typesetting the PDF
+                </p>
+              ) : previewError ? (
+                <div className="space-y-2 p-4">
+                  <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{previewError}</p>
+                  {rendered && <ResumePreview resume={rendered} />}
                 </div>
-              )}
-              {view === 'edit' ? (
-                <ResumeEditor key={resumeVersion} resume={resume} onChange={editResume} />
-              ) : view === 'preview' ? (
-                <ResumePreview resume={resume} />
               ) : (
-                <>
-                  <p className="sticky top-0 border-b border-border bg-card px-4 py-2 text-xs text-muted-foreground">
-                    Against the facts in your profile ·{' '}
-                    <span className="text-success">{diff.filter((d) => d.kind === 'added').length} added</span> ·{' '}
-                    <span className="text-destructive">{diff.filter((d) => d.kind === 'removed').length} removed</span> · {diff.filter((d) => d.kind === 'same').length} kept
-                  </p>
-                  <ol className="p-2 font-sans text-sm leading-relaxed">
-                    {diff.map((d, i) => (
-                      <li
-                        key={i}
-                        className={cn(
-                          'flex gap-2 rounded-xs px-2 py-0.5',
-                          d.kind === 'added' && 'bg-tint-green text-foreground',
-                          d.kind === 'removed' && 'bg-tint-pink text-muted-foreground line-through decoration-destructive/60',
-                          d.kind === 'same' && 'text-muted-foreground'
-                        )}
-                      >
-                        <span aria-hidden="true" className="w-3 shrink-0 select-none text-center">{d.kind === 'added' ? '+' : d.kind === 'removed' ? '−' : ''}</span>
-                        <span className="sr-only">{d.kind === 'added' ? 'Added: ' : d.kind === 'removed' ? 'Removed: ' : ''}</span>
-                        <span className="min-w-0 break-words">{d.text}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </>
+                <iframe title="Resume PDF preview" src={previewUrl!} className="h-[75vh] min-h-[480px] w-full border-0" />
               )}
             </div>
-          ) : isResume && pdf ? (
+          ) : isResume && legacyPdf ? (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
               This is an older resume draft. Its PDF still downloads; tailor again to edit it here.
             </p>
@@ -448,7 +613,7 @@ export function Drafts() {
             <Textarea aria-label="Draft text" value={output} onChange={(e) => setOutput(e.target.value)} className="min-h-[380px] flex-1 rounded-none border-0 font-sans text-[15px] leading-relaxed focus:ring-0" />
           ) : (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
-              {isResume ? 'A one-page resume from the facts in your profile, reordered and reworded for this posting.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
+              {isResume ? 'A copy of your resume with the most relevant experience first, in one of four ATS-friendly templates or your own LaTeX. Every section stays.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
             </p>
           )}
         </div>

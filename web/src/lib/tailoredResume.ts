@@ -3,6 +3,18 @@ import type { CandidateProfile } from '../types/profile';
 /** The structured resume POST /v1/ai/tailor returns and POST /v1/resume/render typesets (career-agent-api src/saas/resume.ts). */
 export interface ResumeEntry { company: string; title: string; location: string; start: string; end: string; bullets: string[] }
 export interface ResumeEducation { institution: string; degree: string; field: string; year: string }
+/** Any other section (projects, certifications, achievements): kept whole by tailoring. */
+export interface ResumeSection { title: string; items: string[] }
+export type ResumeTemplate = 'classic' | 'modern' | 'compact' | 'india';
+/** The four looks POST /v1/resume/render typesets: all single column, standard headings, real text. */
+export const TEMPLATES: Array<{ value: ResumeTemplate; label: string; hint: string }> = [
+  { value: 'classic', label: 'Classic', hint: 'Serif, centred header, generous spacing.' },
+  { value: 'modern', label: 'Modern', hint: 'Sans, left-aligned header, ruled headings.' },
+  { value: 'compact', label: 'Compact', hint: 'Tighter type and spacing, to fit one page.' },
+  { value: 'india', label: 'India', hint: 'Profile Summary, Key Skills, education before projects, optional personal details.' },
+];
+/** One edit tailoring made (POST /v1/ai/tailor `edits`). */
+export interface TailorEdit { kind: 'summary' | 'skills' | 'order' | 'rewrite'; where: string; before: string; after: string }
 export interface TailoredResume {
   name: string;
   headline: string;
@@ -11,6 +23,10 @@ export interface TailoredResume {
   skills: string[];
   experience: ResumeEntry[];
   education: ResumeEducation[];
+  sections?: ResumeSection[];
+  /** Optional personal lines ("Notice period: 30 days"): only what the user chose to show. */
+  details?: string[];
+  template?: ResumeTemplate;
   paper?: 'a4' | 'us-letter';
 }
 
@@ -29,7 +45,25 @@ export function profileResume(p: CandidateProfile): TailoredResume {
       company: e.company, title: e.role, location: '', start: e.startDate, end: e.current ? 'Present' : e.endDate, bullets: bulletsOf(e.description),
     })),
     education: p.education.map((e) => ({ institution: e.institution, degree: e.degree, field: e.fieldOfStudy, year: e.graduationYear })),
+    sections: p.keyAccomplishments?.length ? [{ title: 'Achievements', items: p.keyAccomplishments }] : [],
   };
+}
+
+/**
+ * The India-style personal lines the profile can fill: notice period, CTC, location, experience. Off by default;
+ * the Drafts page adds only the ones the user ticks.
+ */
+export function personalDetails(p: CandidateProfile): Array<{ key: string; line: string }> {
+  const lpa = (n?: number | null) => (n || n === 0 ? `${n} LPA` : '');
+  const out = [
+    { key: 'notice', line: p.noticePeriodDays || p.noticePeriodDays === 0 ? `Notice period: ${p.noticePeriodDays === 0 ? 'Immediate' : `${p.noticePeriodDays} days`}${p.servingNotice ? ' (serving notice)' : ''}` : '' },
+    { key: 'experience', line: p.totalExperienceYears ? `Total experience: ${p.totalExperienceYears} years` : '' },
+    { key: 'ctc', line: lpa(p.currentCtcFixedLpa) && `Current CTC: ${lpa((p.currentCtcFixedLpa ?? 0) + (p.currentCtcVariableLpa ?? 0))}` },
+    { key: 'expected', line: lpa(p.expectedCtcLpa) && `Expected CTC: ${lpa(p.expectedCtcLpa)}` },
+    { key: 'city', line: p.currentCity ? `Current location: ${p.currentCity}` : '' },
+    { key: 'preferred', line: p.preferredCities?.length ? `Preferred locations: ${p.preferredCities.join(', ')}` : '' },
+  ];
+  return out.filter((d) => d.line);
 }
 
 /** Plain text, for Copy and the Compare view. */
@@ -41,6 +75,8 @@ export function resumeText(r: TailoredResume): string {
     r.skills.length ? `Skills\n${r.skills.join(', ')}` : '',
     r.experience.length ? `Experience\n${r.experience.map((e) => [[e.title, e.company].filter(Boolean).join(', '), dates(e), ...e.bullets.map((b) => `- ${b}`)].filter(Boolean).join('\n')).join('\n\n')}` : '',
     r.education.length ? `Education\n${r.education.map((e) => [e.institution, e.degree, e.field, e.year].filter(Boolean).join(', ')).join('\n')}` : '',
+    ...(r.sections ?? []).map((x) => `${x.title}\n${x.items.map((i) => `- ${i}`).join('\n')}`),
+    r.details?.length ? `Personal details\n${r.details.join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }
 

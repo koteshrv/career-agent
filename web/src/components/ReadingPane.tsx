@@ -65,8 +65,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const drafts = useDrafts();
   const resumeDraft = drafts[draftKey('resume', current.id, current.company, current.title)];
   const hasResume = Boolean(resumeDraft);
-  // A JSON resume renders to a PDF whenever it is opened; an older LaTeX draft has only the PDF it was typeset to.
-  const resumeReady = Boolean(resumeDraft && (resumeDraft.pdf || parseResumeDraft(resumeDraft.text)));
+  // A JSON or LaTeX resume renders to a PDF whenever it is opened; an older draft has only the PDF it was typeset to.
+  const resumeReady = Boolean(resumeDraft && (resumeDraft.pdf || parseResumeDraft(resumeDraft.text) || /\\begin\s*\{document\}/.test(resumeDraft.text)));
   const signedIn = useSignedInAction();
   const hasLetter = Boolean(drafts[draftKey('cover_letter', current.id, current.company, current.title)]);
   const meta = current.structured_metadata;

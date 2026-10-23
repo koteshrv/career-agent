@@ -1,4 +1,4 @@
-import { ApiError, type AccountDetails, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
+import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
 import { planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Session, Usage } from './types';
@@ -22,7 +22,7 @@ interface MockState {
   invoices: Invoice[];
   pending: { orderId: string; plan: PaidPlan; interval: BillingInterval; currency: Currency; amount: number; once: boolean; startsAt?: string } | null;
   profile?: ServerProfile | null;
-  resumes?: StoredResume[];
+  resumes?: BaseResume[];
   documents?: StoredDocument[];
   /** AI calls per feature on `day` (YYYY-MM-DD, UTC), and tokens this month. */
   usage?: { day: string; today: Record<string, number>; month_tokens: number };
@@ -161,6 +161,9 @@ function spend(feature: Feature, n: number, kind = KIND_OF[feature]): { spent: n
 
 /** Stable 0..99 from a string, so the same job always gets the same mock score. */
 const hash100 = (str: string) => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 100;
+
+/** A stored resume as GET /v1/resumes lists it: without its content. */
+const summaryOf = ({ data: _d, tex: _t, text: _x, ...r }: BaseResume): StoredResume => r;
 
 const tryAsync = <T>(fn: () => T): Promise<T> => {
   try {
@@ -312,18 +315,32 @@ export const mockClient: SaasClient = {
     }),
 
   // Set localStorage `careeragent-saas-mock-no-tailor` to 1 for an API without the tailor and render routes (404).
-  tailor: ({ job, profile }) =>
+  tailor: ({ job, profile, resume_id, base, tex }) =>
     localStorage.getItem('careeragent-saas-mock-no-tailor') === '1'
       ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))
       : tryAsync(() => {
+        const stored = resume_id ? load().resumes?.find((r) => r.id === resume_id) : undefined;
+        if (resume_id && !stored) throw new ApiError(404, 'That resume could not be found.', { code: 'not_found' });
+        if (stored && !stored.tex && !stored.data) throw new ApiError(400, 'This resume has not been read into sections yet.', { code: 'needs_structure' });
         const { creditsLeft } = spend('ai_drafts', 1, 'tailor');
-        const resume = profileResume({ ...DEFAULT_PROFILE, ...profile });
-        return { resume: { ...resume, summary: resume.summary || `Mock summary aimed at ${job.title} at ${job.company}.` }, changes: ['Mock: led with the skills the posting names'], dropped: [], creditsLeft };
+        const source = stored?.tex ?? tex;
+        if (source) return { tex: source, resume_id, edits: [], changes: [], rejected: [], notes: ['Mock: the LaTeX comes back as it was'], creditsLeft };
+        const resume = stored?.data ?? base ?? profileResume({ ...DEFAULT_PROFILE, ...profile });
+        const summary = `Mock summary aimed at ${job.title} at ${job.company}.`;
+        return {
+          resume: { ...resume, summary }, resume_id,
+          edits: [{ kind: 'summary' as const, where: 'Summary', before: resume.summary, after: summary }],
+          changes: ['Rewrote the summary for this job.'], rejected: ['Skill not added: Kubernetes (your resume does not mention it).'], notes: [], creditsLeft,
+        };
       }),
-  renderResume: () =>
+  renderResume: (_resume, format) =>
     localStorage.getItem('careeragent-saas-mock-no-tailor') === '1'
       ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))
-      : delay(new Blob([STUB_PDF], { type: 'application/pdf' }), 300),
+      : delay(format === 'tex' ? new Blob(['\\documentclass{article}\\begin{document}Mock\\end{document}\n'], { type: 'application/x-tex' }) : new Blob([STUB_PDF], { type: 'application/pdf' }), 300),
+  renderLatex: (tex) =>
+    /\\(write18|input|include)\b/.test(tex)
+      ? delay(null, 150).then(() => Promise.reject(new ApiError(400, '\\input is not allowed here (line 1).', { code: 'invalid_latex' })))
+      : delay(new Blob([STUB_PDF], { type: 'application/pdf' }), 400),
 
   getProfile: () => withState((s) => ({ profile: s.profile ?? null })),
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
@@ -354,19 +371,38 @@ export const mockClient: SaasClient = {
       ? delay(null, 150).then(() => Promise.reject(new ApiError(404, 'Not found')))
       : withState(() => ({ token: `cae_mock_${Math.random().toString(36).slice(2, 18)}`, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() })),
 
-  listResumes: () => withState((s) => ({ resumes: s.resumes ?? [] })),
-  uploadResume: ({ file, text }) =>
+  listResumes: () => withState((s) => ({ resumes: (s.resumes ?? []).map(summaryOf) })),
+  uploadResume: async ({ file, text, name }) => {
+    const tex = /\.tex$/i.test(file.name) ? await file.text() : null;
+    return withState((s) => {
+        const list = s.resumes ?? [];
+        const limit = RESUME_LIMITS[planOf(s)];
+        if (!/\.(pdf|docx|txt|md|tex)$/i.test(file.name)) throw new ApiError(415, 'Upload a PDF, a Word file (.docx), plain text (.txt, .md) or LaTeX (.tex).', { code: 'not_pdf' });
+        if (file.size > 2 * 1024 * 1024) throw new ApiError(413, 'Keep the file under 2 MB.');
+        if (!text.trim()) throw new ApiError(400, 'No text came with the file.');
+        if (list.length >= limit) throw new ApiError(409, 'Resume limit reached.', { code: 'resume_limit', limit });
+        const resume: BaseResume = {
+          id: id('res'), name: name || file.name.replace(/\.[a-z0-9]+$/i, ''), filename: file.name, content_type: tex ? 'application/x-tex' : file.type || 'application/pdf',
+          size: file.size, is_primary: list.length === 0, has_data: false, created_at: new Date().toISOString(), data: null, tex, text,
+        };
+        files.set(resume.id, file);
+        s.resumes = [resume, ...list];
+        return { resume: summaryOf(resume) };
+      });
+  },
+  getResume: (resumeId) =>
     withState((s) => {
-      const list = s.resumes ?? [];
-      const limit = RESUME_LIMITS[planOf(s)];
-      if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw new ApiError(400, 'Upload a PDF.');
-      if (file.size > 2 * 1024 * 1024) throw new ApiError(413, 'Keep the PDF under 2 MB.');
-      if (!text.trim()) throw new ApiError(400, 'No text came with the PDF.');
-      if (list.length >= limit) throw new ApiError(409, 'Resume limit reached.', { code: 'resume_limit', limit });
-      const resume: StoredResume = { id: id('res'), filename: file.name, size: file.size, is_primary: list.length === 0, created_at: new Date().toISOString() };
-      files.set(resume.id, file);
-      s.resumes = [resume, ...list];
-      return { resume };
+      const r = s.resumes?.find((x) => x.id === resumeId);
+      if (!r) throw new ApiError(404, 'That resume does not exist.', { code: 'not_found' });
+      return { resume: r };
+    }),
+  updateResume: (resumeId, patch) =>
+    withState((s) => {
+      const r = s.resumes?.find((x) => x.id === resumeId);
+      if (!r) throw new ApiError(404, 'That resume does not exist.', { code: 'not_found' });
+      if (patch.name !== undefined) r.name = patch.name;
+      if (patch.data !== undefined) { r.data = patch.data; r.has_data = patch.data !== null; }
+      return { resume: summaryOf(r) };
     }),
   resumeFile: (resumeId) => fileOf(resumeId),
   setPrimaryResume: (resumeId) => withState((s) => { s.resumes = (s.resumes ?? []).map((r) => ({ ...r, is_primary: r.id === resumeId })); return {}; }),

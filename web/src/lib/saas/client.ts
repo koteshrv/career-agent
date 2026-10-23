@@ -4,7 +4,7 @@ import type { JobEvaluation } from '../evaluations';
 import type { OpenTo } from '../jobQuery';
 import type { BillingInterval, CreditWeights, Currency, PaidPlan, PlanId, Session } from './types';
 import type { CataloguePlan } from './plans';
-import type { TailoredResume } from '../tailoredResume';
+import type { TailoredResume, TailorEdit } from '../tailoredResume';
 import type { TrackedApplication } from '../../types/tracker';
 import type { SavedDraft } from '../drafts';
 import type { SearchDefaults } from '../jobQuery';
@@ -44,10 +44,15 @@ export interface SaasClient {
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
   /** One application question, answered from the account's stored profile and primary resume. Counts against the AI answers allowance on APIs that have one. */
   draftAnswer(input: { question: string; job: { title: string; company: string; excerpt?: string } }): Promise<DraftAnswer>;
-  /** 2 credits. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon. */
-  tailor(input: { job: { title: string; company: string; description: string }; profile: AiProfile }): Promise<{ resume: TailoredResume; changes: string[]; dropped: string[]; creditsLeft: number }>;
-  /** Not metered. The PDF of a resume; 404 on an API without it. */
-  renderResume(resume: TailoredResume): Promise<Blob>;
+  /**
+   * 1 credit. A tailored copy of a base resume, which is never changed: `resume_id` (a stored one), `tex`, `base`, or
+   * the profile. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon.
+   */
+  tailor(input: TailorInput): Promise<TailorResult>;
+  /** Not metered. The PDF of a resume (or its .tex with format 'tex'); 404 on an API without it. */
+  renderResume(resume: TailoredResume, format?: 'pdf' | 'tex'): Promise<Blob>;
+  /** Not metered. The PDF of the user's own LaTeX, compiled in the API's sandbox; 400 invalid_latex, 422 latex_error. */
+  renderLatex(tex: string): Promise<Blob>;
   // Server-side profile and matches (career-agent-api autopilot).
   getProfile(): Promise<{ profile: ServerProfile | null }>;
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
@@ -72,13 +77,17 @@ export interface SaasClient {
   exportAccount(): Promise<Blob>;
   // Stored files and AI usage (career-agent-api feat/storage-caps-push). An older API answers 404; callers hide the feature.
   listResumes(): Promise<{ resumes: StoredResume[] }>;
-  /** `text` is what readResumeText() got from the PDF in this browser. 409 resume_limit over the plan's count. */
-  uploadResume(input: { file: File; text: string }): Promise<{ resume: StoredResume }>;
+  /** `text` is what readResumeText() got from the file in this browser. 409 resume_limit over the plan's count. */
+  uploadResume(input: { file: File; text: string; name?: string }): Promise<{ resume: StoredResume }>;
+  /** One base resume with its structured content and, for a .tex, its source. */
+  getResume(id: string): Promise<{ resume: BaseResume }>;
+  /** Rename, or set (null: clear) the structured content tailoring edits. */
+  updateResume(id: string, patch: { name?: string; data?: TailoredResume | null }): Promise<{ resume: StoredResume }>;
   resumeFile(id: string): Promise<Blob>;
   setPrimaryResume(id: string): Promise<unknown>;
   deleteResume(id: string): Promise<void>;
   listDocuments(): Promise<{ documents: StoredDocument[] }>;
-  uploadDocument(input: { file: Blob; filename: string; kind: StoredDocument['kind']; company?: string; title?: string }): Promise<{ document: StoredDocument }>;
+  uploadDocument(input: { file: Blob; filename: string; kind: StoredDocument['kind']; company?: string; title?: string; jobId?: string; resumeId?: string }): Promise<{ document: StoredDocument }>;
   documentFile(id: string): Promise<Blob>;
   deleteDocument(id: string): Promise<void>;
   aiUsage(): Promise<AiUsage>;
@@ -118,7 +127,28 @@ export interface ExtensionToken { token: string; expiresAt: string }
 export interface PublicConfig { extension: { storeUrl?: string; id: string; version?: string } }
 /** `available`: the API has an alerts bot. `username`: the linked Telegram account's, when it has one. */
 export interface TelegramStatus { available: boolean; linked: boolean; username: string | null; linked_at: string | null }
-export interface StoredResume { id: string; filename: string; size: number; is_primary: boolean; created_at: string }
+/** `name`, `content_type`, `has_data`: absent on an older API (PDF only, no names). */
+export interface StoredResume { id: string; name?: string; filename: string; content_type?: string; size: number; is_primary: boolean; has_data?: boolean; created_at: string }
+export interface BaseResume extends StoredResume { data: TailoredResume | null; tex: string | null; text: string | null }
+export interface TailorInput {
+  job: { title: string; company: string; description: string };
+  profile?: AiProfile;
+  resume_id?: string;
+  base?: TailoredResume;
+  tex?: string;
+}
+/** `resume` for a structured base, `tex` for a LaTeX one. An older API sends `resume`, string `changes` and `dropped` only. */
+export interface TailorResult {
+  resume?: TailoredResume;
+  tex?: string;
+  resume_id?: string;
+  edits?: TailorEdit[];
+  changes: string[];
+  rejected?: string[];
+  notes?: string[];
+  dropped?: string[];
+  creditsLeft: number;
+}
 /** A generated file kept for the plan's retention (5 free / 30 Pro, 90 days). */
 export interface StoredDocument {
   id: string;
@@ -129,6 +159,9 @@ export interface StoredDocument {
   title?: string | null;
   created_at: string;
   expires_at?: string | null;
+  /** The base resume a tailored one came from. */
+  resume_id?: string | null;
+  job_id?: string | null;
 }
 /** Today's AI calls per feature and this month's tokens, with the plan's limits for each. */
 export interface AiUsage {
@@ -300,7 +333,8 @@ const http: SaasClient = {
   resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),
   draftAnswer: (input) => call('/v1/ai/draft-answer', { method: 'POST', body: JSON.stringify(input) }),
   tailor: (input) => call('/v1/ai/tailor', { method: 'POST', body: JSON.stringify(input) }),
-  renderResume: (resume) => send('/v1/resume/render', { method: 'POST', body: JSON.stringify(resume) }).then((r) => r.blob()),
+  renderResume: (resume, format = 'pdf') => send(`/v1/resume/render${format === 'tex' ? '?format=tex' : ''}`, { method: 'POST', body: JSON.stringify(resume) }).then((r) => r.blob()),
+  renderLatex: (tex) => send('/v1/resume/render-latex', { method: 'POST', body: JSON.stringify({ tex }) }).then((r) => r.blob()),
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
@@ -321,13 +355,16 @@ const http: SaasClient = {
   importAccount: (body) => call('/v1/account/import', { method: 'POST', body: JSON.stringify(body) }),
   exportAccount: () => send('/v1/account/export').then((r) => r.blob()),
   listResumes: () => call('/v1/resumes'),
-  uploadResume: ({ file, text }) => call('/v1/resumes', { method: 'POST', body: form({ file, text }, file.name) }),
+  uploadResume: ({ file, text, name }) => call('/v1/resumes', { method: 'POST', body: form({ file, text, name }, file.name) }),
+  getResume: (id) => call(`/v1/resumes/${enc(id)}`),
+  updateResume: (id, patch) => call(`/v1/resumes/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   resumeFile: (id) => send(`/v1/resumes/${enc(id)}/file`).then((r) => r.blob()),
   setPrimaryResume: (id) => call(`/v1/resumes/${enc(id)}/primary`, { method: 'PUT' }),
   deleteResume: (id) => call(`/v1/resumes/${enc(id)}`, { method: 'DELETE' }),
   listDocuments: () => call('/v1/documents'),
   // The API stores kind as tailored_resume | cover_letter | other.
-  uploadDocument: ({ file, filename, kind }) => call('/v1/documents', { method: 'POST', body: form({ file, kind: kind === 'tailored_resume' || kind === 'cover_letter' ? kind : 'other' }, filename) }),
+  uploadDocument: ({ file, filename, kind, jobId, resumeId }) =>
+    call('/v1/documents', { method: 'POST', body: form({ file, kind: kind === 'tailored_resume' || kind === 'cover_letter' ? kind : 'other', job_id: jobId, resume_id: resumeId }, filename) }),
   documentFile: (id) => send(`/v1/documents/${enc(id)}/file`).then((r) => r.blob()),
   deleteDocument: (id) => call(`/v1/documents/${enc(id)}`, { method: 'DELETE' }),
   aiUsage: () => call('/v1/ai/usage'),

@@ -12,6 +12,8 @@ export interface SavedDraft {
   /** A PDF rendered in this tab, or the one a draft from before the JSON resumes was typeset to. */
   pdf?: string | null;
   changes?: string[];
+  /** A tailored resume's base: a stored resume's id, or 'profile'. */
+  baseId?: string;
   savedAt: string;
 }
 
