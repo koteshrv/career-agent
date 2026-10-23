@@ -713,3 +713,10 @@ CREATE INDEX IF NOT EXISTS idx_jobs_cities ON jobs USING GIN (cities);
 CREATE INDEX IF NOT EXISTS idx_jobs_job_category ON jobs (job_category);
 CREATE INDEX IF NOT EXISTS idx_jobs_seniority ON jobs (seniority);
 CREATE INDEX IF NOT EXISTS idx_jobs_yoe_min ON jobs (yoe_min);
+
+-- 0031_job_groups: see migrations/0031_job_groups.sql.
+
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS group_id text;
+
+-- Member lookups (detail page, locations of a page of results, a user's scores for a group): active members only.
+CREATE INDEX IF NOT EXISTS idx_jobs_group_active ON jobs (group_id) WHERE group_id IS NOT NULL AND status = 'active' AND is_flagged = false;
