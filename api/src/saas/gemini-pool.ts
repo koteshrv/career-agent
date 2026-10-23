@@ -132,13 +132,16 @@ export function retryAfterSeconds(res: Response, body: string): number {
 
 function requestBody(prompt: string, maxOutputTokens: number, model: string) {
   // Gemma has no JSON mode; parseJson() strips a code fence. Only the 2.x Flash models take thinkingBudget 0
-  // (2.5 Pro cannot turn thinking off); Gemini 3 and Gemma 4 are left at their default level.
+  // (2.5 Pro cannot turn thinking off); Gemini 3 and Gemma 4 are left at their default level (3.x Flash-Lite: minimal).
+  // Gemini 3 keeps its default temperature 1.0: Google warns that a lower one can make it loop, which runs a JSON reply
+  // into maxOutputTokens (thought tokens count against it too) and cuts it off.
   const gemma = /^gemma/.test(model);
   const budget = /^gemini-2\.[05]-flash/.test(model);
+  const gemini3 = /^gemini-(?:[3-9]|\d{2,})\./.test(model);
   return {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
-      ...(gemma ? {} : { responseMimeType: 'application/json' }), maxOutputTokens, temperature: 0.3,
+      ...(gemma ? {} : { responseMimeType: 'application/json' }), maxOutputTokens, ...(gemini3 ? {} : { temperature: 0.3 }),
       ...(budget ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
@@ -171,7 +174,8 @@ export async function generateOnPool(
       const body: any = await res.json();
       // A thinking model may return its thoughts as parts of their own; only the answer is parsed.
       const text = (body?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p?.thought).map((p: any) => p?.text ?? '').join('');
-      log?.info({ model: slot.model, keyIndex: slot.keyIndex, attempt }, 'Gemini request served');
+      const finish = body?.candidates?.[0]?.finishReason;
+      log?.[finish && finish !== 'STOP' ? 'warn' : 'info']({ model: slot.model, keyIndex: slot.keyIndex, attempt, finish, maxOutputTokens }, 'Gemini request served');
       return {
         text, model: slot.model, keyIndex: slot.keyIndex,
         tokensIn: body?.usageMetadata?.promptTokenCount ?? 0,

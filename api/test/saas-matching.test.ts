@@ -36,6 +36,13 @@ function stubFetch() {
     let out: object;
     if (prompt.startsWith('Extract a candidate profile')) {
       out = { profile: { headline: 'Backend engineer', skills: ['Go', 'Postgres'], location: 'Pune' } };
+      if (prompt.includes('NOTICE60')) {
+        out = { profile: {
+          headline: 'Backend engineer', skills: ['Go'], noticePeriodDays: 60, currentCtcLpa: 14, targetRoles: ['Backend Engineer', 'Go Developer'],
+          experiences: [{ company: 'Zeta', role: 'Engineer', startDate: '2020-07', endDate: '2024-06' }],
+          education: [{ institution: 'VTU', degree: 'B.E.', graduationYear: '2016-2020' }],
+        } };
+      }
     } else {
       const jobs = JSON.parse(prompt.match(/Jobs:\n<data>(.*?)<\/data>/s)![1]);
       out = { results: jobs.map((j: any) => ({ id: j.id, score: score(j), verdict: 'PASS', reason: `Fits ${j.title}`, matches: [], gaps: [] })) };
@@ -215,6 +222,24 @@ describe('/v1/profile', () => {
       headline: 'Backend engineer', skills: ['Go', 'Postgres'], target_roles: ['Engineer'], locations: ['Pune'],
       excludes: [], min_score: 60, digest_enabled: false, digest_frequency: 'weekly',
     });
+  });
+
+  it('POST /v1/ai/resume-import fills years (from the dated roles), graduation year, notice, CTC and roles only where unset', async () => {
+    const u = await signIn('pro');
+    await putProfile(u.cookie, { skills: [], notice_days: 30 });
+    const res = await post('/v1/ai/resume-import', { resumeText: `NOTICE60 ${'x'.repeat(60)}` }, { origin: ORIGIN, cookie: u.cookie });
+    expect(res.json().profile).toMatchObject({ totalExperienceYears: 4, graduationYear: '2020', noticePeriodDays: 60, targetRoles: ['Backend Engineer', 'Go Developer'] });
+    expect((await get('/v1/profile', u.cookie)).json().profile).toMatchObject({
+      total_yoe: 4, grad_year: 2020, notice_days: 30, current_ctc_lpa: 14, target_roles: ['Backend Engineer', 'Go Developer'],
+    });
+  });
+
+  it('PUT /v1/profile stores the web names for years, notice and graduation year under the matcher keys', async () => {
+    const u = await signIn('pro');
+    const res = await putProfile(u.cookie, { skills: [], total_experience_years: 4, notice_period_days: 60, graduation_year: '2020', work_authorization: 'INDIAN_CITIZEN' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().profile).toMatchObject({ total_yoe: 4, notice_days: 60, grad_year: 2020, work_authorization: 'INDIAN_CITIZEN' });
+    expect(res.json().profile).not.toHaveProperty('total_experience_years');
   });
 });
 

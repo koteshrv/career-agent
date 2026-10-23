@@ -33,6 +33,8 @@ export interface Profile {
   relevant_yoe?: number;
   fresher?: boolean;
   grad_year?: number;
+  /** The web's code ('INDIAN_CITIZEN', 'NEED_SPONSORSHIP', ...): what the extension's answers may say about it. */
+  work_authorization?: string;
   /** Web push for new matches (src/saas/push.ts); off unless the user opts in. */
   push_enabled?: boolean;
   /** Where the user would work. Unset: the matcher uses `country` alone, as before. */
@@ -47,8 +49,18 @@ export interface OpenTo {
 
 const OPTIONAL = [
   'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
-  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'digest_weekday',
+  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'digest_weekday', 'work_authorization',
 ] as const;
+
+/**
+ * The web sends its own names for these (career-agent-web src/lib/serverProfile.ts EXTRA_FIELDS); until this mapping
+ * they were stripped as unknown keys, so the matcher and its prompt never saw years, notice or graduation year.
+ */
+const WEB_ALIASES = {
+  notice_period_days: 'notice_days', total_experience_years: 'total_yoe', relevant_experience_years: 'relevant_yoe',
+  is_fresher: 'fresher', graduation_year: 'grad_year',
+} as const;
+type WebAliases = { [K in keyof typeof WEB_ALIASES]?: unknown } & { current_ctc_fixed_lpa?: number; current_ctc_variable_lpa?: number };
 
 export const DEFAULT_MIN_SCORE = 70;
 
@@ -81,6 +93,14 @@ const profileSchema = {
     relevant_yoe: { type: 'number', minimum: 0, maximum: 60 },
     fresher: { type: 'boolean' },
     grad_year: { type: 'integer', minimum: 1950, maximum: 2100 },
+    work_authorization: { type: 'string', maxLength: 40 },
+    notice_period_days: { type: 'integer', minimum: 0, maximum: 365 },
+    total_experience_years: { type: 'number', minimum: 0, maximum: 60 },
+    relevant_experience_years: { type: 'number', minimum: 0, maximum: 60 },
+    is_fresher: { type: 'boolean' },
+    graduation_year: { type: ['string', 'integer'], maxLength: 10 }, // the web keeps it as text; parsed in normalizeProfile
+    current_ctc_fixed_lpa: { type: 'number', minimum: 0, maximum: 1000 },
+    current_ctc_variable_lpa: { type: 'number', minimum: 0, maximum: 1000 },
     push_enabled: { type: 'boolean' },
     open_to: {
       type: 'object',
@@ -97,7 +117,22 @@ const profileSchema = {
 const clean = (l: string[]) => [...new Set(l.map((s) => s.trim()).filter(Boolean))];
 
 /** Trims and de-duplicates; empty headline/country/cities and unset optional fields are dropped rather than stored. */
-export function normalizeProfile(p: Profile): Profile {
+export function normalizeProfile(input: Profile & WebAliases): Profile {
+  const { current_ctc_fixed_lpa: fixed, current_ctc_variable_lpa: variable, ...rest } = input;
+  const p = { ...rest } as Profile;
+  const any = p as unknown as Record<string, unknown>;
+  for (const [web, key] of Object.entries(WEB_ALIASES)) {
+    if (any[key] === undefined && any[web] !== undefined) any[key] = any[web];
+    delete any[web];
+  }
+  if (typeof any.grad_year === 'string') {
+    const y = Number((any.grad_year as string).match(/(?:19|20)\d{2}/)?.[0]);
+    p.grad_year = Number.isFinite(y) ? y : undefined;
+  }
+  if (p.current_ctc_lpa === undefined && (fixed !== undefined || variable !== undefined)) {
+    p.current_ctc_lpa = Math.round(((fixed ?? 0) + (variable ?? 0)) * 100) / 100; // CTC: fixed plus variable
+  }
+  if (p.work_authorization !== undefined && !String(p.work_authorization).trim()) delete p.work_authorization;
   if (p.relevant_yoe !== undefined && p.total_yoe !== undefined && p.relevant_yoe > p.total_yoe) {
     throw new SaasError(400, 'invalid_input', 'Relevant experience cannot be more than total experience.');
   }
@@ -140,23 +175,36 @@ export async function saveProfile(userId: string, profile: Profile): Promise<Pro
 }
 
 /**
- * POST /v1/ai/resume-import: keeps what the user set (roles, excludes,
- * threshold) and takes the headline, summary and skills from the resume. The resume's
- * location seeds `locations` only when there are none yet.
+ * POST /v1/ai/resume-import: keeps what the user set (excludes, threshold, and any years, notice, pay or roles already
+ * there) and takes the headline, summary and skills from the resume. The resume's location seeds `locations`, and its
+ * total years (worked out from the dated roles), graduation year, notice, CTC and role titles fill those fields, only
+ * when there are none yet.
  */
 export async function saveImportedProfile(
-  userId: string, imported: { headline?: string; summary?: string; skills?: string[]; location?: string }
+  userId: string,
+  imported: {
+    headline?: string; summary?: string; skills?: string[]; location?: string; totalExperienceYears?: number;
+    graduationYear?: string; noticePeriodDays?: number; currentCtcLpa?: number; expectedCtcLpa?: number; targetRoles?: string[];
+  }
 ): Promise<void> {
   if (!imported.headline && !imported.skills?.length) return;
   const current = (await getProfile(userId)) ?? {
     skills: [], target_roles: [], locations: [], excludes: [], min_score: DEFAULT_MIN_SCORE, digest_enabled: false,
   };
+  const grad = Number(imported.graduationYear);
+  const fill: Partial<Profile> = {
+    total_yoe: imported.totalExperienceYears, grad_year: grad >= 1950 && grad <= 2100 ? grad : undefined,
+    notice_days: imported.noticePeriodDays, current_ctc_lpa: imported.currentCtcLpa, expected_ctc_lpa: imported.expectedCtcLpa,
+  };
+  const unset = Object.fromEntries(Object.entries(fill).filter(([k, v]) => v !== undefined && current[k as keyof Profile] === undefined));
   await saveProfile(userId, {
     ...current,
+    ...unset,
     ...(imported.headline ? { headline: imported.headline } : {}),
     ...(imported.summary ? { summary: imported.summary } : {}),
     ...(imported.skills?.length ? { skills: imported.skills } : {}),
     locations: current.locations.length || !imported.location ? current.locations : [imported.location],
+    target_roles: current.target_roles.length || !imported.targetRoles?.length ? current.target_roles : imported.targetRoles,
   });
 }
 
