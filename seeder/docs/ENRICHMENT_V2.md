@@ -49,7 +49,23 @@ promoted columns derived from it). Change it here first, then both sides.
 | `certifications_required`, `benefits` | string[] | v1 |
 | `travel_percentage`, `visa_sponsorship`, `has_equity`, `clearance_required` | v1 | |
 | `requirements_summary` | string\|null | one or two sentences, ≤ 300 chars, plain text, only facts from the JD |
+| `site_fields` | string[] | seeder-provided (not a model field): the keys above whose value the job site itself stated (see Site facts); absent when none |
 | `key_points` | string[] | 3–5 items ≤ 120 chars each. Only when `ENRICH_KEY_POINTS=1`; otherwise omitted |
+
+## Site facts (`extractor/site_facts.py`)
+
+Values the job site already states in a structured place beat anything the model reads from the text:
+JSON-LD `JobPosting` (`baseSalary`, `employmentType`, `experienceRequirements`, `educationRequirements`,
+`jobLocationType`, `skills`, `jobLocation`), labelled header lines the detail modules write under the title
+(`Time type:`, `Experience:`, `Years of Experience:`, `Qualification:`, `Skills:` ...), the ATS list record
+(`salary`) and Work at a Startup fields (salary, equity, sponsors_visa, min_experience, job_type, skills).
+`site_facts(row)` maps them to the keys above and lists them in `site_fields`; anything it cannot read with
+certainty is omitted (JSON-LD placeholders such as `0`, `UNAVAILABLE`, an empty currency are unknown). The batch
+prompt gives each such posting a `Site facts:` line and the model leaves those keys out; `normalize_metadata(site=...)`
+overrides the model for them. A range the site states open-ended ("6+ years", one pay figure) owns its max as `null`.
+`tech_stack` / `required_skills` are unions (site values first). Every posting still goes to the model: the
+description-only keys (core_title, job_category, seniority, summary, benefits, skills ...) need the text.
+Work at a Startup `sponsorsVisa`: "Will sponsor" = true, "US citizen/visa only" = false, "not required" = unknown.
 
 `salary_lpa_min/max` are not model fields: the API derives them (INR, `year`) or leaves them null.
 

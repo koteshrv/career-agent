@@ -1,0 +1,1633 @@
+{
+ "workday": {
+  "provider": "workday",
+  "location": "IN - Bengaluru, India",
+  "raw_description": "Sr. SW Engineer (Python, Jenkins, Github, Devops, Change Management, 3-6 years)\n\nLocation: IN - Bengaluru, India\nCountry: India\nTime type: Full time\nJob requisition ID: REF089307W\nPosted: 2026-10-22\n\nAbout Us\nVisa is a world leader in payments technology, facilitating transactions between consumers, merchants, financial institutions and government entities across more than 200 countries and territories, dedicated to uplifting everyone, everywhere by being the best way to pay and be paid.\n\nAt Visa, you'll have the o",
+  "listing": {
+   "location": "IN - Bengaluru, India",
+   "postedAt": 1792698151192
+  },
+  "detail_locations": [
+   "IN - Bengaluru, India"
+  ]
+ },
+ "workday_jsonld": {
+  "provider": "workday",
+  "location": "Pune, India",
+  "raw_description": "Position Summary Veradigm is seeking experienced Medical Coders to support our enterprise coding capability. Applicants will focus on ensuring accuracy in AI-generated medical codes, chart preparation, and drafting clinical notes. You will review the outputs of AI agents and compare to clinical documentation, to ensure that codes are supported, billable, and accurate. Coders will also shape the guidelines we use and help define clinical metrics we report to customers. This is a role where you will use your experien",
+  "listing": {
+   "location": "Pune, India"
+  },
+  "payload": {
+   "jobLocation": {
+    "@type": "Place",
+    "address": {
+     "@type": "PostalAddress",
+     "addressCountry": "India",
+     "addressLocality": "Pune, India"
+    }
+   },
+   "applicantLocationRequirements": {
+    "@type": "Country",
+    "name": "India"
+   },
+   "jobLocationType": "TELECOMMUTE",
+   "hiringOrganization": {
+    "name": "LE9220 Veradigm India Private Limited - Pune",
+    "@type": "Organization",
+    "sameAs": ""
+   },
+   "identifier": {
+    "name": "Medical Coding Auditor-1",
+    "@type": "PropertyValue",
+    "value": "JR10993"
+   },
+   "datePosted": "2026-09-08",
+   "employmentType": "FULL_TIME",
+   "title": "Medical Coding Auditor-1",
+   "@context": "http://schema.org",
+   "@type": "JobPosting"
+  }
+ },
+ "ripplehire": {
+  "provider": "ripplehire",
+  "location": "Rourkela",
+  "raw_description": "RB-LS: Business Development Associate\n\nLocation: Rourkela | Experience: 1 - 3 Years\n\nAbout Liability Sales\nThe Liability Sales department focuses on the liability acquisition, assets and retail forex business for the\nbank. The department drives business from branches across India and is responsible for sourcing of retail\nand corporate deposits, salary and non-salary accounts, trust accounts and forex Business with a view to\nincrease the retail book of the bank.\nAbout the Role\nOfficer Sales are a part of the Bank's ",
+  "listing": {
+   "location": "Rourkela"
+  }
+ },
+ "darwinbox": {
+  "provider": "darwinbox",
+  "location": "Agra, Uttar Pradesh, India | Allahabad, Uttar Pradesh, India | Bareilly, Uttar Pradesh, India | Meerut, Uttar Pradesh, India",
+  "raw_description": "Zonal Territory Manager\n\nSales.MO | Employee | Experience: 4 - 6 Years | Location: Multiple Locations\n\nThe incumbent will be responsible for driving channel distribution (BC network) channel identification (business points), enablement and channel wealth creation. Handling of BDEs and Market Operations of Airtel payments bank in assigned territories and drive the business metrics of Airtel Payments Bank.\n\nResponsibilities:\n\n- Developing and Managing Sales distribution channel across the assigned territory by identi",
+  "listing": {
+   "location": "Agra, Uttar Pradesh, India | Allahabad, Uttar Pradesh, India | Bareilly, Uttar Pradesh, India | Meerut, Uttar Pradesh, India",
+   "postedAt": 1791743400000
+  }
+ },
+ "accenture": {
+  "provider": "accenture",
+  "location": "Noida, India",
+  "raw_description": "Procure to Pay Operations Associate\n\nSkill required: Procure to Pay - Invoice Processing\nDesignation: Procure to Pay Operations Associate\nQualifications: BCom/MCom\nYears of Experience: 1 to 3 years\nAbout Accenture\nAccenture is a global professional services company with leading capabilities in digital, cloud and security.Combining unmatched experience and specialized skills across more than 40 industries, we offer Strategy and Consulting, Technology and Operations services, and Accenture Song— all powered by the wo",
+  "listing": {
+   "location": "Noida, India",
+   "postedAt": 1790346577417
+  }
+ },
+ "tcs": {
+  "provider": "tcs",
+  "location": "Delhi",
+  "raw_description": "Project Manger\n\nLocation: Delhi | Experience: 3 - 12 Years | Role: Project Manager | Skills: Project Management | Qualification: BACHELOR OF ENGINEERING\n\nRole: Project Manager\nExp Range: 4-10 Yrs\nOffice Mode : WFO\nMust-Have MS Office tools (Excel formulas and PPT) Leadership and Mentoring skills Managing customer relations Team management\nGood-to-Have Basic knowledge on Database / queries, Production and QA environments Experience in handling Government project s Experience in Assessment / e-Learning / Educational ",
+  "listing": {
+   "location": "Delhi"
+  }
+ },
+ "getro_salary": {
+  "provider": "getro",
+  "raw_description": "This position is listed on behalf of a partner company, who manages all applications and next steps. Our partner is looking for a ServiceNow Developer Principal based in the United States.\nJoin a technology-focused team driving enterprise transformation through advanced ServiceNow development, integration, and automation. In this remote role, you will lead the design, configuration, and enhancement of ServiceNow solutions that improve operational efficiency and service delivery. You will work across IT Service Mana",
+  "listing": {
+   "location": "",
+   "postedAt": 1792588988000
+  },
+  "payload": {
+   "@context": "https://schema.org",
+   "@type": "JobPosting",
+   "directApply": "https://schema.org/False",
+   "title": "ServiceNow Developer Principal",
+   "identifier": "https://remote.com/jobs/jobgether-c1xcbjrw/servicenow-developer-principal-j1bbrn4t",
+   "employmentType": "FULL_TIME",
+   "hiringOrganization": {
+    "@type": "Organization",
+    "name": "Jobgether",
+    "sameAs": "https://jobgether.com"
+   },
+   "datePosted": "2026-10-19T20:15:01Z",
+   "applicantLocationRequirements": [
+    {
+     "@type": "Country",
+     "name": "United States"
+    },
+    {
+     "@type": "Country",
+     "name": "Bermuda"
+    },
+    {
+     "@type": "Country",
+     "name": "Canada"
+    },
+    {
+     "@type": "Country",
+     "name": "Cayman Islands"
+    },
+    {
+     "@type": "Country",
+     "name": "Cuba"
+    },
+    {
+     "@type": "Country",
+     "name": "Greenland"
+    },
+    {
+     "@type": "Country",
+     "name": "Puerto Rico"
+    },
+    {
+     "@type": "Country",
+     "name": "Saint Pierre and Miquelon"
+    }
+   ],
+   "jobLocationType": "TELECOMMUTE",
+   "baseSalary": {
+    "@type": "MonetaryAmount",
+    "currency": "USD",
+    "value": {
+     "@type": "QuantitativeValue",
+     "minValue": 112840,
+     "maxValue": 143750,
+     "unitText": "YEAR"
+    }
+   }
+  }
+ },
+ "jibe_placeholder": {
+  "provider": "jibeapply",
+  "location": "Gurugram, India",
+  "raw_description": "Overview\n### Overview (English)\nPepsiCo is seeking an experienced professional to join its India Global Procurement team as a Global Procurement Packaging Senior Analyst (L8). The role will support packaging procurement across India Food Operations, with direct responsibility for the Corrugates category and a focus on strategic sourcing, year-on-year productivity, supplier management, cost optimization, supply continuity, and sustainability.\nThe successful candidate will develop and implement regional sourcing stra",
+  "listing": {
+   "location": "Gurugram, India"
+  },
+  "payload": {
+   "@context": "http://schema.org",
+   "@type": "JobPosting",
+   "url": "https://www.pepsicojobs.com/main/jobs/478374?",
+   "directApply": true,
+   "title": "India GP Packaging Senior Analyst",
+   "qualifications": "<h2 data-pm-slice=\"1 3 []\">Qualifications (English)</h2><p><strong>Education and Experience</strong></p><ul data-spread=\"false\"><li><p>A graduate degree or equivalent qualification is required.</p></li><li><p>A master's degree in Management or a packaging-focused qualification is preferred.</p></li><li><p>Overall experience of approximately 7&ndash;8 years, including a minimum of 3&ndash;4 years in procurement.</p></li><li><p>Prior experience in packaging, preferably 2&ndash;3 years or more, is desirable.</p></li><li><p>Experience in packaging procurement, strategic sourcing, category management, supplier negotiations, or related procurement activities is preferred.</p></li><li><p>Experience working in a complex, cross-functional matrix organization is required.</p></li><li><p>Exposure to FMCG, food manufacturing, packaging suppliers, paper mills, converters, or co-packing operations is beneficial.</p></li></ul><p><strong>Technical and Functional Skills</strong></p><ul data-spread=\"false\"><li><p>Strong understanding of procurement processes, strategic sourcing, supplier negotiations, and category management.</p></li><li><p>Knowledge of packaging materials and packaging manufacturing processes, particularly corrugates and secondary packaging, is preferred.</p></li><li><p>Strong commercial, financial, and analytical skills, including understanding of cost drivers, quality drivers, commodity movements, inflation, and productivity.</p></li><li><p>Experience with sourcing methodologies and tools, including RFQs/RFPs, e-auctions, costing exercises, and contract negotiations.</p></li><li><p>Strong knowledge of SAP and Procure-to-Pay (P2P) governance.</p></li><li><p>Familiarity with productivity tracking, financial reporting, commodity forecasting, and procurement tools such as PowerSteering is desirable.</p></li><li><p>Understanding of supplier risk management, business continuity planning, supply chain finance, and sustainability practices.</p></li><li><p>Proficiency in data analysis, reporting, and preparing business recommendations.</p></li></ul><ul data-spread=\"false\"><li><p>&nbsp;</p></li></ul>",
+   "responsibilities": "<h2 data-pm-slice=\"1 3 []\">Responsibilities (English)</h2><p><strong>Strategic Sourcing and Category Management</strong></p><ul data-spread=\"false\"><li><p>Support the development and implementation of strategic packaging procurement initiatives for India, aligned with global and sector-level strategies.</p></li><li><p>Manage the Corrugates category and support procurement activities across secondary packaging categories.</p></li><li><p>Monitor packaging commodity markets and prepare market intelligence reports to support commodity buying decisions and risk management.</p></li><li><p>Conduct e-auctions, RFQs/RFPs, supplier negotiations, and contracting activities in line with procurement strategies and buying cycles.</p></li><li><p>Negotiate packaging material costs and conversion costs with paper mills, base material suppliers, converters, and other relevant suppliers.</p></li><li><p>Conduct quarterly supplier costing exercises using standard templates and ensure timely completion for contract creation in SAP.</p></li><li><p>Ensure contracts and purchase orders are in place with the required PepsiCo terms and conditions.</p></li><li><p>Maintain supplier records and procurement documentation in compliance with PepsiCo and Global Procurement policies.</p></li><li><p>Collaborate with Global COE and MSO teams on sourcing strategy, contract compliance, and productivity initiatives.</p></li></ul><p><strong>Productivity and Financial Performance</strong></p><ul data-spread=\"false\"><li><p>Support delivery of annual productivity targets and year-on-year P&amp;L productivity for the India Packaging category.</p></li><li><p>Develop and maintain a pipeline of productivity opportunities and convert them into actionable projects aligned with AOP submissions and timelines.</p></li><li><p>Partner with regional and sector Finance teams to align inflation assumptions, productivity estimates, commodity guidance prices, and forecasts.</p></li><li><p>Adapt and implement productivity ideas and best practices from other countries and regions.</p></li><li><p>Support the 7-Step Wave Negotiation methodology and other packaging productivity projects.</p></li><li><p>Support cash-flow improvement initiatives, including Supply Chain Finance (SCF) and payable-term extensions.</p></li><li><p>Upload and maintain category productivity projects in PowerSteering and other relevant reporting tools.</p></li><li><p>Support SBP and AOP commodity guidance pricing, price forecasting, and FP&amp;A submissions in line with global and sector timelines.</p></li></ul><p><strong>New Product Development</strong></p><ul data-spread=\"false\"><li><p>Support timely sourcing and delivery of packaging materials required for new product development, excluding flexible packaging category items.</p></li><li><p>Coordinate with R&amp;D, Supply Chain, Operations, suppliers, and other stakeholders to ensure packaging readiness for product launches and promotions.</p></li><li><p>Manage follow-ups related to packaging artwork changes and launch requirements to minimize supply disruptions.</p></li></ul><p><strong>Supplier Management, Sustainability, and Business Continuity</strong></p><ul data-spread=\"false\"><li><p>Review critical suppliers and key supply risks and support the development of Business Continuity Plans for critical suppliers.</p></li><li><p>Identify and implement mitigation strategies to strengthen packaging supply continuity and resilience.</p></li><li><p>Ensure compliance with PepsiCo&rsquo;s Supplier Code of Conduct requirements across India secondary packaging suppliers.</p></li><li><p>Collaborate with sector and regional R&amp;D teams to support packaging sustainability objectives.</p></li><li><p>Build and maintain strong relationships with key regional and global packaging suppliers to improve supplier performance, innovation, service, and cost competitiveness.</p></li><li><p>Support implementation of packaging sustainability goals and continuous improvement initiatives.</p></li></ul><p><strong>Governance and Stakeholder Collaboration</strong></p><ul data-spread=\"false\"><li><p>Lead or coordinate compliance audits and Selectica contract management activities for India Global Procurement, as applicable.</p></li><li><p>Ensure procurement processes, contracts, purchase orders, and supplier documentation comply with PepsiCo policies and governance requirements.</p></li><li><p>Work closely with the India Packaging Lead to develop regional category strategies and execute key business priorities.</p></li><li><p>Collaborate with MSO, COE, Global Procurement, Supply Chain, Finance, R&amp;D, manufacturing plants, and other cross-functional stakeholders.</p></li><li><p>Represent Procurement in internal forums and external supplier discussions.</p></li><li><p>Lead cross-functional initiatives, track milestones and deliverables, escalate risks, and drive timely project execution.</p></li><li><p>Translate complex commercial, financial, and supply chain issues into clear, actionable insights for stakeholders.</p></li></ul><p><strong>Key Success Measures</strong></p><ul data-spread=\"false\"><li><p>Annual and year-on-year productivity delivery.</p></li><li><p>Packaging supply continuity and material availability.</p></li><li><p>Contract compliance and procurement governance.</p></li><li><p>Supplier relationship management and performance.</p></li><li><p>Category P&amp;L and financial performance.</p></li><li><p>Packaging sustainability progress and impact.</p></li><li><p>Timely packaging delivery for new product launches.</p></li></ul>",
+   "skills": "UNAVAILABLE",
+   "workHours": "UNAVAILABLE",
+   "jobBenefits": "",
+   "datePosted": "2026-10-12T07:23:00+0000",
+   "employmentType": "FULL_TIME",
+   "educationRequirements": "UNAVAILABLE",
+   "salaryCurrency": "USD",
+   "baseSalary": {
+    "@type": "MonetaryAmount",
+    "currency": "USD",
+    "value": {
+     "@type": "QuantitativeValue",
+     "value": 0,
+     "minValue": 0,
+     "maxValue": 0,
+     "unitText": "YEAR"
+    }
+   },
+   "validThrough": "2027-10-12T07:23:24.000Z",
+   "industry": "UNAVAILABLE",
+   "hiringOrganization": {
+    "@type": "Organization",
+    "name": "PepsiCo",
+    "sameAs": "https://www.pepsicojobs.com",
+    "logo": "https://cms.jibecdn.com/prod/pepsico/assets/OPENGRAPH-IMAGE-en-us-1768577512249.png"
+   },
+   "jobLocation": {
+    "@type": "Place",
+    "address": {
+     "@type": "PostalAddress",
+     "addressLocality": "Gurugram",
+     "addressRegion": "Haryana",
+     "streetAddress": "Southern. Periphery Road,\n5th and 6th Floor, Tower – A,",
+     "postalCode": "122101",
+     "addressCountry": "India"
+    }
+   }
+  }
+ },
+ "recruitee_remote": {
+  "provider": "recruitee",
+  "location": "Remote job",
+  "raw_description": "At TechBiz Global, we are providing recruitment service to our TOP clients from our portfolio. We are currently seeking a\nConversion and Retention Agents to join one of our clients' teams. If you're looking for an exciting opportunity to grow in a innovative environment, this could be the perfect fit for you.\nJob Title: Conversion & Retention Agent\nLocations: Anywhere\nAbout the Role:\nWe’re seeking dynamic Conversion and Retention Agents to join a fast-paced, high-energy sales environment in the Capital Market and i",
+  "listing": {
+   "location": "Remote job",
+   "postedAt": 1744876540000
+  },
+  "payload": {
+   "@context": "http://schema.org",
+   "@type": "JobPosting",
+   "applicantLocationRequirements": [
+    {
+     "@type": "Country",
+     "name": "Germany"
+    },
+    {
+     "@type": "Country",
+     "name": "United Arab Emirates"
+    },
+    {
+     "@type": "Country",
+     "name": "Netherlands"
+    },
+    {
+     "@type": "Country",
+     "name": "Kazakhstan"
+    },
+    {
+     "@type": "Country",
+     "name": "Greece"
+    },
+    {
+     "@type": "Country",
+     "name": "United States"
+    },
+    {
+     "@type": "Country",
+     "name": "Azerbaijan"
+    },
+    {
+     "@type": "Country",
+     "name": "Luxembourg"
+    },
+    {
+     "@type": "Country",
+     "name": "Serbia"
+    },
+    {
+     "@type": "Country",
+     "name": "United Kingdom"
+    },
+    {
+     "@type": "Country",
+     "name": "Kyrgyzstan"
+    },
+    {
+     "@type": "Country",
+     "name": "Slovakia"
+    },
+    {
+     "@type": "Country",
+     "name": "South Africa"
+    },
+    {
+     "@type": "Country",
+     "name": "Romania"
+    },
+    {
+     "@type": "Country",
+     "name": "Hungary"
+    },
+    {
+     "@type": "Country",
+     "name": "Argentina"
+    },
+    {
+     "@type": "Country",
+     "name": "Egypt"
+    },
+    {
+     "@type": "Country",
+     "name": "Chile"
+    },
+    {
+     "@type": "Country",
+     "name": "China"
+    },
+    {
+     "@type": "Country",
+     "name": "Moldova, Republic of"
+    },
+    {
+     "@type": "Country",
+     "name": "Colombia"
+    },
+    {
+     "@type": "Country",
+     "name": "Sri Lanka"
+    },
+    {
+     "@type": "Country",
+     "name": "Denmark"
+    },
+    {
+     "@type": "Country",
+     "name": "India"
+    },
+    {
+     "@type": "Country",
+     "name": "Ireland"
+    },
+    {
+     "@type": "Country",
+     "name": "Switzerland"
+    },
+    {
+     "@type": "Country",
+     "name": "Armenia"
+    },
+    {
+     "@type": "Country",
+     "name": "Finland"
+    },
+    {
+     "@type": "Country",
+     "name": "Guatemala"
+    },
+    {
+     "@type": "Country",
+     "name": "Vietnam"
+    },
+    {
+     "@type": "Country",
+     "name": "Indonesia"
+    },
+    {
+     "@type": "Country",
+     "name": "Japan"
+    },
+    {
+     "@type": "Country",
+     "name": "Israel"
+    },
+    {
+     "@type": "Country",
+     "name": "Poland"
+    },
+    {
+     "@type": "Country",
+     "name": "Ukraine"
+    },
+    {
+     "@type": "Country",
+     "name": "Nigeria"
+    },
+    {
+     "@type": "Country",
+     "name": "Lebanon"
+    },
+    {
+     "@type": "Country",
+     "name": "Peru"
+    },
+    {
+     "@type": "Country",
+     "name": "Cyprus"
+    },
+    {
+     "@type": "Country",
+     "name": "Slovenia"
+    },
+    {
+     "@type": "Country",
+     "name": "Spain"
+    },
+    {
+     "@type": "Country",
+     "name": "Malaysia"
+    },
+    {
+     "@type": "Country",
+     "name": "Malta"
+    },
+    {
+     "@type": "Country",
+     "name": "Australia"
+    },
+    {
+     "@type": "Country",
+     "name": "Mexico"
+    },
+    {
+     "@type": "Country",
+     "name": "Belarus"
+    },
+    {
+     "@type": "Country",
+     "name": "Uruguay"
+    },
+    {
+     "@type": "Country",
+     "name": "Morocco"
+    },
+    {
+     "@type": "Country",
+     "name": "Russia"
+    }
+   ],
+   "baseSalary": null,
+   "datePosted": "2025-04-17",
+   "employmentType": "FULL_TIME",
+   "hiringOrganization": {
+    "@type": "Organization",
+    "logo": "https://careers.recruiteecdn.com/image/upload/production/images/Bfwu/0Os9ENlSCyHj.png",
+    "name": "TechBiz Global GmbH"
+   },
+   "identifier": {
+    "@type": "PropertyValue",
+    "name": "TechBiz Global GmbH",
+    "value": 2097217
+   },
+   "jobLocation": [
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Aachen",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "AE",
+      "addressLocality": "Abu Dhabi",
+      "addressRegion": "AZ",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "NL",
+      "addressLocality": "Alkmaar",
+      "addressRegion": "NH",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "KZ",
+      "addressLocality": "Almaty",
+      "addressRegion": "75",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "NL",
+      "addressLocality": "Amsterdam",
+      "addressRegion": "NH",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "GR",
+      "addressLocality": "Athens",
+      "addressRegion": "I",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Augsburg",
+      "addressRegion": "BY",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "US",
+      "addressLocality": "Austin",
+      "addressRegion": "TX",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Bad Homburg",
+      "addressRegion": "HE",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Baden-Baden",
+      "addressRegion": "BW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "AZ",
+      "addressLocality": "Baku",
+      "addressRegion": "BA",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "LU",
+      "addressLocality": "Luxembourg",
+      "addressRegion": "LU",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "RS",
+      "addressLocality": "Belgrade",
+      "addressRegion": "00",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Bergisch Gladbach",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Berlin",
+      "addressRegion": "BE",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Bernau",
+      "addressRegion": "BB",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Bielefeld",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "GB",
+      "addressLocality": "Birmingham",
+      "addressRegion": "ENG",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "KG",
+      "addressLocality": "Bishkek",
+      "addressRegion": "GB",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "US",
+      "addressLocality": "Boston",
+      "addressRegion": "MA",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Bramsche",
+      "addressRegion": "NI",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "SK",
+      "addressLocality": "Bratislava",
+      "addressRegion": "BL",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ZA",
+      "addressLocality": "Bryanston",
+      "addressRegion": "GP",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "RO",
+      "addressLocality": "Bucuresti",
+      "addressRegion": "B",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "HU",
+      "addressLocality": "Budapest",
+      "addressRegion": "BU",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "AR",
+      "addressLocality": "Buenos Aires",
+      "addressRegion": "B",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "EG",
+      "addressLocality": "Cairo",
+      "addressRegion": "C",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ZA",
+      "addressLocality": "Cape Town",
+      "addressRegion": "WC",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Chemnitz",
+      "addressRegion": "SN",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "CL",
+      "addressLocality": "Santiago",
+      "addressRegion": "RM",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "CN",
+      "addressLocality": "Beijing",
+      "addressRegion": "BJ",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "MD",
+      "addressLocality": "Chișinău",
+      "addressRegion": "CU",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "CO",
+      "addressLocality": "Bogota",
+      "addressRegion": "DC",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "LK",
+      "addressLocality": "Colombo",
+      "addressRegion": "1",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DK",
+      "addressLocality": "Copenhagen",
+      "addressRegion": "84",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Darmstadt",
+      "addressRegion": "HE",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "IN",
+      "addressLocality": "Delhi",
+      "addressRegion": "DL",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Dresden",
+      "addressRegion": "SN",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Dresden",
+      "addressRegion": "SN",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "AE",
+      "addressLocality": "Dubai",
+      "addressRegion": "DU",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "IE",
+      "addressLocality": "Dublin",
+      "addressRegion": "L",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Düsseldorf",
+      "addressRegion": "RP",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "CH",
+      "addressLocality": "Emmen",
+      "addressRegion": "LU",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "GB",
+      "addressLocality": "London",
+      "addressRegion": "ENG",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "AM",
+      "addressLocality": "Erevan",
+      "addressRegion": "ER",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "AM",
+      "addressLocality": "Erevan",
+      "addressRegion": "ER",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Essen",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "FI",
+      "addressLocality": "Helsinki",
+      "addressRegion": "18",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Frankfurt",
+      "addressRegion": "HE",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Freiburg",
+      "addressRegion": "BW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Geoergsmarienhütte",
+      "addressRegion": "NI",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Görlizt",
+      "addressRegion": "SN",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Göttingen",
+      "addressRegion": "NI",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Greifswald",
+      "addressRegion": "MV",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "GT",
+      "addressLocality": "Guatemala",
+      "addressRegion": "01",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Halle",
+      "addressRegion": "ST",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Hamburg",
+      "addressRegion": "HH",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Hannover",
+      "addressRegion": "NI",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Heinsberg",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "VN",
+      "addressLocality": "Ho Chi Minh",
+      "addressRegion": "21",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "CN",
+      "addressLocality": "Hong Kong",
+      "addressRegion": "AH",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "IN",
+      "addressLocality": "Bangalore",
+      "addressRegion": "KA",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ID",
+      "addressLocality": "Jakarta",
+      "addressRegion": "JK",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "JP",
+      "addressLocality": "Tokyo",
+      "addressRegion": "13",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "IL",
+      "addressLocality": "Jerusalem",
+      "addressRegion": "JM",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ZA",
+      "addressLocality": "Johannesburg",
+      "addressRegion": "GP",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Karlsruhe",
+      "addressRegion": "BW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Kiel",
+      "addressRegion": "SH",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "US",
+      "addressLocality": "Kirkland",
+      "addressRegion": "WA",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Koln",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "PL",
+      "addressLocality": "Krakow",
+      "addressRegion": "20",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "UA",
+      "addressLocality": "Kyiv",
+      "addressRegion": "30",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "NG",
+      "addressLocality": "Lagos",
+      "addressRegion": "LA",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "LB",
+      "addressLocality": "Lebanon",
+      "addressRegion": "AK",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Leipzig",
+      "addressRegion": "SN",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Leverkusen ",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "PE",
+      "addressLocality": "Lima",
+      "addressRegion": "LIM",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "CY",
+      "addressLocality": "Limassol",
+      "addressRegion": "02",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Lingen",
+      "addressRegion": "NI",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "SI",
+      "addressLocality": "Ljubljana",
+      "addressRegion": "061",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "GB",
+      "addressLocality": "London",
+      "addressRegion": "ENG",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "ES",
+      "addressLocality": "Madrid",
+      "addressRegion": "MD",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Magdeburg",
+      "addressRegion": "ST",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "MY",
+      "addressLocality": "Kuala Lumpur",
+      "addressRegion": "14",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "MT",
+      "addressLocality": "Città Vittoriosa",
+      "addressRegion": "01",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "GB",
+      "addressLocality": "Manchester",
+      "addressRegion": "ENG",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "AU",
+      "addressLocality": "Melbourne",
+      "addressRegion": "ACT",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "MX",
+      "addressLocality": "Mexico City",
+      "addressRegion": "CMX",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "BY",
+      "addressLocality": "Minsk",
+      "addressRegion": "HM",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "UY",
+      "addressLocality": "Montevideo",
+      "addressRegion": "MO",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "MA",
+      "addressLocality": "Morocco",
+      "addressRegion": "01",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "RU",
+      "addressLocality": "Moscow",
+      "addressRegion": "MOW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Munich",
+      "addressRegion": "BY",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Münster",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Münster",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Neu-Ulm",
+      "addressRegion": "BY",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Neuruppin",
+      "addressRegion": "BB",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "DE",
+      "addressLocality": "Neuss",
+      "addressRegion": "NW",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "US",
+      "addressLocality": "New York",
+      "addressRegion": "NY",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    },
+    {
+     "@type": "Place",
+     "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "CY",
+      "addressLocality": "Nicosia",
+      "addressRegion": "01",
+      "postalCode": null,
+      "streetAddress": null
+     }
+    }
+   ],
+   "jobLocationType": "TELECOMMUTE",
+   "title": "Conversion and Retention Agents",
+   "validThrough": null
+  }
+ },
+ "workable": {
+  "provider": "workable",
+  "location": "Bengaluru, India",
+  "raw_description": "𝗧𝗵𝗶𝘀 𝗿𝗼𝗹𝗲 𝗶𝘀 𝗳𝗼𝗿 𝗼𝗻𝗲 𝗼𝗳 𝘁𝗵𝗲 𝗪𝗲𝗲𝗸𝗱𝗮𝘆'𝘀 𝗰𝗹𝗶𝗲𝗻𝘁𝘀\n𝗦𝗮𝗹𝗮𝗿𝘆 𝗿𝗮𝗻𝗴𝗲: 𝗥𝘀 𝟮𝟮𝟬𝟬𝟬𝟬𝟬 - 𝗥𝘀 𝟯𝟱𝟬𝟬𝟬𝟬𝟬 (𝗶𝗲 𝗜𝗡𝗥 𝟮𝟮-𝟯𝟱 𝗟𝗣𝗔)\nExperience: 6+ yrs\nLocation: Bengaluru, Karnataka, India\nJob Type: Full-time\nWe are looking for an experienced Corporate IT & Workplace Technology Manager to own end-to-end IT operations for a growing technology organisation.\nThis is a hands-on, single-owner domain expert role responsible for corporate IT infrastructure, endpoint management, IT asset lifecycle, workplace technology, networking, identity and access",
+  "listing": {
+   "location": "Bengaluru, India",
+   "postedAt": 1792368000000
+  }
+ },
+ "ibm_hybrid": {
+  "provider": "ibm",
+  "location": "Bangalore, IN · Hybrid",
+  "listing": {
+   "location": "Bangalore, IN · Hybrid"
+  }
+ },
+ "peoplestrong_nothing": {
+  "provider": "peoplestrong",
+  "location": "Durgapur, WEST BENGAL, India",
+  "listing": {
+   "location": "Durgapur, WEST BENGAL, India",
+   "postedAt": 1790208000000
+  }
+ },
+ "smartrecruiters_hs": {
+  "provider": "smartrecruiters",
+  "location": "Kolkata, WB, India",
+  "raw_description": "Back Office HR Recruiter Executive Job Kolkata\n\nJob Description\nWeclome To Weblee Technologies!!!\nWe are Hiring for Official Vacancies In a urgent basis for our reputed client.\nSee on Naukri also by following us and also get job Alerts\nwww.naukri.com/recruiters/webleetechnologies\nJob Description\nJob title: HR Recruiter Cum Backoffice\n\nNumber of Requirements: 35\n\nQualification: H.S/Graduation\n\nEligibility: Fresher/ Not more than 2 years Experience in same field\n\nWork Location: Kolkata Baguiati Joramandir\nJob Time: F",
+  "listing": {
+   "location": "Kolkata, WB, India"
+  }
+ },
+ "yc_usd": {
+  "title": "Engineering Leader Back-End",
+  "location": "San francisco, CA / Remote",
+  "salary": "$150K - $200K",
+  "equity": "0.01% - 0.60%",
+  "sponsors_visa": "Will sponsor",
+  "min_experience": "6+ years",
+  "job_type": "Full-time",
+  "job": {
+   "id": 15413,
+   "title": "Engineering Leader Back-End",
+   "salaryRange": "$150K - $200K",
+   "equityRange": "0.01% - 0.60%",
+   "location": "San francisco, CA / Remote",
+   "jobType": "Full-time",
+   "sponsorsVisa": "Will sponsor",
+   "minExperience": "6+ years",
+   "skills": [
+    "Git",
+    "JavaScript",
+    "Node.js",
+    "TypeScript"
+   ]
+  }
+ },
+ "yc_inr_monthly": {
+  "title": "Marketing and BDA Intern",
+  "location": "Noida, UP, IN / Noida, Uttar Pradesh, IN / Remote (US)",
+  "salary": "₹7K - ₹15K INR / monthly",
+  "equity": null,
+  "sponsors_visa": "US citizen/visa only",
+  "min_experience": null,
+  "job_type": "Internship",
+  "job": {
+   "id": 92437,
+   "title": "Marketing and BDA Intern",
+   "salaryRange": "₹7K - ₹15K INR / monthly",
+   "equityRange": null,
+   "location": "Noida, UP, IN / Noida, Uttar Pradesh, IN / Remote (US)",
+   "jobType": "Internship",
+   "sponsorsVisa": "US citizen/visa only",
+   "minExperience": null,
+   "skills": []
+  }
+ },
+ "yc_minimal": {
+  "title": "Lab Officer (Liège, Belgium)",
+  "location": "Liège, Belgium",
+  "salary": null,
+  "equity": null,
+  "sponsors_visa": "US citizenship/visa not required",
+  "min_experience": "Any (new grads ok)",
+  "job_type": "Full-time",
+  "job": {
+   "id": 116867,
+   "title": "Lab Officer (Liège, Belgium)",
+   "salaryRange": null,
+   "equityRange": null,
+   "location": "Liège, Belgium",
+   "jobType": "Full-time",
+   "sponsorsVisa": "US citizenship/visa not required",
+   "minExperience": "Any (new grads ok)",
+   "skills": []
+  }
+ }
+}

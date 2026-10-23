@@ -16,6 +16,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import httpx
 
+from extractor.site_facts import known_line, merge_site_facts
 from fetcher.jd_markdown import is_flat, repair
 
 logger = logging.getLogger(__name__)
@@ -451,9 +452,12 @@ def normalize_format_hints(v) -> List[Dict]:
     return out[:HINT_MAX]
 
 
-def normalize_metadata(raw, model: str = "", key_points: Optional[bool] = None, now: Optional[datetime] = None) -> Dict:
+def normalize_metadata(raw, model: str = "", key_points: Optional[bool] = None, now: Optional[datetime] = None,
+                       site: Optional[Dict] = None) -> Dict:
     """Untrusted model output -> a v2 structured_metadata dict (only contract keys, valid types).
-    Returns {} when `raw` is not a dict or carries no contract key at all (a failed answer)."""
+    Returns {} when `raw` is not a dict or carries no contract key at all (a failed answer).
+    `site` (extractor.site_facts.site_facts) overrides the model for the keys the job site stated and
+    records them as `site_fields`."""
     if not isinstance(raw, dict):
         return {}
     want_kp = key_points_enabled() if key_points is None else key_points
@@ -484,7 +488,7 @@ def normalize_metadata(raw, model: str = "", key_points: Optional[bool] = None, 
     m["schema_version"] = SCHEMA_VERSION
     m["enriched_at"] = (now or datetime.now(timezone.utc)).isoformat()
     m["enrich_model"] = model
-    return m
+    return merge_site_facts(m, site)
 
 
 # Evidence-based rules (v1 audit of 29,706 rows: 99.6% had a yoe_min though 21% of JDs
@@ -551,6 +555,9 @@ Description:
 JSON:"""
 
 
+_SITE_RULE = ('\nA posting with a "Site facts" line: those values come from the job site and are final. Leave exactly those keys '
+              'out of its object (tech_stack/required_skills: add only skills not listed there).')
+
 _HINTS_RULE = ('\nPostings marked NEEDS_HINTS also get "format_hints": up to 40 {"at": first 3-8 words of a line, '
                'copied EXACTLY from its Description, "kind": "heading"|"bullet"|"para"}, in text order. Other postings omit it.')
 
@@ -563,10 +570,11 @@ def build_batch_extraction_prompt(batch: List[Dict]) -> str:
         items.append((rep, True) if is_flat(rep) else (text, False))  # hints must match the repaired text
     postings = "\n---\n".join(
         f"### POSTING [batch_id={i}]{' NEEDS_HINTS' if flat else ''}\nCompany: {j.get('company', 'Unknown')}\nTitle: {j.get('title', 'Unknown')}\n"
+        f"{'Site facts: ' + known_line(j['site_facts']) + chr(10) if j.get('site_facts') else ''}"
         f"Description:\n{text}\n"
         for i, (j, (text, flat)) in enumerate(zip(batch, items))
     )
-    return f"""Extract job facts for each of the {len(batch)} postings below. Output ONLY a JSON array of exactly {len(batch)} objects (start with '[', no prose, no code fences). Each object has "batch_id" (the integer from its posting) plus the keys below. Never rewrite or reproduce descriptions.{_HINTS_RULE if any(f for _, f in items) else ''}
+    return f"""Extract job facts for each of the {len(batch)} postings below. Output ONLY a JSON array of exactly {len(batch)} objects (start with '[', no prose, no code fences). Each object has "batch_id" (the integer from its posting) plus the keys below. Never rewrite or reproduce descriptions.{_HINTS_RULE if any(f for _, f in items) else ''}{_SITE_RULE if any(j.get('site_facts') for j in batch) else ''}
 {_spec()}
 {_RULES}
 Example item: {_example()[:-1]},"batch_id":0}}
@@ -665,8 +673,8 @@ async def extract_batch_metadata_async(
                 slot_pool.report_success(slot, usage.get("in", 0), usage.get("out", 0), elapsed)
 
                 results = []
-                for item in map_batch_results(parsed_list, len(batch)):
-                    meta = normalize_metadata(item, model=slot.model)
+                for item, job in zip(map_batch_results(parsed_list, len(batch)), batch):
+                    meta = normalize_metadata(item, model=slot.model, site=job.get("site_facts"))
                     if not meta:
                         logger.warning(f"[{slot.name}] unusable item in batch output")
                     meta.update(_slot_used=slot.name, _tokens=usage, _elapsed_sec=elapsed)

@@ -530,6 +530,22 @@ def _enrichment_row(r) -> Dict:
     }
 
 
+def _with_site_facts(session, rows: List[Dict]) -> List[Dict]:
+    """Adds "site_facts" (extractor.site_facts) to each row from its stored raw payload and JD header."""
+    from extractor.site_facts import site_facts
+    blobs = dict(session.query(JobRaw.job_id, JobRaw.raw_blob).filter(JobRaw.job_id.in_([r["id"] for r in rows])).all()) if rows else {}
+    for r in rows:
+        try:
+            facts = site_facts({"location": r["location"], "raw_description": r["raw_description"],
+                                "payload": unpack_raw(blobs.get(r["id"]))})
+        except Exception as e:  # never block enrichment on a parser bug
+            logging.getLogger(__name__).warning(f"site_facts failed on {r['fingerprint']}: {e!r}")
+            facts = {}
+        if facts:
+            r["site_facts"] = facts
+    return rows
+
+
 def get_jobs_for_enrichment(session_factory, limit: int = 500, after_id: int = 0) -> List[Dict]:
     """
     One chunk (ordered by id, ids > after_id) of rows waiting for AI enrichment.
@@ -539,7 +555,7 @@ def get_jobs_for_enrichment(session_factory, limit: int = 500, after_id: int = 0
     with session_factory() as session:
         rows = session.query(SeededJob).filter(*_enrichment_filter(), SeededJob.id > after_id) \
             .order_by(SeededJob.id.asc()).limit(limit).all()
-        return [_enrichment_row(r) for r in rows]
+        return _with_site_facts(session, [_enrichment_row(r) for r in rows])
 
 
 def iter_jobs_for_enrichment(session_factory, chunk: int = 500):
@@ -559,7 +575,7 @@ def iter_jobs_for_enrichment(session_factory, chunk: int = 500):
                     or_(SeededJob.jd_tier.is_(None), SeededJob.jd_tier != 1))
                 if before is not None:
                     q = q.filter(SeededJob.id < before)
-                rows = [_enrichment_row(r) for r in q.order_by(SeededJob.id.desc()).limit(chunk).all()]
+                rows = _with_site_facts(session, [_enrichment_row(r) for r in q.order_by(SeededJob.id.desc()).limit(chunk).all()])
             if not rows:
                 break
             before = rows[-1]["id"]
