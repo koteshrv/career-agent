@@ -32,7 +32,7 @@ The [browser extension](/help/browser-extension) still keeps its own copy of you
 
 Match scores, drafts, AI answers and reading your resume run on Google's Gemini API, in the United States. **During the beta, AI features run on Google's Gemini API free tier. Under Google's terms for that tier, Google may use the content sent to improve its products, and human reviewers may read it.** What is sent is what each feature needs: your profile, your resume's text, the job posting, and a form's field labels for autofill. Don't put information in your profile or resume that you wouldn't want processed this way. We'll update this notice when we move to the paid tier.
 
-- Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not. Both are sent with AI answers and tailored resumes, so an answer to "What is your expected CTC?" can use them.
+- Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not. Cover letters, cold emails and tailored resumes never include your pay; the browser extension's answer drafts can use both, so an answer to "What is your expected CTC?" can fill it in.
 - Equal-opportunity answers and consent questions are never sent to the AI.
 - We keep a record that an AI request happened, for fair-use limits, but not what you sent. What the AI returns is kept only where it is part of your account: your match scores and your drafts.
 

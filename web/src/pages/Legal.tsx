@@ -147,8 +147,8 @@ export function Privacy() {
           Google's Gemini embedding API. If you fill them in, the profile also holds your job-search details: current and
           expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to working.
           Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not.
-          Both are part of the profile sent with AI answers and tailored resumes, so an answer to "What is your expected
-          CTC?" can use it. Voluntary equal-opportunity answers are not part of the
+          Cover letters, cold emails and tailored resumes never include your pay. The browser extension's answer drafts
+          can use both, so an answer to "What is your expected CTC?" can fill it in. Voluntary equal-opportunity answers are not part of the
           matching profile and are never sent to the AI; they are kept only in your encrypted profile, for filling in
           application forms.
         </p>
