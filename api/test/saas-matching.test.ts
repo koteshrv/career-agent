@@ -36,6 +36,13 @@ function stubFetch() {
     let out: object;
     if (prompt.startsWith('Extract a candidate profile')) {
       out = { profile: { headline: 'Backend engineer', skills: ['Go', 'Postgres'], location: 'Pune' } };
+      if (prompt.includes('NOTICE60')) {
+        out = { profile: {
+          headline: 'Backend engineer', skills: ['Go'], noticePeriodDays: 60, currentCtcLpa: 14, targetRoles: ['Backend Engineer', 'Go Developer'],
+          experiences: [{ company: 'Zeta', role: 'Engineer', startDate: '2020-07', endDate: '2024-06' }],
+          education: [{ institution: 'VTU', degree: 'B.E.', graduationYear: '2016-2020' }],
+        } };
+      }
     } else {
       const jobs = JSON.parse(prompt.match(/Jobs:\n<data>(.*?)<\/data>/s)![1]);
       out = { results: jobs.map((j: any) => ({ id: j.id, score: score(j), verdict: 'PASS', reason: `Fits ${j.title}`, matches: [], gaps: [] })) };
@@ -216,6 +223,24 @@ describe('/v1/profile', () => {
       excludes: [], min_score: 60, digest_enabled: false, digest_frequency: 'weekly',
     });
   });
+
+  it('POST /v1/ai/resume-import fills years (from the dated roles), graduation year, notice, CTC and roles only where unset', async () => {
+    const u = await signIn('pro');
+    await putProfile(u.cookie, { skills: [], notice_days: 30 });
+    const res = await post('/v1/ai/resume-import', { resumeText: `NOTICE60 ${'x'.repeat(60)}` }, { origin: ORIGIN, cookie: u.cookie });
+    expect(res.json().profile).toMatchObject({ totalExperienceYears: 4, graduationYear: '2020', noticePeriodDays: 60, targetRoles: ['Backend Engineer', 'Go Developer'] });
+    expect((await get('/v1/profile', u.cookie)).json().profile).toMatchObject({
+      total_yoe: 4, grad_year: 2020, notice_days: 30, current_ctc_lpa: 14, target_roles: ['Backend Engineer', 'Go Developer'],
+    });
+  });
+
+  it('PUT /v1/profile stores the web names for years, notice and graduation year under the matcher keys', async () => {
+    const u = await signIn('pro');
+    const res = await putProfile(u.cookie, { skills: [], total_experience_years: 4, notice_period_days: 60, graduation_year: '2020', work_authorization: 'INDIAN_CITIZEN' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().profile).toMatchObject({ total_yoe: 4, notice_days: 60, grad_year: 2020, work_authorization: 'INDIAN_CITIZEN' });
+    expect(res.json().profile).not.toHaveProperty('total_experience_years');
+  });
 });
 
 // ---------------------------------------------------------------- matches
@@ -299,10 +324,13 @@ describe('POST /v1/cron/match', () => {
     expect((await runMatch()).json()).toEqual({ users: 1, scored: 1, skipped: 0 });
   });
 
-  it('uses preferred_cities and work_mode, and keeps pay out of the prompt', async () => {
+  it('uses preferred_cities and work_mode; the prompt has the expected CTC and the posting\'s pay in LPA, not the current CTC', async () => {
     const u = await signIn('pro');
-    await putProfile(u.cookie, { target_roles: ['engineer'], preferred_cities: ['Pune'], work_mode: 'hybrid', expected_ctc_lpa: 40 });
-    const pune = await seedJob({ title: 'Engineer Pune', location: 'Pune, India', workplace_type: 'hybrid' });
+    await putProfile(u.cookie, { target_roles: ['engineer'], preferred_cities: ['Pune'], work_mode: 'hybrid', expected_ctc_lpa: 40, current_ctc_lpa: 31 });
+    const pune = await seedJob({
+      title: 'Engineer Pune', location: 'Pune, India', workplace_type: 'hybrid',
+      structured_metadata: JSON.stringify({ rules: { salary_min: 1800000, salary_max: 2400000, currency: 'INR', salary_period: 'year' } }),
+    });
     const remote = await seedJob({ title: 'Engineer', location: 'Anywhere', workplace_type: 'remote' });
     await seedJob({ title: 'Engineer', location: 'Pune, India', workplace_type: 'onsite' }); // not hybrid
     await seedJob({ title: 'Engineer', location: 'Mumbai, India', workplace_type: 'hybrid' }); // not a preferred city
@@ -318,7 +346,10 @@ describe('POST /v1/cron/match', () => {
     const scored = (await pool.query('SELECT job_id FROM user_job_scores')).rows.map((r) => r.job_id);
     expect(scored.sort()).toEqual([pune, remote].sort());
     expect(prompt).toContain('"preferred_cities":["Pune"]');
-    expect(prompt).not.toContain('ctc');
+    // Owner decision (Oct 24): pay fit is scored. The expected CTC goes in; the current CTC stays out.
+    expect(prompt).toContain('"expected_ctc_lpa":40');
+    expect(prompt).not.toContain('current_ctc_lpa');
+    expect(prompt).toContain('"pay_lpa":"18-24"');
   });
 
   it('caps each user at MATCH_MAX_PER_USER per run and MATCH_DAILY_PER_USER per UTC day, credits or not', async () => {

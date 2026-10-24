@@ -601,7 +601,7 @@ describe('POST /v1/ai/autofill-map', () => {
 // ---------------------------------------------------------------- draft answer
 
 describe('POST /v1/ai/draft-answer', () => {
-  it('grounds the prompt in the stored profile and primary resume, with 250 output tokens', async () => {
+  it('grounds the prompt in the stored profile and primary resume, with 400 output tokens', async () => {
     geminiReply = () => ({ answer: 'I have not worked on payments.', grounded: false, notes: 'No payments experience listed' });
     const u = await signIn('free');
     await putProfile(u.cookie, { headline: 'Backend engineer at Zeta', skills: ['Go'], min_score: 80 });
@@ -616,7 +616,7 @@ describe('POST /v1/ai/draft-answer', () => {
     expect(prompt).toContain('Never invent experience');
     expect(prompt).toContain('at most 150 words');
     expect(prompt).not.toContain('min_score');
-    expect(body.generationConfig).toEqual({ maxOutputTokens: 250, temperature: 0.3 });
+    expect(body.generationConfig).toEqual({ maxOutputTokens: 400, temperature: 0.3 }); // 150 words, notes and JSON fit
     const log = (await pool.query('SELECT feature, credits, status FROM ai_requests WHERE user_id = $1', [u.id])).rows;
     expect(log).toEqual([{ feature: 'draft_answer', credits: 1, status: 'ok' }]);
     expect((await getUsage(u.id)).credits).toMatchObject({ used: 0.25, limit: 10 });
