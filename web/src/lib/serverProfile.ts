@@ -89,7 +89,8 @@ export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Pro
     ...current,
     headline: p.headline || undefined,
     skills: p.skills,
-    target_roles: terms(d.roles),
+    // Empty search-default roles never wipe the server's (a resume import fills them there).
+    target_roles: terms(d.roles).length ? terms(d.roles) : (current?.target_roles ?? []),
     locations: terms(d.location).length ? terms(d.location) : place.cities,
     excludes: terms(d.excludes),
     ...(place.country ? { country: place.country } : {}),

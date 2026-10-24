@@ -50,4 +50,4 @@ If a renewal payment does not go through, your plan keeps working for 3 more day
 
 ## When a plan ends
 
-Your account moves to Free. Nothing that you stored is deleted at that moment, with two exceptions that follow the Free limits: background scoring of new jobs stops (Pro), and your saved documents are trimmed to the latest 5. If you have more than one resume stored, they stay, but you cannot add another until you are down to one. See [Resumes and documents](/help/resumes-and-documents).
+Your account moves to Free. Nothing that you stored is deleted at that moment, with two exceptions that follow the Free limits: background scoring of new jobs stops (Pro), and your saved documents are trimmed to the latest 5. If you have more than 5 resumes stored, they stay, but you cannot add another until you are below 5. See [Resumes and documents](/help/resumes-and-documents).

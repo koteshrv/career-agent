@@ -1,5 +1,5 @@
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Subscription } from './types';
-import { PLAN_CREDITS } from './limits.ts';
+import { PLAN_CREDITS, RESUME_LIMITS } from './limits.ts';
 
 export interface PlanPrice { amount: number; currency: Currency; interval: BillingInterval }
 
@@ -70,7 +70,7 @@ export const PLANS: Plan[] = [
       `${n(PLAN_CREDITS.pro)} AI credits a month`,
       'Background matching: new jobs scored for you every few hours',
       'Match alerts on your phone or browser (push)',
-      'Up to 4 resumes kept in your account',
+      `Up to ${RESUME_LIMITS.pro} resumes kept in your account`,
     ],
     prices: [
       { amount: 299, currency: 'INR', interval: 'month' },

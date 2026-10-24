@@ -53,7 +53,8 @@ export interface ResumeFilters {
 }
 
 export interface ResumeImport {
-  profile: Partial<CandidateProfile>;
+  /** currentCtcLpa and targetRoles come from the server import only; the full profile keeps them elsewhere. */
+  profile: Partial<CandidateProfile> & { currentCtcLpa?: number | null; targetRoles?: string[] };
   filters: ResumeFilters;
 }
 

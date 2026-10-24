@@ -409,7 +409,7 @@ export function Profile() {
         <div className="mt-5 rounded-md border border-border p-4">
           <p className="text-sm font-medium text-foreground">Compensation <span className="font-normal text-muted-foreground">(optional)</span></p>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            In lakhs per annum (LPA). Only used to fill the CTC questions on application forms, never sent to the AI. Leave blank to answer each time.
+            In lakhs per annum (LPA). Used to fill the CTC questions on application forms and in AI answers; your expected CTC is also compared with a posting's stated pay in match scoring. Leave blank to answer each time.
           </p>
           <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Current fixed CTC">

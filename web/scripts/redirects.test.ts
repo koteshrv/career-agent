@@ -17,3 +17,10 @@ test('every App.tsx route is served by a _redirects rule or a static page', () =
   }
   assert.deepEqual([...missing], []);
 });
+
+test('rewrites serve the shell at / and never cover the static skill x city pages', () => {
+  // Pages strips .html, so a rewrite to /index.html answers 308 -> / instead of the page.
+  assert.doesNotMatch(rules, /^\/\S+ \/index\.html 200/m);
+  // Rules win over files: /jobs/* would serve the shell over dist/jobs/<skill>/<city>.html.
+  assert.doesNotMatch(rules, /^\/jobs\/\*/m);
+});

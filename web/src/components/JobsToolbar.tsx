@@ -13,7 +13,8 @@ import { ApiError, saas } from '../lib/saas/client';
 import { useToast } from './ui/toast';
 
 const DAYS_TO_DATE: Record<string, string> = { '1': '24h', '7': 'week', '30': 'month' };
-/** A saved search's API params back into this page's URL params (the structured filters come back through its `nl` text). */
+/** A saved search's API params back into this page's URL params. Filters are stored as their own params; a search saved
+ * before that carries them as `nl` text, which is parsed again. */
 function paramsFromSaved(p: Record<string, string>): URLSearchParams {
   const n = new URLSearchParams();
   if (p.q) n.set('q', p.q);
@@ -21,6 +22,9 @@ function paramsFromSaved(p: Record<string, string>): URLSearchParams {
   if (p.country) n.set('country', p.country);
   if (p.workplace_type) n.set('workplace_type', p.workplace_type);
   if (DAYS_TO_DATE[p.posted_within_days]) n.set('date', DAYS_TO_DATE[p.posted_within_days]);
+  for (const k of FILTER_KEYS) if (p[k] != null && p[k] !== '') n.set(k, String(p[k]));
+  if (String(p.include_hidden) === '1' || String(p.include_hidden) === 'true') n.set('hidden', '1');
+  if (String(p.anywhere) === '1' || String(p.anywhere) === 'true') n.set('anywhere', '1');
   if (p.nl) {
     const parsed = parseQuery(p.nl);
     for (const [k, v] of Object.entries(filtersToParams(parsed.filters))) n.set(k, v);
@@ -136,13 +140,21 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const savable = Boolean(session) && !compact && !savedError && (keywords.length > 0 || filterChips.length > 0 || Boolean(companyParam || countryParam || workplaceParam || dateParam));
   const saveSearch = async () => {
     const days = ({ '24h': '1', week: '7', month: '30' } as Record<string, string>)[dateParam];
-    const nl = filterChips.map((c) => c.label).join(' ');
-    const params: Record<string, string> = {
+    const label = filterChips.map((c) => c.label).join(' ');
+    const base: Record<string, string> = {
       ...(keywords.length ? { q: keywords.join(', ') } : {}), ...(companyParam ? { company: companyParam } : {}), ...(countryParam ? { country: countryParam } : {}),
-      ...(workplaceParam ? { workplace_type: workplaceParam } : {}), ...(days ? { posted_within_days: days } : {}), ...(nl ? { nl } : {}),
+      ...(workplaceParam ? { workplace_type: workplaceParam } : {}), ...(days ? { posted_within_days: days } : {}),
     };
+    const filters: Record<string, string> = Object.fromEntries(FILTER_KEYS.flatMap((k) => (searchParams.get(k) ? [[k, searchParams.get(k)!]] : [])));
+    if (hiddenOn) filters.include_hidden = '1';
+    if (anywhere) filters.anywhere = '1';
+    const name = keywords.join(', ') || label || undefined;
     try {
-      await saas().saveSearch(keywords.join(', ') || nl || undefined, params);
+      // An API that does not take the filter params yet (400) gets them as the older, lossy `nl` text.
+      await saas().saveSearch(name, { ...base, ...filters }).catch((e) => {
+        if (!(e instanceof ApiError && e.status === 400 && Object.keys(filters).length)) throw e;
+        return saas().saveSearch(name, { ...base, ...(label ? { nl: label } : {}) });
+      });
       await mutateSaved();
       setSavedOpen(true);
       toast('Search saved', 'success');

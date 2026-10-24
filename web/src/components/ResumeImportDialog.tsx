@@ -23,7 +23,7 @@ import { BETA_FREE } from '../lib/beta';
 const SCALAR_FIELDS = ['firstName', 'lastName', 'email', 'phone', 'location', 'linkedinUrl', 'githubUrl', 'portfolioUrl', 'headline', 'summary', 'resumeText'] as const;
 
 /** Fills empty fields by default; with overwrite, incoming values win wherever they exist. */
-export function mergeProfile(current: CandidateProfile, incoming: Partial<CandidateProfile>, overwrite: boolean): CandidateProfile {
+export function mergeProfile(current: CandidateProfile, incoming: ResumeImport['profile'], overwrite: boolean): CandidateProfile {
   const next: CandidateProfile = { ...current };
   for (const f of SCALAR_FIELDS) {
     const v = incoming[f];
@@ -34,6 +34,18 @@ export function mergeProfile(current: CandidateProfile, incoming: Partial<Candid
   if (incoming.keyAccomplishments?.length) next.keyAccomplishments = overwrite ? incoming.keyAccomplishments : union(current.keyAccomplishments, incoming.keyAccomplishments);
   if (incoming.experiences?.length && (overwrite || current.experiences.length === 0)) next.experiences = incoming.experiences;
   if (incoming.education?.length && (overwrite || current.education.length === 0)) next.education = incoming.education;
+  // Job-search facts the import reads off the resume (an older API leaves them out).
+  const unset = (v: unknown) => v === undefined || v === null || v === '';
+  for (const f of ['totalExperienceYears', 'noticePeriodDays', 'expectedCtcLpa', 'graduationYear'] as const) {
+    const v = incoming[f];
+    if (!unset(v) && (overwrite || unset(current[f]))) (next as unknown as Record<string, unknown>)[f] = v;
+  }
+  // The resume states one current CTC; the profile splits it into fixed and variable, so it lands in fixed.
+  const ctc = incoming.currentCtcLpa;
+  if (typeof ctc === 'number' && (overwrite || (unset(current.currentCtcFixedLpa) && unset(current.currentCtcVariableLpa)))) {
+    next.currentCtcFixedLpa = ctc;
+    if (overwrite) next.currentCtcVariableLpa = null;
+  }
   return next;
 }
 
@@ -41,8 +53,8 @@ export function mergeProfile(current: CandidateProfile, incoming: Partial<Candid
  * The server returns profile fields only, so the search defaults are proposed from them (the user
  * reviews and can untick them before anything is saved).
  */
-const filtersFrom = (p: Partial<CandidateProfile>) => ({
-  roles: p.headline?.trim() || '',
+const filtersFrom = (p: ResumeImport['profile']) => ({
+  roles: p.targetRoles?.length ? p.targetRoles.join(', ') : p.headline?.trim() || '',
   keywords: (p.skills ?? []).slice(0, 8).join(', '),
   excludes: '',
   location: p.location?.trim() || '',

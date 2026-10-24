@@ -146,14 +146,15 @@ export function Privacy() {
           also keeps an embedding (a list of numbers) of your headline, summary, target roles and skills, made by
           Google's Gemini embedding API. If you fill them in, the profile also holds your job-search details: current and
           expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to working.
-          CTC is left out of match scoring, but it is part of the profile sent with AI answers and tailored resumes, so
-          an answer to "What is your expected CTC?" can use it. Voluntary equal-opportunity answers are not part of the
+          Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not.
+          Both are part of the profile sent with AI answers and tailored resumes, so an answer to "What is your expected
+          CTC?" can use it. Voluntary equal-opportunity answers are not part of the
           matching profile and are never sent to the AI; they are kept only in your encrypted profile, for filling in
           application forms.
         </p>
         <h3>Resumes and generated documents — only if you upload or save them</h3>
         <p>
-          Resume PDFs you upload (one on Free and Basic, up to four on Pro) and the text your browser read from them, and
+          Resumes you upload (up to five on Free and Basic, ten on Pro) and the text your browser read from them, and
           tailored resumes or cover letters you choose to save (the latest five on Free and Basic, thirty on Pro, each deleted
           after 90 days). The PDF files are encrypted (AES-256-GCM) and stored on our own server in India; the resume text (and the sections you fill in
           for tailoring) is kept in our database beside them. Your stored resumes' text is used for AI answers and tailored resumes, and is

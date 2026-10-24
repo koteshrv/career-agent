@@ -39,7 +39,7 @@ export interface SaasClient {
   deleteAccount(): Promise<void>;
   // AI (contract 6.1). 403 = the plan has no AI, 402 = out of credits (an older API: allowance used up), 502 = model failed (refunded).
   // creditsLeft: AI credits left this month (an older API: what is left of that feature's allowance).
-  evaluate(input: { jobs: AiJob[]; profile: AiProfile }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
+  evaluate(input: { jobs: AiJob[]; profile: AiProfile & { expectedCtcLpa?: number | null } }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
   /** One application question, answered from the account's stored profile and primary resume. Counts against the AI answers allowance on APIs that have one. */
@@ -239,7 +239,10 @@ export interface AiDraftInput {
 }
 export type ImportedProfile = Pick<CandidateProfile,
   'firstName' | 'lastName' | 'email' | 'phone' | 'location' | 'linkedinUrl' | 'githubUrl' | 'portfolioUrl' |
-  'headline' | 'summary' | 'skills' | 'keyAccomplishments' | 'experiences' | 'education'>;
+  'headline' | 'summary' | 'skills' | 'keyAccomplishments' | 'experiences' | 'education'> &
+  // Left out when the resume does not say (and by an older API).
+  Partial<Pick<CandidateProfile, 'totalExperienceYears' | 'graduationYear' | 'noticePeriodDays' | 'expectedCtcLpa'>> &
+  { currentCtcLpa?: number | null; targetRoles?: string[] };
 
 export interface CheckoutInput { plan?: PaidPlan; interval: BillingInterval; currency: Currency; mode?: 'subscription' | 'once' }
 export interface CheckoutOrder {

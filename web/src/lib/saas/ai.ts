@@ -65,7 +65,7 @@ const toFive = (r: JobEvaluation): JobEvaluation => ({ ...r, score: r.score / 20
 
 /** Up to 20 jobs, 1 credit per result returned. Jobs the model could not score come back missing. */
 export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Promise<{ results: JobEvaluation[]; creditsLeft: number }> {
-  const out = await meter('evaluate', () => saas().evaluate({ jobs, profile: forPrompt(profile) }));
+  const out = await meter('evaluate', () => saas().evaluate({ jobs, profile: { ...forPrompt(profile), expectedCtcLpa: profile.expectedCtcLpa } }));
   return { ...out, results: out.results.map(toFive) };
 }
 
