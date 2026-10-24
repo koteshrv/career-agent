@@ -137,8 +137,11 @@ export function parseWwrFeed(xml, defaultCompany = 'We Work Remotely') {
       url,
       postedAt: toEpochMs(tagText(item, 'pubDate')),
     };
-    const description = htmlToText(tagText(item, 'description'));
-    if (description) job.description = description;
+    // Kept as HTML, like himalayas.mjs: WWR job pages give fetchers only the site menu, so the feed's
+    // description is the JD; the Python side renders HTML with its structure (htmlToText flattens it
+    // and cuts at 4,000 characters).
+    const html = (tagText(item, 'description') || '').trim().slice(0, 100_000);
+    if (html && htmlToText(html)) job.description = html;
     jobs.push(job);
   }
 

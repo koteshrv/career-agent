@@ -16,7 +16,7 @@ test('real employer from "Company: Role"; url stays on weworkremotely.com; descr
   assert.equal(jobs[0].company, 'Acme Corp');
   assert.equal(jobs[0].title, 'Staff Engineer');
   assert.equal(jobs[0].url, 'https://weworkremotely.com/remote-jobs/acme-corp-staff-engineer');
-  assert.equal(jobs[0].description, 'Build & ship');
+  assert.equal(jobs[0].description, '<p>Build &amp; ship</p>'); // kept as HTML for the Python renderer
   assert.equal(jobs[1].company, 'WWR');
   assert.equal(jobs[1].description, undefined);
 });
