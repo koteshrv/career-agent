@@ -1,4 +1,4 @@
-import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type ServerProfile, type StoredDocument, type StoredResume } from './client';
+import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type ServerProfile, type StoredDocument, type StoredResume } from './client';
 import { planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Session, Usage } from './types';
@@ -173,10 +173,20 @@ const tryAsync = <T>(fn: () => T): Promise<T> => {
   }
 };
 
+let searches: SavedSearch[] = [];
+
 export const mockClient: SaasClient = {
-  listSearches: () => Promise.reject(new ApiError(404, 'Not in the mock.')),
-  saveSearch: () => Promise.reject(new ApiError(404, 'Not in the mock.')),
-  deleteSearch: () => Promise.reject(new ApiError(404, 'Not in the mock.')),
+  // In memory only: gone on reload.
+  listSearches: () => delay({ searches: [...searches], max: 20 }),
+  saveSearch: (name, params) => {
+    const s = { id: crypto.randomUUID(), name: name ?? null, params, created_at: new Date().toISOString() };
+    searches.unshift(s);
+    return delay(s);
+  },
+  deleteSearch: (id) => {
+    searches = searches.filter((s) => s.id !== id);
+    return delay(undefined);
+  },
   getSession: () => {
     const s = load();
     return delay(s.signedIn ? s.account : null, 150);
