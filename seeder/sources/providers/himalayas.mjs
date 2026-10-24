@@ -145,7 +145,11 @@ export function parseHimalayasResponse(json) {
       location: locationText(item.locationRestrictions),
       postedAt: toEpochMs(item.pubDate),
     };
-    const description = htmlToText(item.description) || cleanText(item.excerpt);
+    // The full description as HTML: himalayas.app job pages answer 403 to fetchers, so this payload is
+    // the JD itself. The Python side renders HTML descriptions (html_fragment_to_text) with their
+    // structure; htmlToText would flatten it to one line and cut it at 4,000 characters.
+    const html = typeof item.description === 'string' ? item.description.trim().slice(0, 100_000) : '';
+    const description = (html && htmlToText(html) ? html : '') || cleanText(item.excerpt);
     if (description) job.description = description;
     jobs.push(job);
   }

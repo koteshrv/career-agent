@@ -13,7 +13,7 @@ test('maps employer, applicationLink as url, inline description, epoch seconds',
   assert.equal(j.company, 'Acme');
   assert.equal(j.url, 'https://himalayas.app/companies/acme/jobs/a');
   assert.equal(j.location, 'India, UAE');
-  assert.equal(j.description, 'Do things');
+  assert.equal(j.description, '<p>Do <b>things</b></p>'); // kept as HTML: the Python side renders it with structure
   assert.equal(j.postedAt, 1792172900000);
   assert.equal(rest.length, 0);
 });
