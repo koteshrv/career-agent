@@ -1946,13 +1946,17 @@ paths:
 
   /v1/ai/tailor:
     post:
-      summary: Tailor the Resume to a Job
+      summary: Tailor a Resume to a Job
       description: >
-        One credit, the `tailor` daily cap (Free accounts spend their monthly credits here too). The model only
-        reorders and rewords the source: the `profile` and `resumeText` sent, or else the stored profile and primary
-        resume's text. An employer, title, school, date, contact line or skill the source does not contain is dropped,
-        and so is a bullet carrying a number the source never states; `dropped` lists each. Name, contact lines and
-        education come from the profile when it has them. Render the result with `POST /v1/resume/render`.
+        One credit, the `tailor` daily cap. Starts from a base resume, which it never changes: `resume_id` (a stored
+        resume: its LaTeX source, or its structured `data`), `tex` (the user's own LaTeX), `base` (a structured
+        resume), or else the `profile` sent or stored. The model sees the base as an outline of numbered bullets and
+        answers with an edit plan (reorder bullets within a role or section, reword a bullet with the same facts,
+        reorder skills, a new summary); the server checks each edit against the base and applies what passes. A
+        rewrite that adds or drops a number, drops a named thing, names something the base never mentions, or copies
+        a term from the posting the base does not use is rejected and the original kept (`rejected` says why).
+        Nothing is ever removed. A LaTeX base comes back as `tex`, the same document with the edits spliced in;
+        anything else as `resume`. Render with `POST /v1/resume/render` or `POST /v1/resume/render-latex`.
       security:
         - sessionCookie: []
       requestBody:
@@ -1972,14 +1976,21 @@ paths:
                     title: { type: string, maxLength: 300 }
                     company: { type: string, maxLength: 200 }
                     description: { type: string, maxLength: 8000 }
+                resume_id:
+                  type: string
+                  format: uuid
+                  description: One of the user's stored resumes (`GET /v1/resumes`).
+                tex:
+                  type: string
+                  maxLength: 100000
+                  description: A complete LaTeX document, checked like an upload (no file, image or shell primitives).
+                base:
+                  $ref: '#/components/schemas/Resume'
                 profile:
                   $ref: '#/components/schemas/CandidateProfile'
-                resumeText:
-                  type: string
-                  maxLength: 50000
       responses:
         '200':
-          description: The tailored resume.
+          description: The tailored copy.
           content:
             application/json:
               schema:
@@ -1987,18 +1998,37 @@ paths:
                 properties:
                   resume:
                     $ref: '#/components/schemas/Resume'
+                  tex:
+                    type: string
+                    description: Instead of `resume`, for a LaTeX base.
+                  resume_id: { type: string, format: uuid }
+                  edits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string, enum: [summary, skills, order, rewrite] }
+                        where: { type: string, description: The role or section. }
+                        before: { type: string }
+                        after: { type: string }
                   changes:
                     type: array
                     items: { type: string }
-                    description: The model's own notes on what it changed, without links.
-                  dropped:
+                    description: One line per edit.
+                  rejected:
                     type: array
                     items: { type: string }
-                    description: What validation removed because the source does not contain it.
+                    description: Edits the model suggested that the check refused, and why; the original was kept.
+                  notes:
+                    type: array
+                    items: { type: string }
+                    description: The model's own notes, without links.
                   creditsLeft:
-                    type: integer
+                    type: number
         '400':
-          description: "`invalid_input`, or `no_source` when there is no profile experience or resume to work from."
+          description: >
+            `invalid_input`; `invalid_latex` (the LaTeX check refused the document); `no_source` (nothing to
+            tailor); `needs_structure` (a stored PDF, Word or text resume whose `data` is not filled in yet).
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '402':
@@ -2006,7 +2036,7 @@ paths:
         '403':
           $ref: '#/components/responses/UpgradeRequired'
         '404':
-          description: The `job_id` is not in the index.
+          description: The `job_id` is not in the index, or `resume_id` is not one of the user's resumes.
         '429':
           $ref: '#/components/responses/SaasRateLimited'
         '502':
@@ -2014,10 +2044,52 @@ paths:
 
   /v1/resume/render:
     post:
-      summary: Typeset a Resume as PDF
+      summary: Typeset a Resume as PDF (or LaTeX)
       description: >
-        Not metered. Typst fills one fixed single-column template from the JSON as data, so the text is never read
-        as markup. 64 KB body; 10 renders a minute per user (`RENDER_RPM_USER`).
+        Not metered. Typst fills one of four single-column, ATS-friendly templates (`template`: classic, modern,
+        compact, india) from the JSON as data, so the text is never read as markup. `?format=tex` returns the same
+        resume as a plain LaTeX document instead. 128 KB body; 10 renders a minute per user (`RENDER_RPM_USER`).
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [pdf, tex] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Resume'
+      responses:
+        '200':
+          description: The PDF, or the .tex with `format=tex`.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/x-tex:
+              schema:
+                type: string
+        '400':
+          description: Not valid, a field over its limit, or empty.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          description: "`rate_limited`"
+        '503':
+          description: "`busy` (too many renders at once) or `render_unavailable` (no Typst on this server)."
+
+  /v1/resume/render-latex:
+    post:
+      summary: Compile the User's Own LaTeX Resume
+      description: >
+        Not metered; shares the render limits. The document is checked first (at most 100 KB; no \write18, \input,
+        \include, \openin, \includegraphics, \pdfobj and other file or shell primitives, nor the packages built on
+        them or the ways of spelling a primitive indirectly such as \csname, ^^ or \catcode), then compiled by
+        pdflatex with shell escape off and paranoid file access, in the LaTeX sandbox container (`LATEX_URL`),
+        killed after 20 s.
       security:
         - sessionCookie: []
       requestBody:
@@ -2025,7 +2097,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Resume'
+              type: object
+              required: [tex]
+              properties:
+                tex: { type: string, maxLength: 100000 }
       responses:
         '200':
           description: The PDF.
@@ -2035,13 +2110,15 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: Not valid, a field over its limit, or empty.
+          description: "`invalid_latex`: the check refused it; the message names the command and line."
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '422':
+          description: "`latex_error`: it did not compile; the message carries the first TeX error."
         '429':
           description: "`rate_limited`"
         '503':
-          description: "`busy` (too many renders at once) or `render_unavailable` (no Typst on this server)."
+          description: "`busy`, or `render_unavailable` (no LaTeX sandbox on this server)."
 
 components:
   securitySchemes:
@@ -2174,10 +2251,10 @@ components:
         headline: { type: string, maxLength: 200 }
         contact: { type: array, maxItems: 8, items: { type: string, maxLength: 200 } }
         summary: { type: string, maxLength: 1500 }
-        skills: { type: array, maxItems: 60, items: { type: string, maxLength: 80 } }
+        skills: { type: array, maxItems: 80, items: { type: string, maxLength: 80 } }
         experience:
           type: array
-          maxItems: 15
+          maxItems: 20
           items:
             type: object
             properties:
@@ -2186,7 +2263,7 @@ components:
               location: { type: string, maxLength: 120 }
               start: { type: string, maxLength: 40 }
               end: { type: string, maxLength: 40 }
-              bullets: { type: array, maxItems: 10, items: { type: string, maxLength: 400 } }
+              bullets: { type: array, maxItems: 15, items: { type: string, maxLength: 500 } }
         education:
           type: array
           maxItems: 8
@@ -2197,6 +2274,21 @@ components:
               degree: { type: string, maxLength: 200 }
               field: { type: string, maxLength: 200 }
               year: { type: string, maxLength: 20 }
+        sections:
+          type: array
+          maxItems: 10
+          description: Any other section (projects, certifications, achievements), kept whole.
+          items:
+            type: object
+            properties:
+              title: { type: string, maxLength: 80 }
+              items: { type: array, maxItems: 25, items: { type: string, maxLength: 500 } }
+        details:
+          type: array
+          maxItems: 8
+          items: { type: string, maxLength: 120 }
+          description: Optional personal lines (notice period, current CTC), only when the user adds them.
+        template: { type: string, enum: [classic, modern, compact, india], default: classic }
         paper: { type: string, enum: [a4, us-letter], default: a4 }
 
     StructuredMetadata:

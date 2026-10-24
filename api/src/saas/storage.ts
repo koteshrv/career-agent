@@ -9,6 +9,8 @@ import { checkRateLimit } from '../redis';
 import { accountFor } from './credits';
 import { getProfile } from './profile';
 import { mintToken, requireUser, requireUserOrExtension, SaasError, verifyToken } from './session';
+import { latexProblem, latexToText } from './latex';
+import { normalizeResume, resumeSchema } from './resume';
 import { getDetails, listAnswers, listDrafts, listPipeline } from './sync';
 
 /**
@@ -19,7 +21,7 @@ import { getDetails, listAnswers, listDrafts, listPipeline } from './sync';
  *
  * Env, read at call time: S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION (default auto),
  * STORAGE_DIR (default ./.data/storage), FILE_ENC_KEY (base64 of 32 bytes; required in production),
- * RESUME_LIMIT_FREE (1), RESUME_LIMIT_BASIC (1), RESUME_LIMIT_PAID (4: Pro), RESUME_MAX_BYTES (2 MiB), DOCS_KEEP_FREE (5), DOCS_KEEP_PAID (30),
+ * RESUME_LIMIT_FREE (5), RESUME_LIMIT_BASIC (5), RESUME_LIMIT_PAID (10: Pro), RESUME_MAX_BYTES (2 MiB), DOCS_KEEP_FREE (5), DOCS_KEEP_PAID (30),
  * DOCS_TTL_DAYS (90).
  */
 const env = (name: string, fallback = '') => process.env[name] || fallback;
@@ -31,7 +33,7 @@ const envInt = (name: string, fallback: number) => {
 const isPaid = async (userId: string) => (await accountFor(userId)).plan === 'pro';
 const resumeLimitFor = async (userId: string) => {
   const { plan } = await accountFor(userId);
-  return plan === 'pro' ? envInt('RESUME_LIMIT_PAID', 4) : plan === 'basic' ? envInt('RESUME_LIMIT_BASIC', 1) : envInt('RESUME_LIMIT_FREE', 1);
+  return plan === 'pro' ? envInt('RESUME_LIMIT_PAID', 10) : plan === 'basic' ? envInt('RESUME_LIMIT_BASIC', 5) : envInt('RESUME_LIMIT_FREE', 5);
 };
 const docsKeep = (paid: boolean) => (paid ? envInt('DOCS_KEEP_PAID', 30) : envInt('DOCS_KEEP_FREE', 5));
 const maxBytes = () => envInt('RESUME_MAX_BYTES', 2 * 1024 * 1024);
@@ -169,8 +171,29 @@ function cleanFilename(name: string, fallback: string): string {
   return base || fallback;
 }
 
-/** Multipart parsed by the platform's own FormData (undici), from the buffered body. */
-async function readUpload(request: FastifyRequest, fallbackName: string) {
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const TEX = 'application/x-tex';
+
+/**
+ * What a base resume upload is: a PDF (magic bytes), a .docx (a zip), or text (.txt, .md, or .tex, which must pass the
+ * LaTeX check). Null when it is none of them; a file named or typed as a PDF must really be one.
+ */
+function resumeType(file: Buffer, filename: string, mime: string): string | null {
+  const ext = filename.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '';
+  if (isPdf(file)) return PDF_TYPES.has(mime) ? 'application/pdf' : null;
+  if (ext === 'pdf' || mime.includes('pdf')) return null;
+  if (ext === 'docx') return file.subarray(0, 4).toString('latin1') === 'PK\u0003\u0004' ? DOCX : null;
+  if (!['txt', 'md', 'tex'].includes(ext) || file.includes(0)) return null;
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(file);
+  } catch {
+    return null;
+  }
+  return ext === 'tex' ? TEX : ext === 'md' ? 'text/markdown' : 'text/plain';
+}
+
+/** Multipart parsed by the platform's own FormData (undici), from the buffered body. `anyResume`: see resumeType. */
+async function readUpload(request: FastifyRequest, fallbackName: string, anyResume = false) {
   let form: FormData;
   try {
     form = await new Request('http://upload.local/', {
@@ -183,26 +206,32 @@ async function readUpload(request: FastifyRequest, fallbackName: string) {
   if (!file || typeof file === 'string') throw new SaasError(400, 'invalid_input', 'Attach the PDF as the `file` field.');
   if (file.size > maxBytes()) throw new SaasError(413, 'file_too_large', `Files can be at most ${Math.floor(maxBytes() / 1024)} KB.`);
   const pdf = Buffer.from(await file.arrayBuffer());
-  if (!PDF_TYPES.has(file.type.toLowerCase()) || !isPdf(pdf)) throw new SaasError(415, 'not_pdf', 'Only PDF files can be uploaded.');
+  const filename = cleanFilename(file.name, fallbackName);
+  const contentType = anyResume ? resumeType(pdf, filename, file.type.toLowerCase()) : PDF_TYPES.has(file.type.toLowerCase()) && isPdf(pdf) ? 'application/pdf' : null;
+  if (!contentType) {
+    throw new SaasError(415, 'not_pdf', anyResume ? 'Upload a PDF, a Word file (.docx), plain text (.txt, .md) or LaTeX (.tex).' : 'Only PDF files can be uploaded.');
+  }
   const field = (name: string) => {
     const v = form.get(name);
     return typeof v === 'string' ? v.replace(/\0/g, '').toWellFormed() : undefined;
   };
-  return { pdf, filename: cleanFilename(file.name, fallbackName), field };
+  return { pdf, filename, contentType, field };
 }
 
-function sendPdf(reply: FastifyReply, pdf: Buffer, filename: string) {
+function sendPdf(reply: FastifyReply, pdf: Buffer, filename: string, contentType = 'application/pdf') {
   const ascii = filename.replace(/[^\x20-\x7e]/g, '_');
   reply
-    .header('Content-Type', 'application/pdf')
+    .header('Content-Type', contentType)
     .header('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`)
     .header('Cache-Control', 'private, no-store');
   return reply.send(pdf);
 }
 
 const notFound = (what: string) => new SaasError(404, 'not_found', `That ${what} does not exist.`);
-const RESUME_COLUMNS = 'id, filename, size, is_primary, created_at';
-const DOCUMENT_COLUMNS = `id, kind, filename, size, job_id, created_at`;
+const RESUME_COLUMNS = 'id, name, filename, content_type, size, is_primary, (data IS NOT NULL) AS has_data, created_at';
+const DOCUMENT_COLUMNS = `id, kind, filename, size, job_id, resume_id, created_at`;
+/** A resume's name when none is given: the filename without its extension. */
+const nameOf = (filename: string) => filename.replace(/\.[A-Za-z0-9]{1,5}$/, '').slice(0, 80) || 'Resume';
 const DOC_KINDS = ['tailored_resume', 'cover_letter', 'other'];
 
 /** Deletes a user's documents beyond the newest `keep`, rows and objects. */
@@ -235,6 +264,17 @@ export async function pruneDocuments(log: FastifyBaseLogger): Promise<number> {
   return pruned;
 }
 
+/**
+ * A base resume for tailoring: its columns, its structured `data` (or null), and for a .tex its source. Null when it
+ * is not the user's.
+ */
+export async function getBaseResume(userId: string, id: string) {
+  const { rows: [row] } = await pool.query(`SELECT ${RESUME_COLUMNS}, data, text, storage_key FROM resumes WHERE id = $1 AND user_id = $2`, [id, userId]);
+  if (!row) return null;
+  const { storage_key, ...resume } = row;
+  return { ...resume, tex: resume.content_type === TEX ? (await readFileDecrypted(storage_key)).toString('utf8') : null };
+}
+
 // ---------------------------------------------------------------- routes
 
 export async function storageRoutes(app: FastifyInstance) {
@@ -244,17 +284,23 @@ export async function storageRoutes(app: FastifyInstance) {
 
   app.post('/v1/resumes', { bodyLimit: uploadLimit() }, async (request, reply) => {
     const user = await requireUser(request);
-    const { pdf, filename, field } = await readUpload(request, 'resume.pdf');
-    const text = field('text')?.slice(0, TEXT_CHARS) || null;
+    const { pdf, filename, contentType, field } = await readUpload(request, 'resume.pdf', true);
+    let text = field('text')?.slice(0, TEXT_CHARS) || null;
+    if (contentType === TEX) {
+      const problem = latexProblem(pdf.toString('utf8'));
+      if (problem) throw new SaasError(400, 'invalid_latex', problem);
+      text = latexToText(pdf.toString('utf8')).slice(0, TEXT_CHARS);
+    } else if (contentType.startsWith('text/')) text = pdf.toString('utf8').slice(0, TEXT_CHARS);
+    const name = field('name')?.trim().slice(0, 80) || nameOf(filename);
     const limit = await resumeLimitFor(user.id);
     const id = randomUUID();
     const key = await putFile('resumes', user.id, id, pdf);
     // A soft cap like node tokens': two concurrent uploads can both pass at limit - 1.
     const { rows } = await pool.query(
-      `INSERT INTO resumes (id, user_id, filename, content_type, size, sha256, storage_key, text)
-       SELECT $1, $2, $3, 'application/pdf', $4, $5, $6, $7 WHERE (SELECT COUNT(*) FROM resumes WHERE user_id = $2) < $8
+      `INSERT INTO resumes (id, user_id, filename, content_type, size, sha256, storage_key, text, name)
+       SELECT $1, $2, $3, $9, $4, $5, $6, $7, $10 WHERE (SELECT COUNT(*) FROM resumes WHERE user_id = $2) < $8
        RETURNING id`,
-      [id, user.id, filename, pdf.length, hexSha(pdf), key, text, limit]
+      [id, user.id, filename, pdf.length, hexSha(pdf), key, text, limit, contentType, name]
     );
     if (!rows[0]) {
       await deleteObjects([key], request.log);
@@ -301,9 +347,41 @@ export async function storageRoutes(app: FastifyInstance) {
     if (!isValidUuid(id)) throw notFound('resume');
     const userId = token !== undefined ? verifyToken(`file:resume:${id.toLowerCase()}`, token) : (await requireUserOrExtension(request)).id;
     if (!userId) throw new SaasError(401, 'unauthenticated', 'This link has expired. Open it again from CareerAgent.');
-    const { rows } = await pool.query('SELECT filename, storage_key FROM resumes WHERE id = $1 AND user_id = $2', [id, userId]);
+    const { rows } = await pool.query('SELECT filename, content_type, storage_key FROM resumes WHERE id = $1 AND user_id = $2', [id, userId]);
     if (!rows[0]) throw notFound('resume');
-    return sendPdf(reply, await readFileDecrypted(rows[0].storage_key), rows[0].filename);
+    return sendPdf(reply, await readFileDecrypted(rows[0].storage_key), rows[0].filename, rows[0].content_type);
+  });
+
+  // One base resume with its structured content (`data`, what tailoring edits) and, for LaTeX, its source.
+  app.get('/v1/resumes/:id', async (request, reply) => {
+    const user = await requireUserOrExtension(request);
+    const { id } = request.params as { id: string };
+    const row = isValidUuid(id) ? await getBaseResume(user.id, id) : null;
+    if (!row) throw notFound('resume');
+    reply.header('Cache-Control', 'no-store');
+    return { resume: row };
+  });
+
+  // Rename, and set or clear the structured content (the web fills it from an import or from the profile).
+  app.patch('/v1/resumes/:id', {
+    bodyLimit: 256 * 1024,
+    attachValidation: true,
+    schema: { body: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 80 }, data: { anyOf: [resumeSchema, { type: 'null' }] } } } },
+  }, async (request) => {
+    const user = await requireUser(request);
+    if (request.validationError) throw new SaasError(400, 'invalid_input', 'The name or the resume is not valid.');
+    const { id } = request.params as { id: string };
+    const body = request.body as { name?: string; data?: object | null };
+    const data = body.data === undefined ? undefined : body.data === null ? null : JSON.stringify(normalizeResume(body.data));
+    const { rows } = isValidUuid(id)
+      ? await pool.query(
+        `UPDATE resumes SET name = COALESCE($3, name), data = CASE WHEN $4 THEN $5::jsonb ELSE data END
+         WHERE id = $1 AND user_id = $2 RETURNING ${RESUME_COLUMNS}`,
+        [id, user.id, body.name?.trim() || null, data !== undefined, data ?? null]
+      )
+      : { rows: [] as any[] };
+    if (!rows[0]) throw notFound('resume');
+    return { resume: rows[0] };
   });
 
   app.put('/v1/resumes/:id/primary', async (request) => {
@@ -357,13 +435,16 @@ export async function storageRoutes(app: FastifyInstance) {
     if (!DOC_KINDS.includes(kind)) throw new SaasError(400, 'invalid_input', `kind must be one of ${DOC_KINDS.join(', ')}.`);
     const jobId = field('job_id');
     if (jobId && !isValidUuid(jobId)) throw new SaasError(400, 'invalid_input', 'job_id must be a CareerAgent job id.');
+    const resumeId = field('resume_id');
+    if (resumeId && !isValidUuid(resumeId)) throw new SaasError(400, 'invalid_input', 'resume_id must be one of your resumes.');
     const id = randomUUID();
     const key = await putFile('documents', user.id, id, pdf);
     const { rows: [document] } = await pool.query(
-      `INSERT INTO documents (id, user_id, kind, filename, content_type, size, sha256, storage_key, job_id)
-       VALUES ($1, $2, $3, $4, 'application/pdf', $5, $6, $7, (SELECT id FROM jobs WHERE id = $8::uuid))
+      `INSERT INTO documents (id, user_id, kind, filename, content_type, size, sha256, storage_key, job_id, resume_id)
+       VALUES ($1, $2, $3, $4, 'application/pdf', $5, $6, $7, (SELECT id FROM jobs WHERE id = $8::uuid),
+               (SELECT id FROM resumes WHERE id = $9::uuid AND user_id = $2))
        RETURNING ${DOCUMENT_COLUMNS}`,
-      [id, user.id, kind, filename, pdf.length, hexSha(pdf), key, jobId || null]
+      [id, user.id, kind, filename, pdf.length, hexSha(pdf), key, jobId || null, resumeId || null]
     );
     await trimDocuments(user.id, docsKeep(await isPaid(user.id)), request.log);
     return { document: withExpiry(document) };
@@ -417,8 +498,8 @@ export async function storageRoutes(app: FastifyInstance) {
       listAnswers(user.id),
       q(`SELECT s.job_id, j.company, j.title, s.score, s.verdict, s.reason, s.matches, s.gaps, s.source, s.scored_at FROM user_job_scores s
          JOIN jobs j ON j.id = s.job_id WHERE s.user_id = $1 ORDER BY s.scored_at DESC`),
-      q('SELECT id, filename, size, sha256, is_primary, text, storage_key, created_at FROM resumes WHERE user_id = $1 ORDER BY created_at'),
-      q('SELECT id, kind, filename, size, sha256, job_id, storage_key, created_at FROM documents WHERE user_id = $1 ORDER BY created_at'),
+      q('SELECT id, name, filename, content_type, size, sha256, is_primary, text, data, storage_key, created_at FROM resumes WHERE user_id = $1 ORDER BY created_at'),
+      q('SELECT id, kind, filename, size, sha256, job_id, resume_id, storage_key, created_at FROM documents WHERE user_id = $1 ORDER BY created_at'),
       q('SELECT feature, model, credits, tokens_in, tokens_out, status, created_at FROM ai_requests WHERE user_id = $1 ORDER BY created_at'),
       q('SELECT endpoint, created_at, last_ok_at FROM push_subscriptions WHERE user_id = $1'),
       q('SELECT chat_id::text, username, linked_at FROM telegram_links WHERE user_id = $1'),

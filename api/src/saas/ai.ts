@@ -6,7 +6,10 @@ import { isValidUuid } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
 import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters, refund, reserve, type Account, type CreditKind } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
-import { groundResume, normalizeResume, type Resume } from './resume';
+import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSchema, resumeText, withPlan } from './resume';
+import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
+import { applyPlan, describeEdit, promptOutline, type Outline } from './tailor';
+import { getBaseResume } from './storage';
 import { AiUnavailable, generateOnPool, type Chain } from './gemini-pool';
 import { blockedByCaps, CAP_FEATURES, CAP_UNITS, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
@@ -40,7 +43,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
   scorePerJob: 250, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400,
-  tailor: 3000,
+  tailor: 1500,
 } as const;
 
 // ---------------------------------------------------------------- output validation
@@ -781,45 +784,26 @@ const RESUME_CHARS = 12_000;
 
 // ---------------------------------------------------------------- tailored resume
 
-export const tailorPrompt = (q: { job: object; profile: unknown; resume: string }) => `Tailor the candidate's resume to the job below.
+/**
+ * The model gets the base resume as an outline (src/saas/tailor.ts) and answers with an edit plan, not a resume: the
+ * plan is checked against the base and applied in code, so nothing is dropped and nothing new is claimed.
+ */
+export const tailorPrompt = (q: { job: object; outline: Outline }) => `Plan small edits that tailor the candidate's resume to the job. Do not rewrite the resume: code applies your plan and keeps everything you leave out.
 ${DATA_NOTE}
-Only reorder, select and reword what the profile and resume text already say. Never invent or change employers, job titles, dates, degrees, schools, numbers or metrics, and never add a skill they do not list. Copy employers, titles, schools, degrees and dates exactly as written. Lead with the experience and skills most relevant to the job, and rewrite bullets to use the job's wording where it is true to the source.
-Candidate profile:
-${data(q.profile)}
-Resume text:
-${data(q.resume)}
+Resume (bullets by id; ids under "locked" may move but not be reworded):
+${data(promptOutline(q.outline))}
 Job:
 ${data(q.job)}
-Return JSON only: {"resume":{"name":"","headline":"","contact":["email, phone, city or profile link, as written"],"summary":"2-3 sentences","skills":["most relevant first"],"experience":[{"company":"","title":"","location":"","start":"","end":"","bullets":["at most 6"]}],"education":[{"institution":"","degree":"","field":"","year":""}]},"changes":["at most 6 short notes on what you changed and why"]}.`;
+- order: per group, the bullet ids most relevant to the job first. Bullets never move between groups.
+- rewrite: at most 8 bullets, by id, reworded so the most relevant part comes first. Keep every fact, number, tool and name of the original and add none. Use words already in the resume plus plain connecting words; never copy a skill or term from the job that the resume does not show.
+${q.outline.skills.length ? '- skills: the resume\'s skills, most relevant to the job first. Add one only if a bullet already names it.\n' : ''}- summary: 2-4 sentences for this job from facts in the resume only, with no number or years of experience it does not state.
+Return JSON only: {"summary":"","skills":[""],"order":{"<group id>":["<bullet id>"]},"rewrite":{"<bullet id>":""},"notes":["at most 3 short notes"]}.`;
 
 /** Every string and number in a value, one per line: the profile's facts without its JSON keys. */
 const leafText = (v: unknown): string =>
   typeof v === 'string' || typeof v === 'number' ? String(v) : v && typeof v === 'object' ? Object.values(v).map(leafText).join('\n') : '';
 
-/** The fields the profile states itself win over the model's copy of them: name, contact lines and education. */
-function fromProfile(p: any): Partial<Resume> {
-  if (!p || typeof p !== 'object') return {};
-  const name = [p.firstName, p.lastName].filter((x) => typeof x === 'string' && x.trim()).join(' ');
-  const contact = [p.email, p.phone, p.location, p.linkedinUrl, p.githubUrl, p.portfolioUrl].filter((x) => typeof x === 'string' && x.trim());
-  const education = Array.isArray(p.education)
-    ? p.education.filter((e: any) => e?.institution).map((e: any) => ({
-      institution: e.institution, degree: e.degree ?? '', field: e.fieldOfStudy ?? '', year: e.graduationYear ?? '',
-    }))
-    : [];
-  return { ...(name ? { name } : {}), ...(contact.length ? { contact } : {}), ...(education.length ? { education } : {}) };
-}
-
-function parseTailored(text: string, source: string, profile: unknown) {
-  const out = parseJson(text);
-  if (!out?.resume || typeof out.resume !== 'object') throw new BadOutput('no resume');
-  const { resume, dropped } = groundResume(normalizeResume(out.resume), source);
-  if (!resume.experience.length && !resume.summary) throw new BadOutput('nothing grounded');
-  return {
-    resume: normalizeResume({ ...resume, ...fromProfile(profile) }),
-    dropped: dropped.slice(0, 30),
-    changes: (Array.isArray(out.changes) ? out.changes : []).map(cleanReason).filter(Boolean).slice(0, 6),
-  };
-}
+const TAILOR_JD_CHARS = 6000;
 
 // ---------------------------------------------------------------- routes
 
@@ -1052,9 +1036,10 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     return out.parsed;
   });
 
-  // A tailored resume as structured JSON (rendered by POST /v1/resume/render). 2 credits, the `tailor` daily cap.
+  // A tailored copy of the user's resume: `base` (the structured resume; else one is built from the profile) or `tex`
+  // (their own LaTeX). One model call returns an edit plan; the base is never changed or stored. The `tailor` cap.
   app.post('/v1/ai/tailor', {
-    bodyLimit: 128 * 1024,
+    bodyLimit: 512 * 1024,
     attachValidation: true,
     schema: {
       body: {
@@ -1070,14 +1055,18 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
             },
           },
           profile: profileSchema,
-          resumeText: { type: 'string', maxLength: 50_000 },
+          resume_id: { type: 'string', maxLength: 64 },
+          base: resumeSchema,
+          tex: { type: 'string', maxLength: MAX_TEX },
         },
       },
     },
   }, async (request, reply) => {
     const g = await gate(request, reply, 'ai_tailor');
     if (!g) return reply;
-    const body = request.body as { job_id?: string; job?: { title?: string; company?: string; description?: string }; profile?: object; resumeText?: string };
+    const body = request.body as {
+      job_id?: string; job?: { title?: string; company?: string; description?: string }; profile?: object; resume_id?: string; base?: object; tex?: string;
+    };
     if (tooBig(body.profile)) return fail(reply, 400, 'invalid_input', 'The profile is too large.');
     let job: Job | undefined;
     if (body.job?.description?.trim()) {
@@ -1090,25 +1079,50 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       return fail(reply, 400, 'invalid_input', 'Send the job id or the job description.');
     }
 
-    const [stored, storedResume] = await Promise.all([
-      body.profile ? null : getProfile(g.userId),
-      body.resumeText?.trim() ? null : pool.query(
-        'SELECT text FROM resumes WHERE user_id = $1 AND text IS NOT NULL ORDER BY is_primary DESC, created_at DESC LIMIT 1', [g.userId]
-      ).then((r) => String(r.rows[0]?.text ?? '')),
-    ]);
+    // A stored base resume (GET /v1/resumes): its LaTeX source or its structured content.
+    if (body.resume_id) {
+      const row = isValidUuid(body.resume_id) ? await getBaseResume(g.userId, body.resume_id) : null;
+      if (!row) return fail(reply, 404, 'not_found', 'That resume could not be found.');
+      if (row.tex) body.tex = row.tex;
+      else if (row.data) body.base = row.data;
+      else return fail(reply, 400, 'needs_structure', 'This resume has not been read into sections yet: import it first, or start from your profile.');
+    }
+    const tex = body.tex?.trim() ? body.tex : null;
+    if (tex) {
+      const problem = latexProblem(tex);
+      if (problem) return fail(reply, 400, 'invalid_latex', problem);
+    }
+    const stored = body.profile || body.base || tex ? null : await getProfile(g.userId);
     const profile = body.profile ?? (stored ? Object.fromEntries(Object.entries(stored).filter(([k]) => !SETTINGS_KEYS.includes(k))) : null);
-    const resume = (body.resumeText?.trim() || storedResume || '').slice(0, RESUME_CHARS);
-    const p = profile as any;
-    if (!resume && !(p?.experiences?.length || p?.summary)) {
-      return fail(reply, 400, 'no_source', 'Add your experience to your profile or upload a resume first, so the resume comes from your own facts.');
+    const base = tex ? null : body.base ? normalizeResume(body.base) : resumeFromProfile(profile);
+    const parsedTex = tex ? latexOutline(tex) : null;
+    const outline = parsedTex ? parsedTex.outline : outlineOf(base!);
+    if ((base && isEmptyResume(base)) || (!outline.groups.length && !outline.summary && !outline.skills.length)) {
+      return fail(reply, 400, 'no_source', tex
+        ? 'No bullets (\\item or \\resumeItem) or summary were found in this LaTeX, so there is nothing to tailor.'
+        : 'Add your experience to your profile or upload a resume first, so the resume comes from your own facts.');
     }
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'tailor')) return reply;
-    const source = `${leafText(profile)}\n${resume}`;
-    const prompt = tailorPrompt({ job: { title: job.title, company: job.company, description: job.description }, profile, resume });
-    const out = await metered(reply, g, meter(g, 'ai_tailor', 1,
-      () => model.generateJson(prompt, MAX_OUTPUT.tailor), (text) => parseTailored(text, source, profile), undefined, reply.log));
+
+    const source = `${tex ? latexToText(tex) : resumeText(base!)}\n${leafText(profile)}`;
+    const description = (job.description ?? '').slice(0, TAILOR_JD_CHARS);
+    const prompt = tailorPrompt({ job: { title: job.title, company: job.company, description }, outline });
+    const out = await metered(reply, g, meter(g, 'ai_tailor', 1, () => model.generateJson(prompt, MAX_OUTPUT.tailor), (text) => {
+      const plan = parseJson(text);
+      if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
+      return { applied: applyPlan(outline, plan, { source, jd: `${job.title ?? ''}\n${description}` }), notes: plan.notes };
+    }, undefined, reply.log));
     if (!out) return reply;
-    return { ...out.parsed, creditsLeft: out.creditsLeft };
+    const { applied, notes } = out.parsed;
+    return {
+      ...(parsedTex ? { tex: applyLatex(tex!, parsedTex, applied) } : { resume: withPlan(base!, applied) }),
+      ...(body.resume_id ? { resume_id: body.resume_id.toLowerCase() } : {}),
+      edits: applied.edits,
+      changes: applied.edits.map(describeEdit).slice(0, 30),
+      rejected: applied.rejected,
+      notes: (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3),
+      creditsLeft: out.creditsLeft,
+    };
   });
 
   app.get('/v1/ai/usage', async (request, reply) => {

@@ -101,9 +101,9 @@ const get = (url: string, cookie?: string | null, headers: Record<string, string
   app.inject({ method: 'GET', url, headers: { ...(cookie ? { cookie } : {}), ...headers } });
 
 /** A multipart upload built by the platform's own FormData. */
-async function upload(url: string, cookie: string | null, file: Buffer | null, fields: Record<string, string> = {}, type = 'application/pdf', headers: Record<string, string> = { origin: ORIGIN }) {
+async function upload(url: string, cookie: string | null, file: Buffer | null, fields: Record<string, string> = {}, type = 'application/pdf', headers: Record<string, string> = { origin: ORIGIN }, filename = 'My Resume.pdf') {
   const form = new FormData();
-  if (file) form.set('file', new Blob([new Uint8Array(file)], { type }), 'My Resume.pdf');
+  if (file) form.set('file', new Blob([new Uint8Array(file)], { type }), filename);
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
   const req = new Request('http://x/', { method: 'POST', body: form });
   return app.inject({
@@ -178,7 +178,7 @@ describe('/v1/resumes', () => {
     const res = await upload('/v1/resumes', u.cookie, PDF, { text: 'Asha Rao, backend engineer' });
     expect(res.statusCode).toBe(200);
     const { resume } = res.json();
-    expect(resume).toMatchObject({ id: expect.any(String), filename: 'My Resume.pdf', size: PDF.length, is_primary: true });
+    expect(resume).toMatchObject({ id: expect.any(String), name: 'My Resume', filename: 'My Resume.pdf', content_type: 'application/pdf', size: PDF.length, is_primary: true, has_data: false });
 
     const files = storedFiles();
     expect(files).toHaveLength(1);
@@ -225,25 +225,64 @@ describe('/v1/resumes', () => {
     expect((await upload('/v1/resumes', u.cookie, PDF, {}, 'application/pdf', { origin: 'https://evil.example' })).statusCode).toBe(403);
   });
 
-  it('enforces the per-plan limit with 409 resume_limit', async () => {
+  it('enforces the per-plan limit with 409 resume_limit (5 on Free and Basic, 10 on Pro)', async () => {
     const free = await signIn('free');
-    expect((await upload('/v1/resumes', free.cookie, PDF)).statusCode).toBe(200);
+    for (let i = 0; i < 5; i++) expect((await upload('/v1/resumes', free.cookie, PDF)).statusCode).toBe(200);
     const over = await upload('/v1/resumes', free.cookie, PDF);
     expect(over.statusCode).toBe(409);
-    expect(over.json()).toMatchObject({ code: 'resume_limit', limit: 1 });
+    expect(over.json()).toMatchObject({ code: 'resume_limit', limit: 5 });
 
     const basic = await signIn('basic');
+    process.env.RESUME_LIMIT_BASIC = '1';
     expect((await upload('/v1/resumes', basic.cookie, PDF)).statusCode).toBe(200);
     expect((await upload('/v1/resumes', basic.cookie, PDF)).json()).toMatchObject({ code: 'resume_limit', limit: 1 });
-    process.env.RESUME_LIMIT_BASIC = '2';
-    expect((await upload('/v1/resumes', basic.cookie, PDF)).statusCode).toBe(200);
     delete process.env.RESUME_LIMIT_BASIC;
+    expect((await upload('/v1/resumes', basic.cookie, PDF)).statusCode).toBe(200);
 
     const pro = await signIn('pro');
-    for (let i = 0; i < 4; i++) expect((await upload('/v1/resumes', pro.cookie, PDF)).statusCode).toBe(200);
-    expect((await upload('/v1/resumes', pro.cookie, PDF)).json()).toMatchObject({ code: 'resume_limit', limit: 4 });
+    process.env.RESUME_LIMIT_PAID = '2';
+    for (let i = 0; i < 2; i++) expect((await upload('/v1/resumes', pro.cookie, PDF)).statusCode).toBe(200);
+    expect((await upload('/v1/resumes', pro.cookie, PDF)).json()).toMatchObject({ code: 'resume_limit', limit: 2 });
     // The refused uploads leave no object behind.
-    expect(storedFiles()).toHaveLength(7);
+    expect(storedFiles()).toHaveLength(9);
+  });
+
+  it('keeps Word, text and LaTeX bases too; a .tex must pass the LaTeX check', async () => {
+    const u = await signIn('free');
+    const tex = '\\documentclass{article}\\begin{document}\\section{Summary}Backend engineer.\\end{document}';
+    const t = await upload('/v1/resumes', u.cookie, Buffer.from(tex), { name: 'Backend (LaTeX)' }, 'application/x-tex', { origin: ORIGIN }, 'cv.tex');
+    expect(t.statusCode).toBe(200);
+    expect(t.json().resume).toMatchObject({ name: 'Backend (LaTeX)', content_type: 'application/x-tex' });
+    expect((await pool.query('SELECT text FROM resumes WHERE id = $1', [t.json().resume.id])).rows[0].text).toBe('Summary Backend engineer.');
+    expect((await get(`/v1/resumes/${t.json().resume.id}`, u.cookie)).json().resume).toMatchObject({ tex, data: null });
+    const docx = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(20)]);
+    expect((await upload('/v1/resumes', u.cookie, docx, {}, 'application/octet-stream', { origin: ORIGIN }, 'cv.docx')).json().resume.content_type)
+      .toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    const txt = await upload('/v1/resumes', u.cookie, Buffer.from('Asha Rao\nBackend engineer'), {}, 'text/plain', { origin: ORIGIN }, 'cv.txt');
+    expect((await pool.query('SELECT text FROM resumes WHERE id = $1', [txt.json().resume.id])).rows[0].text).toBe('Asha Rao\nBackend engineer');
+    const evil = await upload('/v1/resumes', u.cookie, Buffer.from('\\documentclass{article}\\begin{document}\\input{/etc/passwd}\\end{document}'), {}, 'text/plain', { origin: ORIGIN }, 'x.tex');
+    expect(evil.json()).toMatchObject({ code: 'invalid_latex' });
+    expect((await upload('/v1/resumes', u.cookie, Buffer.from('MZ'), {}, 'application/octet-stream', { origin: ORIGIN }, 'cv.exe')).statusCode).toBe(415);
+    expect((await upload('/v1/resumes', u.cookie, Buffer.from('not a zip'), {}, 'application/octet-stream', { origin: ORIGIN }, 'cv.docx')).statusCode).toBe(415);
+  });
+
+  it('renames a resume and stores its structured content; tailored PDFs link to it', async () => {
+    const u = await signIn('free');
+    const { resume } = (await upload('/v1/resumes', u.cookie, PDF)).json();
+    const renamed = await json('PATCH', `/v1/resumes/${resume.id}`, u.cookie, { name: 'Data engineering', data: { name: 'Asha', summary: 'Data engineer.' } });
+    expect(renamed.statusCode).toBe(200);
+    expect(renamed.json().resume).toMatchObject({ name: 'Data engineering', has_data: true });
+    expect((await get(`/v1/resumes/${resume.id}`, u.cookie)).json().resume.data).toMatchObject({ name: 'Asha', summary: 'Data engineer.', template: 'classic' });
+    expect((await json('PATCH', `/v1/resumes/${resume.id}`, u.cookie, { data: null })).json().resume).toMatchObject({ name: 'Data engineering', has_data: false });
+    expect((await json('PATCH', `/v1/resumes/${resume.id}`, u.cookie, { name: '' })).statusCode).toBe(400);
+    const other = await signIn('free');
+    expect((await json('PATCH', `/v1/resumes/${resume.id}`, other.cookie, { name: 'x' })).statusCode).toBe(404);
+    expect((await get(`/v1/resumes/${resume.id}`, other.cookie)).statusCode).toBe(404);
+
+    const doc = await upload('/v1/documents', u.cookie, PDF, { kind: 'tailored_resume', resume_id: resume.id });
+    expect(doc.json().document).toMatchObject({ resume_id: resume.id });
+    // Someone else's resume id is not linked.
+    expect((await upload('/v1/documents', other.cookie, PDF, { kind: 'tailored_resume', resume_id: resume.id })).json().document.resume_id).toBeNull();
   });
 
   it('switches the primary, and deleting removes the object and promotes another', async () => {

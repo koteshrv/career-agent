@@ -194,7 +194,7 @@ describe('/v1/ai metering', () => {
     });
     expect((await post('/v1/ai/evaluate', u.cookie, { jobs: [{ id: 'a', title: 'T', company: 'C', description: 'D' }], profile })).json())
       .toMatchObject({ code: 'out_of_credits', needed: 0.5, left: 0.25 });
-    expect((await post('/v1/ai/tailor', u.cookie, { job: { title: 'T', company: 'C', description: 'Build' }, resumeText: resume })).json())
+    expect((await post('/v1/ai/tailor', u.cookie, { job: { title: 'T', company: 'C', description: 'Build' }, profile })).json())
       .toMatchObject({ code: 'out_of_credits', needed: 1, left: 0.25 });
     expect(modelCalls).toBe(0);
   });
