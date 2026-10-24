@@ -723,3 +723,13 @@ ALTER TABLE jobs ADD COLUMN IF NOT EXISTS group_id text;
 
 -- Member lookups (detail page, locations of a page of results, a user's scores for a group): active members only.
 CREATE INDEX IF NOT EXISTS idx_jobs_group_active ON jobs (group_id) WHERE group_id IS NOT NULL AND status = 'active' AND is_flagged = false;
+
+-- 0033_saved_searches: see migrations/0033_saved_searches.sql.
+CREATE TABLE IF NOT EXISTS saved_searches (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(80),
+    params JSONB NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_saved_searches_user ON saved_searches(user_id, created_at DESC);

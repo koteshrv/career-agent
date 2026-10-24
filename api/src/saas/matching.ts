@@ -144,6 +144,12 @@ function hardFilters(p: Profile, next: (v: unknown) => string): string {
   return where;
 }
 
+/** A job's years: the jobs.yoe_min/yoe_max columns (0030) when either is set, else structured_metadata's. */
+const columnYears = (min: number | null, max: number | null, meta: any) =>
+  min != null || max != null ? { yoe_min: min ?? null, yoe_max: max ?? null } : jobYears(meta);
+/** The display score: the AI's when it has scored the job, else the estimate. */
+const shown = (c: { score: number | null; match: number }) => c.score ?? c.match;
+
 export interface Candidate extends Job, MatchResult {
   similarity: number | null; score: number | null; verdict: string | null; item: Record<string, unknown>;
   gk: string; group_id: string | null;
@@ -180,10 +186,10 @@ async function similarities(vec: string | null, ids: string[]): Promise<Map<stri
 
 /** Rows of `jobs j` (JOB_ITEM_COLUMNS, description, meta, score, verdict, similarity) -> Candidate, with the estimated match. */
 function shape(p: Profile, rows: any[]): Candidate[] {
-  return rows.map(({ description, meta, score, verdict, similarity, gk, group_id, ...item }) => ({
+  return rows.map(({ description, meta, score, verdict, similarity, gk, group_id, seniority, col_yoe_min, col_yoe_max, ...item }) => ({
     gk, group_id, id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
     similarity: similarity ?? null, score: score ?? null, verdict: verdict ?? null, item,
-    ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...jobYears(meta) }, similarity ?? null),
+    ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...columnYears(col_yoe_min, col_yoe_max, meta), seniority }, similarity ?? null),
   }));
 }
 
@@ -201,8 +207,8 @@ function shape(p: Profile, rows: any[]): Candidate[] {
  * what makes a re-run safe and lets jobs left over by a cap be picked up next time).
  */
 export async function stage1(
-  userId: string, p: Profile, opts: { limit: number; offset?: number; unscored: boolean; filters?: CandidateFilters }, log: FastifyBaseLogger
-): Promise<{ mode: 'hybrid' | 'vector' | 'keyword'; jobs: Candidate[]; has_more: boolean }> {
+  userId: string, p: Profile, opts: { limit: number; offset?: number; unscored: boolean; filters?: CandidateFilters; minScore?: number; belowMin?: number }, log: FastifyBaseLogger
+): Promise<{ mode: 'hybrid' | 'vector' | 'keyword'; jobs: Candidate[]; has_more: boolean; below_min: Candidate[]; hidden_below_min: number }> {
   const { limit, offset = 0, unscored, filters: f = {} } = opts;
   const params: unknown[] = [userId];
   const next = (v: unknown) => `$${params.push(v)}`;
@@ -223,6 +229,7 @@ export async function stage1(
     else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
   }
   const select = `SELECT ${JOB_ITEM_COLUMNS}, j.group_id, ${GROUP_KEY('j.')} AS gk, s.score, s.verdict, j.structured_metadata AS meta,
+      j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max,
       left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description`;
   const from = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
   const fetch = Math.min((offset + limit) * 4, 1000);
@@ -310,15 +317,31 @@ export async function stage1(
   const missing = kRows.filter((r) => !byId.has(r.id));
   const sims = vRows ? await similarities(vec, missing.map((r) => r.id)) : await similarities(vec, kRows.map((r) => r.id));
   for (const r of missing) byId.set(r.id, { ...r, similarity: sims.get(r.id) ?? null });
-  const ranked = shape(p, [...byId.values()]).sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
-  // One place per group, the best-matching member, before the per-company cap: a group never takes several slots.
+  // With minScore (the candidates list): ordered by the score the UI shows (shown()) and cut at the profile's minimum.
+  // A group's stored score (any member's) counts as each member's here, so a scored job is not re-ranked by its estimate.
+  // The cron (no minScore) keeps ordering by the estimate alone.
+  const { minScore } = opts;
+  let ranked = shape(p, [...byId.values()]);
+  if (minScore !== undefined) {
+    const gs = await groupScores(userId, [...new Set(ranked.filter((c) => c.score == null).map((c) => c.gk))]);
+    for (const c of ranked) if (c.score == null) { const g = gs.get(c.gk); if (g) { c.score = g.score; c.verdict = g.verdict; } }
+    ranked.sort((a, b) => shown(b) - shown(a) || b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
+  } else ranked.sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
+  // One place per group, the best-ranked member, before the cut and the per-company cap: a group never takes several slots.
   const seenGroups = new Set<string>();
-  const groups = ranked.filter((c) => !seenGroups.has(c.gk) && seenGroups.add(c.gk));
-  const page = diversify(groups, offset + limit + 1, maxPerCompany());
+  ranked = ranked.filter((c) => !seenGroups.has(c.gk) && seenGroups.add(c.gk));
+  let below: Candidate[] = [];
+  if (minScore !== undefined) {
+    below = ranked.filter((c) => shown(c) < minScore);
+    ranked = ranked.filter((c) => shown(c) >= minScore);
+  }
+  const page = diversify(ranked, offset + limit + 1, maxPerCompany());
   return {
     mode: vRows ? (hasKeyword ? 'hybrid' : 'vector') : 'keyword',
     jobs: page.slice(offset, offset + limit),
     has_more: page.length > offset + limit,
+    below_min: offset === 0 ? below.slice(0, opts.belowMin ?? 0) : [],
+    hidden_below_min: below.length,
   };
 }
 
@@ -476,6 +499,8 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
 
 // ---------------------------------------------------------------- the candidates list, cached
 const CANDIDATES_TTL_S = 15 * 60;
+/** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
+const CANDIDATES_VERSION = 2;
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 const candVersionKey = (userId: string) => `cand:ver:${userId}`;
@@ -485,23 +510,29 @@ const candVersionKey = (userId: string) => `cand:ver:${userId}`;
  * matching cron warms the default view. Redis trouble is never an error: the list is just computed.
  */
 export async function candidatesBody(
-  userId: string, profile: Profile | null, opts: { limit: number; offset: number; filters: CandidateFilters }, log: FastifyBaseLogger
+  userId: string, profile: Profile | null, opts: { limit: number; offset: number; filters: CandidateFilters; belowMin?: number }, log: FastifyBaseLogger
 ) {
-  if (!profile) return { mode: 'keyword' as const, has_more: false, candidates: [] };
+  if (!profile) return { mode: 'keyword' as const, has_more: false, min_score: DEFAULT_MIN_SCORE, hidden_below_min: 0, candidates: [] };
   const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
-  const key = `cand:${userId}:${ver}:${createHash('sha256').update(JSON.stringify([opts, profile])).digest('hex').slice(0, 32)}`;
+  const key = `cand:${userId}:${ver}:${createHash('sha256').update(JSON.stringify([CANDIDATES_VERSION, opts, profile])).digest('hex').slice(0, 32)}`;
   const hit = await redis.get(key).catch(() => null);
   if (hit) { try { return JSON.parse(hit); } catch { /* recompute */ } }
   return singleFlight(candidatesInflight, key, async () => {
-  const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters }, log);
+  const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
+  const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters, minScore, belowMin: opts.belowMin }, log);
   out.jobs = await decorate(userId, profile, out.jobs);
+  out.below_min = await decorate(userId, profile, out.below_min);
+  const shape = (c: Candidate) => ({
+    job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
+    skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
+  });
   const body = {
     mode: out.mode,
     has_more: out.has_more,
-    candidates: out.jobs.map((c) => ({
-      job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
-      skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
-    })),
+    min_score: minScore,
+    hidden_below_min: out.hidden_below_min,
+    ...(opts.belowMin ? { below_min: out.below_min.map(shape) } : {}),
+    candidates: out.jobs.map(shape),
   };
   await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_TTL_S).catch(() => undefined);
   return body;
@@ -559,9 +590,11 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
       filters.posted_within_days = d;
     }
     const limit = int(q.limit, 50, 1, 200), offset = int(q.offset, 0, 0, 1000);
+    // below_min=N: also return up to N of the best candidates under the profile's min_score, as `below_min` (first page only).
+    const belowMin = q.below_min ? int(q.below_min, 0, 0, 20) : 0;
     const profile = await getProfile(user.id);
     reply.header('Cache-Control', 'no-store');
-    return candidatesBody(user.id, profile, { limit, offset, filters }, request.log);
+    return candidatesBody(user.id, profile, { limit, offset, filters, ...(belowMin ? { belowMin } : {}) }, request.log);
   });
 
   // The estimated match (no AI call) for jobs the web already lists, e.g. the Jobs tab. Ids that do not exist are left out.
@@ -577,7 +610,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const { job_ids } = request.body as { job_ids: string[] };
     const profile = (await getProfile(user.id)) ?? ({ skills: [], target_roles: [] } as unknown as Profile);
     const { rows } = await pool.query(
-      `SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.title, j.structured_metadata AS meta, s.score, s.verdict,
+      `SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.title, j.structured_metadata AS meta, j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max, s.score, s.verdict,
          left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
        FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id WHERE j.id = ANY($2::uuid[])`,
       [user.id, job_ids]
@@ -586,7 +619,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const gs = await groupScores(user.id, [...new Set(rows.map((r) => r.gk))]);
     const estimates: Record<string, unknown> = {};
     for (const r of rows) {
-      const m = matchScore(profile, { title: r.title, description: r.description, skills: jobSkills(r.meta), ...jobYears(r.meta) }, sims.get(r.id) ?? null);
+      const m = matchScore(profile, { title: r.title, description: r.description, skills: jobSkills(r.meta), ...columnYears(r.col_yoe_min, r.col_yoe_max, r.meta), seniority: r.seniority }, sims.get(r.id) ?? null);
       estimates[r.id] = { ...m, score: r.score ?? gs.get(r.gk)?.score ?? null, verdict: r.verdict ?? gs.get(r.gk)?.verdict ?? null };
     }
     reply.header('Cache-Control', 'no-store');

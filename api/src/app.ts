@@ -10,6 +10,8 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
+import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
+import { parseQuery, type NlFilters } from './search/nlquery';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -771,36 +773,70 @@ function quotaReached(reply: FastifyReply, principal: Principal) {
   });
 }
 
+/** nl= filters accepted but not applied: no column holds the data yet (salary, notice: enrichment v2; company type: no classification). */
+const NL_NOOP = ['salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'company_type'];
+
 const DEFAULT_FEED_CACHE = 'public, max-age=300, s-maxage=900';
 
-/** The default feed: the newest posting of each company, at most DEFAULT_FEED_SIZE, newest first. */
-function defaultFeed(): Promise<any[]> {
-  return cachedFeed('default', async () => withGroupInfo((await DB.prepare(`
+/**
+ * The country condition on `jobs` (several countries: any of them). A job with no country_code is matched by its
+ * location text (India) or treated as available everywhere when remote; one that has a country_code is only matched on it.
+ * `?` placeholders for DB.prepare; null for no countries.
+ */
+function countryCondition(countries: string[]): { sql: string; params: any[] } | null {
+  const others = countries.filter((c) => c !== 'IN');
+  const ors: string[] = [];
+  const params: any[] = [];
+  if (countries.includes('IN')) {
+    ors.push(`country_code = 'IN'
+      OR (country_code IS NULL AND (location ~* ? OR workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%'))`);
+    params.push(INDIA_PLACE_SQL_RE);
+  }
+  if (others.length) {
+    ors.push(`country_code IN (${others.map(() => '?').join(', ')}) OR (workplace_type = 'remote' AND country_code IS NULL)`);
+    params.push(...others);
+  }
+  return ors.length ? { sql: ors.map((c) => `(${c})`).join(' OR '), params } : null;
+}
+
+/** Cloudflare's CF-IPCountry as a two-letter code; null when absent or one of its non-countries (XX unknown, T1 Tor). */
+export function ipCountry(request: FastifyRequest): string | null {
+  const c = sanitizeText(request.headers['cf-ipcountry']).toUpperCase();
+  return /^[A-Z]{2}$/.test(c) && c !== 'XX' && c !== 'T1' ? c : null;
+}
+
+/** The default feed: the newest posting of each company, at most DEFAULT_FEED_SIZE, newest first; `country`: only jobs there. */
+function defaultFeed(country?: string | null): Promise<any[]> {
+  const cond = country ? countryCondition([country]) : null;
+  return cachedFeed(country ? `default:${country}` : 'default', async () => withGroupInfo((await DB.prepare(`
     WITH ranked_jobs AS (
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at, group_id,
              ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
       FROM jobs
-      WHERE is_flagged = false AND status = 'active'
+      WHERE is_flagged = false AND status = 'active'${cond ? ` AND (${cond.sql})` : ''}
     )
     SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
     FROM ranked_jobs
     WHERE rn <= 1
     ORDER BY posted_at DESC NULLS LAST, id
     LIMIT ?
-  `).bind(DEFAULT_FEED_SIZE).all()).results));
+  `).bind(...(cond?.params ?? []), DEFAULT_FEED_SIZE).all()).results));
 }
 
 /**
  * GET /v1/jobs/default
- * The default feed, public: no reader token, not counted against any quota, the same response for everyone, so the
- * edge can cache it. The first page every visitor sees, before any challenge.
+ * The default feed, public: no reader token, not counted against any quota. The first page every visitor sees, before
+ * any challenge. Limited to the visitor's country (CF-IPCountry) when Cloudflare sends one, and then answered with
+ * `country` + `country_source: "ip"` and a browser-only Cache-Control (the edge would serve one country's feed to all).
+ * Without the header: the same worldwide response for everyone, cacheable at the edge.
  */
 app.get('/v1/jobs/default', async (request, reply) => {
-  const jobs = await defaultFeed();
-  reply.header('Cache-Control', DEFAULT_FEED_CACHE);
-  return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false });
+  const ip = ipCountry(request);
+  const jobs = await defaultFeed(ip);
+  reply.header('Cache-Control', ip ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
+  return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
 });
 
 /**
@@ -816,19 +852,26 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   trackRead(request, 'list');
   const query = (request.query ?? {}) as Record<string, unknown>;
   const rawQ = typeof query.q === 'string' ? query.q : '';
-  const qTerms = rawQ
+  // nl=<text>: the natural-language parser (src/search/nlquery.ts). Its filters apply where the jobs table has a column
+  // for them and explicit parameters win; the leftover words join the keyword terms.
+  const nlText = typeof query.nl === 'string' ? query.nl.trim().slice(0, 300) : '';
+  const nl = nlText ? parseQuery(nlText) : null;
+  const nlf: NlFilters = nl?.filters ?? {};
+  const qTerms = [rawQ, nl?.text ?? '']
+    .join(',')
     .split(',')
     .map((term) => sanitizeText(term))
     .filter((term) => term.length > 0)
     .slice(0, 5); // cap at 5 terms to prevent query explosion
   const company = sanitizeText(query.company);
-  const workplaceType = sanitizeText(query.workplace_type).toLowerCase();
+  const workplaceType = (sanitizeText(query.workplace_type).toLowerCase() || nlf.workplace) ?? '';
   // country=IN,US or country=IN&country=US: any of them (at most 10).
   const countryParam = query.country ?? query.country_code;
-  const countries = [...new Set((Array.isArray(countryParam) ? countryParam : [countryParam])
+  const explicitCountries = [...new Set((Array.isArray(countryParam) ? countryParam : [countryParam])
     .flatMap((v) => sanitizeText(v).toUpperCase().split(','))
     .map((c) => c.trim())
     .filter(Boolean))];
+  const countries = explicitCountries.length ? explicitCountries : nlf.country ? [nlf.country] : [];
   const country = countries.join(',');
   const rawLocation = sanitizeText(query.location);
   const atsProvider = sanitizeText(query.ats_provider).toLowerCase();
@@ -861,7 +904,31 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // `exclude`, `include`, `match` and `sort` only shape results; they do not make a query "filtered".
   // A one- or two-letter company substring matches most employers, so it only counts as a broad filter.
   const narrowed = qTerms.length > 0 || company.length >= 3 || hasCity;
-  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || country || rawLocation || atsProvider || hasPostedWithin);
+  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || country || rawLocation || atsProvider || hasPostedWithin || nl);
+
+  // No country asked for (and no location, which says where): the user's saved country, else the visitor's (CF-IPCountry).
+  // It narrows the results but is not a filter for quota and depth purposes, so the unfiltered feed stays unfiltered.
+  let impliedCountry: string | null = null, countrySource: 'request' | 'profile' | 'ip' | null = country ? 'request' : null;
+  if (!country && !rawLocation && !nlf.cities?.length) {
+    // Read-only session lookup (as principalFor), one query to the saved profile country.
+    const token = readCookie(request, SESSION_COOKIE);
+    const saved = token
+      ? (await DB.prepare(
+          `SELECT up.profile->>'country' AS c FROM sessions s JOIN user_profiles up ON up.user_id = s.user_id
+           WHERE s.id = ? AND s.expires_at > NOW()`
+        ).bind(sha256(token)).first<{ c: string | null }>())?.c
+      : null;
+    if (saved && /^[A-Za-z]{2}$/.test(saved)) { impliedCountry = saved.toUpperCase(); countrySource = 'profile'; }
+    else if ((impliedCountry = ipCountry(request))) countrySource = 'ip';
+  }
+  // location=India (no country) has always meant country IN.
+  const effectiveCountries = country ? countries : isIndia ? ['IN'] : impliedCountry ? [impliedCountry] : [];
+  if (!country && isIndia) countrySource = 'request';
+  const countryFields = { country: effectiveCountries.join(',') || null, country_source: countrySource };
+  const nlFields = nl ? { parsed: { text: nl.text, filters: nlf, explain: nl.explain, ignored: NL_NOOP.filter((k) => (nlf as any)[k] !== undefined) } } : {};
+  // A response that depends on who asked must not sit in a shared cache.
+  const cacheFor = (principal: Awaited<ReturnType<typeof principalFor>>) =>
+    impliedCountry ? 'private, max-age=300' : cacheControlFor(principal);
 
   const pageMax = hasFilter ? FILTERED_PAGE_SIZE : 20;
   const depthMax = narrowed ? FILTERED_SEARCH_DEPTH : hasFilter ? BROAD_SEARCH_DEPTH : MAX_SEARCH_DEPTH;
@@ -877,9 +944,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   // The default feed is the same for everyone: served from one cached list, never counted.
   if (!hasFilter) {
-    const all = await defaultFeed();
-    reply.header('Cache-Control', DEFAULT_FEED_CACHE);
-    return reply.send({ success: true, jobs: all.slice(offset, offset + limit), limit, offset, has_more: offset + limit < all.length });
+    const all = await defaultFeed(impliedCountry);
+    reply.header('Cache-Control', impliedCountry ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
+    return reply.send({ success: true, jobs: all.slice(offset, offset + limit), limit, offset, has_more: offset + limit < all.length, ...countryFields });
   }
 
   const principal = await principalFor(request);
@@ -892,8 +959,8 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const capFields = (capped: boolean) => (principal?.tier && cap !== null ? { capped, cap, reason: CAP_REASON[principal.tier] } : {});
   const pageLimit = cap === null ? limit : Math.max(0, Math.min(limit, cap - offset));
   if (pageLimit === 0) {
-    reply.header('Cache-Control', cacheControlFor(principal));
-    return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true) });
+    reply.header('Cache-Control', cacheFor(principal));
+    return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true), ...countryFields, ...nlFields });
   }
 
   let where = `is_flagged = false AND status = 'active'`;
@@ -925,22 +992,35 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     params.push(workplaceType);
   }
 
-  // A job with no country_code is matched by its location text (India) or
-  // treated as available everywhere when remote. A job that does have a
-  // country_code is only ever matched on it.
-  // Several countries: a job matching any of them.
-  const others = countries.filter((c) => c !== 'IN');
-  const countryOrs: string[] = [];
-  if (isIndia) {
-    countryOrs.push(`country_code = 'IN'
-      OR (country_code IS NULL AND (location ~* ? OR workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%'))`);
-    params.push(INDIA_PLACE_SQL_RE);
+  // See countryCondition. An explicit country, else the implied one.
+  const cc = countryCondition(effectiveCountries);
+  if (cc) {
+    where += ` AND (${cc.sql})`;
+    params.push(...cc.params);
   }
-  if (others.length) {
-    countryOrs.push(`country_code IN (${others.map(() => '?').join(', ')}) OR (workplace_type = 'remote' AND country_code IS NULL)`);
-    params.push(...others);
+
+  // Filters from `nl=` that have columns (migration 0030).
+  const alsoRemote = nlf.remote && !nlf.workplace; // "remote ok": the city OR a remote job
+  if (nlf.cities?.length) {
+    // Jobs the enrichment has not reached (no cities yet) fall back to the location text, as ?location= does.
+    where += ` AND (cities && ?::text[] OR (cities IS NULL AND location ~* ?)${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
+    params.push(nlf.cities, `(${nlf.cities.map((c) => locationPattern(c)).join('|')})`);
   }
-  if (countryOrs.length) where += ` AND (${countryOrs.map((c) => `(${c})`).join(' OR ')})`;
+  // Experience: the job's [yoe_min, yoe_max] overlaps the asked range; a job without one side is open on that side.
+  if (nlf.yoe_min !== undefined || nlf.yoe_max !== undefined) {
+    where += ` AND (yoe_min IS NULL OR yoe_min <= ?) AND (yoe_max IS NULL OR yoe_max >= ?)`;
+    params.push(nlf.yoe_max ?? 1000, nlf.yoe_min ?? 0);
+  }
+  if (nlf.fresher) where += ` AND (yoe_min IS NULL OR yoe_min <= 1 OR seniority IN ('intern', 'entry'))`;
+  if (nlf.seniority) { where += ` AND seniority = ?`; params.push(nlf.seniority); }
+  // Same for skills: an unenriched job (skills NULL) must name one of them in its text.
+  if (nlf.skills?.length) {
+    where += ` AND (skills && ?::text[] OR (skills IS NULL AND search_tsv @@ (${nlf.skills.map(() => `plainto_tsquery('english', ?)`).join(' || ')})))`;
+    params.push(nlf.skills, ...nlf.skills);
+  }
+  // Unenriched jobs (category NULL) pass when keyword terms are left to match their text; with none they would all pass.
+  if (nlf.job_category) { where += ` AND (job_category = ?${qTerms.length ? ' OR job_category IS NULL' : ''})`; params.push(nlf.job_category); }
+  if (nlf.employment_type) { where += ` AND employment_type = ?`; params.push(nlf.employment_type); }
 
   // The city matches as whole words, so "IN" or "Indiana" never match inside "Indianapolis" or "Berlin".
   if (hasCity) {
@@ -1011,7 +1091,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     // The total is only computed for the first page; later pages reuse the client's copy.
     offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM (SELECT 1 FROM jobs WHERE ${where} GROUP BY ${GROUP_KEY()}) g`, params) : Promise.resolve(null),
   ]);
-  const countryOnly = offset === 0 && Boolean(country) && qTerms.length === 0 && !company && !hasWorkplaceType &&
+  const countryOnly = offset === 0 && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
   const [candidates, counted] = countryOnly
     ? await cachedFeed(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}`, search)
@@ -1027,9 +1107,11 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // Searches repeat a lot (same defaults, same pages). Five minutes at the edge and in the browser absorbs that; the
   // index itself only changes hourly. Set only after the query succeeded, so errors are never cached. A signed-in
   // search is counted against the account, so it stays out of shared caches.
-  reply.header('Cache-Control', cacheControlFor(principal));
+  reply.header('Cache-Control', cacheFor(principal));
   return reply.send({
     success: true,
+    ...countryFields,
+    ...nlFields,
     jobs: toReturn,
     limit,
     offset,
