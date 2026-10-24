@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
 import { DB, pool } from './db';
-import { GROUP_KEY, MAX_GROUP_MEMBERS, withGroupInfo } from './groups';
+import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo } from './groups';
 import { checkRateLimit, incrementCounter, redis } from './redis';
 import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
@@ -805,19 +805,26 @@ export function ipCountry(request: FastifyRequest): string | null {
   return /^[A-Z]{2}$/.test(c) && c !== 'XX' && c !== 'T1' ? c : null;
 }
 
-/** The default feed: the newest posting of each company, at most DEFAULT_FEED_SIZE, newest first; `country`: only jobs there. */
-function defaultFeed(country?: string | null): Promise<any[]> {
+/** True for a query flag sent as 1 or true (include_hidden, anywhere). */
+const flagParam = (v: unknown) => v === '1' || v === 'true';
+
+/**
+ * The default feed: the newest posting of each company, at most DEFAULT_FEED_SIZE, newest first; `country`: only jobs
+ * there. Jobs the seeder hid (hidden_reason) are left out unless `includeHidden`.
+ */
+function defaultFeed(country?: string | null, includeHidden = false): Promise<any[]> {
   const cond = country ? countryCondition([country]) : null;
-  return cachedFeed(country ? `default:${country}` : 'default', async () => withGroupInfo((await DB.prepare(`
+  return cachedFeed(`default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`, async () => withGroupInfo((await DB.prepare(`
     WITH ranked_jobs AS (
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
-             COALESCE(posted_at, created_at) AS posted_at, group_id,
+             COALESCE(posted_at, created_at) AS posted_at, group_id, ${JOB_FLAG_COLUMNS()},
              ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
       FROM jobs
-      WHERE is_flagged = false AND status = 'active'${cond ? ` AND (${cond.sql})` : ''}
+      WHERE is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}${cond ? ` AND (${cond.sql})` : ''}
     )
-    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
+    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at,
+           source, source_url, apply_process, hidden_reason, company_type
     FROM ranked_jobs
     WHERE rn <= 1
     ORDER BY posted_at DESC NULLS LAST, id
@@ -830,11 +837,14 @@ function defaultFeed(country?: string | null): Promise<any[]> {
  * The default feed, public: no reader token, not counted against any quota. The first page every visitor sees, before
  * any challenge. Limited to the visitor's country (CF-IPCountry) when Cloudflare sends one, and then answered with
  * `country` + `country_source: "ip"` and a browser-only Cache-Control (the edge would serve one country's feed to all).
- * Without the header: the same worldwide response for everyone, cacheable at the edge.
+ * Without the header: the same worldwide response for everyone, cacheable at the edge. `anywhere=1` skips the IP
+ * country; `include_hidden=1` also lists jobs the seeder hid (staffing, scam, junk, ghost).
  */
 app.get('/v1/jobs/default', async (request, reply) => {
-  const ip = ipCountry(request);
-  const jobs = await defaultFeed(ip);
+  const query = (request.query ?? {}) as Record<string, unknown>;
+  // anywhere=1: the worldwide feed even when Cloudflare says where the visitor is.
+  const ip = flagParam(query.anywhere) ? null : ipCountry(request);
+  const jobs = await defaultFeed(ip, flagParam(query.include_hidden));
   reply.header('Cache-Control', ip ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
   return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
 });
@@ -883,6 +893,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     .filter((term) => term.length >= 2)
     .slice(0, 10);
   const includeExcerpt = String(query.include ?? '').split(',').includes('excerpt');
+  // include_hidden=1: also the jobs the seeder hid (hidden_reason). anywhere=1: no implied country (profile, IP).
+  const includeHidden = flagParam(query.include_hidden);
+  const anywhere = flagParam(query.anywhere);
   // Comma-separated terms (the web's keyword chips) must all match; match=any makes them alternatives instead.
   const matchAny = String(query.match ?? '') === 'any';
   // An explicit sort wins; a keyword search with none is ordered by relevance.
@@ -909,7 +922,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // No country asked for (and no location, which says where): the user's saved country, else the visitor's (CF-IPCountry).
   // It narrows the results but is not a filter for quota and depth purposes, so the unfiltered feed stays unfiltered.
   let impliedCountry: string | null = null, countrySource: 'request' | 'profile' | 'ip' | null = country ? 'request' : null;
-  if (!country && !rawLocation && !nlf.cities?.length) {
+  if (!country && !rawLocation && !nlf.cities?.length && !anywhere) {
     // Read-only session lookup (as principalFor), one query to the saved profile country.
     const token = readCookie(request, SESSION_COOKIE);
     const saved = token
@@ -944,7 +957,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   // The default feed is the same for everyone: served from one cached list, never counted.
   if (!hasFilter) {
-    const all = await defaultFeed(impliedCountry);
+    const all = await defaultFeed(impliedCountry, includeHidden);
     reply.header('Cache-Control', impliedCountry ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
     return reply.send({ success: true, jobs: all.slice(offset, offset + limit), limit, offset, has_more: offset + limit < all.length, ...countryFields });
   }
@@ -963,7 +976,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true), ...countryFields, ...nlFields });
   }
 
-  let where = `is_flagged = false AND status = 'active'`;
+  let where = `is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}`;
   const params: any[] = [];
 
   // LOWER ... LIKE, not ILIKE: it is what the trigram index (idx_jobs_company_trgm) serves.
@@ -1059,7 +1072,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     WITH matched AS (
       SELECT id, group_id, ${GROUP_KEY()} AS gk, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
-             COALESCE(posted_at, created_at) AS posted_at,
+             COALESCE(posted_at, created_at) AS posted_at, ${JOB_FLAG_COLUMNS()},
              created_at${excerptCols}${relevanceCol}
       FROM jobs
       WHERE ${where}
@@ -1072,7 +1085,8 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
              ) AS company_rank
       FROM reps
     )
-    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at${includeExcerpt ? ', excerpt, structured_metadata' : ''}
+    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at,
+           source, source_url, apply_process, hidden_reason, company_type${includeExcerpt ? ', excerpt, structured_metadata' : ''}
     FROM ranked
     ORDER BY ${order}posted_at DESC NULLS LAST, created_at DESC, id
     LIMIT ? OFFSET ?
@@ -1094,7 +1108,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const countryOnly = offset === 0 && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
   const [candidates, counted] = countryOnly
-    ? await cachedFeed(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}`, search)
+    ? await cachedFeed(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}:${includeHidden}`, search)
     : await search();
   const more = candidates.results.length > pageLimit;
   const capped = cap !== null && more && offset + pageLimit >= cap;
@@ -1155,7 +1169,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
              COALESCE(cleaned_description, raw_description, '') AS description,
-             structured_metadata, group_id
+             structured_metadata, group_id, ${JOB_FLAG_COLUMNS()}
       FROM jobs
       WHERE id = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam).first();
@@ -1165,7 +1179,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
              COALESCE(cleaned_description, raw_description, '') AS description,
-             structured_metadata, group_id
+             structured_metadata, group_id, ${JOB_FLAG_COLUMNS()}
       FROM jobs
       WHERE job_fingerprint = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam.toLowerCase()).first();
@@ -1773,6 +1787,10 @@ redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connecti
 
 // The SEO page carries an excerpt and a link, never the whole posting: it is public, crawled and edge-cached.
 const SEO_EXCERPT_CHARS = 600;
+// Aggregators (structured_metadata.source) whose terms keep their postings out of JobPosting structured data, and those
+// whose terms require applying through their own page (source_url).
+const NO_JSONLD_SOURCES = new Set(['himalayas', 'remotive']);
+const APPLY_VIA_SOURCE = new Set(['himalayas', 'weworkremotely', 'workatastartup']);
 
 app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const id = (request.params as any)?.id;
@@ -1783,7 +1801,8 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
 
   const job = await DB.prepare(
-    `SELECT id, company, title, country_code, posted_at, created_at,
+    `SELECT id, company, title, country_code, posted_at, created_at, location, cities[1] AS city,
+            COALESCE(apply_url, url) AS apply_url, source, source_url, hidden_reason,
             LEFT(COALESCE(cleaned_description, raw_description, ''), ${SEO_EXCERPT_CHARS + 1}) AS description
      FROM jobs
      WHERE id = ? AND status = 'active' AND is_flagged = false`
@@ -1799,6 +1818,12 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const desc: string = job.description;
   const excerpt = desc.length > SEO_EXCERPT_CHARS ? `${desc.slice(0, SEO_EXCERPT_CHARS).trimEnd()}…` : desc;
   const jobUrl = `https://careeragent.fyi/jobs/${job.id}`;
+  const city = sanitizeText(job.city || String(job.location ?? '').split(',')[0]).slice(0, 80);
+  const pageTitle = `${title} at ${company}${city ? ` — ${city}` : ''} | CareerAgent`;
+  const applyTarget: string = (APPLY_VIA_SOURCE.has(job.source) && job.source_url) || job.apply_url || '';
+  const applyUrl = /^https?:\/\//i.test(applyTarget) ? applyTarget : null; // never a javascript: link
+  // A hidden job (staffing, scam, junk, ghost) gets no structured data and asks not to be indexed.
+  const withLd = !NO_JSONLD_SOURCES.has(job.source) && !job.hidden_reason;
 
   const jsonLd = {
     "@context": "https://schema.org/",
@@ -1828,23 +1853,24 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const t = escapeHtml(title);
   const c = escapeHtml(company);
   const ld = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
+  const pt = escapeHtml(pageTitle);
   const html = `<!DOCTYPE html>
 <html>
 <head>
-  <title>${t} at ${c}</title>
-  <meta property="og:title" content="${t} at ${c}">
+  <title>${pt}</title>
+  <meta property="og:title" content="${pt}">
   <meta property="og:description" content="${t} job opening at ${c}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="${jobUrl}">
-  <link rel="canonical" href="${jobUrl}">
+  <link rel="canonical" href="${jobUrl}">${job.hidden_reason ? '\n  <meta name="robots" content="noindex">' : ''}${withLd ? `
   <script type="application/ld+json">
     ${ld}
-  </script>
+  </script>` : ''}
 </head>
 <body>
   <h1>${t} at ${c}</h1>
   <div style="white-space:pre-wrap">${escapeHtml(excerpt)}</div>
-  <p><a href="${jobUrl}">View on CareerAgent</a></p>
+  <p>${applyUrl ? `<a href="${escapeHtml(applyUrl)}" rel="nofollow">Apply</a> · ` : ''}<a href="${jobUrl}">View on CareerAgent</a></p>
 </body>
 </html>`;
 
@@ -1857,7 +1883,7 @@ app.get('/v1/seo/sitemap.xml', async (request, reply) => {
   const rows = await DB.prepare(
     `SELECT id, COALESCE(posted_at, created_at) AS lastmod
      FROM jobs
-     WHERE status = 'active' AND is_flagged = false
+     WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL
      ORDER BY COALESCE(posted_at, created_at) DESC
      LIMIT 10000`
   ).all<any>();

@@ -1,5 +1,12 @@
 import { pool } from './db';
 
+/**
+ * The seeder's flags and aggregator credit (migration 0035's generated columns) on every job object the web shows.
+ * company_type has no data yet: always null, so clients can read the key.
+ */
+export const JOB_FLAG_COLUMNS = (alias = '') =>
+  `${alias}source, ${alias}source_url, ${alias}apply_process, ${alias}hidden_reason, NULL::text AS company_type`;
+
 /** Job groups (migration 0032): a posting without group_id is a group of one, keyed by its own id. */
 export const GROUP_KEY = (alias = '') => `COALESCE(${alias}group_id, ${alias}id::text)`;
 

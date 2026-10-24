@@ -74,3 +74,20 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_COMMIT_HASH=${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # The LaTeX sandbox (Dockerfile `latex` target, src/latex-worker.ts): the runtime image plus TeX Live, run as
+      # its own locked-down container (the `latex` service in docker-compose.yml, LATEX_URL on the api). Built from
+      # the same commit right after the API image, so the runtime stage comes from the builder's cache.
+      - name: Build and push LaTeX sandbox image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          target: latex
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latex
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latex-${{ github.event.workflow_run.head_sha || github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GIT_COMMIT_HASH=${{ github.event.workflow_run.head_sha || github.sha }}

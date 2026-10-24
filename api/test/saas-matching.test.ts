@@ -263,7 +263,8 @@ describe('GET /v1/matches', () => {
     const { matches } = res.json();
     expect(matches.map((m: any) => m.job.title)).toEqual(['Top', 'Mid']);
     expect(Object.keys(matches[1].job).sort()).toEqual(
-      ['company', 'country_code', 'employment_type', 'id', 'location', 'posted_at', 'title', 'url', 'workplace_type']
+      ['apply_process', 'company', 'company_type', 'country_code', 'employment_type', 'hidden_reason', 'id', 'location', 'posted_at',
+        'source', 'source_url', 'title', 'url', 'workplace_type']
     );
     expect(matches[1]).toMatchObject({ score: 70, reason: 'Good fit', job: { id: mid, url: 'https://apply.example.com/mid' } });
 

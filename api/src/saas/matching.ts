@@ -9,7 +9,7 @@ import { evaluateJobs, geminiClient, payLpa, storeScores, type Job, type ModelCl
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
-import { GROUP_KEY, withGroupInfo } from '../groups';
+import { GROUP_KEY, JOB_FLAG_COLUMNS, withGroupInfo } from '../groups';
 import { jobSkills, jobYears, matchScore, skillParts, skillSpellings, type MatchResult } from './matchscore';
 import { profileHash, runEmbedding, vectorReady } from './embed';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
@@ -61,7 +61,7 @@ const EMBED_LOCK = 727276;
 
 /** The card fields GET /v1/jobs returns, for `jobs j`. */
 export const JOB_ITEM_COLUMNS = `j.id, j.company, j.title, j.location, j.workplace_type, j.country_code, j.employment_type,
-  COALESCE(j.apply_url, j.url) AS url, COALESCE(j.posted_at, j.created_at) AS posted_at`;
+  COALESCE(j.apply_url, j.url) AS url, COALESCE(j.posted_at, j.created_at) AS posted_at, ${JOB_FLAG_COLUMNS('j.')}`;
 
 export const minScoreSql = (p: string) => `COALESCE((${p}.profile->>'min_score')::int, ${DEFAULT_MIN_SCORE})`;
 
@@ -158,6 +158,8 @@ export interface Candidate extends Job, MatchResult {
 /** GET /v1/matches/candidates' extra filters, all optional (validated by the route). */
 export interface CandidateFilters {
   q?: string; company?: string; country?: string; workplace_type?: string; posted_within_days?: number;
+  /** Also jobs the seeder hid (hidden_reason: staffing, scam, junk, ghost). */
+  include_hidden?: boolean;
 }
 
 const KEYWORD_TERMS = 30; // profile skills stage 1's keyword path retrieves on (a profile may list 100)
@@ -219,6 +221,7 @@ export async function stage1(
   if (f.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(f.company)}%`)}`;
   if (f.country) where += ` AND j.country_code = ${next(f.country)}`;
   if (f.workplace_type) where += ` AND j.workplace_type = ${next(f.workplace_type)}`;
+  if (!f.include_hidden) where += ` AND j.hidden_reason IS NULL`;
   if (f.posted_within_days) where += ` AND COALESCE(j.posted_at, j.created_at) >= now() - (INTERVAL '1 day' * ${next(f.posted_within_days)}::int)`;
   // Free text: a websearch query on search_tsv, or title/company ILIKE when it parses to nothing (only stop words, symbols).
   let search: string | null = null;
@@ -589,6 +592,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
       if (!(d >= 1) || d > 3650) throw new SaasError(400, 'invalid_input', '`posted_within_days` must be a positive integer.');
       filters.posted_within_days = d;
     }
+    if (q.include_hidden === '1' || q.include_hidden === 'true') filters.include_hidden = true;
     const limit = int(q.limit, 50, 1, 200), offset = int(q.offset, 0, 0, 1000);
     // below_min=N: also return up to N of the best candidates under the profile's min_score, as `below_min` (first page only).
     const belowMin = q.below_min ? int(q.below_min, 0, 0, 20) : 0;

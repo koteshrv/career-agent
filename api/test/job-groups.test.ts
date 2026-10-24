@@ -146,10 +146,11 @@ describe('For you', () => {
       const u = await signIn();
       await app.inject({ method: 'PUT', url: '/v1/profile', payload: JSON.stringify({ target_roles: ['Platform Engineer'], skills: [] }),
         headers: { 'content-type': 'application/json', origin: ORIGIN, cookie: u.cookie } });
-      await group('g6', ['Pune', 'Mumbai', 'Chennai', 'Delhi'], { raw_description: 'same text' });
-      await pool.query(`UPDATE jobs SET title = 'Platform Engineer ' || location WHERE group_id = 'g6'`); // distinct titles: only the group collapses them
+      // The singles first: stage 1 breaks equal matches by newest created_at, so uncollapsed the group would come first.
       await seed({ title: 'Platform Engineer Two', raw_description: 'other text' });
       await seed({ title: 'Platform Engineer Three', raw_description: 'third text' });
+      await group('g6', ['Pune', 'Mumbai', 'Chennai', 'Delhi'], { raw_description: 'same text' });
+      await pool.query(`UPDATE jobs SET title = 'Platform Engineer ' || location WHERE group_id = 'g6'`); // distinct titles: only the group collapses them
       const out = await candidates(u.cookie);
       // Uncollapsed, g6's four postings would take both of Acme's two places.
       expect(out.candidates).toHaveLength(2);

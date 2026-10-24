@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import app, { computeJobFingerprint } from '../src/app';
+import app, { computeJobFingerprint, resetCompanyIndex } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
@@ -221,5 +221,92 @@ describe('GET /v1/matches/candidates ordering and min_score', () => {
     const ids = (await cands(u.cookie)).candidates.map((c: any) => c.job.id);
     expect(ids.indexOf(plain)).toBeLessThan(ids.indexOf(staff));
     expect(ids.indexOf(staff)).toBeLessThan(ids.indexOf(head));
+  });
+});
+
+// Migration 0035 and the seeder's structured_metadata contract: source, source_url, apply_process, hidden_reason.
+describe('seeder flags and aggregator credit (0035)', () => {
+  beforeEach(() => resetCompanyIndex()); // the feed cache would serve the previous test's rows
+  const hw = { source: 'himalayas', source_url: 'https://himalayas.app/jobs/x', apply_process: 'simple' };
+
+  it('exposes source, source_url, apply_process, hidden_reason and company_type on list, feed, detail and For you', async () => {
+    const id = await seedJob({ title: 'Remote Dev', country_code: 'IN', location: 'Pune, India', apply_url: 'https://ats.test/apply' }, hw);
+    const fields = { source: 'himalayas', source_url: hw.source_url, apply_process: 'simple', hidden_reason: null, company_type: null };
+    for (const url of ['/v1/jobs?q=remote', '/v1/jobs/default', '/v1/jobs?anywhere=1']) {
+      expect((await get(url)).json().jobs.find((j: any) => j.id === id), url).toMatchObject(fields);
+    }
+    expect((await get(`/v1/jobs/${id}`)).json().job).toMatchObject(fields);
+    const u = await signIn();
+    await app.inject({ method: 'PUT', url: '/v1/profile', payload: JSON.stringify({ target_roles: ['Remote Dev'], skills: [], country: 'IN', min_score: 0 }), headers: { ...json, cookie: u.cookie } });
+    const c = (await get('/v1/matches/candidates', { cookie: u.cookie })).json().candidates;
+    expect(c.find((x: any) => x.job.id === id).job).toMatchObject({ ...fields, group_size: 1 });
+  });
+
+  it('hides jobs with a hidden_reason from search, the feed and For you unless include_hidden=1', async () => {
+    const shown = await seedJob({ title: 'Data Engineer Visible', country_code: 'IN' });
+    const hidden = await seedJob({ title: 'Data Engineer Agency', country_code: 'IN' }, { hidden_reason: 'staffing', flags: { staffing: true } });
+    const ids = async (url: string, h: Record<string, string> = {}) => (await get(url, h)).json().jobs.map((j: any) => j.id);
+    expect(await ids('/v1/jobs?q=data')).toEqual([shown]);
+    expect(await ids('/v1/jobs/default')).not.toContain(hidden);
+    expect(await ids('/v1/jobs')).not.toContain(hidden);
+    expect((await ids('/v1/jobs?q=data&include_hidden=1')).sort()).toEqual([shown, hidden].sort());
+    expect(await ids('/v1/jobs/default?include_hidden=1')).toContain(hidden);
+    expect((await get('/v1/jobs?q=data&include_hidden=1')).json().jobs.find((j: any) => j.id === hidden).hidden_reason).toBe('staffing');
+    expect((await get(`/v1/jobs/${hidden}`)).statusCode).toBe(200); // the detail page still opens, with the reason
+
+    const u = await signIn();
+    await app.inject({ method: 'PUT', url: '/v1/profile', payload: JSON.stringify({ target_roles: ['Data Engineer'], skills: [], country: 'IN', min_score: 0 }), headers: { ...json, cookie: u.cookie } });
+    const cands = async (qs: string) => {
+      const keys = await redis.keys('cand:*');
+      if (keys.length) await redis.del(...keys);
+      return (await get('/v1/matches/candidates' + qs, { cookie: u.cookie })).json().candidates.map((c: any) => c.job.id);
+    };
+    expect(await cands('')).toEqual([shown]);
+    expect((await cands('?include_hidden=1')).sort()).toEqual([shown, hidden].sort());
+  });
+
+  it('anywhere=1 drops the IP and profile country', async () => {
+    await seedJob({ title: 'Anywhere In', country_code: 'IN' });
+    await seedJob({ title: 'Anywhere Us', country_code: 'US' });
+    for (const url of ['/v1/jobs?anywhere=1', '/v1/jobs?q=anywhere&anywhere=1', '/v1/jobs/default?anywhere=1']) {
+      const res = await get(url, { 'cf-ipcountry': 'US' });
+      expect(titles(res), url).toEqual(['Anywhere In', 'Anywhere Us']);
+      expect(res.json(), url).toMatchObject({ country: null, country_source: null });
+    }
+  });
+
+  it('SEO page: city in the title, no JSON-LD for Himalayas/Remotive, apply through the source page', async () => {
+    const seo = async (id: string) => (await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` })).body;
+    const direct = await seedJob({ title: 'SRE', company: 'Acme', location: 'Pune, Maharashtra, India', apply_url: 'https://ats.test/a' });
+    const page = await seo(direct);
+    expect(page).toContain('<title>SRE at Acme — Pune | CareerAgent</title>');
+    expect(page).toContain('application/ld+json');
+    expect(page).toContain('href="https://ats.test/a"');
+    const him = await seo(await seedJob({ title: 'SRE', company: 'Acme', apply_url: 'https://ats.test/b' }, hw));
+    expect(him).toContain('<title>SRE at Acme | CareerAgent</title>');
+    expect(him).not.toContain('application/ld+json');
+    expect(him).toContain(`href="${hw.source_url}"`);
+    const wwr = await seo(await seedJob({ title: 'SRE', apply_url: 'https://ats.test/c' }, { source: 'weworkremotely', source_url: 'https://weworkremotely.com/x' }));
+    expect(wwr).toContain('application/ld+json');
+    expect(wwr).toContain('href="https://weworkremotely.com/x"');
+    const rem = await seo(await seedJob({ title: 'SRE', apply_url: 'https://ats.test/d' }, { source: 'remotive', source_url: 'https://remotive.com/x' }));
+    expect(rem).not.toContain('application/ld+json');
+    expect(rem).toContain('href="https://ats.test/d"');
+  });
+
+  it('saved searches accept the structured filters, strictly', async () => {
+    const u = await signIn();
+    const post = (params: object) => app.inject({ method: 'POST', url: '/v1/searches', payload: JSON.stringify({ params }), headers: { ...json, cookie: u.cookie } });
+    const ok = {
+      cities: ['Pune', 'Mumbai'], skills: 'python', yoe_min: '3', yoe_max: 5, salary_lpa_min: '20', salary_lpa_max: 40, notice_max_days: 30,
+      job_category: 'data', company_type: 'gcc', seniority: 'senior', employment_type: 'full_time', include_hidden: '1', anywhere: true,
+    };
+    const res = await post(ok);
+    expect(res.statusCode).toBe(201);
+    expect(res.json().params).toEqual(ok);
+    for (const bad of [{ yoe_min: 'three' }, { yoe_max: 99 }, { cities: [] }, { cities: ['Pune', 3] }, { skills: [{ a: 1 }] },
+      { q: ['a', 'b'] }, { include_hidden: 'yes' }, { company_type: '<script>' }, { salary_lpa_min: -1 }]) {
+      expect((await post(bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    }
   });
 });

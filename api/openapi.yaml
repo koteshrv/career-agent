@@ -18,7 +18,7 @@ info:
     receives `429` with a `Retry-After` header. Index errors are `{ "error": "..." }`, with a
     `requestId` on server-side failures; the account, billing and AI routes add a machine-readable
     `code` (see SaasError). Every response carries an `x-request-id` header.
-  version: 2.3.0
+  version: 2.4.0
 servers:
   - url: https://api.careeragent.fyi
     description: Live production instance
@@ -254,6 +254,32 @@ paths:
             type: string
           description: Filter by ATS provider (e.g. greenhouse, lever, workday).
         - in: query
+          name: nl
+          schema:
+            type: string
+            maxLength: 300
+            example: "senior python jobs in pune 3-5 years"
+          description: >
+            A natural-language query (src/search/nlquery.ts). Its filters with a column apply (cities, years, seniority,
+            skills, job category, employment type, workplace, country); explicit parameters win; the leftover words
+            join `q`. Salary, notice period and company type are parsed but not applied yet (`parsed.ignored`).
+        - in: query
+          name: include_hidden
+          schema:
+            type: string
+            enum: ['1']
+          description: >
+            Also return postings the seeder hid (`hidden_reason`: staffing, scam, junk, ghost). Without it they are
+            left out of search and the default feed.
+        - in: query
+          name: anywhere
+          schema:
+            type: string
+            enum: ['1']
+          description: >
+            No implied country: without it, a request with no country or location is narrowed to the signed-in
+            profile's country, else the visitor's (CF-IPCountry). An explicit `country` still applies.
+        - in: query
           name: limit
           schema:
             type: integer
@@ -308,6 +334,35 @@ paths:
                   max_depth:
                     type: integer
                     description: First page only. How deep this caller can page into this search.
+                  country:
+                    type: string
+                    nullable: true
+                    example: "IN"
+                    description: The countries the results were narrowed to, comma-separated; null for none.
+                  country_source:
+                    type: string
+                    nullable: true
+                    enum: [request, profile, ip]
+                    description: Where `country` came from; null when no country applied (also with `anywhere=1`).
+                  parsed:
+                    type: object
+                    description: With `nl` only. What the parser read, for the client's removable chips.
+                    properties:
+                      text:
+                        type: string
+                        description: The words left over as keyword terms.
+                      filters:
+                        type: object
+                        additionalProperties: true
+                      explain:
+                        type: array
+                        items:
+                          type: string
+                      ignored:
+                        type: array
+                        items:
+                          type: string
+                        description: Filters parsed but not applied yet (salary_lpa_min/max, notice_max_days, company_type).
         '400':
           description: Search depth limit exceeded, or `country` is not a two-letter code.
         '429':
@@ -320,9 +375,24 @@ paths:
     get:
       summary: Default Feed
       description: >
-        The newest posting of each company, at most 100, newest first: the same response for everyone, with no reader
-        token needed and nothing counted. Sent with `Cache-Control: public, max-age=300, s-maxage=900`.
+        The newest posting of each company, at most 100, newest first, with no reader token needed and nothing
+        counted. Narrowed to the visitor's country when Cloudflare sends CF-IPCountry (then `country_source: ip` and
+        `Cache-Control: private, max-age=300`); otherwise the same response for everyone, sent with
+        `Cache-Control: public, max-age=300, s-maxage=900`. Postings with a `hidden_reason` are left out.
       security: []
+      parameters:
+        - in: query
+          name: anywhere
+          schema:
+            type: string
+            enum: ['1']
+          description: The worldwide feed even when CF-IPCountry is sent.
+        - in: query
+          name: include_hidden
+          schema:
+            type: string
+            enum: ['1']
+          description: Also the postings the seeder hid (staffing, scam, junk, ghost).
       responses:
         '200':
           description: The default feed.
@@ -346,6 +416,13 @@ paths:
                   has_more:
                     type: boolean
                     example: false
+                  country:
+                    type: string
+                    nullable: true
+                  country_source:
+                    type: string
+                    nullable: true
+                    enum: [ip]
 
   /v1/jobs/{id}:
     get:
@@ -777,18 +854,25 @@ paths:
       summary: The Signed-in Session
       description: >
         The account behind the `ca_session` cookie: user, subscription, AI credit usage for the current
-        period and the features it is entitled to. `Cache-Control: no-store`.
+        period and the features it is entitled to. Signed out (no or an expired cookie): `200 {"user": null}`.
+        `Cache-Control: no-store`.
       security:
         - sessionCookie: []
+        - {}
       responses:
         '200':
-          description: The session.
+          description: "The session, or `{\"user\": null}` when signed out."
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Session'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
+                oneOf:
+                  - $ref: '#/components/schemas/Session'
+                  - type: object
+                    properties:
+                      user:
+                        type: object
+                        nullable: true
+                        example: null
 
   /v1/auth/email/start:
     post:
@@ -1232,6 +1316,84 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  /v1/searches:
+    post:
+      summary: Save a Search
+      description: >
+        Stores the query of a `GET /v1/jobs` search (and the web's structured filters) under the account, for alerts
+        to run later. At most 20 per account (`409 limit_reached`). Unknown keys and bad values are `400`.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [params]
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                params:
+                  $ref: '#/components/schemas/SavedSearchParams'
+      responses:
+        '201':
+          description: The saved search.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedSearch'
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: "`code: limit_reached`: 20 searches are saved already."
+    get:
+      summary: The Account's Saved Searches
+      description: "Newest first. `Cache-Control: no-store`."
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The saved searches and the cap.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  searches:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedSearch'
+                  max:
+                    type: integer
+                    example: 20
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/searches/{id}:
+    delete:
+      summary: Delete a Saved Search
+      security:
+        - sessionCookie: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: No such saved search on this account.
+
   /v1/feedback:
     post:
       summary: Send a report (bug, bad job, idea)
@@ -1259,7 +1421,7 @@ paths:
         '400': { description: Invalid body (code invalid_input). }
         '401': { description: Not signed in (code unauthenticated). }
         '403': { description: Missing or foreign Origin (code csrf). }
-        '429': { description: Too many reports (code rate_limited, Retry-After). }
+        '429': { description: 'Too many reports (code rate_limited, Retry-After).' }
 
   /v1/admin/reports:
     get:
@@ -2340,6 +2502,42 @@ components:
         currency:
           type: string
           example: "USD"
+        hidden_reason:
+          type: string
+          enum: [staffing, scam, junk, ghost]
+          description: Seeder-written (not accepted from POST /v1/jobs). Absent for a normal posting.
+        flags:
+          type: object
+          description: Seeder-written. The job_flags verdicts behind hidden_reason.
+          properties:
+            staffing: { type: boolean }
+            scam_risk: { type: boolean }
+            test_or_junk: { type: boolean }
+            evergreen_risk: { type: boolean }
+            hidden: { type: boolean }
+            reasons: { type: object, additionalProperties: true }
+        apply_process:
+          type: string
+          enum: [simple, account_required, unknown]
+          description: Seeder-written.
+        source:
+          type: string
+          enum: [himalayas, weworkremotely, remotive, workatastartup]
+          description: Seeder-written. Absent for a direct ATS or career site.
+        source_url:
+          type: string
+          description: Seeder-written. The posting's page at `source`.
+        company_raw:
+          type: string
+          description: Seeder-written. The company name as the source wrote it, before renaming.
+        rules:
+          type: object
+          description: The seeder's rule-based extraction (yoe_min, yoe_max, seniority, skills, salary); read when the AI fields are absent.
+          additionalProperties: true
+        site_fields:
+          type: object
+          description: Seeder-written. Facts the posting's own site shows (e.g. apply_process).
+          additionalProperties: true
 
     JobInput:
       type: object
@@ -2461,6 +2659,40 @@ components:
           type: string
           format: date-time
           nullable: true
+        group_size:
+          type: integer
+          description: Active postings of the same job (one per location); 1 for a posting without a group.
+        group_locations:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+          description: Up to 5 distinct locations of the group, those matching the search's place first.
+        source:
+          type: string
+          nullable: true
+          enum: [himalayas, weworkremotely, remotive, workatastartup, null]
+          description: The aggregator the posting came from (structured_metadata.source); null for a direct ATS or career site.
+        source_url:
+          type: string
+          nullable: true
+          description: >
+            The posting's page at that aggregator. For himalayas, weworkremotely and workatastartup it is the apply
+            link their terms ask for.
+        apply_process:
+          type: string
+          nullable: true
+          enum: [simple, account_required, unknown, null]
+          description: How applying works, from the seeder's heuristics (structured_metadata.apply_process).
+        hidden_reason:
+          type: string
+          nullable: true
+          enum: [staffing, scam, junk, ghost, null]
+          description: Why the posting is hidden by default; only ever set on a list row with `include_hidden=1`, or on the detail page.
+        company_type:
+          type: string
+          nullable: true
+          description: Reserved (gcc, product, startup, mnc, service); always null until there is data.
 
     JobDetail:
       type: object
@@ -2495,6 +2727,103 @@ components:
           description: Clean Markdown description of the job posting.
         structured_metadata:
           $ref: '#/components/schemas/StructuredMetadata'
+        group_size:
+          type: integer
+        group:
+          type: array
+          description: The group's active postings (this one included), each with its own apply link; at most 200.
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              location:
+                type: string
+                nullable: true
+              country_code:
+                type: string
+                nullable: true
+              url:
+                type: string
+              posted_at:
+                type: string
+                format: date-time
+                nullable: true
+        source:
+          type: string
+          nullable: true
+          enum: [himalayas, weworkremotely, remotive, workatastartup, null]
+          description: The aggregator the posting came from (structured_metadata.source); null for a direct ATS or career site.
+        source_url:
+          type: string
+          nullable: true
+          description: >
+            The posting's page at that aggregator. For himalayas, weworkremotely and workatastartup it is the apply
+            link their terms ask for.
+        apply_process:
+          type: string
+          nullable: true
+          enum: [simple, account_required, unknown, null]
+          description: How applying works, from the seeder's heuristics (structured_metadata.apply_process).
+        hidden_reason:
+          type: string
+          nullable: true
+          enum: [staffing, scam, junk, ghost, null]
+          description: Why the posting is hidden by default; only ever set on a list row with `include_hidden=1`, or on the detail page.
+        company_type:
+          type: string
+          nullable: true
+          description: Reserved (gcc, product, startup, mnc, service); always null until there is data.
+
+    SavedSearch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          nullable: true
+        params:
+          $ref: '#/components/schemas/SavedSearchParams'
+        created_at:
+          type: string
+          format: date-time
+
+    SavedSearchParams:
+      type: object
+      description: >
+        GET /v1/jobs parameters and the web's structured filters, stored as given. Scalars (text up to 300
+        characters); cities and skills may also be lists of up to 20 strings. Numbers may be sent as numbers or
+        digit strings within their range; include_hidden and anywhere are 1/0 or true/false.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        q: { type: string }
+        nl: { type: string }
+        company: { type: string }
+        country: { type: string }
+        location: { type: string }
+        workplace_type: { type: string }
+        posted_within_days: { oneOf: [{ type: string }, { type: integer }] }
+        exclude: { type: string }
+        match: { type: string }
+        ats_provider: { type: string }
+        sort: { type: string }
+        cities: { oneOf: [{ type: string }, { type: array, maxItems: 20, items: { type: string, maxLength: 100 } }] }
+        skills: { oneOf: [{ type: string }, { type: array, maxItems: 20, items: { type: string, maxLength: 100 } }] }
+        yoe_min: { type: number, minimum: 0, maximum: 50 }
+        yoe_max: { type: number, minimum: 0, maximum: 50 }
+        salary_lpa_min: { type: number, minimum: 0, maximum: 1000 }
+        salary_lpa_max: { type: number, minimum: 0, maximum: 1000 }
+        notice_max_days: { type: number, minimum: 0, maximum: 365 }
+        job_category: { type: string }
+        company_type: { type: string, example: gcc }
+        seniority: { type: string }
+        employment_type: { type: string }
+        include_hidden: { type: boolean }
+        anywhere: { type: boolean }
 
     Company:
       type: object
@@ -2756,6 +3085,17 @@ components:
           maxItems: 30
           items:
             type: string
+        sections:
+          type: array
+          maxItems: 10
+          description: >
+            The resume's other sections (projects, certifications, awards, ...), lines copied word for word, in the
+            base resume's ResumeSection shape. Summary, skills, experience and education never appear here.
+          items:
+            type: object
+            properties:
+              title: { type: string, maxLength: 80 }
+              items: { type: array, maxItems: 25, items: { type: string, maxLength: 500 } }
         experiences:
           type: array
           maxItems: 30

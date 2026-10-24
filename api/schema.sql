@@ -736,3 +736,12 @@ CREATE TABLE IF NOT EXISTS saved_searches (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_saved_searches_user ON saved_searches(user_id, created_at DESC);
+
+-- 0035_job_source_flags: see migrations/0035_job_source_flags.sql.
+ALTER TABLE jobs
+  ADD COLUMN IF NOT EXISTS hidden_reason text GENERATED ALWAYS AS (structured_metadata->>'hidden_reason') STORED,
+  ADD COLUMN IF NOT EXISTS apply_process text GENERATED ALWAYS AS (structured_metadata->>'apply_process') STORED,
+  ADD COLUMN IF NOT EXISTS source text GENERATED ALWAYS AS (structured_metadata->>'source') STORED,
+  ADD COLUMN IF NOT EXISTS source_url text GENERATED ALWAYS AS (structured_metadata->>'source_url') STORED;
+CREATE INDEX IF NOT EXISTS idx_jobs_visible_created ON jobs (created_at DESC)
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
