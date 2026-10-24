@@ -28,3 +28,7 @@ test('a company page keeps its company, other filters drop', () => {
 test('personal pages get no canonical', () => {
   for (const p of ['/matches', '/profile', '/pipeline', '/settings', '/account', '/drafts', '/welcome']) assert.equal(canonicalUrl(SITE, p, ''), null);
 });
+
+test('skill x city landing pages are their own canonical', () => {
+  assert.equal(canonicalUrl(SITE, '/jobs/react/bengaluru', ''), 'https://careeragent.fyi/jobs/react/bengaluru');
+});

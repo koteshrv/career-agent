@@ -1,5 +1,5 @@
 /** Pages worth indexing. The rest (profile, pipeline, drafts, settings, account) are one person's view. */
-const PUBLIC_PATH = /^\/(jobs(\/[^/]+)?|portals|about|privacy|terms|contact|pricing|(help|blog)(\/[^/]+)?)$/;
+const PUBLIC_PATH = /^\/(jobs(\/[^/]+(\/[^/]+)?)?|portals|about|privacy|terms|contact|pricing|(help|blog)(\/[^/]+)?)$/;
 
 /**
  * The URL a crawler should treat as this page's own, on `siteUrl`, or null for a page that should not be indexed.

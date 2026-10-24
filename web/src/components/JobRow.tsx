@@ -1,6 +1,8 @@
 import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
-import { formatRelativeTime, formatFullDate } from '../lib/utils';
+import { formatFullDate } from '../lib/utils';
+import { freshness, jobChips, locationSummary, requirementsLine, sourceCredit, hiddenReason } from '../lib/jobFacts';
+import { Chip } from './ui/chip';
 import { cn } from '../lib/utils';
 import { ScoreBadge, RowSkills } from './MatchEstimate';
 import type { Estimate } from '../lib/matchEstimate';
@@ -25,10 +27,15 @@ interface JobRowProps {
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
 export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: JobRowProps) {
   const meta = job.structured_metadata;
-  const location = primaryLocation(job);
+  const location = locationSummary(job) ?? primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
   const posted = job.posted_at || job.created_at;
-  const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter(Boolean).join(' · ');
+  const fresh = freshness(job);
+  const chips = jobChips(job);
+  const credit = sourceCredit(job);
+  const summary = requirementsLine(job);
+  const hidden = hiddenReason(job);
+  const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter((x, i, a) => x && a.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(' · ');
 
   return (
     <li className={cn('relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
@@ -53,8 +60,17 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
           {where && <p className="truncate text-xs text-muted-foreground">{where}</p>}
           <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             <ScoreBadge evaluation={evaluation} estimate={estimate} />
-            {formatRelativeTime(posted)}
+            <span>{fresh.posted ?? 'Recently'}</span>
+            {fresh.checked && <span className="text-success">{fresh.checked}</span>}
+            {credit && <span>{credit.text}</span>}
           </p>
+          {chips.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {chips.map((c) => <Chip key={c.key} size="sm" tone={c.tone}>{c.label}</Chip>)}
+            </div>
+          )}
+          {summary && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p>}
+          {hidden && <p className="mt-1.5 text-xs text-muted-foreground">{hidden}</p>}
           <RowSkills estimate={estimate} />
         </div>
       </div>

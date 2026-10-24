@@ -1,0 +1,44 @@
+/** The few profile fields the first-run flow asks you to confirm, and how they land in the profile and search defaults. */
+import type { CandidateProfile } from '../types/profile';
+
+export interface OnboardingDraft { role: string; years: string; skills: string; cities: string; notice: string; ctc: string }
+
+const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+const numOrNull = (s: string) => (s.trim() !== '' && Number.isFinite(Number(s)) ? Number(s) : null);
+
+/** Whole years from the earliest start date in the work history to now, when the dates can be read. */
+export function yearsFromExperience(p: Pick<CandidateProfile, 'experiences'>, now = new Date()): number | null {
+  const starts = p.experiences.map((e) => Date.parse(e.startDate)).filter((t) => !Number.isNaN(t));
+  return starts.length ? Math.max(0, Math.floor((now.getTime() - Math.min(...starts)) / 3.156e10)) : null;
+}
+
+export function draftFrom(p: CandidateProfile): OnboardingDraft {
+  const years = p.totalExperienceYears ?? yearsFromExperience(p);
+  return {
+    role: p.headline || p.experiences[0]?.role || '',
+    years: years == null ? '' : String(years),
+    skills: p.skills.join(', '),
+    cities: (p.preferredCities?.length ? p.preferredCities : list(p.currentCity || p.location || '').slice(0, 1)).join(', '),
+    notice: p.noticePeriodDays == null ? '' : String(p.noticePeriodDays),
+    ctc: p.expectedCtcLpa == null ? '' : String(p.expectedCtcLpa),
+  };
+}
+
+export function applyDraft(p: CandidateProfile, d: OnboardingDraft): { profile: CandidateProfile; defaults: { roles: string; keywords: string; excludes: string; location: string } } {
+  const years = numOrNull(d.years);
+  const cities = list(d.cities);
+  return {
+    profile: {
+      ...p,
+      headline: d.role.trim(),
+      skills: list(d.skills),
+      totalExperienceYears: years,
+      isFresher: years === 0 ? true : p.isFresher,
+      preferredCities: cities,
+      currentCity: p.currentCity || cities[0] || '',
+      noticePeriodDays: numOrNull(d.notice),
+      expectedCtcLpa: numOrNull(d.ctc),
+    },
+    defaults: { roles: d.role.trim(), keywords: list(d.skills).slice(0, 8).join(', '), excludes: '', location: cities.join(', ') },
+  };
+}

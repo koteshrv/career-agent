@@ -11,10 +11,13 @@ import { CompanyLogo } from './CompanyLogo';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { Chip } from './ui/chip';
+import { MapPin } from 'lucide-react';
 import { ReportModal } from './ReportModal';
 import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
-import { formatFullDate, formatRelativeTime, formatSalary, cn } from '../lib/utils';
+import { formatFullDate, formatSalary, cn } from '../lib/utils';
+import { jobMeta, useDocumentMeta } from '../lib/docMeta';
+import { allowJobPostingLd, applyTarget, freshness, hiddenReason, jobChips, locationSummary, requirementsLine, salaryLpa, sourceCredit } from '../lib/jobFacts';
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { ScoreBadge } from './MatchEstimate';
 import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
@@ -71,9 +74,18 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const signedIn = useSignedInAction();
   const hasLetter = Boolean(drafts[draftKey('cover_letter', current.id, current.company, current.title)]);
   const meta = current.structured_metadata;
-  const destinationUrl = current.apply_url || current.url;
+  const seo = jobMeta(current);
+  useDocumentMeta(seo.title, seo.description);
+  const destinationUrl = applyTarget(current);
+  const credit = sourceCredit(current);
+  const fresh = freshness(current);
+  const chips = jobChips(current);
+  const hidden = hiddenReason(current);
+  const summary = requirementsLine(current);
+  const places = locationSummary(current);
+  const members = (current.group ?? []).filter((m) => m.location);
   const reported = isReported(current.id);
-  const location = primaryLocation(current);
+  const location = places ?? primaryLocation(current);
   const workplace = (current.workplace_type || meta?.remote_policy || '').toLowerCase();
   const posted = current.posted_at || current.created_at;
   
@@ -92,17 +104,10 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
   const salary = formatSalary(meta?.salary_min, meta?.salary_max, meta?.currency, current.country_code);
 
-  const experience = useMemo(() => {
-    if (!meta || meta.yoe_min === null || meta.yoe_min === undefined) return null;
-    return meta.yoe_max && meta.yoe_max > meta.yoe_min ? `${meta.yoe_min}–${meta.yoe_max} years` : `${meta.yoe_min}+ years`;
-  }, [meta]);
-
   const facts: Array<[string, string]> = [];
-  if (experience) facts.push(['Experience', experience]);
-  if (meta?.seniority) facts.push(['Level', meta.seniority.charAt(0).toUpperCase() + meta.seniority.slice(1).toLowerCase()]);
   if (workplace) facts.push(['Workplace', workplace.charAt(0).toUpperCase() + workplace.slice(1)]);
   if (current.employment_type) facts.push(['Type', current.employment_type.replace('_', '-').replace(/^\w/, (c) => c.toUpperCase())]);
-  if (salary) facts.push(['Compensation', salary]);
+  if (salary && !salaryLpa(current)) facts.push(['Compensation', salary]);
   if (meta?.visa_sponsorship !== null && meta?.visa_sponsorship !== undefined) facts.push(['Sponsorship', meta.visa_sponsorship ? 'Offered' : 'Not offered']);
   if (meta?.clearance_required) facts.push(['Clearance', 'Required']);
   if (current.ats_provider && current.ats_provider.toLowerCase() !== 'custom') facts.push(['Source', current.ats_provider.charAt(0).toUpperCase() + current.ats_provider.slice(1)]);
@@ -140,6 +145,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
   // Google for Jobs structured data
   const jobSchema = useMemo(() => {
+    // Himalayas and Remotive terms forbid passing their postings to Google Jobs.
+    if (!allowJobPostingLd(current)) return null;
     const isRemote = workplace === 'remote';
     const schema: Record<string, unknown> = {
       '@context': 'https://schema.org/',
@@ -180,7 +187,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobSchema).replace(/</g, '\\u003c') }} />
+      {jobSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobSchema).replace(/</g, '\\u003c') }} />}
       <article className="flex h-full min-h-0 flex-col bg-card lg:rounded-md lg:border lg:border-border">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -191,8 +198,9 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </Button>
             )}
             <span className="truncate" title={formatFullDate(posted)}>
-              Posted {formatRelativeTime(posted)}
+              {fresh.posted ?? 'Posted recently'}
             </span>
+            {fresh.checked && <span className="hidden shrink-0 text-success sm:inline">· {fresh.checked}</span>}
           </div>
           <div className="flex items-center gap-0.5">
             <IconButton label={copied ? 'Link copied' : 'Copy link to this job'} size="sm" onClick={handleCopyLink}>
@@ -220,6 +228,18 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                 {location && <> · {location}</>}
                 {current.country_code && <> · {current.country_code}</>}
               </p>
+              {credit && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {credit.href ? <a href={credit.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">{credit.text}</a> : credit.text}
+                </p>
+              )}
+              {chips.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {chips.map((c) => <Chip key={c.key} size="sm" tone={c.tone}>{c.label}</Chip>)}
+                </div>
+              )}
+              {summary && <p className="mt-2 text-sm text-foreground">{summary}</p>}
+              {hidden && <p className="mt-2 rounded-xs border border-border bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">{hidden}</p>}
             </div>
           </header>
 
@@ -228,7 +248,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button asChild variant="primary" size="lg" className="max-w-full">
               <a href={destinationUrl} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(current.id)}>
-                <span className="truncate">Apply on {current.company}'s site</span>
+                <span className="truncate">Apply on {credit ? credit.text.replace('via ', '') : `${current.company}'s site`}</span>
                 <ExternalLink />
               </a>
             </Button>
@@ -400,6 +420,19 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           ) : null}
 
           <div className="mt-6">
+            {members.length > 1 && (
+              <section aria-labelledby="locations-title" className="mb-6">
+                <h3 id="locations-title" className="mb-2 flex items-center gap-1.5 text-sm font-medium text-foreground"><MapPin className="size-4" aria-hidden="true" />Open in {Math.max(current.group_size ?? 0, members.length)} locations</h3>
+                <ul className="grid gap-x-6 sm:grid-cols-2">
+                  {members.map((m) => (
+                    <li key={m.id} className="flex items-center justify-between gap-3 border-b border-border py-1.5 text-sm">
+                      <span className="min-w-0 truncate">{m.location}</span>
+                      <a href={m.url} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(m.id)} aria-label={`Apply in ${m.location}`} className="inline-flex shrink-0 items-center gap-1 font-medium text-primary-text underline-offset-4 hover:underline">Apply<ExternalLink className="size-3" /></a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {isFetchingDetail ? (
               <div className="space-y-3" aria-busy="true" aria-label="Loading description">
                 <div className="h-4 w-1/3 animate-pulse rounded-sm bg-muted" />
@@ -418,7 +451,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </>
             ) : (
               <p className="text-base text-muted-foreground">
-                The feed has no description for this posting. Read it on {current.company}'s site.
+                No description from the employer. Read the posting on {credit ? credit.text.replace('via ', '') : `${current.company}'s site`}.
               </p>
             )}
           </div>

@@ -16,6 +16,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { build } from 'vite';
 import { BETA_FREE } from '../src/lib/beta.ts';
+import { SKILL_PAGES, CITY_PAGES, landing } from '../src/lib/seoPages.ts';
 import { shown, parseArticle, sortArticles, articleTitle, formatDate, SECTIONS } from '../src/lib/articles.ts';
 
 if (process.env.VITE_APP_MODE === 'selfhosted') {
@@ -93,6 +94,19 @@ for (const section of /** @type {const} */ (['help', 'blog'])) {
     });
     sitemap.push({ loc: url, lastmod: a.updated });
     if (section === 'blog') rssItems.push(`    <item>\n      <title>${esc(a.title)}</title>\n      <link>${url}</link>\n      <guid isPermaLink="true">${url}</guid>\n      <pubDate>${new Date(`${a.date}T00:00:00Z`).toUTCString()}</pubDate>\n      <description>${esc(a.description)}</description>\n    </item>`);
+  }
+}
+
+// Skill x city landing pages: static HTML with the intro and internal links; the SPA mounts over it and loads the live list.
+const today = new Date().toISOString().slice(0, 10);
+for (const s of SKILL_PAGES) {
+  for (const c of CITY_PAGES) {
+    const l = landing(s.slug, c.slug);
+    const others = CITY_PAGES.filter((x) => x.slug !== c.slug).map((x) => `<li><a href="/jobs/${s.slug}/${x.slug}">${esc(s.name)} jobs in ${esc(x.name)}</a></li>`).join('');
+    sitemap.push({ loc: writePage(`/jobs/${s.slug}/${c.slug}`, {
+      title: l.title, description: l.description,
+      body: `<h1>${esc(l.h1)}</h1><p>${esc(l.intro)}</p><p><a href="${esc(l.searchHref)}">Search all ${esc(s.name)} jobs in ${esc(c.name)}</a></p><ul>${others}</ul>`,
+    }), lastmod: today });
   }
 }
 

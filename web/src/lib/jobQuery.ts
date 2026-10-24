@@ -10,6 +10,12 @@ export interface PageFilters {
   date: string;
   country: string;
   workplace: string;
+  /** The search box's parsed filters and the filter bar's choices, as the page's URL params (see searchFilters.ts). */
+  extra?: URLSearchParams;
+  /** Show staffing, scam and ghost postings too. */
+  hidden?: boolean;
+  /** The user chose "Anywhere": do not narrow to a country. */
+  anywhere?: boolean;
 }
 
 /**
@@ -53,7 +59,29 @@ export function jobsParams(mode: 'all' | 'matches', f: PageFilters, d: SearchDef
   if (days) p.set('posted_within_days', String(days));
   if (f.country) p.set('country', f.country);
   if (f.workplace) p.set('workplace_type', f.workplace);
+  addExtra(p, f);
   return p;
+}
+
+/**
+ * The structured filters go to the API by name (the nl-search contract); until it reads them, the ones /v1/jobs does read
+ * carry the meaning: one city as `location`, skills as extra keyword terms. A request with several cities asks for the
+ * country and the page filters the rest.
+ */
+function addExtra(p: URLSearchParams, f: PageFilters) {
+  const x = f.extra;
+  if (x) {
+    for (const k of ['cities', 'skills', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'employment_type']) {
+      if (x.get(k)) p.set(k, x.get(k)!);
+    }
+    const cities = (x.get('cities') || '').split(',').filter(Boolean);
+    if (cities.length === 1 && !p.get('location')) p.set('location', `${cities[0]}, India`);
+    // ponytail: skills folded into q until the API filters on its skills column; then drop this and the double constraint goes.
+    const skills = (x.get('skills') || '').split(',').filter(Boolean);
+    if (skills.length) p.set('q', [...new Set([...(p.get('q') || '').split(',').map((t) => t.trim()).filter(Boolean), ...skills])].join(', '));
+  }
+  if (f.hidden) p.set('include_hidden', '1');
+  if (f.anywhere) p.set('anywhere', '1');
 }
 
 /** Title words to drop client-side too, for API versions that ignore `exclude`. */
@@ -108,6 +136,11 @@ const CITY_ALIASES: Record<string, string> = {
   bengaluru: 'bangalore', bangalore: 'bengaluru', gurugram: 'gurgaon', gurgaon: 'gurugram', mumbai: 'bombay',
   chennai: 'madras', kochi: 'cochin', cochin: 'kochi', mysuru: 'mysore', mysore: 'mysuru', thiruvananthapuram: 'trivandrum',
   trivandrum: 'thiruvananthapuram', visakhapatnam: 'vizag', vizag: 'visakhapatnam', mangaluru: 'mangalore', mangalore: 'mangaluru',
+};
+/** Whether lower-cased location text names this city, under either of its spellings. */
+export const cityMatches = (where: string, city: string) => {
+  const k = city.toLowerCase();
+  return where.includes(k) || (CITY_ALIASES[k] ? where.includes(CITY_ALIASES[k]) : false);
 };
 const NOT_A_CITY = /^(remote|anywhere|any|india|work from home|wfh|hybrid|onsite)$/i;
 

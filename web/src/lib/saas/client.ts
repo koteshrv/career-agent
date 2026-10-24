@@ -53,6 +53,9 @@ export interface SaasClient {
   putProfile(profile: ServerProfile): Promise<{ profile: ServerProfile }>;
   listMatches(input: { limit?: number; before?: string }): Promise<{ matches: ServerMatch[] }>;
   /** Jobs ranked by embedding similarity to the profile (best first, no paging). mode 'keyword': the profile has no vectors yet. */
+  listSearches(): Promise<{ searches: SavedSearch[]; max: number }>;
+  saveSearch(name: string | undefined, params: Record<string, string>): Promise<SavedSearch>;
+  deleteSearch(id: string): Promise<void>;
   listCandidates(input?: number | CandidateQuery): Promise<CandidatesResponse>;
   /** Signed in. Up to 100 ids; an API without it answers 404 and callers show no estimate. */
   estimateMatches(jobIds: string[]): Promise<{ estimates: Record<string, Estimate> }>;
@@ -178,7 +181,9 @@ export interface AccountImport {
 /** similarity is cosine 0..1 (a ranking signal, not a percent of fit); score is the LLM score 0–100 once that job was scored. */
 /** score is the AI score 0-100 once the job was scored; the rest is the no-AI estimate (absent on an API without it). */
 export interface Candidate extends Estimate { job: Job; similarity: number | null }
-export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword'; has_more?: boolean; candidates: Candidate[] }
+export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword'; has_more?: boolean; candidates: Candidate[]; min_score?: number; hidden_below_min?: number; below_min?: Candidate[] }
+/** POST /v1/searches: the query of GET /v1/jobs, kept to run later. 409 limit_reached at 21; 404 on an older API. */
+export interface SavedSearch { id: string; name: string | null; params: Record<string, string>; created_at: string }
 export interface CandidateQuery extends ForYouFilters { limit?: number; offset?: number }
 export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string; verdict?: JobEvaluation['verdict']; matches?: string[]; gaps?: string[] }
 
@@ -278,7 +283,8 @@ const form = (fields: Record<string, string | Blob | undefined>, filename?: stri
 const enc = encodeURIComponent;
 
 const http: SaasClient = {
-  getSession: () => call<Session>('/v1/auth/session').catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
+  // The newer API answers 200 {user: null} when signed out; the older one 401.
+  getSession: () => call<Session & { user?: unknown }>('/v1/auth/session').then((s) => (s && s.user == null ? null : s)).catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
   // The API allows more sign-in emails per network when the bot-check JWT comes along.
   signInWithEmail: (email) => {
     const jwt = sessionStorage.getItem('careeragent_session_jwt');
@@ -304,6 +310,9 @@ const http: SaasClient = {
   getProfile: () => call('/v1/profile'),
   putProfile: (profile) => call('/v1/profile', { method: 'PUT', body: JSON.stringify(profile) }),
   listMatches: ({ limit = 50, before }) => call(`/v1/matches?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
+  listSearches: () => call('/v1/searches'),
+  saveSearch: (name, params) => call('/v1/searches', { method: 'POST', body: JSON.stringify({ ...(name ? { name } : {}), params }) }),
+  deleteSearch: (id) => call(`/v1/searches/${enc(id)}`, { method: 'DELETE' }),
   listCandidates: (input = 50) => {
     if (typeof input === 'number') return call(`/v1/matches/candidates?limit=${input}`);
     const { limit = 50, offset = 0, ...f } = input;
