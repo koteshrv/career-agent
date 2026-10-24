@@ -503,7 +503,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
 // ---------------------------------------------------------------- the candidates list, cached
 const CANDIDATES_TTL_S = 15 * 60;
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
-const CANDIDATES_VERSION = 2;
+const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 const candVersionKey = (userId: string) => `cand:ver:${userId}`;
