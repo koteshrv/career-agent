@@ -62,6 +62,8 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
+          # The Dockerfile's last stage is `latex`; without a target the api image would be the LaTeX worker.
+          target: runtime
           platforms: linux/amd64,linux/arm64
           push: true
           # Also tagged with the commit SHA, not just :latest — gives
