@@ -80,7 +80,7 @@ export function resetDay(iso: unknown): string {
 }
 
 /** Resumes an account keeps, by plan. The server enforces it; this is for copy only. */
-export const RESUME_LIMITS = { free: 1, basic: 1, pro: 4 } as const;
+export const RESUME_LIMITS = { free: 5, basic: 5, pro: 10 } as const;
 /** Generated documents kept, by plan, each for DOCUMENT_DAYS. Basic keeps Free's. */
 export const DOCUMENT_LIMITS = { free: 5, basic: 5, pro: 30 } as const;
 /** AI credits a month, by plan, when the API does not say (GET /v1/billing/plans `credits`). */

@@ -7,12 +7,13 @@ test('resume_limit: free gets the upgrade path, Pro is told to delete one', () =
   assert.equal(free?.kind, 'resume_limit');
   assert.equal(free?.upgrade, true);
   assert.match(free!.message, /keeps 1 resume\b/);
-  assert.match(free!.message, /up to 4/);
-  const pro = limitInfo(409, { code: 'resume_limit', limit: 4 }, 'pro');
+  assert.match(free!.message, /up to 10/);
+  const pro = limitInfo(409, { code: 'resume_limit', limit: 10 }, 'pro');
   assert.equal(pro?.upgrade, false);
-  assert.match(pro!.message, /up to 4 resumes\. Delete one/);
-  // No limit in the body: the plan's own count.
-  assert.match(limitInfo(409, { code: 'resume_limit' }, 'pro')!.message, /up to 4/);
+  assert.match(pro!.message, /up to 10 resumes\. Delete one/);
+  // No limit in the body: the plan's own count (5 free, 10 Pro).
+  assert.match(limitInfo(409, { code: 'resume_limit' }, 'pro')!.message, /up to 10/);
+  assert.match(limitInfo(409, { code: 'resume_limit' }, 'free')!.message, /keeps 5 resumes/);
 });
 
 test('ai_limit says which cap and when it resets', () => {

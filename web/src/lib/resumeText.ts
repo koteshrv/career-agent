@@ -3,6 +3,7 @@
  * the PDF. pdf.js is loaded on demand so it stays out of the main bundle.
  */
 export async function readResumeText(file: File): Promise<string> {
+  if (/\.docx$/i.test(file.name)) return (await import('./docxText')).docxText(await file.arrayBuffer());
   if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return (await file.text()).trim();
   const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;

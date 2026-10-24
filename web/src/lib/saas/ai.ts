@@ -4,6 +4,7 @@ import { currentPlan, setCreditsLeft } from '../../context/AuthContext';
 import { limitInfo, type Allowance } from './limits';
 import { BETA_FREE } from '../beta';
 import type { CandidateProfile } from '../../types/profile';
+import type { TailoredResume } from '../tailoredResume';
 import type { JobEvaluation } from '../evaluations';
 
 /**
@@ -72,9 +73,12 @@ export async function evaluateJobs(jobs: AiJob[], profile: CandidateProfile): Pr
 export const draftWithAi = (input: { kind: AiDraftKind; job: { title: string; company: string; description?: string }; profile: CandidateProfile; question?: string }) =>
   meter('draft', () => saas().draft({ ...input, profile: forPrompt(input.profile) }));
 
-/** A tailored resume as structured JSON, grounded in the profile. 2 credits (an older API: one draft). */
-export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile }) =>
-  meter('draft', () => saas().tailor({ job: input.job, profile: forPrompt(input.profile) }));
+/**
+ * A tailored copy of a base resume: a stored one (`resumeId`), the user's LaTeX (`tex`), a structured `base`, or the
+ * profile. The profile goes along as extra facts the grounding check accepts. 1 credit.
+ */
+export const tailorResume = (input: { job: { title: string; company: string; description: string }; profile: CandidateProfile; resumeId?: string; base?: TailoredResume; tex?: string }) =>
+  meter('draft', () => saas().tailor({ job: input.job, profile: forPrompt(input.profile), resume_id: input.resumeId, base: input.base, tex: input.tex }));
 
 /** Profile fields from resume text extracted in this browser. 1 credit. */
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
