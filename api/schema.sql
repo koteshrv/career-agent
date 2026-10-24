@@ -716,3 +716,10 @@ CREATE INDEX IF NOT EXISTS idx_jobs_yoe_min ON jobs (yoe_min);
 
 -- 0031_jobs_title_tsv_index: stage 1's title pool (see migrations/0031_jobs_title_tsv_index.sql).
 CREATE INDEX IF NOT EXISTS idx_jobs_title_tsv ON jobs USING GIN (to_tsvector('english', coalesce(title, '')));
+
+-- 0032_job_groups: see migrations/0032_job_groups.sql.
+
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS group_id text;
+
+-- Member lookups (detail page, locations of a page of results, a user's scores for a group): active members only.
+CREATE INDEX IF NOT EXISTS idx_jobs_group_active ON jobs (group_id) WHERE group_id IS NOT NULL AND status = 'active' AND is_flagged = false;

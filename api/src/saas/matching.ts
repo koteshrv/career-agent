@@ -9,6 +9,7 @@ import { evaluateJobs, geminiClient, storeScores, type Job, type ModelClient } f
 import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
+import { GROUP_KEY, withGroupInfo } from '../groups';
 import { jobSkills, jobYears, matchScore, skillParts, skillSpellings, type MatchResult } from './matchscore';
 import { profileHash, runEmbedding, vectorReady } from './embed';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
@@ -145,6 +146,7 @@ function hardFilters(p: Profile, next: (v: unknown) => string): string {
 
 export interface Candidate extends Job, MatchResult {
   similarity: number | null; score: number | null; verdict: string | null; item: Record<string, unknown>;
+  gk: string; group_id: string | null;
 }
 
 /** GET /v1/matches/candidates' extra filters, all optional (validated by the route). */
@@ -178,8 +180,8 @@ async function similarities(vec: string | null, ids: string[]): Promise<Map<stri
 
 /** Rows of `jobs j` (JOB_ITEM_COLUMNS, description, meta, score, verdict, similarity) -> Candidate, with the estimated match. */
 function shape(p: Profile, rows: any[]): Candidate[] {
-  return rows.map(({ description, meta, score, verdict, similarity, ...item }) => ({
-    id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
+  return rows.map(({ description, meta, score, verdict, similarity, gk, group_id, ...item }) => ({
+    gk, group_id, id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description,
     similarity: similarity ?? null, score: score ?? null, verdict: verdict ?? null, item,
     ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...jobYears(meta) }, similarity ?? null),
   }));
@@ -205,7 +207,9 @@ export async function stage1(
   const params: unknown[] = [userId];
   const next = (v: unknown) => `$${params.push(v)}`;
   let where = hardFilters(p, next);
-  if (unscored) where += ` AND s.job_id IS NULL`;
+  // Unscored means no member of the group has a score either (one score covers every posting of a job).
+  if (unscored) where += ` AND s.job_id IS NULL AND (j.group_id IS NULL OR j.group_id NOT IN (
+      SELECT g.group_id FROM user_job_scores us JOIN jobs g ON g.id = us.job_id WHERE us.user_id = $1 AND g.group_id IS NOT NULL))`;
   if (f.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(f.company)}%`)}`;
   if (f.country) where += ` AND j.country_code = ${next(f.country)}`;
   if (f.workplace_type) where += ` AND j.workplace_type = ${next(f.workplace_type)}`;
@@ -218,7 +222,7 @@ export async function stage1(
     if (rows[0].n > 0) { search = q; where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`; } // both retrievals
     else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
   }
-  const select = `SELECT ${JOB_ITEM_COLUMNS}, s.score, s.verdict, j.structured_metadata AS meta,
+  const select = `SELECT ${JOB_ITEM_COLUMNS}, j.group_id, ${GROUP_KEY('j.')} AS gk, s.score, s.verdict, j.structured_metadata AS meta,
       left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description`;
   const from = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
   const fetch = Math.min((offset + limit) * 4, 1000);
@@ -307,12 +311,40 @@ export async function stage1(
   const sims = vRows ? await similarities(vec, missing.map((r) => r.id)) : await similarities(vec, kRows.map((r) => r.id));
   for (const r of missing) byId.set(r.id, { ...r, similarity: sims.get(r.id) ?? null });
   const ranked = shape(p, [...byId.values()]).sort((a, b) => b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0));
-  const page = diversify(ranked, offset + limit + 1, maxPerCompany());
+  // One place per group, the best-matching member, before the per-company cap: a group never takes several slots.
+  const seenGroups = new Set<string>();
+  const groups = ranked.filter((c) => !seenGroups.has(c.gk) && seenGroups.add(c.gk));
+  const page = diversify(groups, offset + limit + 1, maxPerCompany());
   return {
     mode: vRows ? (hasKeyword ? 'hybrid' : 'vector') : 'keyword',
     jobs: page.slice(offset, offset + limit),
     has_more: page.length > offset + limit,
   };
+}
+
+/** Stored AI scores by group key: a score on any member of a group is the group's (the newest wins). Keyed by job id in user_job_scores. */
+export async function groupScores(userId: string, gks: string[]): Promise<Map<string, { score: number; verdict: string | null }>> {
+  if (!gks.length) return new Map();
+  const { rows } = await pool.query(
+    `SELECT DISTINCT ON (gk) gk, us.score, us.verdict
+     FROM user_job_scores us JOIN jobs j ON j.id = us.job_id, LATERAL (SELECT ${GROUP_KEY('j.')} AS gk) k
+     WHERE us.user_id = $1 AND gk = ANY($2::text[])
+     ORDER BY gk, us.scored_at DESC`, [userId, gks]
+  );
+  return new Map(rows.map((r) => [r.gk, { score: r.score, verdict: r.verdict }]));
+}
+
+/** A stage 1 page for the response: the group's score (any member's), group_size and group_locations on each card. */
+async function decorate(userId: string, p: Profile, jobs: Candidate[]): Promise<Candidate[]> {
+  const scores = await groupScores(userId, jobs.map((c) => c.gk));
+  const withInfo = await withGroupInfo(
+    jobs.map((c) => ({ ...c.item, group_id: c.group_id })) as { group_id: string | null; location?: string | null }[],
+    { locRe: p.preferred_cities?.length ? p.preferred_cities.map((c) => `(?:${locationPattern(c)})`).join('|') : null, countries: p.country ? [p.country] : null }
+  );
+  return jobs.map((c, i) => {
+    const g = scores.get(c.gk);
+    return { ...c, item: withInfo[i] as Record<string, unknown>, score: c.score ?? g?.score ?? null, verdict: c.verdict ?? g?.verdict ?? null };
+  });
 }
 
 /** Remote regions (structured_metadata.remote_region, set by the seeder) each `open_to.remote` setting accepts. */
@@ -462,6 +494,7 @@ export async function candidatesBody(
   if (hit) { try { return JSON.parse(hit); } catch { /* recompute */ } }
   return singleFlight(candidatesInflight, key, async () => {
   const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters }, log);
+  out.jobs = await decorate(userId, profile, out.jobs);
   const body = {
     mode: out.mode,
     has_more: out.has_more,
@@ -544,16 +577,17 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const { job_ids } = request.body as { job_ids: string[] };
     const profile = (await getProfile(user.id)) ?? ({ skills: [], target_roles: [] } as unknown as Profile);
     const { rows } = await pool.query(
-      `SELECT j.id, j.title, j.structured_metadata AS meta, s.score, s.verdict,
+      `SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.title, j.structured_metadata AS meta, s.score, s.verdict,
          left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
        FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id WHERE j.id = ANY($2::uuid[])`,
       [user.id, job_ids]
     );
     const sims = await similarities(await profileVector(user.id, profile), rows.map((r) => r.id));
+    const gs = await groupScores(user.id, [...new Set(rows.map((r) => r.gk))]);
     const estimates: Record<string, unknown> = {};
     for (const r of rows) {
       const m = matchScore(profile, { title: r.title, description: r.description, skills: jobSkills(r.meta), ...jobYears(r.meta) }, sims.get(r.id) ?? null);
-      estimates[r.id] = { ...m, score: r.score ?? null, verdict: r.verdict ?? null };
+      estimates[r.id] = { ...m, score: r.score ?? gs.get(r.gk)?.score ?? null, verdict: r.verdict ?? gs.get(r.gk)?.verdict ?? null };
     }
     reply.header('Cache-Control', 'no-store');
     return { estimates };

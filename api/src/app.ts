@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
 import { DB, pool } from './db';
+import { GROUP_KEY, MAX_GROUP_MEMBERS, withGroupInfo } from './groups';
 import { checkRateLimit, incrementCounter, redis } from './redis';
 import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
@@ -774,21 +775,21 @@ const DEFAULT_FEED_CACHE = 'public, max-age=300, s-maxage=900';
 
 /** The default feed: the newest posting of each company, at most DEFAULT_FEED_SIZE, newest first. */
 function defaultFeed(): Promise<any[]> {
-  return cachedFeed('default', async () => (await DB.prepare(`
+  return cachedFeed('default', async () => withGroupInfo((await DB.prepare(`
     WITH ranked_jobs AS (
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
-             COALESCE(posted_at, created_at) AS posted_at,
+             COALESCE(posted_at, created_at) AS posted_at, group_id,
              ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
       FROM jobs
       WHERE is_flagged = false AND status = 'active'
     )
-    SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
+    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at
     FROM ranked_jobs
     WHERE rn <= 1
     ORDER BY posted_at DESC NULLS LAST, id
     LIMIT ?
-  `).bind(DEFAULT_FEED_SIZE).all()).results);
+  `).bind(DEFAULT_FEED_SIZE).all()).results));
 }
 
 /**
@@ -971,21 +972,28 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // employer's backlog cannot fill the first pages; within one company it is the same as "recent".
   const order =
     sort === 'relevance' ? 'relevance DESC, ' : sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : '';
+  // One result per group: the best-ranked matching member represents it (DISTINCT ON over the filtered set), then
+  // the employer interleaving ranks groups, not postings. A posting without group_id is its own group.
+  const memberOrder = `${sort === 'relevance' ? 'relevance DESC, ' : ''}COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
   const sql = `
     WITH matched AS (
-      SELECT id, company, title, location, workplace_type, country_code, employment_type,
+      SELECT id, group_id, ${GROUP_KEY()} AS gk, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
-             created_at${excerptCols}${relevanceCol},
-             ROW_NUMBER() OVER (
+             created_at${excerptCols}${relevanceCol}
+      FROM jobs
+      WHERE ${where}
+    ), reps AS (
+      SELECT DISTINCT ON (gk) * FROM matched ORDER BY gk, ${memberOrder}
+    ), ranked AS (
+      SELECT reps.*, ROW_NUMBER() OVER (
                PARTITION BY LOWER(TRIM(company))
                ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
              ) AS company_rank
-      FROM jobs
-      WHERE ${where}
+      FROM reps
     )
-    SELECT id, company, title, location, workplace_type, country_code, employment_type, url, posted_at${includeExcerpt ? ', excerpt, structured_metadata' : ''}
-    FROM matched
+    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at${includeExcerpt ? ', excerpt, structured_metadata' : ''}
+    FROM ranked
     ORDER BY ${order}posted_at DESC NULLS LAST, created_at DESC, id
     LIMIT ? OFFSET ?
   `;
@@ -995,11 +1003,13 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
   };
 
+  const pref = { locRe: hasCity ? locationPattern(city) : null, countries: countries.length ? countries : isIndia ? ['IN'] : null };
   const search = () => Promise.all([
     // The relevance column sits before WHERE in the text, so its placeholders come first.
-    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, pageLimit + 1, offset]),
+    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, pageLimit + 1, offset])
+      .then(async (r) => ({ results: await withGroupInfo(r.results as any[], pref) })),
     // The total is only computed for the first page; later pages reuse the client's copy.
-    offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM jobs WHERE ${where}`, params) : Promise.resolve(null),
+    offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM (SELECT 1 FROM jobs WHERE ${where} GROUP BY ${GROUP_KEY()}) g`, params) : Promise.resolve(null),
   ]);
   const countryOnly = offset === 0 && Boolean(country) && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
@@ -1063,7 +1073,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
              COALESCE(cleaned_description, raw_description, '') AS description,
-             structured_metadata
+             structured_metadata, group_id
       FROM jobs
       WHERE id = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam).first();
@@ -1073,7 +1083,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
              COALESCE(cleaned_description, raw_description, '') AS description,
-             structured_metadata
+             structured_metadata, group_id
       FROM jobs
       WHERE job_fingerprint = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam.toLowerCase()).first();
@@ -1084,12 +1094,24 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
   }
   await chargeQuota(charged, 1, request.log);
 
+  // The other postings of the same job (one per location): active members, each with its own apply link.
+  const { group_id: groupId, ...card } = job;
+  const members = groupId
+    ? (await pool.query(
+        `SELECT id, location, country_code, COALESCE(apply_url, url) AS url, COALESCE(posted_at, created_at) AS posted_at
+         FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false
+         ORDER BY location NULLS LAST, id LIMIT ${MAX_GROUP_MEMBERS}`, [groupId])).rows
+    : [{ id: card.id, location: card.location, country_code: card.country_code, url: card.url, posted_at: card.posted_at }];
+  const groupSize = groupId
+    ? (await pool.query(`SELECT count(*)::int AS n FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false`, [groupId])).rows[0].n
+    : 1;
+
   // Only a found job is cacheable. A job hidden by reports can therefore
   // still be served from a browser or edge cache for up to five minutes.
   reply.header('Cache-Control', cacheControlFor(principal));
   return reply.send({
     success: true,
-    job,
+    job: { ...card, group_size: groupSize, group: members },
   });
 });
 
