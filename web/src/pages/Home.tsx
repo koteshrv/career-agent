@@ -421,7 +421,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             servedCountry={data?.[0]?.country ?? undefined}
-            countrySource={data?.[0]?.country_source ?? undefined}
+           
             ignored={data?.[0]?.parsed?.ignored}
             compact={matches}
             resultSummary={summary}

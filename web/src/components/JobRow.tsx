@@ -32,6 +32,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
   const posted = job.posted_at || job.created_at;
   const fresh = freshness(job);
   const chips = jobChips(job);
+  const skills = [...new Set([...(meta?.tech_stack ?? []), ...(meta?.required_skills ?? [])])].slice(0, 4);
   const credit = sourceCredit(job);
   const summary = requirementsLine(job);
   const hidden = hiddenReason(job);
@@ -69,6 +70,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
               {chips.map((c) => <Chip key={c.key} size="sm" tone={c.tone}>{c.label}</Chip>)}
             </div>
           )}
+          {skills.length > 0 && <p className="mt-1.5 truncate text-xs text-muted-foreground">{skills.join(' · ')}</p>}
           {summary && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p>}
           {hidden && <p className="mt-1.5 text-xs text-muted-foreground">{hidden}</p>}
           <RowSkills estimate={estimate} />
