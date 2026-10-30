@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { Page } from '../components/ui/page';
 import { Skeleton } from '../components/ui/skeleton';
 import { API_BASE_URL, ApiError } from '../lib/api';
 import { useDocumentMeta } from '../lib/docMeta';
+import { skillName } from '../lib/skillName';
 import { NotFound } from './NotFound';
 
 type KC = { key: string; count: number };
@@ -26,7 +28,7 @@ function useStat<T>(path: string) {
 }
 
 /** Horizontal bars; each row links where `href` says. Widths are relative to the largest count. */
-function Bars({ title, rows, href }: { title: string; rows?: KC[]; href: (k: string) => string }) {
+function Bars({ title, rows, href, fmt = label }: { title: string; rows?: KC[]; href: (k: string) => string; fmt?: (k: string) => string }) {
   if (rows && rows.length === 0) return null;
   const max = Math.max(1, ...(rows ?? []).map((r) => r.count));
   return (
@@ -38,7 +40,7 @@ function Bars({ title, rows, href }: { title: string; rows?: KC[]; href: (k: str
           <li key={r.key}>
             <Link to={href(r.key)} className="relative flex items-center justify-between gap-3 overflow-hidden rounded-sm bg-muted px-2 py-1 text-sm hover:text-foreground">
               <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-primary/20" style={{ width: `${(r.count / max) * 100}%` }} />
-              <span className="relative truncate text-foreground">{label(r.key)}</span>
+              <span className="relative truncate text-foreground">{fmt(r.key)}</span>
               <span className="relative shrink-0 tabular-nums text-muted-foreground">{n(r.count)}</span>
             </Link>
           </li>
@@ -69,7 +71,7 @@ export function CompanyPage() {
   const co = d?.name ?? '';
   return (
     <Shell h1={`${co} jobs`} jobs={d?.jobs} sub={`roles at ${co}`} search={d && jobsHref({ company: d.name })} loading={!d && !failed} failed={failed}>
-      <Bars title="Top skills" rows={d?.top_skills} href={(k) => `/skills/${enc(k)}`} />
+      <Bars title="Top skills" rows={d?.top_skills} href={(k) => `/skills/${enc(k)}`} fmt={skillName} />
       <Bars title="Top cities" rows={d?.top_cities} href={(k) => jobsHref({ company: co, location: k })} />
       <Bars title="Top roles" rows={d?.top_roles} href={(k) => jobsHref({ company: co, q: k })} />
       <Bars title="By category" rows={d?.by_category} href={(k) => `/insights/${enc(k)}`} />
@@ -92,30 +94,47 @@ interface Skill { skill: string; jobs: number; related_skills: KC[]; top_compani
 export function SkillPage() {
   const { skill = '' } = useParams();
   const { data: d, notFound, failed } = useStat<Skill>(`skills/${enc(skill)}`);
-  useDocumentMeta(d ? `${d.skill} jobs: ${n(d.jobs)} open roles | CareerAgent` : null, d ? `${n(d.jobs)} open ${d.skill} roles. Top hiring companies: ${d.top_companies.slice(0, 3).map((s) => s.key).join(', ')}. Related skills: ${d.related_skills.slice(0, 3).map((s) => s.key).join(', ')}.` : null);
+  useDocumentMeta(d ? `${skillName(d.skill)} jobs: ${n(d.jobs)} open roles | CareerAgent` : null, d ? `${n(d.jobs)} open ${skillName(d.skill)} roles. Top hiring companies: ${d.top_companies.slice(0, 3).map((s) => s.key).join(', ')}. Related skills: ${d.related_skills.slice(0, 3).map((s) => s.key).join(', ')}.` : null);
   if (notFound) return <NotFound />;
   const s = d?.skill ?? skill;
+  const nm = skillName(s);
   return (
-    <Shell h1={`${s} jobs`} jobs={d?.jobs} sub={`${s} roles`} search={jobsHref({ skills: s })} loading={!d && !failed} failed={failed}>
+    <Shell h1={`${nm} jobs`} jobs={d?.jobs} sub={`${nm} roles`} search={jobsHref({ skills: s })} loading={!d && !failed} failed={failed}>
       <Bars title="Top companies" rows={d?.top_companies} href={(k) => `/companies/${enc(k.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`} />
       <Bars title="Top cities" rows={d?.top_cities} href={(k) => jobsHref({ skills: s, location: k })} />
-      <Bars title="Related skills" rows={d?.related_skills} href={(k) => `/skills/${enc(k)}`} />
+      <Bars title="Related skills" rows={d?.related_skills} href={(k) => `/skills/${enc(k)}`} fmt={skillName} />
       <Bars title="By seniority" rows={d?.by_seniority} href={(k) => jobsHref({ skills: s, seniority: k })} />
     </Shell>
   );
 }
 
+const rowCls = 'flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
 export function SkillsIndex() {
   const { data, failed } = useStat<{ skill: string; jobs: number }[]>('skills');
+  const [q, setQ] = useState('');
   useDocumentMeta('Skills in demand | CareerAgent', 'The skills named in the most open job postings, with the companies and cities hiring for each.');
+  const needle = q.trim().toLowerCase();
+  const shown = data?.filter((r) => !needle || r.skill.toLowerCase().includes(needle) || skillName(r.skill).toLowerCase().includes(needle));
   return (
     <Shell h1="Skills in demand" loading={!data && !failed} failed={failed}>
-      <Bars title="Most requested" rows={data?.slice(0, 10).map((r) => ({ key: r.skill, count: r.jobs }))} href={(k) => `/skills/${enc(k)}`} />
-      <section className="min-w-0 md:col-span-2">
-        <h2 className="text-sm font-medium text-foreground">All skills</h2>
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {data?.map((r) => <li key={r.skill}><Link className="text-muted-foreground underline underline-offset-4 hover:text-foreground" to={`/skills/${enc(r.skill)}`}>{r.skill}</Link></li>)}
+      <Bars title="Most requested" rows={data?.slice(0, 10).map((r) => ({ key: r.skill, count: r.jobs }))} href={(k) => `/skills/${enc(k)}`} fmt={skillName} />
+      <section className="min-w-0 md:col-span-1 xl:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-medium text-foreground">All skills{data && <span className="ml-2 font-normal text-muted-foreground">{shown?.length === data.length ? data.length : `${shown?.length} of ${data.length}`}</span>}</h2>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search skills" aria-label="Search skills"
+            className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-64" />
+        </div>
+        <ul className="mt-3 grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 xl:grid-cols-3">
+          {!data && !failed && Array.from({ length: 12 }, (_, i) => <li key={i}><Skeleton className="h-10 w-full" /></li>)}
+          {shown?.map((r) => (
+            <li key={r.skill}><Link to={`/skills/${enc(r.skill)}`} className={rowCls}>
+              <span className="truncate text-foreground">{skillName(r.skill)}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">{n(r.jobs)}</span>
+            </Link></li>
+          ))}
         </ul>
+        {shown?.length === 0 && <p className="mt-3 text-sm text-muted-foreground">No skills match "{q}".</p>}
       </section>
     </Shell>
   );
@@ -131,7 +150,7 @@ export function InsightPage() {
   const q = { job_category: d?.category ?? category };
   return (
     <Shell h1={`${c} jobs`} jobs={d?.jobs} sub={`${c} roles`} search={jobsHref(q)} loading={!d && !failed} failed={failed}>
-      <Bars title="Top skills" rows={d?.top_skills} href={(k) => `/skills/${enc(k)}`} />
+      <Bars title="Top skills" rows={d?.top_skills} href={(k) => `/skills/${enc(k)}`} fmt={skillName} />
       <Bars title="Top roles" rows={d?.top_roles} href={(k) => jobsHref({ ...q, q: k })} />
       <Bars title="Top companies" rows={d?.top_companies} href={(k) => `/companies/${enc(k.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`} />
       <Bars title="Top cities" rows={d?.top_cities} href={(k) => jobsHref({ ...q, location: k })} />
