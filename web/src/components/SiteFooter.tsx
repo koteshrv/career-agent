@@ -29,6 +29,9 @@ function FooterLinks() {
       <Link to="/mcp" className={item}>MCP</Link>
       <Link to="/skills" className={item}>Skills</Link>
       <Link to="/insights" className={item}>Insights</Link>
+      <Link to="/analytics" className={item}>Job market</Link>
+      <Link to="/open" className={item}>Open data</Link>
+      <Link to="/status" className={item}>Status</Link>
       {hosted && <Link to="/extension" className={item}>Extension</Link>}
       {hosted && <Link to="/report" className={item}>Report a problem</Link>}
     </>
