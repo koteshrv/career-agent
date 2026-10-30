@@ -265,20 +265,23 @@ async function embedJobs(log: FastifyBaseLogger): Promise<number> {
   const { rows: today } = await pool.query(`SELECT COUNT(*)::int AS n FROM job_embeddings WHERE created_at >= ${DAY_START}`);
   let left = embedDailyMax() - today[0].n;
   let done = 0;
+  let cursor = '00000000-0000-0000-0000-000000000000';
   while (left > 0) {
-    // PAGE jobs per scan of the anti-join, embedded BATCH at a time.
-    const params: unknown[] = [model, Math.min(PAGE, left)];
+    // PAGE jobs per scan, embedded BATCH at a time. Keyset on the primary key: ordering the anti-join by created_at
+    // sorted every matching row on each scan, past the pool's 10 s statement_timeout at 280k jobs.
+    const params: unknown[] = [model, Math.min(PAGE, left), cursor];
     const scope = await countryScope((v) => `$${params.push(v)}`);
     const { rows } = await pool.query(
       `SELECT j.id::text, j.title, j.company, j.location, ${EMBED_INPUT_HASH} AS hash,
               left(coalesce(j.cleaned_description, j.raw_description, ''), ${JD_CHARS}) AS jd
        FROM jobs j LEFT JOIN job_embeddings e ON e.job_id = j.id
-       WHERE j.status = 'active' AND j.is_flagged = false AND ${scope}
+       WHERE j.id > $3 AND j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND ${scope}
          AND (e.job_id IS NULL OR e.input_hash <> ${EMBED_INPUT_HASH} OR e.model <> $1)
-       ORDER BY j.created_at DESC NULLS LAST LIMIT $2`,
+       ORDER BY j.id LIMIT $2`,
       params
     );
     if (!rows.length) break;
+    cursor = rows[rows.length - 1].id;
     for (let i = 0; i < rows.length; i += BATCH) {
       const batch = rows.slice(i, i + BATCH);
       const vectors = await embedLogged(batch.map(jobText), log);
@@ -304,10 +307,23 @@ export async function runEmbedding(log: FastifyBaseLogger) {
   const jobs = await embedJobs(log);
   const params: unknown[] = [];
   const scope = await countryScope((v) => `$${params.push(v)}`);
-  const { rowCount } = await pool.query(
-    `DELETE FROM job_embeddings e USING jobs j WHERE j.id = e.job_id AND (j.status <> 'active' OR j.is_flagged OR NOT ${scope})`,
-    params
-  );
+  const client = await pool.connect();
+  let rowCount: number | null = 0;
+  try { // Spans every embedding, so it needs more than the pool's 10 s statement_timeout.
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL statement_timeout = '120s'`);
+    ({ rowCount } = await client.query(
+      `DELETE FROM job_embeddings e USING jobs j
+       WHERE j.id = e.job_id AND (j.status <> 'active' OR j.is_flagged OR j.hidden_reason IS NOT NULL OR NOT ${scope})`,
+      params
+    ));
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
   if (profiles || jobs || rowCount) log.info({ profiles, jobs, pruned: rowCount }, 'Embedding run finished');
   return { vector: true, profiles, jobs, pruned: rowCount ?? 0 };
 }
