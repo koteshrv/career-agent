@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""
+Daily freshness of the fixed company list. Two machines, joined by the WD disk (fresh/ under FRESH_ROOT):
+
+  VPN container (no Postgres):  freshness.py pull
+      re-pull every board in fresh/boards.json (the WD's scripts/pull_listings.py), gate the URLs not in
+      fresh/known.tsv, fetch their descriptions (the WD's scripts/fetch_jds.py). Writes fresh/<date>/, ends with PULLED.
+  Pi, on the API's network:     freshness.py apply [--apply]
+      diff against Postgres, run the safety nets (database/freshness.py), print what closes. DRY RUN unless --apply.
+      With --apply: upsert the new jobs, close, reopen, write board state and history, append to known.tsv, and list
+      the new jobs in fresh/<date>/enrichment_queue.jsonl (they carry rules-only metadata until then).
+
+  Once, anywhere with the disk: freshness.py init    builds boards.json and known.tsv from the final set.
+
+known.tsv (fingerprint, board, role key) is the job -> board map. Only `apply --apply` writes it.
+Writer role: `apply` needs DATABASE_URL of a role with migration 0038's grants: seeder_writer once its password is
+fixed, the API's own role (careeragent) until then.
+"""
+import argparse
+import asyncio
+import collections
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from datetime import date, datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from database import freshness as fr  # noqa: E402
+from database.groups import assign_groups, title_key  # noqa: E402
+from database.job_flags import job_flags  # noqa: E402
+
+CLAUDE = Path(os.environ.get("FRESH_ROOT", "/mnt/wd-4tb/claude"))
+FRESH = CLAUDE / "fresh"
+ADDITIONS = CLAUDE / "additions"
+RETRY_STATUS = ("blocked", "uncertain", "error", "throttled")  # as fetch_jds: left out of known.tsv, tried tomorrow
+# As push_final.py: rules that keep a job for a region or time zone rather than an Indian place.
+REGION_RULES = {"india_region", "remote_open", "remote_open_jd", "remote_company_in_india", "ist_timezone"}
+SOURCES = {"himalayas.app": "himalayas", "weworkremotely.com": "weworkremotely", "remotive.com": "remotive",
+           "www.workatastartup.com": "workatastartup"}
+HIDDEN_ORDER = (("scam_risk", "scam"), ("staffing", "staffing"), ("test_or_junk", "junk"), ("evergreen_risk", "ghost"))
+
+
+def stream(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                yield json.loads(line)
+            except ValueError:  # a half-written line
+                continue
+
+
+def read_json(path, default):
+    return json.loads(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else default
+
+
+def role_key(title):
+    return hashlib.md5(title_key(title).encode()).hexdigest()[:12]
+
+
+def read_known(path):
+    known, roles = {}, {}
+    if Path(path).exists():
+        for line in open(path, encoding="utf-8"):
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) == 3:  # a line cut short by a power cut is dropped: that job is re-fetched, no harm
+                known[parts[0]], roles[parts[0]] = parts[1], parts[2]
+    return known, roles
+
+
+def known_line(fp, board, title):
+    return f"{fp}\t{board.replace(chr(9), ' ')}\t{role_key(title)}\n"
+
+
+# ---- init ------------------------------------------------------------------------------------------------------
+
+def board_entries():
+    """Every board definition we have, first wins: the three provider lists, then the additions."""
+    out = {}
+
+    def add(e, enumerated=False):
+        if not isinstance(e, dict) or not e.get("provider"):
+            return
+        name = e.get("company") or e.get("name")
+        if name and name not in out:
+            out[name] = dict(e, company=name, **({"tier": "enumerated", "skip_jd_fetch": True} if enumerated else {}))
+
+    for f, enumerated in (("providers.json", False), ("providers-enumerated.json", True), ("providers-seeded.json", True)):
+        for e in read_json(REPO / f, []):
+            add(e, enumerated)
+    for f in sorted(ADDITIONS.glob("*.json")):
+        data = read_json(f, [])
+        for e in data if isinstance(data, list) else []:
+            add(e)
+    return out
+
+
+def init():
+    final, yc = CLAUDE / "jd-pull/final/jobs.jsonl", CLAUDE / "yc/jobs.jsonl"
+    FRESH.mkdir(parents=True, exist_ok=True)
+    wanted, n = collections.Counter(), 0
+    tmp = FRESH / "known.tsv.tmp"
+    with open(tmp, "w", encoding="utf-8") as out:
+        for r in stream(final):
+            board = r.get("company_raw") or r.get("company") or ""
+            out.write(known_line(r["fingerprint"], board, r.get("title")))
+            n += 1
+            if r.get("final") == "keep" and not str(r.get("status", "")).startswith("expired"):
+                wanted[board] += 1
+        if yc.exists():  # never pulled here, so never closed here
+            for r in stream(yc):
+                out.write(known_line(r["fingerprint"], "waas", r.get("title")))
+    tmp.replace(FRESH / "known.tsv")
+    entries = board_entries()
+    boards = [entries[b] for b in sorted(wanted) if b in entries]
+    missing = {b: c for b, c in wanted.items() if b not in entries}
+    (FRESH / "boards.json").write_text(json.dumps(boards, ensure_ascii=False), encoding="utf-8")
+    (FRESH / "boards_missing.json").write_text(json.dumps(missing, ensure_ascii=False, indent=0), encoding="utf-8")
+    print(f"known {n}; boards {len(boards)} ({sum(wanted[e['company']] for e in boards)} jobs); "
+          f"no board definition: {len(missing)} ({sum(missing.values())} jobs, never closed: boards_missing.json)")
+
+
+# ---- pull (VPN container) --------------------------------------------------------------------------------------
+
+def build_work(day, known):
+    """The gate over today's URLs not in known.tsv; rows as fetch_jds' work files. Returns the counts."""
+    from database.geo import company_presence, india_gate_rule
+    locs = collections.defaultdict(collections.Counter)
+    listings = day / "listings.jsonl"
+    for r in stream(listings) if listings.exists() else ():
+        locs[r["company"]][r.get("location")] += 1
+    presence = {c: company_presence(cnt.items()) for c, cnt in locs.items()}
+    (day / "work").mkdir(parents=True, exist_ok=True)
+    seen, counts = set(known), collections.Counter()
+    with open(day / "work" / "new.jsonl", "w", encoding="utf-8") as out:
+        for r in stream(listings) if listings.exists() else ():
+            fp = r["fingerprint"]
+            if fp in seen:
+                continue
+            seen.add(fp)
+            has, only = presence[r["company"]]
+            d, rule = india_gate_rule(r.get("location"), company_has_india=has, company_india_only=only)
+            if d == "drop" or (d == "need_jd" and not has):
+                counts["gate_drop"] += 1  # re-gated tomorrow, cheaply: foreign URLs do not grow known.tsv
+                continue
+            out.write(json.dumps(dict(r, _gate=d, _rule=rule, _has=has, _only=only), ensure_ascii=False) + "\n")
+            counts["to_fetch"] += 1
+    return counts
+
+
+def pull(args):
+    day = FRESH / args.date
+    day.mkdir(parents=True, exist_ok=True)
+    tool = CLAUDE / "scripts"
+    env = dict(os.environ, PULL_OUT=str(day), SEEDER_DIR=str(REPO))
+    for _ in range(2):  # boards that errored get a second try; pull_listings skips the ones done
+        subprocess.run([sys.executable, str(tool / "pull_listings.py"), "--entries", str(FRESH / "boards.json"),
+                        "--workers", str(args.workers)], env=env, check=True)
+    known, _ = read_known(FRESH / "known.tsv")
+    counts = build_work(day, known)
+    print(dict(counts), flush=True)
+    # fetch_jds puts the WD's seeder-code first on the path: pin this checkout's modules before importing it.
+    import database.geo  # noqa: F401
+    import fetcher.jd_fetcher, fetcher.jd_markdown, fetcher.jd_quality, fetcher.host_limits  # noqa: E401,F401
+    sys.path.insert(0, str(tool))
+    import fetch_jds
+    fetch_jds.GWORK, fetch_jds.GRESULTS = day / "work", day / "results"
+    asyncio.run(fetch_jds.fetch(0, args.concurrency, args.host_delay, "new"))
+    (day / "PULLED").write_text(json.dumps(counts), encoding="utf-8")
+
+
+# ---- apply (Pi) ------------------------------------------------------------------------------------------------
+
+def read_day(day):
+    """(board records, {board: fingerprints}, new results). The last record of a board wins (retries append)."""
+    boards = {}
+    for r in stream(day / "boards.jsonl"):
+        boards[r["company"]] = r
+    listed = collections.defaultdict(set)
+    if (day / "listings.jsonl").exists():
+        for r in stream(day / "listings.jsonl"):
+            listed[r["company"]].add(r["fingerprint"])
+    results = {}
+    if (day / "results" / "new.jsonl").exists():
+        for r in stream(day / "results" / "new.jsonl"):
+            results[r["fingerprint"]] = r
+    return boards, dict(listed), results
+
+
+def epoch_iso(v):
+    if isinstance(v, (int, float)) and v > 0:
+        return datetime.fromtimestamp(v / 1000 if v > 1e11 else v, tz=timezone.utc).isoformat()
+    return v if isinstance(v, str) else None
+
+
+def extra_meta(r):
+    meta = {}
+    flags = r.get("flags") or {}
+    if flags:
+        meta["flags"] = flags
+        meta["apply_process"] = flags.get("apply_process") or "unknown"
+        reason = next((name for key, name in HIDDEN_ORDER if flags.get(key)), None)
+        if reason:
+            meta["hidden_reason"] = reason
+    src = SOURCES.get(urlsplit(r["url"]).netloc.lower())
+    if src:
+        meta["source"], meta["source_url"] = src, r["url"]
+    if r.get("company_raw"):
+        meta["company_raw"] = r["company_raw"]
+    return meta
+
+
+def to_row(r):
+    """Same shape as push_final.py's rows: the seeder's normaliser, rules-only metadata."""
+    from database.db import _row_for_sync
+    usable = bool(r.get("text")) and (r.get("quality") or "ok") == "ok"
+    ns = SimpleNamespace(
+        id=None, fingerprint=r["fingerprint"], company=r["company"], title=r["title"], url=r["url"],
+        location=r.get("location"), ats_provider=r.get("provider"), raw_description=r["text"] if usable else None,
+        cleaned_description=None, structured_metadata=json.dumps(extra_meta(r)), status="fetched", workplace=None,
+        date_posted=r.get("date_posted") or epoch_iso((r.get("listing") or {}).get("postedAt")))
+    row = _row_for_sync(ns)
+    if r.get("gate_rule") not in REGION_RULES:
+        if row.get("country_code") not in (None, "IN") or (row.get("country_code") is None and r.get("location")):
+            row["country_code"] = "IN"
+    row["group_id"] = r.get("group_id")
+    return row
+
+
+def prepare_new(results, names, staffing):
+    """
+    Results -> (jobs to insert, every fingerprint settled today). As finalize.py, whose order matters: the group is
+    computed on the RAW company, so a new city of an existing job joins its group even when the company was renamed.
+    """
+    keep, settled = [], {}
+    for fp, r in results.items():
+        status = str(r.get("status", "")).split(":")[0]
+        if status in RETRY_STATUS:
+            continue  # ponytail: a host that never answers is retried daily; a tripped host costs 8 requests a day
+        settled[fp] = r
+        if r.get("final") == "keep" and status != "expired":
+            keep.append(r)
+    # ponytail: the boilerplate guard and dup_count see today's new jobs only, not the corpus. Same-title boilerplate
+    # still groups correctly (the key has the title); the evergreen dup rule waits for the next full finalize.
+    assign_groups(keep)
+    for r in keep:
+        r["flags"] = job_flags(r)
+        if r.get("company") in staffing and not r["flags"].get("staffing"):
+            r["flags"].update(staffing=True, hidden=True)
+            r["flags"]["reasons"]["staffing"] = ["company: staffing agency or job portal (name review)"]
+        if r.get("company") in names:
+            r["company_raw"], r["company"] = r["company"], names[r["company"]]
+    return keep, settled
+
+
+def apply(args):
+    from database import pg
+    day = FRESH / args.date
+    if not (day / "PULLED").exists():
+        sys.exit(f"{day}: pull has not finished (no PULLED). Nothing done, nothing closed.")
+    if args.apply and (day / "APPLIED").exists() and not args.force:
+        sys.exit(f"{day}: already applied. A second pass would count the same run twice in the nets; --force overrides.")
+    boards, listed, results = read_day(day)
+    known, roles = read_known(FRESH / "known.tsv")
+    names = read_json(ADDITIONS / "company_names.json", {})
+    staffing = set(read_json(ADDITIONS / "staffing_companies.json", []))
+    keep, settled = prepare_new(results, names, staffing)
+    conn = pg.connect()
+    db, closed_by_us, states = fr.load_db(conn, need_tables=args.apply)
+    new_lines = []
+    new_by_board = collections.Counter()
+    for fp, r in settled.items():
+        board = r.get("company_raw") or r["company"]
+        known[fp], roles[fp] = board, role_key(r.get("title"))
+        new_lines.append(known_line(fp, board, r.get("title")))
+    for r in keep:
+        new_by_board[r.get("company_raw") or r["company"]] += 1
+    plan = fr.plan_run(boards, listed, known, db, states, names, datetime.now(timezone.utc), closed_by_us, roles,
+                       [r["fingerprint"] for r in keep], args.allow_mass_close, args.release_board)
+    report(plan, boards, keep, day, args, conn)
+    if not args.apply:
+        print("DRY RUN: nothing written. Add --apply to do this.")
+        return
+    for i in range(0, len(keep), 500):
+        pg.upsert_jobs(conn, [to_row(r) for r in keep[i:i + 500]])
+    board_fps = collections.defaultdict(list)
+    for fp, b in known.items():
+        if fp in db:
+            board_fps[b].append(fp)
+    fr.execute(conn, plan, board_fps, {b: len(s) for b, s in listed.items()}, new_by_board, args.date)
+    with open(FRESH / "known.tsv", "a", encoding="utf-8") as f:
+        f.writelines(new_lines)
+    (day / "APPLIED").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+
+
+def report(plan, boards, keep, day, args, conn):
+    outcomes = collections.Counter(d.outcome for d in plan.decisions)
+    rows = {}
+    fps = [fp for fp, _, _ in plan.closes]
+    with conn.cursor() as cur:
+        for i in range(0, len(fps), fr.BATCH):
+            cur.execute("SELECT job_fingerprint, company, title, url FROM jobs WHERE job_fingerprint = ANY(%s)",
+                        (fps[i:i + fr.BATCH],))
+            rows.update({r[0]: r[1:] for r in cur})
+    verb = "CLOSE" if args.apply else "WOULD CLOSE"
+    for fp, reason, board in plan.closes:
+        _, title, url = rows.get(fp, ("?", "?", "?"))
+        print(f"{verb}\t{reason}\t{board}\t{title}\t{url}")
+    for d in plan.decisions:
+        if d.outcome not in ("clean", "error", "empty"):
+            print(f"BOARD\t{d.outcome}\t{d.board}\tlisted {boards[d.board].get('jobs')}")
+    summary = {"date": args.date, "dry_run": not args.apply, "boards": len(boards), "outcomes": outcomes,
+               "closes": len(fps), "reopen": len(plan.reopen), "new_jobs": len(keep), "reposts": len(plan.reposts),
+               "run_brake": plan.run_brake, "held_closes": plan.held_closes, **plan.groups}
+    print(json.dumps(summary, default=dict), flush=True)
+    name = "report.json" if args.apply else "report-dry.json"
+    (day / name).write_text(json.dumps(summary, default=dict), encoding="utf-8")
+    with open(day / "enrichment_queue.jsonl", "w", encoding="utf-8") as f:
+        for r in keep:
+            f.write(json.dumps({"fingerprint": r["fingerprint"], "company": r["company"], "title": r["title"]},
+                               ensure_ascii=False) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init")
+    p = sub.add_parser("pull")
+    p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--workers", type=int, default=16)
+    p.add_argument("--concurrency", type=int, default=8)
+    p.add_argument("--host-delay", type=float, default=1.0)
+    p = sub.add_parser("apply")
+    p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--apply", action="store_true", help="write; without it a dry run that prints what would close")
+    p.add_argument("--allow-mass-close", action="store_true", help="override the per-run brake, this run")
+    p.add_argument("--release-board", action="append", default=[], help="override the per-board brake for a board")
+    p.add_argument("--force", action="store_true", help="apply a day already applied")
+    a = ap.parse_args()
+    {"init": init, "pull": lambda: pull(a), "apply": lambda: apply(a)}[a.cmd]()
+
+
+if __name__ == "__main__":
+    main()
