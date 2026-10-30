@@ -140,7 +140,7 @@ export function InsightPage() {
 }
 
 export function InsightsIndex() {
-  const { data } = useStat<{ by_category?: { key: string; count: number }[] }>('/v1/stats/overview');
+  const { data } = useStat<{ by_category?: { key: string; count: number }[] }>('overview');
   useDocumentMeta('Job market insights by category | CareerAgent', 'Skills, roles, companies and cities for each job category.');
   return (
     <Page width="wide">
