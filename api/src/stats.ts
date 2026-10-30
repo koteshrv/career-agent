@@ -1,0 +1,271 @@
+import crypto from 'node:crypto';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { config } from './config';
+import { pool } from './db';
+import { cronAuthorized } from './saas/matching';
+import { redis } from './redis';
+
+/**
+ * Public aggregate stats. Everything heavy happens in rollupStats() (cron, one transaction, into stats_snapshot);
+ * requests only read a row, except /v1/stats/explore, which is live but bounded (3 s timeout, 2 at once, Redis-cached).
+ * Rollup shape borrowed from freehire's cmd/rollup-stats (MIT): rewrite everything in one transaction so readers see
+ * the old snapshot until commit.
+ */
+
+const VISIBLE = `status = 'active' AND is_flagged = false AND hidden_reason IS NULL`;
+const BAND = `CASE WHEN yoe_min IS NULL THEN NULL WHEN yoe_min <= 1 THEN '0-1' WHEN yoe_min <= 4 THEN '2-4' WHEN yoe_min <= 8 THEN '5-8' WHEN yoe_min <= 14 THEN '9-14' ELSE '15+' END`;
+const SLUG = `trim(both '-' from regexp_replace(lower(company), '[^a-z0-9]+', '-', 'g'))`;
+const ROLE = `lower(btrim(title))`;
+
+/** facet name -> SQL yielding one key per (job, value); unnested for arrays. */
+const DIMS: Record<string, string> = {
+  city: 'unnest(cities)',
+  category: 'job_category',
+  skill: 'unnest(skills)',
+  seniority: 'seniority',
+  work_mode: 'workplace_type',
+  experience: BAND,
+};
+/** facet name -> WHERE predicate over one bound array parameter. */
+const FILTERS: Record<string, string> = {
+  city: 'cities && $N::text[]',
+  category: 'job_category = ANY($N::text[])',
+  skill: 'skills && $N::text[]',
+  seniority: 'seniority = ANY($N::text[])',
+  work_mode: 'workplace_type = ANY($N::text[])',
+  experience: `(${BAND}) = ANY($N::text[])`,
+};
+
+const topSql = (key: string, rel: string, where: string, n: number) =>
+  `SELECT k AS key, count(*)::int AS count FROM (SELECT ${key} AS k FROM ${rel} WHERE ${where}) t WHERE k IS NOT NULL AND k <> '' GROUP BY k ORDER BY count DESC, k LIMIT ${n}`;
+
+type Client = { query: (q: string, p?: unknown[]) => Promise<{ rows: any[] }> };
+
+/** Per-entity top-n lists: rows of (e, k, c) for every entity in `ents`, n keys each, from relation `rel`. */
+async function perEntity(c: Client, rel: string, ent: string, ents: string[], dims: Record<string, [string, number, string?]>) {
+  const out = new Map<string, Record<string, { key: string; count: number }[]>>();
+  for (const [name, [expr, n, extra]] of Object.entries(dims)) {
+    const { rows } = await c.query(
+      `SELECT e, k, c FROM (SELECT e, k, c, row_number() OVER (PARTITION BY e ORDER BY c DESC, k) rn
+         FROM (SELECT e, k, count(*)::int c FROM (SELECT ${ent} AS e, ${expr} AS k FROM ${rel} WHERE ${ent} = ANY($1::text[])) t
+               WHERE k IS NOT NULL AND k <> '' ${extra ?? ''} GROUP BY e, k) g) r WHERE rn <= ${n}`,
+      [ents]
+    );
+    for (const r of rows) {
+      const o = out.get(r.e) ?? {};
+      (o[name] ??= []).push({ key: r.k, count: r.c });
+      out.set(r.e, o);
+    }
+  }
+  return out;
+}
+
+/** Rebuilds every stats_snapshot key. Cron only: scans the whole visible table a few dozen times. */
+export async function rollupStats(): Promise<{ keys: number }> {
+  const client = await pool.connect();
+  const data = new Map<string, unknown>();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL statement_timeout = '600s'`); // this run only; the pool's default stays 10 s
+    await client.query(
+      `CREATE TEMP TABLE v ON COMMIT DROP AS
+         SELECT ${SLUG} AS slug, company, ${ROLE} AS role, job_category, seniority, yoe_min, workplace_type, skills, cities, created_at, ats_provider, last_verified_at
+         FROM jobs WHERE ${VISIBLE}`
+    );
+    const q = async (sql: string) => (await client.query(sql)).rows;
+    const top = (dim: string, n: number) => q(topSql(DIMS[dim], '(SELECT *, ' + BAND + ' AS band FROM v) x', 'true', n));
+    const [tot] = await q(`SELECT count(*)::int jobs, count(DISTINCT slug)::int companies, count(DISTINCT ats_provider)::int sources, max(last_verified_at) last_pull FROM v`);
+    const dims: Record<string, { key: string; count: number }[]> = {};
+    for (const d of Object.keys(DIMS)) dims[d] = await top(d, 30);
+    const added = await q(`SELECT to_char(d, 'YYYY-MM-DD') date, count(*)::int count FROM (SELECT created_at::date d FROM v WHERE created_at >= now() - interval '30 days') t GROUP BY d ORDER BY d`);
+    const updated_at = new Date().toISOString();
+    data.set('overview', {
+      jobs: tot.jobs, companies: tot.companies, sources: tot.sources, updated_at,
+      by_city: dims.city, by_category: dims.category, by_skill: dims.skill, by_seniority: dims.seniority,
+      by_work_mode: dims.work_mode, by_experience: dims.experience, added_last_30d: added,
+    });
+    data.set('explore', {
+      total: tot.jobs,
+      facets: Object.fromEntries(Object.entries(dims).map(([k, rows]) => [k, rows.slice(0, 20)])),
+    });
+    data.set('status', { last_pull_at: tot.last_pull ? new Date(tot.last_pull).toISOString() : null });
+
+    // Companies: top 2000 by jobs get a detail page; /v1/stats/companies lists the first `limit` of them.
+    const comps = await q(`SELECT slug, max(company) name, count(*)::int jobs FROM v WHERE slug <> '' GROUP BY slug ORDER BY jobs DESC, slug LIMIT 2000`);
+    data.set('companies', comps);
+    const cd = await perEntity(client, 'v', 'slug', comps.map((r: any) => r.slug), {
+      top_skills: ['unnest(skills)', 10], top_cities: ['unnest(cities)', 10], top_roles: ['role', 10],
+      by_category: ['job_category', 30], by_seniority: ['seniority', 30],
+    });
+    for (const c of comps) {
+      const d = cd.get(c.slug) ?? {};
+      data.set(`company:${c.slug}`, { name: c.name, slug: c.slug, jobs: c.jobs, top_skills: d.top_skills ?? [], top_cities: d.top_cities ?? [], top_roles: d.top_roles ?? [], by_category: d.by_category ?? [], by_seniority: d.by_seniority ?? [] });
+    }
+
+    // Skills: top 200, detail for those with 5+ jobs.
+    const skills = await q(`SELECT s skill, count(*)::int jobs FROM (SELECT unnest(skills) s FROM v) t WHERE s <> '' GROUP BY s ORDER BY jobs DESC, s LIMIT 200`);
+    data.set('skills', skills);
+    await client.query(`CREATE TEMP TABLE vs ON COMMIT DROP AS SELECT s AS skill, company, cities, seniority, skills FROM (SELECT unnest(skills) s, company, cities, seniority, skills FROM v) t WHERE s = ANY($1::text[])`, [skills.map((s: any) => s.skill)]);
+    const sd = await perEntity(client, 'vs', 'skill', skills.map((s: any) => s.skill), {
+      related_skills: ['unnest(skills)', 10, 'AND k <> e'], top_companies: ['company', 10], top_cities: ['unnest(cities)', 10], by_seniority: ['seniority', 30],
+    });
+    for (const s of skills) {
+      if (s.jobs < 5) continue;
+      const d = sd.get(s.skill) ?? {};
+      data.set(`skill:${s.skill.toLowerCase()}`, { skill: s.skill, jobs: s.jobs, related_skills: d.related_skills ?? [], top_companies: d.top_companies ?? [], top_cities: d.top_cities ?? [], by_seniority: d.by_seniority ?? [] });
+    }
+
+    // Sectors: every job_category.
+    const cats = await q(`SELECT job_category category, count(*)::int jobs FROM v WHERE job_category IS NOT NULL GROUP BY 1`);
+    const kd = await perEntity(client, 'v', 'job_category', cats.map((r: any) => r.category), {
+      top_skills: ['unnest(skills)', 15], top_roles: ['role', 15], top_companies: ['company', 15], top_cities: ['unnest(cities)', 15],
+    });
+    for (const c of cats) {
+      const d = kd.get(c.category) ?? {};
+      data.set(`sector:${c.category.toLowerCase()}`, { category: c.category, jobs: c.jobs, top_skills: d.top_skills ?? [], top_roles: d.top_roles ?? [], top_companies: d.top_companies ?? [], top_cities: d.top_cities ?? [] });
+    }
+
+    const keys = [...data.keys()];
+    await client.query(`DELETE FROM stats_snapshot WHERE key <> ALL($1::text[])`, [keys]);
+    await client.query(
+      `INSERT INTO stats_snapshot (key, data, updated_at) SELECT k, d::jsonb, now() FROM unnest($1::text[], $2::text[]) AS t(k, d)
+       ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+      [keys, keys.map((k) => JSON.stringify(data.get(k)))]
+    );
+    await client.query('COMMIT');
+    return { keys: keys.length };
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+async function snap<T = any>(key: string): Promise<{ data: T; updated_at: Date } | null> {
+  const { rows } = await pool.query('SELECT data, updated_at FROM stats_snapshot WHERE key = $1', [key]);
+  return rows[0] ?? null;
+}
+
+const EXPLORE_TIMEOUT_MS = 3000;
+const EXPLORE_CONCURRENCY = 2;
+let exploreRunning = 0;
+
+/** Normalised filters: known names only, values trimmed, de-duplicated and sorted, so equal sets share a cache key. */
+export function normaliseFilters(query: Record<string, unknown>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const name of Object.keys(FILTERS)) {
+    const raw = query[name];
+    const vals = [...new Set((Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).map((v) => String(v).trim()).filter(Boolean))].sort().slice(0, 10);
+    if (vals.length) out[name] = vals;
+  }
+  return out;
+}
+
+async function liveExplore(filters: Record<string, string[]>) {
+  const params: unknown[] = [];
+  const preds = [VISIBLE];
+  for (const [name, vals] of Object.entries(filters)) {
+    params.push(vals);
+    preds.push(FILTERS[name].replace('$N', `$${params.length}`));
+  }
+  const where = preds.join(' AND ');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL statement_timeout = ${EXPLORE_TIMEOUT_MS}`);
+    const total = (await client.query(`SELECT count(*)::int n FROM jobs WHERE ${where}`, params)).rows[0].n;
+    const facets: Record<string, unknown> = {};
+    for (const d of Object.keys(DIMS)) facets[d] = (await client.query(topSql(DIMS[d], `(SELECT *, ${BAND} AS band FROM jobs) j`, where, 20), params)).rows;
+    await client.query('COMMIT');
+    return { total, facets };
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+const PUBLIC = 'public, s-maxage=3600';
+const EXPLORE_BUDGET = { bucket: 'stats-explore', max: 30, windowSecs: 60 };
+
+export async function statsRoutes(app: FastifyInstance) {
+  const send = (reply: FastifyReply, body: unknown, cache = PUBLIC) => reply.header('Cache-Control', cache).send(body);
+  const notFound = (reply: FastifyReply) => reply.status(404).header('Cache-Control', 'public, s-maxage=300').send({ error: 'Not found' });
+  const notReady = (reply: FastifyReply) => reply.status(503).header('Cache-Control', 'no-store').send({ error: 'Stats are not ready yet' });
+  const lookup = async (reply: FastifyReply, key: string, minJobs = 1) => {
+    const s = await snap(key);
+    if (!s) return notFound(reply);
+    if (typeof (s.data as any).jobs === 'number' && (s.data as any).jobs < minJobs) return notFound(reply);
+    return send(reply, s.data);
+  };
+  const param = (v: unknown) => { try { return decodeURIComponent(String(v)).trim().toLowerCase(); } catch { return ''; } };
+
+  app.post('/v1/cron/rollup-stats', async (request, reply) => {
+    if (!cronAuthorized(request, reply)) return reply;
+    try {
+      return await rollupStats();
+    } catch (err) {
+      request.log.error({ err }, 'Stats rollup failed');
+      return reply.status(500).send({ error: 'Rollup failed' });
+    }
+  });
+
+  app.get('/v1/stats/overview', async (_req, reply) => {
+    const s = await snap('overview');
+    return s ? send(reply, s.data) : notReady(reply);
+  });
+
+  app.get('/v1/stats/explore', { config: { budget: EXPLORE_BUDGET } }, async (request, reply) => {
+    const filters = normaliseFilters(request.query as Record<string, unknown>);
+    if (!Object.keys(filters).length) {
+      const s = await snap('explore');
+      return s ? send(reply, s.data) : notReady(reply);
+    }
+    const key = 'stats:explore:' + crypto.createHash('sha1').update(JSON.stringify(filters)).digest('hex');
+    const hit = await redis.get(key).catch(() => null);
+    if (hit) return send(reply, JSON.parse(hit));
+    const degraded = () => send(reply, { total: null, facets: null, degraded: true }, 'public, s-maxage=60');
+    if (exploreRunning >= EXPLORE_CONCURRENCY) return degraded();
+    exploreRunning++;
+    try {
+      const result = await liveExplore(filters);
+      await redis.set(key, JSON.stringify(result), 'EX', 3600).catch(() => undefined);
+      return send(reply, result);
+    } catch (err) {
+      request.log.warn({ err }, 'Explore query failed or timed out');
+      return degraded();
+    } finally {
+      exploreRunning--;
+    }
+  });
+
+  app.get('/v1/stats/companies', async (request, reply) => {
+    const limit = Math.min(Math.max(parseInt(String((request.query as any).limit), 10) || 100, 1), 2000);
+    const s = await snap<any[]>('companies');
+    return s ? send(reply, s.data.slice(0, limit)) : notReady(reply);
+  });
+  app.get('/v1/stats/companies/:slug', async (request, reply) => lookup(reply, `company:${param((request.params as any).slug)}`));
+
+  app.get('/v1/stats/skills', async (_req, reply) => {
+    const s = await snap('skills');
+    return s ? send(reply, s.data) : notReady(reply);
+  });
+  app.get('/v1/stats/skills/:skill', async (request, reply) => lookup(reply, `skill:${param((request.params as any).skill)}`, 5));
+  app.get('/v1/stats/sectors/:category', async (request, reply) => lookup(reply, `sector:${param((request.params as any).category)}`));
+
+  app.get('/v1/status', async (_req, reply) => {
+    const [db, cache, st, ov] = await Promise.allSettled([pool.query('SELECT 1'), redis.ping(), snap('status'), snap('overview')]);
+    const up = db.status === 'fulfilled';
+    const redisUp = cache.status === 'fulfilled';
+    const usedPct = Math.round(((pool.totalCount - pool.idleCount) / config.dbPoolMax) * 100);
+    return reply.status(up ? 200 : 503).header('Cache-Control', 'public, s-maxage=60').send({
+      api: up && redisUp ? 'ok' : 'degraded',
+      database: { up, pool_used_pct: usedPct },
+      redis: { up: redisUp },
+      last_pull_at: st.status === 'fulfilled' ? (st.value?.data as any)?.last_pull_at ?? null : null,
+      snapshot_updated_at: ov.status === 'fulfilled' && ov.value ? new Date(ov.value.updated_at).toISOString() : null,
+    });
+  });
+}

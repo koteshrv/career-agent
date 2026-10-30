@@ -745,3 +745,10 @@ ALTER TABLE jobs
   ADD COLUMN IF NOT EXISTS source_url text GENERATED ALWAYS AS (structured_metadata->>'source_url') STORED;
 CREATE INDEX IF NOT EXISTS idx_jobs_visible_created ON jobs (created_at DESC)
   WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+
+-- 0037_stats_snapshot: see migrations/0037_stats_snapshot.sql.
+CREATE TABLE IF NOT EXISTS stats_snapshot (
+    key text PRIMARY KEY,
+    data jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
