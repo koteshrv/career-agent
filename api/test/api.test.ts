@@ -1171,7 +1171,7 @@ describe('GET /v1/jobs - feed cache', () => {
 describe('GET /v1/seo/jobs/:id', () => {
   it('serves an excerpt and a link, not the whole posting', async () => {
     const description = `Start ${'word '.repeat(400)}SECRET_TAIL`;
-    const id = await seedJob({ title: 'Engineer', company: 'Acme', cleaned_description: description });
+    const id = await seedJob({ title: 'Engineer', company: 'Acme', country_code: 'IN', cleaned_description: description });
     const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toContain('SECRET_TAIL');
@@ -1179,9 +1179,10 @@ describe('GET /v1/seo/jobs/:id', () => {
     const ld = JSON.parse(res.body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
     expect(ld.description.length).toBeLessThanOrEqual(601);
     expect(ld.description.startsWith('Start word')).toBe(true);
-    // No country on the job: no guessed one in the markup.
-    expect(ld.jobLocation).toBeUndefined();
-    expect(res.body).not.toContain('"US"');
+    expect(ld.jobLocation.address.addressCountry).toBe('IN');
+    // An on-site job with no country gets no JobPosting rather than a guessed place.
+    const noCountry = await seedJob({ title: 'Engineer', cleaned_description: 'Short' });
+    expect((await app.inject({ method: 'GET', url: `/v1/seo/jobs/${noCountry}` })).body).not.toContain('ld+json');
   });
 
   it("uses the job's own country", async () => {
@@ -1190,6 +1191,40 @@ describe('GET /v1/seo/jobs/:id', () => {
     const ld = JSON.parse(res.body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
     expect(ld.jobLocation.address.addressCountry).toBe('IN');
     expect(ld.description).toBe('Short');
+  });
+});
+
+describe('SEO: expiry, sitemaps, descriptionless jobs', () => {
+  const ld = (body: string) => body.match(/application\/ld\+json/);
+  it('answers 410 without JSON-LD for an expired job, 404 for an unknown one', async () => {
+    const id = await seedJob({ title: 'Gone', status: 'expired', cleaned_description: 'Was open', country_code: 'IN' });
+    const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
+    expect(res.statusCode).toBe(410);
+    expect(ld(res.body)).toBeNull();
+    expect(res.body).toContain('noindex');
+    expect((await app.inject({ method: 'GET', url: `/v1/seo/jobs/${crypto.randomUUID()}` })).statusCode).toBe(404);
+  });
+  it('emits no JobPosting for a job with no description', async () => {
+    const id = await seedJob({ title: 'Empty', country_code: 'IN' });
+    const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
+    expect(res.statusCode).toBe(200);
+    expect(ld(res.body)).toBeNull();
+  });
+  it('lists visible jobs only, in an index with shard and fresh sitemaps', async () => {
+    const seen = await seedJob({ title: 'Visible', country_code: 'IN', cleaned_description: 'x', posted_at: new Date().toISOString() });
+    const old = await seedJob({ title: 'Old', country_code: 'IN', cleaned_description: 'x', posted_at: '2020-01-01' });
+    const hidden = await seedJob({ title: 'Hidden', structured_metadata: JSON.stringify({ hidden_reason: 'scam' }) });
+    const gone = await seedJob({ title: 'Gone', status: 'expired' });
+    const index = (await app.inject({ method: 'GET', url: '/v1/seo/sitemap.xml' })).body;
+    expect(index).toContain('<sitemapindex');
+    expect(index).toContain('https://careeragent.fyi/sitemap-jobs/fresh.xml');
+    expect(index).toContain('https://careeragent.fyi/sitemap-jobs/0.xml');
+    const shard = (await app.inject({ method: 'GET', url: '/v1/seo/sitemap-jobs/0.xml' })).body;
+    expect(shard).toContain(seen); expect(shard).toContain(old);
+    expect(shard).not.toContain(hidden); expect(shard).not.toContain(gone);
+    const fresh = (await app.inject({ method: 'GET', url: '/v1/seo/sitemap-jobs/fresh.xml' })).body;
+    expect(fresh).toContain(seen); expect(fresh).not.toContain(old);
+    expect((await app.inject({ method: 'GET', url: '/v1/seo/sitemap-jobs/99.xml' })).statusCode).toBe(404);
   });
 });
 

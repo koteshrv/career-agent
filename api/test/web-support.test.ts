@@ -277,7 +277,7 @@ describe('seeder flags and aggregator credit (0035)', () => {
 
   it('SEO page: city in the title, no JSON-LD for Himalayas/Remotive, apply through the source page', async () => {
     const seo = async (id: string) => (await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` })).body;
-    const direct = await seedJob({ title: 'SRE', company: 'Acme', location: 'Pune, Maharashtra, India', apply_url: 'https://ats.test/a' });
+    const direct = await seedJob({ title: 'SRE', company: 'Acme', location: 'Pune, Maharashtra, India', country_code: 'IN', cleaned_description: 'Build it.', apply_url: 'https://ats.test/a' });
     const page = await seo(direct);
     expect(page).toContain('<title>SRE at Acme — Pune | CareerAgent</title>');
     expect(page).toContain('application/ld+json');
@@ -286,7 +286,7 @@ describe('seeder flags and aggregator credit (0035)', () => {
     expect(him).toContain('<title>SRE at Acme | CareerAgent</title>');
     expect(him).not.toContain('application/ld+json');
     expect(him).toContain(`href="${hw.source_url}"`);
-    const wwr = await seo(await seedJob({ title: 'SRE', apply_url: 'https://ats.test/c' }, { source: 'weworkremotely', source_url: 'https://weworkremotely.com/x' }));
+    const wwr = await seo(await seedJob({ title: 'SRE', country_code: 'IN', cleaned_description: 'Build it.', apply_url: 'https://ats.test/c' }, { source: 'weworkremotely', source_url: 'https://weworkremotely.com/x' }));
     expect(wwr).toContain('application/ld+json');
     expect(wwr).toContain('href="https://weworkremotely.com/x"');
     const rem = await seo(await seedJob({ title: 'SRE', apply_url: 'https://ats.test/d' }, { source: 'remotive', source_url: 'https://remotive.com/x' }));
