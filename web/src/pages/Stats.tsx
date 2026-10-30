@@ -139,15 +139,14 @@ export function InsightPage() {
   );
 }
 
-// ponytail: fixed list; /v1/stats has no category index endpoint. Add one when categories change often.
-const CATEGORIES = ['engineering', 'data', 'design', 'product', 'marketing', 'sales', 'finance', 'operations', 'hr', 'support'];
 export function InsightsIndex() {
+  const { data } = useStat<{ by_category?: { key: string; count: number }[] }>('/v1/stats/overview');
   useDocumentMeta('Job market insights by category | CareerAgent', 'Skills, roles, companies and cities for each job category.');
   return (
     <Page width="wide">
       <h1 className="text-3xl font-semibold tracking-tight text-foreground">Insights by category</h1>
       <ul className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {CATEGORIES.map((c) => <li key={c}><Link to={`/insights/${c}`} className="block rounded-md border border-border bg-card px-4 py-3 text-foreground hover:bg-muted">{label(c)}</Link></li>)}
+        {(data?.by_category ?? []).map(({ key, count }) => <li key={key}><Link to={`/insights/${enc(key)}`} className="block rounded-md border border-border bg-card px-4 py-3 text-foreground hover:bg-muted">{label(key)} <span className="text-muted-foreground">({count.toLocaleString('en-IN')})</span></Link></li>)}
       </ul>
     </Page>
   );
