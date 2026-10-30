@@ -871,6 +871,13 @@ export interface JobSearch {
 }
 
 /** The one job search: up to limit + 1 rows (one per group), and the total on the first page (null on later ones). */
+// What a job card shows, for the page's rows only: a subquery in the outer SELECT runs after LIMIT, so a broad search
+// never reads the metadata of every match.
+const CARD_META = `jsonb_strip_nulls(jsonb_build_object(${[
+  'seniority', 'yoe_min', 'yoe_max', 'salary_min', 'salary_max', 'currency', 'salary_period', 'notice_period_days',
+  'requirements_summary', 'tech_stack', 'required_skills', 'remote_policy', 'cities', 'site_fields',
+].map((k) => `'${k}', m.structured_metadata->'${k}'`).join(', ')}))`;
+
 export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; total: number | null }> {
   const {
     qTerms, matchAny = false, company = '', excludeTerms = [], workplaceType = '', countries, nlf = {}, city = '', atsProvider = '',
@@ -987,7 +994,8 @@ export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; t
       FROM reps
     )
     SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at,
-           source, source_url, apply_process, hidden_reason, company_type${includeExcerpt ? ', excerpt, structured_metadata' : ''}
+           source, source_url, apply_process, hidden_reason, company_type,
+           ${includeExcerpt ? 'excerpt, structured_metadata' : `(SELECT ${CARD_META} FROM jobs m WHERE m.id = ranked.id) AS structured_metadata`}
     FROM ranked
     ORDER BY ${order}posted_at DESC NULLS LAST, created_at DESC, id
     LIMIT ? OFFSET ?
