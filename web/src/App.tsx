@@ -21,7 +21,6 @@ import { SignIn } from './pages/auth/SignIn';
 import { AuthCallback } from './pages/auth/AuthCallback';
 import { PageSkeleton } from './components/ui/skeleton';
 import { NotFound } from './pages/NotFound';
-import { BetaBanner } from './components/BetaBanner';
 
 // Pages other than the landing page and sign-in load on demand.
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
@@ -83,7 +82,6 @@ function App() {
               <>
                 <div className="h-[100dvh] flex flex-col bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
                   <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xs focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
-                  {HOSTED && <BetaBanner />}
                   <Header />
                   <ResumeImportDialog />
                   <ErrorBoundary>

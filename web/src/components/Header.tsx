@@ -16,6 +16,14 @@ export const NAV = [
   { to: '/profile', label: 'Profile', end: false },
   { to: '/settings', label: 'Settings', end: false },
 ] as const;
+// What a signed-out visitor can open, and what a signed-in one also sees after their own pages.
+const PUBLIC_NAV = [
+  { to: '/jobs', label: 'Jobs', end: false },
+  { to: '/companies', label: 'Companies', end: false },
+  { to: '/skills', label: 'Skills', end: false },
+  { to: '/insights', label: 'Insights', end: false },
+  { to: '/analytics', label: 'Job market', end: false },
+] as const;
 
 export function Header() {
   const [apps] = useStoredApplications();
@@ -31,7 +39,7 @@ export function Header() {
             <Logo />
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {(session || loading ? NAV : NAV.filter((n) => n.to === '/jobs')).map((item) => (
+            {(session || loading ? [...NAV, PUBLIC_NAV[3]] : PUBLIC_NAV).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
