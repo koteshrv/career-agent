@@ -27,6 +27,8 @@ function FooterLinks() {
       <Link to="/portals" className={item}>Companies we index</Link>
       <Link to="/chatgpt" className={item}>ChatGPT</Link>
       <Link to="/mcp" className={item}>MCP</Link>
+      <Link to="/skills" className={item}>Skills</Link>
+      <Link to="/insights" className={item}>Insights</Link>
       {hosted && <Link to="/extension" className={item}>Extension</Link>}
       {hosted && <Link to="/report" className={item}>Report a problem</Link>}
     </>

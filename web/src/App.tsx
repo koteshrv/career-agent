@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { Header } from './components/Header';
 import { BottomTabs } from './components/BottomTabs';
 import { Landing } from './pages/Landing';
+import { CompanyPage, CompaniesIndex, SkillPage, SkillsIndex, InsightPage, InsightsIndex } from './pages/Stats';
 import { BotCheck } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
 import { InstallHint } from './components/InstallHint';
@@ -90,6 +91,12 @@ function App() {
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
                         <Route path="/jobs/:skill/:city" element={<SkillCity />} />
+                        <Route path="/companies" element={<CompaniesIndex />} />
+                        <Route path="/companies/:slug" element={<CompanyPage />} />
+                        <Route path="/skills" element={<SkillsIndex />} />
+                        <Route path="/skills/:skill" element={<SkillPage />} />
+                        <Route path="/insights" element={<InsightsIndex />} />
+                        <Route path="/insights/:category" element={<InsightPage />} />
                         <Route path="/matches" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
                         <Route path="/matches/:id" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
                         <Route path="/explore" element={<Navigate to="/jobs" replace />} />
