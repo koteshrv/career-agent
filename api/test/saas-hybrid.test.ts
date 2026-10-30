@@ -125,6 +125,21 @@ describe('keyword retrieval without vectors', () => {
     await seedJob({ title: 'Data Analyst', location: 'Bengaluru', country_code: 'IN', status: 'expired', structured_metadata: { required_skills: ['java'] } });
     expect(new Set(ids((await get(u.cookie)).body))).toEqual(new Set([titled, skilled]));
   });
+  it('past its 15 minutes the cached list is served at once while a background job recomputes it', async () => {
+    const { id, cookie } = await signIn();
+    await putProfile(cookie, { skills: ['Rust'], target_roles: [] });
+    const first = await seedJob({ title: 'Rust Engineer' });
+    expect(ids((await get(cookie)).body)).toEqual([first]);
+
+    const second = await seedJob({ title: 'Rust Developer' });
+    expect(ids((await get(cookie)).body)).toEqual([first]); // still fresh
+    const keys = await redis.keys(`cand:${id}:*`);
+    expect(keys).toHaveLength(1);
+    await redis.expire(keys[0], 60);
+    expect(ids((await get(cookie)).body)).toEqual([first]); // stale, not waited for
+    await vi.waitFor(async () => expect(ids((await get(cookie)).body)).toContain(second));
+  });
+
   it('returns the stored AI score and verdict', async () => {
     const u = await signIn();
     await putProfile(u.cookie, { target_roles: ['Engineer'] });

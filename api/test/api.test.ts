@@ -1036,6 +1036,15 @@ describe('GET /v1/companies - What the index covers', () => {
     resetCompanyIndex();
     expect((await companies()).json().totals.companies).toBe(4);
   });
+
+  it('says where the time went in Server-Timing: the query on a miss, the cache state after', async () => {
+    resetCompanyIndex();
+    const miss = String((await companies()).headers['server-timing']);
+    expect(miss).toMatch(/^total;dur=[\d.]+/);
+    expect(miss).toContain('cache;desc=miss');
+    expect(miss).toMatch(/companies_db;dur=[\d.]+/);
+    expect(String((await companies()).headers['server-timing'])).toContain('cache;desc=hit');
+  });
 });
 
 describe('read-volume alerts', () => {

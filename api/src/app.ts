@@ -957,10 +957,10 @@ export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; t
     params.push(postedWithinDays);
   }
 
-  // Excerpts let a client triage a page of matches without one detail request per posting.
+  // Excerpts let a client triage a page of matches without one detail request per posting. Read for the page's rows only.
   const excerptCols = includeExcerpt
-    ? `, LEFT(COALESCE(cleaned_description, raw_description), ${EXCERPT_CHARS}) AS excerpt, structured_metadata`
-    : '';
+    ? `LEFT(COALESCE(m.cleaned_description, m.raw_description), ${EXCERPT_CHARS}) AS excerpt, m.structured_metadata`
+    : `${CARD_META} AS structured_metadata`;
   // Relevance: a title hit first, then ts_rank_cd over the whole posting (normalization 1|32: damped by document
   // length, scaled to 0..1, so it never outweighs a title hit). search_tsv has no weights to rank titles by itself.
   const relevanceCol =
@@ -974,12 +974,12 @@ export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; t
   // One result per group: the best-ranked matching member represents it (DISTINCT ON over the filtered set), then
   // the employer interleaving ranks groups, not postings. A posting without group_id is its own group.
   const memberOrder = `${sort === 'relevance' ? 'relevance DESC, ' : ''}COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
+  // Only what ranking needs goes through the sort and the window, over every match; the columns a card shows are read
+  // for the page's rows at the end.
+  const pageOrder = `${order}posted_at DESC NULLS LAST, created_at DESC, id`;
   const sql = `
     WITH matched AS (
-      SELECT id, group_id, ${GROUP_KEY()} AS gk, company, title, location, workplace_type, country_code, employment_type,
-             COALESCE(apply_url, url) AS url,
-             COALESCE(posted_at, created_at) AS posted_at, ${JOB_FLAG_COLUMNS()},
-             created_at${excerptCols}${relevanceCol}
+      SELECT id, ${GROUP_KEY()} AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at${relevanceCol}
       FROM jobs
       WHERE ${where}
     ), reps AS (
@@ -990,13 +990,13 @@ export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; t
                ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
              ) AS company_rank
       FROM reps
+    ), page AS (
+      SELECT * FROM ranked ORDER BY ${pageOrder} LIMIT ? OFFSET ?
     )
-    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at,
-           source, source_url, apply_process, hidden_reason, company_type,
-           ${includeExcerpt ? 'excerpt, structured_metadata' : `(SELECT ${CARD_META} FROM jobs m WHERE m.id = ranked.id) AS structured_metadata`}
-    FROM ranked
-    ORDER BY ${order}posted_at DESC NULLS LAST, created_at DESC, id
-    LIMIT ? OFFSET ?
+    SELECT m.id, m.group_id, m.company, m.title, m.location, m.workplace_type, m.country_code, m.employment_type,
+           COALESCE(m.apply_url, m.url) AS url, page.posted_at, ${JOB_FLAG_COLUMNS('m.')}, ${excerptCols}
+    FROM page JOIN jobs m ON m.id = page.id
+    ORDER BY ${pageOrder.replace(/\b(posted_at|created_at|id|relevance|company_rank)\b/g, 'page.$1')}
   `;
 
   const run = (text: string, values: any[]) => {
