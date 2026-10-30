@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { Page } from '../components/ui/page';
 import { Skeleton } from '../components/ui/skeleton';
-import { fetcher, ApiError } from '../lib/api';
+import { API_BASE_URL, ApiError } from '../lib/api';
 import { useDocumentMeta } from '../lib/docMeta';
 import { NotFound } from './NotFound';
 
@@ -13,8 +13,15 @@ const label = (s: string) => s.replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUp
 const n = (x: number) => x.toLocaleString('en-IN');
 const enc = encodeURIComponent;
 
+/** Public endpoints: no session JWT, so no bot check before the numbers show. */
+const get = async (url: string) => {
+  const res = await fetch(API_BASE_URL + url);
+  if (!res.ok) throw new ApiError(res.status, null, false, '');
+  return res.json();
+};
+
 function useStat<T>(path: string) {
-  const { data, error } = useSWR<T>(`/v1/stats/${path}`, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const { data, error } = useSWR<T>(`/v1/stats/${path}`, get, { revalidateOnFocus: false, shouldRetryOnError: false });
   return { data, notFound: error instanceof ApiError && error.status === 404, failed: !!error && !(error instanceof ApiError && error.status === 404) };
 }
 
@@ -132,15 +139,14 @@ export function InsightPage() {
   );
 }
 
-// ponytail: fixed list; /v1/stats has no category index endpoint. Add one when categories change often.
-const CATEGORIES = ['engineering', 'data', 'design', 'product', 'marketing', 'sales', 'finance', 'operations', 'hr', 'support'];
 export function InsightsIndex() {
+  const { data } = useStat<{ by_category?: { key: string; count: number }[] }>('/v1/stats/overview');
   useDocumentMeta('Job market insights by category | CareerAgent', 'Skills, roles, companies and cities for each job category.');
   return (
     <Page width="wide">
       <h1 className="text-3xl font-semibold tracking-tight text-foreground">Insights by category</h1>
       <ul className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {CATEGORIES.map((c) => <li key={c}><Link to={`/insights/${c}`} className="block rounded-md border border-border bg-card px-4 py-3 text-foreground hover:bg-muted">{label(c)}</Link></li>)}
+        {(data?.by_category ?? []).map(({ key, count }) => <li key={key}><Link to={`/insights/${enc(key)}`} className="block rounded-md border border-border bg-card px-4 py-3 text-foreground hover:bg-muted">{label(key)} <span className="text-muted-foreground">({count.toLocaleString('en-IN')})</span></Link></li>)}
       </ul>
     </Page>
   );
