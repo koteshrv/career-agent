@@ -24,6 +24,8 @@ services:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - PORT=3000
+      # Optional, see .env.example.
+      - OPENAI_APPS_CHALLENGE=${OPENAI_APPS_CHALLENGE:-}
       # Users' own LaTeX resumes compile in the `latex` sandbox below; unset, POST /v1/resume/render-latex is 503.
       - LATEX_URL=http://latex:3100
     depends_on:

@@ -752,3 +752,5 @@ CREATE TABLE IF NOT EXISTS stats_snapshot (
     data jsonb NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- 0036_mcp_tokens: see migrations/0036_mcp_tokens.sql.
+ALTER TABLE node_tokens ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'node';

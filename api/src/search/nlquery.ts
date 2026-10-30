@@ -47,6 +47,8 @@ const CITY_DEFS: Record<string, string> = {
   Prayagraj: 'prayagraj|allahabad', Srinagar: 'srinagar', Jabalpur: 'jabalpur',
   'Chhatrapati Sambhajinagar': 'chhatrapati sambhajinagar|aurangabad',
 };
+/** Canonical city names, for list_filter_values. */
+export const KNOWN_CITIES = Object.keys(CITY_DEFS);
 const NCR = ['Delhi', 'Gurugram', 'Noida', 'Ghaziabad', 'Faridabad'];
 
 /** One line per skill: canonical: alias|alias. Canonical is what the jobs.skills column holds (lower-cased tech_stack). */
@@ -442,6 +444,8 @@ for (const line of SKILL_LINES.trim().split('\n')) {
 }
 /** Number of distinct skills known. */
 export const SKILL_COUNT = new Set(SKILLS.values()).size;
+/** Canonical skill names, for list_filter_values. */
+export const KNOWN_SKILLS = [...new Set(SKILLS.values())];
 
 /** An alias followed by one of these is part of a name (a company), not the skill: "Java Bazaar". */
 const SKILL_BLOCK: Record<string, RegExp> = {
@@ -492,6 +496,11 @@ const CATEGORIES: [string, RegExp, boolean, string][] = [ // [category, regex, k
   ['it_support_infra', /\b(?:system admin(?:istrator)?|sysadmin|network engineer|it support|helpdesk|help desk|desktop support)\b/, true, 'IT support / infra'],
   ['software_engineering', /\b(?:backend|back-end|frontend|front-end|full ?stack|software (?:engineer|developer)|sde|swe|developer|programmer|web developer|mobile developer)\b/, true, 'Software engineering'],
 ];
+
+/** The values of the job_category column. */
+export const JOB_CATEGORIES = CATEGORIES.map((c) => c[0]);
+/** The values of the seniority column. */
+export const SENIORITIES = ['intern', 'entry', 'mid', 'senior', 'lead', 'director', 'executive'];
 
 const STOP = new Set(['in', 'at', 'for', 'near', 'around', 'job', 'jobs', 'naukri', 'naukriya', 'opening', 'openings', 'vacancy', 'vacancies',
   'hiring', 'wanted', 'chahiye', 'hai', 'ka', 'ki', 'ke', 'me', 'mein', 'wali', 'wala', 'liye', 'ok', 'okay', 'only', 'the', 'a', 'an', 'with', 'from', 'kaam', 'dhundo', 'search', 'find', 'me.']);

@@ -542,6 +542,25 @@ export async function candidatesBody(
   });
 }
 
+/** The account's scored matches at or above its min_score, newest first. Backs GET /v1/matches and MCP my_matches. */
+export async function listMatches(userId: string, limit: number, before: Date | null) {
+  const { rows } = await pool.query(
+    `SELECT ${JOB_ITEM_COLUMNS}, s.score, s.verdict, s.reason, s.matches, s.gaps, s.scored_at
+     FROM user_job_scores s
+     JOIN jobs j ON j.id = s.job_id
+     LEFT JOIN user_profiles p ON p.user_id = s.user_id
+     WHERE s.user_id = $1 AND s.score >= ${minScoreSql('p')}
+       AND ($2::timestamptz IS NULL OR s.scored_at < $2)
+       AND j.status = 'active' AND j.is_flagged = false
+     ORDER BY s.scored_at DESC, s.score DESC
+     LIMIT $3`,
+    [userId, before, limit]
+  );
+  return rows.map(({ score, verdict, reason, matches, gaps, scored_at, ...job }) => ({
+    job, score, reason, scored_at, ...(verdict ? { verdict, matches: matches ?? [], gaps: gaps ?? [] } : {}),
+  }));
+}
+
 export async function matchingRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
   const model = opts.model ?? geminiClient(undefined, app.log);
 
@@ -551,24 +570,8 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const limit = Math.min(Math.max(parseInt(q.limit ?? '', 10) || 50, 1), 100);
     const before = q.before ? new Date(q.before) : null;
     if (before && Number.isNaN(before.getTime())) throw new SaasError(400, 'invalid_input', '`before` must be an ISO date.');
-    const { rows } = await pool.query(
-      `SELECT ${JOB_ITEM_COLUMNS}, s.score, s.verdict, s.reason, s.matches, s.gaps, s.scored_at
-       FROM user_job_scores s
-       JOIN jobs j ON j.id = s.job_id
-       LEFT JOIN user_profiles p ON p.user_id = s.user_id
-       WHERE s.user_id = $1 AND s.score >= ${minScoreSql('p')}
-         AND ($2::timestamptz IS NULL OR s.scored_at < $2)
-         AND j.status = 'active' AND j.is_flagged = false
-       ORDER BY s.scored_at DESC, s.score DESC
-       LIMIT $3`,
-      [user.id, before, limit]
-    );
     reply.header('Cache-Control', 'no-store');
-    return {
-      matches: rows.map(({ score, verdict, reason, matches, gaps, scored_at, ...job }) => ({
-        job, score, reason, scored_at, ...(verdict ? { verdict, matches: matches ?? [], gaps: gaps ?? [] } : {}),
-      })),
-    };
+    return { matches: await listMatches(user.id, limit, before) };
   });
 
   // Stage 1 alone, no AI: the UI's "likely matches" while stage 2 has not scored them. score/verdict are set once it has.

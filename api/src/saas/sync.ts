@@ -111,7 +111,7 @@ function toItem(userId: string, r: any) {
 }
 
 /** One query per item. `onlyNew` (the import): an item the account already has is left as it is. */
-async function saveItems(userId: string, items: Item[], onlyNew: boolean): Promise<number> {
+export async function saveItems(userId: string, items: Item[], onlyNew: boolean): Promise<number> {
   let saved = 0;
   // ponytail: one INSERT per item; batch it if imports of thousands get slow.
   for (const it of items) {
