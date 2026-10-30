@@ -17,7 +17,7 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 // Refresh these numbers when the corpus changes materially (live: /v1/companies?limit=1 totals), or the page shows one count, then another.
 // ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
 // except the remote count, which has no endpoint of its own.
-const SNAPSHOT_TOTALS = { active_jobs: 178_578, companies: 264 };
+const SNAPSHOT_TOTALS = { active_jobs: 279_640, companies: 264 };
 const SAMPLE: Job[] = [
   { id: '', company: 'Infosys', title: 'iOS Developer', location: 'BANGALORE', url: 'https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-EXTERNAL-254079', created_at: '2026-10-05T06:00:16Z' },
   { id: '', company: 'Kotak Mahindra Bank', title: 'Premier Acquisition Manager-Sales-Sales', location: 'Hassan, Karnataka, India', url: 'https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/257026', created_at: '2026-10-05T19:44:26Z' },
