@@ -83,8 +83,8 @@ export function jobChips(job: Job): Chip[] {
   if (n != null) out.push({ key: 'notice', label: n === 0 ? 'Immediate joiners' : `Notice up to ${n}d` });
   const ct = job.company_type && COMPANY_TYPES[job.company_type.toLowerCase()];
   if (ct) out.push({ key: 'co', label: ct });
-  const ak = applyKind(job);
-  if (ak) out.push({ key: 'apply', label: ak === 'easy' ? 'Easy apply' : 'Account needed', tone: ak === 'easy' ? 'good' : 'warn' });
+  // Only the good news: about three in four postings need an account on the employer's site, so a badge on those is noise.
+  if (applyKind(job) === 'easy') out.push({ key: 'apply', label: 'Easy apply', tone: 'good' });
   return out;
 }
 
