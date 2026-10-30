@@ -70,13 +70,12 @@ interface JobsToolbarProps {
   /** The country the API applied when the request named none (response `country`). */
   servedCountry?: string;
   /** Why the API chose that country: the request, the profile, or the visitor's IP. */
-  countrySource?: 'request' | 'profile' | 'ip';
   /** Filters the API accepted but does not apply yet (response `parsed.ignored`). */
   ignored?: string[];
 }
 
 /** Search with keyword chips plus three filters, owned by the Jobs page. */
-export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, countrySource, ignored }: JobsToolbarProps) {
+export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, ignored }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
   const countryParam = searchParams.get('country') || '';
@@ -281,9 +280,6 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <DropdownSelect icon={<Globe />} value={countryValue} onChange={(v) => update(v === ANYWHERE ? { country: null, anywhere: '1' } : { country: v, anywhere: null })} options={countryOptions} placeholder="Anywhere" ariaLabel="Country" searchable />
-          {!countryParam && !anywhere && servedCountry && countrySource && countrySource !== 'request' && (
-            <span className="text-xs text-muted-foreground" aria-live="polite">{countrySource === 'ip' ? 'detected from your location' : 'from your profile'} · change</span>
-          )}
           <DropdownSelect icon={<MapPin />} value="" onChange={addCity} options={[{ value: '', label: 'Add city' }, ...CITIES.map((c) => ({ value: c, label: c }))]} placeholder="Add city" ariaLabel="City" searchable />
           <DropdownSelect icon={<Building2 />} value={workplaceParam} onChange={(v) => update({ workplace_type: v || null })} options={WORKPLACE} placeholder="Any workplace" ariaLabel="Workplace" />
           <DropdownSelect icon={<Calendar />} value={dateParam} onChange={(v) => update({ date: v || null })} options={DATES} placeholder="Any time" ariaLabel="Date posted" />
