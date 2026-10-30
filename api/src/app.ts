@@ -1824,6 +1824,7 @@ redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connecti
 
 // The SEO page carries an excerpt and a link, never the whole posting: it is public, crawled and edge-cached.
 const SEO_EXCERPT_CHARS = 600;
+const SEO_FULL_CHARS = 20_000; // Google asks for the whole description in JobPosting; the page text stays the excerpt.
 // Aggregators (structured_metadata.source) whose terms keep their postings out of JobPosting structured data, and those
 // whose terms require applying through their own page (source_url).
 const NO_JSONLD_SOURCES = new Set(['himalayas', 'remotive']);
@@ -1847,7 +1848,7 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
     `SELECT id, company, title, country_code, posted_at, created_at, last_verified_at, location, cities[1] AS city,
             employment_type, workplace_type, structured_metadata AS metadata, (status = 'active' AND is_flagged = false) AS live,
             COALESCE(apply_url, url) AS apply_url, source, source_url, hidden_reason,
-            LEFT(COALESCE(cleaned_description, raw_description, ''), ${SEO_EXCERPT_CHARS + 1}) AS description
+            LEFT(COALESCE(cleaned_description, raw_description, ''), ${SEO_FULL_CHARS}) AS description
      FROM jobs
      WHERE id = ?`
   ).bind(id).first<any>();
@@ -1874,7 +1875,7 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   // A hidden job (staffing, scam, junk, ghost) gets no structured data and asks not to be indexed.
 
   const jsonLd = jobPostingLd({
-    title, company, description: excerpt, url: jobUrl, posted_at: job.posted_at, created_at: job.created_at,
+    title, company, description: desc, url: jobUrl, posted_at: job.posted_at, created_at: job.created_at,
     last_verified_at: job.last_verified_at, country_code: job.country_code, location: job.location, city,
     employment_type: job.employment_type, workplace_type: job.workplace_type, metadata: job.metadata,
   });
