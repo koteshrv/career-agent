@@ -56,6 +56,215 @@ paths:
                     type: string
                     example: /health
 
+  /v1/stats/overview:
+    get:
+      summary: Catalogue totals and top-30 breakdowns
+      description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
+      tags: [Stats]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown or too few jobs.
+
+  /v1/stats/explore:
+    get:
+      summary: Live facet counts for a filter set (Redis-cached 1 h, 3 s timeout)
+      description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
+      tags: [Stats]
+      parameters:
+        - name: city
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: category
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: skill
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: seniority
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: work_mode
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: experience
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+          # On timeout or overload the body is {total: null, facets: null, degraded: true}.
+        '429':
+          description: Per-IP rate limit.
+
+  /v1/stats/companies:
+    get:
+      summary: Top companies by visible jobs (limit up to 2000, default 100)
+      description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
+      tags: [Stats]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown or too few jobs.
+
+  /v1/stats/companies/{slug}:
+    get:
+      summary: One company, top skills, cities, roles, categories, seniority
+      description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
+      tags: [Stats]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown or too few jobs.
+
+  /v1/stats/skills:
+    get:
+      summary: Top 200 skills by visible jobs
+      description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
+      tags: [Stats]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown or too few jobs.
+
+  /v1/stats/skills/{skill}:
+    get:
+      summary: One skill (404 under 5 jobs)
+      description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
+      tags: [Stats]
+      parameters:
+        - name: skill
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown or too few jobs.
+
+  /v1/stats/sectors/{category}:
+    get:
+      summary: One job category
+      description: "Public aggregate over visible jobs (active, not flagged, not hidden). Served from stats_snapshot; Cache-Control public, s-maxage=3600."
+      tags: [Stats]
+      parameters:
+        - name: category
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown or too few jobs.
+
+  /v1/status:
+    get:
+      summary: API, database, Redis and snapshot freshness (no secrets)
+      description: "Cache-Control public, s-maxage=60. 503 when the database is down."
+      tags: [Stats]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: Unknown or too few jobs.
+
+  /v1/cron/rollup-stats:
+    post:
+      summary: Rebuild stats_snapshot (cron)
+      description: "Needs the x-cron-token header; 404 otherwise. One transaction, statement_timeout raised for this run only."
+      tags: [Stats]
+      responses:
+        '200':
+          description: "{keys: number}"
+
   /health:
     get:
       summary: Health & Connectivity Check

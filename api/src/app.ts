@@ -4,6 +4,7 @@ import net from 'node:net';
 import { config } from './config';
 import { DB, pool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo } from './groups';
+import { statsRoutes } from './stats';
 import { checkRateLimit, incrementCounter, redis } from './redis';
 import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
@@ -1918,6 +1919,7 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 });
 
 app.register(saasPlugin);
+app.register(statsRoutes);
 
 app.addHook('onClose', async () => {
   await pool.end();
