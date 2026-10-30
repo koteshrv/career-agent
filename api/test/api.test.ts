@@ -1169,15 +1169,15 @@ describe('GET /v1/jobs - feed cache', () => {
 });
 
 describe('GET /v1/seo/jobs/:id', () => {
-  it('serves an excerpt and a link, not the whole posting', async () => {
+  it('shows an excerpt and a link on the page, with the whole posting only in the JobPosting data', async () => {
     const description = `Start ${'word '.repeat(400)}SECRET_TAIL`;
     const id = await seedJob({ title: 'Engineer', company: 'Acme', country_code: 'IN', cleaned_description: description });
     const res = await app.inject({ method: 'GET', url: `/v1/seo/jobs/${id}` });
     expect(res.statusCode).toBe(200);
-    expect(res.body).not.toContain('SECRET_TAIL');
+    expect(res.body.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')).not.toContain('SECRET_TAIL');
     expect(res.body).toContain(`<a href="https://careeragent.fyi/jobs/${id}">View on CareerAgent</a>`);
     const ld = JSON.parse(res.body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
-    expect(ld.description.length).toBeLessThanOrEqual(601);
+    expect(ld.description.endsWith('SECRET_TAIL')).toBe(true); // Google asks for the full description
     expect(ld.description.startsWith('Start word')).toBe(true);
     expect(ld.jobLocation.address.addressCountry).toBe('IN');
     // An on-site job with no country gets no JobPosting rather than a guessed place.
