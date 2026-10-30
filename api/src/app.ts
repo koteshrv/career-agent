@@ -3,13 +3,14 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
 import { DB, pool } from './db';
-import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo } from './groups';
+import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { checkRateLimit, incrementCounter, redis } from './redis';
 import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
+import { mcpRoutes } from './saas/mcp';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { parseQuery, type NlFilters } from './search/nlquery';
 import {
@@ -162,8 +163,8 @@ const app = Fastify({
   genReqId: () => crypto.randomUUID(),
 });
 
-app.register(cors, {
-  origin: (origin, cb) => {
+const SITE_CORS = {
+  origin: (origin: string | undefined, cb: (err: Error | null, allow: boolean) => void) => {
     if (!origin || config.allowedOrigins.includes(origin)) { cb(null, true); } else { cb(null, false); }
   },
   // Authorization carries the reader JWT every browser client sends; without
@@ -175,7 +176,18 @@ app.register(cors, {
   // The SaaS routes (src/saas) authenticate with the ca_session cookie.
   credentials: true,
   maxAge: 600,
-});
+};
+// The MCP routes never read a cookie, so any origin may call them (a browser-based client such as the MCP Inspector).
+const MCP_CORS = {
+  origin: '*',
+  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'Mcp-Protocol-Version', 'Mcp-Method', 'Mcp-Name', 'Mcp-Session-Id', 'Last-Event-ID'],
+  exposedHeaders: ['Mcp-Protocol-Version', 'WWW-Authenticate', 'Retry-After'],
+  methods: ['POST', 'GET', 'OPTIONS'],
+  credentials: false,
+  maxAge: 600,
+};
+app.register(cors, () => (req: FastifyRequest, cb: (err: Error | null, options: any) => void) =>
+  cb(null, req.url.split('?')[0].startsWith('/v1/mcp') ? MCP_CORS : SITE_CORS));
 
 app.register(fastifyJwt, { secret: config.jwtSecret });
 
@@ -783,7 +795,7 @@ const DEFAULT_FEED_CACHE = 'public, max-age=300, s-maxage=900';
  * location text (India) or treated as available everywhere when remote; one that has a country_code is only matched on it.
  * `?` placeholders for DB.prepare; null for no countries.
  */
-function countryCondition(countries: string[]): { sql: string; params: any[] } | null {
+export function countryCondition(countries: string[]): { sql: string; params: any[] } | null {
   const others = countries.filter((c) => c !== 'IN');
   const ors: string[] = [];
   const params: any[] = [];
@@ -848,6 +860,151 @@ app.get('/v1/jobs/default', async (request, reply) => {
   reply.header('Cache-Control', ip ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
   return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
 });
+
+/** What GET /v1/jobs and the MCP tools (src/saas/mcp.ts) filter on. `countries`: the effective ones, already defaulted. */
+export interface JobSearch {
+  qTerms: string[]; matchAny?: boolean; company?: string; excludeTerms?: string[]; workplaceType?: string; countries: string[];
+  nlf?: NlFilters; city?: string; atsProvider?: string; postedWithinDays?: number;
+  includeExcerpt?: boolean; includeHidden?: boolean; sort: 'relevance' | 'recent' | 'diverse'; limit: number; offset: number; pref?: LocationPref;
+}
+
+/** The one job search: up to limit + 1 rows (one per group), and the total on the first page (null on later ones). */
+export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; total: number | null }> {
+  const {
+    qTerms, matchAny = false, company = '', excludeTerms = [], workplaceType = '', countries, nlf = {}, city = '', atsProvider = '',
+    postedWithinDays, includeExcerpt = false, includeHidden = false, sort, limit, offset, pref = {},
+  } = search;
+
+  let where = `is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}`;
+  const params: any[] = [];
+
+  // LOWER ... LIKE, not ILIKE: it is what the trigram index (idx_jobs_company_trgm) serves.
+  if (company) {
+    where += ` AND LOWER(company) LIKE ?`;
+    params.push(`%${escapeLike(company.toLowerCase())}%`);
+  }
+
+  // Full-text search over title, company, the AI summary, the raw posting and
+  // structured metadata (jobs.search_tsv, GIN-indexed). The words of one term must all match,
+  // and so must every comma-separated term (OR with match=any). Whole words with English
+  // stemming: "engineers" finds "engineer", "java" does not find "javascript".
+  const tsQuery = `(${qTerms.map(() => `plainto_tsquery('english', ?)`).join(matchAny ? ' || ' : ' && ')})`;
+  if (qTerms.length > 0) {
+    where += ` AND search_tsv @@ ${tsQuery}`;
+    params.push(...qTerms);
+  }
+
+  if (excludeTerms.length > 0) {
+    where += ` AND NOT (${excludeTerms.map(() => `title ILIKE ?`).join(' OR ')})`;
+    params.push(...excludeTerms.map((t) => `%${escapeLike(t)}%`));
+  }
+
+  if (workplaceType) {
+    where += ` AND workplace_type = ?`;
+    params.push(workplaceType);
+  }
+
+  // See countryCondition. An explicit country, else the implied one.
+  const cc = countryCondition(countries);
+  if (cc) {
+    where += ` AND (${cc.sql})`;
+    params.push(...cc.params);
+  }
+
+  // Filters from `nl=` that have columns (migration 0030).
+  const alsoRemote = nlf.remote && !nlf.workplace; // "remote ok": the city OR a remote job
+  if (nlf.cities?.length) {
+    // Jobs the enrichment has not reached (no cities yet) fall back to the location text, as ?location= does.
+    where += ` AND (cities && ?::text[] OR (cities IS NULL AND location ~* ?)${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
+    params.push(nlf.cities, `(${nlf.cities.map((c) => locationPattern(c)).join('|')})`);
+  }
+  // Experience: the job's [yoe_min, yoe_max] overlaps the asked range; a job without one side is open on that side.
+  if (nlf.yoe_min !== undefined || nlf.yoe_max !== undefined) {
+    where += ` AND (yoe_min IS NULL OR yoe_min <= ?) AND (yoe_max IS NULL OR yoe_max >= ?)`;
+    params.push(nlf.yoe_max ?? 1000, nlf.yoe_min ?? 0);
+  }
+  if (nlf.fresher) where += ` AND (yoe_min IS NULL OR yoe_min <= 1 OR seniority IN ('intern', 'entry'))`;
+  if (nlf.seniority) { where += ` AND seniority = ?`; params.push(nlf.seniority); }
+  // Same for skills: an unenriched job (skills NULL) must name one of them in its text.
+  if (nlf.skills?.length) {
+    where += ` AND (skills && ?::text[] OR (skills IS NULL AND search_tsv @@ (${nlf.skills.map(() => `plainto_tsquery('english', ?)`).join(' || ')})))`;
+    params.push(nlf.skills, ...nlf.skills);
+  }
+  // Unenriched jobs (category NULL) pass when keyword terms are left to match their text; with none they would all pass.
+  if (nlf.job_category) { where += ` AND (job_category = ?${qTerms.length ? ' OR job_category IS NULL' : ''})`; params.push(nlf.job_category); }
+  if (nlf.employment_type) { where += ` AND employment_type = ?`; params.push(nlf.employment_type); }
+
+  // The city matches as whole words, so "IN" or "Indiana" never match inside "Indianapolis" or "Berlin".
+  if (city) {
+    where += ` AND (location ~* ? OR (workplace_type = 'remote' AND location IS NULL))`;
+    params.push(locationPattern(city));
+  }
+
+  if (atsProvider) {
+    where += ` AND ats_provider = ?`;
+    params.push(atsProvider);
+  }
+
+  if (postedWithinDays) {
+    where += ` AND COALESCE(posted_at, created_at) >= NOW() - (INTERVAL '1 day' * ?)`;
+    params.push(postedWithinDays);
+  }
+
+  // Excerpts let a client triage a page of matches without one detail request per posting.
+  const excerptCols = includeExcerpt
+    ? `, LEFT(COALESCE(cleaned_description, raw_description), ${EXCERPT_CHARS}) AS excerpt, structured_metadata`
+    : '';
+  // Relevance: a title hit first, then ts_rank_cd over the whole posting (normalization 1|32: damped by document
+  // length, scaled to 0..1, so it never outweighs a title hit). search_tsv has no weights to rank titles by itself.
+  const relevanceCol =
+    sort === 'relevance'
+      ? `, (to_tsvector('english', title) @@ ${tsQuery})::int + ts_rank_cd(search_tsv, ${tsQuery}, 33) AS relevance`
+      : '';
+  // "diverse" interleaves employers (PER_COMPANY_ROUND per company per round, newest first) so one large
+  // employer's backlog cannot fill the first pages; within one company it is the same as "recent".
+  const order =
+    sort === 'relevance' ? 'relevance DESC, ' : sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : '';
+  // One result per group: the best-ranked matching member represents it (DISTINCT ON over the filtered set), then
+  // the employer interleaving ranks groups, not postings. A posting without group_id is its own group.
+  const memberOrder = `${sort === 'relevance' ? 'relevance DESC, ' : ''}COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
+  const sql = `
+    WITH matched AS (
+      SELECT id, group_id, ${GROUP_KEY()} AS gk, company, title, location, workplace_type, country_code, employment_type,
+             COALESCE(apply_url, url) AS url,
+             COALESCE(posted_at, created_at) AS posted_at, ${JOB_FLAG_COLUMNS()},
+             created_at${excerptCols}${relevanceCol}
+      FROM jobs
+      WHERE ${where}
+    ), reps AS (
+      SELECT DISTINCT ON (gk) * FROM matched ORDER BY gk, ${memberOrder}
+    ), ranked AS (
+      SELECT reps.*, ROW_NUMBER() OVER (
+               PARTITION BY LOWER(TRIM(company))
+               ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
+             ) AS company_rank
+      FROM reps
+    )
+    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at,
+           source, source_url, apply_process, hidden_reason, company_type${includeExcerpt ? ', excerpt, structured_metadata' : ''}
+    FROM ranked
+    ORDER BY ${order}posted_at DESC NULLS LAST, created_at DESC, id
+    LIMIT ? OFFSET ?
+  `;
+
+  const run = (text: string, values: any[]) => {
+    const statement = DB.prepare(text).bind(...values);
+    return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
+  };
+
+  const [found, counted] = await Promise.all([
+    // The relevance column sits before WHERE in the text, so its placeholders come first.
+    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset])
+      .then((r) => withGroupInfo(r.results as any[], pref)),
+    // The total is only computed for the first page; later pages reuse the client's copy.
+    offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM (SELECT 1 FROM jobs WHERE ${where} GROUP BY ${GROUP_KEY()}) g`, params) : Promise.resolve(null),
+  ]);
+  return { rows: found, total: counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : null };
+}
 
 /**
  * GET /v1/jobs
@@ -976,147 +1133,24 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true), ...countryFields, ...nlFields });
   }
 
-  let where = `is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}`;
-  const params: any[] = [];
-
-  // LOWER ... LIKE, not ILIKE: it is what the trigram index (idx_jobs_company_trgm) serves.
-  if (company) {
-    where += ` AND LOWER(company) LIKE ?`;
-    params.push(`%${escapeLike(company.toLowerCase())}%`);
-  }
-
-  // Full-text search over title, company, the AI summary, the raw posting and
-  // structured metadata (jobs.search_tsv, GIN-indexed). The words of one term must all match,
-  // and so must every comma-separated term (OR with match=any). Whole words with English
-  // stemming: "engineers" finds "engineer", "java" does not find "javascript".
-  const tsQuery = `(${qTerms.map(() => `plainto_tsquery('english', ?)`).join(matchAny ? ' || ' : ' && ')})`;
-  if (qTerms.length > 0) {
-    where += ` AND search_tsv @@ ${tsQuery}`;
-    params.push(...qTerms);
-  }
-
-  if (excludeTerms.length > 0) {
-    where += ` AND NOT (${excludeTerms.map(() => `title ILIKE ?`).join(' OR ')})`;
-    params.push(...excludeTerms.map((t) => `%${escapeLike(t)}%`));
-  }
-
-  if (hasWorkplaceType) {
-    where += ` AND workplace_type = ?`;
-    params.push(workplaceType);
-  }
-
-  // See countryCondition. An explicit country, else the implied one.
-  const cc = countryCondition(effectiveCountries);
-  if (cc) {
-    where += ` AND (${cc.sql})`;
-    params.push(...cc.params);
-  }
-
-  // Filters from `nl=` that have columns (migration 0030).
-  const alsoRemote = nlf.remote && !nlf.workplace; // "remote ok": the city OR a remote job
-  if (nlf.cities?.length) {
-    // Jobs the enrichment has not reached (no cities yet) fall back to the location text, as ?location= does.
-    where += ` AND (cities && ?::text[] OR (cities IS NULL AND location ~* ?)${alsoRemote ? ` OR workplace_type = 'remote'` : ''})`;
-    params.push(nlf.cities, `(${nlf.cities.map((c) => locationPattern(c)).join('|')})`);
-  }
-  // Experience: the job's [yoe_min, yoe_max] overlaps the asked range; a job without one side is open on that side.
-  if (nlf.yoe_min !== undefined || nlf.yoe_max !== undefined) {
-    where += ` AND (yoe_min IS NULL OR yoe_min <= ?) AND (yoe_max IS NULL OR yoe_max >= ?)`;
-    params.push(nlf.yoe_max ?? 1000, nlf.yoe_min ?? 0);
-  }
-  if (nlf.fresher) where += ` AND (yoe_min IS NULL OR yoe_min <= 1 OR seniority IN ('intern', 'entry'))`;
-  if (nlf.seniority) { where += ` AND seniority = ?`; params.push(nlf.seniority); }
-  // Same for skills: an unenriched job (skills NULL) must name one of them in its text.
-  if (nlf.skills?.length) {
-    where += ` AND (skills && ?::text[] OR (skills IS NULL AND search_tsv @@ (${nlf.skills.map(() => `plainto_tsquery('english', ?)`).join(' || ')})))`;
-    params.push(nlf.skills, ...nlf.skills);
-  }
-  // Unenriched jobs (category NULL) pass when keyword terms are left to match their text; with none they would all pass.
-  if (nlf.job_category) { where += ` AND (job_category = ?${qTerms.length ? ' OR job_category IS NULL' : ''})`; params.push(nlf.job_category); }
-  if (nlf.employment_type) { where += ` AND employment_type = ?`; params.push(nlf.employment_type); }
-
-  // The city matches as whole words, so "IN" or "Indiana" never match inside "Indianapolis" or "Berlin".
-  if (hasCity) {
-    where += ` AND (location ~* ? OR (workplace_type = 'remote' AND location IS NULL))`;
-    params.push(locationPattern(city));
-  }
-
-  if (atsProvider) {
-    where += ` AND ats_provider = ?`;
-    params.push(atsProvider);
-  }
-
-  if (hasPostedWithin) {
-    where += ` AND COALESCE(posted_at, created_at) >= NOW() - (INTERVAL '1 day' * ?)`;
-    params.push(postedWithinDays);
-  }
-
-  // Excerpts let a client triage a page of matches without one detail request per posting.
-  const excerptCols = includeExcerpt
-    ? `, LEFT(COALESCE(cleaned_description, raw_description), ${EXCERPT_CHARS}) AS excerpt, structured_metadata`
-    : '';
-  // Relevance: a title hit first, then ts_rank_cd over the whole posting (normalization 1|32: damped by document
-  // length, scaled to 0..1, so it never outweighs a title hit). search_tsv has no weights to rank titles by itself.
-  const relevanceCol =
-    sort === 'relevance'
-      ? `, (to_tsvector('english', title) @@ ${tsQuery})::int + ts_rank_cd(search_tsv, ${tsQuery}, 33) AS relevance`
-      : '';
-  // "diverse" interleaves employers (PER_COMPANY_ROUND per company per round, newest first) so one large
-  // employer's backlog cannot fill the first pages; within one company it is the same as "recent".
-  const order =
-    sort === 'relevance' ? 'relevance DESC, ' : sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : '';
-  // One result per group: the best-ranked matching member represents it (DISTINCT ON over the filtered set), then
-  // the employer interleaving ranks groups, not postings. A posting without group_id is its own group.
-  const memberOrder = `${sort === 'relevance' ? 'relevance DESC, ' : ''}COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
-  const sql = `
-    WITH matched AS (
-      SELECT id, group_id, ${GROUP_KEY()} AS gk, company, title, location, workplace_type, country_code, employment_type,
-             COALESCE(apply_url, url) AS url,
-             COALESCE(posted_at, created_at) AS posted_at, ${JOB_FLAG_COLUMNS()},
-             created_at${excerptCols}${relevanceCol}
-      FROM jobs
-      WHERE ${where}
-    ), reps AS (
-      SELECT DISTINCT ON (gk) * FROM matched ORDER BY gk, ${memberOrder}
-    ), ranked AS (
-      SELECT reps.*, ROW_NUMBER() OVER (
-               PARTITION BY LOWER(TRIM(company))
-               ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
-             ) AS company_rank
-      FROM reps
-    )
-    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at,
-           source, source_url, apply_process, hidden_reason, company_type${includeExcerpt ? ', excerpt, structured_metadata' : ''}
-    FROM ranked
-    ORDER BY ${order}posted_at DESC NULLS LAST, created_at DESC, id
-    LIMIT ? OFFSET ?
-  `;
-
-  const run = (text: string, values: any[]) => {
-    const statement = DB.prepare(text).bind(...values);
-    return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
-  };
-
   const pref = { locRe: hasCity ? locationPattern(city) : null, countries: countries.length ? countries : isIndia ? ['IN'] : null };
-  const search = () => Promise.all([
-    // The relevance column sits before WHERE in the text, so its placeholders come first.
-    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, pageLimit + 1, offset])
-      .then(async (r) => ({ results: await withGroupInfo(r.results as any[], pref) })),
-    // The total is only computed for the first page; later pages reuse the client's copy.
-    offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM (SELECT 1 FROM jobs WHERE ${where} GROUP BY ${GROUP_KEY()}) g`, params) : Promise.resolve(null),
-  ]);
+  const search = () => searchJobRows({
+    qTerms, matchAny, company, excludeTerms, workplaceType: hasWorkplaceType ? workplaceType : undefined, countries: effectiveCountries,
+    nlf, city: hasCity ? city : undefined, atsProvider, postedWithinDays: hasPostedWithin ? postedWithinDays : undefined,
+    includeExcerpt, includeHidden, sort, limit: pageLimit, offset, pref,
+  });
   const countryOnly = offset === 0 && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
-  const [candidates, counted] = countryOnly
+  const { rows: candidates, total: counted } = countryOnly
     ? await cachedFeed(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}:${includeHidden}`, search)
     : await search();
-  const more = candidates.results.length > pageLimit;
+  const more = candidates.length > pageLimit;
   const capped = cap !== null && more && offset + pageLimit >= cap;
   const hasMore = more && !capped && offset + pageLimit < depthMax;
-  const toReturn = candidates.results.slice(0, pageLimit);
+  const toReturn = candidates.slice(0, pageLimit);
   // Signed out, one search; signed in, the rows served.
   await chargeQuota(charged, charged?.bucket === 'quota-searches' ? 1 : toReturn.length, request.log);
-  const total = counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : undefined;
+  const total = counted ?? undefined;
 
   // Searches repeat a lot (same defaults, same pages). Five minutes at the edge and in the browser absorbs that; the
   // index itself only changes hourly. Set only after the query succeeded, so errors are never cached. A signed-in
@@ -1218,7 +1252,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
  * query whose result is kept for COMPANIES_CACHE_MS, so this route costs the
  * database one query per five minutes however often it is called.
  */
-type CompanyIndex = { companies: { name: string; job_count: number }[]; activeJobs: number };
+type CompanyIndex = { companies: { name: string; job_count: number; visible_count: number }[]; activeJobs: number };
 // ponytail: in-process cache, fine for one API process. Move it to Redis if the API ever runs as several replicas.
 let companyIndex: { loadedAt: number; value: Promise<CompanyIndex> } | null = null;
 
@@ -1228,19 +1262,20 @@ export function resetCompanyIndex(): void {
   feedCache.clear();
 }
 
-function loadCompanyIndex(): Promise<CompanyIndex> {
+export function loadCompanyIndex(): Promise<CompanyIndex> {
   if (companyIndex && Date.now() - companyIndex.loadedAt < COMPANIES_CACHE_MS) return companyIndex.value;
   // The same employer appears with varying case and spacing; they are one
   // company, shown under its most common spelling. COLLATE "C" breaks a tie the same way under any server locale
   // (postgres:16-alpine's musl and pgvector/pgvector:pg16's glibc sort case differently): the capitalised spelling.
   const value = DB.prepare(
-    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, COUNT(*)::int AS job_count
+    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, COUNT(*)::int AS job_count,
+            (COUNT(*) FILTER (WHERE hidden_reason IS NULL))::int AS visible_count
      FROM jobs
      WHERE is_flagged = false AND status = 'active'
      GROUP BY LOWER(TRIM(company))
      ORDER BY job_count DESC, name`
   )
-    .all<{ name: string; job_count: number }>()
+    .all<{ name: string; job_count: number; visible_count: number }>()
     .then(({ results }) => ({ companies: results, activeJobs: results.reduce((sum, c) => sum + c.job_count, 0) }));
   companyIndex = { loadedAt: Date.now(), value };
   // A failed load must not be served for the next half hour.
@@ -1262,7 +1297,7 @@ app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (
   return reply.send({
     success: true,
     totals: { companies: index.companies.length, active_jobs: index.activeJobs },
-    companies: matching.slice(offset, offset + limit),
+    companies: matching.slice(offset, offset + limit).map(({ name, job_count }) => ({ name, job_count })),
     total: matching.length,
     limit,
     offset,
@@ -1792,6 +1827,12 @@ const SEO_EXCERPT_CHARS = 600;
 const NO_JSONLD_SOURCES = new Set(['himalayas', 'remotive']);
 const APPLY_VIA_SOURCE = new Set(['himalayas', 'weworkremotely', 'workatastartup']);
 
+/** Where "apply" points: the aggregator's page when its terms ask for that, else the employer's link. http(s) only, never a javascript: link. */
+export function applyLinkFor(job: { source?: string | null; source_url?: string | null; url?: string | null }): string | null {
+  const target = (job.source && APPLY_VIA_SOURCE.has(job.source) && job.source_url) || job.url || '';
+  return /^https?:\/\//i.test(target) ? target : null;
+}
+
 app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const id = (request.params as any)?.id;
   if (!isValidUuid(id)) {
@@ -1820,8 +1861,7 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const jobUrl = `https://careeragent.fyi/jobs/${job.id}`;
   const city = sanitizeText(job.city || String(job.location ?? '').split(',')[0]).slice(0, 80);
   const pageTitle = `${title} at ${company}${city ? ` — ${city}` : ''} | CareerAgent`;
-  const applyTarget: string = (APPLY_VIA_SOURCE.has(job.source) && job.source_url) || job.apply_url || '';
-  const applyUrl = /^https?:\/\//i.test(applyTarget) ? applyTarget : null; // never a javascript: link
+  const applyUrl = applyLinkFor({ source: job.source, source_url: job.source_url, url: job.apply_url });
   // A hidden job (staffing, scam, junk, ghost) gets no structured data and asks not to be indexed.
   const withLd = !NO_JSONLD_SOURCES.has(job.source) && !job.hidden_reason;
 
@@ -1918,6 +1958,7 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 });
 
 app.register(saasPlugin);
+app.register(mcpRoutes);
 
 app.addHook('onClose', async () => {
   await pool.end();

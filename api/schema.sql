@@ -745,3 +745,6 @@ ALTER TABLE jobs
   ADD COLUMN IF NOT EXISTS source_url text GENERATED ALWAYS AS (structured_metadata->>'source_url') STORED;
 CREATE INDEX IF NOT EXISTS idx_jobs_visible_created ON jobs (created_at DESC)
   WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+
+-- 0036_mcp_tokens: see migrations/0036_mcp_tokens.sql.
+ALTER TABLE node_tokens ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'node';
