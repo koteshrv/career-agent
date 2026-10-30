@@ -8,7 +8,7 @@ import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
-import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
+import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -18,8 +18,6 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 // ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
 // except the remote count, which has no endpoint of its own.
 const SNAPSHOT_TOTALS = { active_jobs: 178_578, companies: 264 };
-const SNAPSHOT_COUNTRIES = 62;
-const REMOTE_ROLES = '5,900';
 const SAMPLE: Job[] = [
   { id: '', company: 'Infosys', title: 'iOS Developer', location: 'BANGALORE', url: 'https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-EXTERNAL-254079', created_at: '2026-10-05T06:00:16Z' },
   { id: '', company: 'Kotak Mahindra Bank', title: 'Premier Acquisition Manager-Sales-Sales', location: 'Hassan, Karnataka, India', url: 'https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/257026', created_at: '2026-10-05T19:44:26Z' },
@@ -82,7 +80,7 @@ function Posting({ job, sample, className }: { job: Job; sample: boolean; classN
 const IN_INDIA = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Calcutta' || Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Kolkata'; } catch { return false; } })();
 
 /** The hero: the newest postings from the job index, or the saved sample until the bot check passes. */
-function LatestPostings({ totals, countryCount }: { totals: { active_jobs: number; companies: number }; countryCount: number }) {
+function LatestPostings({ totals }: { totals: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
@@ -102,8 +100,7 @@ function LatestPostings({ totals, countryCount }: { totals: { active_jobs: numbe
           Search {totals.active_jobs.toLocaleString()} jobs, straight from company career sites.
         </h1>
         <p className="mt-4 max-w-[62ch] text-lg leading-relaxed text-muted-foreground">
-          {totals.companies.toLocaleString()} employers in {countryCount} countries, from Accenture, Google and Deutsche Bank to Infosys and TCS.
-          Coverage is deepest in India so far, then the US, the UK, Europe, Singapore and the Middle East, and some {REMOTE_ROLES} roles are remote.
+          {totals.companies.toLocaleString()} employers across India, from Accenture, Google and Deutsche Bank to Infosys and TCS, plus remote roles open to India.
           Each match score lists the skills you bring and the ones the job still wants.
         </p>
       </div>
@@ -208,8 +205,8 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     a: 'No. The browser extension fills the application form from your profile and stops there. You check it and press Submit yourself, so nothing goes to an employer in your name without you.',
   },
   {
-    q: 'Which countries does it cover?',
-    a: 'Coverage is deepest in India so far, then the US, the UK, Europe, Singapore and the Middle East, plus remote roles. Filter by country on any list.',
+    q: 'Where are the jobs?',
+    a: 'India, plus remote roles open to people in India. Filter by city, work mode and experience on any list.',
   },
   {
     q: 'Who is it for?',
@@ -257,15 +254,13 @@ export function Landing() {
   // Same key as the jobs toolbar. The snapshot shows (static, no animation) until the live totals arrive, then swaps in place.
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
   const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
-  const { data: countries } = useSWR<CountriesResponse>('/v1/countries', fetcher, opts);
   const totals = index?.totals ?? SNAPSHOT_TOTALS;
-  const countryCount = countries?.countries?.length || SNAPSHOT_COUNTRIES;
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
     <Page width="full">
       <div className="pt-2 sm:pt-8">
-        <LatestPostings totals={totals} countryCount={countryCount} />
+        <LatestPostings totals={totals} />
       </div>
 
       <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing. Everything here is free.">

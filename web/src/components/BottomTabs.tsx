@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
-import { Sparkles, Briefcase, KanbanSquare, PenLine, Ellipsis, Building2, LogIn } from 'lucide-react';
+import { Sparkles, Briefcase, KanbanSquare, PenLine, Ellipsis, Building2, LogIn, Lightbulb, ChartBar } from 'lucide-react';
 import { useStoredApplications } from '../lib/useStoredApplications';
 import { groupFollowUps } from '../lib/followups';
 import { useAuth } from '../context/AuthContext';
@@ -14,10 +14,12 @@ const TABS = [
   { to: '/pipeline', label: 'Pipeline', icon: KanbanSquare },
   { to: '/drafts', label: 'Drafts', icon: PenLine },
 ] as const;
-// Signed out there is no For you, Pipeline or Drafts to show: the bar is Jobs, Companies and Sign in.
+// Signed out there is no For you, Pipeline or Drafts to show: the bar is the public pages and Sign in.
 const SIGNED_OUT_TABS = [
   { to: '/jobs', label: 'Jobs', icon: Briefcase },
-  { to: '/portals', label: 'Companies', icon: Building2 },
+  { to: '/companies', label: 'Companies', icon: Building2 },
+  { to: '/insights', label: 'Insights', icon: Lightbulb },
+  { to: '/analytics', label: 'Market', icon: ChartBar },
   { to: '/signin', label: 'Sign in', icon: LogIn },
 ] as const;
 // What does not fit in five tabs.
@@ -25,7 +27,10 @@ const MORE = [
   { to: '/profile', label: 'Profile', signedIn: true },
   { to: '/settings', label: 'Settings', signedIn: true },
   { to: '/account', label: 'Account', signedIn: true },
-  { to: '/portals', label: 'Companies', signedIn: false },
+  { to: '/companies', label: 'Companies', signedIn: false },
+  { to: '/skills', label: 'Skills', signedIn: false },
+  { to: '/insights', label: 'Insights', signedIn: false },
+  { to: '/analytics', label: 'Job market', signedIn: false },
   ...(HOSTED ? [{ to: '/help/getting-started', label: 'Help', signedIn: false }, { to: '/blog', label: 'Blog', signedIn: false }, { to: '/extension', label: 'Extension', signedIn: false }, { to: '/report', label: 'Report a problem', signedIn: false }] : []),
 ];
 
