@@ -8,6 +8,7 @@ export const onRequestGet: PagesFunction = async ({ request, params, next }) => 
   const id = String(params.id ?? '');
   if (!BOT.test(request.headers.get('user-agent') ?? '') || !UUID.test(id)) return next();
   const res = await fetch(`https://api.careeragent.fyi/v1/seo/jobs/${id}`).catch(() => null);
-  if (!res?.ok) return next();
-  return new Response(res.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+  if (!res || (!res.ok && res.status !== 410)) return next();
+  // 410 (expired job) must reach the crawler as 410, not fall through to the app shell's 200.
+  return new Response(res.body, { status: res.status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
 };

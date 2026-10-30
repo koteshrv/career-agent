@@ -5,7 +5,7 @@
 # - Rules win over files, so nothing here may cover a built page: /jobs/:id is one segment and leaves the static
 #   /jobs/<skill>/<city>.html pages alone (an unknown skill or city is a real 404). The static pages written by
 #   scripts/build-content.mjs (/privacy, /terms, /refund, /shipping, /contact, /chatgpt, /mcp, /help*, /blog*) need no rule.
-# - functions/ runs first for its own routes (/jobs/:id for crawlers, /sitemap-jobs.xml, /api/geo); when the
+# - functions/ runs first for its own routes (/jobs/:id for crawlers, /sitemap.xml, /sitemap-jobs/*, /api/geo); when the
 #   /jobs/:id function hands a person on with next(), the rule below still serves the shell.
 /signup /signin 301
 /jobs / 200
