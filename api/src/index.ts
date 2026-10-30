@@ -1,6 +1,7 @@
-import app from "./app";
+import app, { bootWarm } from "./app";
 import { config } from "./config";
 import { migrate } from "./migrate";
+import { startKeepWarm } from "./warm";
 
 /**
  * Process entry point: brings the database schema up to date, then boots the
@@ -12,6 +13,7 @@ async function main() {
   const ran = await migrate();
   if (ran.length > 0) app.log.info({ migrations: ran }, 'Applied database migrations');
   await app.listen({ port: config.port, host: '0.0.0.0' });
+  startKeepWarm(app.log, bootWarm);
 }
 
 // `docker stop` sends SIGTERM. app.close() stops accepting connections, lets

@@ -23,6 +23,7 @@ import {
   setCookie,
   sha256,
 } from './session';
+import { warmCandidates } from './matching';
 
 const CODE_TTL = '10 minutes';
 const MAX_CODE_ATTEMPTS = 5;
@@ -193,6 +194,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (err instanceof SaasError && err.statusCode === 401) return null;
       throw err;
     });
+    if (user) warmCandidates(user.id, request.log); // every signed-in page load asks this first: For you is ready when they open it
     return user ? getSessionPayload(user.id) : { user: null };
   });
 

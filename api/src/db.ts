@@ -13,6 +13,8 @@ const pool = new Pool({
   // this is a shared crowdsourced API, so no single request's query should
   // be able to starve the pool for everyone else.
   statement_timeout: 10_000,
+  // Short queries only: compiling a plan costs more than it saves here, most of all on the Pi's cores.
+  options: '-c jit=off',
 });
 
 class PgStatement {

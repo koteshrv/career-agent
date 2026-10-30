@@ -486,7 +486,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
   });
 
   it('aggregates active countries via GET /v1/countries', async () => {
-    await redis.del('cache:countries'); // the route keeps its answer 10 minutes in Redis
+    resetCompanyIndex(); // the route keeps its answer in src/warm.ts
     // Seed 2 jobs in IN and 1 job in US
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, country_code)

@@ -6,6 +6,8 @@ import { DB, pool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { statsRoutes } from './stats';
 import { checkRateLimit, incrementCounter, redis } from './redis';
+import { timed, timingHeader, timingStore } from './timing';
+import { resetWarm, warmCached } from './warm';
 import { notifyAdmins } from './notify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -324,6 +326,19 @@ async function withinBudget(request: FastifyRequest, budget: Budget, amount: num
 
 // The health probe and the payment provider's webhooks (server-to-server, signed) skip the blanket per-IP limit.
 const exemptFromGlobalLimit = (path: string) => path === '/health' || path.startsWith('/v1/billing/webhooks/');
+
+// Where a request's time went: a Server-Timing header on every response, and a log field on slow ones. First hook, so
+// everything after it runs inside the store. Marks come from src/timing.ts (the caches, stage 1).
+const SLOW_REQUEST_MS = 500;
+app.addHook('onRequest', (_request, _reply, done) => { timingStore.run({ start: performance.now(), marks: [] }, () => done()); });
+app.addHook('onSend', async (_request, reply, payload) => {
+  const timing = timingHeader();
+  if (timing) reply.header('Server-Timing', timing);
+  return payload;
+});
+app.addHook('onResponse', async (request, reply) => {
+  if (reply.elapsedTime >= SLOW_REQUEST_MS) request.log.info({ timing: reply.getHeader('Server-Timing') }, 'Slow request');
+});
 
 app.addHook('onRequest', async (request, reply) => {
   reply.header('x-request-id', request.id);
@@ -755,24 +770,9 @@ app.post('/v1/jobs/check', { preValidation: [(app as any).authenticate] }, async
   });
 });
 
-// The unfiltered feed and the country-only first page are what every visitor's first load asks for, and both run a
-// window over the whole active index (~0.7-0.9 s on 100,000 jobs). 120 s in process keeps a burst of first loads
-// from queueing on the pool; quota is still charged per request.
-// ponytail: in-process, like the company index; move to Redis if the API ever runs as several replicas.
-const FEED_CACHE_MS = 120_000;
-const FEED_CACHE_MAX = 200;
-const feedCache = new Map<string, { loadedAt: number; value: Promise<any> }>();
-
-function cachedFeed<T>(key: string, load: () => Promise<T>): Promise<T> {
-  const hit = feedCache.get(key);
-  if (hit && Date.now() - hit.loadedAt < FEED_CACHE_MS) return hit.value;
-  if (feedCache.size >= FEED_CACHE_MAX) feedCache.clear(); // bounded: limit x offset is the whole key space
-  const value = load();
-  feedCache.set(key, { loadedAt: Date.now(), value });
-  // A failed load is not served to the next caller.
-  value.catch(() => feedCache.get(key)?.value === value && feedCache.delete(key));
-  return value;
-}
+// The unfiltered feed and the country-only first page are what every visitor's first load asks for: kept in src/warm.ts
+// (a reader never waits for a refresh). Quota is still charged per request.
+const FEED_CACHE_MS = 5 * 60_000;
 
 /** 429 for a principal that has used its whole daily quota (src/quota.ts). */
 function quotaReached(reply: FastifyReply, principal: Principal) {
@@ -828,22 +828,20 @@ const flagParam = (v: unknown) => v === '1' || v === 'true';
  */
 function defaultFeed(country?: string | null, includeHidden = false): Promise<any[]> {
   const cond = country ? countryCondition([country]) : null;
-  return cachedFeed(`default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`, async () => withGroupInfo((await DB.prepare(`
-    WITH ranked_jobs AS (
-      SELECT id, company, title, location, workplace_type, country_code, employment_type,
-             COALESCE(apply_url, url) AS url,
-             COALESCE(posted_at, created_at) AS posted_at, group_id, ${JOB_FLAG_COLUMNS()},
-             ROW_NUMBER() OVER (PARTITION BY LOWER(TRIM(company)) ORDER BY posted_at DESC NULLS LAST, created_at DESC) as rn
+  return warmCached(`default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`, FEED_CACHE_MS, async () => timed('feed_db', async () => withGroupInfo((await DB.prepare(`
+    WITH newest AS (
+      SELECT DISTINCT ON (LOWER(TRIM(company))) id, COALESCE(posted_at, created_at) AS sort_at
       FROM jobs
       WHERE is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}${cond ? ` AND (${cond.sql})` : ''}
+      ORDER BY LOWER(TRIM(company)), posted_at DESC NULLS LAST, created_at DESC
+    ), page AS (
+      SELECT id, sort_at FROM newest ORDER BY sort_at DESC NULLS LAST, id LIMIT ?
     )
-    SELECT id, group_id, company, title, location, workplace_type, country_code, employment_type, url, posted_at,
-           source, source_url, apply_process, hidden_reason, company_type
-    FROM ranked_jobs
-    WHERE rn <= 1
-    ORDER BY posted_at DESC NULLS LAST, id
-    LIMIT ?
-  `).bind(...(cond?.params ?? []), DEFAULT_FEED_SIZE).all()).results));
+    SELECT j.id, j.group_id, j.company, j.title, j.location, j.workplace_type, j.country_code, j.employment_type,
+           COALESCE(j.apply_url, j.url) AS url, page.sort_at AS posted_at, ${JOB_FLAG_COLUMNS('j.')}
+    FROM page JOIN jobs j ON j.id = page.id
+    ORDER BY page.sort_at DESC NULLS LAST, j.id
+  `).bind(...(cond?.params ?? []), DEFAULT_FEED_SIZE).all()).results)), !includeHidden && (!country || country === 'IN'));
 }
 
 /**
@@ -1152,7 +1150,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const countryOnly = offset === 0 && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
   const { rows: candidates, total: counted } = countryOnly
-    ? await cachedFeed(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}:${includeHidden}`, search)
+    ? await warmCached(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}:${includeHidden}`, FEED_CACHE_MS, search)
     : await search();
   const more = candidates.length > pageLimit;
   const capped = cap !== null && more && offset + pageLimit >= cap;
@@ -1263,21 +1261,17 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
  * database one query per five minutes however often it is called.
  */
 type CompanyIndex = { companies: { name: string; job_count: number; visible_count: number }[]; activeJobs: number };
-// ponytail: in-process cache, fine for one API process. Move it to Redis if the API ever runs as several replicas.
-let companyIndex: { loadedAt: number; value: Promise<CompanyIndex> } | null = null;
 
-/** Drops the cached company list and feed pages. Used by the tests; the caches otherwise expire on their own. */
+/** Drops the cached lists. Used by the tests; otherwise src/warm.ts refreshes them in the background. */
 export function resetCompanyIndex(): void {
-  companyIndex = null;
-  feedCache.clear();
+  resetWarm();
 }
 
 export function loadCompanyIndex(): Promise<CompanyIndex> {
-  if (companyIndex && Date.now() - companyIndex.loadedAt < COMPANIES_CACHE_MS) return companyIndex.value;
   // The same employer appears with varying case and spacing; they are one
   // company, shown under its most common spelling. COLLATE "C" breaks a tie the same way under any server locale
   // (postgres:16-alpine's musl and pgvector/pgvector:pg16's glibc sort case differently): the capitalised spelling.
-  const value = DB.prepare(
+  return warmCached('companies', COMPANIES_CACHE_MS, () => timed('companies_db', () => DB.prepare(
     `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, COUNT(*)::int AS job_count,
             (COUNT(*) FILTER (WHERE hidden_reason IS NULL))::int AS visible_count
      FROM jobs
@@ -1286,11 +1280,7 @@ export function loadCompanyIndex(): Promise<CompanyIndex> {
      ORDER BY job_count DESC, name`
   )
     .all<{ name: string; job_count: number; visible_count: number }>()
-    .then(({ results }) => ({ companies: results, activeJobs: results.reduce((sum, c) => sum + c.job_count, 0) }));
-  companyIndex = { loadedAt: Date.now(), value };
-  // A failed load must not be served for the next half hour.
-  value.catch(() => resetCompanyIndex());
-  return value;
+    .then(({ results }) => ({ companies: results, activeJobs: results.reduce((sum, c) => sum + c.job_count, 0) }))), true);
 }
 
 app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
@@ -1320,25 +1310,22 @@ app.get('/v1/companies', { preValidation: [(app as any).authenticate] }, async (
  * Every ISO 3166-1 alpha-2 country with active jobs, its display name and how
  * many, by name. Frontends build their country filter from it.
  */
-const COUNTRIES_CACHE_KEY = 'cache:countries';
+const COUNTRIES_CACHE_MS = 10 * 60_000;
 const regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
-app.get('/v1/countries', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
-  // Counting is what the filter shows next to each country ("India (1,873)")
-  // and costs nothing over the DISTINCT this replaced: the aggregate scans
-  // the same rows either way (measured on 250,000 jobs: 146 ms -> 152 ms).
-  // A full-table GROUP BY on every filter load: kept 10 minutes in Redis (shared by replicas). Redis trouble just recomputes.
-  let rows: { code: string; count: number }[] | null = null;
-  try { rows = JSON.parse((await redis.get(COUNTRIES_CACHE_KEY)) ?? 'null'); } catch { /* recompute */ }
-  if (!rows) {
-    rows = (await DB.prepare(`
+// Counting is what the filter shows next to each country ("India (1,873)") and costs nothing over the DISTINCT this
+// replaced: the aggregate scans the same rows either way.
+function loadCountries(): Promise<{ code: string; count: number }[]> {
+  return warmCached('countries', COUNTRIES_CACHE_MS, () => timed('countries_db', async () => (await DB.prepare(`
       SELECT UPPER(country_code) AS code, COUNT(*)::int AS count
       FROM jobs
       WHERE is_flagged = false AND status = 'active' AND country_code IS NOT NULL AND length(trim(country_code)) = 2
       GROUP BY UPPER(country_code)
-    `).all<{ code: string; count: number }>()).results;
-    await redis.set(COUNTRIES_CACHE_KEY, JSON.stringify(rows), 'EX', 600).catch(() => undefined);
-  }
+    `).all<{ code: string; count: number }>()).results), true);
+}
+
+app.get('/v1/countries', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
+  const rows = await loadCountries();
   const result = { results: rows };
 
   const countries = result.results
@@ -1926,14 +1913,10 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
 const VISIBLE = `status = 'active' AND is_flagged = false AND hidden_reason IS NULL`;
 const SITEMAP_TTL_MS = 6 * 3600_000;
 const FRESH_DAYS = 3;
-let shardStarts: { at: number; ids: string[] } | null = null;
-async function getShardStarts(): Promise<string[]> {
-  if (shardStarts && Date.now() - shardStarts.at < SITEMAP_TTL_MS) return shardStarts.ids;
-  const rows = await DB.prepare(
+function getShardStarts(): Promise<string[]> {
+  return warmCached('sitemap-shards', SITEMAP_TTL_MS, () => timed('sitemap_db', async () => (await DB.prepare(
     `SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM jobs WHERE ${VISIBLE}) t WHERE (rn - 1) % ${SITEMAP_SHARD} = 0 ORDER BY id`
-  ).all<any>();
-  shardStarts = { at: Date.now(), ids: rows.results.map((r: any) => r.id) };
-  return shardStarts.ids;
+  ).all<any>()).results.map((r: any) => r.id as string)), true);
 }
 const sendXml = (reply: any, xml: string) => {
   reply.header('Cache-Control', 'public, s-maxage=43200');
@@ -1993,6 +1976,15 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 app.register(saasPlugin);
 app.register(statsRoutes);
 app.register(mcpRoutes);
+
+/** What src/warm.ts loads at boot, one at a time, so the first visitors after a deploy do not pay either. */
+export const bootWarm = {
+  feed: () => defaultFeed(null),
+  feedIndia: () => defaultFeed('IN'),
+  companies: loadCompanyIndex,
+  countries: loadCountries,
+  sitemap: getShardStarts,
+};
 
 app.addHook('onClose', async () => {
   await pool.end();

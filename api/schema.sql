@@ -754,3 +754,10 @@ CREATE TABLE IF NOT EXISTS stats_snapshot (
 );
 -- 0036_mcp_tokens: see migrations/0036_mcp_tokens.sql.
 ALTER TABLE node_tokens ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'node';
+
+-- 0039: the list routes' narrow indexes; see migrations/0039_list_route_indexes.sql.
+CREATE INDEX IF NOT EXISTS idx_jobs_active_company ON jobs (LOWER(TRIM(company)), posted_at DESC NULLS LAST, created_at DESC)
+  INCLUDE (company, id, hidden_reason, country_code) WHERE status = 'active' AND is_flagged = false;
+CREATE INDEX IF NOT EXISTS idx_jobs_visible_id ON jobs (id)
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+ALTER TABLE jobs SET (autovacuum_vacuum_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05);

@@ -1,5 +1,7 @@
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { singleFlight } from './singleflight';
+import { mark, timed } from '../timing';
+import { inBackground, keepWarmStarted } from '../warm';
 import { config } from '../config';
 import { createHash } from 'node:crypto';
 import { pool } from '../db';
@@ -313,7 +315,7 @@ export async function stage1(
       client.release(broken);
     }
   };
-  const [kRows, vRows] = await Promise.all([keyword(), vector()]);
+  const [kRows, vRows] = await Promise.all([timed('keyword', keyword), timed('vector', vector)]);
 
   const byId = new Map<string, any>();
   for (const r of vRows ?? []) byId.set(r.id, r);
@@ -360,17 +362,13 @@ export async function groupScores(userId: string, gks: string[]): Promise<Map<st
   return new Map(rows.map((r) => [r.gk, { score: r.score, verdict: r.verdict }]));
 }
 
-/** A stage 1 page for the response: the group's score (any member's), group_size and group_locations on each card. */
+/** A stage 1 page for the response: group_size and group_locations on each card (stage1 with minScore already set the group's score). */
 async function decorate(userId: string, p: Profile, jobs: Candidate[]): Promise<Candidate[]> {
-  const scores = await groupScores(userId, jobs.map((c) => c.gk));
   const withInfo = await withGroupInfo(
     jobs.map((c) => ({ ...c.item, group_id: c.group_id })) as { group_id: string | null; location?: string | null }[],
     { locRe: p.preferred_cities?.length ? p.preferred_cities.map((c) => `(?:${locationPattern(c)})`).join('|') : null, countries: p.country ? [p.country] : null }
   );
-  return jobs.map((c, i) => {
-    const g = scores.get(c.gk);
-    return { ...c, item: withInfo[i] as Record<string, unknown>, score: c.score ?? g?.score ?? null, verdict: c.verdict ?? g?.verdict ?? null };
-  });
+  return jobs.map((c, i) => ({ ...c, item: withInfo[i] as Record<string, unknown> }));
 }
 
 /** Remote regions (structured_metadata.remote_region, set by the seeder) each `open_to.remote` setting accepts. */
@@ -502,15 +500,17 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
 
 // ---------------------------------------------------------------- the candidates list, cached
 const CANDIDATES_TTL_S = 15 * 60;
+const CANDIDATES_KEEP_S = 60 * 60; // past the TTL, up to this: served at once while a background job recomputes it
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
 const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
 const candVersionKey = (userId: string) => `cand:ver:${userId}`;
 /**
- * The body of GET /v1/matches/candidates. Ranking is the slow part (3-8 s on prod), so each user's answer is kept for
- * 15 minutes in Redis, keyed by the exact request and the profile; a stored AI score busts it (storeScores bumps the user's cand:ver counter), and the
- * matching cron warms the default view. Redis trouble is never an error: the list is just computed.
+ * The body of GET /v1/matches/candidates. Ranking is the slow part (about 1 s on prod), so each user's answer is kept in
+ * Redis, keyed by the exact request and the profile; a stored AI score busts it (storeScores bumps the user's cand:ver counter), and the
+ * matching cron and a signed-in page load warm the default view. Fresh for 15 minutes, then served stale for up to an
+ * hour while a background job recomputes it. Redis trouble is never an error: the list is just computed.
  */
 export async function candidatesBody(
   userId: string, profile: Profile | null, opts: { limit: number; offset: number; filters: CandidateFilters; belowMin?: number }, log: FastifyBaseLogger
@@ -518,9 +518,9 @@ export async function candidatesBody(
   if (!profile) return { mode: 'keyword' as const, has_more: false, min_score: DEFAULT_MIN_SCORE, hidden_below_min: 0, candidates: [] };
   const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
   const key = `cand:${userId}:${ver}:${createHash('sha256').update(JSON.stringify([CANDIDATES_VERSION, opts, profile])).digest('hex').slice(0, 32)}`;
-  const hit = await redis.get(key).catch(() => null);
-  if (hit) { try { return JSON.parse(hit); } catch { /* recompute */ } }
-  return singleFlight(candidatesInflight, key, async () => {
+  const cached = await redis.pipeline().get(key).ttl(key).exec().catch(() => null);
+  const hit = cached?.[0]?.[1] as string | null | undefined;
+  const compute = () => singleFlight(candidatesInflight, key, () => timed('candidates_compute', async () => {
   const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
   const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters, minScore, belowMin: opts.belowMin }, log);
   out.jobs = await decorate(userId, profile, out.jobs);
@@ -537,8 +537,28 @@ export async function candidatesBody(
     ...(opts.belowMin ? { below_min: out.below_min.map(shape) } : {}),
     candidates: out.jobs.map(shape),
   };
-  await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_TTL_S).catch(() => undefined);
+  await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_KEEP_S).catch(() => undefined);
   return body;
+  }));
+  if (hit) {
+    try {
+      const body = JSON.parse(hit);
+      const stale = (cached?.[1]?.[1] as number) < CANDIDATES_KEEP_S - CANDIDATES_TTL_S;
+      if (stale) inBackground(key, compute);
+      mark('cache', stale ? 'stale' : 'hit');
+      return body;
+    } catch { /* recompute */ }
+  }
+  mark('cache', 'miss');
+  return compute();
+}
+
+/** Computes this user's default For you view in the background if it is not cached. Only in a serving process (not the tests). */
+export function warmCandidates(userId: string, log: FastifyBaseLogger): void {
+  if (!keepWarmStarted()) return;
+  inBackground(`cand:warm:${userId}`, async () => {
+    const profile = await getProfile(userId);
+    if (profile) await candidatesBody(userId, profile, { limit: 50, offset: 0, filters: {} }, log);
   });
 }
 
