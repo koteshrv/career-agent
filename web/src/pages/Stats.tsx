@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { Page } from '../components/ui/page';
 import { Skeleton } from '../components/ui/skeleton';
-import { fetcher, ApiError } from '../lib/api';
+import { API_BASE_URL, ApiError } from '../lib/api';
 import { useDocumentMeta } from '../lib/docMeta';
 import { NotFound } from './NotFound';
 
@@ -13,8 +13,15 @@ const label = (s: string) => s.replace(/[_-]/g, ' ').replace(/^./, (c) => c.toUp
 const n = (x: number) => x.toLocaleString('en-IN');
 const enc = encodeURIComponent;
 
+/** Public endpoints: no session JWT, so no bot check before the numbers show. */
+const get = async (url: string) => {
+  const res = await fetch(API_BASE_URL + url);
+  if (!res.ok) throw new ApiError(res.status, null, false, '');
+  return res.json();
+};
+
 function useStat<T>(path: string) {
-  const { data, error } = useSWR<T>(`/v1/stats/${path}`, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const { data, error } = useSWR<T>(`/v1/stats/${path}`, get, { revalidateOnFocus: false, shouldRetryOnError: false });
   return { data, notFound: error instanceof ApiError && error.status === 404, failed: !!error && !(error instanceof ApiError && error.status === 404) };
 }
 
