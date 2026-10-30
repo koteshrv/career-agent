@@ -11,11 +11,11 @@ export default defineConfig({
   server: {
     proxy: {
       '/v1': {
-        target: 'https://api.careeragent.fyi',
+        target: 'http://127.0.0.1:3100',
         changeOrigin: true,
       },
       '/api': {
-        target: 'https://api.careeragent.fyi',
+        target: 'http://127.0.0.1:3100',
         changeOrigin: true,
       },
     },
