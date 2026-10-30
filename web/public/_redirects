@@ -40,4 +40,6 @@
 /applications / 200
 /followups / 200
 /analytics / 200
+/open / 200
+/status / 200
 /logs / 200
