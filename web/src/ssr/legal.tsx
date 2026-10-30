@@ -4,9 +4,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { Privacy, Terms, Refund, Shipping, Contact } from '../pages/Legal';
+import { Chatgpt, Mcp } from '../pages/Mcp';
 import { routeConfig } from '../lib/routeMeta';
 
-const PAGES = { '/privacy': Privacy, '/terms': Terms, '/refund': Refund, '/shipping': Shipping, '/contact': Contact };
+const PAGES = { '/privacy': Privacy, '/terms': Terms, '/refund': Refund, '/shipping': Shipping, '/contact': Contact, '/chatgpt': Chatgpt, '/mcp': Mcp };
 
 export const LEGAL_PATHS = Object.keys(PAGES) as (keyof typeof PAGES)[];
 

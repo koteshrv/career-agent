@@ -43,6 +43,8 @@ const BlogIndex = lazy(() => import('./pages/Content').then((m) => ({ default: m
 const BlogPost = lazy(() => import('./pages/Content').then((m) => ({ default: m.BlogPost })));
 const ExtensionConnect = lazy(() => import('./pages/ExtensionConnect').then((m) => ({ default: m.ExtensionConnect })));
 const Extension = lazy(() => import('./pages/Extension').then((m) => ({ default: m.Extension })));
+const Chatgpt = lazy(() => import('./pages/Mcp').then((m) => ({ default: m.Chatgpt })));
+const Mcp = lazy(() => import('./pages/Mcp').then((m) => ({ default: m.Mcp })));
 const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Report })));
 const AdminReports = lazy(() => import('./pages/AdminReports').then((m) => ({ default: m.AdminReports })));
 const Share = lazy(() => import('./pages/Share').then((m) => ({ default: m.Share })));
@@ -95,6 +97,8 @@ function App() {
                         <Route path="/home" element={<Navigate to="/jobs" replace />} />
                         <Route path="/portals" element={<Portals />} />
                         <Route path="/about" element={<About />} />
+                        <Route path="/chatgpt" element={<Chatgpt />} />
+                        <Route path="/mcp" element={<Mcp />} />
                         <Route path="/privacy" element={<Privacy />} />
                         <Route path="/terms" element={<Terms />} />
                         <Route path="/contact" element={<Contact />} />

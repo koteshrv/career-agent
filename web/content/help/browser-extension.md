@@ -55,3 +55,7 @@ Once the extension is connected to your account (see above), it can ask the AI w
 ## What it stores
 
 Your profile, pipeline and saved answers are kept in your CareerAgent account, so every device shows the same. This version of the extension still keeps its own copy on your computer, with your resumes: jobs you save with it go into your account the next time you open CareerAgent in the same browser, and the answers it saved are copied into your account the first time you sign in there. A later version will read your account directly. An optional setting to share anonymous statistics with the community index is off unless you turn it on.
+
+## Searching from an AI assistant
+
+Separate from the extension, you can search CareerAgent's jobs from [ChatGPT](/chatgpt) or any [MCP client](/mcp) such as Claude or Cursor. It needs no account and only reads.

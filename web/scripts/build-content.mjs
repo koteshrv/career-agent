@@ -61,8 +61,10 @@ function writePage(path, { title, description, body, type = 'website', jsonLd })
 
 const ssrDir = new URL('dist-ssr/', root);
 await build({ root: fileURLToPath(root), logLevel: 'warn', build: { ssr: 'src/ssr/legal.tsx', outDir: fileURLToPath(ssrDir), emptyOutDir: true } });
+let legal_count = 0;
 try {
   const legal = await import(new URL('legal.js', ssrDir).href);
+  legal_count = legal.LEGAL_PATHS.length;
   for (const path of legal.LEGAL_PATHS) writePage(path, legal.render(path));
 } finally {
   rmSync(ssrDir, { recursive: true, force: true });
@@ -126,4 +128,4 @@ ${rssItems.join('\n')}
 const sitemapFile = new URL('sitemap-static.xml', dist);
 const urls = sitemap.map((u) => `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n  </url>`).join('\n');
 writeFileSync(sitemapFile, swap(readFileSync(sitemapFile, 'utf8'), /<\/urlset>/, `${urls}\n</urlset>`));
-console.log(`build-content: ${sitemap.length} pages, ${rssItems.length} RSS items, 5 legal pages`);
+console.log(`build-content: ${sitemap.length} pages, ${rssItems.length} RSS items, ${legal_count} static pages`);

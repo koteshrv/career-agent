@@ -17,7 +17,7 @@ export function Extension() {
       <h2 className="mt-8 text-lg font-medium text-foreground">Privacy</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         The extension fills forms and stops; nothing is submitted for you. Sharing job postings with the public index is off until you turn it on. Details are in the{' '}
-        <Link to="/privacy" className={a}>privacy policy</Link>. Trouble installing? <Link to="/report" className={a}>Tell us</Link>.
+        <Link to="/privacy" className={a}>privacy policy</Link>. Searching from an AI assistant instead? See <Link to="/mcp" className={a}>MCP</Link> and <Link to="/chatgpt" className={a}>ChatGPT</Link>. Trouble installing? <Link to="/report" className={a}>Tell us</Link>.
       </p>
     </Page>
   );

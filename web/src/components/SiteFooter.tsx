@@ -25,6 +25,8 @@ function FooterLinks() {
       {hosted && <Link to="/blog" className={item}>Blog</Link>}
       {LEGAL.filter((l) => !BETA_FREE || !PAYMENT_PAGES.has(l.to)).map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
       <Link to="/portals" className={item}>Companies we index</Link>
+      <Link to="/chatgpt" className={item}>ChatGPT</Link>
+      <Link to="/mcp" className={item}>MCP</Link>
       {hosted && <Link to="/extension" className={item}>Extension</Link>}
       {hosted && <Link to="/report" className={item}>Report a problem</Link>}
     </>
