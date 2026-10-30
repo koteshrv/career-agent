@@ -1627,3 +1627,13 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     }
   });
 });
+
+describe('CORS', () => {
+  it('lets the web app PATCH: renaming and structuring a resume use it', async () => {
+    const res = await app.inject({
+      method: 'OPTIONS', url: '/v1/resumes/0fb5bbba-92e5-41d0-a7e7-f81c0b4e64a9',
+      headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'PATCH' },
+    });
+    expect(String(res.headers['access-control-allow-methods'])).toContain('PATCH');
+  });
+});

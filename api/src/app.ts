@@ -176,7 +176,7 @@ const SITE_CORS = {
   // x-node-token is for self-hosted installs, which call server-side; listed so
   // a browser-based tool can send one too.
   allowedHeaders: ['Content-Type', 'Authorization', 'x-node-id', 'x-node-token'],
-  methods: ['POST', 'GET', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['POST', 'GET', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   // The SaaS routes (src/saas) authenticate with the ca_session cookie.
   credentials: true,
   maxAge: 600,
