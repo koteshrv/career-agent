@@ -10,6 +10,12 @@
 /signup /signin 301
 /jobs / 200
 /jobs/:id / 200
+/companies / 200
+/companies/:slug / 200
+/skills / 200
+/skills/:skill / 200
+/insights / 200
+/insights/:category / 200
 /matches / 200
 /matches/:id / 200
 /portals / 200
