@@ -49,7 +49,7 @@ export function Analytics() {
         <div className="mt-4 flex flex-wrap gap-2">
           {chips.map(({ f, v }) => (
             <button key={f + v} type="button" onClick={() => toggle(f, v)} aria-label={`Remove ${TITLES[f]} filter ${v}`} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-sm max-lg:min-h-11">
-              <span className="text-muted-foreground">{TITLES[f]}:</span> {f === 'work_mode' || f === 'seniority' ? label(v) : v} <X className="size-3.5" aria-hidden="true" />
+              <span className="text-muted-foreground">{TITLES[f]}:</span> {f === 'work_mode' || f === 'seniority' || f === 'category' ? label(v) : v} <X className="size-3.5" aria-hidden="true" />
             </button>
           ))}
           <button type="button" onClick={() => setSp(new URLSearchParams(), { replace: true })} className="px-2 text-sm text-muted-foreground underline underline-offset-4 max-lg:min-h-11">Clear all</button>
@@ -71,7 +71,7 @@ export function Analytics() {
               <section key={f} aria-labelledby={`facet-${f}`}>
                 <h2 id={`facet-${f}`} className="mb-2 text-sm font-medium text-muted-foreground">{TITLES[f]}</h2>
                 {!rows ? <div role="status" aria-label="Loading" className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-8" />)}</div>
-                  : rows.length ? <Bars rows={rows.slice(0, 12)} selected={filters.getAll(f)} onPick={(v) => toggle(f, v)} pretty={f === 'work_mode' || f === 'seniority'} />
+                  : rows.length ? <Bars rows={rows.slice(0, 12)} selected={filters.getAll(f)} onPick={(v) => toggle(f, v)} pretty={f === 'work_mode' || f === 'seniority' || f === 'category'} />
                   : <p className="text-sm text-muted-foreground">Nothing matches these filters.</p>}
               </section>
             );
