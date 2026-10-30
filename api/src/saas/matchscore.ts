@@ -58,9 +58,18 @@ const words = (s: string) => {
   return t.split(/[^a-z0-9+#.]+/).map((w) => w.replace(/^\.+|\.+$/g, '')).filter((w) => w && !STOP.has(w));
 };
 
+// One page of For you checks thousands of skill pairs; compiling a RegExp per check took seconds on the Pi.
+const WORD_RE = new Map<string, RegExp>();
 function hasWord(hay: string, needle: string): boolean {
   const n = needle.trim().toLowerCase();
-  return n !== '' && new RegExp(`(?<![a-z0-9])${escapeRe(n)}(?![a-z0-9])`).test(hay);
+  if (n === '') return false;
+  let re = WORD_RE.get(n);
+  if (!re) {
+    if (WORD_RE.size >= 5000) WORD_RE.clear(); // ponytail: wholesale clear; an LRU if real traffic churns it
+    re = new RegExp(`(?<![a-z0-9])${escapeRe(n)}(?![a-z0-9])`);
+    WORD_RE.set(n, re);
+  }
+  return re.test(hay);
 }
 /** The spellings of one skill to look for in free text. */
 function spellings(skill: string): string[] {

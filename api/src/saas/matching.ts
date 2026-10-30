@@ -65,6 +65,9 @@ const EMBED_LOCK = 727276;
 export const JOB_ITEM_COLUMNS = `j.id, j.company, j.title, j.location, j.workplace_type, j.country_code, j.employment_type,
   COALESCE(j.apply_url, j.url) AS url, COALESCE(j.posted_at, j.created_at) AS posted_at, ${JOB_FLAG_COLUMNS('j.')}`;
 
+/** What scoring and pay read from structured_metadata for the For you list (jobSkills, jobYears, payLpa). */
+const LIST_META_KEYS = ['tech_stack', 'required_skills', 'rules', 'yoe_min', 'yoe_max', 'salary_min', 'salary_max', 'currency', 'salary_period'];
+
 export const minScoreSql = (p: string) => `COALESCE((${p}.profile->>'min_score')::int, ${DEFAULT_MIN_SCORE})`;
 
 /**
@@ -233,9 +236,16 @@ export async function stage1(
     if (rows[0].n > 0) { search = q; where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`; } // both retrievals
     else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
   }
-  const select = `SELECT ${JOB_ITEM_COLUMNS}, j.group_id, ${GROUP_KEY('j.')} AS gk, s.score, s.verdict, j.structured_metadata AS meta,
+  // The list (minScore set) never returns descriptions and scores on skills when a job has them: reading ~600 whole
+  // descriptions and metadata blobs out of TOAST was most of For you's seconds on the Pi. The cron still needs the text.
+  const forList = opts.minScore !== undefined;
+  const metaCol = forList
+    ? `jsonb_build_object(${LIST_META_KEYS.map((k) => `'${k}', j.structured_metadata->'${k}'`).join(', ')})`
+    : 'j.structured_metadata';
+  const descCol = `left(coalesce(j.cleaned_description, j.raw_description, ''), 4000)`;
+  const select = `SELECT ${JOB_ITEM_COLUMNS}, j.group_id, ${GROUP_KEY('j.')} AS gk, s.score, s.verdict, ${metaCol} AS meta,
       j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max,
-      left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description`;
+      ${forList ? `CASE WHEN cardinality(j.skills) > 0 THEN '' ELSE ${descCol} END` : descCol} AS description`;
   const from = `FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id`;
   const fetch = Math.min((offset + limit) * 4, 1000);
 
