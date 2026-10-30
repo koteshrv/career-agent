@@ -17,6 +17,7 @@ import {
   type Principal,
 } from './quota';
 import { verifyNodeToken } from './saas/nodeTokens';
+import { jobPostingLd, sitemapIndex, urlset, SITEMAP_SHARD } from './seo';
 
 export function getTrustedClientIp(request: { headers: Record<string, string | string[] | undefined> }): string | undefined {
   if (!config.trustedIpHeader) return undefined;
@@ -1801,15 +1802,22 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
 
   const job = await DB.prepare(
-    `SELECT id, company, title, country_code, posted_at, created_at, location, cities[1] AS city,
+    `SELECT id, company, title, country_code, posted_at, created_at, last_verified_at, location, cities[1] AS city,
+            employment_type, workplace_type, structured_metadata AS metadata, (status = 'active' AND is_flagged = false) AS live,
             COALESCE(apply_url, url) AS apply_url, source, source_url, hidden_reason,
             LEFT(COALESCE(cleaned_description, raw_description, ''), ${SEO_EXCERPT_CHARS + 1}) AS description
      FROM jobs
-     WHERE id = ? AND status = 'active' AND is_flagged = false`
+     WHERE id = ?`
   ).bind(id).first<any>();
 
   if (!job) {
     return reply.status(404).send({ error: 'Job not found' });
+  }
+  if (!job.live) {
+    // Expired or removed: 410 tells Google to drop it for good. No JSON-LD, and the page must not be indexed.
+    reply.header('Cache-Control', 'public, s-maxage=3600');
+    return reply.status(410).header('Content-Type', 'text/html; charset=utf-8')
+      .send('<!DOCTYPE html><html><head><title>Job no longer available</title><meta name="robots" content="noindex"></head><body><h1>This job is no longer available</h1></body></html>');
   }
   await chargeQuota(principal, 1, request.log);
 
@@ -1823,36 +1831,19 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const applyTarget: string = (APPLY_VIA_SOURCE.has(job.source) && job.source_url) || job.apply_url || '';
   const applyUrl = /^https?:\/\//i.test(applyTarget) ? applyTarget : null; // never a javascript: link
   // A hidden job (staffing, scam, junk, ghost) gets no structured data and asks not to be indexed.
-  const withLd = !NO_JSONLD_SOURCES.has(job.source) && !job.hidden_reason;
 
-  const jsonLd = {
-    "@context": "https://schema.org/",
-    "@type": "JobPosting",
-    "title": title,
-    "description": excerpt,
-    "datePosted": job.posted_at || job.created_at,
-    "url": jobUrl,
-    "hiringOrganization": {
-      "@type": "Organization",
-      "name": company
-    },
-    // Only a country the job really has: a guessed one tells search engines the wrong place.
-    ...(job.country_code ? {
-      "jobLocation": {
-        "@type": "Place",
-        "address": {
-          "@type": "PostalAddress",
-          "addressCountry": job.country_code
-        }
-      }
-    } : {}),
-  };
+  const jsonLd = jobPostingLd({
+    title, company, description: excerpt, url: jobUrl, posted_at: job.posted_at, created_at: job.created_at,
+    last_verified_at: job.last_verified_at, country_code: job.country_code, location: job.location, city,
+    employment_type: job.employment_type, workplace_type: job.workplace_type, metadata: job.metadata,
+  });
+  const withLd = !!jsonLd && !NO_JSONLD_SOURCES.has(job.source) && !job.hidden_reason;
 
   // Every interpolated value is scraped text: escape it, and keep the JSON-LD
   // from closing its own <script> tag.
   const t = escapeHtml(title);
   const c = escapeHtml(company);
-  const ld = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
+  const ld = JSON.stringify(jsonLd ?? {}).replace(/</g, '\\u003c');
   const pt = escapeHtml(pageTitle);
   const html = `<!DOCTYPE html>
 <html>
@@ -1879,26 +1870,58 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   return reply.send(html);
 });
 
-app.get('/v1/seo/sitemap.xml', async (request, reply) => {
+// Sitemaps. Visible = what the site shows; hidden/flagged/expired jobs never appear. Shards are keyset ranges over id
+// (stable order, no OFFSET): the shard start ids are the 1st, 50,001st, ... visible ids, cached for SITEMAP_TTL_MS so the
+// index and each shard cost one indexed range scan, not a count of 280k rows. Idea after freehire's sitemap.ts (MIT).
+const VISIBLE = `status = 'active' AND is_flagged = false AND hidden_reason IS NULL`;
+const SITEMAP_TTL_MS = 6 * 3600_000;
+const FRESH_DAYS = 3;
+let shardStarts: { at: number; ids: string[] } | null = null;
+async function getShardStarts(): Promise<string[]> {
+  if (shardStarts && Date.now() - shardStarts.at < SITEMAP_TTL_MS) return shardStarts.ids;
   const rows = await DB.prepare(
-    `SELECT id, COALESCE(posted_at, created_at) AS lastmod
-     FROM jobs
-     WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL
-     ORDER BY COALESCE(posted_at, created_at) DESC
-     LIMIT 10000`
+    `SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM jobs WHERE ${VISIBLE}) t WHERE (rn - 1) % ${SITEMAP_SHARD} = 0 ORDER BY id`
   ).all<any>();
-
-  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`;
-  for (const row of rows.results) {
-    const url = `https://careeragent.fyi/jobs/${row.id}`;
-    const date = new Date(row.lastmod).toISOString().split('T')[0];
-    xml += `\n  <url>\n    <loc>${url}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`;
-  }
-  xml += `\n</urlset>`;
-
+  shardStarts = { at: Date.now(), ids: rows.results.map((r: any) => r.id) };
+  return shardStarts.ids;
+}
+const sendXml = (reply: any, xml: string) => {
   reply.header('Cache-Control', 'public, s-maxage=43200');
   reply.header('Content-Type', 'application/xml');
   return reply.send(xml);
+};
+
+// The index, served by the web app at /sitemap.xml (a sitemap may only list URLs on its own host).
+app.get('/v1/seo/sitemap.xml', async (_request, reply) => {
+  const n = (await getShardStarts()).length;
+  const base = 'https://careeragent.fyi';
+  return sendXml(reply, sitemapIndex([
+    `${base}/sitemap-static.xml`, `${base}/sitemap-jobs/fresh.xml`,
+    ...Array.from({ length: n }, (_, i) => `${base}/sitemap-jobs/${i}.xml`),
+  ]));
+});
+
+// :name is "fresh.xml" (posted in the last 3 days, newest first) or "<shard>.xml".
+app.get('/v1/seo/sitemap-jobs/:name', async (request, reply) => {
+  const name = String((request.params as any)?.name ?? '');
+  const lastmod = `COALESCE(last_verified_at, posted_at, created_at)`;
+  if (name === 'fresh.xml') {
+    const rows = await DB.prepare(
+      `SELECT id, ${lastmod} AS lastmod FROM jobs
+       WHERE ${VISIBLE} AND COALESCE(posted_at, created_at) > now() - interval '${FRESH_DAYS} days'
+       ORDER BY COALESCE(posted_at, created_at) DESC LIMIT ${SITEMAP_SHARD}`
+    ).all<any>();
+    return sendXml(reply, urlset(rows.results));
+  }
+  const m = /^(\d{1,4})\.xml$/.exec(name);
+  const starts = await getShardStarts();
+  const i = m ? Number(m[1]) : -1;
+  if (i < 0 || i >= starts.length) return reply.status(404).send({ error: 'No such sitemap' });
+  const end = starts[i + 1];
+  const rows = await DB.prepare(
+    `SELECT id, ${lastmod} AS lastmod FROM jobs WHERE ${VISIBLE} AND id >= ?${end ? ' AND id < ?' : ''} ORDER BY id LIMIT ${SITEMAP_SHARD}`
+  ).bind(...(end ? [starts[i], end] : [starts[i]])).all<any>();
+  return sendXml(reply, urlset(rows.results));
 });
 
 /**
