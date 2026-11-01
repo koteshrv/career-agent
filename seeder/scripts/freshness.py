@@ -154,12 +154,17 @@ def build_work(day, known):
     return counts
 
 
+def day_dir(args):
+    """fresh/<date>, or fresh/<date>-<run> when several runs share a calendar day (the run label is only a folder name)."""
+    return FRESH / (args.date + ("-" + args.run if getattr(args, "run", "") else ""))
+
+
 def pull(args):
-    day = FRESH / args.date
+    day = day_dir(args)
     day.mkdir(parents=True, exist_ok=True)
     tool = CLAUDE / "scripts"
     env = dict(os.environ, PULL_OUT=str(day), SEEDER_DIR=str(REPO))
-    for _ in range(2):  # boards that errored get a second try; pull_listings skips the ones done
+    for _ in range(0 if args.skip_listings else 2):  # boards that errored get a second try; pull_listings skips the ones done
         subprocess.run([sys.executable, str(tool / "pull_listings.py"), "--entries", str(FRESH / "boards.json"),
                         "--workers", str(args.workers)], env=env, check=True)
     known, _ = read_known(FRESH / "known.tsv")
@@ -261,7 +266,7 @@ def prepare_new(results, names, staffing):
 
 def apply(args):
     from database import pg
-    day = FRESH / args.date
+    day = day_dir(args)
     if not (day / "PULLED").exists():
         sys.exit(f"{day}: pull has not finished (no PULLED). Nothing done, nothing closed.")
     if args.apply and (day / "APPLIED").exists() and not args.force:
@@ -333,11 +338,14 @@ def main():
     sub.add_parser("init")
     p = sub.add_parser("pull")
     p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--run", default="", help="folder suffix when several runs share a day")
+    p.add_argument("--skip-listings", action="store_true", help="the listings were pulled elsewhere (sharded): only gate and fetch descriptions")
     p.add_argument("--workers", type=int, default=16)
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--host-delay", type=float, default=1.0)
     p = sub.add_parser("apply")
     p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--run", default="", help="folder suffix when several runs share a day")
     p.add_argument("--apply", action="store_true", help="write; without it a dry run that prints what would close")
     p.add_argument("--allow-mass-close", action="store_true", help="override the per-run brake, this run")
     p.add_argument("--release-board", action="append", default=[], help="override the per-board brake for a board")
