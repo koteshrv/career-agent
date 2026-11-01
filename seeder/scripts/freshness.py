@@ -216,14 +216,14 @@ def extra_meta(r):
     return meta
 
 
-def to_row(r):
-    """Same shape as push_final.py's rows: the seeder's normaliser, rules-only metadata."""
+def to_row(r, ai_meta=None):
+    """Same shape as push_final.py's rows: the seeder's normaliser; rules-only metadata, or ai_meta under the extra keys."""
     from database.db import _row_for_sync
     usable = bool(r.get("text")) and (r.get("quality") or "ok") == "ok"
     ns = SimpleNamespace(
         id=None, fingerprint=r["fingerprint"], company=r["company"], title=r["title"], url=r["url"],
         location=r.get("location"), ats_provider=r.get("provider"), raw_description=r["text"] if usable else None,
-        cleaned_description=None, structured_metadata=json.dumps(extra_meta(r)), status="fetched", workplace=None,
+        cleaned_description=None, structured_metadata=json.dumps({**(ai_meta or {}), **extra_meta(r)}), status="fetched", workplace=None,
         date_posted=r.get("date_posted") or epoch_iso((r.get("listing") or {}).get("postedAt")))
     row = _row_for_sync(ns)
     if r.get("gate_rule") not in REGION_RULES:
@@ -323,8 +323,8 @@ def report(plan, boards, keep, day, args, conn):
     (day / name).write_text(json.dumps(summary, default=dict), encoding="utf-8")
     with open(day / "enrichment_queue.jsonl", "w", encoding="utf-8") as f:
         for r in keep:
-            f.write(json.dumps({"fingerprint": r["fingerprint"], "company": r["company"], "title": r["title"]},
-                               ensure_ascii=False) + "\n")
+            # the whole result row: scripts/enrich_new.py enriches from it and builds the final row with to_row
+            f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
 
 
 def main():
