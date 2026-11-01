@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // src/saas/ai.ts imports the whole app: mock what it pulls in, so no database or Redis is touched.
-vi.mock('../src/db', () => ({ pool: { query: vi.fn(), on: vi.fn(), connect: vi.fn(), end: vi.fn() } }));
+const mockPool = { query: vi.fn(), on: vi.fn(), connect: vi.fn(), end: vi.fn() };
+vi.mock('../src/db', () => ({ pool: mockPool, readPool: mockPool }));
 vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready', get: vi.fn(), set: vi.fn(), mget: vi.fn() }, checkRateLimit: vi.fn(async () => true) }));
 
 const ai = await import('../src/saas/ai');

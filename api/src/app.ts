@@ -2,7 +2,7 @@ import Fastify, { FastifyRequest, FastifyError, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
-import { DB, pool } from './db';
+import { DB, pool, readPool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { statsRoutes } from './stats';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -828,7 +828,7 @@ const flagParam = (v: unknown) => v === '1' || v === 'true';
  */
 function defaultFeed(country?: string | null, includeHidden = false): Promise<any[]> {
   const cond = country ? countryCondition([country]) : null;
-  return warmCached(`default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`, FEED_CACHE_MS, async () => timed('feed_db', async () => withGroupInfo((await DB.prepare(`
+  return warmCached(`default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`, FEED_CACHE_MS, async () => timed('feed_db', async () => withGroupInfo((await DB.read(`
     WITH newest AS (
       SELECT DISTINCT ON (LOWER(TRIM(company))) id, COALESCE(posted_at, created_at) AS sort_at
       FROM jobs
@@ -1000,7 +1000,7 @@ export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; t
   `;
 
   const run = (text: string, values: any[]) => {
-    const statement = DB.prepare(text).bind(...values);
+    const statement = DB.read(text).bind(...values);
     return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
   };
 
@@ -1206,7 +1206,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
 
   let job: any = null;
   if (!isFingerprint) {
-    job = await DB.prepare(`
+    job = await DB.read(`
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
@@ -1216,7 +1216,7 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
       WHERE id = ? AND is_flagged = false AND status = 'active'
     `).bind(idParam).first();
   } else {
-    job = await DB.prepare(`
+    job = await DB.read(`
       SELECT id, company, title, location, workplace_type, country_code, employment_type,
              COALESCE(apply_url, url) AS url,
              COALESCE(posted_at, created_at) AS posted_at,
@@ -1235,13 +1235,13 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
   // The other postings of the same job (one per location): active members, each with its own apply link.
   const { group_id: groupId, ...card } = job;
   const members = groupId
-    ? (await pool.query(
+    ? (await readPool.query(
         `SELECT id, location, country_code, COALESCE(apply_url, url) AS url, COALESCE(posted_at, created_at) AS posted_at
          FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false
          ORDER BY location NULLS LAST, id LIMIT ${MAX_GROUP_MEMBERS}`, [groupId])).rows
     : [{ id: card.id, location: card.location, country_code: card.country_code, url: card.url, posted_at: card.posted_at }];
   const groupSize = groupId
-    ? (await pool.query(`SELECT count(*)::int AS n FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false`, [groupId])).rows[0].n
+    ? (await readPool.query(`SELECT count(*)::int AS n FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false`, [groupId])).rows[0].n
     : 1;
 
   // Only a found job is cacheable. A job hidden by reports can therefore
@@ -1271,7 +1271,7 @@ export function loadCompanyIndex(): Promise<CompanyIndex> {
   // The same employer appears with varying case and spacing; they are one
   // company, shown under its most common spelling. COLLATE "C" breaks a tie the same way under any server locale
   // (postgres:16-alpine's musl and pgvector/pgvector:pg16's glibc sort case differently): the capitalised spelling.
-  return warmCached('companies', COMPANIES_CACHE_MS, () => timed('companies_db', () => DB.prepare(
+  return warmCached('companies', COMPANIES_CACHE_MS, () => timed('companies_db', () => DB.read(
     `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, COUNT(*)::int AS job_count,
             (COUNT(*) FILTER (WHERE hidden_reason IS NULL))::int AS visible_count
      FROM jobs
@@ -1316,7 +1316,7 @@ const regionDisplayNames = new Intl.DisplayNames(['en'], { type: 'region' });
 // Counting is what the filter shows next to each country ("India (1,873)") and costs nothing over the DISTINCT this
 // replaced: the aggregate scans the same rows either way.
 function loadCountries(): Promise<{ code: string; count: number }[]> {
-  return warmCached('countries', COUNTRIES_CACHE_MS, () => timed('countries_db', async () => (await DB.prepare(`
+  return warmCached('countries', COUNTRIES_CACHE_MS, () => timed('countries_db', async () => (await DB.read(`
       SELECT UPPER(country_code) AS code, COUNT(*)::int AS count
       FROM jobs
       WHERE is_flagged = false AND status = 'active' AND country_code IS NOT NULL AND length(trim(country_code)) = 2
@@ -1768,14 +1768,17 @@ app.post('/v1/auth/session', async (request, reply) => {
 });
 
 app.get('/health', async (request, reply) => {
-  const [database, cache] = await Promise.allSettled([DB.prepare('SELECT 1').first(), redis.ping()]);
+  const [database, readDatabase, cache] = await Promise.allSettled([DB.prepare('SELECT 1').first(), DB.read('SELECT 1').first(), redis.ping()]);
   const databaseOk = database.status === 'fulfilled';
+  const readOk = readDatabase.status === 'fulfilled';
   const redisOk = cache.status === 'fulfilled';
   // Redis only backs rate limiting, which fails open, so without it the API
-  // is degraded but still serving: 503 is reserved for the database.
-  return reply.status(databaseOk ? 200 : 503).send({
-    status: databaseOk && redisOk ? 'ok' : 'degraded',
+  // is degraded but still serving. 503 only when neither database answers: with just
+  // the primary down, reads still work (read-only mode, see the error handler).
+  return reply.status(databaseOk || readOk ? 200 : 503).send({
+    status: databaseOk && readOk && redisOk ? 'ok' : 'degraded',
     database: databaseOk ? 'ok' : 'unreachable',
+    read_database: readOk ? 'ok' : 'unreachable',
     redis: redisOk ? 'ok' : 'unreachable',
     version: config.version,
     commit: config.commit,
@@ -1791,7 +1794,20 @@ app.setNotFoundHandler((request, reply) => {
 // These are the client's mistake, not a server fault.
 const PG_BAD_INPUT_CODES = new Set(['22001', '22003', '22007', '22008', '22P02', '22021']);
 
+// A database that cannot be reached (as opposed to a query that failed): the primary is down, so writes cannot work.
+const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'ENOTFOUND', 'EHOSTUNREACH', '57P01', '57P02', '57P03']);
+function isConnectionError(error: FastifyError): boolean {
+  const code = String(error.code ?? '');
+  return CONNECTION_ERROR_CODES.has(code) || code.startsWith('08') ||
+    /timeout exceeded when trying to connect|Connection terminated|Connection refused/i.test(error.message ?? '');
+}
+
 app.setErrorHandler((error: FastifyError, request, reply) => {
+  if (isConnectionError(error)) {
+    request.log.error(error);
+    return reply.status(503).header('Retry-After', '30')
+      .send({ error: 'read_only', message: 'Writes are temporarily unavailable, please retry shortly' });
+  }
   const badInput = PG_BAD_INPUT_CODES.has(error.code);
   const statusCode = badInput
     ? 400
@@ -1814,7 +1830,7 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
 // An error on an idle pooled connection (Postgres restarting, a dropped
 // network link) is emitted on the pool itself. With no listener Node treats
 // it as an uncaught exception and the process exits.
-pool.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
+for (const p of new Set([pool, readPool])) p.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
 redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connection error'));
 
 // The SEO page carries an excerpt and a link, never the whole posting: it is public, crawled and edge-cached.
@@ -1839,7 +1855,7 @@ app.get('/v1/seo/jobs/:id', async (request, reply) => {
   const principal = seoPrincipalFor(request);
   if (await quotaExhausted(principal, request.log)) return quotaReached(reply, principal!);
 
-  const job = await DB.prepare(
+  const job = await DB.read(
     `SELECT id, company, title, country_code, posted_at, created_at, last_verified_at, location, cities[1] AS city,
             employment_type, workplace_type, structured_metadata AS metadata, (status = 'active' AND is_flagged = false) AS live,
             COALESCE(apply_url, url) AS apply_url, source, source_url, hidden_reason,
@@ -1914,7 +1930,7 @@ const VISIBLE = `status = 'active' AND is_flagged = false AND hidden_reason IS N
 const SITEMAP_TTL_MS = 6 * 3600_000;
 const FRESH_DAYS = 3;
 function getShardStarts(): Promise<string[]> {
-  return warmCached('sitemap-shards', SITEMAP_TTL_MS, () => timed('sitemap_db', async () => (await DB.prepare(
+  return warmCached('sitemap-shards', SITEMAP_TTL_MS, () => timed('sitemap_db', async () => (await DB.read(
     `SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM jobs WHERE ${VISIBLE}) t WHERE (rn - 1) % ${SITEMAP_SHARD} = 0 ORDER BY id`
   ).all<any>()).results.map((r: any) => r.id as string)), true);
 }
@@ -1939,7 +1955,7 @@ app.get('/v1/seo/sitemap-jobs/:name', async (request, reply) => {
   const name = String((request.params as any)?.name ?? '');
   const lastmod = `COALESCE(last_verified_at, posted_at, created_at)`;
   if (name === 'fresh.xml') {
-    const rows = await DB.prepare(
+    const rows = await DB.read(
       `SELECT id, ${lastmod} AS lastmod FROM jobs
        WHERE ${VISIBLE} AND COALESCE(posted_at, created_at) > now() - interval '${FRESH_DAYS} days'
        ORDER BY COALESCE(posted_at, created_at) DESC LIMIT ${SITEMAP_SHARD}`
@@ -1951,7 +1967,7 @@ app.get('/v1/seo/sitemap-jobs/:name', async (request, reply) => {
   const i = m ? Number(m[1]) : -1;
   if (i < 0 || i >= starts.length) return reply.status(404).send({ error: 'No such sitemap' });
   const end = starts[i + 1];
-  const rows = await DB.prepare(
+  const rows = await DB.read(
     `SELECT id, ${lastmod} AS lastmod FROM jobs WHERE ${VISIBLE} AND id >= ?${end ? ' AND id < ?' : ''} ORDER BY id LIMIT ${SITEMAP_SHARD}`
   ).bind(...(end ? [starts[i], end] : [starts[i]])).all<any>();
   return sendXml(reply, urlset(rows.results));
@@ -1987,7 +2003,7 @@ export const bootWarm = {
 };
 
 app.addHook('onClose', async () => {
-  await pool.end();
+  await Promise.all([...new Set([pool, readPool])].map((p) => p.end()));
   redis.disconnect();
 });
 

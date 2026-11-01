@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { applyLinkFor, countryCondition, getTrustedClientIp, ipKey, isPrivateIp, isValidUuid, loadCompanyIndex, sanitizeText, searchJobRows } from '../app';
 import { config } from '../config';
-import { DB, pool } from '../db';
+import { DB, readPool } from '../db';
 import { JOB_FLAG_COLUMNS } from '../groups';
 import { chargeQuota, quotaExhausted, type Principal } from '../quota';
 import { checkRateLimit, redis } from '../redis';
@@ -276,7 +276,7 @@ const VISIBLE = `status = 'active' AND is_flagged = false AND hidden_reason IS N
 
 async function loadJob(id: unknown, withDescription = false): Promise<any> {
   if (!isValidUuid(id)) throw new ToolError('That is not a job id. Ids look like the `id` of a search result.');
-  const row = await cached('job', { id, withDescription }, () => DB.prepare(
+  const row = await cached('job', { id, withDescription }, () => DB.read(
     `SELECT ${JOB_COLS}${withDescription ? `, LEFT(COALESCE(cleaned_description, raw_description, ''), ${DESCRIPTION_CHARS + 1}) AS description` : ''}
      FROM jobs WHERE id = ? AND ${VISIBLE}`
   ).bind(id).first());
@@ -310,7 +310,7 @@ export type MarketStats = {
 export async function computeMarket(): Promise<MarketStats> {
   const cc = countryCondition(['IN'])!;
   const where = `${VISIBLE} AND (${cc.sql.replace('?', '$1')})`;
-  const client = await pool.connect();
+  const client = await readPool.connect();
   try {
     await client.query(`BEGIN READ ONLY; SET LOCAL statement_timeout = '120s'`);
     const top = async (expr: string, from: string, n: number): Promise<Count[]> => (await client.query(
@@ -439,7 +439,7 @@ export const publicTools: Tool[] = [
       const name = sanitizeText(a.name).slice(0, 200).toLowerCase();
       const company = (await loadCompanyIndex()).companies.find((c) => c.visible_count > 0 && c.name.trim().toLowerCase() === name);
       if (!company) throw new ToolError('No employer with open jobs has exactly that name. Search for it by part of the name instead.');
-      const rows = await cached('company', { name }, async () => (await DB.prepare(
+      const rows = await cached('company', { name }, async () => (await DB.read(
         // LIKE so the trigram index narrows it; the equality makes it exact.
         `SELECT ${JOB_COLS} FROM jobs WHERE LOWER(company) LIKE ? AND LOWER(TRIM(company)) = ? AND ${VISIBLE}
          ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT 5`
@@ -460,7 +460,7 @@ export const publicTools: Tool[] = [
       const ids = asList(a.ids);
       const check = ids.slice(0, MAX_OPEN_CHECK);
       const valid = check.filter(isValidUuid);
-      const rows = valid.length ? await withSlot(() => pool.query(
+      const rows = valid.length ? await withSlot(() => readPool.query(
         `SELECT id, status, is_flagged, hidden_reason, last_verified_at FROM jobs WHERE id = ANY($1::uuid[])`, [valid]).then((r) => r.rows)) : [];
       const byId = new Map(rows.map((r) => [String(r.id).toLowerCase(), r]));
       const jobs = check.map((id) => {

@@ -23,8 +23,8 @@ const LAST_MANUAL_MIGRATION = '0008_cleaned_description.sql';
  * Uses its own connection rather than the pool: a migration may legitimately
  * run longer than the pool's 10-second statement_timeout.
  */
-export async function migrate(): Promise<string[]> {
-  const client = new Client({ connectionString: config.databaseUrl });
+export async function migrate(databaseUrl: string = config.databaseUrl): Promise<string[]> {
+  const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   try {
     // Serialises concurrent boots; released when this connection ends.

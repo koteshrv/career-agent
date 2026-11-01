@@ -19,7 +19,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "vitest run && vitest run -c vitest.pure.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migrate:cli": "tsx src/migrate-cli.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",

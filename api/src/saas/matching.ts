@@ -376,7 +376,8 @@ export async function groupScores(userId: string, gks: string[]): Promise<Map<st
 async function decorate(userId: string, p: Profile, jobs: Candidate[]): Promise<Candidate[]> {
   const withInfo = await withGroupInfo(
     jobs.map((c) => ({ ...c.item, group_id: c.group_id })) as { group_id: string | null; location?: string | null }[],
-    { locRe: p.preferred_cities?.length ? p.preferred_cities.map((c) => `(?:${locationPattern(c)})`).join('|') : null, countries: p.country ? [p.country] : null }
+    { locRe: p.preferred_cities?.length ? p.preferred_cities.map((c) => `(?:${locationPattern(c)})`).join('|') : null, countries: p.country ? [p.country] : null },
+    pool, // the user's own page: stays on the primary
   );
   return jobs.map((c, i) => ({ ...c, item: withInfo[i] as Record<string, unknown> }));
 }

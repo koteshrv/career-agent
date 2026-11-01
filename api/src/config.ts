@@ -21,6 +21,8 @@ function int(name: string, fallback: number): number {
 export const config = {
   port: int('PORT', 3000),
   databaseUrl: required('DATABASE_URL', 'postgres://postgres:postgres@localhost:5432/career_agent'),
+  // Optional read replica (logical-replication subscriber). Unset: reads use the primary.
+  readDatabaseUrl: process.env.READ_DATABASE_URL || '',
   redisUrl: required('REDIS_URL', 'redis://localhost:6379'),
   // Keys the HMAC that turns client IPs into the hashes stored in the
   // database. It must be secret: with a known key every stored hash can be
@@ -41,6 +43,7 @@ export const config = {
   cronToken: process.env.CRON_TOKEN || '',
   rateLimitWindowSecs: int('RATE_LIMIT_WINDOW_SECS', 60),
   dbPoolMax: int('DB_POOL_MAX', 10),
+  dbReadPoolMax: int('DB_READ_POOL_MAX', 10),
   dbPoolTimeoutMs: int('DB_POOL_TIMEOUT_MS', 10_000),
   version: process.env.APP_VERSION || process.env.npm_package_version || '1.0.0',
   // Baked into the image at build time (see Dockerfile), so it says which

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { config } from './config';
-import { pool } from './db';
+import { pool, readPool } from './db';
 import { cronAuthorized } from './saas/matching';
 import { redis } from './redis';
 
@@ -143,7 +143,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
 }
 
 async function snap<T = any>(key: string): Promise<{ data: T; updated_at: Date } | null> {
-  const { rows } = await pool.query('SELECT data, updated_at FROM stats_snapshot WHERE key = $1', [key]);
+  const { rows } = await readPool.query('SELECT data, updated_at FROM stats_snapshot WHERE key = $1', [key]);
   return rows[0] ?? null;
 }
 
@@ -170,7 +170,7 @@ async function liveExplore(filters: Record<string, string[]>) {
     preds.push(FILTERS[name].replace('$N', `$${params.length}`));
   }
   const where = preds.join(' AND ');
-  const client = await pool.connect();
+  const client = await readPool.connect();
   try {
     await client.query('BEGIN');
     await client.query(`SET LOCAL statement_timeout = ${EXPLORE_TIMEOUT_MS}`);
@@ -256,10 +256,10 @@ export async function statsRoutes(app: FastifyInstance) {
   app.get('/v1/stats/sectors/:category', async (request, reply) => lookup(reply, `sector:${param((request.params as any).category)}`));
 
   app.get('/v1/status', async (_req, reply) => {
-    const [db, cache, st, ov] = await Promise.allSettled([pool.query('SELECT 1'), redis.ping(), snap('status'), snap('overview')]);
+    const [db, cache, st, ov] = await Promise.allSettled([readPool.query('SELECT 1'), redis.ping(), snap('status'), snap('overview')]);
     const up = db.status === 'fulfilled';
     const redisUp = cache.status === 'fulfilled';
-    const usedPct = Math.round(((pool.totalCount - pool.idleCount) / config.dbPoolMax) * 100);
+    const usedPct = Math.round(((readPool.totalCount - readPool.idleCount) / (readPool === pool ? config.dbPoolMax : config.dbReadPoolMax)) * 100);
     return reply.status(up ? 200 : 503).header('Cache-Control', 'public, s-maxage=60').send({
       api: up && redisUp ? 'ok' : 'degraded',
       database: { up, pool_used_pct: usedPct },

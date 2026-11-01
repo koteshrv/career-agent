@@ -21,13 +21,19 @@ import type { Profile } from './profile';
  *
  * Env (read at call time): GEMINI_API_KEYS (else GEMINI_API_KEY), all used round-robin; GEMINI_EMBED_MODEL (default
  * gemini-embedding-2), EMBED_DAILY_MAX; per-key pacing EMBED_TPM, EMBED_RPM, EMBED_RPD (see embedTexts).
+ * EMBED_PROVIDER=ollama embeds on an Ollama server instead (see embedOllama): OLLAMA_URL, OLLAMA_EMBED_MODEL (default
+ * nomic-embed-text), OLLAMA_TOKEN, OLLAMA_EMBED_BATCH (32), OLLAMA_EMBED_TIMEOUT_MS (60000); EMBED_FALLBACK=gemini retries a
+ * failed Ollama call on Gemini.
  */
 export const EMBED_DIMS = 768;
 const BATCH = 100; // batchEmbedContents' per-call maximum
 const PAGE = 1000;
 const JD_CHARS = 1500;
 
-export const embedModel = () => process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-2';
+const useOllama = () => process.env.EMBED_PROVIDER === 'ollama';
+export const embedModel = () => useOllama()
+  ? process.env.OLLAMA_EMBED_MODEL || 'nomic-embed-text'
+  : process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-2';
 
 /** Whether this database has pgvector and the 0018 tables. */
 export async function vectorReady(): Promise<boolean> {
@@ -67,6 +73,35 @@ export interface EmbedDeps { fetchImpl?: typeof fetch; sleep?: (ms: number) => P
 const MAX_FAILURES = 6;
 
 /**
+ * Ollama /api/embed: no key pool, pacing or Redis slots. nomic-embed-text wants a task prefix, which `kind` picks
+ * (Gemini's texts carry their task already, see jobText and profileText). Every vector must have EMBED_DIMS entries.
+ */
+async function embedOllama(texts: string[], kind: 'document' | 'query', fetchImpl: typeof fetch) {
+  const model = embedModel();
+  const url = process.env.OLLAMA_URL?.replace(/\/+$/, '');
+  if (!url) throw new Error('OLLAMA_URL is not set');
+  const batch = num('OLLAMA_EMBED_BATCH', 32), timeout = num('OLLAMA_EMBED_TIMEOUT_MS', 60_000);
+  const prefix = kind === 'query' ? 'search_query: ' : 'search_document: ';
+  const vectors: number[][] = [];
+  for (let i = 0; i < texts.length; i += batch) {
+    const part = texts.slice(i, i + batch);
+    const res = await fetchImpl(`${url}/api/embed`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(process.env.OLLAMA_TOKEN ? { authorization: `Bearer ${process.env.OLLAMA_TOKEN}` } : {}) },
+      body: JSON.stringify({ model, input: part.map((t) => prefix + t), truncate: true }),
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (!res.ok) throw new Error(`ollama embed responded ${res.status}`);
+    const out: unknown = ((await res.json()) as any)?.embeddings;
+    if (!Array.isArray(out) || out.length !== part.length || out.some((v) => !Array.isArray(v) || v.length !== EMBED_DIMS)) {
+      throw new Error('ollama embed returned an unexpected shape');
+    }
+    vectors.push(...(out as number[][]));
+  }
+  return { vectors, model, tokens: 0 };
+}
+
+/**
  * batchEmbedContents over the pool of GEMINI_API_KEYS (one per Google Cloud project: quotas are per project),
  * round-robin, one request in flight. Tokens are estimated at 4 characters each: the embedding API reports no usage.
  * Per key it stays under EMBED_TPM (default 28000 tokens/min), EMBED_RPM (90/min) and EMBED_RPD (950/day), against
@@ -77,12 +112,26 @@ const MAX_FAILURES = 6;
  * gemini-embedding-2 takes no task_type; the task goes in the text instead (see jobText and profileText).
  */
 export async function embedTexts(
-  texts: string[], log?: FastifyBaseLogger, deps: EmbedDeps = {}
+  texts: string[], log?: FastifyBaseLogger, deps: EmbedDeps = {}, kind: 'document' | 'query' = 'document'
+): Promise<{ vectors: number[][]; model: string; tokens: number }> {
+  if (useOllama()) {
+    try {
+      return await embedOllama(texts, kind, deps.fetchImpl ?? fetch);
+    } catch (err) {
+      if (process.env.EMBED_FALLBACK !== 'gemini') throw err;
+      log?.warn({ err: (err as Error).message }, 'Ollama embedding failed, falling back to Gemini');
+      return embedGemini(texts, log, deps, process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-2');
+    }
+  }
+  return embedGemini(texts, log, deps, embedModel());
+}
+
+async function embedGemini(
+  texts: string[], log: FastifyBaseLogger | undefined, deps: EmbedDeps, model: string
 ): Promise<{ vectors: number[][]; model: string; tokens: number }> {
   const keys = geminiKeys();
   if (!keys.length) throw new Error('GEMINI_API_KEY is not set');
   const { fetchImpl = fetch, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), now = Date.now } = deps;
-  const model = embedModel();
   const TPM = num('EMBED_TPM', 28_000), RPM = num('EMBED_RPM', 90), RPD = num('EMBED_RPD', 950);
   const est = (t: string) => Math.ceil(t.length / 4);
 
@@ -177,18 +226,24 @@ export async function embedTexts(
 }
 
 async function logEmbed(model: string, tokens: number, status: string) {
+  const free = useOllama() && model === embedModel(); // local model: no spend to account for
   await pool.query(
     `INSERT INTO ai_requests (id, user_id, feature, model, credits, tokens_in, tokens_out, cost_usd, status)
      VALUES ($1, NULL, 'embed', $2, 0, $3, 0, $4, $5)`,
-    [randomUUID(), model, tokens, status === 'ok' && !embedBudgetExempt() ? costUsd(model, tokens, 0) : null, status]
+    [randomUUID(), model, tokens, free ? 0 : status === 'ok' && !embedBudgetExempt() ? costUsd(model, tokens, 0) : null, status]
   ).catch(() => {});
 }
 
 /** embedTexts, logged; null when the call failed (logged too) or the global budget is spent. */
-async function embedLogged(texts: string[], log: FastifyBaseLogger): Promise<number[][] | null> {
-  if (!embedBudgetExempt() && (await aiPaused(false, log))) return null;
+async function embedLogged(texts: string[], log: FastifyBaseLogger, kind: 'document' | 'query' = 'document'): Promise<number[][] | null> {
+  if (!useOllama() && !embedBudgetExempt() && (await aiPaused(false, log))) return null;
   try {
-    const out = await embedTexts(texts, log);
+    const out = await embedTexts(texts, log, {}, kind);
+    // The stored rows are labelled embedModel(): Gemini vectors from a fallback would sit in the wrong vector space.
+    if (out.model !== embedModel()) {
+      log.warn({ model: out.model }, 'Embedding came from the fallback model, not storing it');
+      return null;
+    }
     await logEmbed(out.model, out.tokens, 'ok');
     return out.vectors;
   } catch (err) {
@@ -245,7 +300,7 @@ async function embedProfiles(log: FastifyBaseLogger): Promise<number> {
   let done = 0;
   for (let i = 0; i < stale.length; i += BATCH) {
     const batch = stale.slice(i, i + BATCH);
-    const vectors = await embedLogged(batch.map((r) => r.text), log);
+    const vectors = await embedLogged(batch.map((r) => r.text), log, 'query');
     if (!vectors) break;
     await pool.query(
       `INSERT INTO profile_embeddings (user_id, model, embedding, profile_hash, created_at)

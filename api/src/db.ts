@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import { config } from './config';
 
-const pool = new Pool({
+const poolOptions = {
   connectionString: config.databaseUrl,
   // Postgres does the work, not Node: more connections than the database has
   // cores to serve only makes every query slower. Requests beyond this queue
@@ -15,13 +15,21 @@ const pool = new Pool({
   statement_timeout: 10_000,
   // Short queries only: compiling a plan costs more than it saves here, most of all on the Pi's cores.
   options: '-c jit=off',
-});
+};
+
+const pool = new Pool(poolOptions);
+// Read-only anonymous routes use this one. Without READ_DATABASE_URL it IS the primary pool.
+const readPool = config.readDatabaseUrl
+  ? new Pool({ ...poolOptions, connectionString: config.readDatabaseUrl, max: config.dbReadPoolMax })
+  : pool;
 
 class PgStatement {
   queryText: string;
   params: any[];
+  private db: Pool;
 
-  constructor(queryText: string, params: any[] = []) {
+  constructor(queryText: string, params: any[] = [], db: Pool = pool) {
+    this.db = db;
     // Convert ? to $1, $2, etc. for Postgres
     let counter = 1;
     this.queryText = queryText.replace(/\?/g, () => `$${counter++}`);
@@ -29,16 +37,16 @@ class PgStatement {
   }
 
   bind(...params: any[]) {
-    return new PgStatement(this.queryText.replace(/\$\d+/g, '?'), params);
+    return new PgStatement(this.queryText.replace(/\$\d+/g, '?'), params, this.db);
   }
 
   async first<T = any>(): Promise<T | null> {
-    const res = await pool.query(this.queryText, this.params);
+    const res = await this.db.query(this.queryText, this.params);
     return (res.rows[0] as T) || null;
   }
 
   async all<T = any>(): Promise<{ results: T[] }> {
-    const res = await pool.query(this.queryText, this.params);
+    const res = await this.db.query(this.queryText, this.params);
     return { results: res.rows as T[] };
   }
 
@@ -51,7 +59,7 @@ class PgStatement {
    * SET LOCAL lasts only until the transaction ends.
    */
   async allUsingIndex<T = any>(): Promise<{ results: T[] }> {
-    const client = await pool.connect();
+    const client = await this.db.connect();
     try {
       await client.query('BEGIN; SET LOCAL enable_seqscan = off');
       const res = await client.query(this.queryText, this.params);
@@ -66,17 +74,20 @@ class PgStatement {
   }
 
   async run(): Promise<{ success: boolean; meta: { changes: number } }> {
-    const res = await pool.query(this.queryText, this.params);
+    const res = await this.db.query(this.queryText, this.params);
     return { success: true, meta: { changes: res.rowCount ?? 0 } };
   }
 }
 
 // Exported for lifecycle handling (error listener, shutdown) and tests —
 // queries should go through DB, not the pool directly.
-export { pool };
+export { pool, readPool };
 
 export const DB = {
   prepare: (queryText: string) => new PgStatement(queryText),
+  // Same, on the read replica (the primary when none is configured). Only for anonymous-safe reads that no
+  // same-request write feeds.
+  read: (queryText: string) => new PgStatement(queryText, [], readPool),
   batch: async (statements: PgStatement[]) => {
     const client = await pool.connect();
     try {

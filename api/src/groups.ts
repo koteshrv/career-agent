@@ -1,4 +1,5 @@
-import { pool } from './db';
+import type { Pool } from 'pg';
+import { readPool } from './db';
 
 /**
  * The seeder's flags and aggregator credit (migration 0035's generated columns) on every job object the web shows.
@@ -22,12 +23,12 @@ export interface LocationPref { locRe?: string | null; countries?: string[] | nu
  * `group_id` is removed from the rows; a row without one gets group_size 1 and its own location.
  */
 export async function withGroupInfo<T extends { group_id?: string | null; location?: string | null }>(
-  rows: T[], pref: LocationPref = {}
+  rows: T[], pref: LocationPref = {}, db: Pool = readPool
 ): Promise<(Omit<T, 'group_id'> & { group_size: number; group_locations: string[] })[]> {
   const ids = [...new Set(rows.map((r) => r.group_id).filter((g): g is string => !!g))];
   const info = new Map<string, { n: number; locs: string[] }>();
   if (ids.length) {
-    const { rows: g } = await pool.query(
+    const { rows: g } = await db.query(
       `SELECT k.gid, m.n, m.locs
        FROM unnest($1::text[]) k(gid)
        CROSS JOIN LATERAL (

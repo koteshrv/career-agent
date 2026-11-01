@@ -20,6 +20,9 @@ import { getDetails, listAnswers, listDrafts, listPipeline } from './sync';
  * key does not decrypt. Postgres holds the metadata (resumes, documents; migration 0017).
  *
  * Env, read at call time: S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION (default auto),
+ * Requests are always path-style (endpoint/bucket/key) over whatever scheme S3_ENDPOINT has, so MinIO works with
+ * S3_ENDPOINT=http://host:9000 and S3_REGION=us-east-1; S3_FORCE_PATH_STYLE is not needed. Turning S3 on does not move
+ * existing local files: scripts/migrate-storage-to-s3.ts uploads them.
  * STORAGE_DIR (default ./.data/storage), FILE_ENC_KEY (base64 of 32 bytes; required in production),
  * RESUME_LIMIT_FREE (5), RESUME_LIMIT_BASIC (5), RESUME_LIMIT_PAID (10: Pro), RESUME_MAX_BYTES (2 MiB), DOCS_KEEP_FREE (5), DOCS_KEEP_PAID (30),
  * DOCS_TTL_DAYS (90).
