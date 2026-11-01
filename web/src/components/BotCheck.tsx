@@ -65,7 +65,7 @@ function Card({ waiting }: { waiting: BotCheckWaiting }) {
             onSuccess={(t) => void onToken(t)}
             onError={() => setFailed(true)}
             onExpire={() => setFailed(true)}
-            options={{ theme: 'auto', size: 'flexible' }}
+            options={{ theme: 'auto', size: 'flexible', appearance: 'interaction-only' }}
           />
         </div>
       )}

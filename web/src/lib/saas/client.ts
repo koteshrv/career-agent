@@ -323,7 +323,8 @@ const http: SaasClient = {
   getSession: () => call<Session & { user?: unknown }>('/v1/auth/session').then((s) => (s && s.user == null ? null : s)).catch((e) => (e instanceof ApiError && e.status === 401 ? null : Promise.reject(e))),
   // The API allows more sign-in emails per network when the bot-check JWT comes along.
   signInWithEmail: (email) => {
-    const jwt = sessionStorage.getItem('careeragent_session_jwt');
+    let jwt: string | null = null;
+    try { jwt = localStorage.getItem('careeragent_session_jwt') || sessionStorage.getItem('careeragent_session_jwt'); } catch { /* storage blocked: sign in without the bot-check JWT */ }
     return call('/v1/auth/email/start', { method: 'POST', body: JSON.stringify({ email }), headers: jwt ? { Authorization: `Bearer ${jwt}` } : {} });
   },
   verifyEmailCode: (email, code) => call('/v1/auth/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) }),

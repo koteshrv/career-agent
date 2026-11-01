@@ -10,6 +10,11 @@ export const API_BASE_URL = import.meta.env.DEV && typeof window !== 'undefined'
  * `botCheck`, runs Turnstile and resolves it, and every request waiting at that moment shares the one check.
  */
 const JWT_KEY = 'careeragent_session_jwt';
+// The bot-check token lasts 7 days server-side. localStorage keeps it across tabs and restarts so the check runs about
+// once a week, not once per tab; it can be empty or throw (private windows, blocked storage), so every access is guarded.
+const readJwt = () => { try { return localStorage.getItem(JWT_KEY) || sessionStorage.getItem(JWT_KEY); } catch { return null; } };
+const writeJwt = (jwt: string) => { try { localStorage.setItem(JWT_KEY, jwt); } catch { try { sessionStorage.setItem(JWT_KEY, jwt); } catch { /* the next request asks again */ } } };
+const clearJwt = () => { try { localStorage.removeItem(JWT_KEY); sessionStorage.removeItem(JWT_KEY); } catch { /* nothing cached */ } };
 export type BotCheckWaiting = { resolve: (jwt: string) => void; reject: (e: Error) => void };
 let waiting: BotCheckWaiting | null = null;
 let pendingJwt: Promise<string> | null = null;
@@ -41,11 +46,11 @@ export async function exchangeTurnstile(token: string): Promise<string> {
 
 /** The cached JWT, or a fresh one after the bot check. */
 export function sessionJwt(): Promise<string> {
-  const cached = sessionStorage.getItem(JWT_KEY);
+  const cached = readJwt();
   if (cached) return Promise.resolve(cached);
   pendingJwt ??= new Promise<string>((resolve, reject) => setWaiting({ resolve, reject }))
     .then((jwt) => {
-      sessionStorage.setItem(JWT_KEY, jwt);
+      writeJwt(jwt);
       return jwt;
     })
     .finally(() => {
@@ -61,7 +66,7 @@ async function indexFetch(url: string, init: RequestInit = {}): Promise<Response
     const jwt = await sessionJwt();
     const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${jwt}` } });
     if (res.status !== 401 || attempt > 0) return res;
-    sessionStorage.removeItem(JWT_KEY);
+    clearJwt();
   }
 }
 
