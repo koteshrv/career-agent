@@ -28,7 +28,7 @@ import type { Profile } from './profile';
 export const EMBED_DIMS = 768;
 const BATCH = 100; // batchEmbedContents' per-call maximum
 const PAGE = 1000;
-const JD_CHARS = 1500;
+const JD_CHARS = 500; // the start of a posting is mostly boilerplate; title, skills and seniority carry the meaning and keep the text short (speed)
 
 const useOllama = () => process.env.EMBED_PROVIDER === 'ollama';
 export const embedModel = () => useOllama()
@@ -258,8 +258,10 @@ async function embedLogged(texts: string[], log: FastifyBaseLogger, kind: 'docum
 }
 
 /** The document side: the posting's title, then company, location and the start of its description. */
-export const jobText = (j: { title: string; company: string; location: string | null; jd: string }) =>
-  `title: ${j.title} | text: ${[j.company, j.location].filter(Boolean).join(', ')}\n${j.jd}`.trim();
+export const jobText = (j: { title: string; company: string; location: string | null; jd: string; skills?: string[] | null; seniority?: string | null; workplace?: string | null }) => {
+  const facts = [j.seniority && `Level: ${j.seniority}`, j.workplace && `Workplace: ${j.workplace}`, j.skills?.length && `Skills: ${j.skills.slice(0, 15).join(', ')}`].filter(Boolean).join(' | ');
+  return `title: ${j.title} | text: ${[j.company, j.location].filter(Boolean).join(', ')}${facts ? `\n${facts}` : ''}\n${j.jd}`.trim();
+};
 
 /** The query side: what the user wants (roles, headline) and has (skills, summary). Empty when there is nothing. */
 export function profileText(p: Profile): string {
@@ -328,6 +330,7 @@ async function embedJobs(log: FastifyBaseLogger): Promise<number> {
     const scope = await countryScope((v) => `$${params.push(v)}`);
     const { rows } = await pool.query(
       `SELECT j.id::text, j.title, j.company, j.location, ${EMBED_INPUT_HASH} AS hash,
+              j.skills, j.structured_metadata->>'seniority' AS seniority, j.workplace_type AS workplace,
               left(coalesce(j.cleaned_description, j.raw_description, ''), ${JD_CHARS}) AS jd
        FROM jobs j LEFT JOIN job_embeddings e ON e.job_id = j.id
        WHERE j.id > $3 AND j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND ${scope}
