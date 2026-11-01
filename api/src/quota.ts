@@ -74,7 +74,7 @@ export function secondsToUtcMidnight(now = new Date()): number {
  * cookie, and a Set-Cookie must never ride on this publicly cacheable response.
  */
 export async function principalFor(request: FastifyRequest): Promise<Principal | null> {
-  if (secretEquals(request.headers['x-api-key'], config.nodeApiKey)) return null;
+  if (secretEquals(request.headers['x-api-key'], config.nodeApiKey) || secretEquals(request.headers['x-api-key'], config.loadtestApiKey)) return null;
   // A self-hosted install's node token counts against its owner's quota, so minting tokens can't unlock bulk copying.
   const nodeToken = request.headers['x-node-token'];
   const token = readCookie(request, SESSION_COOKIE);

@@ -202,10 +202,13 @@ export function secretEquals(given: unknown, expected: string): boolean {
   return crypto.timingSafeEqual(digest(given), digest(expected));
 }
 
+/** The load-test key (x-api-key, LOADTEST_API_KEY): passes authentication and skips the per-IP limits and quotas. */
+export const isLoadtestKey = (request: FastifyRequest) => secretEquals(request.headers['x-api-key'], config.loadtestApiKey);
+
 app.decorate('authenticate', async (request: FastifyRequest, reply: any) => {
   // Trusted nodes (the seeder, cron jobs) have no browser to solve a Turnstile
   // challenge with, so they send the shared NODE_API_KEY instead of a JWT.
-  if (secretEquals(request.headers['x-api-key'], config.nodeApiKey)) return;
+  if (secretEquals(request.headers['x-api-key'], config.nodeApiKey) || isLoadtestKey(request)) return;
   // Self-hosted installs: a per-user token from POST /v1/account/node-tokens.
   if (request.headers['x-node-token'] && (await verifyNodeToken(request.headers['x-node-token']))) return;
   try {
@@ -342,6 +345,7 @@ app.addHook('onResponse', async (request, reply) => {
 
 app.addHook('onRequest', async (request, reply) => {
   reply.header('x-request-id', request.id);
+  if (isLoadtestKey(request)) return;
   const routeBudget = request.routeOptions?.config?.budget;
   const budgets: Budget[] = [
     ...(exemptFromGlobalLimit(request.url.split('?')[0]) ? [] : [{ bucket: 'global', max: config.rateLimitMax, windowSecs: config.rateLimitWindowSecs }]),
