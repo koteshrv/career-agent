@@ -10,8 +10,21 @@ import { startKeepWarm } from "./warm";
  * without ever binding a port.
  */
 async function main() {
-  const ran = await migrate();
-  if (ran.length > 0) app.log.info({ migrations: ran }, 'Applied database migrations');
+  try {
+    const ran = await migrate();
+    if (ran.length > 0) app.log.info({ migrations: ran }, 'Applied database migrations');
+  } catch (err) {
+    // Two-host mode: a Pi booting while the laptop (primary) is down must still serve reads from its local copy.
+    if (!config.readDatabaseUrl) throw err;
+    app.log.error({ err }, 'Primary database unreachable at boot; starting read-only, retrying migrations every 60 s');
+    const retry = setInterval(() => {
+      migrate().then((ran) => {
+        clearInterval(retry);
+        app.log.info({ migrations: ran }, 'Primary reachable again; migrations checked');
+      }, () => {});
+    }, 60_000);
+    retry.unref();
+  }
   await app.listen({ port: config.port, host: '0.0.0.0' });
   startKeepWarm(app.log, bootWarm);
 }

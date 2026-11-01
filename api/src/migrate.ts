@@ -24,7 +24,7 @@ const LAST_MANUAL_MIGRATION = '0008_cleaned_description.sql';
  * run longer than the pool's 10-second statement_timeout.
  */
 export async function migrate(databaseUrl: string = config.databaseUrl): Promise<string[]> {
-  const client = new Client({ connectionString: databaseUrl });
+  const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 8000 });
   await client.connect();
   try {
     // Serialises concurrent boots; released when this connection ends.
