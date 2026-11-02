@@ -4,22 +4,20 @@ import { cn } from '../lib/utils';
 export function Mark({ size = 22, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className={cn('shrink-0', className)}>
-      <rect width="24" height="24" rx="6.5" fill="var(--ink)" />
-      <g fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-        <path className="ca-c ca-trail" d="M7.25 7.5 11.75 12l-4.5 4.5" stroke="var(--canvas)" />
-        <path className="ca-c" d="M12.25 7.5 16.75 12l-4.5 4.5" stroke="var(--canvas)" />
+      <rect width="24" height="24" rx="7" fill="var(--ink)" />
+      <g fill="none" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" stroke="var(--canvas)">
+        <path className="ca-c ca-trail" style={{ '--o': 0.5 } as React.CSSProperties} d="M6.4 6.6 11.8 12l-5.4 5.4" />
+        <path className="ca-c" d="M12.4 6.6 17.8 12l-5.4 5.4" />
       </g>
     </svg>
   );
 }
 
-export function Logo({ className, markSize = 24 }: { className?: string; markSize?: number }) {
+export function Logo({ className, markSize = 30 }: { className?: string; markSize?: number }) {
   return (
-    <span className={cn('ca-logo inline-flex items-center gap-2 text-foreground', className)}>
+    <span className={cn('ca-logo inline-flex items-center gap-2.5 text-foreground', className)}>
       <Mark size={markSize} />
-      <span className="text-[17px] font-medium tracking-[-0.02em] leading-none">
-        CareerAgent
-      </span>
+      <span className="text-[20px] font-semibold leading-none tracking-[-0.035em]">CareerAgent</span>
     </span>
   );
 }
