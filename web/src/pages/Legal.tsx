@@ -528,7 +528,7 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Basic costs ₹149 a month. Pro costs ₹299 a month or ₹799 for 3 months. <F k="taxWording" />.
+          Basic costs ₹199 a month. Pro costs ₹399 a month or ₹999 for 3 months. <F k="taxWording" />.
           <If k={['entityName']}> Billed by <F k="entityName" />.</If>
         </p>
       </section>
