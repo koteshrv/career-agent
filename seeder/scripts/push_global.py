@@ -89,8 +89,14 @@ for r in source():
         break
 flush()
 print("SUMMARY", json.dumps({"stats": dict(stats), "country": by_cc.most_common(15), "provider": by_prov.most_common(10), "hidden": dict(hidden)}))
-Path(os.path.expanduser("~/careeragent-data/global-load-sample.json")).write_text(json.dumps(sample, indent=1))
+Path(os.path.join(os.environ.get("CAD") or os.path.expanduser("~/careeragent-data"), "global-load-sample.json")).write_text(json.dumps(sample, indent=1))
 if a.apply and a.run_dir:
-    with open(os.path.expanduser("~/careeragent-data/global-done.tsv"), "a") as f:
+    rd = Path(a.run_dir) / "results"  # keep only what the per-host memory needs; the text now lives in the database
+    with open(rd / "outcomes.jsonl", "a") as f:
+        for r in fz.read_day(Path(a.run_dir))[2].values():
+            f.write(json.dumps({"url": r.get("url"), "status": r.get("status"), "markdown": bool(r.get("markdown")), "fetched_at": r.get("fetched_at")}) + "\n")
+    for g in rd.glob("*new*.jsonl"):
+        g.unlink()
+    with open(os.path.join(os.environ.get("CAD") or os.path.expanduser("~/careeragent-data"), "global-done.tsv"), "a") as f:
         f.writelines(fp + "\n" for fp in settled)
 print("dry run: nothing written" if not a.apply else "applied")

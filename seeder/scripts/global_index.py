@@ -6,7 +6,7 @@ import argparse, glob, os
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--src", default="/mnt/wd-4tb/claude/global/results")
-ap.add_argument("--out", default=os.path.expanduser("~/careeragent-data/global-index.tsv"))
+ap.add_argument("--out", default=os.path.join(os.environ.get("CAD") or os.path.expanduser("~/careeragent-data"), "global-index.tsv"))
 a = ap.parse_args()
 tmp = a.out + ".tmp"
 n = 0

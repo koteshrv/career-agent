@@ -10,7 +10,7 @@ ap.add_argument("--since", required=True)
 a = ap.parse_args()
 root = os.environ["FRESH_ROOT"]
 n, ok, last = collections.Counter(), collections.Counter(), {}
-for f in glob.glob(f"{root}/fresh/*/results/new*.jsonl"):
+for f in glob.glob(f"{root}/fresh/*/results/new*.jsonl") + glob.glob(f"{root}/fresh/*/results/outcomes.jsonl"):
     for line in open(f, encoding="utf-8", errors="replace"):
         try:
             r = json.loads(line)
