@@ -229,11 +229,11 @@ export async function stage1(
   if (!f.include_hidden) where += ` AND j.hidden_reason IS NULL`;
   if (f.posted_within_days) where += ` AND COALESCE(j.posted_at, j.created_at) >= now() - (INTERVAL '1 day' * ${next(f.posted_within_days)}::int)`;
   // Free text: a websearch query on search_tsv, or title/company ILIKE when it parses to nothing (only stop words, symbols).
-  let search: string | null = null;
+  let search: string | null = null, searchClause = '';
   const q = f.q?.trim();
   if (q) {
     const { rows } = await pool.query(`SELECT numnode(websearch_to_tsquery('english', $1)) AS n`, [q]);
-    if (rows[0].n > 0) { search = q; where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`; } // both retrievals
+    if (rows[0].n > 0) { search = q; searchClause = ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`; where += searchClause; }
     else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
   }
   // The list (minScore set) never returns descriptions and scores on skills when a job has them: reading ~600 whole
@@ -263,10 +263,13 @@ export async function stage1(
       // f.q is a real query, selective enough to rank its matches by ts_rank_cd: the KEYWORD_POOL newest, ids only, then
       // only the `fetch` winners read in full (0b74984: 3.8 s -> 0.96 s warm on prod).
       const t = `websearch_to_tsquery('english', ${nextK(search)})`;
+      // A stemmed broad word matches most of the corpus (160k jobs for "accountant"): the newest KEYWORD_POOL whose TITLE
+      // matches (GIN) first, the newest body matches only when those are fewer. Only the pooled ids are ranked.
+      const titleWhere = where.replace(searchClause, searchClause.replace('j.search_tsv', "to_tsvector('english', coalesce(j.title, ''))"));
       const { rows } = await pool.query(
-        `WITH kw AS (
-           SELECT j.id, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank ${from}
-            WHERE ${where} ORDER BY j.created_at DESC LIMIT ${nextK(KEYWORD_POOL)}),
+        `WITH tt AS (SELECT j.id ${from} WHERE ${titleWhere} ORDER BY j.created_at DESC LIMIT ${KEYWORD_POOL}),
+         bb AS (SELECT j.id ${from} WHERE ${where} AND (SELECT count(*) FROM tt) < ${KEYWORD_POOL} ORDER BY j.created_at DESC LIMIT ${KEYWORD_POOL}),
+         kw AS (SELECT j.id, ts_rank_cd(j.search_tsv, ${t}, 33) AS kw_rank FROM (SELECT id FROM tt UNION SELECT id FROM bb) c JOIN jobs j ON j.id = c.id),
          top AS (SELECT id, kw_rank FROM kw ORDER BY kw_rank DESC, id LIMIT ${nextK(fetch)})
          ${select} ${from} JOIN top ON top.id = j.id ORDER BY top.kw_rank DESC, j.id`, kp
       );
@@ -300,7 +303,7 @@ export async function stage1(
     return rows;
   };
   const vector = async (): Promise<any[] | null> => {
-    if (!vec) return null;
+    if (!vec || search) return null; // a typed query is a literal filter: the keyword path answers it, the vector only scores its rows
     const vp = [...params, vec, fetch];
     const qv = `$${vp.length - 1}`;
     // A transaction of its own for the SET LOCALs; any error (an old pgvector without iterative scans) leaves the keyword path alone.
