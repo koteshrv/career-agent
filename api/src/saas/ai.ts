@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
@@ -1107,22 +1108,67 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const source = `${tex ? latexToText(tex) : resumeText(base!)}\n${leafText(profile)}`;
     const description = (job.description ?? '').slice(0, TAILOR_JD_CHARS);
     const prompt = tailorPrompt({ job: { title: job.title, company: job.company, description }, outline });
-    const out = await metered(reply, g, meter(g, 'ai_tailor', 1, () => model.generateJson(prompt, MAX_OUTPUT.tailor), (text) => {
-      const plan = parseJson(text);
-      if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
-      return { applied: applyPlan(outline, plan, { source, jd: `${job.title ?? ''}\n${description}` }), notes: plan.notes };
-    }, undefined, reply.log));
-    if (!out) return reply;
-    const { applied, notes } = out.parsed;
-    return {
-      ...(parsedTex ? { tex: applyLatex(tex!, parsedTex, applied) } : { resume: withPlan(base!, applied) }),
-      ...(body.resume_id ? { resume_id: body.resume_id.toLowerCase() } : {}),
-      edits: applied.edits,
-      changes: applied.edits.map(describeEdit).slice(0, 30),
-      rejected: applied.rejected,
-      notes: (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3),
-      creditsLeft: out.creditsLeft,
+
+    // `Accept: application/x-ndjson` streams real stages as they happen: {"stage":"reading"|"planning"|"checking"} lines,
+    // then {"stage":"done","result":{...}} or {"stage":"error","status","body"}. Everything that can fail cheaply (input,
+    // caps) was answered above as a normal JSON error, before the stream starts.
+    const stream = String(request.headers.accept ?? '').includes('application/x-ndjson') ? new PassThrough() : null;
+    const emit = (o: object) => { stream?.write(`${JSON.stringify(o)}\n`); };
+    if (stream) reply.type('application/x-ndjson').header('Cache-Control', 'no-store').header('X-Accel-Buffering', 'no').send(stream);
+    emit({ stage: 'reading', message: `Reading the ${job.title ?? 'job'} posting and your resume` });
+
+    const run = async () => {
+      emit({ stage: 'planning', message: 'Choosing which parts of your resume to move up and reword' });
+      const r = await meter(g, 'ai_tailor', 1, () => model.generateJson(prompt, MAX_OUTPUT.tailor), (text) => {
+        emit({ stage: 'checking', message: 'Checking every change against your own resume' });
+        const plan = parseJson(text);
+        if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
+        return { applied: applyPlan(outline, plan, { source, jd: `${job.title ?? ''}\n${description}` }), notes: plan.notes };
+      }, undefined, reply.log);
+      if (!r.ok) return r;
+      const { applied, notes } = r.parsed;
+      return {
+        ok: true as const,
+        result: {
+          ...(parsedTex ? { tex: applyLatex(tex!, parsedTex, applied) } : { resume: withPlan(base!, applied) }),
+          ...(body.resume_id ? { resume_id: body.resume_id.toLowerCase() } : {}),
+          edits: applied.edits,
+          changes: applied.edits.map(describeEdit).slice(0, 30),
+          rejected: applied.rejected,
+          notes: (Array.isArray(notes) ? notes : []).map(cleanReason).filter(Boolean).slice(0, 3),
+          creditsLeft: r.creditsLeft,
+        },
+      };
     };
+
+    if (stream) {
+      try {
+        const r = await run();
+        if (r.ok) emit({ stage: 'done', result: r.result });
+        else {
+          // Reuse the route's own error bodies by letting metered's helpers answer into a capture.
+          const cap = { status: 0, body: {} as object };
+          const fake = { code(c: number) { cap.status = c; return fake; }, send(b: object) { cap.body = b; return fake; } } as unknown as FastifyReply;
+          if (r.code === 'out_of_credits') outOfCredits(fake, g.account, r.neededQ, r.leftQ);
+          else if (r.code === 'unavailable') fail(fake, 503, 'ai_unavailable', 'The AI service has used its capacity for now. No credits were used; try again later.');
+          else fail(fake, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
+          emit({ stage: 'error', status: cap.status, body: cap.body });
+        }
+      } catch (err) {
+        reply.log.warn({ err: (err as Error).message }, 'tailor stream failed');
+        emit({ stage: 'error', status: 500, body: { error: 'Something went wrong. No credits were used; try again.', code: 'internal' } });
+      }
+      stream.end();
+      return reply;
+    }
+    const r = await run();
+    if (!r.ok) {
+      if (r.code === 'out_of_credits') outOfCredits(reply, g.account, r.neededQ, r.leftQ);
+      else if (r.code === 'unavailable') fail(reply, 503, 'ai_unavailable', 'The AI service has used its capacity for now. No credits were used; try again later.');
+      else fail(reply, 502, 'upstream', 'The AI service could not answer right now. No credits were used; try again in a minute.');
+      return reply;
+    }
+    return r.result;
   });
 
   app.get('/v1/ai/usage', async (request, reply) => {
