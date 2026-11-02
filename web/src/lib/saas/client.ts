@@ -48,7 +48,7 @@ export interface SaasClient {
    * 1 credit. A tailored copy of a base resume, which is never changed: `resume_id` (a stored one), `tex`, `base`, or
    * the profile. An API without it answers 404 with no code; the Drafts page then says tailoring is coming soon.
    */
-  tailor(input: TailorInput): Promise<TailorResult>;
+  tailor(input: TailorInput, onStage?: (message: string) => void): Promise<TailorResult>;
   /** Not metered. The PDF of a resume (or its .tex with format 'tex'); 404 on an API without it. */
   renderResume(resume: TailoredResume, format?: 'pdf' | 'tex'): Promise<Blob>;
   /** Not metered. The PDF of the user's own LaTeX, compiled in the API's sandbox; 400 invalid_latex, 422 latex_error. */
@@ -342,7 +342,26 @@ const http: SaasClient = {
   draft: (input) => call('/v1/ai/draft', { method: 'POST', body: JSON.stringify(input) }),
   resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),
   draftAnswer: (input) => call('/v1/ai/draft-answer', { method: 'POST', body: JSON.stringify(input) }),
-  tailor: (input) => call('/v1/ai/tailor', { method: 'POST', body: JSON.stringify(input) }),
+  // Asks for NDJSON: the API sends a {stage, message} line as each real step starts, then {stage:'done', result} or {stage:'error', status, body}.
+  tailor: async (input, onStage) => {
+    const res = await send('/v1/ai/tailor', { method: 'POST', body: JSON.stringify(input), headers: { Accept: 'application/x-ndjson' } });
+    if (!res.body || !res.headers.get('content-type')?.includes('ndjson')) return (await res.json()) as TailorResult; // an older API: one JSON body
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      buf += value ?? '';
+      const lines = buf.split('\n');
+      buf = done ? '' : lines.pop() ?? '';
+      for (const line of lines.filter(Boolean)) {
+        const m = JSON.parse(line) as { stage: string; message?: string; result?: TailorResult; status?: number; body?: Record<string, unknown> };
+        if (m.stage === 'done' && m.result) return m.result;
+        if (m.stage === 'error') throw new ApiError(m.status ?? 500, String(m.body?.error ?? 'Tailoring failed.'), m.body ?? {});
+        if (m.message) onStage?.(m.message);
+      }
+      if (done) throw new ApiError(502, 'The connection closed before the resume was ready. No credits were used; try again.');
+    }
+  },
   renderResume: (resume, format = 'pdf') => send(`/v1/resume/render${format === 'tex' ? '?format=tex' : ''}`, { method: 'POST', body: JSON.stringify(resume) }).then((r) => r.blob()),
   renderLatex: (tex) => send('/v1/resume/render-latex', { method: 'POST', body: JSON.stringify({ tex }) }).then((r) => r.blob()),
   getProfile: () => call('/v1/profile'),

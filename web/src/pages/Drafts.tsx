@@ -90,6 +90,7 @@ export function Drafts() {
   const [rejected, setRejected] = useState<string[]>([]);
   const [notes, setNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [stages, setStages] = useState<string[]>([]); // real steps the API reports while it tailors
   const [error, setError] = useState<string | null>(null);
   const aiGate = useAiGate('ai_drafts');
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -238,11 +239,12 @@ export function Drafts() {
     setError(null);
     setCopied(false);
     setBusy(true);
+    setStages([]);
     const job = { title: jobTitle, company, description: description.slice(0, 8000) };
     const endpoint = isResume ? 'POST /v1/ai/tailor' : 'POST /v1/ai/draft';
     try {
       if (isResume) {
-        const res = await tailorResume({ job, profile, ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) });
+        const res = await tailorResume({ job, profile, ...(chosen ? { resumeId: chosen.id } : { base: profileResume(profile) }) }, (m) => setStages((s) => [...s, m]));
         setEdits(res.edits ?? []);
         setRejected(res.rejected ?? res.dropped ?? []);
         setNotes(res.notes ?? []);
@@ -578,8 +580,13 @@ export function Drafts() {
             <div className="space-y-3 p-5" aria-busy="true" aria-live="polite">
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" />
-                {isResume ? 'Tailoring: the AI plans edits to your resume, then each one is checked against what your resume says. Usually 10 to 30 seconds.' : 'Writing'}
+                {isResume ? (stages.length ? stages[stages.length - 1] : 'Starting…') : 'Writing'}
               </p>
+              {isResume && stages.length > 1 && (
+                <ol className="space-y-1 text-sm text-muted-foreground">
+                  {stages.slice(0, -1).map((m) => <li key={m} className="flex items-center gap-2"><Check className="size-3.5 text-success" aria-hidden="true" />{m}</li>)}
+                </ol>
+              )}
               <div className="h-4 w-1/2 animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-full animate-pulse rounded-sm bg-muted" />
               <div className="h-3.5 w-11/12 animate-pulse rounded-sm bg-muted" />
