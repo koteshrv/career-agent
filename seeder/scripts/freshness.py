@@ -24,6 +24,7 @@ import json
 import os
 import subprocess
 import sys
+import zlib
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -162,6 +163,13 @@ def day_dir(args):
 def pull(args):
     day = day_dir(args)
     day.mkdir(parents=True, exist_ok=True)
+    if args.finish:
+        (day / "PULLED").write_text((day / "work" / "counts.json").read_text(encoding="utf-8"), encoding="utf-8")
+        return
+    if args.shard:  # one slice of the descriptions, from the work/new-s<i>.jsonl that --split wrote (this may run on another host)
+        i = int(args.shard)
+        _fetch(day, args, f"new-s{i}")
+        return
     tool = CLAUDE / "scripts"
     env = dict(os.environ, PULL_OUT=str(day), SEEDER_DIR=str(REPO))
     for _ in range(0 if args.skip_listings else 2):  # boards that errored get a second try; pull_listings skips the ones done
@@ -170,14 +178,31 @@ def pull(args):
     known, _ = read_known(FRESH / "known.tsv")
     counts = build_work(day, known)
     print(dict(counts), flush=True)
+    if args.split:  # sharded descriptions: one work file per VPN key; rows already fetched (a resumed run) are left out
+        n = int(args.split)
+        done = {fp for fp, r in read_day(day)[2].items() if str(r.get("status", "")).split(":")[0] not in RETRY_STATUS}
+        outs = [open(day / "work" / f"new-s{i}.jsonl", "w", encoding="utf-8") for i in range(n)]
+        for r in stream(day / "work" / "new.jsonl"):
+            if r["fingerprint"] not in done:
+                outs[zlib.crc32(r["fingerprint"].encode()) % n].write(json.dumps(r, ensure_ascii=False) + "\n")  # per row, so a big host's rows spread over every exit IP
+        for o in outs:
+            o.close()
+        (day / "work" / "counts.json").write_text(json.dumps(counts), encoding="utf-8")
+        print({"to_fetch_now": sum(1 for i in range(n) for _ in stream(day / "work" / f"new-s{i}.jsonl"))}, flush=True)
+        return
+    _fetch(day, args, "new")
+    (day / "PULLED").write_text(json.dumps(counts), encoding="utf-8")
+
+
+def _fetch(day, args, tag):
+    tool = CLAUDE / "scripts"
     # fetch_jds puts the WD's seeder-code first on the path: pin this checkout's modules before importing it.
     import database.geo  # noqa: F401
     import fetcher.jd_fetcher, fetcher.jd_markdown, fetcher.jd_quality, fetcher.host_limits  # noqa: E401,F401
     sys.path.insert(0, str(tool))
     import fetch_jds
     fetch_jds.GWORK, fetch_jds.GRESULTS = day / "work", day / "results"
-    asyncio.run(fetch_jds.fetch(0, args.concurrency, args.host_delay, "new"))
-    (day / "PULLED").write_text(json.dumps(counts), encoding="utf-8")
+    asyncio.run(fetch_jds.fetch(int(tag.rsplit("-s", 1)[1]) if "-s" in tag else 0, args.concurrency, args.host_delay, tag))
 
 
 # ---- apply (Pi) ------------------------------------------------------------------------------------------------
@@ -192,8 +217,8 @@ def read_day(day):
         for r in stream(day / "listings.jsonl"):
             listed[r["company"]].add(r["fingerprint"])
     results = {}
-    if (day / "results" / "new.jsonl").exists():
-        for r in stream(day / "results" / "new.jsonl"):
+    for f in sorted((day / "results").glob("new*.jsonl")):  # new.jsonl, then the sharded new-s<i>.jsonl (a later record wins)
+        for r in stream(f):
             results[r["fingerprint"]] = r
     return boards, dict(listed), results
 
@@ -343,6 +368,9 @@ def main():
     p.add_argument("--workers", type=int, default=16)
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--host-delay", type=float, default=1.0)
+    p.add_argument("--split", type=int, help="only gate the new URLs and write N work files (work/new-s<i>.jsonl), for N VPN keys")
+    p.add_argument("--shard", help="fetch the descriptions of work/new-s<i>.jsonl only")
+    p.add_argument("--finish", action="store_true", help="write PULLED once every shard is done")
     p = sub.add_parser("apply")
     p.add_argument("--date", default=date.today().isoformat())
     p.add_argument("--run", default="", help="folder suffix when several runs share a day")
