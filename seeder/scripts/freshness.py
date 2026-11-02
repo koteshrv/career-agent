@@ -170,8 +170,10 @@ def pull(args):
         (day / "PULLED").write_text((day / "work" / "counts.json").read_text(encoding="utf-8"), encoding="utf-8")
         return
     if args.shard:  # one slice of the descriptions, from the work/new-s<i>.jsonl that --split wrote (this may run on another host)
-        _fetch(day, args, "new-home" if args.shard == "home" else f"new-s{int(args.shard)}")
+        _fetch(day, args, "new-home" if args.shard == "home" else slice_tag(args.round, int(args.shard)))
         return
+    if args.split and args.round > 1:
+        return split_retry(day, args)
     tool = CLAUDE / "scripts"
     env = dict(os.environ, PULL_OUT=str(day), SEEDER_DIR=str(REPO))
     for _ in range(0 if args.skip_listings else 2):  # boards that errored get a second try; pull_listings skips the ones done
@@ -217,6 +219,33 @@ def pull(args):
         return
     _fetch(day, args, "new")
     (day / "PULLED").write_text(json.dumps(counts), encoding="utf-8")
+
+
+def slice_tag(rnd, i):
+    """Round 1 keeps the original names (new-s<i>); a later round writes new-z<round>s<i>, which sorts after them, so its result wins in read_day."""
+    return f"new-s{i}" if rnd <= 1 else f"new-z{rnd}s{i}"
+
+
+def split_retry(day, args):
+    """A later round: the rows whose last result is a retryable failure (blocked, uncertain, error, throttled) or that no lane reached
+    (deferred behind a tripped host), minus job-board pages (home lane). Each key runs it from another country than the round before."""
+    n = int(args.split)
+    res = read_day(day)[2]
+    w = [float(x) for x in args.weights.split(",")] if args.weights else [1.0] * n
+    cum = [sum(w[:i + 1]) / sum(w) for i in range(n)]
+    outs = [open(day / "work" / f"{slice_tag(args.round, i)}.jsonl", "w", encoding="utf-8") for i in range(n)]
+    total = 0
+    for r in stream(day / "work" / "new.jsonl"):
+        got = res.get(r["fingerprint"])
+        if got is not None and str(got.get("status", "")).split(":")[0] not in RETRY_STATUS:
+            continue
+        if urlsplit(r["url"]).netloc.lower().endswith(HOME_HOSTS):
+            continue
+        outs[next(i for i, c in enumerate(cum) if (zlib.crc32(r["fingerprint"].encode()) % 10000) / 10000 < c)].write(json.dumps(r, ensure_ascii=False) + "\n")
+        total += 1
+    for o in outs:
+        o.close()
+    print({"to_fetch_now": total, "round": args.round}, flush=True)
 
 
 def _fetch(day, args, tag):
@@ -396,6 +425,7 @@ def main():
     p.add_argument("--split", type=int, help="only gate the new URLs and write N work files (work/new-s<i>.jsonl), for N VPN keys")
     p.add_argument("--weights", help="with --split: relative share of each slice, e.g. 2,2,2,3,3")
     p.add_argument("--dead-since", default="", help="with --split: leave hosts that gave no text 10+ times since this ISO time (local, as fetched_at) for the next run")
+    p.add_argument("--round", type=int, default=1, help="1 = the first pass; 2+ = a retry of the failures from another country")
     p.add_argument("--shard", help="fetch the descriptions of work/new-s<i>.jsonl only")
     p.add_argument("--finish", action="store_true", help="write PULLED once every shard is done")
     p = sub.add_parser("apply")

@@ -24,7 +24,7 @@ def _table() -> dict:
 
 
 def dead(host: str) -> bool:
-    if os.environ.get("HOST_LANE") == "home":  # the home-IP lane exists to retry exactly these hosts
+    if os.environ.get("HOST_LANE") in ("home", "retry"):  # the home-IP lane and the later-country rounds exist to retry exactly these hosts
         return False
     e = _table().get((host or "").lower())
     return bool(e) and e.get("n", 0) >= DEAD_AFTER and e.get("ok", 0) == 0 and time.time() - e.get("last_ts", 0) < DEAD_TTL_S
