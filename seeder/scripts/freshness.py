@@ -313,9 +313,7 @@ def to_row(r, ai_meta=None):
         cleaned_description=None, structured_metadata=json.dumps({**(ai_meta or {}), **extra_meta(r)}), status="fetched", workplace=None,
         date_posted=r.get("date_posted") or epoch_iso((r.get("listing") or {}).get("postedAt")))
     row = _row_for_sync(ns)
-    if r.get("gate_rule") not in REGION_RULES:
-        if row.get("country_code") not in (None, "IN") or (row.get("country_code") is None and r.get("location")):
-            row["country_code"] = "IN"
+    # country_code is where the location says the job is: a posting the India gate kept for its text ("Memphis, TN") is not in India.
     row["group_id"] = r.get("group_id")
     return row
 

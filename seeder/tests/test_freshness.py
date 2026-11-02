@@ -290,3 +290,10 @@ def test_execute_writes_closes_with_events_and_a_run_row_per_board():
     assert any("job_status_events" in s and q == (["x2"], "u") for s, q in c.log)
     assert any("INSERT INTO company_boards" in s for s in sql) and any("INSERT INTO board_runs" in s for s in sql)
     assert any("DELETE FROM board_runs" in s for s in sql)
+
+
+def test_country_follows_the_location_not_the_india_gate():
+    base = {"fingerprint": "g" * 64, "status": "ok", "final": "keep", "company": "Acme", "title": "Engineer", "url": "https://acme.example/2",
+            "text": "Build things in Java. " * 40, "quality": "ok", "gate_rule": "india_named"}
+    assert script.to_row(dict(base, location="Memphis, TN, United States"))["country_code"] == "US"
+    assert script.to_row(dict(base, location="Syria"))["country_code"] is None
