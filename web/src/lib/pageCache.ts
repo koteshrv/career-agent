@@ -9,6 +9,7 @@ const DB = 'careeragent-cache';
 const STORE = 'pages';
 const FRESH_MS = 60 * 60_000;
 const REFRESH_AFTER_MS = 10 * 60_000;
+const RANKING_MS = 12 * 60 * 60_000; // a saved For you ranking is shown at once for up to 12 h while a fresh one loads behind it
 
 type Entry = { url: string; data: unknown; savedAt: number };
 
@@ -57,7 +58,8 @@ export async function pruneCache() {
   req.onsuccess = () => {
     const cursor = req.result;
     if (!cursor) return;
-    if (Date.now() - (cursor.value as Entry).savedAt > FRESH_MS) cursor.delete();
+    const e = cursor.value as Entry;
+    if (Date.now() - e.savedAt > (e.url.startsWith('cand:') ? RANKING_MS : FRESH_MS)) cursor.delete();
     cursor.continue();
   };
 }
@@ -78,4 +80,16 @@ export async function cachedFetcher(url: string): Promise<unknown> {
   const data = await fetcher(url);
   write(url, data);
   return data;
+}
+
+/** Stale-while-revalidate for one page: the saved copy (up to 12 h old) comes back at once and is refreshed behind it; `onFresh` gets the new page. No saved copy: a normal load. */
+export async function swrFetch<T>(key: string, load: () => Promise<T>, onFresh: (d: T) => void): Promise<T> {
+  const hit = await read(key);
+  if (hit && Date.now() - hit.savedAt < RANKING_MS) {
+    load().then((d) => { write(key, d); onFresh(d); }).catch(() => undefined);
+    return hit.data as T;
+  }
+  const d = await load();
+  write(key, d);
+  return d;
 }

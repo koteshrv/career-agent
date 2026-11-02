@@ -11,7 +11,7 @@ import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../li
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
-import { cachedFetcher } from '../lib/pageCache';
+import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
 import { passes, FILTER_KEYS } from '../lib/searchFilters';
 import { Onboarding } from '../components/Onboarding';
@@ -86,7 +86,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const candActive = Boolean(session) && hasDefaults && (matches || (!extraKey && !filters.hidden && !filters.anywhere));
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
     (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
-    ([, q, i]: [string, string, number]) => saas().listCandidates({ ...JSON.parse(q), limit: PAGE_SIZE, offset: i * PAGE_SIZE }),
+    ([, q, i]: [string, string, number]) => {
+      const load = () => saas().listCandidates({ ...JSON.parse(q), limit: PAGE_SIZE, offset: i * PAGE_SIZE });
+      // The first page comes from the last visit at once (the server's ranking takes seconds when its own cache is cold) and is swapped for the fresh one when that arrives.
+      return i === 0 && session
+        ? swrFetch(`cand:${session.user.id}:${JSON.stringify([defaults.roles, defaults.keywords])}:${q}`, load, (d) => { void candMutate((pages) => (pages ? [d, ...pages.slice(1)] : [d]), { revalidate: false }); })
+        : load();
+    },
     { revalidateFirstPage: false, revalidateOnFocus: false, shouldRetryOnError: false }
   );
   // "Show them" adds the best candidates under the profile's minimum score (first page's below_min) after the rest.
