@@ -1,6 +1,6 @@
 @import "@fontsource-variable/google-sans";
 @import "@fontsource-variable/geist-mono";
-@import "@fontsource-variable/bricolage-grotesque/wdth.css";
+@import "@fontsource-variable/nunito";
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -286,4 +286,4 @@
   .ca-logo:hover .ca-c { transform: translateX(1.6px); }
   .ca-logo:hover .ca-c.ca-trail { transform: translateX(.6px); }
 }
-.ca-word { font-family: 'Bricolage Grotesque Variable', var(--font-sans); font-variation-settings: 'wdth' 82; font-weight: 700; letter-spacing: -0.035em; }
+.ca-word { font-family: 'Nunito Variable', var(--font-sans); font-weight: 600; letter-spacing: -0.01em; }
