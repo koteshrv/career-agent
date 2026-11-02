@@ -1,11 +1,11 @@
 import { cn } from '../lib/utils';
 
-/** The mark: two chevrons climbing, cut from an ink tile. Monochrome, so it holds on every palette and at 16px. */
+/** The mark: a disc cut in two along a bump-and-dent line. Violet is you, teal is the job, and they fit. Mid-tone colours, so it reads on light and dark without a tile. */
 export function Mark({ size = 22, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className={cn('shrink-0', className)}>
-      <rect width="24" height="24" rx="6.5" fill="var(--ink)" />
-      <path d="M7.5 12.5 12 8l4.5 4.5M7.5 17.5 12 13l4.5 4.5" fill="none" stroke="var(--canvas)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className={cn('shrink-0', className)}>
+      <path d="M24 6A18 18 0 0 0 24 42V29.5A5.5 5.5 0 0 0 24 18.5Z" fill="#5B4BD6" />
+      <path d="M26 6.11A18 18 0 0 1 26 41.89V31.23A7.5 7.5 0 0 0 26 16.77Z" fill="#17A58F" />
     </svg>
   );
 }
