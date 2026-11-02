@@ -60,7 +60,7 @@ def flush():
             pg.upsert_jobs(conn, rows[i:i + 500])
         if a.queue and keep:
             with open(a.queue, "a", encoding="utf-8") as q:
-                q.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in keep)
+                q.writelines(json.dumps({k: v for k, v in r.items() if not (k == "markdown" and r.get("text"))}, ensure_ascii=False, default=str) + "\n" for r in keep)  # markdown duplicates text: a third of the disk
     chunk = []
     print(json.dumps(dict(stats)), flush=True)
 
