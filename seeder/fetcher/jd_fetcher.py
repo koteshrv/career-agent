@@ -36,6 +36,7 @@ _SOURCES = _ROOT / "sources"
 # here so existing imports keep working.
 from fetcher.fingerprint import canonicalize_url, compute_job_fingerprint  # noqa: E402,F401
 from fetcher.config import load as _load_config  # noqa: E402
+from fetcher import host_tiers  # noqa: E402
 
 # Timeouts / thresholds: config/jd_fetch.json (code defaults below), env vars win.
 FETCH_CONFIG = _load_config("jd_fetch.json", {
@@ -850,6 +851,8 @@ async def fetch_jd_two_tier(
     detail module's `locations` list when it returned one. For a
     failure it holds the last tier that returned a payload.
     """
+    if allow_playwright and url and host_tiers.dead(urlparse(url).netloc):  # learned in earlier runs: nothing works for this host from here
+        return (None, "uncertain:host_dead")
     passing: List[Tuple[str, dict]] = []
     outcome = "uncertain"  # last informative failure; a later network error does not hide it
     seen: List[dict] = []  # each tier's info, in call order
