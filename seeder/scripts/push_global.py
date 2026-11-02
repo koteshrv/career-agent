@@ -14,9 +14,10 @@ import freshness as fz  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--apply", action="store_true")
-ap.add_argument("--src", default="/mnt/wd-4tb/claude/global/results")
+ap.add_argument("--src", default=os.environ.get("GLOBAL_OLD", "/mnt/wd-4tb/claude/global") + "/results")
 ap.add_argument("--max-age-days", type=int, default=45)
 ap.add_argument("--run-dir", help="a worldwide chunk (fresh/<day>-g<n>): load its results instead of the old pull's files; also appends every settled fingerprint to ~/careeragent-data/global-done.tsv")
+ap.add_argument("--queue", help="append every loaded row (with its text) here, for scripts/enrich_new.py (rules-only metadata until then)")
 ap.add_argument("--limit", type=int, default=0, help="stop after N usable rows (testing)")
 a = ap.parse_args()
 cutoff = datetime.now(timezone.utc).timestamp() - a.max_age_days * 86400
@@ -57,6 +58,9 @@ def flush():
     if a.apply:
         for i in range(0, len(rows), 500):
             pg.upsert_jobs(conn, rows[i:i + 500])
+        if a.queue and keep:
+            with open(a.queue, "a", encoding="utf-8") as q:
+                q.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in keep)
     chunk = []
     print(json.dumps(dict(stats)), flush=True)
 

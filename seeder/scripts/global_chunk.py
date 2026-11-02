@@ -16,7 +16,7 @@ ap.add_argument("--stride", type=int, default=200, help="number of buckets = chu
 ap.add_argument("--phase", type=int, required=True)
 ap.add_argument("--max", type=int, default=0)
 ap.add_argument("--bucket-dir", default=os.path.join(os.environ.get("CAD") or os.path.expanduser("~/careeragent-data"), "global-buckets"))
-ap.add_argument("--work", default="/mnt/wd-4tb/claude/global/work")
+ap.add_argument("--work", default=os.environ.get("GLOBAL_OLD", "/mnt/wd-4tb/claude/global") + "/work")
 ap.add_argument("--index", default=os.path.join(os.environ.get("CAD") or os.path.expanduser("~/careeragent-data"), "global-index.tsv"))
 ap.add_argument("--done", default=os.path.join(os.environ.get("CAD") or os.path.expanduser("~/careeragent-data"), "global-done.tsv"))
 ap.add_argument("--known", default=os.path.join(os.environ.get("CAD") or os.path.expanduser("~/careeragent-data"), "pipeline/fresh/known.tsv"))
