@@ -181,6 +181,8 @@ export interface JobsResponse {
   has_more: boolean;
   /** Filtered searches only, on the first page: how many postings match in all. */
   total?: number;
+  /** The count stopped at its cap, so `total` is a floor: shown as "1,000+". */
+  total_capped?: boolean;
   max_depth?: number;
   /** ISO code the API applied (from the visitor's IP when the request named none). */
   country?: string | null;

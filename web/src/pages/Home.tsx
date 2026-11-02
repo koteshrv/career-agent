@@ -318,9 +318,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     : failedEmpty
     ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
     : total !== undefined && capped?.cap && total > capped.cap
-    ? `${total.toLocaleString()} matches, first ${capped.cap.toLocaleString()} shown`
+    ? `${total.toLocaleString()}${data?.[0]?.total_capped ? '+' : ''} matches, first ${capped.cap.toLocaleString()} shown`
     : total !== undefined
-    ? `${total.toLocaleString()} ${total === 1 ? 'match' : 'matches'}`
+    ? `${total.toLocaleString()}${data?.[0]?.total_capped ? '+' : ''} ${total === 1 ? 'match' : 'matches'}`
     : !matches && !hasActiveFilters
     ? 'Latest postings'
     : `${jobs.length.toLocaleString()}${isReachingEnd ? '' : '+'} ${jobs.length === 1 ? 'posting' : 'postings'}`;
