@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, Building2, Sparkles, ScanSearch, FileText, KanbanSquare, MousePointerClick, Pause, Play, Bot, type LucideIcon } from 'lucide-react';
+import { Search, MousePointerClick, Pause, Play, Bot } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
+import { Bento } from '../components/landing/Bento';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
 import { fetchOverview } from '../lib/statsApi';
-import type { Overview } from '../lib/stats';
+import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
 import { BETA_FREE } from '../lib/beta';
 import { PLANS, formatPrice } from '../lib/saas/plans';
@@ -133,6 +134,7 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const n = (v: number) => v.toLocaleString();
+  const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
   const chip = 'inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
   const categories = data?.by_category.slice(0, 6) ?? [];
   const places = data?.by_city.slice(0, 5) ?? [];
@@ -170,7 +172,7 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
           ))}
           {categories.map((c) => (
             <Link key={c.key} to={`/jobs?q=${encodeURIComponent(c.key.replace(/_/g, ' '))}`} className={chip}>
-              {c.key.replace(/_/g, ' ')} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
+              {name(c.key)} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
             </Link>
           ))}
         </div>
@@ -204,14 +206,6 @@ function Catalogue({ data }: { data?: Overview }) {
 /** "178k+" from a total: the thousands, rounded down. */
 const thousands = (n: number) => `${Math.floor(n / 1000)}k+`;
 
-const FEATURES: { icon: LucideIcon; title: string; body: (jobs: string) => string; to?: string }[] = [
-  { icon: Building2, title: 'Search jobs straight from employers', body: (j) => `${j} postings straight from company career sites, worldwide. Filter by country, city, workplace and date. Every posting links to its source.` },
-  { icon: Sparkles, title: 'A ranked list made for you', body: () => 'Add your resume once. Jobs are ranked against your skills, target roles and experience, with the skills you have and the ones the job still wants.' },
-  { icon: ScanSearch, title: 'AI evaluation', body: () => 'Ask for a full read of any posting against your profile: a score, why, and the gaps.' },
-  { icon: FileText, title: 'Tailored resume and cover letter', body: () => 'Your own resume, reordered and reworded for the posting, with every change checked against what your resume says. You edit before sending.' },
-  { icon: KanbanSquare, title: 'Track every application', body: () => 'A simple pipeline from saved to offer, with notes and follow-ups.' },
-  { icon: MousePointerClick, title: 'Autofill with the browser extension', body: () => 'Fills application forms from your profile and stops before Submit. Nothing is sent without you.', to: '/extension' },
-];
 
 const DIFFERENCES = [
   ['You press Submit', 'The extension fills the form from your profile and stops there. Nothing goes to an employer in your name without you.'],
@@ -312,17 +306,7 @@ export function Landing() {
       </div>
 
       <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing.">
-        <ul className="grid gap-4 text-center sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ icon: Icon, title, body, to }) => (
-            <li key={title} className="rounded-lg border border-border bg-card p-6 shadow-sm">
-              <h3 className="flex flex-col items-center gap-3.5 text-lg font-medium text-foreground">
-                <span className="grid size-11 place-items-center rounded-lg border border-border bg-muted"><Icon aria-hidden="true" className="size-5 shrink-0 text-foreground" /></span>
-                {to ? <Link to={to} className="underline-offset-4 hover:underline">{title}</Link> : title}
-              </h3>
-              <p className="mx-auto mt-2 max-w-[44ch] text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
-            </li>
-          ))}
-        </ul>
+        <Bento jobs={thousands(totals.active_jobs)} />
       </Band>
 
       <Band

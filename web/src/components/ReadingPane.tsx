@@ -4,7 +4,7 @@ import useSWR from 'swr';
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
-import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, Star } from 'lucide-react';
+import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
@@ -27,18 +27,15 @@ import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { BETA_FREE } from '../lib/beta';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
 import { useAiGate } from '../lib/saas/flags';
-import { usePins, togglePin } from '../lib/foryou';
 import { useDrafts, draftKey } from '../lib/drafts';
 import { primaryLocation } from './JobRow';
 import { UpgradeGate } from './billing/UpgradeGate';
 import { UpgradeDialog } from './billing/UpgradeDialog';
-import { AppliedButton } from './AppliedButton';
 import { ResumeFirst } from './ResumeFirst';
 import { QuotaNotice } from './QuotaNotice';
 import { AppliedPrompt } from './AppliedPrompt';
 import { noteApplyTap } from '../lib/applyFlow';
 import { parseResumeDraft } from '../lib/tailoredResume';
-import { useSignedInAction } from './auth/RequireAccount';
 
 interface ReadingPaneProps {
   job: Job;
@@ -64,14 +61,11 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const detailQuota = detailError instanceof ApiError && detailError.daily;
 
   const current: Job = detailData?.job || job;
-  const pins = usePins();
-  const pinned = pins.includes(current.id);
   const drafts = useDrafts();
   const resumeDraft = drafts[draftKey('resume', current.id, current.company, current.title)];
   const hasResume = Boolean(resumeDraft);
   // A JSON or LaTeX resume renders to a PDF whenever it is opened; an older draft has only the PDF it was typeset to.
   const resumeReady = Boolean(resumeDraft && (resumeDraft.pdf || parseResumeDraft(resumeDraft.text) || /\\begin\s*\{document\}/.test(resumeDraft.text)));
-  const signedIn = useSignedInAction();
   const hasLetter = Boolean(drafts[draftKey('cover_letter', current.id, current.company, current.title)]);
   const meta = current.structured_metadata;
   const seo = jobMeta(current);
@@ -248,29 +242,11 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button asChild variant="primary" size="lg" className="max-w-full">
               <a href={destinationUrl} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(current.id)}>
-                <span className="truncate">Apply on {credit ? credit.text.replace('via ', '') : `${current.company}'s site`}</span>
+                <span>Apply</span>
                 <ExternalLink />
               </a>
             </Button>
 
-            <AppliedButton job={current} />
-
-            {(!forYou || pinned) && (
-            <Button
-              variant="secondary"
-              size="lg"
-              aria-pressed={pinned}
-              className={pinned ? 'border-transparent bg-tint-yellow' : ''}
-              onClick={() => signedIn(() => {
-                const now = togglePin(current.id);
-                toast(now ? 'Added to For you' : 'Removed from For you', 'success');
-              })}
-              title={pinned ? 'Remove from For you' : 'Keep this posting on For you and include it when you evaluate'}
-            >
-              <Star className={pinned ? 'fill-current' : ''} />
-              {pinned ? (forYou ? 'Remove from For you' : 'In For you') : 'Add to For you'}
-            </Button>
-            )}
           </div>
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
