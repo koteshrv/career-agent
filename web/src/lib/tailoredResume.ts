@@ -5,12 +5,16 @@ export interface ResumeEntry { company: string; title: string; location: string;
 export interface ResumeEducation { institution: string; degree: string; field: string; year: string }
 /** Any other section (projects, certifications, achievements): kept whole by tailoring. */
 export interface ResumeSection { title: string; items: string[] }
-export type ResumeTemplate = 'classic' | 'modern' | 'compact' | 'india';
+export type ResumeTemplate = 'classic' | 'modern' | 'compact' | 'india' | 'jake' | 'harvard' | 'executive' | 'minimal';
 /** The four looks POST /v1/resume/render typesets: all single column, standard headings, real text. */
 export const TEMPLATES: Array<{ value: ResumeTemplate; label: string; hint: string }> = [
   { value: 'classic', label: 'Classic', hint: 'Serif, centred header, generous spacing.' },
   { value: 'modern', label: 'Modern', hint: 'Sans, left-aligned header, ruled headings.' },
   { value: 'compact', label: 'Compact', hint: 'Tighter type and spacing, to fit one page.' },
+  { value: 'jake', label: 'Jake', hint: 'The most-used engineering resume layout: dense, ruled headings, dates on the right.' },
+  { value: 'harvard', label: 'Harvard', hint: 'Plain serif, centred header, the format university career offices recommend.' },
+  { value: 'executive', label: 'Executive', hint: 'Large left-aligned name, roomy spacing, for senior roles.' },
+  { value: 'minimal', label: 'Minimal', hint: 'Sans, no rules, a lot of white space.' },
   { value: 'india', label: 'India', hint: 'Profile Summary, Key Skills, education before projects, optional personal details.' },
 ];
 /** One edit tailoring made (POST /v1/ai/tailor `edits`). */

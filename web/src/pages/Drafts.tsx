@@ -385,7 +385,7 @@ export function Drafts() {
   const hasOutput = isResume ? hasResult || !!legacyPdf : !!output;
 
   return (
-    <Page width="wide">
+    <Page width="full">
       <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
       <PageHeader
         title="Drafts"
@@ -396,7 +396,7 @@ export function Drafts() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[5fr_6fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)] px-4 sm:px-6">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -616,7 +616,7 @@ export function Drafts() {
                   {rendered && <ResumePreview resume={rendered} />}
                 </div>
               ) : (
-                <iframe title="Resume PDF preview" src={previewUrl!} className="h-[75vh] min-h-[480px] w-full border-0" />
+                <iframe title="Resume PDF preview" src={`${previewUrl}#view=FitH&toolbar=1`} className="h-[88vh] min-h-[560px] w-full border-0" />
               )}
             </div>
           ) : isResume && legacyPdf ? (
@@ -627,7 +627,7 @@ export function Drafts() {
             <Textarea aria-label="Draft text" value={output} onChange={(e) => setOutput(e.target.value)} className="min-h-[380px] flex-1 rounded-none border-0 font-sans text-[15px] leading-relaxed focus:ring-0" />
           ) : (
             <p className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
-              {isResume ? 'A copy of your resume with the most relevant experience first, in one of four ATS-friendly templates or your own LaTeX. Every section stays.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
+              {isResume ? 'A copy of your resume with the most relevant experience first, in one of eight ATS-friendly templates or your own LaTeX. Every section stays.' : kind === 'cover_letter' ? 'A short, specific letter that names what in the posting matches your experience.' : 'A four-line note to a recruiter or hiring manager.'}
             </p>
           )}
         </div>
