@@ -1,6 +1,6 @@
 import { cn } from '../lib/utils';
 
-/** The mark: two chevrons on an ink tile, moving on. The trailing one is faint, the leading one is solid. They slide in once on load and nudge on hover (see .ca-c in index.css). */
+/** The mark: two chevrons on an ink tile, moving on. They slide in once on load and nudge on hover (see .ca-c in index.css). */
 export function Mark({ size = 22, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className={cn('shrink-0', className)}>
@@ -17,7 +17,9 @@ export function Logo({ className, markSize = 24 }: { className?: string; markSiz
   return (
     <span className={cn('ca-logo inline-flex items-center gap-2 text-foreground', className)}>
       <Mark size={markSize} />
-      <span className="ca-word text-[19px] leading-none">CareerAgent</span>
+      <span className="text-[17px] font-medium tracking-[-0.02em] leading-none">
+        CareerAgent
+      </span>
     </span>
   );
 }
