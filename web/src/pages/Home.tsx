@@ -81,7 +81,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const [showBelow, setShowBelow] = useState(false);
   const candFilters = { below_min: showBelow ? 20 : undefined, q: filters.q, company: filters.company, country: filters.country, workplace: filters.workplace, date: filters.date };
   const candQuery = JSON.stringify(candFilters);
-  const candActive = matches && Boolean(session) && hasDefaults;
+  // The Jobs list uses the same server ranking when signed in with a profile, so a reload shows the same order; filters the
+  // ranking cannot apply (city, seniority, hidden, anywhere) fall back to the latest-first search.
+  const candActive = Boolean(session) && hasDefaults && (matches || (!extraKey && !filters.hidden && !filters.anywhere));
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
     (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
     ([, q, i]: [string, string, number]) => saas().listCandidates({ ...JSON.parse(q), limit: PAGE_SIZE, offset: i * PAGE_SIZE }),
@@ -212,7 +214,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (fromServer) return serverMatches.map((m) => m.job);
     if (!matches) {
       const listed = excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
-      return extraParams.size ? listed.filter((j) => passes(j, extraParams)) : listed;
+      const shown = extraParams.size ? listed.filter((j) => passes(j, extraParams)) : listed;
+      // Best match first within what is loaded; the sort is stable, so postings without a score keep the latest-first order.
+      return [...shown].sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1));
     }
     const list = rawJobs.filter(keep);
     // Hand-picked postings join the search results; evaluated postings float to the top by score, then the

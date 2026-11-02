@@ -1,5 +1,5 @@
 import { VERDICT_LABEL, VERDICT_PILL, score100, type JobEvaluation } from '../lib/evaluations';
-import { estimateText, labelOf, rowSkills, TINT, type Estimate } from '../lib/matchEstimate';
+import { estimateText, labelOf, TINT, type Estimate } from '../lib/matchEstimate';
 import { cn } from '../lib/utils';
 
 /** The one score a job shows: the AI score with its verdict when there is one, else the estimate ("Good match · 68", marked est.). */
@@ -19,10 +19,4 @@ export function ScoreBadge({ evaluation, estimate }: { evaluation?: JobEvaluatio
       {text}
     </span>
   );
-}
-
-/** One truncated row line: "You have: Python, FastAPI · Missing: LangChain". */
-export function RowSkills({ estimate }: { estimate?: Estimate }) {
-  const line = estimate && rowSkills(estimate);
-  return line ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{line}</p> : null;
 }

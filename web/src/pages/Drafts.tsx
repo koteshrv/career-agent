@@ -208,6 +208,13 @@ export function Drafts() {
       setBaseBusy(null);
     }
   };
+  // A PDF, Word or text base is read once by AI as soon as it is chosen (free in the beta); the two buttons stay for a retry or the profile instead.
+  const autoRead = useRef(new Set<string>());
+  useEffect(() => {
+    if (!BETA_FREE || !chosen || !isResume || baseReady(chosen) || baseBusy || autoRead.current.has(chosen.id)) return;
+    autoRead.current.add(chosen.id);
+    void prepareBase('ai');
+  }, [chosen, isResume, baseBusy]); // eslint-disable-line react-hooks/exhaustive-deps
   const uploadNewBase = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';

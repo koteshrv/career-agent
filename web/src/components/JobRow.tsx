@@ -4,7 +4,7 @@ import { formatFullDate } from '../lib/utils';
 import { freshness, jobChips, locationSummary, requirementsLine, sourceCredit, hiddenReason } from '../lib/jobFacts';
 import { Chip } from './ui/chip';
 import { cn } from '../lib/utils';
-import { ScoreBadge, RowSkills } from './MatchEstimate';
+import { ScoreBadge } from './MatchEstimate';
 import type { Estimate } from '../lib/matchEstimate';
 import type { JobEvaluation } from '../lib/evaluations';
 
@@ -73,7 +73,6 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
           {skills.length > 0 && <p className="mt-1.5 truncate text-xs text-muted-foreground">{skills.join(' · ')}</p>}
           {summary && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p>}
           {hidden && <p className="mt-1.5 text-xs text-muted-foreground">{hidden}</p>}
-          <RowSkills estimate={estimate} />
         </div>
       </div>
     </li>
