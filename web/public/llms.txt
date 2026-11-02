@@ -1,6 +1,6 @@
 # CareerAgent
 
-> Job search across employers' own career sites, including Indian hiring systems, with postings scored against the user's resume. Hosted at careeragent.fyi.
+> Job search across employers' own career sites, with postings scored against the user's resume. Hosted at careeragent.fyi.
 
 ## Web application
 - URL: https://careeragent.fyi

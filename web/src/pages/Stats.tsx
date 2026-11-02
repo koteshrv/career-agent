@@ -82,7 +82,7 @@ export function CompanyPage() {
 
 export function CompaniesIndex() {
   const { data, failed } = useStat<Company[]>('companies?limit=100');
-  useDocumentMeta('Companies hiring in India | CareerAgent', 'The companies with the most open roles on CareerAgent, with their top skills and cities.');
+  useDocumentMeta('Companies hiring | CareerAgent', 'The companies with the most open roles on CareerAgent, with their top skills and cities.');
   return (
     <Shell h1="Companies hiring" loading={!data && !failed} failed={failed}>
       <Bars title="Most open roles" rows={data?.map((c) => ({ key: c.name, count: c.jobs }))} href={(k) => `/companies/${enc(data?.find((c) => c.name === k)?.slug ?? k)}`} />
