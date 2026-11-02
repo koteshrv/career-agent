@@ -19,7 +19,7 @@ export { RenderUnavailable } from './latex';
  * never parsed as Typst markup. The binary comes from the API image (Dockerfile); TYPST_BIN overrides the path.
  */
 
-export const TEMPLATES = ['classic', 'modern', 'compact', 'india'] as const;
+export const TEMPLATES = ['classic', 'modern', 'compact', 'india', 'jake', 'harvard', 'executive', 'minimal'] as const;
 export type Template = (typeof TEMPLATES)[number];
 export interface ResumeEntry { company: string; title: string; location: string; start: string; end: string; bullets: string[] }
 export interface ResumeEducation { institution: string; degree: string; field: string; year: string }
@@ -149,6 +149,10 @@ export const TEMPLATE = String.raw`#let d = json("data.json")
   modern: (font: sans, size: 10pt, margin: (x: 2cm, y: 1.6cm), name: 20pt, align: left, rule: true, upper: false, gap: 0.8em),
   compact: (font: "Libertinus Serif", size: 9.5pt, margin: (x: 1.3cm, y: 1.1cm), name: 15pt, align: center, rule: true, upper: true, gap: 0.45em),
   india: (font: sans, size: 10pt, margin: (x: 1.7cm, y: 1.4cm), name: 17pt, align: center, rule: true, upper: true, gap: 0.75em),
+  jake: (font: "Libertinus Serif", size: 10.5pt, margin: (x: 1.5cm, y: 1.2cm), name: 22pt, align: center, rule: true, upper: true, gap: 0.6em),
+  harvard: (font: "Libertinus Serif", size: 11pt, margin: (x: 2.2cm, y: 1.8cm), name: 16pt, align: center, rule: true, upper: false, gap: 0.9em),
+  executive: (font: sans, size: 10.5pt, margin: (x: 2cm, y: 1.8cm), name: 24pt, align: left, rule: true, upper: true, gap: 1em),
+  minimal: (font: sans, size: 10pt, margin: (x: 2.3cm, y: 2cm), name: 18pt, align: left, rule: false, upper: false, gap: 0.85em),
 ).at(d.template)
 #let H = if d.template == "india" {
   (summary: "Profile Summary", skills: "Key Skills", experience: "Work Experience", education: "Education", details: "Personal Details")
