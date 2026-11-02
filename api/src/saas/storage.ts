@@ -34,10 +34,8 @@ const envInt = (name: string, fallback: number) => {
 };
 // Pro only: Basic keeps Free's storage, except for its own resume limit.
 const isPaid = async (userId: string) => (await accountFor(userId)).plan === 'pro';
-const resumeLimitFor = async (userId: string) => {
-  const { plan } = await accountFor(userId);
-  return envInt('RESUME_LIMIT_PAID', 10); // same for every plan: usage is limited by credits, not resume count
-};
+// Same for every plan: usage is limited by credits, not resume count.
+const resumeLimitFor = async (_userId: string) => envInt('RESUME_LIMIT_PAID', 10);
 const docsKeep = (paid: boolean) => (paid ? envInt('DOCS_KEEP_PAID', 30) : envInt('DOCS_KEEP_FREE', 5));
 const maxBytes = () => envInt('RESUME_MAX_BYTES', 2 * 1024 * 1024);
 const docsTtlDays = () => envInt('DOCS_TTL_DAYS', 90);
