@@ -267,9 +267,9 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
 ];
 
 /** A section with its heading in a left column and the content beside it on wide screens. */
-function Band({ id, title, intro, children }: { id: string; title: string; intro?: React.ReactNode; children: React.ReactNode }) {
+function Band({ id, title, intro, panel, children }: { id: string; title: string; intro?: React.ReactNode; panel?: boolean; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className="mx-auto mt-20 max-w-[1040px] border-t border-border pt-12">
+    <section aria-labelledby={id} className={cn('mx-auto mt-20 max-w-[1100px]', panel && 'rounded-2xl border border-border bg-muted/50 px-5 py-10 sm:px-12 sm:py-14')}>
       <div className="mx-auto max-w-[60ch] text-center">
         <h2 id={id} className="text-balance text-3xl font-semibold tracking-tight text-foreground">{title}</h2>
         {intro && <p className="mt-3 text-lg leading-relaxed text-muted-foreground">{intro}</p>}
@@ -281,9 +281,9 @@ function Band({ id, title, intro, children }: { id: string; title: string; intro
 
 function Points({ items, left }: { items: readonly (readonly [string, string])[]; left?: boolean }) {
   return (
-    <dl className={left ? 'grid gap-y-6' : 'flex flex-wrap justify-center gap-x-10 gap-y-8 text-center'}>
+    <dl className={left ? 'grid gap-3' : 'flex flex-wrap justify-center gap-4 text-center'}>
       {items.map(([t, body]) => (
-        <div key={t} className={left ? undefined : 'w-full sm:w-[calc(50%-1.25rem)] lg:w-[calc(33.333%-1.7rem)]'}>
+        <div key={t} className={left ? 'rounded-lg border border-border bg-card p-5' : 'w-full rounded-lg border border-border bg-card p-6 shadow-sm sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]'}>
           <dt className="text-lg font-medium text-foreground">{t}</dt>
           <dd className={cn('mt-1.5 max-w-[60ch] text-base leading-relaxed text-muted-foreground', !left && 'mx-auto')}>{body}</dd>
         </div>
@@ -312,20 +312,21 @@ export function Landing() {
       </div>
 
       <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing.">
-        <ul className="grid gap-x-10 gap-y-8 text-center sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-4 text-center sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(({ icon: Icon, title, body, to }) => (
-            <li key={title}>
-              <h3 className="flex flex-col items-center gap-2.5 text-lg font-medium text-foreground">
-                <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+            <li key={title} className="rounded-lg border border-border bg-card p-6 shadow-sm">
+              <h3 className="flex flex-col items-center gap-3.5 text-lg font-medium text-foreground">
+                <span className="grid size-11 place-items-center rounded-lg border border-border bg-muted"><Icon aria-hidden="true" className="size-5 shrink-0 text-foreground" /></span>
                 {to ? <Link to={to} className="underline-offset-4 hover:underline">{title}</Link> : title}
               </h3>
-              <p className="mx-auto mt-1.5 max-w-[44ch] text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
+              <p className="mx-auto mt-2 max-w-[44ch] text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
             </li>
           ))}
         </ul>
       </Band>
 
       <Band
+        panel
         id="differ"
         title="How we differ from auto-apply bots"
         intro="Auto-apply tools send hundreds of applications a week in your name. Many are screened out unread, and people report hundreds sent with no interviews to show for it."
@@ -346,7 +347,7 @@ export function Landing() {
         </div>
       </Band>
 
-      <Band id="carry" title="Take it with you">
+      <Band panel id="carry" title="Take it with you">
         <ul className="grid gap-4 sm:grid-cols-2">
           {[
             { icon: Bot, title: 'Search from your AI assistant', body: 'Connect CareerAgent to Claude, ChatGPT or any MCP client and ask for jobs in plain words: “remote backend roles in Bengaluru, posted this week”. Searching needs no account.', to: '/mcp', cta: 'Connect your assistant' },
@@ -381,7 +382,7 @@ export function Landing() {
         </p>
       </Band>
 
-      <section aria-labelledby="start" className="mx-auto mt-20 mb-8 flex max-w-[1040px] flex-col items-center gap-5 border-t border-border pt-14 text-center">
+      <section aria-labelledby="start" className="mx-auto mt-20 mb-8 flex max-w-[1100px] flex-col items-center gap-5 rounded-2xl border border-border-strong bg-card px-6 py-14 text-center shadow-sm">
         <h2 id="start" className="text-3xl font-semibold tracking-tight text-foreground">Start with your resume.</h2>
         <div className="flex flex-wrap justify-center gap-3">
           <Button asChild variant="primary" size="lg">
