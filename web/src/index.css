@@ -284,3 +284,11 @@
   .ca-logo:hover .ca-c { transform: translateX(1.6px); }
   .ca-logo:hover .ca-c.ca-trail { transform: translateX(.6px); }
 }
+
+/* Landing hero: logo wall drift. Decorative; stills under reduced motion. */
+@keyframes ca-drift-y { to { transform: translateY(-50%); } }
+@keyframes ca-drift-x { to { transform: translateX(-50%); } }
+.ca-drift-up { animation: ca-drift-y 90s linear infinite; }
+.ca-drift-down { animation: ca-drift-y 100s linear infinite reverse; }
+.ca-drift-x { animation: ca-drift-x 60s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ca-drift-up, .ca-drift-down, .ca-drift-x { animation: none; } }

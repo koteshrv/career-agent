@@ -88,7 +88,7 @@ function JustAdded() {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15_000); return () => clearInterval(t); }, []);
   const live = data?.jobs?.length ? data.jobs.slice(0, ROWS) : null;
   return (
-    <section aria-labelledby="added" className="mt-14">
+    <section aria-labelledby="added" className="mx-auto mt-14 max-w-[820px]">
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <h2 id="added" className="text-xl font-semibold tracking-tight text-foreground">Just added</h2>
         {live ? (
@@ -100,13 +100,53 @@ function JustAdded() {
           <p role="status" className="text-sm text-muted-foreground">{error ? 'A saved sample. Open the feed for the latest.' : 'A saved sample until the latest load'}</p>
         )}
       </div>
-      <ul aria-live="off" className="grid gap-px overflow-hidden rounded-lg border border-border bg-border">
+      <ul aria-live="off" className="grid grid-cols-[minmax(0,1fr)] gap-px overflow-hidden rounded-lg border border-border bg-border">
         {(live ?? SAMPLE).map((job) => <Row key={job.id || job.url} job={job} sample={!live} />)}
       </ul>
       <p className="mt-3 text-sm text-muted-foreground">
         Each one links to the employer’s own site. <Link to="/jobs" className={a}>Browse all jobs</Link>
       </p>
     </section>
+  );
+}
+
+/** Employers with a bundled, crisp logo: the hero's wall of names job seekers know. */
+const WALL = [
+  'Google', 'HCLTech', 'Microsoft', 'TCS', 'Amazon', 'Accenture', 'Flipkart', 'Stripe', 'Wipro', 'Apple', 'Razorpay', 'Deloitte',
+  'Swiggy', 'Atlassian', 'Goldman Sachs', 'Cognizant', 'Uber', 'Salesforce', 'PhonePe', 'Nvidia', 'Zoho', 'Spotify',
+  'Kotak Mahindra Bank', 'Adobe', 'Paytm', 'Databricks', 'Capgemini', 'Airbnb', 'Groww', 'Oracle', 'CRED', 'Visa',
+];
+const tile = 'size-14 rounded-xl border border-border bg-white p-2 shadow-sm';
+
+/** Two columns of logos that drift past, one up and one down. Decorative: hidden from assistive tech, still when motion is reduced. */
+function LogoWall({ names, side, reverse }: { names: string[]; side: 'left' | 'right'; reverse?: boolean }) {
+  const pair = [...names, ...names]; // the list twice: the loop restarts on an identical frame
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none absolute inset-y-0 hidden w-[132px] overflow-hidden xl:block [mask-image:linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]',
+        side === 'left' ? 'right-[calc(50%+440px)]' : 'left-[calc(50%+440px)]',
+      )}
+    >
+      <ul className={cn('grid grid-cols-2 gap-3 pb-3 [&>li:nth-child(even)]:translate-y-8', reverse ? 'ca-drift-down' : 'ca-drift-up')}>
+        {pair.map((n, i) => (
+          <li key={`${n}-${i}`}><CompanyLogo name={n} size={56} className={tile} /></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The same names as one row, for screens too narrow for the side walls. */
+function LogoRow() {
+  const pair = [...WALL, ...WALL];
+  return (
+    <div aria-hidden="true" className="mt-8 overflow-hidden xl:hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
+      <ul className="ca-drift-x flex w-max gap-3 pr-3">
+        {pair.map((n, i) => <li key={`${n}-${i}`}><CompanyLogo name={n} size={48} className="size-12 rounded-xl border border-border bg-white p-1.5 shadow-sm" /></li>)}
+      </ul>
+    </div>
   );
 }
 
@@ -119,7 +159,10 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
   const categories = data?.by_category.slice(0, 6) ?? [];
   const places = data?.by_city.slice(0, 5) ?? [];
   return (
-    <div className="mx-auto max-w-[760px] text-center">
+    <div className="relative">
+      <LogoWall names={WALL.filter((_, i) => i % 2 === 0)} side="left" />
+      <LogoWall names={WALL.filter((_, i) => i % 2 === 1)} side="right" reverse />
+    <div className="relative mx-auto max-w-[760px] text-center">
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
         {totals.active_jobs.toLocaleString()} open roles from {totals.companies.toLocaleString()} employers’ own career sites, worldwide and strongest in India,
@@ -156,6 +199,8 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
           ))}
         </div>
       )}
+      <LogoRow />
+    </div>
     </div>
   );
 }
@@ -166,16 +211,16 @@ function Catalogue({ data }: { data?: Overview }) {
   const n = (v: number) => v.toLocaleString();
   const stats: [string, string][] = [[n(data.jobs), 'open jobs'], [n(data.companies), 'companies'], [n(data.sources), 'job platforms'], ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in 24 hours'] as [string, string]] : [])];
   return (
-    <section aria-label="Live totals" className="mt-14 border-t border-border pt-6">
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-5 sm:[grid-template-columns:repeat(var(--n),minmax(0,1fr))]" style={{ '--n': stats.length } as React.CSSProperties}>
+    <section aria-label="Live totals" className="mx-auto mt-14 max-w-[820px]">
+      <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-card" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
         {stats.map(([v, label]) => (
-          <div key={label}>
-            <dd className="text-3xl font-medium tabular-nums tracking-tight text-foreground sm:text-4xl">{v}</dd>
-            <dt className="mt-1 text-sm text-muted-foreground">{label}</dt>
+          <div key={label} className="px-3 py-5 text-center sm:py-6">
+            <dd className="whitespace-nowrap text-xl font-medium tabular-nums tracking-tight text-foreground min-[420px]:text-2xl sm:text-4xl">{v}</dd>
+            <dt className="mt-1 text-xs text-muted-foreground sm:text-sm">{label}</dt>
           </div>
         ))}
       </dl>
-      {data.updated_at && <p className="mt-4 text-xs text-muted-foreground">Counted {new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, straight from company career sites.</p>}
+      {data.updated_at && <p className="mt-3 text-center text-xs text-muted-foreground">Counted {new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, straight from company career sites.</p>}
     </section>
   );
 }
