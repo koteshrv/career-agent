@@ -40,6 +40,9 @@ from database.job_flags import job_flags  # noqa: E402
 CLAUDE = Path(os.environ.get("FRESH_ROOT", "/mnt/wd-4tb/claude"))
 FRESH = CLAUDE / "fresh"
 ADDITIONS = CLAUDE / "additions"
+# Job-board pages (a VC feed's apply link that points at a board): blocked from VPN/datacenter IPs, readable from a home IP. They are not
+# fetched in the VPN lanes; the split writes them to work/new-home.jsonl for a slow lane on the host's own IP (pull --shard home).
+HOME_HOSTS = ("linkedin.com", "indeed.com", "instahyre.com", "glassdoor.com", "glassdoor.co.in", "naukri.com")
 RETRY_STATUS = ("blocked", "uncertain", "error", "throttled")  # as fetch_jds: left out of known.tsv, tried tomorrow
 # As push_final.py: rules that keep a job for a region or time zone rather than an Indian place.
 REGION_RULES = {"india_region", "remote_open", "remote_open_jd", "remote_company_in_india", "ist_timezone"}
@@ -167,8 +170,7 @@ def pull(args):
         (day / "PULLED").write_text((day / "work" / "counts.json").read_text(encoding="utf-8"), encoding="utf-8")
         return
     if args.shard:  # one slice of the descriptions, from the work/new-s<i>.jsonl that --split wrote (this may run on another host)
-        i = int(args.shard)
-        _fetch(day, args, f"new-s{i}")
+        _fetch(day, args, "new-home" if args.shard == "home" else f"new-s{int(args.shard)}")
         return
     tool = CLAUDE / "scripts"
     env = dict(os.environ, PULL_OUT=str(day), SEEDER_DIR=str(REPO))
@@ -199,10 +201,16 @@ def pull(args):
             sys.exit("--weights needs one number per slice")
         cum = [sum(w[:i + 1]) / sum(w) for i in range(n)]
         outs = [open(day / "work" / f"new-s{i}.jsonl", "w", encoding="utf-8") for i in range(n)]
+        home = open(day / "work" / "new-home.jsonl", "w", encoding="utf-8")
         for r in stream(day / "work" / "new.jsonl"):
-            if r["fingerprint"] not in done and urlsplit(r["url"]).netloc.lower() not in dead:
+            host = urlsplit(r["url"]).netloc.lower()
+            if r["fingerprint"] in done:
+                continue
+            if host in dead or host.endswith(HOME_HOSTS):  # not for the VPN lanes: the home lane tries them from this host's own IP
+                home.write(json.dumps(r, ensure_ascii=False) + "\n")
+            else:
                 outs[next(i for i, c in enumerate(cum) if (zlib.crc32(r["fingerprint"].encode()) % 10000) / 10000 < c)].write(json.dumps(r, ensure_ascii=False) + "\n")  # per row, so a big host's rows spread over every exit IP
-        for o in outs:
+        for o in (*outs, home):
             o.close()
         (day / "work" / "counts.json").write_text(json.dumps(counts), encoding="utf-8")
         print({"to_fetch_now": sum(1 for i in range(n) for _ in stream(day / "work" / f"new-s{i}.jsonl"))}, flush=True)
