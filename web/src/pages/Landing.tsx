@@ -116,33 +116,11 @@ const WALL = [
   'Swiggy', 'Atlassian', 'Goldman Sachs', 'Cognizant', 'Uber', 'Salesforce', 'PhonePe', 'Nvidia', 'Zoho', 'Spotify',
   'Kotak Mahindra Bank', 'Adobe', 'Paytm', 'Databricks', 'Capgemini', 'Airbnb', 'Groww', 'Oracle', 'CRED', 'Visa',
 ];
-const tile = 'size-14 rounded-xl border border-border bg-white p-2 shadow-sm';
-
-/** Two columns of logos that drift past, one up and one down. Decorative: hidden from assistive tech, still when motion is reduced. */
-function LogoWall({ names, side, reverse }: { names: string[]; side: 'left' | 'right'; reverse?: boolean }) {
-  const pair = [...names, ...names]; // the list twice: the loop restarts on an identical frame
-  return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        'pointer-events-none absolute inset-y-0 hidden w-[132px] overflow-hidden xl:block [mask-image:linear-gradient(to_bottom,transparent,black_22%,black_78%,transparent)]',
-        side === 'left' ? 'right-[calc(50%+440px)]' : 'left-[calc(50%+440px)]',
-      )}
-    >
-      <ul className={cn('grid grid-cols-2 gap-3 pb-3 [&>li:nth-child(even)]:translate-y-8', reverse ? 'ca-drift-down' : 'ca-drift-up')}>
-        {pair.map((n, i) => (
-          <li key={`${n}-${i}`}><CompanyLogo name={n} size={56} className={tile} /></li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** The same names as one row, for screens too narrow for the side walls. */
+/** The same names as one slow row: decorative, hidden from assistive tech, still when motion is reduced. */
 function LogoRow() {
   const pair = [...WALL, ...WALL];
   return (
-    <div aria-hidden="true" className="mt-8 overflow-hidden xl:hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
+    <div aria-hidden="true" className="mt-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
       <ul className="ca-drift-x flex w-max gap-3 pr-3">
         {pair.map((n, i) => <li key={`${n}-${i}`}><CompanyLogo name={n} size={48} className="size-12 rounded-xl border border-border bg-white p-1.5 shadow-sm" /></li>)}
       </ul>
@@ -160,8 +138,6 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
   const places = data?.by_city.slice(0, 5) ?? [];
   return (
     <div className="relative">
-      <LogoWall names={WALL.filter((_, i) => i % 2 === 0)} side="left" />
-      <LogoWall names={WALL.filter((_, i) => i % 2 === 1)} side="right" reverse />
     <div className="relative mx-auto max-w-[760px] text-center">
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
@@ -293,23 +269,23 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
 /** A section with its heading in a left column and the content beside it on wide screens. */
 function Band({ id, title, intro, children }: { id: string; title: string; intro?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className="mt-16 grid gap-x-16 gap-y-6 border-t border-border pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <div>
-        <h2 id={id} className="max-w-[20ch] text-2xl font-semibold tracking-tight text-foreground">{title}</h2>
-        {intro && <p className="mt-3 max-w-[48ch] text-base leading-relaxed text-muted-foreground">{intro}</p>}
+    <section aria-labelledby={id} className="mx-auto mt-20 max-w-[1040px] border-t border-border pt-12">
+      <div className="mx-auto max-w-[60ch] text-center">
+        <h2 id={id} className="text-balance text-3xl font-semibold tracking-tight text-foreground">{title}</h2>
+        {intro && <p className="mt-3 text-lg leading-relaxed text-muted-foreground">{intro}</p>}
       </div>
-      <div className="min-w-0">{children}</div>
+      <div className="mt-10 min-w-0">{children}</div>
     </section>
   );
 }
 
-function Points({ items, className }: { items: readonly (readonly [string, string])[]; className?: string }) {
+function Points({ items, left }: { items: readonly (readonly [string, string])[]; left?: boolean }) {
   return (
-    <dl className={cn('grid gap-x-10 gap-y-6', className)}>
+    <dl className={left ? 'grid gap-y-6' : 'flex flex-wrap justify-center gap-x-10 gap-y-8 text-center'}>
       {items.map(([t, body]) => (
-        <div key={t}>
+        <div key={t} className={left ? undefined : 'w-full sm:w-[calc(50%-1.25rem)] lg:w-[calc(33.333%-1.7rem)]'}>
           <dt className="text-lg font-medium text-foreground">{t}</dt>
-          <dd className="mt-1.5 max-w-[60ch] text-base leading-relaxed text-muted-foreground">{body}</dd>
+          <dd className={cn('mt-1.5 max-w-[60ch] text-base leading-relaxed text-muted-foreground', !left && 'mx-auto')}>{body}</dd>
         </div>
       ))}
     </dl>
@@ -336,14 +312,14 @@ export function Landing() {
       </div>
 
       <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing.">
-        <ul className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
+        <ul className="grid gap-x-10 gap-y-8 text-center sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map(({ icon: Icon, title, body, to }) => (
             <li key={title}>
-              <h3 className="flex items-center gap-2 text-lg font-medium text-foreground">
-                <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <h3 className="flex flex-col items-center gap-2.5 text-lg font-medium text-foreground">
+                <Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
                 {to ? <Link to={to} className="underline-offset-4 hover:underline">{title}</Link> : title}
               </h3>
-              <p className="mt-1.5 max-w-[60ch] text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
+              <p className="mx-auto mt-1.5 max-w-[44ch] text-base leading-relaxed text-muted-foreground">{body(thousands(totals.active_jobs))}</p>
             </li>
           ))}
         </ul>
@@ -354,12 +330,12 @@ export function Landing() {
         title="How we differ from auto-apply bots"
         intro="Auto-apply tools send hundreds of applications a week in your name. Many are screened out unread, and people report hundreds sent with no interviews to show for it."
       >
-        <Points items={DIFFERENCES} className="sm:grid-cols-2" />
+        <Points items={DIFFERENCES} />
       </Band>
 
       <Band id="forms" title="Made for the forms you actually fill">
         <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Points items={FORMS} />
+          <Points items={FORMS} left />
           <figure className="self-start">
             <AutofillDemo />
             <figcaption className="mt-3 text-sm text-muted-foreground">
@@ -376,18 +352,18 @@ export function Landing() {
             { icon: Bot, title: 'Search from your AI assistant', body: 'Connect CareerAgent to Claude, ChatGPT or any MCP client and ask for jobs in plain words: “remote backend roles in Bengaluru, posted this week”. Searching needs no account.', to: '/mcp', cta: 'Connect your assistant' },
             { icon: MousePointerClick, title: 'Apply where you already are', body: 'The Chrome extension fills application forms from your profile on the page you are reading, and stops before Submit. It also saves jobs from LinkedIn and Naukri.', to: '/extension', cta: 'Get the extension' },
           ].map(({ icon: Icon, title, body, to, cta }) => (
-            <li key={title} className="flex flex-col rounded-lg border border-border bg-card p-6">
+            <li key={title} className="flex flex-col items-center rounded-lg border border-border bg-card p-6 text-center">
               <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
               <h3 className="mt-3 text-lg font-medium text-foreground">{title}</h3>
               <p className="mt-1.5 flex-1 text-base leading-relaxed text-muted-foreground">{body}</p>
-              <Button asChild variant="secondary" size="lg" className="mt-5 self-start"><Link to={to}>{cta}</Link></Button>
+              <Button asChild variant="secondary" size="lg" className="mt-5"><Link to={to}>{cta}</Link></Button>
             </li>
           ))}
         </ul>
       </Band>
 
       <Band id="faq" title="Questions">
-        <div className="max-w-[760px] divide-y divide-border border-y border-border">
+        <div className="mx-auto max-w-[760px] divide-y divide-border border-y border-border">
           {FAQ.map((f) => (
             <details key={f.q} className="group py-4">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium text-foreground [&::-webkit-details-marker]:hidden">
@@ -398,16 +374,16 @@ export function Landing() {
             </details>
           ))}
         </div>
-        <p className="mt-6 text-base text-muted-foreground">
+        <p className="mt-6 text-center text-base text-muted-foreground">
           Questions are answered in the{' '}
           <Link to="/help" className={a}>help centre</Link>. See <Link to="/portals" className={a}>every company we index</Link>, or{' '}
           <Link to="/about" className={a}>where the jobs come from</Link>.
         </p>
       </Band>
 
-      <section aria-labelledby="start" className="mt-16 mb-4 flex flex-col items-start gap-4 border-t border-border pt-10 sm:flex-row sm:items-center sm:justify-between">
-        <h2 id="start" className="text-2xl font-semibold tracking-tight text-foreground">Start with your resume.</h2>
-        <div className="flex flex-wrap gap-3">
+      <section aria-labelledby="start" className="mx-auto mt-20 mb-8 flex max-w-[1040px] flex-col items-center gap-5 border-t border-border pt-14 text-center">
+        <h2 id="start" className="text-3xl font-semibold tracking-tight text-foreground">Start with your resume.</h2>
+        <div className="flex flex-wrap justify-center gap-3">
           <Button asChild variant="primary" size="lg">
             <Link to="/signin">Create an account</Link>
           </Button>
