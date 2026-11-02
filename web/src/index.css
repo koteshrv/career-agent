@@ -1,5 +1,6 @@
 @import "@fontsource-variable/google-sans";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/bricolage-grotesque/wdth.css";
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -274,3 +275,15 @@
     display: none;
   }
 }
+
+/* Logo: the chevrons slide in once on load (the trailing one stays faint), and nudge on hover. Reduced motion: still. */
+.ca-c { transform-box: view-box; --o: 1; opacity: var(--o); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
+.ca-c.ca-trail { --o: .4; }
+@keyframes ca-go { from { transform: translateX(-5px); opacity: 0; } 55% { opacity: var(--o); } to { transform: none; opacity: var(--o); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ca-c { animation: ca-go .8s cubic-bezier(.2,.7,.2,1) .15s backwards; }
+  .ca-c.ca-trail { animation-delay: 0s; }
+  .ca-logo:hover .ca-c { transform: translateX(1.6px); }
+  .ca-logo:hover .ca-c.ca-trail { transform: translateX(.6px); }
+}
+.ca-word { font-family: 'Bricolage Grotesque Variable', var(--font-sans); font-variation-settings: 'wdth' 82; font-weight: 700; letter-spacing: -0.035em; }
