@@ -36,7 +36,7 @@ const envInt = (name: string, fallback: number) => {
 const isPaid = async (userId: string) => (await accountFor(userId)).plan === 'pro';
 const resumeLimitFor = async (userId: string) => {
   const { plan } = await accountFor(userId);
-  return plan === 'pro' ? envInt('RESUME_LIMIT_PAID', 10) : plan === 'basic' ? envInt('RESUME_LIMIT_BASIC', 5) : envInt('RESUME_LIMIT_FREE', 5);
+  return envInt('RESUME_LIMIT_PAID', 10); // same for every plan: usage is limited by credits, not resume count
 };
 const docsKeep = (paid: boolean) => (paid ? envInt('DOCS_KEEP_PAID', 30) : envInt('DOCS_KEEP_FREE', 5));
 const maxBytes = () => envInt('RESUME_MAX_BYTES', 2 * 1024 * 1024);
