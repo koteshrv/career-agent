@@ -82,6 +82,43 @@ class QuotaExhausted(RuntimeError):
     """Every slot is retired (daily quota, unknown model) or the wait budget ran out."""
 
 
+def _pacific_day() -> str:
+    """Google's daily quotas reset at midnight Pacific."""
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+
+
+class UsageLedger:
+    """Requests and tokens per (key, model) for the current Pacific day, kept in AI_USAGE_FILE so a restart or the next run knows what is
+    already spent, and the ops dashboard can show it. Keys appear only as their last 6 characters. Unset AI_USAGE_FILE = in memory only.
+    ponytail: one writer at a time (a second enrichment process would overwrite this file); add a lock file if two ever run together."""
+
+    def __init__(self, path: Optional[str] = None):
+        self.path = path if path is not None else os.getenv("AI_USAGE_FILE", "")
+        self.day, self.slots = _pacific_day(), {}
+        try:
+            d = json.load(open(self.path)) if self.path else {}
+            if d.get("day") == self.day:
+                self.slots = d.get("slots", {})
+        except Exception:
+            pass
+
+    def entry(self, slot) -> dict:
+        if _pacific_day() != self.day:
+            self.day, self.slots = _pacific_day(), {}
+        return self.slots.setdefault(f"{slot.key[-6:]}|{slot.model}", {"requests": 0, "in_tokens": 0, "out_tokens": 0, "r429": 0, "jobs": 0})
+
+    def save(self):
+        if not self.path:
+            return
+        try:
+            tmp = self.path + ".tmp"
+            json.dump({"day": self.day, "updated_at": datetime.now(timezone.utc).isoformat(), "slots": self.slots}, open(tmp, "w"))
+            os.replace(tmp, self.path)
+        except Exception:
+            pass
+
+
 @dataclass
 class GemmaSlot:
     """Represents a dedicated (API Key, Model) processing channel."""
@@ -97,6 +134,7 @@ class GemmaSlot:
     total_out_tokens: int = 0
     is_exhausted: bool = False
     strikes: int = 0  # consecutive 429s since the last success
+    window: list = field(default_factory=list)  # (monotonic time, input tokens) of requests in the last 60 s, for the per-minute token cap
 
     @property
     def is_cooling_down(self) -> bool:
@@ -125,6 +163,9 @@ class SlotPool:
         self._rr_index = 0
         self._pool_lock = asyncio.Lock()
         self._cumulative_tokens = {"in": 0, "out": 0, "total": 0}
+        self.ledger = UsageLedger()
+        self.day_cap = int(os.getenv("AI_DAILY_CAP", "490"))  # free tier: 500 requests per key and model per day; the margin covers the day boundary
+        self.tpm_cap = int(os.getenv("AI_TPM_CAP", "225000"))  # free tier: 250K input tokens per minute; 10% headroom
 
         for idx, key in enumerate(raw_keys, 1):
             key_snippet = f"...{key[-6:]}" if len(key) > 6 else f"K{idx}"
@@ -204,7 +245,14 @@ class SlotPool:
                 for i in range(total):
                     idx = (self._rr_index + i) % total
                     slot = self.slots[idx]
+                    if not slot.is_exhausted and self.ledger.entry(slot)["requests"] >= self.day_cap:
+                        self.retire(slot, f"daily cap of {self.day_cap} requests reached")
+                        continue
                     if not slot.is_cooling_down and not slot.lock.locked():
+                        wait = self._tpm_wait(slot)
+                        if wait > 0:
+                            slot.cooldown_until = time.monotonic() + wait
+                            continue
                         self._rr_index = (idx + 1) % total
                         await slot.lock.acquire()  # free and we hold the pool lock: no wait
                         return slot
@@ -214,6 +262,23 @@ class SlotPool:
             if soonest > left or left <= 0:
                 return None
             await asyncio.sleep(min(max(soonest, 0.2), 1.0, left))
+
+    def _tpm_wait(self, slot: GemmaSlot) -> float:
+        """Seconds until one more request (sized like the last one) fits under the per-minute input-token cap; 0 when it fits now."""
+        now = time.monotonic()
+        slot.window = [(t, n) for t, n in slot.window if now - t < 60]
+        est = slot.window[-1][1] if slot.window else 0
+        if sum(n for _, n in slot.window) + est <= self.tpm_cap:
+            return 0.0
+        return max(0.5, 60 - (now - slot.window[0][0]))
+
+    def note_request(self, slot: GemmaSlot):
+        self.ledger.entry(slot)["requests"] += 1
+        self.ledger.save()
+
+    def note_429(self, slot: GemmaSlot):
+        self.ledger.entry(slot)["r429"] += 1
+        self.ledger.save()
 
     def retire(self, slot: GemmaSlot, reason: str):
         slot.is_exhausted = True
@@ -243,6 +308,11 @@ class SlotPool:
 
     def report_success(self, slot: GemmaSlot, in_tokens: int, out_tokens: int, duration_sec: float):
         slot.total_requests += 1
+        slot.window.append((time.monotonic(), in_tokens))
+        e = self.ledger.entry(slot)
+        e["in_tokens"] += in_tokens
+        e["out_tokens"] += out_tokens
+        self.ledger.save()
         slot.total_in_tokens += in_tokens
         slot.total_out_tokens += out_tokens
         self._cumulative_tokens["in"] += in_tokens
@@ -662,6 +732,7 @@ async def extract_batch_metadata_async(
             try:
                 batch_desc = f"{len(batch)} jobs (e.g. {batch[0].get('company', 'Unknown')})"
                 logger.info(f"[{slot.name}] 🚀 Initiated batch AI extraction for {batch_desc} (Attempt {attempt}/{max_retries})")
+                slot_pool.note_request(slot)
                 raw_text, usage, elapsed = await call_gemma_api(
                     prompt, slot, client, timeout=request_timeout(), max_output_tokens=max_output_tokens
                 )
@@ -671,6 +742,7 @@ async def extract_batch_metadata_async(
 
                 slot.strikes = 0
                 slot_pool.report_success(slot, usage.get("in", 0), usage.get("out", 0), elapsed)
+                slot_pool.ledger.entry(slot)["jobs"] += len(batch)
 
                 results = []
                 for item, job in zip(map_batch_results(parsed_list, len(batch)), batch):
@@ -687,6 +759,8 @@ async def extract_batch_metadata_async(
                 # the waiting, so no extra sleep here.
                 last_error = str(rle)
                 slot.strikes += rle.status_code == 429
+                if rle.status_code == 429:
+                    slot_pool.note_429(slot)
                 if rle.daily:
                     slot_pool.retire(slot, f"daily quota exhausted ({slot.total_requests} reqs this run)")
                 elif slot.strikes >= MAX_429_STRIKES:

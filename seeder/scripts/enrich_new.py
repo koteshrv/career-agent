@@ -64,7 +64,7 @@ def estimate_job_tokens(job):
     return len((job.get("description") or "")[:8000].strip()) // 4 + 80
 
 
-def pack(jobs, budget=180000, max_jobs=115):
+def pack(jobs, budget=180000, max_jobs=int(os.getenv("ENRICH_MAX_JOBS", "115"))):  # more jobs per request = fewer requests against the daily cap; needs ENRICH_MAX_OUT above ~21K tokens per 115 jobs
     batch, tokens = [], 0
     for job in jobs:
         t = estimate_job_tokens(job)
@@ -111,7 +111,7 @@ async def run(queue, rep_rows, reps_members, out, failed_path, retries=3):
             res = []
             for attempt in range(retries):
                 try:
-                    res = await ax.extract_batch_metadata_async(batch, pool)
+                    res = await ax.extract_batch_metadata_async(batch, pool, max_output_tokens=int(os.getenv("ENRICH_MAX_OUT", "32768")))
                     break
                 except Exception as e:
                     log.warning("batch of %d failed (attempt %d): %s", len(batch), attempt + 1, type(e).__name__)
