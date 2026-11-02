@@ -96,8 +96,8 @@ function LatestPostings({ totals }: { totals: { active_jobs: number; companies: 
   return (
     // One grid for the whole page: on very wide screens the text sits in the left column and the postings in the
     // right, the same columns the sections below use for heading and content.
-    <div className="grid gap-x-16 gap-y-8 2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] 2xl:items-start">
-      <div className="2xl:pt-2">
+    <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-start">
+      <div className="lg:pt-2">
         <h1 className="max-w-[32ch] text-[30px] font-semibold leading-[1.1] tracking-[-0.02em] text-foreground sm:text-[44px]">
           Search {totals.active_jobs.toLocaleString()} jobs, straight from company career sites.
         </h1>
@@ -256,8 +256,8 @@ function LiveStrip({ data }: { data?: Overview }) {
   const n = (v: number) => v.toLocaleString();
   const stats: [string, string][] = [[n(data.jobs), 'open jobs'], [n(data.companies), 'companies'], [n(data.sources), 'job platforms'], ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in the last 24 hours'] as [string, string]] : [])];
   return (
-    <section aria-label="Live totals" className="mt-8 border-t border-border pt-6">
-      <dl className="flex flex-wrap gap-x-10 gap-y-4">
+    <section aria-label="Live totals" className="mt-8 grid gap-x-16 gap-y-5 border-t border-border pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <dl className="flex flex-wrap gap-x-8 gap-y-4 self-start">
         {stats.map(([v, label]) => (
           <div key={label}>
             <dd className="text-2xl font-medium tabular-nums tracking-tight text-foreground">{v}</dd>
@@ -265,7 +265,8 @@ function LiveStrip({ data }: { data?: Overview }) {
           </div>
         ))}
       </dl>
-      <ul className="mt-5 flex flex-wrap gap-2">
+      <div className="min-w-0">
+      <ul className="flex flex-wrap gap-2">
         {data.by_category.slice(0, 8).map((c) => (
           <li key={c.key}>
             <Link to={`/jobs?q=${encodeURIComponent(c.key.replace(/_/g, ' '))}`} className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted">
@@ -275,6 +276,7 @@ function LiveStrip({ data }: { data?: Overview }) {
         ))}
       </ul>
       {data.updated_at && <p className="mt-3 text-xs text-muted-foreground">Counted {new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, straight from company career sites.</p>}
+      </div>
     </section>
   );
 }
