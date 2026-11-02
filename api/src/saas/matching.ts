@@ -514,7 +514,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
 
 // ---------------------------------------------------------------- the candidates list, cached
 const CANDIDATES_TTL_S = 15 * 60;
-const CANDIDATES_KEEP_S = 60 * 60; // past the TTL, up to this: served at once while a background job recomputes it
+const CANDIDATES_KEEP_S = 12 * 60 * 60; // past the TTL, up to this: served at once while a background job recomputes it (an hour left most first visits of the day cold, about 3 s on prod)
 /** Part of the cache key: bump when the body's order or shape changes, so lists cached by an older build are not served. v2: ordered by the shown score, cut at min_score. */
 const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
@@ -523,8 +523,8 @@ const candVersionKey = (userId: string) => `cand:ver:${userId}`;
 /**
  * The body of GET /v1/matches/candidates. Ranking is the slow part (about 1 s on prod), so each user's answer is kept in
  * Redis, keyed by the exact request and the profile; a stored AI score busts it (storeScores bumps the user's cand:ver counter), and the
- * matching cron and a signed-in page load warm the default view. Fresh for 15 minutes, then served stale for up to an
- * hour while a background job recomputes it. Redis trouble is never an error: the list is just computed.
+ * matching cron and a signed-in page load warm the default view. Fresh for 15 minutes, then served stale for up to 12
+ * hours while a background job recomputes it. Redis trouble is never an error: the list is just computed.
  */
 export async function candidatesBody(
   userId: string, profile: Profile | null, opts: { limit: number; offset: number; filters: CandidateFilters; belowMin?: number }, log: FastifyBaseLogger
