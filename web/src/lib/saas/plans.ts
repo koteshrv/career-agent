@@ -57,7 +57,7 @@ export const PLANS: Plan[] = [
       'Cover letters, answers, outreach drafts and tailored resumes',
       'Fill your profile from your resume',
     ],
-    prices: [{ amount: 149, currency: 'INR', interval: 'month' }],
+    prices: [{ amount: 199, currency: 'INR', interval: 'month' }],
   },
   {
     id: 'pro',
@@ -73,8 +73,8 @@ export const PLANS: Plan[] = [
       `Up to ${RESUME_LIMITS.pro} resumes kept in your account`,
     ],
     prices: [
-      { amount: 299, currency: 'INR', interval: 'month' },
-      { amount: 799, currency: 'INR', interval: 'quarter' },
+      { amount: 399, currency: 'INR', interval: 'month' },
+      { amount: 999, currency: 'INR', interval: 'quarter' },
       { amount: 9, currency: 'USD', interval: 'month' },
     ],
   },
