@@ -35,11 +35,11 @@ export function priceOf(plan: PaidPlan, interval: BillingInterval): number {
   return interval === 'month' ? config.priceInrMonthly : interval === 'quarter' ? config.priceInrQuarterly : 0;
 }
 
-/** The plans on sale: INR only (USD waits for Stripe), and only those with a Razorpay plan id. */
+/** The passes on sale: INR only (USD waits for Stripe). Passes are one-time payments, so no Razorpay plan id is needed. */
 export function planCatalogue(): { plan: PaidPlan; interval: BillingInterval; currency: Currency; amount: number }[] {
   return SOLD
     .map(([plan, interval]) => ({ plan, interval, currency: 'INR' as const, amount: priceOf(plan, interval) }))
-    .filter((p) => p.amount > 0 && env(PLAN_ENV(p.plan, p.interval, 'INR')));
+    .filter((p) => p.amount > 0);
 }
 
 /** The tier, interval and price a Razorpay plan id sells, for plan changes made at Razorpay (webhook, reconcile). */
@@ -333,7 +333,8 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply, chang
       (currency !== 'INR' && currency !== 'USD') || (mode !== undefined && mode !== 'subscription' && mode !== 'once')) {
     return fail(reply, 400, 'invalid_input', 'Choose Basic (monthly) or Pro (monthly or 3 months) in INR or USD.');
   }
-  const once = mode === 'once';
+  // Passes only: every purchase is one Razorpay order for one period, never a renewing subscription (no autopay).
+  const once = true;
   if (currency === 'USD') {
     // ponytail: Stripe is not built yet; USD answers 501 until it ships.
     return fail(reply, 501, 'not_implemented', 'Payments in USD are not available yet. Please pay in INR.');
