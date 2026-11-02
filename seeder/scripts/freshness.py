@@ -186,6 +186,8 @@ def pull(args):
         # exit IP): each of its jobs costs ~2 minutes of a worker slot. They stay out of known.tsv, so they are retried.
         tries, wins = collections.Counter(), collections.Counter()
         for r in res.values():
+            if not args.dead_since or str(r.get("fetched_at") or "") < args.dead_since:
+                continue  # only judge a host by attempts since this time (e.g. after a fetcher fix)
             h = urlsplit(r.get("url") or "").netloc.lower()
             tries[h] += 1
             wins[h] += bool(r.get("markdown"))
@@ -385,6 +387,7 @@ def main():
     p.add_argument("--host-delay", type=float, default=1.0)
     p.add_argument("--split", type=int, help="only gate the new URLs and write N work files (work/new-s<i>.jsonl), for N VPN keys")
     p.add_argument("--weights", help="with --split: relative share of each slice, e.g. 2,2,2,3,3")
+    p.add_argument("--dead-since", default="", help="with --split: leave hosts that gave no text 10+ times since this ISO time (local, as fetched_at) for the next run")
     p.add_argument("--shard", help="fetch the descriptions of work/new-s<i>.jsonl only")
     p.add_argument("--finish", action="store_true", help="write PULLED once every shard is done")
     p = sub.add_parser("apply")
