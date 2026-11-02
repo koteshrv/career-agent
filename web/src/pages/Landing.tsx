@@ -10,6 +10,7 @@ import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
 import { fetchOverview } from '../lib/statsApi';
+import type { Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -250,8 +251,7 @@ function Points({ items, className }: { items: readonly (readonly [string, strin
 }
 
 /** Live numbers from the stats snapshot (rebuilt hourly) and the biggest categories as one-tap searches. Renders nothing until the snapshot loads or when it is unavailable. */
-function LiveStrip() {
-  const { data } = useSWR('/v1/stats/overview', () => fetchOverview(), { refreshInterval: 60_000, revalidateOnFocus: false, shouldRetryOnError: false });
+function LiveStrip({ data }: { data?: Overview }) {
   if (!data?.jobs) return null;
   const n = (v: number) => v.toLocaleString();
   const stats: [string, string][] = [[n(data.jobs), 'open jobs'], [n(data.companies), 'companies'], [n(data.sources), 'job platforms'], ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in the last 24 hours'] as [string, string]] : [])];
@@ -285,14 +285,16 @@ export function Landing() {
   // Same key as the jobs toolbar. The snapshot shows (static, no animation) until the live totals arrive, then swaps in place.
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
   const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
-  const totals = index?.totals ?? SNAPSHOT_TOTALS;
+  // One source for every number on the page: the stats snapshot (visible jobs), else the index totals, else the copied snapshot.
+  const { data: overview } = useSWR('/v1/stats/overview', () => fetchOverview(), { refreshInterval: 60_000, ...opts });
+  const totals = overview?.jobs ? { active_jobs: overview.jobs, companies: overview.companies } : index?.totals ?? SNAPSHOT_TOTALS;
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
     <Page width="full">
       <div className="pt-2 sm:pt-8">
         <LatestPostings totals={totals} />
-        <LiveStrip />
+        <LiveStrip data={overview} />
       </div>
 
       <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing. Everything here is free.">
