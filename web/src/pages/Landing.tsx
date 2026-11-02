@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
 import { Search, MousePointerClick, Pause, Play, Bot } from 'lucide-react';
@@ -9,7 +10,7 @@ import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
-import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
+import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
 import { fetchOverview } from '../lib/statsApi';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
@@ -137,14 +138,15 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
   const name = (k: string) => label(k).replace(/^It /, 'IT '); // "it_support_infra" -> "IT support infra"
   const chip = 'inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted';
   const categories = data?.by_category.slice(0, 6) ?? [];
-  const places = data?.by_city.slice(0, 5) ?? [];
+  const { data: countryData } = useSWR<CountriesResponse>('/v1/countries', fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const places = [...(countryData?.countries ?? [])].sort((x, y) => y.count - x.count).slice(0, 6);
   return (
     <div className="relative">
     <div className="relative mx-auto max-w-[760px] text-center">
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
-        {totals.active_jobs.toLocaleString()} open roles from {totals.companies.toLocaleString()} employers’ own career sites, worldwide and strongest in India,
-        including remote. Scored against your resume, with the skills you bring and the ones the job still wants.
+        {totals.active_jobs.toLocaleString()} open roles from {totals.companies.toLocaleString()} employers’ own career sites, worldwide,
+        remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
       </p>
       <form
         role="search"
@@ -166,8 +168,8 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
         <div className="mx-auto mt-6 flex max-w-[760px] flex-wrap justify-center gap-2">
           <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
           {places.map((c) => (
-            <Link key={c.key} to={`/jobs?cities=${encodeURIComponent(c.key)}`} className={chip}>
-              {c.key} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
+            <Link key={c.code} to={`/jobs?country=${c.code}`} className={chip}>
+              {c.name} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
             </Link>
           ))}
           {categories.map((c) => (
@@ -216,10 +218,10 @@ const DIFFERENCES = [
 ] as const;
 
 const FORMS = [
-  ['Salary in the units the form asks for', 'Current and expected CTC in LPA, the way Indian forms ask, is in your profile today; other currencies are coming. Notice period, serving notice and last working day are profile fields too, and the extension fills them in.'],
+  ['Salary the way the form asks for it', 'Current and expected pay, per year or in LPA, plus notice period, serving notice and last working day, are profile fields the extension fills in. More currencies are coming.'],
   ['Work authorization and sponsorship', 'Whether you can work in a country, and whether you will need a visa, are set once in your profile and used to answer the eligibility and sponsorship questions forms ask.'],
   ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, for you to edit before you submit.'],
-  ['Indian and global hiring systems', 'Greenhouse, Lever, Ashby and Workday, and Indian systems like Keka and PeopleStrong. On other forms, the extension’s toolbar button or Alt+Shift+F fills the usual fields.'],
+  ['Works on the hiring systems employers use', 'Greenhouse, Lever, Ashby, Workday and more, including regional systems like Keka and PeopleStrong. On any other form, the toolbar button or Alt+Shift+F fills the usual fields.'],
   ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles sit beside the engineering ones, for new graduates and mid-career alike.'],
 ] as const;
 
@@ -236,7 +238,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Which countries and roles do you cover?',
-    a: 'Worldwide, including remote roles. India is our deepest coverage, and we keep adding employers elsewhere. Filter by country, city, work mode and experience on any list, in tech and outside it.',
+    a: 'Worldwide, including remote roles, and we keep adding employers. Filter by country, city, work mode and experience on any list, in tech and outside it.',
   },
   {
     q: 'How does the match score work?',
@@ -334,14 +336,14 @@ export function Landing() {
       <Band panel id="carry" title="Take it with you">
         <ul className="grid gap-4 sm:grid-cols-2">
           {[
-            { icon: Bot, title: 'Search from your AI assistant', body: 'Connect CareerAgent to Claude, ChatGPT or any MCP client and ask for jobs in plain words: “remote backend roles in Bengaluru, posted this week”. Searching needs no account.', to: '/mcp', cta: 'Connect your assistant' },
-            { icon: MousePointerClick, title: 'Apply where you already are', body: 'The Chrome extension fills application forms from your profile on the page you are reading, and stops before Submit. It also saves jobs from LinkedIn and Naukri.', to: '/extension', cta: 'Get the extension' },
-          ].map(({ icon: Icon, title, body, to, cta }) => (
+            { icon: Bot, title: 'Search from your AI assistant', body: 'Connect CareerAgent to Claude, ChatGPT or any MCP client and ask for jobs in plain words: “remote backend roles in Europe, posted this week”. Searching needs no account.', to: '/mcp', cta: 'Connect your assistant' },
+            { icon: MousePointerClick, title: 'Apply where you already are', body: 'The Chrome extension fills application forms from your profile on the page you are reading, and stops before Submit. It also saves jobs from LinkedIn and other sites that block syncing.', to: EXTENSION_INSTALL_URL, cta: 'Add to Chrome', external: true },
+          ].map(({ icon: Icon, title, body, to, cta, external }) => (
             <li key={title} className="flex flex-col items-center rounded-lg border border-border bg-card p-6 text-center">
               <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
               <h3 className="mt-3 text-lg font-medium text-foreground">{title}</h3>
               <p className="mt-1.5 flex-1 text-base leading-relaxed text-muted-foreground">{body}</p>
-              <Button asChild variant="secondary" size="lg" className="mt-5"><Link to={to}>{cta}</Link></Button>
+              <Button asChild variant="secondary" size="lg" className="mt-5">{external ? <a href={to} target="_blank" rel="noopener noreferrer">{cta}</a> : <Link to={to}>{cta}</Link>}</Button>
             </li>
           ))}
         </ul>

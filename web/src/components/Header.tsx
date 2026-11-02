@@ -1,4 +1,5 @@
 import { NavLink, Link } from 'react-router-dom';
+import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Logo } from './Logo';
 import { AccountMenu } from './account/AccountMenu';
 import { useStoredApplications } from '../lib/useStoredApplications';
@@ -64,8 +65,10 @@ export function Header() {
           {extension === false && (
             <>
             <div className="mx-2 hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
-            <Link
-              to="/extension"
+            <a
+              href={EXTENSION_INSTALL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className={cn(
                 // Phones get the bottom tabs and no room for a status pill; Settings shows the extension state there.
                 'hidden sm:inline-flex h-8 items-center gap-2 rounded-xs border px-3 text-sm font-medium transition-colors',
@@ -75,7 +78,7 @@ export function Header() {
             >
               <span aria-hidden="true" className="size-2 rounded-full bg-muted-foreground/60" />
               <span className="hidden whitespace-nowrap sm:max-lg:inline xl:inline">Install extension</span>
-            </Link>
+            </a>
             </>
           )}
           <AccountMenu />

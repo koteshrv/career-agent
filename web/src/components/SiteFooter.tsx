@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { BETA_FREE } from '../lib/beta';
 
 const item = 'inline-flex items-center hover:text-foreground transition-colors max-lg:min-h-11';
@@ -32,7 +33,7 @@ function FooterLinks() {
       <Link to="/analytics" className={item}>Job market</Link>
       <Link to="/open" className={item}>Open data</Link>
       <Link to="/status" className={item}>Status</Link>
-      {hosted && <Link to="/extension" className={item}>Extension</Link>}
+      {hosted && <a href={EXTENSION_INSTALL_URL} target="_blank" rel="noopener noreferrer" className={item}>Extension</a>}
       {hosted && <Link to="/report" className={item}>Report a problem</Link>}
     </>
   );

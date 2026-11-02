@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { EXTENSION_INSTALL_URL } from '../../lib/extensionBridge';
 import { Check, Search } from 'lucide-react';
 import { CompanyLogo } from '../CompanyLogo';
 import { Mark } from '../Logo';
@@ -68,26 +68,22 @@ function RankedPic() {
   );
 }
 
-/** Two steps: an instant estimate on every job (no AI call), then the full read you ask for on the ones that matter. */
+/** One job read in full: the verdict, what the resume already shows, and what the posting still wants. */
 function EvaluatePic() {
   return (
-    <Pic className="justify-between gap-2.5 py-3.5">
-      <div className="rounded-md bg-card px-3 py-2">
-        <p className="flex items-center justify-between text-xs text-muted-foreground"><span>Match estimate · every job</span><span className="text-success">Free</span></p>
-        <div className="mt-1.5 flex items-center gap-2.5">
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-border"><span className="block h-full w-[84%] rounded-full bg-success" /></span>
-          <span className="text-sm font-semibold tabular-nums text-foreground">84%</span>
+    <Pic className="items-stretch justify-center gap-3">
+      <div className="flex items-center gap-3 rounded-md bg-card px-3 py-2.5">
+        <Ring value={88} size={44} />
+        <div className="min-w-0">
+          <p className="truncate text-sm text-foreground">Senior Backend Engineer</p>
+          <p className="truncate text-xs text-muted-foreground">Strong fit · one gap worth closing</p>
         </div>
       </div>
-      <span className="mx-auto -my-1 text-xs text-muted-foreground">then, on the ones you care about</span>
-      <div className="rounded-md bg-card px-3 py-2">
-        <p className="flex items-center justify-between text-xs text-muted-foreground"><span>AI evaluation · full read</span><span>1 credit</span></p>
-        <div className="mt-1.5 flex items-center gap-2.5">
-          <Ring value={88} size={34} />
-          <div className="flex min-w-0 flex-wrap gap-1">
-            <span className={have}><Check className="size-3" />React</span><span className={have}><Check className="size-3" />Node.js</span><span className={want}>Kafka</span>
-          </div>
-        </div>
+      <div className="rounded-md bg-card px-3 py-2.5">
+        <p className="text-xs text-muted-foreground">Your resume shows</p>
+        <div className="mt-1 flex flex-wrap gap-1"><span className={have}><Check className="size-3" />React</span><span className={have}><Check className="size-3" />Node.js</span><span className={have}><Check className="size-3" />AWS</span></div>
+        <p className="mt-2 text-xs text-muted-foreground">The posting also wants</p>
+        <div className="mt-1 flex flex-wrap gap-1"><span className={want}>Kafka</span><span className={want}>GraphQL</span></div>
       </div>
     </Pic>
   );
@@ -149,7 +145,7 @@ function Tile({ title, body, to, className, children }: { title: string; body: s
     <li className={cn('group flex flex-col gap-4 rounded-xl border border-border bg-card p-4 transition-[border-color,box-shadow] hover:border-border-strong hover:shadow-md', className)}>
       {children}
       <div className="px-1 pb-1">
-        <h3 className="text-lg font-medium text-foreground">{to ? <Link to={to} className="underline-offset-4 hover:underline">{title}</Link> : title}</h3>
+        <h3 className="text-lg font-medium text-foreground">{to ? <a href={to} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{title}</a> : title}</h3>
         <p className="mt-1 text-base leading-relaxed text-muted-foreground">{body}</p>
       </div>
     </li>
@@ -160,10 +156,10 @@ export function Bento({ jobs }: { jobs: string }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
       <Tile className="lg:col-span-3" title="Search jobs straight from employers" body={`${jobs} postings from company career sites, worldwide. Filter by country, city, workplace and date. Every posting links to its source.`}><SearchPic /></Tile>
-      <Tile className="lg:col-span-3" title="A ranked list made for you" body="Add your resume once. Jobs are ranked against your skills, target roles and experience, best fit first."><RankedPic /></Tile>
-      <Tile className="lg:col-span-2" title="Instant match, then a full AI read" body="Every job gets an instant estimate from the meaning of your resume, not just keywords. Ask for an AI evaluation and it reads the whole posting: a score, why, and the gaps."><EvaluatePic /></Tile>
+      <Tile className="lg:col-span-3" title="A ranked list made for you" body="Add your resume once. Every job gets an instant, free match estimate from the meaning of your resume, and your list is sorted best fit first."><RankedPic /></Tile>
+      <Tile className="lg:col-span-2" title="AI evaluation" body="For the jobs you care about, a full read of the posting against your resume: a score, the reasons, and the gaps. 1 credit."><EvaluatePic /></Tile>
       <Tile className="lg:col-span-2" title="Tailored resume and cover letter" body="Your own resume, reordered and reworded for the posting. Every change is checked against what your resume says."><TailorPic /></Tile>
-      <Tile className="sm:col-span-2 lg:col-span-2" to="/extension" title="Autofill with the extension" body="Fills application forms from your profile and stops before Submit. Nothing is sent without you."><AutofillPic /></Tile>
+      <Tile className="sm:col-span-2 lg:col-span-2" to={EXTENSION_INSTALL_URL} title="Autofill with the extension" body="Fills application forms from your profile and stops before Submit. Nothing is sent without you."><AutofillPic /></Tile>
       <Tile className="sm:col-span-2 lg:col-span-6" title="Track every application" body="A simple pipeline from saved to offer, with notes and follow-ups."><TrackPic /></Tile>
     </ul>
   );
