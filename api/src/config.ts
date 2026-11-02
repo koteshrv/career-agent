@@ -74,8 +74,8 @@ export const config = {
   // GST-registered). Razorpay charges its plan (RAZORPAY_PLAN_PRO_INR_*), whose
   // amount must be price x 100 in paise (299 -> 29900, 799 -> 79900); checkout
   // answers 503 when it is not. A one-time order is created at price x 100.
-  priceInrMonthly: int('PRICE_INR_MONTHLY', 299),
-  priceInrQuarterly: int('PRICE_INR_QUARTERLY', 799),
+  priceInrMonthly: int('PRICE_INR_MONTHLY', 399),
+  priceInrQuarterly: int('PRICE_INR_QUARTERLY', 999),
   // Basic, monthly only (RAZORPAY_PLAN_BASIC_INR_MONTH at 14900 paise).
-  priceInrBasicMonthly: int('PRICE_INR_BASIC_MONTHLY', 149),
+  priceInrBasicMonthly: int('PRICE_INR_BASIC_MONTHLY', 199),
 };
