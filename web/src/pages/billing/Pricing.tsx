@@ -8,7 +8,7 @@ import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
 import { USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, quarterlySaving } from '../../lib/saas/plans';
 import { useCreditWeights, usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
-import { RESULT_LIMITS, RESUME_LIMITS, creditBuys } from '../../lib/saas/limits';
+import { RESULT_LIMITS, creditBuys } from '../../lib/saas/limits';
 import type { BillingInterval, Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { PlanCompare } from '../../components/billing/PlanCompare';
@@ -24,11 +24,11 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What is the difference between Basic and Pro?',
-    a: `Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, keeps up to ${RESUME_LIMITS.pro} resumes, and adds background matching: new jobs are scored for you every few hours, without using your credits, with alerts by push or Telegram.`,
+    a: `Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, and adds background matching: new jobs are scored for you every few hours, without using your credits, with alerts by push or Telegram.`,
   },
   {
-    q: 'Can I cancel, switch plans or get a refund?',
-    a: <>You can cancel from Account › Billing at any time, with no fee: your plan runs to the end of the period you paid for, and nothing is deleted. You switch between Basic and Pro there too. A card that cannot auto-renew can pay once at checkout. Refunds: payments are non-refundable, so there is no refund for a change of mind, unused credits or part of a period; a payment taken in error is always refunded. Every payment comes with a receipt, and the price you see is the whole amount. <Link to="/help/billing-and-refunds" className={a}>Billing, refunds and cancelling</Link> has the details.</>,
+    q: 'Does it renew? Can I get a refund?',
+    a: <>Passes are one payment with no auto-renew, so there is nothing to cancel: your plan runs to the end of the period you paid for, then moves to Free, and nothing is deleted. Refunds: ask within 14 days and we refund the payment minus what you have used (days elapsed and AI credits spent); a payment taken in error is always refunded. Every payment comes with a receipt, and the price you see is the whole amount. <Link to="/help/billing-and-refunds" className={a}>Billing and refunds</Link> has the details.</>,
   },
   {
     q: 'What if I run out of AI credits?',
@@ -156,7 +156,7 @@ function PricingPlans() {
             tagline="AI for the jobs you pick."
             current={currentPlan === 'basic'}
             price={formatPrice(basicPrice)}
-            unit="a month"
+            unit="for 30 days"
             billing="Billed monthly. Cancel any time."
             cta={basicCta}
             points={['Everything in Free', `${n(credits.basic)} AI credits a month`, 'Match scores, drafts and tailored resumes for the jobs you pick']}
@@ -168,7 +168,7 @@ function PricingPlans() {
           tagline="AI that reads every posting for you."
           current={currentPlan === 'pro'}
           price={monthly ? formatPrice(monthly) : '–'}
-          unit="a month"
+          unit="for 30 days"
           billing={proBilling}
           cta={proCta}
           points={[
@@ -176,7 +176,7 @@ function PricingPlans() {
             `${n(credits.pro)} AI credits a month`,
             'Background matching on every new posting',
             'Match alerts by push or Telegram',
-            `${n(RESULT_LIMITS.pro)} results per search, ${RESUME_LIMITS.pro} resumes`,
+            `${n(RESULT_LIMITS.pro)} results per search`,
           ]}
         />
       </div>

@@ -401,25 +401,21 @@ export function Terms() {
       <section>
         <h2>Payment, renewal and cancellation</h2>
         <p>
-          Basic and Pro are billed in advance through Razorpay at the price shown at checkout, and renew automatically
-          each month (or every 3 months, for Pro) until you cancel. Cancelling from <Link to="/account/billing" className={a}>Billing</Link> stops
-          the next renewal and leaves your plan working until the end of the period you have paid for. If your card or
-          UPI app cannot hold a recurring payment, you can pay once instead: that covers one period, does not renew, and
-          ends with your account on Free. <F k="taxWording" />.
+          Basic and Pro are prepaid passes: you pay once through Razorpay, at the price shown at checkout, for 30 days
+          (or 90 days, for the Pro 3-month pass). Nothing renews automatically and we never store a mandate on your card
+          or UPI app. When the pass ends your account moves to Free; buy another any time. <F k="taxWording" />.
         </p>
         <p>
           <strong>Changing plan.</strong> Moving from Basic to Pro starts once Pro is paid; Basic stops then, and the
-          unused part of its period is credited back to your payment method as part of the upgrade. Moving from Pro to Basic takes effect at your
-          next renewal: you authorise Basic now, Pro stays until its period ends, and Basic is charged from then.
+          unused part of its period is credited back to your payment method as part of the upgrade.
         </p>
         <p>
-          <strong>Refunds.</strong> Payments are non-refundable, including one-time payments. We refund a payment taken in
-          error, and the unused part of the period if we close a paid account that did nothing wrong. The{' '}
+          <strong>Refunds.</strong> Ask within 14 days of paying and we refund the payment minus what you have used:
+          the AI credits spent and the days elapsed. A payment taken in error is refunded in full. The{' '}
           <Link to="/refund" className={a}>cancellation and refund policy</Link> has the details.
         </p>
         <p>
-          If we change the price, we will tell you by email before it applies to you, and you can cancel before the
-          change takes effect.
+          If we change the price, it applies to passes bought after the change; a pass you have paid for is never repriced.
         </p>
       </section>
 
@@ -493,24 +489,23 @@ export function Refund() {
   return (
     <Legal
       title="Cancellation and refunds"
-      description="How to cancel Basic or Pro. Payments are non-refundable, except when you are charged in error."
+      description="Basic and Pro are prepaid passes with no auto-renewal. Refunds within 14 days, based on usage."
     >
       <section>
         <h2>Cancelling</h2>
         <p>
-          Cancel any time from <Link to="/account/billing" className={a}>Account › Billing</Link>. There is no fee.
-          Cancelling stops the next renewal; your plan keeps working until the end of the period you have paid for, and then
-          your account moves to Free. Nothing is deleted when you cancel.
+          There is nothing to cancel: passes do not renew. Your plan works until the end of the period you paid for, and
+          then your account moves to Free. Nothing is deleted.
         </p>
       </section>
 
       <section>
         <h2>Refunds</h2>
         <ul>
-          <li><strong>Payments are non-refundable.</strong> We do not refund a change of mind, unused credits or part of a period, and renewals are not refunded. Cancel before the renewal date to avoid the next charge.</li>
-          <li><strong>Prepaid passes.</strong> A one-time payment that does not renew is non-refundable too. It stays active to the end of the period it covers.</li>
+          <li><strong>14-day refund, based on usage.</strong> Ask within 14 days of paying. We refund the amount minus the value used: the share of the pass's days elapsed and the share of its AI credits spent, whichever is higher.</li>
+          <li><strong>After 14 days</strong> a pass is not refundable. It stays active to the end of the period it covers.</li>
           <li><strong>Moving from Basic to Pro.</strong> When Pro is paid, the unused part of your Basic period is credited back to your payment method automatically, as part of the upgrade.</li>
-          <li><strong>Charged in error</strong> — twice for the same period, or after you cancelled — is always refunded in full.</li>
+          <li><strong>Charged in error</strong> — twice for the same period — is always refunded in full.</li>
           <li>If we close a paid account that did nothing wrong, we refund the unused part of the period.</li>
         </ul>
       </section>
@@ -528,7 +523,7 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Basic costs ₹199 a month. Pro costs ₹399 a month or ₹999 for 3 months. <F k="taxWording" />.
+          Basic costs ₹149 for 30 days. Pro costs ₹249 for 30 days or ₹499 for 90 days. <F k="taxWording" />.
           <If k={['entityName']}> Billed by <F k="entityName" />.</If>
         </p>
       </section>
@@ -545,7 +540,7 @@ export function Shipping() {
       <section>
         <h2>Digital delivery only</h2>
         <p>
-          CareerAgent Basic and Pro are online subscriptions. There are no physical goods and no shipping charges. Your
+          CareerAgent Basic and Pro are online prepaid passes. There are no physical goods and no shipping charges. Your
           plan is switched on for your account as soon as the payment is confirmed, usually within a minute, and a receipt is
           emailed to the address on your account.
         </p>

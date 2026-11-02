@@ -79,7 +79,7 @@ export function Checkout() {
   const sub = session?.subscription;
   // Pro choosing Basic: a switch at renewal, not a purchase now.
   const downgrade = !!sub && sub.plan === 'pro' && plan === 'basic' && live(sub);
-  const [once, setOnce] = useState(params.get('mode') === 'once' && !downgrade);
+  const [once, setOnce] = useState(!downgrade) // passes only: one payment, no auto-renew;
   const reached = (s: Session | null) => !!s && (downgrade ? s.subscription.nextPlan === plan : s.subscription.plan === plan);
   const isDone = reached(session);
 
@@ -329,11 +329,6 @@ export function Checkout() {
           </Button>
           <Button asChild variant="ghost"><Link to="/pricing">Back to pricing</Link></Button>
         </div>
-        {!downgrade && !busy && step.kind !== 'mock' && (
-          <button type="button" onClick={() => void pay(!once)} className="mt-3 text-sm text-muted-foreground underline decoration-border-strong underline-offset-4 hover:text-foreground">
-            {once ? 'Subscribe instead (renews automatically)' : 'Pay once instead (no auto-renew)'}
-          </button>
-        )}
         <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck aria-hidden="true" className="size-3.5" />
           {currency === 'INR' ? 'UPI, cards, net banking and wallets via Razorpay.' : 'Cards via our payment provider.'} We never see your card details.
