@@ -880,7 +880,15 @@ const CARD_META = `jsonb_strip_nulls(jsonb_build_object(${[
   'requirements_summary', 'tech_stack', 'required_skills', 'remote_policy', 'cities', 'site_fields',
 ].map((k) => `'${k}', m.structured_metadata->'${k}'`).join(', ')}))`;
 
-export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; total: number | null }> {
+/** Counting stops here: past it the total is "at least this many" (an exact count of 160k matches took 3 s). */
+const COUNT_CAP = 1000;
+const SEARCH_CACHE_MS = 2 * 60_000;
+
+/** Same searches repeat (popular queries, the same page): two minutes, shared by concurrent readers. */
+export const searchJobRows = (search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> =>
+  warmCached(`search:${crypto.createHash('sha1').update(JSON.stringify(search)).digest('base64url')}`, SEARCH_CACHE_MS, () => searchJobRowsUncached(search));
+
+async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> {
   const {
     qTerms, matchAny = false, company = '', excludeTerms = [], workplaceType = '', countries, nlf = {}, city = '', atsProvider = '',
     postedWithinDays, includeExcerpt = false, includeHidden = false, sort, limit, offset, pref = {},
@@ -981,12 +989,8 @@ export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; t
   // Only what ranking needs goes through the sort and the window, over every match; the columns a card shows are read
   // for the page's rows at the end.
   const pageOrder = `${order}posted_at DESC NULLS LAST, created_at DESC, id`;
-  const sql = `
-    WITH matched AS (
-      SELECT id, ${GROUP_KEY()} AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at${relevanceCol}
-      FROM jobs
-      WHERE ${where}
-    ), reps AS (
+  const rankAndPage = `
+    reps AS (
       SELECT DISTINCT ON (gk) * FROM matched ORDER BY gk, ${memberOrder}
     ), ranked AS (
       SELECT reps.*, ROW_NUMBER() OVER (
@@ -1002,20 +1006,43 @@ export async function searchJobRows(search: JobSearch): Promise<{ rows: any[]; t
     FROM page JOIN jobs m ON m.id = page.id
     ORDER BY ${pageOrder.replace(/\b(posted_at|created_at|id|relevance|company_rank)\b/g, 'page.$1')}
   `;
+  // Relevance over a keyword search: ranking every match read each one's whole text (a stemmed "accountant" matches 160k
+  // jobs, 3.7 s). Candidates instead: the newest K whose TITLE matches (GIN, 35 ms) plus, only when those are fewer than
+  // K, the newest K body matches (skills and description). Only the candidates are ranked: title hit, then ts_rank_cd.
+  // ponytail: past K title matches, an older better-ranked one is missed; raise K if that shows.
+  const K = Math.max(300, (offset + limit) * 5);
+  const titleWhere = where.replace(`search_tsv @@ ${tsQuery}`, `to_tsvector('english', coalesce(title, '')) @@ ${tsQuery}`);
+  const tiered = sort === 'relevance' && qTerms.length > 0 && titleWhere !== where;
+  const sql = tiered ? `
+    WITH t1 AS (SELECT id FROM jobs WHERE ${titleWhere} ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${K}),
+    t2 AS (SELECT id FROM jobs WHERE ${where} AND (SELECT count(*) FROM t1) < ${K} ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${K}),
+    matched AS (
+      SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.company, COALESCE(j.posted_at, j.created_at) AS posted_at, j.created_at${relevanceCol}
+      FROM (SELECT id FROM t1 UNION SELECT id FROM t2) c JOIN jobs j ON j.id = c.id
+    ), ${rankAndPage}` : `
+    WITH matched AS (
+      SELECT id, ${GROUP_KEY()} AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at${relevanceCol}
+      FROM jobs
+      WHERE ${where}
+    ), ${rankAndPage}`;
 
   const run = (text: string, values: any[]) => {
     const statement = DB.read(text).bind(...values);
     return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
   };
 
+  // The total is group-exact up to COUNT_CAP rows, then a lower bound.
   const [found, counted] = await Promise.all([
-    // The relevance column sits before WHERE in the text, so its placeholders come first.
-    run(sql, [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset])
+    run(sql, tiered ? [...params, ...params, ...qTerms, ...qTerms, limit + 1, offset]
+      // The relevance column sits before WHERE in the text, so its placeholders come first.
+      : [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset])
       .then((r) => withGroupInfo(r.results as any[], pref)),
-    // The total is only computed for the first page; later pages reuse the client's copy.
-    offset === 0 ? run(`SELECT COUNT(*)::int AS total FROM (SELECT 1 FROM jobs WHERE ${where} GROUP BY ${GROUP_KEY()}) g`, params) : Promise.resolve(null),
+    // Only computed for the first page; later pages reuse the client's copy.
+    offset === 0 ? run(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params) : Promise.resolve(null),
   ]);
-  return { rows: found, total: counted ? Number((counted.results[0] as { total?: number } | undefined)?.total ?? 0) : null };
+  const c = counted?.results[0] as { total?: number; n?: number } | undefined;
+  const totalCapped = Boolean(c && Number(c.n) > COUNT_CAP);
+  return { rows: found, total: counted ? (totalCapped ? COUNT_CAP : Number(c?.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}) };
 }
 
 /**
@@ -1153,7 +1180,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   });
   const countryOnly = offset === 0 && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
-  const { rows: candidates, total: counted } = countryOnly
+  const { rows: candidates, total: counted, totalCapped } = countryOnly
     ? await warmCached(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}:${includeHidden}`, FEED_CACHE_MS, search)
     : await search();
   const more = candidates.length > pageLimit;
@@ -1177,7 +1204,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     offset,
     has_more: hasMore,
     ...capFields(capped),
-    ...(total !== undefined ? { total, max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
+    ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
   });
 });
 
