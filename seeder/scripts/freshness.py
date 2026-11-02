@@ -181,10 +181,14 @@ def pull(args):
     if args.split:  # sharded descriptions: one work file per VPN key; rows already fetched (a resumed run) are left out
         n = int(args.split)
         done = {fp for fp, r in read_day(day)[2].items() if str(r.get("status", "")).split(":")[0] not in RETRY_STATUS}
+        w = [float(x) for x in args.weights.split(",")] if args.weights else [1.0] * n  # a slice's share of the rows: more for hosts with spare CPU
+        if len(w) != n:
+            sys.exit("--weights needs one number per slice")
+        cum = [sum(w[:i + 1]) / sum(w) for i in range(n)]
         outs = [open(day / "work" / f"new-s{i}.jsonl", "w", encoding="utf-8") for i in range(n)]
         for r in stream(day / "work" / "new.jsonl"):
             if r["fingerprint"] not in done:
-                outs[zlib.crc32(r["fingerprint"].encode()) % n].write(json.dumps(r, ensure_ascii=False) + "\n")  # per row, so a big host's rows spread over every exit IP
+                outs[next(i for i, c in enumerate(cum) if (zlib.crc32(r["fingerprint"].encode()) % 10000) / 10000 < c)].write(json.dumps(r, ensure_ascii=False) + "\n")  # per row, so a big host's rows spread over every exit IP
         for o in outs:
             o.close()
         (day / "work" / "counts.json").write_text(json.dumps(counts), encoding="utf-8")
@@ -369,6 +373,7 @@ def main():
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--host-delay", type=float, default=1.0)
     p.add_argument("--split", type=int, help="only gate the new URLs and write N work files (work/new-s<i>.jsonl), for N VPN keys")
+    p.add_argument("--weights", help="with --split: relative share of each slice, e.g. 2,2,2,3,3")
     p.add_argument("--shard", help="fetch the descriptions of work/new-s<i>.jsonl only")
     p.add_argument("--finish", action="store_true", help="write PULLED once every shard is done")
     p = sub.add_parser("apply")
