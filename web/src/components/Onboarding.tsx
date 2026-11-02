@@ -81,7 +81,7 @@ export function Onboarding() {
     markSeen();
     setDismissed(true);
     pushServerProfile().catch(() => toast('Profile saved, but matching did not update. Try again from your profile.', 'error'));
-    navigate('/matches');
+    navigate('/jobs');
   };
 
   const set = (k: keyof OnboardingDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => (d ? { ...d, [k]: e.target.value } : d));

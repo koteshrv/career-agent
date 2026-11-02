@@ -306,11 +306,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                    <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
                      {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? '1 AI credit' : 'Scores this posting against your profile'}
                    </span>
-                   {!forYou && (
-                     <p className="text-[11px] text-muted-foreground max-w-[200px] leading-tight">
-                       For batch evaluation, go to <Link to="/matches" className="text-primary hover:underline font-medium">For you</Link>.
-                     </p>
-                   )}
                    </>)}
                  </div>
               </div>

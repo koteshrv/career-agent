@@ -1,5 +1,5 @@
 import { BETA_FREE } from './lib/beta';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { lazy, Suspense, useEffect } from 'react';
 import { Header } from './components/Header';
 import { BottomTabs } from './components/BottomTabs';
@@ -51,6 +51,8 @@ const Mcp = lazy(() => import('./pages/Mcp').then((m) => ({ default: m.Mcp })));
 const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Report })));
 const AdminReports = lazy(() => import('./pages/AdminReports').then((m) => ({ default: m.AdminReports })));
 const Share = lazy(() => import('./pages/Share').then((m) => ({ default: m.Share })));
+/** /matches/:id was For you's copy of /jobs/:id. */
+const MatchesRedirect = () => <Navigate to={`/jobs/${useParams().id ?? ''}`} replace />;
 const Pricing = lazy(() => import('./pages/billing/Pricing').then((m) => ({ default: m.Pricing })));
 const Checkout = lazy(() => import('./pages/billing/Checkout').then((m) => ({ default: m.Checkout })));
 const Account = lazy(() => import('./pages/account/Account').then((m) => ({ default: m.Account })));
@@ -98,8 +100,8 @@ function App() {
                         <Route path="/skills/:skill" element={<SkillPage />} />
                         <Route path="/insights" element={<InsightsIndex />} />
                         <Route path="/insights/:category" element={<InsightPage />} />
-                        <Route path="/matches" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
-                        <Route path="/matches/:id" element={<RequireAccount what="matches"><Home mode="matches" /></RequireAccount>} />
+                        <Route path="/matches" element={<Navigate to="/jobs" replace />} />
+                        <Route path="/matches/:id" element={<MatchesRedirect />} />
                         <Route path="/explore" element={<Navigate to="/jobs" replace />} />
                         <Route path="/dashboard" element={<Navigate to="/jobs" replace />} />
                         <Route path="/home" element={<Navigate to="/jobs" replace />} />

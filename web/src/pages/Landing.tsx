@@ -9,6 +9,7 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type Job, type JobsResponse } from '../lib/api';
+import { fetchOverview } from '../lib/statsApi';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -248,6 +249,36 @@ function Points({ items, className }: { items: readonly (readonly [string, strin
   );
 }
 
+/** Live numbers from the stats snapshot (rebuilt hourly) and the biggest categories as one-tap searches. Renders nothing until the snapshot loads or when it is unavailable. */
+function LiveStrip() {
+  const { data } = useSWR('/v1/stats/overview', () => fetchOverview(), { refreshInterval: 60_000, revalidateOnFocus: false, shouldRetryOnError: false });
+  if (!data?.jobs) return null;
+  const n = (v: number) => v.toLocaleString();
+  const stats: [string, string][] = [[n(data.jobs), 'open jobs'], [n(data.companies), 'companies'], [n(data.sources), 'job platforms'], ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in the last 24 hours'] as [string, string]] : [])];
+  return (
+    <section aria-label="Live totals" className="mt-8 border-t border-border pt-6">
+      <dl className="flex flex-wrap gap-x-10 gap-y-4">
+        {stats.map(([v, label]) => (
+          <div key={label}>
+            <dd className="text-2xl font-medium tabular-nums tracking-tight text-foreground">{v}</dd>
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+          </div>
+        ))}
+      </dl>
+      <ul className="mt-5 flex flex-wrap gap-2">
+        {data.by_category.slice(0, 8).map((c) => (
+          <li key={c.key}>
+            <Link to={`/jobs?q=${encodeURIComponent(c.key.replace(/_/g, ' '))}`} className="inline-flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3 text-sm text-foreground hover:bg-muted">
+              {c.key.replace(/_/g, ' ')} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {data.updated_at && <p className="mt-3 text-xs text-muted-foreground">Counted {new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, straight from company career sites.</p>}
+    </section>
+  );
+}
+
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
@@ -261,6 +292,7 @@ export function Landing() {
     <Page width="full">
       <div className="pt-2 sm:pt-8">
         <LatestPostings totals={totals} />
+        <LiveStrip />
       </div>
 
       <Band id="what" title="What you can do" intro="Find the jobs worth your time, then apply with less typing. Everything here is free.">

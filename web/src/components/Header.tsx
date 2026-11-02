@@ -5,16 +5,12 @@ import { useStoredApplications } from '../lib/useStoredApplications';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { groupFollowUps } from '../lib/followups';
 import { cn } from '../lib/utils';
-import { LINKS } from '../config/links';
 import { useAuth } from '../context/AuthContext';
 
+// Jobs is the one ranked list (it replaced For you); Profile, Settings and My documents (Drafts) live in the avatar menu.
 export const NAV = [
   { to: '/jobs', label: 'Jobs', end: false },
-  { to: '/matches', label: 'For you', end: false },
   { to: '/pipeline', label: 'Pipeline', end: false },
-  { to: '/drafts', label: 'Drafts', end: false },
-  { to: '/profile', label: 'Profile', end: false },
-  { to: '/settings', label: 'Settings', end: false },
 ] as const;
 // What a signed-out visitor can open, and what a signed-in one also sees after their own pages.
 const PUBLIC_NAV = [
@@ -63,31 +59,7 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* About lives in the footer; the header links the blog (hosted build only: self-hosted has no blog). */}
-          {import.meta.env.VITE_APP_MODE !== 'selfhosted' && (
-            <Link
-              to="/blog"
-              className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              Blog
-            </Link>
-          )}
-          {/* Job seekers get the help centre's getting-started guide; a self-hosted build (no help centre) gets a support email. */}
-          {import.meta.env.VITE_APP_MODE !== 'selfhosted' ? (
-            <Link
-              to="/help/getting-started"
-              className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              Help
-            </Link>
-          ) : (
-            <a
-              href={LINKS.reportIssue}
-              className="hidden md:max-lg:inline-flex xl:inline-flex h-8 items-center justify-center rounded-xs px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              Report issue
-            </a>
-          )}
+          {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
           {extension === false && (
             <>
