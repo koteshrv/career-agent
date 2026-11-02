@@ -9,7 +9,7 @@ import argparse, collections, glob, json, os, sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import freshness as fz  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -34,6 +34,20 @@ def existing(fps):
     with conn.cursor() as cur:
         cur.execute("SELECT job_fingerprint FROM jobs WHERE job_fingerprint = ANY(%s)", (fps,))
         return {r[0] for r in cur}
+
+def slim(r):
+    """Queue row for enrich_new: markdown duplicates text, and the raw payload (47 KB on average) is only read for its JobPosting."""
+    from extractor.site_facts import jobposting
+    r = {k: v for k, v in r.items() if not (k == "markdown" and r.get("text"))}
+    try:
+        jp = jobposting(r.get("payload")) if r.get("payload") else None
+    except Exception:
+        jp = None
+    if jp:
+        r["payload"] = {k: v for k, v in jp.items() if k != "description"}
+    else:
+        r.pop("payload", None)
+    return r
 
 stats = collections.Counter(); by_cc = collections.Counter(); by_prov = collections.Counter(); hidden = collections.Counter()
 sample = []; chunk = []; seen = set()
@@ -60,7 +74,7 @@ def flush():
             pg.upsert_jobs(conn, rows[i:i + 500])
         if a.queue and keep:
             with open(a.queue, "a", encoding="utf-8") as q:
-                q.writelines(json.dumps({k: v for k, v in r.items() if not (k == "markdown" and r.get("text"))}, ensure_ascii=False, default=str) + "\n" for r in keep)  # markdown duplicates text: a third of the disk
+                q.writelines(json.dumps(slim(r), ensure_ascii=False, default=str) + "\n" for r in keep)
     chunk = []
     print(json.dumps(dict(stats)), flush=True)
 
