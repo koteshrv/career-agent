@@ -180,14 +180,25 @@ def pull(args):
     print(dict(counts), flush=True)
     if args.split:  # sharded descriptions: one work file per VPN key; rows already fetched (a resumed run) are left out
         n = int(args.split)
-        done = {fp for fp, r in read_day(day)[2].items() if str(r.get("status", "")).split(":")[0] not in RETRY_STATUS}
+        res = read_day(day)[2]
+        done = {fp for fp, r in res.items() if str(r.get("status", "")).split(":")[0] not in RETRY_STATUS}
+        # A host that has answered with no usable text 10+ times and almost never succeeded is left for the next run (another day, another
+        # exit IP): each of its jobs costs ~2 minutes of a worker slot. They stay out of known.tsv, so they are retried.
+        tries, wins = collections.Counter(), collections.Counter()
+        for r in res.values():
+            h = urlsplit(r.get("url") or "").netloc.lower()
+            tries[h] += 1
+            wins[h] += bool(r.get("markdown"))
+        dead = {h for h, n in tries.items() if n >= 10 and wins[h] / n < 0.05}
+        if dead:
+            print({"skipped_hosts": sorted(dead)}, flush=True)
         w = [float(x) for x in args.weights.split(",")] if args.weights else [1.0] * n  # a slice's share of the rows: more for hosts with spare CPU
         if len(w) != n:
             sys.exit("--weights needs one number per slice")
         cum = [sum(w[:i + 1]) / sum(w) for i in range(n)]
         outs = [open(day / "work" / f"new-s{i}.jsonl", "w", encoding="utf-8") for i in range(n)]
         for r in stream(day / "work" / "new.jsonl"):
-            if r["fingerprint"] not in done:
+            if r["fingerprint"] not in done and urlsplit(r["url"]).netloc.lower() not in dead:
                 outs[next(i for i, c in enumerate(cum) if (zlib.crc32(r["fingerprint"].encode()) % 10000) / 10000 < c)].write(json.dumps(r, ensure_ascii=False) + "\n")  # per row, so a big host's rows spread over every exit IP
         for o in outs:
             o.close()
