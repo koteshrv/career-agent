@@ -16,6 +16,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--apply", action="store_true")
 ap.add_argument("--src", default="/mnt/wd-4tb/claude/global/results")
 ap.add_argument("--max-age-days", type=int, default=45)
+ap.add_argument("--run-dir", help="a worldwide chunk (fresh/<day>-g<n>): load its results instead of the old pull's files; also appends every settled fingerprint to ~/careeragent-data/global-done.tsv")
 ap.add_argument("--limit", type=int, default=0, help="stop after N usable rows (testing)")
 a = ap.parse_args()
 cutoff = datetime.now(timezone.utc).timestamp() - a.max_age_days * 86400
@@ -59,27 +60,37 @@ def flush():
     chunk = []
     print(json.dumps(dict(stats)), flush=True)
 
-for f in sorted(glob.glob(f"{a.src}/w[12]-*.jsonl")):
-    for r in fz.stream(f):
-        stats["read"] += 1
-        if r.get("final") != "keep" or not r.get("markdown") or (r.get("quality") or "ok") != "ok":
-            stats["unusable"] += 1; continue
-        try:
-            t = datetime.strptime(r["fetched_at"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
-        except Exception:
-            t = 0
-        if t < cutoff:
-            stats["too_old"] += 1; continue
-        if r["fingerprint"] in seen:
-            stats["duplicate"] += 1; continue
-        seen.add(r["fingerprint"]); chunk.append(r)
-        if len(chunk) >= 5000:
-            flush()
-        if a.limit and stats["rows"] >= a.limit:
-            break
+def source():
+    if a.run_dir:
+        yield from fz.read_day(Path(a.run_dir))[2].values()
+        return
+    for f in sorted(glob.glob(f"{a.src}/w[12]-*.jsonl")):
+        yield from fz.stream(f)
+
+settled = []
+for r in source():
+    stats["read"] += 1
+    if str(r.get("status", "")).split(":")[0] not in fz.RETRY_STATUS:
+        settled.append(r["fingerprint"])  # done for good, whether or not it had text: a later chunk must not fetch it again
+    if r.get("final") != "keep" or not r.get("markdown") or (r.get("quality") or "ok") != "ok":
+        stats["unusable"] += 1; continue
+    try:
+        t = datetime.strptime(r["fetched_at"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+    except Exception:
+        t = 0
+    if t < cutoff:
+        stats["too_old"] += 1; continue
+    if r["fingerprint"] in seen:
+        stats["duplicate"] += 1; continue
+    seen.add(r["fingerprint"]); chunk.append(r)
+    if len(chunk) >= 5000:
+        flush()
     if a.limit and stats["rows"] >= a.limit:
         break
 flush()
 print("SUMMARY", json.dumps({"stats": dict(stats), "country": by_cc.most_common(15), "provider": by_prov.most_common(10), "hidden": dict(hidden)}))
 Path(os.path.expanduser("~/careeragent-data/global-load-sample.json")).write_text(json.dumps(sample, indent=1))
+if a.apply and a.run_dir:
+    with open(os.path.expanduser("~/careeragent-data/global-done.tsv"), "a") as f:
+        f.writelines(fp + "\n" for fp in settled)
 print("dry run: nothing written" if not a.apply else "applied")

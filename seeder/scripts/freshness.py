@@ -179,8 +179,11 @@ def pull(args):
     for _ in range(0 if args.skip_listings else 2):  # boards that errored get a second try; pull_listings skips the ones done
         subprocess.run([sys.executable, str(tool / "pull_listings.py"), "--entries", str(FRESH / "boards.json"),
                         "--workers", str(args.workers)], env=env, check=True)
-    known, _ = read_known(FRESH / "known.tsv")
-    counts = build_work(day, known)
+    if args.prebuilt:  # a worldwide chunk: work/new.jsonl was written by scripts/global_chunk.py
+        counts = {"to_fetch": sum(1 for _ in stream(day / "work" / "new.jsonl"))}
+    else:
+        known, _ = read_known(FRESH / "known.tsv")
+        counts = build_work(day, known)
     print(dict(counts), flush=True)
     if args.split:  # sharded descriptions: one work file per VPN key; rows already fetched (a resumed run) are left out
         n = int(args.split)
@@ -425,6 +428,7 @@ def main():
     p.add_argument("--split", type=int, help="only gate the new URLs and write N work files (work/new-s<i>.jsonl), for N VPN keys")
     p.add_argument("--weights", help="with --split: relative share of each slice, e.g. 2,2,2,3,3")
     p.add_argument("--dead-since", default="", help="with --split: leave hosts that gave no text 10+ times since this ISO time (local, as fetched_at) for the next run")
+    p.add_argument("--prebuilt", action="store_true", help="with --split: work/new.jsonl already exists (a worldwide chunk); do not rebuild it from listings")
     p.add_argument("--round", type=int, default=1, help="1 = the first pass; 2+ = a retry of the failures from another country")
     p.add_argument("--shard", help="fetch the descriptions of work/new-s<i>.jsonl only")
     p.add_argument("--finish", action="store_true", help="write PULLED once every shard is done")
