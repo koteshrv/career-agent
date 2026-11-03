@@ -420,6 +420,13 @@ async def call_gemma_api(
         raw_text = parts[-1].get("text", "").strip()
 
     usage_meta = data.get("usageMetadata", {})
+    finish = candidates[0].get("finishReason")
+    if finish and finish != "STOP" or not raw_text:
+        # An empty or cut-off reply is not a JSON problem: say why, so a split is not the only clue (finishReason, thinking tokens, what was blocked).
+        logger.warning(
+            f"[{slot.name}] reply finishReason={finish} chars={len(raw_text)} out={usage_meta.get('candidatesTokenCount')} "
+            f"thoughts={usage_meta.get('thoughtsTokenCount')} in={usage_meta.get('promptTokenCount')} feedback={str(data.get('promptFeedback'))[:120]}"
+        )
     usage = {
         "in": usage_meta.get("promptTokenCount", 0),
         "out": usage_meta.get("candidatesTokenCount", 0),
