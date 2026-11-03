@@ -164,7 +164,7 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
     <div className="relative mx-auto max-w-[760px] text-center">
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
-        {totals.active_jobs.toLocaleString()} open roles from {totals.companies.toLocaleString()} employers’ own career sites, worldwide,
+        {totals.active_jobs.toLocaleString()} open roles from {totals.companies.toLocaleString()} companies, taken from their own career sites, worldwide,
         remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
       </p>
       <form
