@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
-import { Bookmark, Search, X, Globe, Building2, Calendar, RotateCcw, MapPin, Briefcase, SlidersHorizontal, Wallet, Clock, Tag, Landmark } from 'lucide-react';
+import { Search, X, Globe, Building2, Calendar, RotateCcw, MapPin, SlidersHorizontal } from 'lucide-react';
+import { AllFiltersDialog, ANYWHERE, CITIES, DATES, WORKPLACE } from './AllFiltersDialog';
 import { DropdownSelect } from './DropdownSelect';
 import { fetcher, type CountriesResponse } from '../lib/api';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
-import { CATEGORIES, FILTER_KEYS, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
-import { COMPANY_TYPES } from '../lib/jobFacts';
+import { FILTER_KEYS, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
 import { useToast } from './ui/toast';
@@ -32,32 +32,6 @@ function paramsFromSaved(p: Record<string, string>): URLSearchParams {
   }
   return n;
 }
-
-const ANYWHERE = '__any';
-const CITIES = ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Chennai', 'Delhi', 'Gurugram', 'Noida', 'Kolkata', 'Ahmedabad', 'Kochi', 'Coimbatore', 'Jaipur', 'Indore', 'Chandigarh', 'Thiruvananthapuram', 'Nagpur', 'Bhubaneswar'];
-// value is "min-max" in years; either side may be empty.
-const EXPERIENCE = [
-  { value: '', label: 'Any experience' }, { value: '0-1', label: 'Fresher (0–1 yrs)' }, { value: '1-3', label: '1–3 yrs' },
-  { value: '3-5', label: '3–5 yrs' }, { value: '5-8', label: '5–8 yrs' }, { value: '8-', label: '8+ yrs' },
-];
-const LPA = [{ value: '', label: 'Any pay' }, ...[3, 6, 10, 15, 25, 40].map((n) => ({ value: String(n), label: `₹${n}+ LPA` }))];
-const NOTICE = [{ value: '', label: 'Any notice' }, { value: '0', label: 'Immediate joiners' }, ...[15, 30, 60, 90].map((n) => ({ value: String(n), label: `Up to ${n} days` }))];
-const CATEGORY_OPTIONS = [{ value: '', label: 'Any field' }, ...Object.entries(CATEGORIES).map(([value, label]) => ({ value, label }))];
-const COMPANY_OPTIONS = [{ value: '', label: 'Any company type' }, ...Object.entries(COMPANY_TYPES).map(([value, label]) => ({ value, label }))];
-
-
-const WORKPLACE = [
-  { value: '', label: 'Any workplace' },
-  { value: 'remote', label: 'Remote' },
-  { value: 'hybrid', label: 'Hybrid' },
-  { value: 'onsite', label: 'Onsite' },
-];
-const DATES = [
-  { value: '', label: 'Any time' },
-  { value: '24h', label: 'Past 24 hours' },
-  { value: 'week', label: 'Past week' },
-  { value: 'month', label: 'Past month' },
-];
 
 interface JobsToolbarProps {
   resultSummary: React.ReactNode;
@@ -86,13 +60,11 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
 
   const { session } = useAuth();
   const toast = useToast();
-  const [savedOpen, setSavedOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
   const hiddenOn = searchParams.get('hidden') === '1';
   const anywhere = searchParams.get('anywhere') === '1';
   const filterChips = useMemo(() => chipsFromParams(searchParams), [searchParams]);
-  const yoe = `${searchParams.get('yoe_min') ?? ''}-${searchParams.get('yoe_max') ?? ''}`;
-  const [more, setMore] = useState(false);
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setInput(''), [queryParam]);
@@ -135,19 +107,20 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const activeCount = [countryParam, workplaceParam, dateParam, companyParam].filter(Boolean).length + keywords.length + filterChips.length + (hiddenOn ? 1 : 0) + (anywhere ? 1 : 0);
   // India is the default: the API's own pick when it names one, else Anywhere (what an API without the default returns).
   const countryValue = countryParam || (anywhere || !servedCountry ? ANYWHERE : servedCountry);
-  const setRange = (k: 'yoe' | 'lpa', v: string) => (k === 'yoe' ? update({ yoe_min: v.split('-')[0] || null, yoe_max: v.split('-')[1] || null }) : update({ salary_lpa_min: v || null }));
-  const savable = Boolean(session) && !compact && !savedError && (keywords.length > 0 || filterChips.length > 0 || Boolean(companyParam || countryParam || workplaceParam || dateParam));
-  const saveSearch = async () => {
-    const days = ({ '24h': '1', week: '7', month: '30' } as Record<string, string>)[dateParam];
-    const label = filterChips.map((c) => c.label).join(' ');
+  const savable = Boolean(session) && !compact && !savedError;
+  const saveSearch = async (sp: URLSearchParams) => {
+    const kw = (sp.get('q') || '').split(',').map((k) => k.trim()).filter(Boolean);
+    const company = sp.get('company'), country = sp.get('country'), workplace = sp.get('workplace_type');
+    const days = ({ '24h': '1', week: '7', month: '30' } as Record<string, string>)[sp.get('date') || ''];
+    const label = chipsFromParams(sp).map((c) => c.label).join(' ');
     const base: Record<string, string> = {
-      ...(keywords.length ? { q: keywords.join(', ') } : {}), ...(companyParam ? { company: companyParam } : {}), ...(countryParam ? { country: countryParam } : {}),
-      ...(workplaceParam ? { workplace_type: workplaceParam } : {}), ...(days ? { posted_within_days: days } : {}),
+      ...(kw.length ? { q: kw.join(', ') } : {}), ...(company ? { company } : {}), ...(country ? { country } : {}),
+      ...(workplace ? { workplace_type: workplace } : {}), ...(days ? { posted_within_days: days } : {}),
     };
-    const filters: Record<string, string> = Object.fromEntries(FILTER_KEYS.flatMap((k) => (searchParams.get(k) ? [[k, searchParams.get(k)!]] : [])));
-    if (hiddenOn) filters.include_hidden = '1';
-    if (anywhere) filters.anywhere = '1';
-    const name = keywords.join(', ') || label || undefined;
+    const filters: Record<string, string> = Object.fromEntries(FILTER_KEYS.flatMap((k) => (sp.get(k) ? [[k, sp.get(k)!]] : [])));
+    if (sp.get('hidden') === '1') filters.include_hidden = '1';
+    if (sp.get('anywhere') === '1') filters.anywhere = '1';
+    const name = kw.join(', ') || label || undefined;
     try {
       // An API that does not take the filter params yet (400) gets them as the older, lossy `nl` text.
       await saas().saveSearch(name, { ...base, ...filters }).catch((e) => {
@@ -155,12 +128,12 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         return saas().saveSearch(name, { ...base, ...(label ? { nl: label } : {}) });
       });
       await mutateSaved();
-      setSavedOpen(true);
       toast('Search saved', 'success');
     } catch (e) {
       toast(e instanceof ApiError && e.status === 409 ? 'You can save up to 20 searches. Delete one first.' : 'Could not save this search.', 'error');
     }
   };
+  const deleteSaved = async (id: string) => { await saas().deleteSearch(id).catch(() => toast('Could not delete it.', 'error')); void mutateSaved(); };
   const addCity = (c: string) => c && update({ cities: [...new Set([...(searchParams.get('cities') || '').split(',').filter(Boolean), c])].join(',') });
 
   return (
@@ -283,25 +256,14 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
           <DropdownSelect icon={<MapPin />} value="" onChange={addCity} options={[{ value: '', label: 'Add city' }, ...CITIES.map((c) => ({ value: c, label: c }))]} placeholder="Add city" ariaLabel="City" searchable />
           <DropdownSelect icon={<Building2 />} value={workplaceParam} onChange={(v) => update({ workplace_type: v || null })} options={WORKPLACE} placeholder="Any workplace" ariaLabel="Workplace" />
           <DropdownSelect icon={<Calendar />} value={dateParam} onChange={(v) => update({ date: v || null })} options={DATES} placeholder="Any time" ariaLabel="Date posted" />
-          {savable && (
-            <button type="button" onClick={saveSearch} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs border border-border-strong px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer">
-              <Bookmark className="size-3.5" aria-hidden="true" />
-              Save this search
-            </button>
-          )}
-          {saved && saved.searches.length > 0 && (
-            <button type="button" aria-expanded={savedOpen} onClick={() => setSavedOpen((o) => !o)} className="inline-flex h-9 items-center whitespace-nowrap rounded-xs px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer">
-              Saved ({saved.searches.length})
-            </button>
-          )}
           <button
             type="button"
-            aria-expanded={more}
-            onClick={() => setMore((m) => !m)}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs border border-border-strong px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+            aria-haspopup="dialog"
+            onClick={() => setFiltersOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
           >
             <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-            More filters
+            All filters{activeCount > 0 ? ` (${activeCount})` : ''}
           </button>
           {activeCount > 0 && (
             <button type="button" onClick={() => setSearchParams(new URLSearchParams())} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer">
@@ -321,33 +283,20 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
           )}
         </div>
       </div>
-      {savedOpen && saved && saved.searches.length > 0 && (
-        <ul className="rounded-md border border-border bg-card" aria-label="Saved searches">
-          {saved.searches.map((sv) => (
-            <li key={sv.id} className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-sm last:border-b-0">
-              <button type="button" className="min-w-0 truncate text-left font-medium text-primary-text hover:underline cursor-pointer" onClick={() => { setSearchParams(paramsFromSaved(sv.params)); setSavedOpen(false); }}>
-                {sv.name || sv.params.q || sv.params.nl || 'Saved search'}
-              </button>
-              <button type="button" aria-label={`Delete saved search ${sv.name || sv.params.q || ''}`} className="rounded-sm p-1 text-muted-foreground hover:text-foreground cursor-pointer" onClick={async () => { await saas().deleteSearch(sv.id).catch(() => toast('Could not delete it.', 'error')); void mutateSaved(); }}>
-                <X className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {more && (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="More filters">
-          <DropdownSelect icon={<Briefcase />} value={yoe === '-' ? '' : yoe} onChange={(v) => setRange('yoe', v)} options={EXPERIENCE} placeholder="Any experience" ariaLabel="Experience" />
-          <DropdownSelect icon={<Wallet />} value={searchParams.get('salary_lpa_min') || ''} onChange={(v) => setRange('lpa', v)} options={LPA} placeholder="Any pay" ariaLabel="Minimum pay in LPA" />
-          <DropdownSelect icon={<Clock />} value={searchParams.get('notice_max_days') || ''} onChange={(v) => update({ notice_max_days: v || null })} options={NOTICE} placeholder="Any notice" ariaLabel="Notice period" />
-          <DropdownSelect icon={<Tag />} value={searchParams.get('job_category') || ''} onChange={(v) => update({ job_category: v || null })} options={CATEGORY_OPTIONS} placeholder="Any field" ariaLabel="Job category" searchable />
-          <DropdownSelect icon={<Landmark />} value={searchParams.get('company_type') || ''} onChange={(v) => update({ company_type: v || null })} options={COMPANY_OPTIONS} placeholder="Any company type" ariaLabel="Company type" />
-          <label className="inline-flex h-9 cursor-pointer items-center gap-2 text-sm text-muted-foreground" title="Staffing agencies, suspected scams and ghost jobs are hidden unless you ask for them">
-            <input type="checkbox" checked={hiddenOn} onChange={(e) => update({ hidden: e.target.checked ? '1' : null })} className="size-4 accent-[var(--color-primary)]" />
-            Show hidden jobs
-          </label>
-        </div>
-      )}
+      <AllFiltersDialog
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        params={searchParams}
+        onApply={setSearchParams}
+        compact={compact}
+        servedCountry={servedCountry}
+        saved={saved?.searches}
+        canSave={savable}
+        onSave={saveSearch}
+        onDeleteSaved={deleteSaved}
+        fromSaved={paramsFromSaved}
+        signedIn={Boolean(session) && !compact}
+      />
       {note}
     </div>
   );

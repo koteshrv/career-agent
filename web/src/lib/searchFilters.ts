@@ -10,7 +10,7 @@ export const CATEGORIES: Record<string, string> = {
   operations: 'Operations', finance: 'Finance', hr: 'HR', legal: 'Legal', consulting: 'Consulting', healthcare: 'Healthcare', core_engineering: 'Core engineering', other: 'Other',
 };
 export const SENIORITY: Record<string, string> = { intern: 'Intern', entry: 'Entry', mid: 'Mid', senior: 'Senior', lead: 'Lead', manager: 'Manager', director: 'Director', executive: 'Executive' };
-const EMPLOYMENT: Record<string, string> = { full_time: 'Full-time', internship: 'Internship', contract: 'Contract', part_time: 'Part-time' };
+export const EMPLOYMENT: Record<string, string> = { full_time: 'Full-time', internship: 'Internship', contract: 'Contract', part_time: 'Part-time' };
 
 /** Every URL param a parsed or picked filter can set (workplace_type and date belong to the older toolbar controls). */
 export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'skills', 'employment_type'] as const;
