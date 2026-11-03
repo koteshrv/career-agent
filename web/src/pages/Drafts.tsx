@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AiWorking } from '../components/AiWorking';
 import { Copy, Check, Sparkles, FileText, Mail, Download, Upload, CloudUpload, UserRound, FileCode, Loader2 } from 'lucide-react';
 import { draftKey, getDraft, saveDraft } from '../lib/drafts';
 import { Button } from '../components/ui/button';
@@ -583,21 +584,10 @@ export function Drafts() {
             </div>
           )}
           {busy ? (
-            <div className="space-y-3 p-5" aria-busy="true" aria-live="polite">
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-                {isResume ? (stages.length ? stages[stages.length - 1] : 'Starting…') : 'Writing'}
-              </p>
-              {isResume && stages.length > 1 && (
-                <ol className="space-y-1 text-sm text-muted-foreground">
-                  {stages.slice(0, -1).map((m) => <li key={m} className="flex items-center gap-2"><Check className="size-3.5 text-success" aria-hidden="true" />{m}</li>)}
-                </ol>
-              )}
-              <div className="h-4 w-1/2 animate-pulse rounded-sm bg-muted" />
-              <div className="h-3.5 w-full animate-pulse rounded-sm bg-muted" />
-              <div className="h-3.5 w-11/12 animate-pulse rounded-sm bg-muted" />
-              <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-muted" />
-              <div className="h-3.5 w-5/6 animate-pulse rounded-sm bg-muted" />
+            <div className="p-5">
+              {isResume
+                ? <AiWorking steps={stages.length ? stages : ['Reading the posting and your resume']} current={Math.max(0, stages.length - 1)} hint="usually 15-30 s" />
+                : <AiWorking steps={['Reading the posting', 'Matching it to your experience', 'Writing']} hint="usually 8-15 s" />}
             </div>
           ) : isResume && hasResult ? (
             <div className="flex-1 overflow-auto">

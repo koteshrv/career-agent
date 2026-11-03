@@ -22,6 +22,7 @@ import { useReportedJobs } from '../lib/useReportedJobs';
 import { ScoreBadge } from './MatchEstimate';
 import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
 import { Skeleton } from './ui/skeleton';
+import { AiWorking } from './AiWorking';
 import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { BETA_FREE } from '../lib/beta';
@@ -262,14 +263,14 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             {!evaluation && (
               <div className="mt-3 relative overflow-hidden rounded-md border border-border bg-card">
                  {/* Placeholder bars, so no made-up score ever reads as this posting's result */}
-                 <div aria-hidden="true" className="space-y-2 p-3.5 pb-24">
-                    <Skeleton className="h-5 w-1/3" />
-                    <Skeleton className="h-3.5 w-full" />
-                    <Skeleton className="h-3.5 w-3/4" />
+                 <div className="p-3.5 pb-24">
+                   {evaluating
+                     ? <AiWorking steps={['Reading the posting', 'Comparing it with your resume', 'Scoring the fit']} hint="usually 5-15 s" />
+                     : <div aria-hidden="true" className="space-y-2"><Skeleton className="h-5 w-1/3" /><Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-3/4" /></div>}
                  </div>
-                 
+
                  {/* Overlay CTA */}
-                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/20 backdrop-blur-[1px] text-center p-4">
+                 <div className={cn("absolute inset-x-0 bottom-0 z-10 flex flex-col items-center justify-center p-4 text-center", !evaluating && "inset-y-0 bg-background/20 backdrop-blur-[1px]")}>
                    {needsResume ? (
                      <ResumeFirst className="flex-col rounded-md border border-border bg-background/90 p-3 shadow-sm" />
                    ) : (<>
