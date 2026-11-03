@@ -1,9 +1,9 @@
-import { useState, useMemo } from 'react';
+import { lazy, Suspense, useState, useMemo } from 'react';
+
+// react-markdown + rehype-raw/sanitize are ~150 kB: loaded when the first posting opens, not with the list.
+const Markdown = lazy(() => import('./Markdown'));
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import ReactMarkdown from 'react-markdown';
-import rehypeRaw from 'rehype-raw';
-import rehypeSanitize from 'rehype-sanitize';
 import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
@@ -415,7 +415,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               <>
                 {description && (
                   <div className="reading">
-                    <ReactMarkdown rehypePlugins={[rehypeRaw, rehypeSanitize]}>{description}</ReactMarkdown>
+                    <Suspense fallback={<Skeleton className="h-40 w-full" />}><Markdown>{description}</Markdown></Suspense>
                   </div>
                 )}
                 {detailQuota && <QuotaNotice className={cn('max-w-md rounded-md border border-border-strong', description && 'mt-6')} />}

@@ -193,6 +193,8 @@ export interface JobsResponse {
   capped?: boolean;
   cap?: number;
   reason?: 'sign_in' | 'upgrade' | 'narrow';
+  /** Client-side: the search (query string) this page answered; set by the Jobs page. */
+  _k?: string;
 }
 
 /** The default feed: the newest posting of each company, public (no bot check), the same for everyone, not counted. */
