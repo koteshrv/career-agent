@@ -11,7 +11,7 @@ There are three places a resume or document can live. Each one is your choice.
 
 Under [Account](/account), **Resumes** keeps your resumes in your CareerAgent account, so they follow you to any browser.
 
-- **Each account keeps up to 5 resumes (10 on Pro).**
+- **Each account keeps up to 10 resumes.**
 - PDF, Word (`.docx`), text, Markdown or LaTeX (`.tex`) files, up to 2 MB each.
 - Mark one as **primary** to use it by default.
 - Files are encrypted before they are stored. You can download or delete them at any time.

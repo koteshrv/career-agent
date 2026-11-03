@@ -154,8 +154,8 @@ export function Privacy() {
         </p>
         <h3>Resumes and generated documents — only if you upload or save them</h3>
         <p>
-          Resumes you upload (up to five on Free and Basic, ten on Pro) and the text your browser read from them, and
-          tailored resumes or cover letters you choose to save (the latest five on Free and Basic, thirty on Pro, each deleted
+          Resumes you upload (up to ten) and the text your browser read from them, and
+          tailored resumes or cover letters you choose to save (the latest five, each deleted
           after 90 days). The PDF files are encrypted (AES-256-GCM) and stored on our own server in India; the resume text (and the sections you fill in
           for tailoring) is kept in our database beside them. Your stored resumes' text is used for AI answers and tailored resumes, and is
           processed by our AI provider as described below. You can download or delete any of them at any time, and
@@ -379,20 +379,19 @@ export function Terms() {
         <h2>What CareerAgent is</h2>
         <p>
           A job search tool. It indexes postings published on company career sites and applicant tracking systems,
-          helps you track applications, and — on the Basic and Pro plans — scores postings against your profile and drafts
+          helps you track applications, and — on the Pro plan — scores postings against your profile and drafts
           application material with AI. We are not an employer, a recruiter or an agency. We do not submit applications
           for you, and we have no say in who gets hired.
         </p>
       </section>
 
       <section>
-        <h2>Free, Basic and Pro</h2>
+        <h2>Free and Pro</h2>
         <ul>
           <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit. With an account, Free also includes a few AI credits each month.</li>
-          <li><strong>Basic.</strong> Everything in Free with more AI credits each month, for the AI features you run yourself.</li>
-          <li><strong>Pro.</strong> Everything in Basic with more AI credits still and up to ten stored resumes (five on Free and Basic). Pro also scores new postings against your profile in the background and, if you turn them on, sends alerts for the best matches by push notification.</li>
+          <li><strong>Pro.</strong> Everything in Free with more AI credits each month, for the AI features you run yourself: match scores, cover letters, cold emails, tailored resumes and answers to application questions in the extension. Pro is a 30-day pass.</li>
           <li>Every plan has one monthly pool of AI credits, and each AI action spends its share: one credit per job match evaluation, per cover letter or cold email and per resume import, two per tailored resume, and a quarter of a credit per application question the extension answers. The <Link to="/pricing" className={a}>Pricing</Link> page lists the current credits for each plan.</li>
-          <li>Credits reset at the start of each monthly period (the 1st of the month on Free, the billing date on Basic and Pro) and do not roll over. 3-month and one-time periods get the credits each month, not all at once.</li>
+          <li>Credits reset at the start of each monthly period (the 1st of the month on Free, the billing date on Pro) and do not roll over. 3-month and one-time periods get the credits each month, not all at once.</li>
           <li>A failed AI request costs nothing: whatever it reserved is returned automatically.</li>
           <li>A paid plan is for one person. Do not share an account.</li>
         </ul>
@@ -527,7 +526,7 @@ export function Shipping() {
       <section>
         <h2>Digital delivery only</h2>
         <p>
-          CareerAgent Basic and Pro are online prepaid passes. There are no physical goods and no shipping charges. Your
+          CareerAgent Pro is an online prepaid pass. There are no physical goods and no shipping charges. Your
           plan is switched on for your account as soon as the payment is confirmed, usually within a minute, and a receipt is
           emailed to the address on your account.
         </p>
@@ -545,7 +544,7 @@ export function Shipping() {
       <section>
         <h2>Who delivers it</h2>
         <p>
-          Basic and Pro are sold and delivered by <Operator />. Questions go to <Email k="supportEmail" />.
+          Pro is sold and delivered by <Operator />. Questions go to <Email k="supportEmail" />.
         </p>
       </section>
     </Legal>

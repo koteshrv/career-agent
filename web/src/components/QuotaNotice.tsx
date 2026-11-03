@@ -31,22 +31,23 @@ function Cta({ action }: { action: 'sign_in' | 'upgrade' }) {
  */
 export function QuotaNotice({ className }: { className?: string }) {
   const { session } = useAuth();
-  // Basic browses as Free does.
-  const plan = session ? (session.subscription.plan === 'basic' ? 'free' : session.subscription.plan) : null;
+  // The 149 pass ('basic') browses as Free does, and has no higher plan to offer.
+  const paidPass = session?.subscription.plan === 'basic' || session?.subscription.plan === 'pro';
+  const plan: 'free' | 'pro' | null = session ? (session.subscription.plan === 'pro' ? 'pro' : 'free') : null;
 
   const title = BETA_FREE && plan ? DAILY_LIMIT_NOTICE : plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
   const body =
     plan === 'pro' || (BETA_FREE && plan)
       ? null
       : plan === 'free' && !BETA_FREE
-        ? `Pro raises it to ${n(DAILY_LIMITS.pro)} postings a day, with up to ${n(RESULT_LIMITS.pro)} results per search.`
+        ? (paidPass ? null : 'Pro adds the AI that scores and drafts each application. Browsing limits are the same on every plan.')
         : `Create a free account to keep searching, with up to ${n(RESULT_LIMITS.free)} results per search.`;
 
   return (
     <div role="status" className={cn('bg-card px-4 py-4 sm:px-5', className)}>
       <p className="text-sm font-medium text-foreground">{title}</p>
       {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
-      {plan !== 'pro' && !(BETA_FREE && plan) && <Cta action={plan ? 'upgrade' : 'sign_in'} />}
+      {plan !== 'pro' && !paidPass && !(BETA_FREE && plan) && <Cta action={plan ? 'upgrade' : 'sign_in'} />}
       {!(BETA_FREE && plan) && <p className="mt-2 text-xs text-muted-foreground">{resetLine()}</p>}
     </div>
   );

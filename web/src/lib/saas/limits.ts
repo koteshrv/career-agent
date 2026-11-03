@@ -81,7 +81,7 @@ export function resetDay(iso: unknown): string {
 
 /** Resumes an account keeps, by plan. The server enforces it; this is for copy only. */
 export const RESUME_LIMITS = { free: 10, basic: 10, pro: 10 } as const;
-/** Generated documents kept, by plan, each for DOCUMENT_DAYS. Basic keeps Free's. */
+/** Generated documents kept, by plan, each for DOCUMENT_DAYS. Pro (stored as 'basic') keeps Free's. */
 export const DOCUMENT_LIMITS = { free: 5, basic: 5, pro: 30 } as const;
 /** AI credits a month, by plan, when the API does not say (GET /v1/billing/plans `credits`). */
 export const PLAN_CREDITS = { free: 10, basic: 400, pro: 1000 } as const;
@@ -109,9 +109,9 @@ export function capNotice(reason: unknown, cap: unknown): CapNotice {
   }
   if (reason === 'upgrade') {
     return {
-      title: `Upgrade to Pro to see up to ${count(RESULT_LIMITS.pro)} results per search, or narrow your search`,
-      body: `Free shows the first ${count(n ?? RESULT_LIMITS.free)} results of a search. A keyword, a city or a date filter brings the rest into view.`,
-      action: 'upgrade',
+      title: 'Narrow your search',
+      body: `A search shows its first ${count(n ?? RESULT_LIMITS.free)} results. A keyword, a city or a date filter brings the rest into view.`,
+      action: null,
     };
   }
   return {
@@ -129,14 +129,13 @@ export function resetPhrase(iso: unknown, now = new Date()): string {
   return d.toDateString() === now.toDateString() ? `at ${time}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} at ${time}`;
 }
 
-const upgradeHint = (plan: Plan) =>
-  plan === 'basic' ? ` Upgrade to Pro for ${PLAN_CREDITS.pro.toLocaleString('en-IN')} a month.` : ' Upgrade to Basic or Pro for more.';
+const upgradeHint = (_plan: Plan) => ' Get Pro for 400 AI credits a month.';
 
 export function limitInfo(status: number, body: LimitBody, plan: Plan = 'free', now = new Date()): LimitInfo | null {
   if (plan === 'beta' && ((status === 402 && (body.code === 'out_of_credits' || body.code === 'allowance_exhausted')) || (status === 429 && body.code === 'ai_limit'))) {
     return { kind: status === 429 ? 'ai_limit' : 'allowance', upgrade: false, message: DAILY_LIMIT_NOTICE };
   }
-  if (plan === 'beta') plan = 'pro';
+  if (plan === 'beta' || plan === 'basic') plan = 'pro'; // the 149 pass is sold as Pro and has no tier above it
   if (status === 402 && body.code === 'out_of_credits') {
     const day = resetDay(body.resetsAt);
     const resets = day ? ` Credits reset on ${day}.` : '';
@@ -164,7 +163,7 @@ export function limitInfo(status: number, body: LimitBody, plan: Plan = 'free', 
     const n = typeof body.limit === 'number' ? body.limit : RESUME_LIMITS[plan];
     return plan === 'pro'
       ? { kind: 'resume_limit', upgrade: false, message: `Your account keeps up to ${n} resumes. Delete one to add another.` }
-      : { kind: 'resume_limit', upgrade: true, message: `The ${plan === 'basic' ? 'Basic' : 'free'} plan keeps ${n} resume${n === 1 ? '' : 's'}. Delete ${n === 1 ? 'it' : 'one'} to add another, or upgrade to Pro to keep up to ${RESUME_LIMITS.pro}.` };
+      : { kind: 'resume_limit', upgrade: true, message: `The free plan keeps ${n} resume${n === 1 ? '' : 's'}. Delete ${n === 1 ? 'it' : 'one'} to add another.` };
   }
   if (status === 429 && body.code === 'ai_limit') {
     const resets = resetPhrase(body.resets_at, now);

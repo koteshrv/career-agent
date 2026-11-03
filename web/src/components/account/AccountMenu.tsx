@@ -35,7 +35,7 @@ export function AccountMenu() {
   }
 
   const { user, subscription, usage } = session;
-  const isPro = subscription.plan === 'pro' || BETA_FREE; // no Upgrade prompts during the beta
+  const isPro = subscription.plan !== 'free' || BETA_FREE; // no Upgrade prompts during the beta
   // The credit pool; an older API's two allowances people spend most, or its unweighted pool.
   const left = usage.features && !usage.credits
     ? `${allowanceLeft(usage, 'ai_evaluate').toLocaleString()} evaluations · ${allowanceLeft(usage, 'ai_drafts').toLocaleString()} drafts left`
@@ -46,7 +46,7 @@ export function AccountMenu() {
     <>
     {!isPro && (
       <Button asChild variant="secondary" size="sm" className="mr-1">
-        <Link to="/pricing">{subscription.plan === 'basic' ? 'Upgrade to Pro' : 'Upgrade'}</Link>
+        <Link to="/pricing">Upgrade to Pro</Link>
       </Button>
     )}
     <div className="relative ml-1">
@@ -77,7 +77,7 @@ export function AccountMenu() {
           <Link to="/settings" onClick={close} className={item}>Settings</Link>
           <Link to="/account" onClick={close} className={item}>Account</Link>
           {!BETA_FREE && <Link to="/account/billing" onClick={close} className={item}>Billing</Link>}
-          {!isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>{subscription.plan === 'basic' ? 'Upgrade to Pro' : 'Upgrade'}</Link>}
+          {!isPro && <Link to="/pricing" onClick={close} className={`${item} font-medium text-primary-text`}>Upgrade to Pro</Link>}
           <div className="my-1 h-px bg-border" aria-hidden="true" />
           <button
             type="button"

@@ -33,7 +33,7 @@ function saveBlob(blob: Blob, name: string) {
  */
 export function AccountResumes() {
   const { session } = useAuth();
-  const plan = session?.subscription.plan === 'pro' ? 'pro' : 'free';
+  const plan = session?.subscription.plan === 'free' || !session ? 'free' : 'basic';
   const { data, mutate } = useResumes();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export function AccountResumes() {
     <Section
       id="resumes"
       title="Resumes"
-      description={`Keep a resume for each kind of role (say Backend and Data engineering): a PDF, a Word file, plain text or your own LaTeX. Tailoring starts from the one you pick, the default first, and never changes it.${BETA_FREE ? '' : plan === 'pro' ? ` Pro keeps ${cap}.` : ` Free keeps ${cap}; Pro keeps ${RESUME_LIMITS.pro}.`}`}
+      description={`Keep a resume for each kind of role (say Backend and Data engineering): a PDF, a Word file, plain text or your own LaTeX. Tailoring starts from the one you pick, the default first, and never changes it.${BETA_FREE ? '' : ` Your plan keeps up to ${cap}.`}`}
       panel
       actions={BETA_FREE ? undefined : <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{resumes.length} of {cap}</span>}
     >
@@ -171,7 +171,7 @@ const KIND_LABEL: Record<string, string> = { tailored_resume: 'Tailored resume',
 /** Generated PDFs the account keeps for a while. Hidden on an API without /v1/documents. */
 export function AccountDocuments() {
   const { session } = useAuth();
-  const plan = session?.subscription.plan === 'pro' ? 'pro' : 'free';
+  const plan = session?.subscription.plan === 'free' || !session ? 'free' : 'basic';
   const { data, mutate } = useDocuments();
   const toast = useToast();
   if (!data) return null;
@@ -191,7 +191,7 @@ export function AccountDocuments() {
     <Section
       id="documents"
       title="Documents"
-      description={BETA_FREE ? 'Tailored resumes and cover letters you saved from Drafts.' : `Tailored resumes and cover letters you saved from Drafts. We keep your latest ${DOCUMENT_LIMITS[plan]}${plan === 'free' && !BETA_FREE ? ` (${DOCUMENT_LIMITS.pro} on Pro)` : ''}, each for ${DOCUMENT_DAYS} days; download anything you want to keep longer.`}
+      description={BETA_FREE ? 'Tailored resumes and cover letters you saved from Drafts.' : `Tailored resumes and cover letters you saved from Drafts. We keep your latest ${DOCUMENT_LIMITS[plan]}, each for ${DOCUMENT_DAYS} days; download anything you want to keep longer.`}
       panel
     >
       {docs.length === 0 ? (

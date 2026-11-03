@@ -20,11 +20,11 @@ test('offered prices per plan; an API from before Basic lists Pro only', () => {
     { plan: 'basic' as const, interval: 'month' as const, currency: 'INR' as const, amount: 149 },
   ];
   assert.deepEqual(offeredPrices(catalogue, 'INR', 'basic'), [{ amount: 149, currency: 'INR', interval: 'month' }]);
-  assert.equal(offeredPrices(catalogue, 'INR').length, 2);
+  assert.deepEqual(offeredPrices(catalogue, 'INR'), [{ amount: 149, currency: 'INR', interval: 'month' }]); // the default is the one sold plan
+  assert.equal(offeredPrices(catalogue, 'INR', 'pro').length, 2); // the retired tier can still be asked for, never shown
   const old = [{ interval: 'month' as const, currency: 'INR' as const, amount: 299 }];
-  assert.deepEqual(offeredPrices(old, 'INR'), [{ amount: 299, currency: 'INR', interval: 'month' }]);
-  assert.deepEqual(offeredPrices(old, 'INR', 'basic'), []);
-  assert.equal(offeredPrices(undefined, 'INR')[0].amount, 299); // no catalogue (404): Pro monthly
+  assert.deepEqual(offeredPrices(old, 'INR'), []);
+  assert.equal(offeredPrices(undefined, 'INR')[0].amount, 149); // no catalogue (404): the pass's monthly price
 });
 
 test('credit copy: the API number replaces the plan default; what a credit buys', () => {

@@ -45,9 +45,9 @@ export const PLANS: Plan[] = [
     prices: [],
   },
   {
-    id: 'basic',
-    name: 'Basic',
-    tagline: 'Enough AI to score and apply to the jobs you pick.',
+    id: 'basic', // stored id; sold and shown as "Pro"
+    name: 'Pro',
+    tagline: 'The whole workflow: find, apply, track, tailor and autofill, with AI on every step.',
     credits: PLAN_CREDITS.basic,
     entitlements: AI,
     features: [
@@ -55,6 +55,7 @@ export const PLANS: Plan[] = [
       `${n(PLAN_CREDITS.basic)} AI credits a month`,
       'Match score and fit summary for any job',
       'Cover letters, answers, outreach drafts and tailored resumes',
+      'Answers to application questions in the extension',
       'Fill your profile from your resume',
     ],
     prices: [{ amount: 149, currency: 'INR', interval: 'month' }],
@@ -66,7 +67,7 @@ export const PLANS: Plan[] = [
     credits: PLAN_CREDITS.pro,
     entitlements: AI,
     features: [
-      'Everything in Basic',
+      'Everything in Pro',
       `${n(PLAN_CREDITS.pro)} AI credits a month`,
       'Background matching: new jobs scored for you every few hours',
       'Match alerts on your phone or browser (push)',
@@ -95,18 +96,24 @@ export function priceFor(plan: Plan, currency: Currency, interval: BillingInterv
   return plan.prices.find((p) => p.currency === currency && p.interval === interval);
 }
 
-/** A plan the API sells, from GET /v1/billing/plans. `plan` is absent on an API from before Basic: Pro. */
+/**
+ * The one paid plan on sale: the 149 pass, stored as 'basic' and shown as "Pro". The older 249/499 tier (id 'pro') is
+ * never offered, whatever an API still lists.
+ */
+export const SOLD_PLAN: PaidPlan = 'basic';
+
+/** A plan the API sells, from GET /v1/billing/plans. `plan` is absent on an API from before the 149 pass: the old Pro. */
 export interface CataloguePlan { plan?: PaidPlan; interval: BillingInterval; currency: Currency; amount: number }
 
 /**
  * A paid plan's prices on sale in `currency`. With the API's catalogue, exactly what it lists, at its price.
- * Without one (an older API answers 404, which only sold Pro monthly and yearly), Pro monthly only.
+ * Without one (an older API answers 404), the pass's monthly price.
  */
-export function offeredPrices(catalogue: CataloguePlan[] | undefined, currency: Currency, plan: PaidPlan = 'pro'): PlanPrice[] {
+export function offeredPrices(catalogue: CataloguePlan[] | undefined, currency: Currency, plan: PaidPlan = SOLD_PLAN): PlanPrice[] {
   const listed = catalogue?.filter((p) => p.currency === currency && (p.plan ?? 'pro') === plan)
     .map(({ amount, currency: c, interval }) => ({ amount, currency: c, interval })) ?? [];
-  if (catalogue || plan !== 'pro') return listed; // a catalogue with no Pro in it means Pro is not on sale
-  const monthly = priceFor(planById('pro'), currency, 'month');
+  if (catalogue || plan !== SOLD_PLAN) return listed; // a catalogue without the pass in it means it is not on sale
+  const monthly = priceFor(planById(SOLD_PLAN), currency, 'month');
   return monthly ? [monthly] : [];
 }
 

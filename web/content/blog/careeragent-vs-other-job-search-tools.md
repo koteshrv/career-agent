@@ -75,8 +75,7 @@ On 19 October 2026, CareerAgent listed **108,915 open jobs at 188 employers in I
 | Plan | Price | AI credits a month | Extras |
 |---|---|---|---|
 | Free | ₹0 | 10 | Search, pipeline, profile and autofill |
-| Basic | ₹149 a month | 400 | Match scores, drafts and tailored resumes |
-| Pro | ₹299 a month, or ₹799 for 3 months | 1,000 | Background matching, push notifications and Telegram alerts |
+| Pro | ₹149 for 30 days | 400 | Match scores, drafts and tailored resumes |
 
 One credit is one job score or one draft; a tailored resume is two. [AI credits and limits](/help/ai-credits) explains the rest. Payments are not refundable once used ([Billing and refunds](/help/billing-and-refunds)).
 
@@ -225,7 +224,7 @@ We could not read the quarterly price on the page we checked; $79 comes from sea
 
 **Where Teal beats CareerAgent.** A mature resume builder with many templates, AI interview practice, a tracker for contacts and companies as well as jobs, and a long track record. Its free plan has unlimited resumes.
 
-**Where CareerAgent is different.** Teal organises jobs you find elsewhere; CareerAgent also gives you the jobs, read from employers' career sites, and scores each one against your profile. CareerAgent Basic is ₹149 a month against Teal+'s $29.
+**Where CareerAgent is different.** Teal organises jobs you find elsewhere; CareerAgent also gives you the jobs, read from employers' career sites, and scores each one against your profile. CareerAgent Pro is ₹149 for 30 days against Teal+'s $29 a month.
 
 ## Huntr
 
@@ -244,7 +243,7 @@ We could not read the quarterly price on the page we checked; $79 comes from sea
 
 **Where Huntr beats CareerAgent.** Huntr has a full resume builder and tools for coaches. Both keep your tracker in your account, so it follows you across devices.
 
-**Where CareerAgent is different.** Huntr expects you to bring the jobs. CareerAgent brings them, from employers' own sites, and costs less: Pro is ₹299 a month against Huntr Pro's $40.
+**Where CareerAgent is different.** Huntr expects you to bring the jobs. CareerAgent brings them, from employers' own sites, and costs less: Pro is ₹149 for 30 days against Huntr Pro's $40 a month.
 
 ## hiring.cafe
 
@@ -291,7 +290,7 @@ Quarterly and annual billing cost less per month. Failed or skipped applications
 
 **Where Tsenta beats CareerAgent.** If you want a tool to do the applying, Tsenta does it, on far more hiring systems, with mobile apps, inbox handling and a receipt for each application. With its review step, you can still check each one before it goes.
 
-**Where CareerAgent is different.** Reviewing before sending is no longer what sets us apart; who does the sending is. Tsenta signs in to employer sites and submits for you. CareerAgent's extension never signs in or submits: it fills the form in your own browser, and you send it yourself. Your pipeline stays in your browser and the extension, not on our servers. The section on why CareerAgent doesn't auto-apply, below, says why we built it this way. On price, CareerAgent Pro is ₹299 a month against Tsenta Starter's ₹499, though they buy different things: Tsenta charges for applications sent, CareerAgent for scoring and drafting.
+**Where CareerAgent is different.** Reviewing before sending is no longer what sets us apart; who does the sending is. Tsenta signs in to employer sites and submits for you. CareerAgent's extension never signs in or submits: it fills the form in your own browser, and you send it yourself. Your pipeline stays in your browser and the extension, not on our servers. The section on why CareerAgent doesn't auto-apply, below, says why we built it this way. On price, CareerAgent Pro is ₹149 for 30 days against Tsenta Starter's ₹499, though they buy different things: Tsenta charges for applications sent, CareerAgent for scoring and drafting.
 
 ## Auto-apply bots
 
@@ -334,8 +333,8 @@ Many tools on this page are built in and for the US. That shows in three places.
 
 | Tool | Its price | In rupees |
 |---|---|---|
-| CareerAgent Basic | ₹149 | Rupee price |
-| CareerAgent Pro | ₹299 (₹799 for 3 months) | Rupee price |
+| CareerAgent Pro | ₹149 | Rupee price |
+| CareerAgent Pro | ₹149 for 30 days | Rupee price |
 | AutoApplyMax Premium | $6.99 | India price: ₹299 |
 | Naukri Pro | ₹423 on the web, plus GST (₹999 in the app) | Rupee price |
 | Tsenta Starter | $19 for 600 applications | India price: ₹499 for 150 applications |
@@ -355,7 +354,7 @@ The full comparison, for anyone who wants every column. Prices are as of October
 
 | Tool | Best for | Where its jobs come from | Who presses Submit | India | Paid price (Oct 2026) | In rupees |
 |---|---|---|---|---|---|---|
-| **CareerAgent** | India-first search, fewer and better applications | Employers' own career sites | You | Built for it: CTC in LPA, notice period, rupee prices | ₹149/month (Basic), ₹299/month or ₹799 per 3 months (Pro) | Rupee price |
+| **CareerAgent** | India-first search, fewer and better applications | Employers' own career sites | You | Built for it: CTC in LPA, notice period, rupee prices | ₹149 for 30 days (Pro) | Rupee price |
 | **Simplify** | US roles, students and new grads, autofill | Its own job listings in 10 countries | You (Copilot); Simplify (Autopilot) | India is one of its 10 job countries | $39.99/month, $19.99/week, $89.99 per 3 months | About ₹3,800/month, ₹1,900/week, ₹8,550 per 3 months (converted) |
 | **Jobright** | A US job feed with match scores | Major boards and company sites | You (autofill); Jobright (its agent) | US roles only | Shown at checkout; no public price page | No public price |
 | **Teal** | A resume builder plus tracker | Mostly jobs you save from other boards | You, as far as its pages say | Works with any job, no India features | $13 a week, $29 every 30 days | About ₹1,230 a week, ₹2,750 every 30 days (converted) |
