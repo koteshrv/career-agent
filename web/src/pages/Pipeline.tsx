@@ -267,7 +267,7 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
         )}
       </div>
       {needsNudge && (
-        <button type="button" onClick={() => onNudge(app)} className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-tint-yellow px-2.5 py-1 text-xs font-medium text-foreground hover:underline underline-offset-2 cursor-pointer">
+        <button type="button" onClick={() => onNudge(app)} className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning hover:underline underline-offset-2 cursor-pointer">
           <Mail className="size-3.5" />
           Follow-up due
         </button>
