@@ -10,6 +10,7 @@ import { fetchExplore } from '../lib/statsApi';
 import { jobsParams, profilePlace, terms } from '../lib/jobQuery';
 import { parseQuery } from '../lib/nlquery';
 import { CATEGORIES, EMPLOYMENT, SENIORITY, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
+import { profileLadder } from '../lib/profileFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
@@ -185,17 +186,26 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     setDescribe('');
   };
 
-  const applyProfile = () => {
+  // Profile -> filters: title, place and work mode are hard; skills are canonical, few and dropped first. Each rung's
+  // count is checked and the first with results wins, so "Apply my profile" never lands on 0.
+  const [profileNote, setProfileNote] = useState('');
+  const [applying, setApplying] = useState(false);
+  const applyProfile = async () => {
     const place = profilePlace(profile, defaults);
-    const role = terms(defaults.roles)[0];
-    const skills = (profile.skills ?? []).slice(0, 6);
-    const u: Record<string, string | null> = {};
-    if (role) u.q = role;
-    if (skills.length) u.skills = skills.join(',');
-    if (place.country) { u.country = place.country; u.anywhere = null; }
-    if (place.cities.length) u.cities = place.cities.slice(0, 4).join(',');
-    if (profile.workMode && profile.workMode !== 'any') u.workplace_type = profile.workMode;
-    set(u);
+    const vocab = explore?.facets?.skill?.length ? new Set(explore.facets.skill.map((r) => r.key)) : undefined;
+    const ladder = profileLadder({ role: terms(defaults.roles)[0], skills: profile.skills, country: place.country, cities: place.cities, workMode: profile.workMode }, vocab);
+    const draftWith = (u: Record<string, string | null>) => { const n = new URLSearchParams(draft); for (const [k, v] of Object.entries(u)) { if (v) n.set(k, v); else n.delete(k); } return n; };
+    setApplying(true); setProfileNote('');
+    let pick = ladder[ladder.length - 1];
+    for (const rung of ladder) {
+      const d = draftWith(rung.updates);
+      const f = { q: d.get('q') || '', company: d.get('company') || '', date: d.get('date') || '', country: d.get('country') || '', workplace: d.get('workplace_type') || '', extra: d, hidden: d.get('hidden') === '1', anywhere: d.get('anywhere') === '1' };
+      const r = await fetcher(`/v1/jobs?${jobsParams('all', f, { roles: '', keywords: '', excludes: '', location: '' })}&limit=1`).then((x) => x as JobsResponse).catch(() => null);
+      if (!r || (r.total ?? 1) > 0) { pick = rung; break; } // no count to go by: keep the strictest that the API accepted
+    }
+    set(pick.updates);
+    setProfileNote(pick.note);
+    setApplying(false);
   };
 
   const scrollTo = (id: string) => {
@@ -222,7 +232,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           <h2 id={titleId} className="text-lg font-semibold">All filters</h2>
           <div className="ml-auto flex items-center gap-1">
             {signedIn && !compact && (
-              <Button variant="ghost" size="sm" onClick={applyProfile}><UserRound aria-hidden="true" />Apply my profile</Button>
+              <Button variant="ghost" size="sm" onClick={() => void applyProfile()} disabled={applying}><UserRound aria-hidden="true" />Apply my profile</Button>
             )}
             <IconButton label="Close" size="sm" onClick={onClose}><X /></IconButton>
           </div>
@@ -237,6 +247,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           </form>
           {(chips.length > 0 || kws.length > 0 || basics.length > 0 || understood.length > 0) && (
             <div className="mt-2.5 flex max-h-[4.5rem] flex-wrap overflow-y-auto sm:max-h-none items-center gap-1.5" aria-label="Understood filters">
+              {profileNote && <span className="w-full text-xs text-muted-foreground" role="status">{profileNote}</span>}
               {understood.length > 0 && <span className="text-xs text-muted-foreground">Understood: {understood.join(' · ')}</span>}
               {kws.map((kw) => <Pill key={'q' + kw} label={kw} muted onRemove={() => set({ q: kws.filter((x) => x !== kw).join(', ') || null })} />)}
               {basics.map((c) => <Pill key={c.keys} label={c.label} onRemove={() => set({ [c.keys]: null })} />)}
