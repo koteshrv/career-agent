@@ -74,7 +74,7 @@ function App() {
   }, []);
 
   return (
-    <ThemeProvider defaultTheme="system" storageKey="careeragent-theme">
+    <ThemeProvider defaultTheme="dark" storageKey="careeragent-theme">
       <ToastProvider>
         <AuthProvider>
         <Router>
