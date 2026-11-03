@@ -124,3 +124,15 @@ def test_measure_script_with_mocked_call(tmp_path, monkeypatch):
     assert st["in_per_job"] == 50 and st["out_per_job"] == 20 and st["sec_per_batch"] == 2.0 and st["fail_rate"] == 0
     st["batch_size"] = 2
     assert me.project(st, keys=2, model_limits={"m": 100}) == 400
+
+
+def test_json_items_keeps_the_complete_objects_of_a_broken_array():
+    from extractor import ai_extractor as ax
+    text = '[{"batch_id": 0, "core_title": "A"}, {"batch_id": 1, "core_title": "B"}, {"batch_id": 2, "core_title": "C'
+    assert [i["batch_id"] for i in ax._json_items(text)] == [0, 1]
+    assert ax._json_items('[{"batch_id": 0}]') == [{"batch_id": 0}]
+    try:
+        ax._json_items("sorry, I cannot")
+        assert False
+    except ValueError:
+        pass

@@ -673,7 +673,30 @@ def _json_items(text: str):
             data = next((v for v in data.values() if isinstance(v, list)), [data])
         if isinstance(data, list):
             return data
+    partial = _partial_items(text)
+    if partial:
+        return partial
     raise ValueError("No JSON found in model response")
+
+
+def _partial_items(text: str) -> list:
+    """The complete objects at the front of a JSON array whose tail is broken (a stray quote, a cut-off reply):
+    a 115-job reply with one bad item still yields the other 114, and only the missing jobs are asked for again."""
+    start = text.find("[")
+    if start < 0:
+        return []
+    dec, i, out = json.JSONDecoder(strict=False), start + 1, []
+    while i < len(text):
+        while i < len(text) and text[i] in " \t\r\n,":
+            i += 1
+        if i >= len(text) or text[i] != "{":
+            break
+        try:
+            obj, i = dec.raw_decode(text, i)
+        except ValueError:
+            break
+        out.append(obj)
+    return out
 
 
 def map_batch_results(items: list, n: int) -> List[Dict]:
@@ -758,6 +781,15 @@ async def extract_batch_metadata_async(
                         logger.warning(f"[{slot.name}] unusable item in batch output")
                     meta.update(_slot_used=slot.name, _tokens=usage, _elapsed_sec=elapsed)
                     results.append(meta)
+                # A reply that only partly parsed leaves some postings without metadata: ask again for just those.
+                missing = [i for i, m in enumerate(results) if not m.get("core_title") and not m.get("job_category")]
+                if missing and len(missing) < len(batch):
+                    logger.info(f"{len(missing)} of {len(batch)} postings missing from the reply; asking again for only those")
+                    again = await extract_batch_metadata_async(
+                        [batch[i] for i in missing], slot_pool, max_retries=max_retries, http_client=client,
+                        on_slot_acquired=on_slot_acquired, max_output_tokens=max_output_tokens)
+                    for i, m in zip(missing, again):
+                        results[i] = m
                 return results
 
             except RateLimitException as rle:
