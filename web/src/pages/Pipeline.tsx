@@ -117,7 +117,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
         }
         tabs={tabs}
       />
-      {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <div className="px-4 pt-3 sm:px-8"><ExtensionCounter /></div>}
+      {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <div className="pt-3"><ExtensionCounter /></div>}
 
       {tab === 'board' && (
         <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} />
