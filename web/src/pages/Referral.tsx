@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
-import { clearRefLink, storeRefLink } from '../lib/referralLink';
+import { clearRefLink, redeemOnce, storeRefLink } from '../lib/referralLink';
 
 type State =
   | { s: 'loading' }
@@ -32,17 +32,20 @@ export function Referral() {
     (async () => {
       try {
         const info = await saas().refLinkInfo(code);
-        if (!info.valid) return setState({ s: 'invalid' });
+        if (!info.valid) {
+          clearRefLink();
+          return setState({ s: 'invalid' });
+        }
         days.current = info.days ?? 0;
         credits.current = info.credits ?? 0;
         friend.current = !!info.by_friend;
         if (!session) {
-          storeRefLink(code);
+          storeRefLink(code, { days: days.current, credits: credits.current, friend: friend.current });
           return setState({ s: 'invite', days: days.current, credits: credits.current, friend: friend.current });
         }
         setState({ s: 'redeeming' });
         try {
-          const r = await saas().redeemRefLink(code);
+          const r = await redeemOnce(code);
           setState({ s: 'done', days: r.days ?? 0, credits: r.credits ?? 0 });
           void refresh();
         } catch (e) {
@@ -55,18 +58,13 @@ export function Referral() {
     })();
   }, [code, session, loading, refresh]);
 
+  // Signed out: the sign-in page carries the offer (stored above); a dead link gets the normal page with a note.
+  if (state.s === 'invite') return <Navigate to={`/signin?next=${encodeURIComponent(`/r/${code}`)}`} replace />;
+  if (state.s === 'invalid' && !session) return <Navigate to="/signin?invite=invalid" replace />;
   if (state.s === 'loading' || state.s === 'redeeming') return <PageSkeleton label="Loading your invite" />;
-  const next = encodeURIComponent(`/r/${code}`);
   return (
     <Page footer={false}>
       <div role="status" className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
-        {state.s === 'invite' && (
-          <>
-            <h1 className="text-2xl font-semibold text-foreground">{state.friend ? 'A friend invited you' : 'You have been invited'}</h1>
-            <p className="mt-2 text-muted-foreground">{state.friend ? `${state.credits} free AI credits` : `${state.days} days of full AI access, free`}. Sign in or create an account to claim {state.friend ? 'them' : 'it'}.</p>
-            <Button className="mt-6" asChild><Link to={`/signin?next=${next}`}>Sign in or create account</Link></Button>
-          </>
-        )}
         {state.s === 'done' && (
           <>
             <CheckCircle2 className="size-8 text-success" aria-hidden="true" />

@@ -10,7 +10,7 @@ import { saas, SAAS_MOCK, ApiError } from '../../lib/saas/client';
 import { safeNext } from '../../components/auth/next';
 import { usePlanCredits } from '../../lib/saas/hooks';
 import { RESULT_LIMITS } from '../../lib/saas/limits';
-import { pendingRefLink } from '../../lib/referralLink';
+import { pendingRefOffer } from '../../lib/referralLink';
 
 const RESEND_SECONDS = 30;
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -50,7 +50,8 @@ export function SignIn() {
   const [resendIn, setResendIn] = useState(0);
   const codeRef = useRef<HTMLInputElement>(null);
   const freeCredits = usePlanCredits().free;
-  const [invited] = useState(() => pendingRefLink() !== null);
+  const [offer] = useState(pendingRefOffer);
+  const deadInvite = params.get('invite') === 'invalid';
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -138,11 +139,19 @@ export function SignIn() {
           )}
         </p>
 
-        {invited && !BETA_FREE && (
-          <p className="mt-5 flex gap-2.5 rounded-md border border-border bg-card px-3.5 py-3 text-sm text-foreground">
-            <Gift className="mt-0.5 size-4 shrink-0 text-primary-text" aria-hidden="true" />
-            <span>A friend invited you: you&rsquo;ll both get 20 AI credits when you create your account.</span>
-          </p>
+        {deadInvite && <p className="mt-5 text-sm text-muted-foreground">This invite link is no longer valid.</p>}
+        {offer && (
+          <div className="mt-5 flex gap-3 rounded-lg border border-border-strong bg-card px-4 py-3.5">
+            <Gift className="mt-0.5 size-5 shrink-0 text-primary-text" aria-hidden="true" />
+            <div>
+              <p className="text-base font-medium text-foreground">
+                {offer.friend ? `A friend invited you: ${offer.credits} free AI credits` : `${offer.days} days of full AI access, free`}
+              </p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {offer.friend ? 'Create your account to claim them.' : 'Sign in or create an account and it starts right away. No card needed.'}
+              </p>
+            </div>
+          </div>
         )}
 
         {step === 'email' && (

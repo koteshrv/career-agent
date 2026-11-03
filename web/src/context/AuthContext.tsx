@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, saas } from '../lib/saas/client';
-import { clearRefLink, pendingRefLink } from '../lib/referralLink';
+import { clearRefLink, pendingRefLink, redeemOnce } from '../lib/referralLink';
 import { useToast } from '../components/ui/toast';
 import { pullServerProfile } from '../lib/serverProfile';
 import { flushAccount, loadAccount, onSyncError } from '../lib/profileStorage';
@@ -92,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const code = userId ? pendingRefLink() : null;
     if (!code || linkTried || window.location.pathname.startsWith('/r/')) return;
     linkTried = true;
-    saas().redeemRefLink(code).then(
+    redeemOnce(code).then(
       (r) => { toast(r.credits ? `You got ${r.credits} free AI credits.` : `Your ${r.days} days of full AI access start now.`, 'success'); void refresh(); },
       (e) => { if (e instanceof ApiError && e.status !== 409) toast(e.message, 'error'); },
     ).finally(clearRefLink);
