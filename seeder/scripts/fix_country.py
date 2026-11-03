@@ -17,8 +17,16 @@ for loc, n in locs:
         change[cc].append(loc); moved[cc] += n
 print("rows moving:", sum(moved.values()), moved.most_common(12))
 if a.apply:
-    with conn.cursor() as cur:
-        for cc, ls in change.items():
-            for i in range(0, len(ls), 2000):
-                cur.execute("UPDATE jobs SET country_code = %s WHERE country_code = 'IN' AND location = ANY(%s)", (cc, ls[i:i + 2000]))
-    conn.commit(); print("applied")
+    import time
+    for cc, ls in change.items():
+        for i in range(0, len(ls), 200):  # small committed batches: the loader and enricher write the same table, so a long transaction deadlocks with them
+            for attempt in range(8):
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("UPDATE jobs SET country_code = %s WHERE country_code = 'IN' AND location = ANY(%s)", (cc, ls[i:i + 200]))
+                    conn.commit(); break
+                except Exception as e:
+                    conn.rollback(); time.sleep(2 + attempt * 2)
+            else:
+                print("gave up on a batch", cc, i)
+    print("applied")
