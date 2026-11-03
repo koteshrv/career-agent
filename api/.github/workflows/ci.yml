@@ -49,6 +49,10 @@ jobs:
           node-version: 24
           cache: npm
 
+      # Resume PDFs are read server-side with pdftotext; the runtime image installs the same package.
+      - name: Install poppler
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+
       - name: Install dependencies
         run: npm ci
 
