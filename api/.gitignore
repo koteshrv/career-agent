@@ -9,3 +9,4 @@ dist/
 data.sql
 .vscode/
 .data/
+node_modules
