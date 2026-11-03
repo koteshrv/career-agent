@@ -247,7 +247,10 @@ export async function adminRoutes(app: FastifyInstance) {
       await pool.query(
         `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount,
            current_period_start, current_period_end, cancel_at_period_end, once)
-         VALUES ($1, 'admin', $2, $3, 'active', 'month', 'INR', 0, now(), now() + make_interval(days => $4::int), TRUE, TRUE)`,
+         VALUES ($1, 'admin', $2, $3, 'active', 'month', 'INR', 0, now(),
+           -- Stacks after a live paid period, so a short grant never shortens what the user already paid for.
+           GREATEST(now(), COALESCE((SELECT MAX(current_period_end) FROM subscriptions WHERE user_id = $1 AND status = 'active'), now()))
+             + make_interval(days => $4::int), TRUE, TRUE)`,
         [id, `admin_${randomUUID()}`, b.plan, b.days]
       );
     }

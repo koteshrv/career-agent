@@ -141,13 +141,22 @@ describe('user actions', () => {
     expect(d.usage.credits.limit).toBe(400);
     await as('POST', `/v1/admin/users/${a.id}/pass`, { plan: 'pro', days: 3 });
     expect((await as('GET', `/v1/admin/users/${a.id}`)).json().subscription.plan).toBe('pro');
+    // A grant after a live paid period starts when that ends.
+    const b = await user();
+    await pool.query(
+      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end, once)
+       VALUES ($1, 'razorpay', 'order_x', 'pro', 'active', 'month', 'INR', 299, now() + interval '20 days', TRUE)`, [b.id]
+    );
+    const stacked = (await as('POST', `/v1/admin/users/${b.id}/pass`, { plan: 'pro', days: 5 })).json().subscription;
+    expect(Math.round((new Date(stacked.currentPeriodEnd).getTime() - Date.now()) / 86_400_000)).toBe(25);
     expect((await as('POST', `/v1/admin/users/${a.id}/pass`, { plan: 'gold', days: 3 })).statusCode).toBe(400);
     expect((await as('POST', `/v1/admin/users/${a.id}/pass`, { plan: 'pro', days: 0 })).statusCode).toBe(400);
     const { reconcileSubscriptions } = await import('../src/saas/billing');
     expect(await reconcileSubscriptions()).toMatchObject({ checked: 0 });
     const pay = (await as('GET', '/v1/admin/payments')).json();
-    expect(pay.subscriptions).toHaveLength(2);
-    expect(pay.subscriptions[0]).toMatchObject({ provider: 'admin', email: a.email });
+    expect(pay.subscriptions).toHaveLength(4);
+    expect(pay.subscriptions.filter((s: any) => s.email === a.email)).toHaveLength(2);
+    expect(pay.subscriptions[0]).toMatchObject({ provider: 'admin', email: b.email });
   });
 
   it('deletes an account only with the typed email, never an admin', async () => {
