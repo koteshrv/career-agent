@@ -786,7 +786,8 @@ async def extract_batch_metadata_async(
             except (json.JSONDecodeError, ValueError) as jerr:
                 slot.total_errors += 1
                 last_error = str(jerr)
-                logger.warning(f"[{slot.name}] JSON parse error in batch of {len(batch)}: {jerr}")
+                head = raw_text[:150].replace("\n", " ") if "raw_text" in locals() else ""
+                logger.warning(f"[{slot.name}] JSON parse error in batch of {len(batch)}: {jerr} | reply starts: {head!r}")
                 # Resilient fallback: If batch > 1, split in half (after releasing this slot).
                 if len(batch) > 1:
                     split = True
