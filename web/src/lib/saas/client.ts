@@ -42,6 +42,8 @@ export interface SaasClient {
   evaluate(input: { jobs: AiJob[]; profile: AiProfile & { expectedCtcLpa?: number | null } }): Promise<{ results: JobEvaluation[]; creditsLeft: number }>;
   draft(input: AiDraftInput): Promise<{ kind: AiDraftKind; text: string; creditsLeft: number }>;
   resumeImport(input: { resumeText: string }): Promise<{ profile: ImportedProfile; creditsLeft: number }>;
+  /** Reads a stored resume (its text, or its PDF on the server) into the sections tailoring needs. 422 unreadable for a scan; 404 without a code on an older API. */
+  structureResume(resumeId: string): Promise<{ resume_id: string; has_data: boolean; creditsLeft: number }>;
   /** One application question, answered from the account's stored profile and primary resume. Counts against the AI answers allowance on APIs that have one. */
   draftAnswer(input: { question: string; job: { title: string; company: string; excerpt?: string } }): Promise<DraftAnswer>;
   /**
@@ -93,6 +95,7 @@ export interface SaasClient {
   uploadDocument(input: { file: Blob; filename: string; kind: StoredDocument['kind']; company?: string; title?: string; jobId?: string; resumeId?: string }): Promise<{ document: StoredDocument }>;
   documentFile(id: string): Promise<Blob>;
   deleteDocument(id: string): Promise<void>;
+  deleteDraft(key: string): Promise<void>;
   aiUsage(): Promise<AiUsage>;
   pushKey(): Promise<{ publicKey: string }>;
   pushSubscribe(sub: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<unknown>;
@@ -333,6 +336,7 @@ const http: SaasClient = {
   evaluate: (input) => call('/v1/ai/evaluate', { method: 'POST', body: JSON.stringify(input) }),
   draft: (input) => call('/v1/ai/draft', { method: 'POST', body: JSON.stringify(input) }),
   resumeImport: (input) => call('/v1/ai/resume-import', { method: 'POST', body: JSON.stringify(input) }),
+  structureResume: (resumeId) => call('/v1/ai/resume-structure', { method: 'POST', body: JSON.stringify({ resume_id: resumeId }) }),
   draftAnswer: (input) => call('/v1/ai/draft-answer', { method: 'POST', body: JSON.stringify(input) }),
   // Asks for NDJSON: the API sends a {stage, message} line as each real step starts, then {stage:'done', result} or {stage:'error', status, body}.
   tailor: async (input, onStage) => {
@@ -390,6 +394,7 @@ const http: SaasClient = {
   uploadDocument: ({ file, filename, kind, jobId, resumeId }) =>
     call('/v1/documents', { method: 'POST', body: form({ file, kind: kind === 'tailored_resume' || kind === 'cover_letter' ? kind : 'other', job_id: jobId, resume_id: resumeId }, filename) }),
   documentFile: (id) => send(`/v1/documents/${enc(id)}/file`).then((r) => r.blob()),
+  deleteDraft: (key) => call(`/v1/drafts?key=${enc(key)}`, { method: 'DELETE' }),
   deleteDocument: (id) => call(`/v1/documents/${enc(id)}`, { method: 'DELETE' }),
   aiUsage: () => call('/v1/ai/usage'),
   pushKey: () => call('/v1/push/key'),

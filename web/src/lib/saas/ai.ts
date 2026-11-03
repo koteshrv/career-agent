@@ -84,6 +84,9 @@ export const tailorResume = (input: { job: { title: string; company: string; des
 export const importResumeText = (resumeText: string): Promise<{ profile: ImportedProfile; creditsLeft: number }> =>
   meter('resume_import', () => saas().resumeImport({ resumeText }));
 
+/** The sections of a stored resume, read from its text (or its PDF, on the server). 0.5 credit; free when already read. */
+export const structureResumeOnServer = (id: string) => meter('resume_import', () => saas().structureResume(id));
+
 /** What a page shows when an AI call fails: the message, and whether to open the upgrade dialog. */
 export function aiError(e: unknown): { message: string; upgrade: boolean } {
   if (e instanceof AiGateError) return { message: e.message, upgrade: e.reason === 'upgrade' || e.reason === 'credits' };

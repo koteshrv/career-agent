@@ -26,6 +26,7 @@ import { NotFound } from './pages/NotFound';
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
 const SkillCity = lazy(() => import('./pages/SkillCity').then((m) => ({ default: m.SkillCity })));
 const Pipeline = lazy(() => import('./pages/Pipeline').then((m) => ({ default: m.Pipeline })));
+const Documents = lazy(() => import('./pages/Documents').then((m) => ({ default: m.Documents })));
 const Drafts = lazy(() => import('./pages/Drafts').then((m) => ({ default: m.Drafts })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.Profile })));
@@ -117,6 +118,7 @@ function App() {
                         {HOSTED && <Route path="/help/:slug" element={<HelpArticle />} />}
                         {HOSTED && <Route path="/blog" element={<BlogIndex />} />}
                         {HOSTED && <Route path="/blog/:slug" element={<BlogPost />} />}
+                        <Route path="/documents" element={<RequireAccount what="documents"><Documents /></RequireAccount>} />
                         <Route path="/drafts" element={<RequireAccount what="drafts"><Drafts /></RequireAccount>} />
                         <Route path="/quick-generate" element={<Navigate to="/drafts" replace />} />
 
