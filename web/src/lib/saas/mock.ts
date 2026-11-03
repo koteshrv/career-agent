@@ -472,6 +472,9 @@ export const mockClient: SaasClient = {
         bonus_credits_left: c?.bonus ?? 0, bonus_expires_at: c?.bonus_expires_at ?? null,
       };
     }),
+  myInviteLink: async () => ({ code: 'abc123defg', url: 'https://careeragent.fyi/r/abc123defg', invited: 3, joined: 1, rewarded: 1, days_earned: 7, invitee_days: 7, inviter_days: 7, cap: 10 }),
+  refLinkInfo: async () => ({ valid: true, days: 14, plan: 'basic' as const }),
+  redeemRefLink: async () => ({ ok: true as const, days: 14, plan: 'basic' as const }),
   claimReferral: () =>
     withState((s) => {
       const a = s.account!;

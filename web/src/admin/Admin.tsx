@@ -5,16 +5,18 @@ import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { ApiError } from '../lib/saas/client';
 import {
-  adminAudit, adminOverview, adminPayments, adminSystem, adminReportsSeen, adminRun, type AdminOverview, type AdminTask,
+  adminAudit, adminCsvUrl, adminGrowth, adminOverview, adminPayments, adminReportsSeen, adminRun, type AdminOverview, type AdminTask,
 } from './api';
 import { Err, Pill, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
 import { AdminUsers } from './AdminUsers';
 import { AdminJobs } from './AdminJobs';
 import { AdminReports } from './AdminReports';
+import { AdminReferrals } from './AdminReferrals';
+import { System } from './AdminSystem';
 import { NotFound } from './NotFound';
 
 const TABS = [
-  ['overview', 'Overview'], ['users', 'Users'], ['jobs', 'Jobs'], ['payments', 'Payments'],
+  ['overview', 'Overview'], ['users', 'Users'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
   ['reports', 'Reports'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
 ] as const;
 
@@ -62,6 +64,7 @@ export function Admin() {
       {current === 'users' && <AdminUsers />}
       {current === 'jobs' && <AdminJobs />}
       {current === 'payments' && <Payments />}
+      {current === 'referrals' && <AdminReferrals />}
       {current === 'reports' && <Reports onSeen={overview.reload} />}
       {current === 'tasks' && <Tasks onDone={overview.reload} />}
       {current === 'system' && <System />}
@@ -88,55 +91,37 @@ function Overview({ o, reload }: { o: AdminOverview; reload: () => void }) {
         />
         <Stat label="Unread reports" value={num(o.reports_unread)} sub={<Link to="/reports" className="underline underline-offset-4">Open</Link>} />
       </div>
+      <Growth />
       <Button className="mt-4" size="sm" onClick={reload}>Refresh</Button>
     </>
   );
 }
 
-function System() {
-  const { data, error, reload } = useLoad(adminSystem);
+/** Signups per day, activity, free-to-paid and MRR from provider-paid subscriptions (granted passes earn nothing). */
+function Growth() {
+  const { data: g, error } = useLoad(adminGrowth);
   if (error) return <Err>{error}</Err>;
-  if (!data) return <PageSkeleton label="Loading system" />;
-  if (!data.configured) return <p className="text-sm text-muted-foreground">Set OPS_URL and OPS_TOKEN on the API to show the host, AI usage and pipeline here.</p>;
-  const h = data.host;
-  const gb = (n?: number) => (n ? `${(n / 1e9).toFixed(0)} GB` : '–');
+  if (!g) return null;
+  const max = Math.max(1, ...g.signups_by_day.map((x) => x.signups));
   return (
-    <div className="space-y-8">
-      {h ? (
-        <section>
-          <h2 className="mb-2 text-lg font-semibold">Host: {h.host}</h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="CPU" value={h.cpuPercent != null ? `${h.cpuPercent}%` : '–'} sub={h.load ? `load ${h.load.map((x) => x.toFixed(1)).join(' ')}` : undefined} />
-            <Stat label="Memory" value={`${gb(h.memory?.used)} / ${gb(h.memory?.total)}`} />
-            <Stat label="Temperature" value={h.temperatureC != null ? `${h.temperatureC}°C` : '–'} />
-            <Stat label="Uptime" value={`${Math.floor((h.uptimeSeconds ?? 0) / 3600)} h`} />
-          </div>
-          {h.disks?.length ? (
-            <div className="mt-3"><Table head={['Disk', 'Used', 'Total']}>
-              {h.disks.map((d, i) => <tr key={i}><Td>{d.mount ?? d.path}</Td><Td className="tabular-nums">{gb(d.used)}</Td><Td className="tabular-nums">{gb(d.total)}</Td></tr>)}
-            </Table></div>
-          ) : null}
-        </section>
-      ) : <Err>The ops dashboard did not answer.</Err>}
-      <section>
-        <h2 className="mb-2 text-lg font-semibold">AI usage{data.ai?.day ? ` (${data.ai.day})` : ''}</h2>
-        {data.ai?.slots?.length ? (
-          <Table head={['Key', 'Model', 'Requests', 'In', 'Out', '429s']}>
-            {data.ai.slots.map((x, i) => (
-              <tr key={i}><Td>{x.key}</Td><Td>{x.model}</Td><Td className="tabular-nums">{num(x.requests ?? 0)}</Td><Td className="tabular-nums">{num(x.in_tokens ?? 0)}</Td><Td className="tabular-nums">{num(x.out_tokens ?? 0)}</Td><Td className="tabular-nums">{num(x.r429 ?? 0)}</Td></tr>
-            ))}
-          </Table>
-        ) : <p className="text-sm text-muted-foreground">No AI usage recorded today.</p>}
-      </section>
-      <section>
-        <h2 className="mb-2 text-lg font-semibold">Pipeline and supervisor</h2>
-        <pre className="max-h-80 overflow-auto rounded-md border border-border bg-muted p-3 text-xs">{JSON.stringify({ pipeline: data.pipeline, supervisor: data.supervisor }, null, 2)}</pre>
-      </section>
-      <div className="flex items-center gap-4">
-        <Button size="sm" onClick={reload}>Refresh</Button>
-        <a href="https://dash.careeragent.fyi" target="_blank" rel="noopener noreferrer" className="text-sm underline underline-offset-4">Full ops dashboard (charts, logs, traffic map)</a>
+    <section className="mt-6 space-y-3">
+      <h2 className="text-lg font-semibold">Growth</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Active users" value={num(g.active_7d)} sub={`7 days · ${num(g.active_30d)} in 30`} />
+        <Stat label="Ever paid" value={`${g.conversion_pct}%`} sub={`${num(g.ever_paid)} of ${num(g.users)} users`} />
+        <Stat label="Paying now" value={num(g.paying)} />
+        <Stat label="MRR" value={`₹${num(g.mrr_inr)}`} sub="provider-paid, per month" />
       </div>
-    </div>
+      <figure>
+        <svg viewBox="0 0 600 80" preserveAspectRatio="none" className="h-20 w-full" role="img" aria-label={`Signups per day for 30 days, peak ${max}`}>
+          {g.signups_by_day.map((x, i) => {
+            const h = (x.signups / max) * 72;
+            return <rect key={x.day} x={i * 20 + 2} y={78 - h} width="16" height={Math.max(h, 1)} className="fill-primary/70"><title>{`${x.day}: ${x.signups} signups`}</title></rect>;
+          })}
+        </svg>
+        <figcaption className="text-xs text-muted-foreground">Signups per day, last 30 days (peak {max}).</figcaption>
+      </figure>
+    </section>
   );
 }
 
@@ -147,6 +132,7 @@ function Payments() {
   const tone = (s: string) => (s === 'paid' || s === 'active' ? 'ok' : s === 'canceled' || s === 'failed' ? 'bad' : 'muted') as 'ok' | 'bad' | 'muted';
   return (
     <div className="space-y-8">
+      <p className="text-sm"><a href={adminCsvUrl('payments')} className="underline underline-offset-4" download>Export invoices as CSV</a></p>
       <section>
         <h2 className="mb-2 text-lg font-semibold">Invoices</h2>
         <Table head={['Date', 'User', 'Provider', 'Amount', 'Status']}>

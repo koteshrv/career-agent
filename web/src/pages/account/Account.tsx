@@ -17,6 +17,7 @@ import { formatDate } from '../../components/account/format';
 import { AccountDocuments, AccountResumes } from '../../components/account/AccountFiles';
 import { AiUsageMeter } from '../../components/billing/AiUsageMeter';
 import { InviteCard } from '../../components/account/InviteCard';
+import { InvitePassCard } from '../../components/account/InvitePassCard';
 import { useDocuments, useReferrals, useResumes } from '../../lib/saas/hooks';
 
 const METHOD_LABEL = { email: 'Email code', google: 'Google', github: 'GitHub' } as const;
@@ -139,6 +140,7 @@ export function Account() {
           <InviteCard />
         </Section>
       )}
+      <InvitePassCard />
 
       <AccountResumes />
 

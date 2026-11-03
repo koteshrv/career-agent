@@ -18,6 +18,10 @@ import { candidateParams, type Estimate, type ForYouFilters } from '../matchEsti
  * VITE_SAAS_MOCK=1 swaps in an in-browser mock (src/lib/saas/mock.ts) so every
  * screen can be built and reviewed before the server side exists.
  */
+export interface MyInviteLink {
+  code: string; url: string; invited: number; joined: number; rewarded: number; days_earned: number;
+  invitee_days: number; inviter_days: number; cap: number;
+}
 export interface SaasClient {
   getSession(): Promise<Session | null>;
   signInWithEmail(email: string): Promise<{ sent: true }>;           // magic link / OTP
@@ -108,6 +112,12 @@ export interface SaasClient {
   getReferrals(): Promise<Referrals>;
   /** Right after the sign-in that created the account. 404 unknown code, 409 the account already used one. */
   claimReferral(code: string): Promise<{ status: 'rewarded' | 'capped' | 'rejected'; reason?: string; credits?: number }>;
+  /** Public. The owner's /r/<code> pass link (career-agent-api src/saas/referralLinks.ts); counts a click. */
+  refLinkInfo(code: string): Promise<{ valid: boolean; days?: number; plan?: PlanId; by_friend?: boolean }>;
+  /** Signed in. The account's own invite link (made on first call) and its counts: pass days for a friend, and for you. 404 on an older API. */
+  myInviteLink(): Promise<MyInviteLink>;
+  /** Signed in. 409 with a plain message: already used one, paid plan, expired, maxed out. */
+  redeemRefLink(code: string): Promise<{ ok: true; days: number; plan: PlanId; by_friend?: boolean }>;
 }
 
 /** GET /v1/referrals. `pending`: friends who joined over the monthly cap (recorded, not rewarded). */
@@ -401,6 +411,9 @@ const http: SaasClient = {
   telegramUnlink: () => call('/v1/telegram/link', { method: 'DELETE' }),
   getReferrals: () => call('/v1/referrals'),
   claimReferral: (code) => call('/v1/referrals/claim', { method: 'POST', body: JSON.stringify({ code }) }),
+  refLinkInfo: (code) => call(`/v1/ref/${encodeURIComponent(code)}`),
+  myInviteLink: () => call('/v1/referrals/mine'),
+  redeemRefLink: (code) => call(`/v1/ref/${encodeURIComponent(code)}/redeem`, { method: 'POST' }),
 };
 
 let client: SaasClient = http;

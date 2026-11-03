@@ -49,6 +49,7 @@ const Extension = lazy(() => import('./pages/Extension').then((m) => ({ default:
 const Chatgpt = lazy(() => import('./pages/Mcp').then((m) => ({ default: m.Chatgpt })));
 const Mcp = lazy(() => import('./pages/Mcp').then((m) => ({ default: m.Mcp })));
 const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Report })));
+const Referral = lazy(() => import('./pages/Referral').then((m) => ({ default: m.Referral })));
 const Share = lazy(() => import('./pages/Share').then((m) => ({ default: m.Share })));
 /** /matches/:id was For you's copy of /jobs/:id. */
 const MatchesRedirect = () => <Navigate to={`/jobs/${useParams().id ?? ''}`} replace />;
@@ -142,6 +143,7 @@ function App() {
                         {HOSTED && <Route path="/extension" element={<Extension />} />}
                         {HOSTED && <Route path="/report" element={<Report />} />}
                         <Route path="/share" element={<Share />} />
+                        <Route path="/r/:code" element={<Referral />} />
                         <Route path="/pricing" element={BETA_FREE ? <Navigate to="/" replace /> : <Pricing />} />
                         <Route path="/checkout" element={BETA_FREE ? <Navigate to="/" replace /> : <RequireAuth><Checkout /></RequireAuth>} />
                         <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
