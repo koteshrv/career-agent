@@ -14,7 +14,6 @@ import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, 
 import { fetchOverview } from '../lib/statsApi';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
-import { BETA_FREE } from '../lib/beta';
 import { PLANS, formatPrice } from '../lib/saas/plans';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -54,8 +53,7 @@ function city(job: Job): string {
 }
 
 const basic = PLANS.find((p) => p.id === 'basic')!.prices[0];
-const pro = PLANS.find((p) => p.id === 'pro')!.prices;
-const passPrices = `Basic is ${formatPrice(basic)} for 30 days; Pro is ${formatPrice(pro[0])} for 30 days or ${formatPrice(pro[1])} for 90 days`;
+const passPrices = `${formatPrice(basic)} for 30 days`;
 
 /** One just-added posting: logo, title, employer and place, and how long ago we saw it. */
 function Row({ job, sample }: { job: Job; sample: boolean }) {
@@ -249,9 +247,7 @@ const FORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
-    a: BETA_FREE
-      ? <>Yes, while we are in beta everything is free: search, your ranked list, AI evaluations, tailored resumes and cover letters, and the tracker. Afterwards, searching and the tracker stay free with a few AI credits a month; more credits come as one-time passes ({passPrices}). Passes do not renew by themselves.</>
-      : <>Searching jobs, the tracker and a few AI credits a month are free. For more AI, Basic and Pro are one-time passes, not subscriptions: {passPrices}. Nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
+    a: <>Searching jobs, the tracker and a few AI credits are free. For more AI there is one pass, {passPrices}: a one-time payment, not a subscription, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
   },
   {
     q: 'Where do the jobs come from?',

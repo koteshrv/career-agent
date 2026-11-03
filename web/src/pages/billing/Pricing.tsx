@@ -23,8 +23,8 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Basic and Pro add more.',
   },
   {
-    q: 'What is the difference between Basic and Pro?',
-    a: `Both include every AI feature. Basic is 400 AI credits a month for the jobs you pick yourself. Pro is 1,000 a month, and adds background matching: new jobs are scored for you every few hours, without using your credits, with alerts by push or Telegram.`,
+    q: 'What does the paid pass include?',
+    a: 'Basic is one pass for 30 days with 400 AI credits: match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile, for the jobs you pick yourself. Credits reset when your next pass starts; they do not roll over.',
   },
   {
     q: 'Does it renew? Can I get a refund?',
@@ -130,16 +130,17 @@ function PricingPlans() {
     </fieldset>
   ) : 'Billed monthly. Cancel any time.';
   const hasBasic = Boolean(basicPrice);
+  const hasPro = Boolean(monthly);
   const n = (v: number) => v.toLocaleString('en-IN');
 
   return (
     <Page>
       <PageHeader
         title="Pricing"
-        description="Finding and tracking jobs is free. Basic and Pro add the AI that reads each posting, scores your fit and drafts your applications."
+        description="Finding and tracking jobs is free. One paid pass adds the AI that reads each posting, scores your fit and drafts your applications."
       />
 
-      <div className={cn('grid gap-x-4', hasBasic ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
+      <div className={cn('grid gap-x-4', hasBasic && hasPro ? 'md:grid-cols-3' : 'mx-auto max-w-3xl md:grid-cols-2')}>
         <PlanCard
           name="Free"
           tagline="Search, track and autofill."
@@ -157,12 +158,12 @@ function PricingPlans() {
             current={currentPlan === 'basic'}
             price={formatPrice(basicPrice)}
             unit="for 30 days"
-            billing="Billed monthly. Cancel any time."
+            billing="One payment, no auto-renew. Nothing to cancel."
             cta={basicCta}
             points={['Everything in Free', `${n(credits.basic)} AI credits a month`, 'Match scores, drafts and tailored resumes for the jobs you pick']}
           />
         )}
-        <PlanCard
+        {hasPro && <PlanCard
           pro
           name="Pro"
           tagline="AI that reads every posting for you."
@@ -178,7 +179,7 @@ function PricingPlans() {
             'Match alerts by push or Telegram',
             `${n(RESULT_LIMITS.pro)} results per search`,
           ]}
-        />
+        />}
       </div>
       {USD_BILLING_ENABLED ? (
         <SegmentedControl<Currency>
@@ -201,9 +202,9 @@ function PricingPlans() {
       )}
 
       <div className="mt-12">
-        <Section title="Compare the plans" id="compare">
+        {hasPro && <Section title="Compare the plans" id="compare">
           <PlanCompare />
-        </Section>
+        </Section>}
         <Section title="What an AI credit buys" id="credits">
           <div className="max-w-prose space-y-3 text-sm text-muted-foreground">
             <p>
@@ -211,8 +212,7 @@ function PricingPlans() {
               An extension answer is one application question answered by the browser extension; filling the usual form fields never uses one.
             </p>
             <p>
-              Free includes {credits.free.toLocaleString('en-IN')} credits a month, Basic {credits.basic.toLocaleString('en-IN')} and Pro{' '}
-              <span className="text-foreground">{credits.pro.toLocaleString('en-IN')}</span>.
+              Free includes {credits.free.toLocaleString('en-IN')} credits a month and the paid pass {credits.basic.toLocaleString('en-IN')}.
             </p>
             <p>
               Credits reset every month and do not roll over. A request that fails uses nothing, and searching, filtering and tracking never
