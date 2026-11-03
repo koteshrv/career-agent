@@ -128,7 +128,10 @@ function System() {
         <h2 className="mb-2 text-lg font-semibold">Pipeline and supervisor</h2>
         <pre className="max-h-80 overflow-auto rounded-md border border-border bg-muted p-3 text-xs">{JSON.stringify({ pipeline: data.pipeline, supervisor: data.supervisor }, null, 2)}</pre>
       </section>
-      <Button size="sm" onClick={reload}>Refresh</Button>
+      <div className="flex items-center gap-4">
+        <Button size="sm" onClick={reload}>Refresh</Button>
+        <a href="https://dash.careeragent.fyi" target="_blank" rel="noopener noreferrer" className="text-sm underline underline-offset-4">Full ops dashboard (charts, logs, traffic map)</a>
+      </div>
     </div>
   );
 }
