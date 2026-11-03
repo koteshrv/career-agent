@@ -61,7 +61,7 @@ export function sessionJwt(): Promise<string> {
 }
 
 /** fetch() against the job index with the bot-check JWT; a rejected JWT (expired) is dropped and re-minted once. */
-async function indexFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export async function indexFetch(url: string, init: RequestInit = {}): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const jwt = await sessionJwt();
     const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${jwt}` } });
