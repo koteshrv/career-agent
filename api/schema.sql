@@ -806,4 +806,4 @@ ALTER TABLE referral_links ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '
 ALTER TABLE referral_links ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE CASCADE;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_referral_links_owner ON referral_links(owner_user_id) WHERE owner_user_id IS NOT NULL;
 ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_status TEXT;
-ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL;
+ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_credits INT NOT NULL DEFAULT 0;

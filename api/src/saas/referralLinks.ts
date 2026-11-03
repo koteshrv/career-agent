@@ -6,12 +6,11 @@ import { pool } from '../db';
 import { checkRateLimit } from '../redis';
 import { audit, grantAdminPass, requireAdmin } from './admin';
 import { clientIp, requireUser, SaasError } from './session';
-import { normalizeEmail } from './referrals';
 
 /**
- * Owner-made referral links (migration 0041), not the user-to-user /v1/referrals. The owner puts
+ * Owner-made referral links (migration 0041) and every user's friend link (0042). The owner puts
  * `${WEB_APP_URL}/r/<code>` in a post; the web page calls GET /v1/ref/:code (counts a click) and, signed in,
- * POST /v1/ref/:code/redeem, which grants a pass through the same code as the admin grant (grantAdminPass).
+ * POST /v1/ref/:code/redeem, which grants a pass through the same code as the admin grant (grantAdminPass); a friend link (kind 'user') grants AI credits instead.
  * Admin side: /v1/admin/referrals*. One referral pass per user ever (referral_redemptions.user_id is unique).
  */
 const CLICK_DEDUPE_MIN = 30;
@@ -22,9 +21,24 @@ const envInt = (name: string, fallback: number) => {
   const n = Number(process.env[name]);
   return process.env[name] && Number.isInteger(n) && n >= 0 ? n : fallback;
 };
-const inviteeDays = () => envInt('REFERRAL_INVITEE_DAYS', 7);
-const inviterDays = () => envInt('REFERRAL_INVITER_DAYS', 7);
-const inviterCap = () => envInt('REFERRAL_INVITER_CAP', 10);
+const inviteeCredits = () => envInt('REFERRAL_INVITEE_CREDITS', 20);
+const inviterCredits = () => envInt('REFERRAL_INVITER_CREDITS', 20);
+const inviterCapCredits = () => envInt('REFERRAL_INVITER_CAP_CREDITS', 50);
+const bonusDays = () => envInt('REFERRAL_BONUS_DAYS', 60); // friend credits expire like the old invite credits did
+
+/** Lowercase, +tag stripped, and for Gmail the dots too (and googlemail.com is gmail.com). */
+function normalizeEmail(email: string): string {
+  const [local, domain] = email.trim().toLowerCase().split('@');
+  const d = domain === 'googlemail.com' ? 'gmail.com' : domain;
+  const l = local.split('+')[0];
+  return `${d === 'gmail.com' ? l.replace(/\./g, '') : l}@${d}`;
+}
+
+/** Bonus AI credits (spent after the monthly pool, spendable on Free), the same ai_bonus_credits rows the old invite used. */
+const grantCredits = (q: Q2, userId: string, credits: number, reason: string) =>
+  q.query(`INSERT INTO ai_bonus_credits (user_id, quarters, reason, expires_at) VALUES ($1, $2::int, $3, now() + make_interval(days => $4::int))`,
+    [userId, credits * 4, reason, bonusDays()]);
+type Q2 = { query: (sql: string, params?: unknown[]) => Promise<unknown> };
 // ponytail: a short list of the common throwaway domains; swap for a maintained list if abuse shows up.
 const DISPOSABLE = new Set(['mailinator.com', 'guerrillamail.com', 'sharklasers.com', '10minutemail.com', 'tempmail.com', 'temp-mail.org', 'yopmail.com',
   'trashmail.com', 'getnada.com', 'throwawaymail.com', 'dispostable.com', 'maildrop.cc', 'fakeinbox.com', 'mailnesia.com', 'mintemail.com']);
@@ -43,13 +57,32 @@ const linkId = (request: FastifyRequest) => {
   return id;
 };
 
+/** The user's own invite link code, made on first use (one per user, the code never changes). */
+async function ensureUserLink(userId: string): Promise<string> {
+  await pool.query(
+    `INSERT INTO referral_links (code, note, plan, days, kind, owner_user_id, created_by)
+     VALUES ($1, 'user invite', 'pro', 0, 'user', $2, 'user') ON CONFLICT (owner_user_id) WHERE owner_user_id IS NOT NULL DO NOTHING`,
+    [newCode(), userId]
+  );
+  return (await pool.query('SELECT code FROM referral_links WHERE owner_user_id = $1', [userId])).rows[0].code;
+}
+
+/** An old `?ref=` invite code (users.referral_code, the retired give-20-get-20 system) maps to its owner's new link; anything else is returned as is. */
+async function resolveCode(code: string): Promise<string> {
+  if (!/^[0-9a-z]{7,8}$/.test(code)) return code;
+  if ((await pool.query('SELECT 1 FROM referral_links WHERE code = $1', [code])).rowCount) return code;
+  const u = (await pool.query('SELECT id FROM users WHERE referral_code = $1 AND deleted_at IS NULL', [code])).rows[0];
+  return u ? ensureUserLink(u.id) : code;
+}
+
 export async function referralLinkRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ public
   app.get('/v1/ref/:code', async (request, reply) => {
     await limited(request, 'ref', 60);
-    const code = (request.params as { code: string }).code;
     reply.header('Cache-Control', 'no-store');
-    if (!CODE_RE.test(code)) return { valid: false };
+    const raw = (request.params as { code: string }).code;
+    if (!CODE_RE.test(raw)) return { valid: false };
+    const code = await resolveCode(raw);
     const { rows } = await pool.query(
       `SELECT id, plan, days, kind FROM referral_links WHERE code = $1 AND active AND (expires_at IS NULL OR expires_at > now())`, [code]
     );
@@ -65,16 +98,16 @@ export async function referralLinkRoutes(app: FastifyInstance) {
         [l.id, hashClientIp(clientIp(request)), cls, CLICK_DEDUPE_MIN]
       );
     }
-    return l.kind === 'user' ? { valid: true, days: inviteeDays(), plan: 'pro', by_friend: true } : { valid: true, days: l.days, plan: l.plan };
+    return l.kind === 'user' ? { valid: true, credits: inviteeCredits(), by_friend: true } : { valid: true, days: l.days, plan: l.plan };
   });
 
   app.post('/v1/ref/:code/redeem', async (request) => {
     const user = await requireUser(request);
     await limited(request, 'ref-redeem', 30);
-    const code = (request.params as { code: string }).code;
+    const code = CODE_RE.test((request.params as { code: string }).code) ? await resolveCode((request.params as { code: string }).code) : '';
     const ipHash = hashClientIp(clientIp(request));
     const client = await pool.connect();
-    let reward: { owner: string; status: string; days: number } | null = null;
+    let reward: { owner: string; status: string; credits: number } | null = null;
     try {
       await client.query('BEGIN');
       const { rows } = CODE_RE.test(code)
@@ -84,51 +117,53 @@ export async function referralLinkRoutes(app: FastifyInstance) {
       if (!l) throw new SaasError(404, 'not_found', 'This invite link is not valid.');
       if (!l.active || (l.expires_at && new Date(l.expires_at) <= new Date())) throw new SaasError(409, 'conflict', 'This invite link has expired.');
       if (l.owner_user_id === user.id) throw new SaasError(409, 'conflict', 'You cannot use your own invite link. Share it with a friend.');
+      const friend = l.kind === 'user';
       const [done, paid, used] = await Promise.all([
         client.query('SELECT 1 FROM referral_redemptions WHERE user_id = $1', [user.id]),
         client.query(`SELECT 1 FROM subscriptions WHERE user_id = $1 AND provider <> 'admin' AND status <> 'created' LIMIT 1`, [user.id]),
         client.query('SELECT COUNT(*)::int AS n FROM referral_redemptions WHERE link_id = $1', [l.id]),
       ]);
       if (done.rowCount) throw new SaasError(409, 'conflict', 'You have already used an invite link. Each account can use one.');
-      if (paid.rowCount) throw new SaasError(409, 'conflict', 'This invite is for new members. Your account already has a paid plan.');
+      if (paid.rowCount && !friend) throw new SaasError(409, 'conflict', 'This invite is for new members. Your account already has a paid plan.');
       if (l.max_redemptions != null && used.rows[0].n >= l.max_redemptions) throw new SaasError(409, 'conflict', 'This invite link has reached its limit.');
-      const plan = l.kind === 'user' ? 'pro' : l.plan;
-      const days = l.kind === 'user' ? inviteeDays() : l.days;
-      if (days < 1) throw new SaasError(409, 'conflict', 'This invite link is not giving access right now.');
-      const { subscriptionId } = await grantAdminPass(client, user.id, plan, days);
-      let rewardStatus: string | null = null;
-      let rewardSub: string | null = null;
-      if (l.kind === 'user') {
-        // The inviter's reward: skipped (and recorded why) for the same network, a throwaway address, a lookalike of their own
-        // address, a deleted inviter or once the cap is reached. The locked link row serialises these checks.
+      let granted = { subscriptionId: null as string | null }, rewardStatus: string | null = null, rewardCredits = 0;
+      if (!friend) {
+        if (l.days < 1) throw new SaasError(409, 'conflict', 'This invite link is not giving access right now.');
+        granted = await grantAdminPass(client, user.id, l.plan, l.days);
+      } else {
+        // Friend link: both sides get AI credits. The invitee's are not conditional; the inviter's are withheld (and the reason
+        // recorded) for the same network, a throwaway address, a lookalike of their own address, a deleted inviter or once they
+        // have earned the cap. The locked link row serialises these checks.
+        if (inviteeCredits() > 0) await grantCredits(client, user.id, inviteeCredits(), 'referred');
         const inviter = (await client.query('SELECT email FROM users WHERE id = $1 AND deleted_at IS NULL', [l.owner_user_id])).rows[0];
         const me = (await client.query('SELECT email FROM users WHERE id = $1', [user.id])).rows[0];
         const sameNet = (await client.query(
           `SELECT 1 FROM sessions WHERE user_id = $1 AND ip_hash = $2 AND created_at > now() - interval '30 days' LIMIT 1`, [l.owner_user_id, ipHash]
         )).rowCount! > 0;
-        const granted = (await client.query(`SELECT COUNT(*)::int AS n FROM referral_redemptions WHERE link_id = $1 AND reward_status = 'granted'`, [l.id])).rows[0].n;
+        const earned = (await client.query(`SELECT COALESCE(SUM(reward_credits), 0)::int AS n FROM referral_redemptions WHERE link_id = $1`, [l.id])).rows[0].n;
+        const room = Math.min(inviterCredits(), inviterCapCredits() - earned);
         rewardStatus =
           !inviter ? 'inviter_gone'
           : normalizeEmail(inviter.email) === normalizeEmail(me.email) ? 'self'
           : DISPOSABLE.has(String(me.email).split('@')[1]?.toLowerCase()) ? 'disposable_email'
           : sameNet ? 'same_network'
-          : granted >= inviterCap() ? 'capped'
-          : inviterDays() < 1 ? 'disabled'
+          : room <= 0 ? 'capped'
           : 'granted';
         if (rewardStatus === 'granted') {
-          rewardSub = (await grantAdminPass(client, l.owner_user_id, 'pro', inviterDays(), 'admin_referral_reward')).subscriptionId;
-          reward = { owner: l.owner_user_id, status: rewardStatus, days: inviterDays() };
-        } else reward = { owner: l.owner_user_id, status: rewardStatus, days: 0 };
+          rewardCredits = room; // a last, partial reward tops the inviter up to the cap exactly
+          await grantCredits(client, l.owner_user_id, rewardCredits, 'referral');
+        }
+        reward = { owner: l.owner_user_id, status: rewardStatus, credits: rewardCredits };
       }
       await client.query(
-        'INSERT INTO referral_redemptions (link_id, user_id, subscription_id, reward_status, reward_subscription_id) VALUES ($1, $2, $3, $4, $5)',
-        [l.id, user.id, subscriptionId, rewardStatus, rewardSub]
+        'INSERT INTO referral_redemptions (link_id, user_id, subscription_id, reward_status, reward_credits) VALUES ($1, $2, $3, $4, $5)',
+        [l.id, user.id, granted.subscriptionId, rewardStatus, rewardCredits]
       );
       await client.query('COMMIT');
       if (reward) {
-        await audit({ email: 'system' }, 'referral_reward', reward.owner, { note: 'referral reward', status: reward.status, days: reward.days, invitee: user.id, invitee_days: days }).catch(() => {});
+        await audit({ email: 'system' }, 'referral_reward', reward.owner, { status: reward.status, credits: reward.credits, invitee: user.id, invitee_credits: inviteeCredits() }).catch(() => {});
       }
-      return { ok: true, days, plan, ...(l.kind === 'user' ? { by_friend: true } : {}) };
+      return friend ? { ok: true, credits: inviteeCredits(), by_friend: true } : { ok: true, days: l.days, plan: l.plan };
     } catch (e) {
       await client.query('ROLLBACK').catch(() => {});
       throw e;
@@ -137,27 +172,18 @@ export async function referralLinkRoutes(app: FastifyInstance) {
     }
   });
 
-  // The signed-in user's own invite link, made on first use (one per user, the code never changes), with their counts.
+  // The signed-in user's own invite link, made on first use, with their counts.
   app.get('/v1/referrals/mine', async (request, reply) => {
     const user = await requireUser(request);
-    await pool.query(
-      `INSERT INTO referral_links (code, note, plan, days, kind, owner_user_id, created_by)
-       VALUES ($1, 'user invite', 'pro', $2, 'user', $3, 'user') ON CONFLICT (owner_user_id) WHERE owner_user_id IS NOT NULL DO NOTHING`,
-      [newCode(), inviteeDays(), user.id]
-    );
+    const code = await ensureUserLink(user.id);
     const { rows } = await pool.query(
-      `SELECT l.code,
-         (SELECT COUNT(DISTINCT c.ip_hash)::int FROM referral_clicks c WHERE c.link_id = l.id) AS invited,
+      `SELECT (SELECT COUNT(DISTINCT c.ip_hash)::int FROM referral_clicks c WHERE c.link_id = l.id) AS invited,
          (SELECT COUNT(*)::int FROM referral_redemptions r WHERE r.link_id = l.id) AS joined,
-         (SELECT COUNT(*)::int FROM referral_redemptions r WHERE r.link_id = l.id AND r.reward_status = 'granted') AS rewarded
+         (SELECT COALESCE(SUM(r.reward_credits), 0)::int FROM referral_redemptions r WHERE r.link_id = l.id) AS credits_earned
        FROM referral_links l WHERE l.owner_user_id = $1`, [user.id]
     );
-    const r = rows[0];
     reply.header('Cache-Control', 'no-store');
-    return {
-      code: r.code, url: urlOf(r.code), invited: r.invited, joined: r.joined, rewarded: r.rewarded,
-      days_earned: r.rewarded * inviterDays(), invitee_days: inviteeDays(), inviter_days: inviterDays(), cap: inviterCap(),
-    };
+    return { code, url: urlOf(code), ...rows[0], invitee_credits: inviteeCredits(), inviter_credits: inviterCredits(), cap_credits: inviterCapCredits() };
   });
 
   // ------------------------------------------------------------------ admin
@@ -173,7 +199,7 @@ export async function referralLinkRoutes(app: FastifyInstance) {
       pool.query(`SELECT ${cols} FROM referral_links l WHERE l.kind = 'admin' ORDER BY l.created_at DESC LIMIT 500`),
       pool.query(
         `SELECT ${cols}, u.email AS owner_email,
-           (SELECT COUNT(*)::int FROM referral_redemptions r WHERE r.link_id = l.id AND r.reward_status = 'granted') AS rewarded
+           (SELECT COALESCE(SUM(r.reward_credits), 0)::int FROM referral_redemptions r WHERE r.link_id = l.id) AS credits_earned
          FROM referral_links l LEFT JOIN users u ON u.id = l.owner_user_id WHERE l.kind = 'user'
          ORDER BY redemptions DESC, clicks DESC LIMIT 50`
       ),
@@ -182,6 +208,7 @@ export async function referralLinkRoutes(app: FastifyInstance) {
            (SELECT COUNT(*)::int FROM referral_clicks c JOIN referral_links l ON l.id = c.link_id WHERE l.kind = 'user') AS clicks,
            COUNT(*)::int AS redemptions,
            COUNT(*) FILTER (WHERE r.reward_status = 'granted')::int AS rewarded,
+           COALESCE(SUM(r.reward_credits), 0)::int AS credits_rewarded,
            COUNT(*) FILTER (WHERE r.reward_status IS NOT NULL AND r.reward_status <> 'granted')::int AS rejected
          FROM referral_redemptions r JOIN referral_links l ON l.id = r.link_id AND l.kind = 'user'`
       ),
