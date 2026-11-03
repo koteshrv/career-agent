@@ -668,13 +668,16 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const user = await requireUser(request);
     const { job_ids } = request.body as { job_ids: string[] };
     const profile = (await getProfile(user.id)) ?? ({ skills: [], target_roles: [] } as unknown as Profile);
-    const { rows } = await pool.query(
-      `SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.title, j.structured_metadata AS meta, j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max, s.score, s.verdict,
-         left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
-       FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id WHERE j.id = ANY($2::uuid[])`,
-      [user.id, job_ids]
-    );
-    const sims = await similarities(await profileVector(user.id, profile), rows.map((r) => r.id));
+    // The jobs and the similarities are independent (ids that do not exist simply have no embedding): one round trip, not two.
+    const [{ rows }, sims] = await Promise.all([
+      pool.query(
+        `SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.title, j.structured_metadata AS meta, j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max, s.score, s.verdict,
+           left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
+         FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id WHERE j.id = ANY($2::uuid[])`,
+        [user.id, job_ids]
+      ),
+      profileVector(user.id, profile).then((vec) => similarities(vec, job_ids)),
+    ]);
     const gs = await groupScores(user.id, [...new Set(rows.map((r) => r.gk))]);
     const estimates: Record<string, unknown> = {};
     for (const r of rows) {

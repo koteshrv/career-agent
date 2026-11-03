@@ -2,7 +2,7 @@ import Fastify, { FastifyRequest, FastifyError, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
-import { DB, pool, readPool } from './db';
+import { DB, firstWithinBudget, pool, readPool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { statsRoutes } from './stats';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -884,6 +884,22 @@ const CARD_META = `jsonb_strip_nulls(jsonb_build_object(${[
 const COUNT_CAP = 1000;
 const SEARCH_CACHE_MS = 2 * 60_000;
 
+/**
+ * The match count, or null when it cannot be had quickly. Two plans, each with a time budget: the LIMIT plan walks an
+ * index until it has seen COUNT_CAP + 1 matches (instant for a common word, a walk of the whole table for a rare one),
+ * so when it is cancelled the GIN bitmap plan takes over (reads only the matches: instant for a rare word). Before this
+ * a rare word with a country (q=nurse&country=US) held the connection for the 10 s statement timeout and answered 500.
+ */
+export const COUNT_BUDGET_MS = { limitPlan: 700, bitmapPlan: 1500 };
+function countMatches(sql: string, params: any[], textSearch: boolean): Promise<{ total?: number; n?: number } | null> {
+  const stmt = DB.read(sql).bind(...params);
+  if (!textSearch) return stmt.all().then((r) => r.results[0] ?? null);
+  return firstWithinBudget([
+    () => stmt.allUsingIndex({ timeoutMs: COUNT_BUDGET_MS.limitPlan }),
+    () => stmt.allUsingIndex({ timeoutMs: COUNT_BUDGET_MS.bitmapPlan, bitmapOnly: true }),
+  ]).then((r) => r?.results[0] ?? null);
+}
+
 /** Same searches repeat (popular queries, the same page): two minutes, shared by concurrent readers. */
 export const searchJobRows = (search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> =>
   warmCached(`search:${crypto.createHash('sha1').update(JSON.stringify(search)).digest('base64url')}`, SEARCH_CACHE_MS, () => searchJobRowsUncached(search));
@@ -1015,7 +1031,7 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
   const tiered = sort === 'relevance' && qTerms.length > 0 && titleWhere !== where;
   const sql = tiered ? `
     WITH t1 AS (SELECT id FROM jobs WHERE ${titleWhere} ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${K}),
-    t2 AS (SELECT id FROM jobs WHERE ${where} AND (SELECT count(*) FROM t1) < ${K} ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${K}),
+    t2 AS (SELECT id FROM jobs WHERE ${where} AND (SELECT count(*) FROM t1) < ${K} ORDER BY COALESCE(posted_at, created_at) + INTERVAL '0' DESC NULLS LAST LIMIT ${K}),
     matched AS (
       SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.company, COALESCE(j.posted_at, j.created_at) AS posted_at, j.created_at${relevanceCol}
       FROM (SELECT id FROM t1 UNION SELECT id FROM t2) c JOIN jobs j ON j.id = c.id
@@ -1038,11 +1054,12 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
       : [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset])
       .then((r) => withGroupInfo(r.results as any[], pref)),
     // Only computed for the first page; later pages reuse the client's copy.
-    offset === 0 ? run(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params) : Promise.resolve(null),
+    offset === 0 ? countMatches(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params, qTerms.length > 0) : Promise.resolve(null),
   ]);
-  const c = counted?.results[0] as { total?: number; n?: number } | undefined;
+  // No count within budget: the page is returned without a total rather than held (or failed) for it.
+  const c = counted ?? undefined;
   const totalCapped = Boolean(c && Number(c.n) > COUNT_CAP);
-  return { rows: found, total: counted ? (totalCapped ? COUNT_CAP : Number(c?.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}) };
+  return { rows: found, total: c ? (totalCapped ? COUNT_CAP : Number(c.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}) };
 }
 
 /**

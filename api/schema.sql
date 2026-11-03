@@ -828,3 +828,7 @@ ALTER TABLE referral_links ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCE
 CREATE UNIQUE INDEX IF NOT EXISTS idx_referral_links_owner ON referral_links(owner_user_id) WHERE owner_user_id IS NOT NULL;
 ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_status TEXT;
 ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_credits INT NOT NULL DEFAULT 0;
+
+-- 0052_visible_sort_index: see migrations/0052_visible_sort_index.sql.
+CREATE INDEX IF NOT EXISTS idx_jobs_visible_sort ON jobs ((COALESCE(posted_at, created_at)) DESC NULLS LAST)
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
