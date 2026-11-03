@@ -4,7 +4,7 @@ import { isValidUuid } from '../app';
 import { checkRateLimit } from '../redis';
 import { cleanReason, storeScores, type Evaluation } from './ai';
 import { keyHash, openJson, sealJson } from './storage';
-import { requireUserOrExtension, SaasError } from './session';
+import { extensionBearer, requireUserOrExtension, SaasError } from './session';
 
 /**
  * Account sync: what the web app used to keep in the browser, in the account, so every device shows the same.
@@ -111,23 +111,23 @@ function toItem(userId: string, r: any) {
 }
 
 /** One query per item. `onlyNew` (the import): an item the account already has is left as it is. */
-export async function saveItems(userId: string, items: Item[], onlyNew: boolean): Promise<number> {
+export async function saveItems(userId: string, items: Item[], onlyNew: boolean, source: 'web' | 'extension' | 'import' = 'web'): Promise<number> {
   let saved = 0;
   // ponytail: one INSERT per item; batch it if imports of thousands get slow.
   for (const it of items) {
     const id = it.id!;
     const data = Object.fromEntries(PRIVATE.filter((k) => it[k] !== undefined && it[k] !== '').map((k) => [k, it[k]]));
     const { rowCount } = await pool.query(
-      `INSERT INTO user_pipeline (user_id, id, job_id, status, applied_at, follow_up_at, followed_up, data, updated_at)
-       SELECT $1, $2, (SELECT j.id FROM jobs j WHERE j.id = $3::uuid), $4, $5, $6, $7, $8, COALESCE($9::timestamptz, now())
+      `INSERT INTO user_pipeline (user_id, id, job_id, status, applied_at, follow_up_at, followed_up, data, updated_at, source)
+       SELECT $1, $2, (SELECT j.id FROM jobs j WHERE j.id = $3::uuid), $4, $5, $6, $7, $8, COALESCE($9::timestamptz, now()), $11::text
        WHERE (SELECT COUNT(*) FROM user_pipeline WHERE user_id = $1) < $10
           OR EXISTS (SELECT 1 FROM user_pipeline WHERE user_id = $1 AND id = $2)
        ON CONFLICT (user_id, id) DO ${onlyNew ? 'NOTHING' : `UPDATE SET job_id = EXCLUDED.job_id, status = EXCLUDED.status,
          applied_at = EXCLUDED.applied_at, follow_up_at = EXCLUDED.follow_up_at, followed_up = EXCLUDED.followed_up,
-         data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`}`,
+         data = EXCLUDED.data, updated_at = EXCLUDED.updated_at, source = COALESCE(user_pipeline.source, EXCLUDED.source)`}`,
       [
         userId, id, isValidUuid(id) ? id : null, it.status, iso(it.appliedDate), iso(it.followUpDate), it.followedUp === true,
-        sealJson(data, pipelineAad(userId, id)), iso(it.updatedAt), PIPELINE_MAX,
+        sealJson(data, pipelineAad(userId, id)), iso(it.updatedAt), PIPELINE_MAX, source,
       ]
     );
     if (!rowCount && !onlyNew) throw new SaasError(409, 'pipeline_limit', `Your pipeline can hold ${PIPELINE_MAX} postings. Delete some first.`);
@@ -200,6 +200,14 @@ export async function listPipeline(userId: string) {
   return rows.map((r) => toItem(userId, r));
 }
 
+/** Applications the extension created and the user moved past SAVED: this (UTC) month and all time. */
+export async function extensionStats(userId: string): Promise<{ month: number; total: number }> {
+  const { rows } = await pool.query(
+    `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE COALESCE(applied_at, created_at) >= date_trunc('month', now()))::int AS month
+       FROM user_pipeline WHERE user_id = $1 AND source = 'extension' AND status <> 'SAVED'`, [userId]);
+  return rows[0];
+}
+
 export async function listDrafts(userId: string) {
   const { rows } = await pool.query('SELECT key_hash, kind, data, saved_at FROM user_drafts WHERE user_id = $1 ORDER BY saved_at DESC', [userId]);
   return rows.map((r) => ({ ...openJson<object>(r.data, draftAad(userId, r.key_hash)), kind: r.kind, savedAt: r.saved_at.toISOString() }));
@@ -243,6 +251,12 @@ export async function syncRoutes(app: FastifyInstance) {
     return { items: await listPipeline(user.id) };
   });
 
+  app.get('/v1/pipeline/extension-stats', async (request, reply) => {
+    const user = await requireUserOrExtension(request);
+    reply.header('Cache-Control', 'no-store');
+    return extensionStats(user.id);
+  });
+
   app.put('/v1/pipeline/:id', {
     bodyLimit: 64 * 1024, attachValidation: true,
     schema: { body: { type: 'object', required: ['item'], properties: { item: itemSchema } } },
@@ -251,7 +265,7 @@ export async function syncRoutes(app: FastifyInstance) {
     if (request.validationError) throw invalid('pipeline entry');
     const { id } = request.params as { id: string };
     const item = validItem({ ...(request.body as { item: Item }).item, id });
-    await saveItems(user.id, [item], false);
+    await saveItems(user.id, [item], false, extensionBearer(request) === undefined ? 'web' : 'extension');
     const { rows } = await pool.query('SELECT * FROM user_pipeline WHERE user_id = $1 AND id = $2', [user.id, id]);
     return { item: toItem(user.id, rows[0]) };
   });
@@ -342,7 +356,7 @@ export async function syncRoutes(app: FastifyInstance) {
       [...list].sort((x, y) => (at(y) ?? '').localeCompare(at(x) ?? '')).slice(0, n);
     return {
       details: b.details ? await saveDetails(user.id, b.details, true) : false,
-      pipeline: await saveItems(user.id, (b.pipeline ?? []).filter((it) => it.id && ID_RE.test(it.id)), true),
+      pipeline: await saveItems(user.id, (b.pipeline ?? []).filter((it) => it.id && ID_RE.test(it.id)), true, 'import'),
       scores: (await storeScores(user.id, (b.scores ?? []).map(cleanScore), 'import')).length,
       drafts: await saveDrafts(user.id, newest(b.drafts ?? [], (d) => d.savedAt, DRAFTS_KEEP), true),
       answers: await saveAnswers(user.id, newest(b.answers ?? [], (a) => a.updatedAt, ANSWERS_KEEP), true),

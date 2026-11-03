@@ -1,6 +1,7 @@
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { config } from '../config';
 import { adminRoutes } from './admin';
+import { statusRoutes } from './status';
 import { aiRoutes } from './ai';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
@@ -120,6 +121,7 @@ export async function saasPlugin(app: FastifyInstance) {
 
   await app.register(feedbackRoutes);
   await app.register(adminRoutes);
+  await app.register(statusRoutes);
   await app.register(searchRoutes);
   await app.register(referralRoutes);
   await app.register(syncRoutes);

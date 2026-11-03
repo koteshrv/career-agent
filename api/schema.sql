@@ -772,3 +772,24 @@ CREATE TABLE IF NOT EXISTS admin_audit (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit(created_at DESC);
+
+-- 0050_status / 0051_pipeline_source: see migrations/.
+CREATE TABLE IF NOT EXISTS status_checks (
+    id BIGSERIAL PRIMARY KEY,
+    component TEXT NOT NULL,
+    at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ok BOOLEAN NOT NULL,
+    latency_ms INT
+);
+CREATE INDEX IF NOT EXISTS idx_status_checks_at ON status_checks(at DESC);
+CREATE TABLE IF NOT EXISTS incidents (
+    id BIGSERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    severity TEXT NOT NULL DEFAULT 'minor' CHECK (severity IN ('info', 'minor', 'major')),
+    component TEXT,
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resolved_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS idx_incidents_started ON incidents(started_at DESC);
+ALTER TABLE user_pipeline ADD COLUMN IF NOT EXISTS source TEXT;
