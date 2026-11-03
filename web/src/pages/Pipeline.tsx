@@ -175,7 +175,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
       <EmptyState
         icon={<KanbanSquare />}
         title="Your pipeline is empty"
-        body="Save a posting from Jobs, or add one you applied to elsewhere. The extension can add them automatically when you apply."
+        body="Every application lives here, from the jobs you save to the offers you get, with follow-up reminders. Save a posting from Jobs, or add one you applied to elsewhere; the extension can add them when you apply."
         action={
           <>
             <Button variant="primary" onClick={onAdd}>
@@ -267,7 +267,7 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
         )}
       </div>
       {needsNudge && (
-        <button type="button" onClick={() => onNudge(app)} className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-tint-yellow px-2.5 py-1 text-xs font-medium text-foreground hover:underline underline-offset-2 cursor-pointer">
+        <button type="button" onClick={() => onNudge(app)} className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning hover:underline underline-offset-2 cursor-pointer">
           <Mail className="size-3.5" />
           Follow-up due
         </button>

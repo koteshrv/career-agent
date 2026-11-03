@@ -78,7 +78,7 @@ export function AccountBilling() {
   const currency = sub.currency ?? 'INR';
   // A yearly subscription (no longer sold) has no display price: it reads "Every year".
   const current = sub.interval && sub.interval !== 'year' ? priceFor(planById(sub.plan), currency, sub.interval) : undefined;
-  const checkout = (interval: string, plan = sub.plan === 'free' ? 'pro' : sub.plan) =>
+  const checkout = (interval: string, plan = sub.plan === 'free' ? 'basic' : sub.plan) =>
     `/checkout?plan=${plan}&interval=${interval}&currency=${currency}&next=${encodeURIComponent('/account/billing')}`;
   // The API cancels a past_due subscription now (its period was not paid), so the user can pay for a new one.
   const pastDue = sub.status === 'past_due';
@@ -166,13 +166,6 @@ export function AccountBilling() {
             </Button>
           ) : pastDue || sub.status === 'canceled' ? null : (
             <>
-              {/* Up now (Basic's unused days are credited back once Pro is paid); down at renewal. */}
-              {sub.plan === 'basic' && (
-                <Button asChild variant="primary"><Link to={checkout('month', 'pro')}>Upgrade to Pro</Link></Button>
-              )}
-              {sub.plan === 'pro' && !sub.nextPlan && (!sub.cancelAtPeriodEnd || sub.once) && (
-                <Button asChild><Link to={checkout('month', 'basic')}>{sub.once ? 'Continue on Basic when it ends' : 'Switch to Basic at renewal'}</Link></Button>
-              )}
               {/* No resume: Razorpay cannot undo a cancellation. A one-time payment has nothing to cancel. */}
               {!sub.once && !sub.cancelAtPeriodEnd && (
                 <Button variant="danger" onClick={() => setConfirmCancel(true)} disabled={busy}>
@@ -264,7 +257,6 @@ export function AccountBilling() {
             <p className="font-medium text-foreground">You lose</p>
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               <li>{name}'s {credits[sub.plan].toLocaleString('en-IN')} AI credits a month (Free's {credits.free} apply again)</li>
-              {sub.plan === 'pro' && <li>Background matching and match alerts</li>}
             </ul>
           </div>
           {!pastDue && (

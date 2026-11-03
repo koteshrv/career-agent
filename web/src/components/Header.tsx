@@ -43,7 +43,7 @@ export function Header() {
                 className={({ isActive }) =>
                   cn(
                     'inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-xs px-3 text-sm font-medium transition-colors',
-                    isActive || (item.to === '/analytics' && /^\/(skills|insights|open)/.test(pathname)) ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    isActive || (item.to === '/analytics' && /^\/(skills|insights|open)/.test(pathname)) ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:text-foreground'
                   )
                 }
               >

@@ -47,7 +47,7 @@ export function Account() {
   if (!session) return null; // RequireAuth in App.tsx handles loading and signed-out
   const { user, subscription, usage } = session;
   const plan = planById(subscription.plan);
-  const isPro = subscription.plan === 'pro';
+  const isPro = subscription.plan !== 'free';
 
   const closeConfirm = () => {
     if (deleting) return;
@@ -106,12 +106,12 @@ export function Account() {
       </Section>
 
       {!BETA_FREE && <Section id="plan" title="Plan" description={BETA_FREE ? 'Free beta: every feature is free while we test.' : plan.tagline} panel actions={<PlanBadge plan={subscription.plan} />}>
-        {/* Every plan has a monthly pool (Free and Basic too); an account without one (an older API) gets the plan summary. */}
+        {/* Every plan has a monthly pool (Free too); an account without one (an older API) gets the plan summary. */}
         {usage.features || (usage.credits?.limit ?? usage.creditsIncluded) > 0 || (usage.credits?.bonus ?? 0) > 0 ? (
           <CreditMeter usage={usage} />
         ) : (
           <p className="text-sm text-muted-foreground max-w-prose">
-            Search, the pipeline, follow-ups and extension autofill are free.{!BETA_FREE && ' Pro adds AI match scores, drafts and resume import.'}
+            Search, the pipeline, follow-ups and extension autofill are free.{!BETA_FREE && ' Pro adds AI match scores, drafts, tailored resumes and resume import.'}
           </p>
         )}
         <AiUsageMeter className="mt-5 border-t border-border pt-5" />
@@ -149,7 +149,7 @@ export function Account() {
           <p className="text-sm text-foreground max-w-prose">
             This deletes your account and everything kept in it on our servers: your profile, pipeline, match scores, drafts,
             saved answers{keepsFiles ? ', resumes and documents' : ''}
-            {isPro && !BETA_FREE ? ', and ends your Pro subscription now, with no further charges' : ''}.
+            {isPro && !BETA_FREE ? ', and ends your Pro pass now, with no further charges' : ''}.
             {BETA_FREE ? ' Your account and everything in it is deleted.' : ' Invoices are kept, detached from your account, as tax law requires. Download your data first from Settings if you want a copy.'} The extension keeps its own copy on your computer until you clear it there.
           </p>
           <Button variant="danger" className="mt-4" onClick={() => setConfirmOpen(true)}>
@@ -182,7 +182,7 @@ export function Account() {
             <ul className="mt-1 list-disc pl-5 text-muted-foreground">
               <li>Your account, email and sign-in</li>
               <li>Your profile, pipeline, match scores, drafts and saved answers</li>
-              <li>{BETA_FREE ? 'Your AI usage history' : isPro ? 'Your Pro subscription, cancelled now with no further charges' : 'Your plan and AI usage history'}</li>
+              <li>{BETA_FREE ? 'Your AI usage history' : isPro ? 'Your Pro pass, cancelled now with no further charges' : 'Your plan and AI usage history'}</li>
               {keepsFiles && <li>Resumes and documents kept in your account</li>}
             </ul>
           </div>

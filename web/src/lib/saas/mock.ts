@@ -215,10 +215,9 @@ export const mockClient: SaasClient = {
     return delay(undefined, 100);
   },
 
-  // The mock plays the current API: Pro monthly and 3-month, Basic monthly, in INR; prices are the whole amount.
+  // The mock plays the current API: the 149 pass (stored as 'basic', sold as Pro) in INR; prices are the whole amount.
   listPlans: () => delay({
     plans: [
-      ...planById('pro').prices.filter((p) => p.currency === 'INR').map((p) => ({ ...p, plan: 'pro' as const })),
       ...planById('basic').prices.map((p) => ({ ...p, plan: 'basic' as const })),
     ],
     credits: { ...PLAN_CREDITS },

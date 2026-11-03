@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 type Toast = { id: number; message: string; tone: 'info' | 'success' | 'error' };
@@ -28,12 +28,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             key={t.id}
             className={cn(
               'pointer-events-auto flex items-center gap-2 rounded-md border bg-card px-3.5 py-2.5 text-sm shadow-lg',
-              t.tone === 'success' && 'border-success/30',
-              t.tone === 'error' && 'border-destructive/40'
+              t.tone === 'info' && 'border-primary/40',
+              t.tone === 'success' && 'border-success/40 bg-success-soft',
+              t.tone === 'error' && 'border-destructive/40 bg-destructive-soft'
             )}
           >
             {t.tone === 'success' && <CheckCircle2 className="size-4 text-success" />}
             {t.tone === 'error' && <AlertCircle className="size-4 text-destructive" />}
+            {t.tone === 'info' && <Info className="size-4 text-primary-text" />}
             <span>{t.message}</span>
           </div>
         ))}

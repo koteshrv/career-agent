@@ -19,7 +19,7 @@ interface UpgradeGateProps {
 
 /**
  * Wraps an AI control. Signed out: "Sign in to use AI". A plan without AI: "Upgrade" (opens the upgrade dialog).
- * Not enough credits left for this feature: on Pro a disabled "Credits used up, resets 1 Nov"; on Free and Basic the
+ * Not enough credits left for this feature: on Pro a disabled "Credits used up, resets 1 Nov"; on Free the
  * same words open the upgrade dialog. Otherwise the children.
  * The server re-checks every AI call; this only keeps people from hitting a 402.
  */
@@ -69,7 +69,7 @@ export function UpgradeGate({ feature, children, size = 'md', className }: Upgra
   const label = usage?.credits && left > 0
     ? `Needs ${credits(weight)} credits, ${credits(left)} left`
     : `${what} used up${day ? `, resets ${day}` : ''}`;
-  if ((usage?.credits || usage?.features) && plan !== 'pro') {
+  if ((usage?.credits || usage?.features) && plan !== 'pro' && plan !== 'basic') {
     const reason = usage?.credits
       ? limitInfo(402, { code: 'out_of_credits', needed: weight, left, resetsAt: resets }, plan)?.message
       : limitInfo(402, { code: 'allowance_exhausted', feature: allowance, limit: usage?.features?.[allowance]?.limit, resetsAt: resets }, plan)?.message;

@@ -342,7 +342,7 @@ function NotificationsSection() {
   // Self-hosted builds have no push, alerts or help pages.
   if (import.meta.env.VITE_APP_MODE === 'selfhosted' || (!BETA_FREE && !canPush && !installPrompt && !ios && !session)) return null;
   const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
-  // The match cron only runs for Pro (src/saas/matching.ts in the API); a Free or Basic account never gets a push.
+  // The match cron only runs for the retired Pro tier (src/saas/matching.ts in the API); the 149 Pro pass never gets a push.
   const pro = session?.subscription?.plan === 'pro';
 
   const toggle = async () => {
@@ -356,7 +356,7 @@ function NotificationsSection() {
       } else {
         const permission = await enablePush(data.publicKey);
         setOn(permission === 'granted');
-        if (permission === 'granted') toast(pro ? 'Notifications on. New matches will show up here.' : 'Notifications on. Alerts start once you are on Pro.', 'success');
+        if (permission === 'granted') toast(pro ? 'Notifications on. New matches will show up here.' : 'Notifications on. Match alerts are not switched on for your plan yet.', 'success');
         else toast(permission === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings.' : 'Notifications stay off until you allow them.', 'error');
       }
     } catch (e) {
@@ -384,7 +384,7 @@ function NotificationsSection() {
               className="mt-0.5 size-4 accent-primary"
             />
             <span>
-              <span className="block text-base font-medium text-foreground">New match alerts on this device <span className="ml-1 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-xs font-medium text-primary-text">Pro</span></span>
+              <span className="block text-base font-medium text-foreground">New match alerts on this device <ProBadge /></span>
               <span className="block text-sm text-muted-foreground mt-1">
                 {blocked && !on
                   ? 'Notifications are blocked for this site. Allow them in your browser\u2019s site settings, then come back.'
@@ -392,7 +392,7 @@ function NotificationsSection() {
               </span>
               {!pro && (
                 <span className="block text-sm text-muted-foreground mt-1">
-                  Alerts come from background matching, which is part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>. On Free and Basic you can turn this on, but nothing is sent.
+                  Alerts come from background matching, which is not switched on for any plan yet. You can turn this on, but nothing is sent.
                 </span>
               )}
             </span>
@@ -421,17 +421,17 @@ function NotificationsSection() {
   );
 }
 
-const ProBadge = () => <span className="ml-1 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-xs font-medium text-primary-text">Pro</span>;
+const ProBadge = () => <span className="ml-1 rounded-full bg-muted px-2 py-0.5 align-middle text-xs font-medium text-muted-foreground">Soon</span>;
 const ProOnly = ({ what }: { what: string }) => (
   <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
     <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-    <span>{what} are part of <Link to="/pricing" className="underline underline-offset-4">Pro</Link>.</span>
+    <span>{what} are not switched on for any plan yet.</span>
   </span>
 );
 
 type DigestChoice = 'off' | 'weekly' | 'daily';
 
-/** The email digest (POST /v1/cron/digest in the API): Pro only, off by default. Free and Basic see it locked. */
+/** The email digest (POST /v1/cron/digest in the API): off by default, and not switched on for any plan yet. */
 function EmailDigestRow({ pro }: { pro: boolean }) {
   const toast = useToast();
   const { data, mutate } = useServerProfile();

@@ -6,10 +6,10 @@ import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
 import { PlanBadge } from '../../components/billing/PlanBadge';
 import { useAuth } from '../../context/AuthContext';
-import { USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices, quarterlySaving } from '../../lib/saas/plans';
+import { SOLD_PLAN, USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices } from '../../lib/saas/plans';
 import { useCreditWeights, usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
-import { RESULT_LIMITS, creditBuys } from '../../lib/saas/limits';
-import type { BillingInterval, Currency } from '../../lib/saas/types';
+import { creditBuys } from '../../lib/saas/limits';
+import type { Currency } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { PlanCompare } from '../../components/billing/PlanCompare';
 import { BETA_FREE } from '../../lib/beta';
@@ -20,11 +20,11 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is Free really free?',
-    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Basic and Pro add more.',
+    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Pro adds 400.',
   },
   {
-    q: 'What does the paid pass include?',
-    a: 'Basic is one pass for 30 days with 400 AI credits: match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile, for the jobs you pick yourself. Credits reset when your next pass starts; they do not roll over.',
+    q: 'What does Pro include?',
+    a: 'Pro is one pass for 30 days with 400 AI credits, on top of everything in Free (search, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile, for the jobs you pick yourself. Credits reset when your next pass starts; they do not roll over.',
   },
   {
     q: 'Does it renew? Can I get a refund?',
@@ -32,7 +32,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What if I run out of AI credits?',
-    a: <>AI features pause until your credits reset, or you can move up a plan. Everything that does not use AI keeps working. See <Link to="/help/ai-credits" className={a}>AI credits and limits</Link>.</>,
+    a: <>AI features pause until your credits reset, or you can get Pro if you are on Free. Everything that does not use AI keeps working. See <Link to="/help/ai-credits" className={a}>AI credits and limits</Link>.</>,
   },
 ];
 
@@ -68,10 +68,9 @@ function PlanCard({ name, tagline, current, price, unit, billing, cta, points, p
   );
 }
 
-/** Free, Basic and Pro, with INR/USD prices; Pro also sells 3 months at once. Browsable without signing in. */
+/** Free and Pro (the one paid pass), in INR. Browsable without signing in. */
 function PricingPlans() {
   const { session } = useAuth();
-  const [proInterval, setProInterval] = useState<BillingInterval>('month');
   const catalogue = usePlanCatalogue();
   const credits = usePlanCredits();
   const buys = creditBuys(useCreditWeights());
@@ -90,96 +89,56 @@ function PricingPlans() {
 
   const sub = session?.subscription;
   const currentPlan = sub?.plan ?? null;
-  // The 3-month Pro shows only once the API sells it (an older API has no catalogue: monthly only). Basic is monthly only.
-  const offered = offeredPrices(catalogue.data, currency);
-  const basicPrice = offeredPrices(catalogue.data, currency, 'basic')[0];
-  const monthly = offered.find((p) => p.interval === 'month');
-  const quarter = offered.find((p) => p.interval === 'quarter');
-  const saving = quarterlySaving(offered);
-  const interval: BillingInterval = quarter ? proInterval : 'month';
+  const onPro = currentPlan === 'basic' || currentPlan === 'pro';
+  const proPrice = offeredPrices(catalogue.data, currency)[0];
   const signinFirst = (to: string) => (session ? to : `/signin?next=${encodeURIComponent(to)}`);
-  const checkoutLink = (plan: 'basic' | 'pro', i: BillingInterval) => signinFirst(`/checkout?plan=${plan}&interval=${i}&currency=${currency}`);
-  const manage = <Button asChild className="w-full"><Link to="/account/billing">Manage billing</Link></Button>;
-  const proCta = currentPlan === 'pro' ? manage : (
-    <Button asChild variant="primary" className="w-full">
-      <Link to={checkoutLink('pro', interval)}>{!session ? 'Sign in to get Pro' : currentPlan === 'basic' ? 'Upgrade to Pro' : 'Get Pro'}</Link>
-    </Button>
-  );
-  const basicCta = currentPlan === 'basic' ? manage : currentPlan === 'pro' ? (
-    <Button asChild className="w-full">
-      <Link to="/account/billing">{sub?.nextPlan === 'basic' ? 'Switching at renewal' : 'Switch at renewal'}</Link>
-    </Button>
+  const checkoutLink = `/checkout?plan=${SOLD_PLAN}&interval=month&currency=${currency}`;
+  const proCta = onPro ? (
+    <Button asChild className="w-full"><Link to="/account/billing">Manage billing</Link></Button>
   ) : (
-    <Button asChild className="w-full"><Link to={checkoutLink('basic', 'month')}>{session ? 'Get Basic' : 'Sign in to get Basic'}</Link></Button>
+    <Button asChild variant="primary" className="w-full"><Link to={signinFirst(checkoutLink)}>{session ? 'Get Pro' : 'Sign in to get Pro'}</Link></Button>
   );
   const freeCta = <Button asChild className="w-full"><Link to={session ? '/jobs' : '/signin'}>{session ? 'Go to jobs' : 'Create a free account'}</Link></Button>;
-  // Pro's own choice of how to pay, inside its card: the 3-month price is a Pro thing, not a page-wide toggle.
-  const radio = 'size-4 shrink-0 accent-primary';
-  const proBilling = quarter && monthly && currentPlan !== 'pro' ? (
-    <fieldset className="space-y-1.5">
-      <legend className="sr-only">How to pay for Pro</legend>
-      <label className="flex cursor-pointer items-center gap-2 text-foreground">
-        <input type="radio" name="pro-interval" className={radio} checked={interval === 'month'} onChange={() => setProInterval('month')} />
-        Monthly
-      </label>
-      <label className="flex cursor-pointer flex-wrap items-center gap-x-2 text-foreground">
-        <input type="radio" name="pro-interval" className={radio} checked={interval === 'quarter'} onChange={() => setProInterval('quarter')} />
-        3 months, {formatPrice(quarter)}
-        {saving > 0 && <span className="text-xs font-medium text-success">Save {saving}%</span>}
-      </label>
-    </fieldset>
-  ) : 'Billed monthly. Cancel any time.';
-  const hasBasic = Boolean(basicPrice);
-  const hasPro = Boolean(monthly);
   const n = (v: number) => v.toLocaleString('en-IN');
 
   return (
     <Page>
       <PageHeader
         title="Pricing"
-        description="Finding and tracking jobs is free. One paid pass adds the AI that reads each posting, scores your fit and drafts your applications."
+        description="One place to find jobs, apply, track every application, tailor a resume per job and autofill forms. Free covers all of it except the AI; Pro includes the whole workflow."
       />
 
-      <div className={cn('grid gap-x-4', hasBasic && hasPro ? 'md:grid-cols-3' : 'mx-auto max-w-3xl md:grid-cols-2')}>
+      <div className={cn('grid gap-x-4', proPrice ? 'md:grid-cols-2' : 'mx-auto max-w-md')}>
         <PlanCard
           name="Free"
-          tagline="Search, track and autofill."
+          tagline="Find, track and autofill."
           current={currentPlan === 'free'}
           price={formatPrice({ amount: 0, currency, interval: 'month' })}
           unit="forever"
           billing="No card needed."
           cta={freeCta}
-          points={[`${n(credits.free)} AI credits a month to try the AI`, 'Search, pipeline, autofill and export']}
+          points={['Search every indexed job', 'Application pipeline and follow-up reminders', 'Profile and one-click autofill in the extension', `${n(credits.free)} AI credits a month to try the AI`, 'Export your data any time']}
         />
-        {hasBasic && (
+        {proPrice && (
           <PlanCard
-            name="Basic"
-            tagline="AI for the jobs you pick."
-            current={currentPlan === 'basic'}
-            price={formatPrice(basicPrice)}
+            pro
+            name="Pro"
+            tagline="The whole workflow, with AI on every step."
+            current={onPro}
+            price={formatPrice(proPrice)}
             unit="for 30 days"
             billing="One payment, no auto-renew. Nothing to cancel."
-            cta={basicCta}
-            points={['Everything in Free', `${n(credits.basic)} AI credits a month`, 'Match scores, drafts and tailored resumes for the jobs you pick']}
+            cta={proCta}
+            points={[
+              'Everything in Free',
+              `${n(credits.basic)} AI credits a month`,
+              'Match score and fit summary for any job',
+              'Tailored resume, cover letter and outreach drafts per job',
+              'Answers to application questions in the extension',
+              'Resume read into your profile',
+            ]}
           />
         )}
-        {hasPro && <PlanCard
-          pro
-          name="Pro"
-          tagline="AI that reads every posting for you."
-          current={currentPlan === 'pro'}
-          price={monthly ? formatPrice(monthly) : '–'}
-          unit="for 30 days"
-          billing={proBilling}
-          cta={proCta}
-          points={[
-            hasBasic ? 'Everything in Basic' : 'Everything in Free',
-            `${n(credits.pro)} AI credits a month`,
-            'Background matching on every new posting',
-            'Match alerts by push or Telegram',
-            `${n(RESULT_LIMITS.pro)} results per search`,
-          ]}
-        />}
       </div>
       {USD_BILLING_ENABLED ? (
         <SegmentedControl<Currency>
@@ -202,7 +161,7 @@ function PricingPlans() {
       )}
 
       <div className="mt-12">
-        {hasPro && <Section title="Compare the plans" id="compare">
+        {proPrice && <Section title="Compare the plans" id="compare">
           <PlanCompare />
         </Section>}
         <Section title="What an AI credit buys" id="credits">
@@ -212,7 +171,7 @@ function PricingPlans() {
               An extension answer is one application question answered by the browser extension; filling the usual form fields never uses one.
             </p>
             <p>
-              Free includes {credits.free.toLocaleString('en-IN')} credits a month and the paid pass {credits.basic.toLocaleString('en-IN')}.
+              Free includes {credits.free.toLocaleString('en-IN')} credits a month and Pro {credits.basic.toLocaleString('en-IN')}.
             </p>
             <p>
               Credits reset every month and do not roll over. A request that fails uses nothing, and searching, filtering and tracking never

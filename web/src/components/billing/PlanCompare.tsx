@@ -1,10 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import { offeredPrices } from '../../lib/saas/plans';
 import { CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, RESULT_LIMITS, RESUME_LIMITS, credits as creditCount } from '../../lib/saas/limits';
-import { useCreditWeights, usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
-import type { PaidPlan, PlanId } from '../../lib/saas/types';
-import { SegmentedControl } from '../ui/segmented';
+import { useCreditWeights, usePlanCredits } from '../../lib/saas/hooks';
+import type { PlanId } from '../../lib/saas/types';
 import { cn } from '../../lib/utils';
 
 type Cell = boolean | string;
@@ -12,9 +10,8 @@ type Row = { label: ReactNode; note?: ReactNode; key: string; cells: Record<Plan
 type Group = { title: string; rows: Row[] };
 
 const n = (v: number) => v.toLocaleString('en-IN');
-const NAMES: Record<PlanId, string> = { free: 'Free', basic: 'Basic', pro: 'Pro' };
+const NAMES: Record<PlanId, string> = { free: 'Free', basic: 'Pro', pro: 'Pro' };
 const per = (p: Record<PlanId, number>): Record<PlanId, Cell> => ({ free: n(p.free), basic: n(p.basic), pro: n(p.pro) });
-const proOnly: Record<PlanId, Cell> = { free: false, basic: false, pro: true };
 const each = (w: number) => `${creditCount(w)} credit${w === 1 ? '' : 's'} each`;
 
 /** The basics every plan has, Free included: listed once under the table instead of a column of ticks. */
@@ -45,16 +42,9 @@ function planGroups(credits: Record<PlanId, number>, weights: typeof CREDIT_WEIG
       ],
     },
     {
-      title: 'Only in Pro',
-      rows: [
-        { key: 'matching', label: 'Background matching', note: 'AI reads every new posting and scores it for you every few hours, without using your credits', cells: proOnly },
-        { key: 'alerts', label: 'Match alerts by push or Telegram', cells: proOnly },
-      ],
-    },
-    {
       title: 'Limits',
       rows: [
-        { key: 'results', label: 'Results per search', note: `${n(RESULT_LIMITS.anon)} without an account`, cells: { free: n(RESULT_LIMITS.free), basic: n(RESULT_LIMITS.free), pro: n(RESULT_LIMITS.pro) } },
+        { key: 'results', label: 'Results per search', note: `${n(RESULT_LIMITS.anon)} without an account`, cells: { free: n(RESULT_LIMITS.free), basic: n(RESULT_LIMITS.free), pro: n(RESULT_LIMITS.free) } },
         { key: 'resumes', label: 'Resumes kept in your account', cells: per(RESUME_LIMITS) },
         { key: 'docs', label: 'Saved documents', note: `Tailored resumes and cover letters, kept ${DOCUMENT_DAYS} days`, cells: per(DOCUMENT_LIMITS) },
       ],
@@ -77,41 +67,27 @@ function Mark({ v }: { v: Cell }) {
   );
 }
 
-// The Pro column carries a soft tint top to bottom, the only emphasis on the table.
-const tint = (p: PlanId) => (p === 'pro' ? 'bg-primary-soft' : '');
+// The Pro column (stored as 'basic') carries a soft brand tint top to bottom, the only emphasis on the table.
+const PRO: PlanId = 'basic';
+const tint = (p: PlanId) => (p === PRO ? 'bg-primary-soft' : '');
 
-/**
- * Where Free, Basic and Pro differ, as one table grouped by kind, then the basics every plan shares in one list.
- * Basic shows once the API sells it. Phones show Free and one paid plan at a time, with a switcher above.
- */
+/** Where Free and Pro differ, as one table grouped by kind, then the basics every plan shares in one list. */
 export function PlanCompare({ className }: { className?: string }) {
   const credits = usePlanCredits();
   const weights = { ...CREDIT_WEIGHTS, ...useCreditWeights() };
-  const hasBasic = offeredPrices(usePlanCatalogue().data, 'INR', 'basic').length > 0;
-  const plans: PlanId[] = hasBasic ? ['free', 'basic', 'pro'] : ['free', 'pro'];
-  const [picked, setPicked] = useState<PaidPlan>('pro');
-  // On phones only Free and the picked paid plan show.
-  const shown = (p: PlanId) => (hasBasic && p !== 'free' && p !== picked ? 'hidden sm:table-cell' : '');
+  const plans: PlanId[] = ['free', PRO];
+  const shown = (_p: PlanId) => '';
   const groups = planGroups(credits, weights);
 
   return (
     <div className={className}>
-      {hasBasic && (
-        <SegmentedControl<PaidPlan>
-          ariaLabel="Compare Free with"
-          className="mb-4 sm:hidden"
-          value={picked}
-          onChange={setPicked}
-          options={[{ value: 'basic', label: 'Free vs Basic' }, { value: 'pro', label: 'Free vs Pro' }]}
-        />
-      )}
       <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm sm:text-base">
         <caption className="sr-only">How {plans.map((p) => NAMES[p]).join(', ')} differ</caption>
         <thead>
           <tr>
             <td />
             {plans.map((p) => (
-              <th key={p} scope="col" className={cn('w-[27%] sm:w-36', tint(p), shown(p), p === 'pro' && 'rounded-t-md', 'px-2 pt-3 pb-2 text-center text-sm font-medium text-foreground')}>
+              <th key={p} scope="col" className={cn('w-[27%] sm:w-36', tint(p), shown(p), p === PRO && 'rounded-t-md', 'px-2 pt-3 pb-2 text-center text-sm font-medium text-foreground')}>
                 {NAMES[p]}
               </th>
             ))}
@@ -134,7 +110,7 @@ export function PlanCompare({ className }: { className?: string }) {
                     {row.note && <span className="mt-0.5 block text-xs text-muted-foreground">{row.note}</span>}
                   </th>
                   {plans.map((p) => (
-                    <td key={p} className={cn(tint(p), shown(p), 'px-2 py-3 text-center', last ? p === 'pro' && 'rounded-b-md' : 'border-b border-border')}>
+                    <td key={p} className={cn(tint(p), shown(p), 'px-2 py-3 text-center', last ? p === PRO && 'rounded-b-md' : 'border-b border-border')}>
                       <Mark v={row.cells[p]} />
                     </td>
                   ))}

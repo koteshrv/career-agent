@@ -65,7 +65,7 @@ function periodEnd(interval: BillingInterval) {
 }
 
 /**
- * Order summary and payment for Basic or Pro: a subscription through Razorpay Checkout.js (subscription_id), or one
+ * Order summary and payment for Pro (the 149 pass, stored as 'basic'): a subscription through Razorpay Checkout.js (subscription_id), or one
  * payment with no auto-renew (order_id) for cards and UPI apps that cannot hold a mandate. A Basic account buying Pro
  * is the upgrade; a Pro account choosing Basic schedules the switch for its renewal (POST /v1/billing/change-plan).
  */
@@ -75,7 +75,7 @@ export function Checkout() {
   const location = useLocation();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const credits = usePlanCredits();
-  const plan: PaidPlan = params.get('plan') === 'basic' ? 'basic' : 'pro';
+  const plan: PaidPlan = params.get('plan') === 'pro' ? 'pro' : 'basic'; // 'basic' is the pass sold as Pro
   const sub = session?.subscription;
   // Pro choosing Basic: a switch at renewal, not a purchase now.
   const downgrade = !!sub && sub.plan === 'pro' && plan === 'basic' && live(sub);
@@ -216,10 +216,10 @@ export function Checkout() {
       <Page>
         <div role="status" className="rounded-md border border-border bg-card p-6">
           <CheckCircle2 aria-hidden="true" className="size-8 text-success" />
-          <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{downgrade ? `Basic starts on ${end || 'your renewal'}` : `You are on ${name}`}</h1>
+          <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{downgrade ? `Pro starts on ${end || 'your renewal'}` : `You are on ${name}`}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {downgrade
-              ? `Nothing was charged today. Pro stays on until ${end || 'its period ends'}, then Basic starts at ${price ? formatPrice(price) : 'its price'} a month.`
+              ? `Nothing was charged today. The current plan stays on until ${end || 'its period ends'}, then Pro starts at ${price ? formatPrice(price) : 'its price'} a month.`
               : <>Payment received. A receipt is on its way to {session.user.email}
                 {end ? (sub.once ? `. ${name} lasts until ${end} and does not renew` : `, and ${name} renews on ${end}`) : ''}.</>}
           </p>
@@ -230,7 +230,7 @@ export function Checkout() {
               <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
                 <li>Open any job and choose Evaluate to get a match score and fit summary.</li>
                 <li>Draft a cover letter or application answers from the Drafts page.</li>
-                {plan === 'pro' && <li>Turn on match alerts in Settings: new jobs are scored for you every few hours.</li>}
+                <li>Install the extension to autofill applications and answer questions with your credits.</li>
               </ul>
             </>
           )}
@@ -249,8 +249,8 @@ export function Checkout() {
     return (
       <Page>
         <PageHeader
-          title={scheduled ? `Basic starts on ${startsOn}` : `You already have ${planName(sub.plan)}`}
-          description={scheduled ? 'Your switch is scheduled. Pro stays on until then.' : 'There is nothing to pay. Manage your plan and receipts from billing.'}
+          title={scheduled ? `Pro starts on ${startsOn}` : `You already have ${planName(sub.plan)}`}
+          description={scheduled ? 'Your switch is scheduled. Your current plan stays on until then.' : 'There is nothing to pay. Manage your plan and receipts from billing.'}
         />
         <CreditMeter usage={session.usage} className="max-w-sm" />
         <div className="mt-6 flex flex-wrap gap-2">
@@ -277,7 +277,7 @@ export function Checkout() {
   const switchHref = `/checkout?${new URLSearchParams({ ...Object.fromEntries(params), interval: otherInterval, currency })}`;
   const period = PERIOD[interval];
   const payOnceLabel = `Pay once for ${period === 'month' ? '1 month' : period}`;
-  const title = downgrade ? 'Switch to Basic at renewal' : upgrade ? 'Upgrade to Pro' : `Get ${name}`;
+  const title = downgrade ? 'Switch to Pro at renewal' : upgrade ? 'Upgrade to Pro' : `Get ${name}`;
 
   return (
     <Page>
@@ -312,14 +312,14 @@ export function Checkout() {
         </dl>
         <p className="mt-2 text-sm text-muted-foreground">
           {downgrade
-            ? `Pro stays on until ${startsOn}. Then Basic starts at ${formatPrice(price)} a month and renews until you cancel. You authorise it now; nothing is charged today.`
+            ? `Your current plan stays on until ${startsOn}. Then Pro starts at ${formatPrice(price)} a month and renews until you cancel. You authorise it now; nothing is charged today.`
             : once
               ? `One payment. It does not renew: when it ends on ${fmtDate(periodEnd(interval))} you move to Free, and you can pay again any time.`
               : 'Renews automatically at the same price until you cancel; cancel any time from Account › Billing.'}{' '}
           {!downgrade && 'A receipt is emailed after payment.'}
         </p>
         {upgrade && (
-          <p className="mt-2 text-sm text-foreground">Basic stops when Pro starts, and its unused days are credited back to your payment method.</p>
+          <p className="mt-2 text-sm text-foreground">Your 149 plan stops when the higher plan starts, and its unused days are credited back to your payment method.</p>
         )}
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">

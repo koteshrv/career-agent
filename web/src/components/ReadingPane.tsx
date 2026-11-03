@@ -296,7 +296,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   <FileText />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-foreground">Tailored resume{hasResume && (resumeReady ? <span className="ml-2 rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium">Ready</span> : <span className="ml-2 rounded-full bg-tint-yellow px-2 py-0.5 text-xs font-medium" title="The LaTeX is saved but no PDF was typeset. Open it to fix and recompile.">No PDF yet</span>)}</span>
+                  <span className="block text-sm font-medium text-foreground">Tailored resume{hasResume && (resumeReady ? <span className="ml-2 rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">Ready</span> : <span className="ml-2 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning" title="The LaTeX is saved but no PDF was typeset. Open it to fix and recompile.">No PDF yet</span>)}</span>
                   <span className="block text-xs text-muted-foreground">{hasResume ? 'Open the PDF you made for this posting.' : 'Reorders and rewords your bullets for this role.'}</span>
                 </span>
               </button>
@@ -309,7 +309,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   <PenLine />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-foreground">Cover letter{hasLetter && <span className="ml-2 rounded-full bg-tint-green px-2 py-0.5 text-xs font-medium">Ready</span>}</span>
+                  <span className="block text-sm font-medium text-foreground">Cover letter{hasLetter && <span className="ml-2 rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">Ready</span>}</span>
                   <span className="block text-xs text-muted-foreground">{hasLetter ? 'Open the letter you made for this posting.' : 'Three short paragraphs in your voice, ready to edit.'}</span>
                 </span>
               </button>
@@ -324,7 +324,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </section>
           )}
           {evaluation && (
-            <section aria-label="AI evaluation" className={cn('mt-5 rounded-md border border-border p-3.5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
+            <section aria-label="AI evaluation" className={cn('mt-5 rounded-md border border-border p-3.5', evaluation.verdict === 'PASS' ? 'bg-success-soft' : evaluation.verdict === 'MARGINAL' ? 'bg-warning-soft' : 'bg-muted')}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-lg font-medium tabular-nums text-foreground">{score100(evaluation)}<span className="text-sm text-muted-foreground">/100</span></span>
                 <span className="text-sm font-medium text-foreground">{VERDICT_LABEL[evaluation.verdict]}</span>
