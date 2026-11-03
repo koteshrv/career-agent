@@ -8,7 +8,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 /** The one inline spinner: for buttons and one-line waits. */
 export function Spinner({ className }: { className?: string }) {
-  return <Loader2 aria-hidden="true" className={cn('motion-safe:animate-spin text-primary-text', className)} />;
+  return <Loader2 aria-hidden="true" className={cn('motion-safe:animate-spin', className)} />;
 }
 
 /** Placeholder for a page or panel that is still loading: a title bar and a few text lines. */

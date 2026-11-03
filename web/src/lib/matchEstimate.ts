@@ -25,7 +25,7 @@ export function estimateText(e: Pick<Estimate, 'match' | 'match_label'>): string
   return typeof e.match === 'number' ? `${WORD[labelOf(e.match, e.match_label)]} · ${clamp(e.match)}` : null;
 }
 
-export const TINT = { strong: 'bg-success-soft text-success', good: 'bg-info-soft text-info', fair: 'bg-warning-soft text-warning', low: 'bg-muted' } as const;
+export const TINT = { strong: 'bg-tint-green', good: 'bg-tint-green', fair: 'bg-tint-yellow', low: 'bg-muted' } as const;
 
 /** "You have: Python, FastAPI" (at most `max` names; all when omitted), null when empty or unknown. */
 export function haveLine(have?: string[], max?: number): string | null {

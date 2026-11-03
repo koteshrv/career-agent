@@ -6,12 +6,7 @@
 
 /*
  * Design tokens. Three radii with meaning (controls 4, panels 8, dialogs 12), two shadows,
- * a 14px type base, and a restrained colour system on top of the neutrals: one brand hue (--accent: primary buttons,
- * links, active nav, focus rings, the logo) and five state colours that each mean one thing:
- *   processing (--accent family): AI is working / in progress     success (--good): done, offer, strong match
- *   warning (--warn): needs attention, maybe                      danger (--danger): failed, destructive
- *   info (--info): neutral facts, "applied"
- * Each has a text colour and a -soft ground; every text/ground pair is >= 4.5:1 in both themes.
+ * a 14px type base, and one accent that only ever means "selected" or "you can act here".
  */
 @theme {
   --font-sans: 'Google Sans Variable', 'Google Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -71,11 +66,6 @@
   --color-accent-foreground: var(--ink);
   --color-destructive: var(--danger);
   --color-destructive-foreground: #ffffff;
-  --color-destructive-soft: var(--danger-soft);
-  --color-processing: var(--accent-text);
-  --color-processing-soft: var(--accent-soft);
-  --color-info: var(--info);
-  --color-info-soft: var(--info-soft);
   --color-success: var(--good);
   --color-success-soft: var(--good-soft);
   --color-warning: var(--warn);
@@ -86,10 +76,10 @@
   --color-tint-pink: var(--tint-pink);
   --color-tint-blue: var(--tint-blue);
   --color-dot-yellow: #d4a017;
-  --color-dot-green: var(--good-dot);
-  --color-dot-lavender: var(--accent);
+  --color-dot-green: #2fa866;
+  --color-dot-lavender: #8b6ee6;
   --color-dot-pink: #e0605a;
-  --color-dot-blue: var(--info-dot);
+  --color-dot-blue: #4d8bff;
   --color-border: var(--line);
   --color-border-strong: var(--line-strong);
   --color-input: var(--line);
@@ -106,17 +96,12 @@
     --line-strong: #d0d0d0;
     --ink: #171717;
     --ink-muted: #707070;
-    --accent: #4338ca;
+    --accent: #171717;
     --accent-ink: #ffffff;
-    --accent-text: #4338ca;
-    --accent-soft: #ecebfd;
-    --danger: #b3261e;
-    --danger-soft: #fde3e2;
-    --info: #0a62a8;
-    --info-soft: #e1f0fb;
-    --info-dot: #2f86d6;
-    --good-dot: #2fa866;
-    --good: #15703b;
+    --accent-text: #171717;
+    --accent-soft: #f0f0f0;
+    --danger: #c0392b;
+    --good: #1a7542;
     --good-soft: #dff5e8;
     --warn: #8a5a00;
     --warn-soft: #fbf0c8;
@@ -136,16 +121,11 @@
     --line-strong: #3b3b3b;
     --ink: #ececec;
     --ink-muted: #8f8f8f;
-    --accent: #8b8dfa;
+    --accent: #ececec;
     --accent-ink: #0b0b0b;
-    --accent-text: #b4b6ff;
-    --accent-soft: #25264f;
-    --danger: #f2928a;
-    --danger-soft: #3d2426;
-    --info: #6bb6f0;
-    --info-soft: #12304a;
-    --info-dot: #4d9be0;
-    --good-dot: #3fbf7a;
+    --accent-text: #ececec;
+    --accent-soft: #1f1f1f;
+    --danger: #f0867a;
     --good: #6fcf97;
     --good-soft: #163526;
     --warn: #e2b250;
@@ -230,9 +210,9 @@
     color: var(--ink);
   }
 
-  /* The brand hue, offset 2px so it also shows around a brand-filled button. */
+  /* Ink, not a border grey: it has to show around a dark primary button and on every palette. */
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 
@@ -295,12 +275,14 @@
   }
 }
 
-/* Logo: the chevron slides in once on load and nudges on hover. Reduced motion: still. */
+/* Logo: the chevrons slide in once on load (the trailing one stays faint), and nudge on hover. Reduced motion: still. */
 .ca-c { transform-box: view-box; --o: 1; opacity: var(--o); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
 @keyframes ca-go { from { transform: translateX(-5px); opacity: 0; } 55% { opacity: var(--o); } to { transform: none; opacity: var(--o); } }
 @media (prefers-reduced-motion: no-preference) {
   .ca-c { animation: ca-go .8s cubic-bezier(.2,.7,.2,1) .15s backwards; }
+  .ca-c.ca-trail { animation-delay: 0s; }
   .ca-logo:hover .ca-c { transform: translateX(1.6px); }
+  .ca-logo:hover .ca-c.ca-trail { transform: translateX(.6px); }
 }
 
 /* Landing hero: logo wall drift. Decorative; stills under reduced motion. */
