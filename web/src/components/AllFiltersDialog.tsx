@@ -11,6 +11,7 @@ import { jobsParams, profilePlace, terms } from '../lib/jobQuery';
 import { parseQuery } from '../lib/nlquery';
 import { CATEGORIES, EMPLOYMENT, SENIORITY, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
+import { countries, countryName } from '../lib/countries';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { SavedSearch } from '../lib/saas/client';
 
@@ -164,7 +165,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const kws = terms(g('q'));
   const basics = [
     g('company') && { keys: 'company', label: g('company') },
-    g('country') && { keys: 'country', label: countriesData?.countries.find((c) => c.code === g('country'))?.name ?? g('country') },
+    g('country') && { keys: 'country', label: countryName(g('country')) },
     g('workplace_type') && { keys: 'workplace_type', label: WORKPLACE.find((w) => w.value === g('workplace_type'))?.label ?? g('workplace_type') },
     g('date') && { keys: 'date', label: DATES.find((d) => d.value === g('date'))?.label ?? g('date') },
     g('hidden') && { keys: 'hidden', label: 'Hidden jobs shown' },
@@ -272,7 +273,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                 <Sub>Country</Sub>
                 <select aria-label="Country" className={select} value={countryValue} onChange={(e) => (e.target.value === ANYWHERE ? set({ country: null, anywhere: '1' }) : set({ country: e.target.value, anywhere: null }))}>
                   <option value={ANYWHERE}>Anywhere</option>
-                  {(countriesData?.countries || []).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  {(countriesData?.countries ?? countries()).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                 </select>
               </div>
               <div><Sub>Cities</Sub><Chips label="Cities" options={CITIES.map((c) => ({ value: c, label: c }))} value={list('cities')} onPick={(v) => toggleList('cities', v)} counts={counts('city')} /></div>

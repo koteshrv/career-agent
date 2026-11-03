@@ -10,6 +10,7 @@ import { jobsParams, excludeTerms, profilePlace, placeRank, openToAllows } from 
 import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
+import { defaultCountry } from '../lib/defaultCountry';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
@@ -59,13 +60,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const profileReady = useProfileReadyForAi();
   const needsResume = !profileReady && evaluateGate === 'ok';
 
+  // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else India, and search that country.
+  const [implicitCountry, setImplicitCountry] = useState('');
   const extraKey = new URLSearchParams(FILTER_KEYS.flatMap((k) => (searchParams.get(k) ? [[k, searchParams.get(k)!] as [string, string]] : []))).toString();
   const extraParams = useMemo(() => new URLSearchParams(extraKey), [extraKey]);
   const filters = {
     q: searchParams.get('q') || '',
     company: searchParams.get('company') || '',
     date: searchParams.get('date') || '',
-    country: searchParams.get('country') || '',
+    country: searchParams.get('country') || (searchParams.get('anywhere') === '1' ? '' : implicitCountry),
     workplace: searchParams.get('workplace_type') || '',
     // The search box's parsed filters and the filter bar's choices (see lib/searchFilters.ts).
     extra: extraParams,
@@ -192,6 +195,14 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       setIsRetrying(false);
     }
   };
+
+  const needsCountry = !matches && !implicitCountry && !searchParams.get('country') && !filters.anywhere && Boolean(data?.[0]) && !data![0].country;
+  useEffect(() => {
+    if (!needsCountry) return;
+    let live = true;
+    fetch('/api/geo').then((r) => r.json()).catch(() => null).then((g) => { if (live) setImplicitCountry(defaultCountry({ geo: g?.country })); });
+    return () => { live = false; };
+  }, [needsCountry]);
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
   // One estimate per job: from the candidates themselves, else POST /v1/matches/estimate for the loaded postings (signed in only).
