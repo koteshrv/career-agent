@@ -197,3 +197,96 @@ describe('admin extras', () => {
     expect((await as('GET', '/v1/admin/export/payments.csv')).body).toMatch(/^id,email,provider/);
   });
 });
+
+describe('user invite links', () => {
+  const mine = async (u: U) => (await call(u, 'GET', '/v1/referrals/mine')).json();
+  const proDays = async (id: string) =>
+    (await pool.query(`SELECT COALESCE(SUM(EXTRACT(EPOCH FROM current_period_end - now()) / 86400), 0)::float AS d FROM subscriptions WHERE user_id = $1 AND status = 'active'`, [id])).rows[0].d as number;
+
+  it('makes a stable link per user, lazily, and needs sign-in', async () => {
+    const u = await user();
+    expect((await call(null, 'GET', '/v1/referrals/mine')).statusCode).toBe(401);
+    const a = await mine(u);
+    expect(a).toMatchObject({ invited: 0, joined: 0, rewarded: 0, days_earned: 0, invitee_days: 7, inviter_days: 7, cap: 10 });
+    expect((await mine(u)).code).toBe(a.code);
+    expect((await call(null, 'GET', `/v1/ref/${a.code}`)).json()).toEqual({ valid: true, days: 7, plan: 'pro', by_friend: true });
+    expect((await mine(u)).invited).toBe(1);
+  });
+
+  it('gives the invitee 7 Pro days and the inviter 7 more, audited', async () => {
+    const inviter = await user();
+    const { code } = await mine(inviter);
+    const friend = await user('friend@example.com');
+    const r = await call(friend, 'POST', `/v1/ref/${code}/redeem`, {});
+    expect(r.json()).toMatchObject({ ok: true, days: 7, plan: 'pro', by_friend: true });
+    expect(await proDays(friend.id)).toBeGreaterThan(6);
+    expect(await proDays(inviter.id)).toBeGreaterThan(6);
+    expect((await call(inviter, 'GET', '/v1/auth/session')).json().subscription).toMatchObject({ plan: 'pro' });
+    expect(await mine(inviter)).toMatchObject({ joined: 1, rewarded: 1, days_earned: 7 });
+    expect((await pool.query(`SELECT 1 FROM admin_audit WHERE action = 'referral_reward' AND target = $1`, [inviter.id])).rowCount).toBe(1);
+    expect((await pool.query(`SELECT 1 FROM subscriptions WHERE user_id = $1 AND provider_subscription_id LIKE 'admin_referral_reward_%'`, [inviter.id])).rowCount).toBe(1);
+    // a second friend extends the inviter's pass instead of adding a row
+    await call(await user(), 'POST', `/v1/ref/${code}/redeem`, {});
+    expect(await proDays(inviter.id)).toBeGreaterThan(13);
+    expect((await pool.query(`SELECT COUNT(*)::int AS n FROM subscriptions WHERE user_id = $1`, [inviter.id])).rows[0].n).toBe(1);
+  });
+
+  it('refuses self referral, a second referral and paid users', async () => {
+    const inviter = await user();
+    const { code } = await mine(inviter);
+    expect((await call(inviter, 'POST', `/v1/ref/${code}/redeem`, {})).statusCode).toBe(409);
+    const friend = await user();
+    expect((await call(friend, 'POST', `/v1/ref/${code}/redeem`, {})).statusCode).toBe(200);
+    expect((await call(friend, 'POST', `/v1/ref/${(await mine(await user())).code}/redeem`, {})).statusCode).toBe(409);
+    const payer = await user();
+    await pool.query(
+      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
+       VALUES ($1, 'razorpay', 'sub_x', 'basic', 'active', 'month', 'INR', 149, now() + interval '5 days')`, [payer.id]
+    );
+    expect((await call(payer, 'POST', `/v1/ref/${code}/redeem`, {})).statusCode).toBe(409);
+    expect(await proDays(inviter.id)).toBeGreaterThan(6); // only the one real friend
+    expect((await mine(inviter)).rewarded).toBe(1);
+  });
+
+  it('rewards the inviter at most REFERRAL_INVITER_CAP times, the invitee still gets the pass', async () => {
+    process.env.REFERRAL_INVITER_CAP = '2';
+    try {
+      const inviter = await user();
+      const { code } = await mine(inviter);
+      const friends = [await user(), await user(), await user()];
+      for (const f of friends) expect((await call(f, 'POST', `/v1/ref/${code}/redeem`, {})).statusCode).toBe(200);
+      expect(await mine(inviter)).toMatchObject({ joined: 3, rewarded: 2, days_earned: 14 });
+      expect(await proDays(friends[2].id)).toBeGreaterThan(6);
+      expect((await pool.query(`SELECT reward_status FROM referral_redemptions WHERE user_id = $1`, [friends[2].id])).rows[0].reward_status).toBe('capped');
+    } finally { delete process.env.REFERRAL_INVITER_CAP; }
+  });
+
+  it('gives the inviter nothing for the same network, a throwaway address or a lookalike address', async () => {
+    const inviter = await user('jane.doe@gmail.com');
+    const { code } = await mine(inviter);
+    await pool.query(`INSERT INTO sessions (id, user_id, expires_at, ip_hash) VALUES ('s-net', $1, now() + interval '1 day', $2)`, [inviter.id, hashClientIp('127.0.0.1')]);
+    const status = async (f: U) => {
+      expect((await call(f, 'POST', `/v1/ref/${code}/redeem`, {})).statusCode).toBe(200);
+      return (await pool.query('SELECT reward_status FROM referral_redemptions WHERE user_id = $1', [f.id])).rows[0].reward_status;
+    };
+    expect(await status(await user('pal@example.com'))).toBe('same_network');
+    await pool.query(`DELETE FROM sessions WHERE id = 's-net'`);
+    expect(await status(await user('x@mailinator.com'))).toBe('disposable_email');
+    expect(await status(await user('janedoe+2@gmail.com'))).toBe('self');
+    expect(await proDays(inviter.id)).toBe(0);
+    expect(await mine(inviter)).toMatchObject({ joined: 3, rewarded: 0 });
+  });
+
+  it('shows user links apart from the owner links in the admin list, with totals', async () => {
+    await mk();
+    const inviter = await user();
+    const { code } = await mine(inviter);
+    await call(await user(), 'POST', `/v1/ref/${code}/redeem`, {});
+    const b = (await as('GET', '/v1/admin/referrals')).json();
+    expect(b.items).toHaveLength(1);
+    expect(b.items[0].kind).toBe('admin');
+    expect(b.user_links).toHaveLength(1);
+    expect(b.user_links[0]).toMatchObject({ owner_email: inviter.email, redemptions: 1, rewarded: 1 });
+    expect(b.user_totals).toMatchObject({ links: 1, redemptions: 1, rewarded: 1, rejected: 0 });
+  });
+});

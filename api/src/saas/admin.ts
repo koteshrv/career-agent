@@ -32,7 +32,7 @@ export const audit = (admin: { email: string }, action: string, target: string |
 
 type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
 /** Extends the user's live admin pass of the same plan, else starts one (stacking after any live paid period). Shared with referral redemption. */
-export async function grantAdminPass(q: Q, userId: string, plan: string, days: number): Promise<{ extended: boolean; subscriptionId: string }> {
+export async function grantAdminPass(q: Q, userId: string, plan: string, days: number, idPrefix = 'admin'): Promise<{ extended: boolean; subscriptionId: string }> {
   const extended = await q.query(
     `UPDATE subscriptions SET current_period_end = current_period_end + make_interval(days => $3::int), updated_at = now()
      WHERE id = (SELECT id FROM subscriptions WHERE user_id = $1 AND provider = 'admin' AND plan = $2 AND status = 'active'
@@ -48,7 +48,7 @@ export async function grantAdminPass(q: Q, userId: string, plan: string, days: n
        -- Stacks after a live paid period, so a short grant never shortens what the user already paid for.
        GREATEST(now(), COALESCE((SELECT MAX(current_period_end) FROM subscriptions WHERE user_id = $1 AND status = 'active'), now()))
          + make_interval(days => $4::int), TRUE, TRUE) RETURNING id`,
-    [userId, `admin_${randomUUID()}`, plan, days]
+    [userId, `${idPrefix}_${randomUUID()}`, plan, days]
   );
   return { extended: false, subscriptionId: ins.rows[0].id };
 }

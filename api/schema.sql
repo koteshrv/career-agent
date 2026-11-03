@@ -800,3 +800,10 @@ CREATE TABLE IF NOT EXISTS referral_redemptions (
     subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL,
     PRIMARY KEY (link_id, user_id)
 );
+
+-- 0042_user_referral_links: see migrations/0042_user_referral_links.sql.
+ALTER TABLE referral_links ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'admin';
+ALTER TABLE referral_links ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_referral_links_owner ON referral_links(owner_user_id) WHERE owner_user_id IS NOT NULL;
+ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_status TEXT;
+ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL;
