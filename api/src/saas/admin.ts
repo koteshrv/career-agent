@@ -354,6 +354,18 @@ export async function adminRoutes(app: FastifyInstance) {
     return { count: r.rowCount };
   });
 
+  // The ops dashboard's numbers (host load, AI usage, pipeline) for the System tab. ops-api's /local/* needs its shared token;
+  // the token stays server side. Not configured (no OPS_URL/OPS_TOKEN) means the tab says so instead of failing.
+  app.get('/v1/admin/system', async (request) => {
+    await requireAdmin(request);
+    const base = process.env.OPS_URL, token = process.env.OPS_TOKEN;
+    if (!base || !token) return { configured: false };
+    const get = (path: string) => fetch(`${base}${path}`, { headers: { 'x-ops-token': token }, signal: AbortSignal.timeout(4000) })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const [host, ai, pipeline, supervisor] = await Promise.all([get('/local/host'), get('/local/ai-usage'), get('/local/pipeline'), get('/local/supervisor')]);
+    return { configured: true, host, ai, pipeline, supervisor };
+  });
+
   app.get('/v1/admin/payments', async (request, reply) => {
     await requireAdmin(request);
     const limit = limitOf((request.query as { limit?: string }).limit, 50, 200);
