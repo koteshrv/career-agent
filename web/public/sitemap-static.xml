@@ -61,11 +61,6 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://careeragent.fyi/open</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
     <loc>https://careeragent.fyi/status</loc>
     <changefreq>daily</changefreq>
     <priority>0.6</priority>

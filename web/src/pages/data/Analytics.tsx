@@ -5,10 +5,24 @@ import { X } from 'lucide-react';
 import { Page, PageHeader } from '../../components/ui/page';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Bars } from '../../components/Bars';
-import { fetchExplore } from '../../lib/statsApi';
-import { FACETS, countryName, facetParams, jobsLink, label, nf, toggleFilter, type Explore, type Facet } from '../../lib/stats';
+import { fetchExplore, fetchOverview } from '../../lib/statsApi';
+import { FACETS, countryName, facetParams, jobsLink, label, nf, toggleFilter, type Explore, type Facet, type Overview } from '../../lib/stats';
 
 const TITLES: Record<Facet, string> = { country: 'Country', city: 'City', category: 'Category', skill: 'Skill', seniority: 'Seniority', work_mode: 'Work mode', experience: 'Experience' };
+
+/** Jobs added per day as one inline SVG of bars. */
+function Daily({ days }: { days: Overview['added_last_30d'] }) {
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const w = 300, h = 80, bw = w / days.length;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Jobs added per day, last ${days.length} days: ${days.map((d) => `${d.date} ${d.count}`).join(', ')}`} className="h-24 w-full">
+      {days.map((d, i) => {
+        const bh = Math.max(1, (d.count / max) * (h - 4));
+        return <rect key={d.date} x={i * bw + 1} y={h - bh} width={Math.max(1, bw - 2)} height={bh} rx="1" className="fill-primary/60"><title>{`${d.date}: ${d.count}`}</title></rect>;
+      })}
+    </svg>
+  );
+}
 
 /** Job market explorer: the URL holds the filters, the API returns the total and every facet's counts for them. */
 export function Analytics() {
@@ -28,6 +42,9 @@ export function Analytics() {
     }, 250);
     return () => { clearTimeout(t); ctl.abort(); };
   }, [key, tries]);
+
+  const [days, setDays] = useState<Overview['added_last_30d']>([]);
+  useEffect(() => { const ctl = new AbortController(); fetchOverview(ctl.signal).then((o) => setDays(o.added_last_30d ?? [])).catch(() => {}); return () => ctl.abort(); }, []);
 
   const toggle = (f: Facet, v: string) => setSp(toggleFilter(filters, f, v), { replace: true });
   const chips = FACETS.flatMap((f) => filters.getAll(f).map((v) => ({ f, v })));
@@ -79,6 +96,14 @@ export function Analytics() {
             );
           })}
         </div>
+      )}
+
+      {days.length > 0 && !chips.length && (
+        <section className="mt-10 max-w-xl" aria-labelledby="added-daily">
+          <h2 id="added-daily" className="mb-2 text-sm font-medium text-muted-foreground">Jobs added per day</h2>
+          <Daily days={days} />
+          <p className="mt-1 text-xs text-muted-foreground">Last {days.length} days, {nf.format(days.reduce((a, x) => a + x.count, 0))} added. One open posting on an employer’s own career site is one job; a role listed twice counts once.</p>
+        </section>
       )}
     </Page>
   );

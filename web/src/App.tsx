@@ -33,7 +33,6 @@ const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.P
 const Portals = lazy(() => import('./pages/Portals').then((m) => ({ default: m.Portals })));
 const Logs = lazy(() => import('./pages/Logs').then((m) => ({ default: m.Logs })));
 const Analytics = lazy(() => import('./pages/data/Analytics').then((m) => ({ default: m.Analytics })));
-const Open = lazy(() => import('./pages/data/Open').then((m) => ({ default: m.Open })));
 const Status = lazy(() => import('./pages/data/Status').then((m) => ({ default: m.Status })));
 const About = lazy(() => import('./pages/About').then((m) => ({ default: m.About })));
 const Privacy = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Privacy })));
@@ -130,7 +129,6 @@ function App() {
                         <Route path="/applications" element={<Navigate to="/pipeline" replace />} />
                         <Route path="/followups" element={<Navigate to="/pipeline/followups" replace />} />
                         <Route path="/analytics" element={<Analytics />} />
-                        <Route path="/open" element={<Open />} />
                         <Route path="/status" element={<Status />} />
 
                         <Route path="/profile" element={<RequireAccount what="profile"><Profile /></RequireAccount>} />

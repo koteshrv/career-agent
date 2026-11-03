@@ -45,9 +45,10 @@
 /applications / 200
 /followups / 200
 /analytics / 200
-/open / 200
+/open /analytics 301
 /status / 200
 /documents / 200
 /r/:code / 200
 /verify / 200
 /logs / 200
+/blog/careeragent-vs-other-job-search-tools /blog 301
