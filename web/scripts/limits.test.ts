@@ -7,13 +7,13 @@ test('resume_limit: free gets the upgrade path, Pro is told to delete one', () =
   assert.equal(free?.kind, 'resume_limit');
   assert.equal(free?.upgrade, true);
   assert.match(free!.message, /keeps 1 resume\b/);
-  assert.match(free!.message, /up to 10/);
+  assert.match(free!.message, /Delete it to add another/);
   const pro = limitInfo(409, { code: 'resume_limit', limit: 10 }, 'pro');
   assert.equal(pro?.upgrade, false);
   assert.match(pro!.message, /up to 10 resumes\. Delete one/);
-  // No limit in the body: the plan's own count (5 free, 10 Pro).
+  // No limit in the body: the plan's own count.
   assert.match(limitInfo(409, { code: 'resume_limit' }, 'pro')!.message, /up to 10/);
-  assert.match(limitInfo(409, { code: 'resume_limit' }, 'free')!.message, /keeps 5 resumes/);
+  assert.match(limitInfo(409, { code: 'resume_limit' }, 'free')!.message, /keeps 10 resumes/);
 });
 
 test('ai_limit says which cap and when it resets', () => {
@@ -56,7 +56,7 @@ test('402 allowance_exhausted names the allowance and its reset; only Free gets 
   assert.equal(free?.upgrade, true);
   assert.match(free!.message, /^You have used this month’s 3 drafts\. They reset on /);
   assert.ok(free!.message.includes(resetDay(body.resetsAt)));
-  assert.match(free!.message, /Upgrade to Basic or Pro/);
+  assert.match(free!.message, /Get Pro for 400 AI credits a month/);
   const pro = limitInfo(402, { ...body, feature: 'evaluate', limit: 600 }, 'pro');
   assert.equal(pro?.upgrade, false);
   assert.match(pro!.message, /this billing month’s 600 job match evaluations/);
@@ -64,22 +64,22 @@ test('402 allowance_exhausted names the allowance and its reset; only Free gets 
   assert.match(limitInfo(402, { code: 'allowance_exhausted', feature: 'resume_import', limit: 1 }, 'free')!.message, /1 resume import\./);
 });
 
-test('402 out_of_credits says what was needed and what is left; Free and Basic get an upgrade path', () => {
+test('402 out_of_credits says what was needed and what is left; only Free gets the upgrade path', () => {
   const body = { code: 'out_of_credits', needed: 2, left: 0.5, resetsAt: '2026-11-01T00:00:00Z' };
   const free = limitInfo(402, body, 'free');
   assert.equal(free?.upgrade, true);
   assert.match(free!.message, /^This needs 2 AI credits and you have 0\.5 left\. Credits reset on /);
-  assert.match(free!.message, /Upgrade to Basic or Pro for more\.$/);
-  assert.match(limitInfo(402, body, 'basic')!.message, /Upgrade to Pro for 1,000 a month\.$/);
+  assert.match(free!.message, /Get Pro for 400 AI credits a month\.$/);
+  assert.doesNotMatch(limitInfo(402, body, 'basic')!.message, /Get Pro|Upgrade/);
   const pro = limitInfo(402, { ...body, needed: 1 }, 'pro');
   assert.equal(pro?.upgrade, false);
   assert.match(pro!.message, /^This needs 1 AI credit and/);
   // The oldest API's out_of_credits carries neither number.
-  assert.match(limitInfo(402, { code: 'out_of_credits' })!.message, /^You have used this month’s AI credits\. Upgrade/);
+  assert.match(limitInfo(402, { code: 'out_of_credits' })!.message, /^You have used this month’s AI credits\. Get Pro/);
 });
 
-test('resume_limit names Basic', () => {
-  assert.match(limitInfo(409, { code: 'resume_limit', limit: 1 }, 'basic')!.message, /^The Basic plan keeps 1 resume\./);
+test('resume_limit for the paid plan says the account limit', () => {
+  assert.match(limitInfo(409, { code: 'resume_limit', limit: 10 }, 'basic')!.message, /^Your account keeps up to 10 resumes\./);
 });
 
 test('allowanceLeft on the credit pool: calls that still fit at their weight', () => {
@@ -105,9 +105,9 @@ test('capNotice: sign in past 20, upgrade or narrow past 200, narrow past 400', 
     action: 'sign_in',
   });
   const free = capNotice('upgrade', 200);
-  assert.equal(free.title, 'Upgrade to Pro to see up to 400 results per search, or narrow your search');
+  assert.equal(free.title, 'Narrow your search');
   assert.match(free.body, /first 200 results/);
-  assert.equal(free.action, 'upgrade');
+  assert.equal(free.action, null);
   assert.deepEqual(capNotice('narrow', 400), {
     title: 'Narrow your search',
     body: 'A search shows its first 400 results. Add a keyword, a city or a date filter to see the rest.',
