@@ -145,6 +145,11 @@ export function SignIn() {
           </p>
         )}
 
+        {step === 'email' && (
+          <p className="mt-4 rounded-md bg-primary-soft px-3.5 py-2.5 text-sm text-primary-text">
+            One account for the whole search: find jobs, tailor a resume, apply, autofill the form and track every application.
+          </p>
+        )}
         <p role="status" aria-live="polite" className="sr-only">{status}</p>
 
         {step === 'email' ? (

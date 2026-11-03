@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, MousePointerClick, Pause, Play, Bot } from 'lucide-react';
+import { Search, MousePointerClick, Pause, Play, Bot, FileText, ListChecks, Sparkles } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
@@ -52,7 +52,7 @@ function city(job: Job): string {
   return first === first.toUpperCase() ? first.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : first;
 }
 
-const basic = PLANS.find((p) => p.id === 'basic')!.prices[0];
+const basic = PLANS.find((p) => p.id === 'basic')!.prices[0]; // the 149 pass, sold as Pro
 const passPrices = `${formatPrice(basic)} for 30 days`;
 
 /** One just-added posting: logo, title, employer and place, and how long ago we saw it. */
@@ -247,7 +247,7 @@ const FORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
-    a: <>Searching jobs, the tracker and a few AI credits are free. For more AI there is one pass, {passPrices}: a one-time payment, not a subscription, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
+    a: <>Searching jobs, the tracker and a few AI credits are free. For the whole workflow with AI there is Pro, {passPrices}: a one-time payment, not a subscription, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
   },
   {
     q: 'Where do the jobs come from?',
@@ -305,6 +305,48 @@ function Points({ items, left }: { items: readonly (readonly [string, string])[]
   );
 }
 
+/** One flow, left to right: the five jobs of a search, all in this one app. Every step is a feature that exists today. */
+const FLOW = [
+  { icon: Search, title: 'Find', body: 'Jobs read from employers’ own career sites, each scored against your resume.', to: '/jobs' },
+  { icon: FileText, title: 'Tailor', body: 'A resume, cover letter and cold email written for each job from your own profile.', to: '/pricing' },
+  { icon: MousePointerClick, title: 'Apply', body: 'Every posting opens on the employer’s site. You press Submit, always.', to: '/jobs' },
+  { icon: Sparkles, title: 'Autofill', body: 'The Chrome extension fills the form from your profile and answers screening questions.', to: '/extension' },
+  { icon: ListChecks, title: 'Track', body: 'Every application in one pipeline, with follow-up reminders, on every device.', to: '/pipeline' },
+] as const;
+
+/** The product in one line and one flow, right after the hero and its numbers. */
+function OnePlace() {
+  return (
+    <section aria-labelledby="one" className="mx-auto mt-16 max-w-[1100px]">
+      <div className="mx-auto max-w-[60ch] text-center">
+        <h2 id="one" className="text-balance text-3xl font-semibold tracking-tight text-foreground">One application for everything.</h2>
+        <p className="mt-3 text-lg leading-relaxed text-muted-foreground">
+          Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.
+        </p>
+      </div>
+      <ol className="relative mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:gap-0">
+        {FLOW.map(({ icon: Icon, title, body, to }, i) => (
+          <li key={title} className="relative lg:px-3">
+            {i < FLOW.length - 1 && <span aria-hidden="true" className="absolute left-[calc(50%+28px)] right-[calc(-50%+28px)] top-7 hidden border-t-2 border-dashed border-primary/30 lg:block" />}
+            <Link to={to} className="group flex h-full gap-4 rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/50 lg:flex-col lg:items-center lg:border-transparent lg:bg-transparent lg:p-0 lg:text-center lg:hover:border-transparent">
+              <span className="relative z-10 grid size-14 shrink-0 place-items-center rounded-full border border-primary/30 bg-primary-soft text-primary-text">
+                <Icon aria-hidden="true" className="size-6" />
+              </span>
+              <span className="min-w-0 lg:mt-3">
+                <span className="block text-lg font-medium text-foreground"><span className="tabular-nums text-primary-text">{i + 1}</span> {title}</span>
+                <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{body}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-8 text-center text-base text-muted-foreground">
+        Finding, applying, tracking and autofill are free. <Link to="/pricing" className={a}>Pro</Link> ({passPrices}) adds the AI for tailoring and scoring.
+      </p>
+    </section>
+  );
+}
+
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
@@ -321,6 +363,7 @@ export function Landing() {
       <div className="pt-2 sm:pt-8">
         <Hero data={overview} totals={totals} />
         <Catalogue data={overview} />
+        <OnePlace />
         <JustAdded />
       </div>
 

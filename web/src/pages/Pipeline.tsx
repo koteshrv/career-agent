@@ -175,7 +175,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
       <EmptyState
         icon={<KanbanSquare />}
         title="Your pipeline is empty"
-        body="Save a posting from Jobs, or add one you applied to elsewhere. The extension can add them automatically when you apply."
+        body="Every application lives here, from the jobs you save to the offers you get, with follow-up reminders. Save a posting from Jobs, or add one you applied to elsewhere; the extension can add them when you apply."
         action={
           <>
             <Button variant="primary" onClick={onAdd}>

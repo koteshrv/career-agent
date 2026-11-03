@@ -1,7 +1,7 @@
-export const DEFAULT_DESCRIPTION = 'Jobs straight from company career sites, including Indian hiring systems, scored against your resume. ' + 'Free to browse; one paid pass adds AI match scores and drafts.';
+export const DEFAULT_DESCRIPTION = 'One application for everything: find jobs straight from company career sites, tailor your resume, apply, autofill forms and track every application. ' + 'Free to start; Pro adds AI match scores, tailored resumes and drafts.';
 /** Title and description per route: SEOUpdater sets them in the SPA, src/ssr/legal.tsx in the static legal pages. */
 export const routeConfig: Record<string, { title: string; description?: string }> = {
-  '/': { title: 'CareerAgent: jobs straight from company career sites, scored against your resume', description: DEFAULT_DESCRIPTION },
+  '/': { title: 'CareerAgent: one application for everything in your job search', description: DEFAULT_DESCRIPTION },
   '/jobs': { title: 'Jobs | CareerAgent', description: 'Search open roles straight from employers’ own career sites. Free, no account needed.' },
   '/matches': { title: 'Matched Jobs | CareerAgent' },
   '/portals': { title: 'Company Portals | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-role counts.' },
