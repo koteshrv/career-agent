@@ -41,6 +41,7 @@ export function Admin() {
       <PageHeader
         title="Admin"
         description="Owner tools. Every change here is written to the audit log."
+        actions={<><a href="/" className="text-sm underline underline-offset-4">Dashboard</a><a href="/cdn-cgi/access/logout" className="text-sm underline underline-offset-4">Sign out</a></>}
         tabs={
           <nav aria-label="Admin sections" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
             {TABS.map(([id, label]) => (
