@@ -1,6 +1,7 @@
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { config } from '../config';
 import { adminRoutes } from './admin';
+import { adminExtraRoutes } from './adminExtras';
 import { aiRoutes } from './ai';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
@@ -12,6 +13,7 @@ import { nodeTokenRoutes } from './nodeTokens';
 import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
 import { referralRoutes } from './referrals';
+import { referralLinkRoutes } from './referralLinks';
 import { SaasError, applySessionRefresh, extensionBearer, proxyAdmin } from './session';
 import { searchRoutes } from './searches';
 import { storageRoutes } from './storage';
@@ -49,7 +51,7 @@ export async function saasPlugin(app: FastifyInstance) {
   // and a JSON body, which forces a preflight from any other origin. The
   // provider webhooks are server-to-server and verify their own signature.
   app.addHook('onRequest', async (request) => {
-    if (request.method !== 'POST' && request.method !== 'PUT' && request.method !== 'DELETE') return;
+    if (request.method !== 'POST' && request.method !== 'PUT' && request.method !== 'PATCH' && request.method !== 'DELETE') return;
     // Server-to-server, each with its own secret: the provider webhooks verify
     // a signature, the reconcile and /v1/cron routes a cron token, and the
     // digest's one-click unsubscribe (posted by mail clients) a signed token, the Telegram webhook its secret.
@@ -120,7 +122,9 @@ export async function saasPlugin(app: FastifyInstance) {
 
   await app.register(feedbackRoutes);
   await app.register(adminRoutes);
+  await app.register(adminExtraRoutes);
   await app.register(searchRoutes);
   await app.register(referralRoutes);
+  await app.register(referralLinkRoutes);
   await app.register(syncRoutes);
 }

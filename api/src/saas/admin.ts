@@ -25,10 +25,33 @@ export async function requireAdmin(request: FastifyRequest): Promise<{ id: strin
   return user;
 }
 
-const audit = (admin: { email: string }, action: string, target: string | null, detail: Record<string, unknown> = {}) =>
+export const audit = (admin: { email: string }, action: string, target: string | null, detail: Record<string, unknown> = {}) =>
   pool.query('INSERT INTO admin_audit (admin_email, action, target, detail) VALUES ($1, $2, $3, $4::jsonb)', [
     admin.email, action, target, JSON.stringify(detail),
   ]);
+
+type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
+/** Extends the user's live admin pass of the same plan, else starts one (stacking after any live paid period). Shared with referral redemption. */
+export async function grantAdminPass(q: Q, userId: string, plan: string, days: number): Promise<{ extended: boolean; subscriptionId: string }> {
+  const extended = await q.query(
+    `UPDATE subscriptions SET current_period_end = current_period_end + make_interval(days => $3::int), updated_at = now()
+     WHERE id = (SELECT id FROM subscriptions WHERE user_id = $1 AND provider = 'admin' AND plan = $2 AND status = 'active'
+                 AND current_period_end > now() ORDER BY current_period_end DESC LIMIT 1)
+     RETURNING id`,
+    [userId, plan, days]
+  );
+  if (extended.rowCount) return { extended: true, subscriptionId: extended.rows[0].id };
+  const ins = await q.query(
+    `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount,
+       current_period_start, current_period_end, cancel_at_period_end, once)
+     VALUES ($1, 'admin', $2, $3, 'active', 'month', 'INR', 0, now(),
+       -- Stacks after a live paid period, so a short grant never shortens what the user already paid for.
+       GREATEST(now(), COALESCE((SELECT MAX(current_period_end) FROM subscriptions WHERE user_id = $1 AND status = 'active'), now()))
+         + make_interval(days => $4::int), TRUE, TRUE) RETURNING id`,
+    [userId, `admin_${randomUUID()}`, plan, days]
+  );
+  return { extended: false, subscriptionId: ins.rows[0].id };
+}
 
 const limitOf = (v: unknown, def = 50, max = 200) => Math.min(Math.max(parseInt(String(v ?? ''), 10) || def, 1), max);
 const dateOf = (v: unknown) => {
@@ -147,13 +170,22 @@ export async function adminRoutes(app: FastifyInstance) {
 
   app.get('/v1/admin/users', async (request, reply) => {
     await requireAdmin(request);
-    const q = request.query as { q?: string; limit?: string; before?: string };
-    const prefix = (q.q ?? '').trim().toLowerCase();
+    const q = request.query as { q?: string; limit?: string; before?: string; plan?: string };
+    const needle = (q.q ?? '').trim().toLowerCase();
+    if (q.plan !== undefined && !['free', 'basic', 'pro'].includes(q.plan)) throw new SaasError(400, 'invalid_input', '`plan` must be free, basic or pro.');
+    // The plan filter reads the user's current subscription the way the overview does.
     const { rows } = await pool.query(
-      `SELECT id, email, name, email_verified, sign_in_method, created_at FROM users
-       WHERE deleted_at IS NULL AND ($1 = '' OR email LIKE $2) AND ($3::timestamptz IS NULL OR created_at < $3)
-       ORDER BY created_at DESC LIMIT $4`,
-      [prefix, `${escapeLike(prefix)}%`, dateOf(q.before), limitOf(q.limit)]
+      `WITH cur AS (
+         SELECT DISTINCT ON (s.user_id) s.user_id, CASE WHEN s.plan = 'basic' THEN 'basic' ELSE 'pro' END AS plan
+         FROM subscriptions s WHERE s.status <> 'created'
+           AND s.current_period_end > CASE WHEN s.status = 'past_due' THEN now() - interval '3 days' ELSE now() END
+         ORDER BY s.user_id, s.status IN ('active', 'past_due') DESC, s.updated_at DESC)
+       SELECT u.id, u.email, u.name, u.email_verified, u.sign_in_method, u.created_at, COALESCE(cur.plan, 'free') AS plan
+       FROM users u LEFT JOIN cur ON cur.user_id = u.id
+       WHERE u.deleted_at IS NULL AND ($1 = '' OR u.email LIKE $2) AND ($3::timestamptz IS NULL OR u.created_at < $3)
+         AND ($5::text IS NULL OR COALESCE(cur.plan, 'free') = $5)
+       ORDER BY u.created_at DESC LIMIT $4`,
+      [needle, `%${escapeLike(needle)}%`, dateOf(q.before), limitOf(q.limit), q.plan ?? null]
     );
     reply.header('Cache-Control', 'no-store');
     return { items: rows };
@@ -167,7 +199,7 @@ export async function adminRoutes(app: FastifyInstance) {
     );
     if (!rows[0]) throw new SaasError(404, 'not_found', 'No such user.');
     const account = await accountFor(id);
-    const [subscription, usage, resumes, sessions, profile, recent, invoices, bonus] = await Promise.all([
+    const [subscription, usage, resumes, sessions, profile, recent, invoices, bonus, passes] = await Promise.all([
       getSubscription(id),
       getUsage(id, account),
       pool.query('SELECT COUNT(*)::int AS n FROM resumes WHERE user_id = $1', [id]),
@@ -184,6 +216,10 @@ export async function adminRoutes(app: FastifyInstance) {
       pool.query(
         `SELECT quarters, used_quarters, reason, expires_at FROM ai_bonus_credits WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`, [id]
       ),
+      pool.query(
+        `SELECT id, plan, current_period_end FROM subscriptions
+         WHERE user_id = $1 AND provider = 'admin' AND status = 'active' AND current_period_end > now() ORDER BY current_period_end DESC`, [id]
+      ),
     ]);
     reply.header('Cache-Control', 'no-store');
     return {
@@ -192,7 +228,7 @@ export async function adminRoutes(app: FastifyInstance) {
       resumes: resumes.rows[0].n,
       last_sign_in: sessions.rows[0].last_sign_in, last_seen: sessions.rows[0].last_seen,
       profile: { exists: profile.rowCount === 1, updated_at: profile.rows[0]?.updated_at ?? null },
-      recent_ai_requests: recent.rows, invoices: invoices.rows, bonus_credits: bonus.rows,
+      recent_ai_requests: recent.rows, invoices: invoices.rows, bonus_credits: bonus.rows, admin_passes: passes.rows,
     };
   });
 
@@ -237,26 +273,8 @@ export async function adminRoutes(app: FastifyInstance) {
     const b = request.body as { plan: 'basic' | 'pro'; days: number };
     const { rows: u } = await pool.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [id]);
     if (!u[0]) throw new SaasError(404, 'not_found', 'No such user.');
-    // Extends the user's live admin pass of the same plan, else starts one.
-    const extended = await pool.query(
-      `UPDATE subscriptions SET current_period_end = current_period_end + make_interval(days => $3::int), updated_at = now()
-       WHERE id = (SELECT id FROM subscriptions WHERE user_id = $1 AND provider = 'admin' AND plan = $2 AND status = 'active'
-                   AND current_period_end > now() ORDER BY current_period_end DESC LIMIT 1)
-       RETURNING id`,
-      [id, b.plan, b.days]
-    );
-    if (!extended.rowCount) {
-      await pool.query(
-        `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount,
-           current_period_start, current_period_end, cancel_at_period_end, once)
-         VALUES ($1, 'admin', $2, $3, 'active', 'month', 'INR', 0, now(),
-           -- Stacks after a live paid period, so a short grant never shortens what the user already paid for.
-           GREATEST(now(), COALESCE((SELECT MAX(current_period_end) FROM subscriptions WHERE user_id = $1 AND status = 'active'), now()))
-             + make_interval(days => $4::int), TRUE, TRUE)`,
-        [id, `admin_${randomUUID()}`, b.plan, b.days]
-      );
-    }
-    await audit(admin, 'grant_pass', id, { plan: b.plan, days: b.days, extended: !!extended.rowCount });
+    const { extended } = await grantAdminPass(pool, id, b.plan, b.days);
+    await audit(admin, 'grant_pass', id, { plan: b.plan, days: b.days, extended });
     return { ok: true, subscription: await getSubscription(id) };
   });
 
