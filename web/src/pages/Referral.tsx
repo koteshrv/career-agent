@@ -11,9 +11,9 @@ import { clearRefLink, storeRefLink } from '../lib/referralLink';
 type State =
   | { s: 'loading' }
   | { s: 'invalid' }
-  | { s: 'invite'; days: number; friend: boolean }
-  | { s: 'redeeming'; days: number }
-  | { s: 'done'; days: number }
+  | { s: 'invite'; days: number; credits: number; friend: boolean }
+  | { s: 'redeeming' }
+  | { s: 'done'; days: number; credits: number }
   | { s: 'error'; message: string };
 
 /** /r/:code: an owner pass link. Counts the click, then redeems once for a signed-in visitor. */
@@ -22,6 +22,7 @@ export function Referral() {
   const { session, loading, refresh } = useAuth();
   const [state, setState] = useState<State>({ s: 'loading' });
   const days = useRef(0);
+  const credits = useRef(0);
   const friend = useRef(false);
   const started = useRef(false); // StrictMode runs effects twice; one click and one redeem
 
@@ -33,15 +34,16 @@ export function Referral() {
         const info = await saas().refLinkInfo(code);
         if (!info.valid) return setState({ s: 'invalid' });
         days.current = info.days ?? 0;
+        credits.current = info.credits ?? 0;
         friend.current = !!info.by_friend;
         if (!session) {
           storeRefLink(code);
-          return setState({ s: 'invite', days: days.current, friend: friend.current });
+          return setState({ s: 'invite', days: days.current, credits: credits.current, friend: friend.current });
         }
-        setState({ s: 'redeeming', days: days.current });
+        setState({ s: 'redeeming' });
         try {
           const r = await saas().redeemRefLink(code);
-          setState({ s: 'done', days: r.days });
+          setState({ s: 'done', days: r.days ?? 0, credits: r.credits ?? 0 });
           void refresh();
         } catch (e) {
           setState({ s: 'error', message: e instanceof ApiError ? e.message : 'Could not apply the invite. Try again.' });
@@ -61,15 +63,15 @@ export function Referral() {
         {state.s === 'invite' && (
           <>
             <h1 className="text-2xl font-semibold text-foreground">{state.friend ? 'A friend invited you' : 'You have been invited'}</h1>
-            <p className="mt-2 text-muted-foreground">{state.days} days of {state.friend ? 'Pro' : 'full AI access'}, free. Sign in or create an account to start them.</p>
+            <p className="mt-2 text-muted-foreground">{state.friend ? `${state.credits} free AI credits` : `${state.days} days of full AI access, free`}. Sign in or create an account to claim {state.friend ? 'them' : 'it'}.</p>
             <Button className="mt-6" asChild><Link to={`/signin?next=${next}`}>Sign in or create account</Link></Button>
           </>
         )}
         {state.s === 'done' && (
           <>
             <CheckCircle2 className="size-8 text-success" aria-hidden="true" />
-            <h1 className="mt-2 text-2xl font-semibold text-foreground">Your {state.days} days start now</h1>
-            <p className="mt-2 text-muted-foreground">Full AI access is on for your account.</p>
+            <h1 className="mt-2 text-2xl font-semibold text-foreground">{state.credits ? `${state.credits} AI credits added` : `Your ${state.days} days start now`}</h1>
+            <p className="mt-2 text-muted-foreground">{state.credits ? 'They are on your account now, on top of your monthly credits.' : 'Full AI access is on for your account.'}</p>
             <Button className="mt-6" asChild><Link to="/jobs">Go to jobs</Link></Button>
           </>
         )}

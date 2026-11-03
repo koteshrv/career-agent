@@ -88,13 +88,13 @@ function UserLinks({ d, onOpen }: { d: AdminReferrals; onOpen: (id: string) => v
       <h2 className="text-lg font-semibold">Friend invites</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Links made" value={num(t.links)} /><Stat label="Clicks" value={num(t.clicks)} /><Stat label="Joined" value={num(t.redemptions)} />
-        <Stat label="Inviter rewarded" value={num(t.rewarded)} /><Stat label="Reward refused" value={num(t.rejected)} sub="network, throwaway, cap" />
+        <Stat label="Credits given to inviters" value={num(t.credits_rewarded)} sub={`${num(t.rewarded)} rewards`} /><Stat label="Reward refused" value={num(t.rejected)} sub="network, throwaway, cap" />
       </div>
       {d.user_links.length > 0 && (
-        <Table head={['Inviter', 'Clicks', 'Unique', 'Joined', 'Rewarded', 'Created', '']}>
+        <Table head={['Inviter', 'Clicks', 'Unique', 'Joined', 'Credits earned', 'Created', '']}>
           {d.user_links.slice(0, 10).map((l) => (
             <tr key={l.id}><Td>{l.owner_email ?? 'deleted user'}</Td><Td className="tabular-nums">{num(l.clicks)}</Td><Td className="tabular-nums">{num(l.unique_clicks)}</Td>
-              <Td className="tabular-nums">{num(l.redemptions)}</Td><Td className="tabular-nums">{num(l.rewarded)}</Td><Td>{when(l.created_at)}</Td>
+              <Td className="tabular-nums">{num(l.redemptions)}</Td><Td className="tabular-nums">{num(l.credits_earned)}</Td><Td>{when(l.created_at)}</Td>
               <Td><Button size="sm" variant="ghost" onClick={() => onOpen(l.id)}>Details</Button></Td></tr>
           ))}
         </Table>

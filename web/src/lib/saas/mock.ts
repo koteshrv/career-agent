@@ -460,32 +460,9 @@ export const mockClient: SaasClient = {
   }),
   telegramUnlink: () => withState((s) => { s.telegram = null; }),
 
-  // The API's rules, shortened: 20 credits each, 10 a month, an account under a day old, once.
-  getReferrals: () =>
-    withState((s) => {
-      const joined = Math.max(0, Number(localStorage.getItem('careeragent-saas-mock-referrals')) || 0);
-      const code = (s.account?.user.id.replace(/[^0-9a-z]/g, '') ?? 'mock').slice(-8).padStart(8, '7');
-      const c = s.account?.usage.credits;
-      return {
-        code, url: `https://careeragent.fyi/?ref=${code}`, rewarded_this_month: Math.min(joined, 10), cap: 10,
-        total_rewarded: joined, pending: Math.max(0, joined - 10), credits_per_referral: 20,
-        bonus_credits_left: c?.bonus ?? 0, bonus_expires_at: c?.bonus_expires_at ?? null,
-      };
-    }),
-  myInviteLink: async () => ({ code: 'abc123defg', url: 'https://careeragent.fyi/r/abc123defg', invited: 3, joined: 1, rewarded: 1, days_earned: 7, invitee_days: 7, inviter_days: 7, cap: 10 }),
-  refLinkInfo: async () => ({ valid: true, days: 14, plan: 'basic' as const }),
-  redeemRefLink: async () => ({ ok: true as const, days: 14, plan: 'basic' as const }),
-  claimReferral: () =>
-    withState((s) => {
-      const a = s.account!;
-      if (s.referred) throw new ApiError(409, 'This account has already used an invite.', { code: 'already_claimed' });
-      s.referred = true;
-      if (Date.now() - new Date(a.user.createdAt).getTime() > 86_400_000) return { status: 'rejected' as const, reason: 'account_not_new' };
-      const c = a.usage.credits ?? { used: a.usage.creditsUsed, limit: a.usage.creditsIncluded };
-      const expires = new Date(Date.now() + 60 * 86_400_000).toISOString();
-      s.account = { ...a, usage: { ...a.usage, credits: { ...c, bonus: (c.bonus ?? 0) + 20, bonus_expires_at: c.bonus_expires_at ?? expires } } };
-      return { status: 'rewarded' as const, credits: 20 };
-    }),
+  myInviteLink: async () => ({ code: 'abc123defg', url: 'https://careeragent.fyi/r/abc123defg', invited: 3, joined: 1, credits_earned: 20, invitee_credits: 20, inviter_credits: 20, cap_credits: 50 }),
+  refLinkInfo: async () => ({ valid: true, credits: 20, by_friend: true }),
+  redeemRefLink: async () => ({ ok: true as const, credits: 20, by_friend: true }),
 };
 
 /** The API's checkout and change-plan rules: Free buys any plan, a paid plan moves up through checkout, down only by change-plan. */

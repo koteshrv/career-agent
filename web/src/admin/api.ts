@@ -78,10 +78,10 @@ export interface AdminReferral {
 export interface AdminReferralDetail {
   link: AdminReferral; daily: { day: string; clicks: number; redemptions: number }[]; redeemers: { email: string; redeemed_at: string; paid: boolean }[];
 }
-export interface AdminUserReferral extends AdminReferral { owner_email: string | null; rewarded: number }
+export interface AdminUserReferral extends AdminReferral { owner_email: string | null; credits_earned: number }
 export interface AdminReferrals {
   items: AdminReferral[]; user_links: AdminUserReferral[];
-  user_totals: { links: number; clicks: number; redemptions: number; rewarded: number; rejected: number };
+  user_totals: { links: number; clicks: number; redemptions: number; rewarded: number; credits_rewarded: number; rejected: number };
 }
 export const adminReferrals = () => call<AdminReferrals>('/v1/admin/referrals');
 export const adminCreateReferral = (b: { note: string; days: number; max_redemptions?: number | null; expires_at?: string | null }) =>
