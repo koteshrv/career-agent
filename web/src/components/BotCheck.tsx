@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { ShieldCheck } from 'lucide-react';
 import { Button } from './ui/button';
 import { botCheck, exchangeTurnstile, type BotCheckWaiting } from '../lib/api';
 
@@ -42,7 +41,7 @@ export function Verify() {
     return () => clearTimeout(t);
   }, [back, nav]);
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-md items-center px-4">
+    <main className="mx-auto flex min-h-[70vh] max-w-md items-center justify-center px-4">
       {waiting ? <Card waiting={waiting} onCancel={() => nav(back, { replace: true })} /> : <p className="text-sm text-muted-foreground">One moment…</p>}
     </main>
   );
@@ -73,29 +72,28 @@ function Card({ waiting, onCancel }: { waiting: BotCheckWaiting; onCancel: () =>
   return (
     <section
       aria-labelledby="botcheck-title"
-      className="w-full rounded-md border border-border-strong bg-card p-5"
+      className="w-full text-center"
     >
-      <h2 id="botcheck-title" className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <ShieldCheck aria-hidden="true" className="size-4" />
-        One quick check, then you’re in
+      <h2 id="botcheck-title" className="text-2xl font-semibold text-foreground">
+        Verify you are human
       </h2>
       <p role="status" aria-live="polite" className="mt-1 text-sm text-muted-foreground">
-        {failed ? 'We couldn’t verify this browser. Check your connection, or allow challenges.cloudflare.com if a blocker is on.' : 'Cloudflare is confirming you’re not a bot. Usually a second or two.'}
+        {failed ? 'We couldn’t verify this browser. Check your connection, or allow challenges.cloudflare.com if a blocker is on.' : `${window.location.hostname} needs to review the security of your connection before proceeding.`}
       </p>
       {failed ? (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex justify-center gap-2">
           <Button size="sm" variant="primary" onClick={retry}>Retry</Button>
           <Button size="sm" onClick={() => { waiting.reject(new Error('The bot check didn’t finish. Try again to load jobs.')); onCancel(); }}>Not now</Button>
         </div>
       ) : (
-        <div className="mt-3 min-h-[65px]">
+        <div className="mt-6 flex min-h-[65px] justify-center">
           <Turnstile
             key={attempt}
             siteKey={SITE_KEY}
             onSuccess={(t) => void onToken(t)}
             onError={() => setFailed(true)}
             onExpire={() => setFailed(true)}
-            options={{ theme: 'auto', size: 'flexible', appearance: 'interaction-only' }}
+            options={{ theme: 'auto', size: 'normal', appearance: 'always' }}
           />
         </div>
       )}
