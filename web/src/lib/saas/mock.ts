@@ -310,6 +310,16 @@ export const mockClient: SaasClient = {
       return { answer: `Mock answer to "${question}" for ${job.title} at ${job.company}: I led a payments migration that cut checkout errors by a third, and this role builds on exactly that.`, grounded: true, notes: '' };
     }),
 
+  structureResume: (resumeId) =>
+    withState((s) => {
+        const { creditsLeft } = spend('ai_resume_import', 1);
+        const r = s.resumes?.find((x) => x.id === resumeId);
+        if (!r) throw new ApiError(404, 'That resume does not exist.', { code: 'not_found' });
+        r.data = { name: 'Mock Candidate', headline: '', contact: [], summary: 'Mock sections.', skills: ['TypeScript'], experience: [{ company: 'Acme', title: 'Engineer', location: '', start: '2020', end: 'Present', bullets: ['Built things.'] }], education: [], sections: [], details: [], template: 'classic', paper: 'a4' };
+        r.has_data = true;
+        return { resume_id: resumeId, has_data: true, creditsLeft };
+    }),
+
   resumeImport: ({ resumeText }) =>
     tryAsync(() => {
       const { creditsLeft } = spend('ai_resume_import', 1);
@@ -436,6 +446,7 @@ export const mockClient: SaasClient = {
       return { document };
     }),
   documentFile: (docId) => fileOf(docId),
+  deleteDraft: (key) => withState((s) => { s.drafts = (s.drafts ?? []).filter((d) => d.key !== key); }),
   deleteDocument: (docId) => withState((s) => { s.documents = (s.documents ?? []).filter((d) => d.id !== docId); files.delete(docId); }),
   aiUsage: () =>
     withState((s) => {

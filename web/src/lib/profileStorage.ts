@@ -379,6 +379,18 @@ export function storeDraft(d: SavedDraft): void {
   }, 800));
 }
 
+/** Removes one draft here and from the account. */
+export function removeStoredDraft(key: string): void {
+  if (!writable() || !data.drafts[key]) return;
+  clearTimeout(draftTimers.get(key));
+  if (draftTimers.delete(key)) pending--; // a save still waiting is dropped with it
+  const { [key]: _gone, ...rest } = data.drafts;
+  data = { ...data, drafts: rest };
+  emit(DRAFTS_EVENT);
+  pending++;
+  saas().deleteDraft(key).catch((err) => failed('the deletion', err)).finally(() => { pending--; });
+}
+
 // ---------------------------------------------------------------- pipeline
 
 export function getStoredApplications(): TrackedApplication[] {

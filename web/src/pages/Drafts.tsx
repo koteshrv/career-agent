@@ -115,6 +115,7 @@ export function Drafts() {
   const [baseId, setBaseId] = useState<string>('');
   const chosen = bases.find((r) => r.id === baseId);
   const [baseBusy, setBaseBusy] = useState<string | null>(null);
+  const [baseError, setBaseError] = useState<{ id: string; message: string } | null>(null);
   useEffect(() => {
     if (!baseId && resumes.data) setBaseId(bases.find((r) => r.is_primary)?.id ?? 'profile');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,6 +198,7 @@ export function Drafts() {
   const prepareBase = async (how: 'profile' | 'ai') => {
     if (!chosen) return;
     setBaseBusy(how);
+    setBaseError(null);
     try {
       await structureBase(chosen.id, how, profile);
       await resumes.mutate();
@@ -204,15 +206,16 @@ export function Drafts() {
     } catch (e) {
       const { message, upgrade } = aiError(e);
       if (upgrade) setUpgradeOpen(true);
-      else toast(message, 'error');
+      else setBaseError({ id: chosen.id, message });
     } finally {
       setBaseBusy(null);
     }
   };
-  // A PDF, Word or text base is read once by AI as soon as it is chosen (free in the beta); the two buttons stay for a retry or the profile instead.
+  // A PDF, Word or text base with no sections yet is read once by AI as soon as it is chosen (an older upload gets this
+  // on first open); the two buttons stay for a retry or the profile instead, and a failure says why.
   const autoRead = useRef(new Set<string>());
   useEffect(() => {
-    if (!BETA_FREE || !chosen || !isResume || baseReady(chosen) || baseBusy || autoRead.current.has(chosen.id)) return;
+    if (!chosen || !isResume || baseReady(chosen) || baseBusy || autoRead.current.has(chosen.id)) return;
     autoRead.current.add(chosen.id);
     void prepareBase('ai');
   }, [chosen, isResume, baseBusy]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -431,7 +434,10 @@ export function Drafts() {
               </Field>
               {baseBlocked && (
                 <div className="rounded-sm border border-border bg-muted p-3 text-sm">
-                  <p className="text-foreground">To tailor {baseName(chosen!)}, its sections need filling in once. Its file stays as it is.</p>
+                  <p className="text-foreground" aria-live="polite">
+                    {baseBusy === 'ai' ? `Reading ${baseName(chosen!)} into sections. This takes a few seconds.` : `To tailor ${baseName(chosen!)}, its sections need filling in once. Its file stays as it is.`}
+                  </p>
+                  {baseError?.id === chosen!.id && <p role="alert" className="mt-1 text-destructive">{baseError.message}</p>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button type="button" size="sm" onClick={() => prepareBase('profile')} disabled={baseBusy !== null}>
                       {baseBusy === 'profile' ? <Loader2 className="animate-spin" /> : <UserRound />}

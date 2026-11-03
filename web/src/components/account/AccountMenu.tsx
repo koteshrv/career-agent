@@ -73,7 +73,7 @@ export function AccountMenu() {
         <div className="my-1 h-px bg-border" aria-hidden="true" />
         <nav aria-label="Account">
           <Link to="/profile" onClick={close} className={item}>Profile</Link>
-          <Link to="/drafts" onClick={close} className={item}>My documents</Link>
+          <Link to="/documents" onClick={close} className={item}>My documents</Link>
           <Link to="/settings" onClick={close} className={item}>Settings</Link>
           <Link to="/account" onClick={close} className={item}>Account</Link>
           {!BETA_FREE && <Link to="/account/billing" onClick={close} className={item}>Billing</Link>}

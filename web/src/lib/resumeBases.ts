@@ -1,5 +1,6 @@
 import { saas, type StoredResume } from './saas/client';
-import { importResumeText } from './saas/ai';
+import { importResumeText, structureResumeOnServer } from './saas/ai';
+import { ApiError } from './saas/client';
 import { readResumeText } from './resumeText';
 import { profileResume } from './tailoredResume';
 import { DEFAULT_PROFILE, type CandidateProfile } from '../types/profile';
@@ -28,14 +29,20 @@ export const baseName = (r: StoredResume) => r.name || r.filename.replace(/\.[a-
 export async function uploadBase(file: File, name?: string) {
   if (!/\.(pdf|docx|txt|md|tex)$/i.test(file.name)) throw new Error('Choose a PDF, a Word file (.docx), plain text (.txt, .md) or LaTeX (.tex).');
   if (file.size > MAX_BYTES) throw new Error('Keep the file under 2 MB.');
-  const text = await readResumeText(file);
-  if (text.length < 50) throw new Error('No text could be read from that file. If it is a PDF, export a text-based PDF rather than a scan.');
+  const text = await readResumeText(file).catch(() => '');
+  // A PDF this browser could not read is still stored: the server tries its own reader, and says so plainly if it is a scan.
+  if (text.length < 50 && !/\.pdf$/i.test(file.name)) throw new Error('No text could be read from that file.');
   return saas().uploadResume({ file, text: text.slice(0, 50_000), name });
 }
 
 /** Fills a stored base's structured content: from the profile (free), or by reading its own text with AI (1 credit). */
 export async function structureBase(id: string, how: 'profile' | 'ai', profile: CandidateProfile) {
   if (how === 'profile') return saas().updateResume(id, { data: profileResume(profile) });
+  try {
+    return await structureResumeOnServer(id);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 404 && !e.code)) throw e; // an API without the route: read it here
+  }
   const { resume } = await saas().getResume(id);
   if (!resume.text) throw new Error('This file has no readable text. Upload it again, or use your profile instead.');
   const { profile: read } = await importResumeText(resume.text.slice(0, 50_000));
