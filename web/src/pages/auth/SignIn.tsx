@@ -10,7 +10,7 @@ import { saas, SAAS_MOCK, ApiError } from '../../lib/saas/client';
 import { safeNext } from '../../components/auth/next';
 import { usePlanCredits } from '../../lib/saas/hooks';
 import { RESULT_LIMITS } from '../../lib/saas/limits';
-import { pendingRef } from '../../lib/referral';
+import { pendingRefLink } from '../../lib/referralLink';
 
 const RESEND_SECONDS = 30;
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -50,7 +50,7 @@ export function SignIn() {
   const [resendIn, setResendIn] = useState(0);
   const codeRef = useRef<HTMLInputElement>(null);
   const freeCredits = usePlanCredits().free;
-  const [invited] = useState(() => pendingRef() !== null);
+  const [invited] = useState(() => pendingRefLink() !== null);
 
   useEffect(() => {
     if (resendIn <= 0) return;

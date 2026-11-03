@@ -32,7 +32,7 @@ export interface AdminOverview {
   embeddings: { enabled: boolean; done: number | null; needed: number | null };
   reports_unread: number;
 }
-export interface AdminUserRow { id: string; email: string; name: string | null; email_verified: boolean; sign_in_method: string | null; created_at: string }
+export interface AdminUserRow { plan?: 'free' | 'basic' | 'pro'; id: string; email: string; name: string | null; email_verified: boolean; sign_in_method: string | null; created_at: string }
 export interface AdminUserDetail {
   user: AdminUserRow & { deleted_at: string | null; is_admin: boolean };
   subscription: Subscription;
@@ -43,6 +43,7 @@ export interface AdminUserDetail {
   profile: { exists: boolean; updated_at: string | null };
   recent_ai_requests: { feature: string; model: string | null; credits: number; status: string; cost_usd: number | null; created_at: string }[];
   invoices: { id: string; provider: string; amount: number; currency: string; status: string; issued_at: string }[];
+  admin_passes?: { id: string; plan: string; current_period_end: string }[];
   bonus_credits: { quarters: number; used_quarters: number; reason: string; expires_at: string }[];
 }
 export interface AdminJob {
@@ -58,8 +59,36 @@ export interface AdminAuditRow { id: string; admin_email: string; action: string
 export type AdminTask = 'embed' | 'match' | 'digest';
 
 export const adminOverview = () => call<AdminOverview>('/v1/admin/overview');
-export const adminUsers = (q: string, before?: string) =>
-  call<{ items: AdminUserRow[] }>(`/v1/admin/users?limit=30&q=${enc(q)}${before ? `&before=${enc(before)}` : ''}`);
+export const adminUsers = (q: string, before?: string, plan = '') =>
+  call<{ items: AdminUserRow[] }>(`/v1/admin/users?limit=30&q=${enc(q)}${plan ? `&plan=${plan}` : ''}${before ? `&before=${enc(before)}` : ''}`);
+export const adminRevokePass = (id: string, subId: string) => call<void>(`/v1/admin/users/${id}/pass/${subId}`, { method: 'DELETE' });
+export interface AdminGrowth {
+  signups_by_day: { day: string; signups: number }[]; active_7d: number; active_30d: number; users: number; ever_paid: number;
+  conversion_pct: number; paying: number; mrr_inr: number;
+}
+export const adminGrowth = () => call<AdminGrowth>('/v1/admin/growth');
+/** CSV downloads are plain links: same origin, the session cookie rides along. */
+export const adminCsvUrl = (what: 'users' | 'payments') => `${BASE}/export/${what}.csv`;
+
+export interface AdminReferral {
+  id: string; code: string; url: string; note: string; plan: string; days: number; max_redemptions: number | null; expires_at: string | null;
+  active: boolean; created_by: string | null; created_at: string; clicks: number; unique_clicks: number; last_click_at: string | null;
+  redemptions: number; conversions: number;
+}
+export interface AdminReferralDetail {
+  link: AdminReferral; daily: { day: string; clicks: number; redemptions: number }[]; redeemers: { email: string; redeemed_at: string; paid: boolean }[];
+}
+export interface AdminUserReferral extends AdminReferral { owner_email: string | null; credits_earned: number }
+export interface AdminReferrals {
+  items: AdminReferral[]; user_links: AdminUserReferral[];
+  user_totals: { links: number; clicks: number; redemptions: number; rewarded: number; credits_rewarded: number; rejected: number };
+}
+export const adminReferrals = () => call<AdminReferrals>('/v1/admin/referrals');
+export const adminCreateReferral = (b: { note: string; days: number; max_redemptions?: number | null; expires_at?: string | null }) =>
+  post<{ code: string; url: string }>('/v1/admin/referrals', b);
+export const adminPatchReferral = (id: string, b: { note?: string; active?: boolean; max_redemptions?: number | null; expires_at?: string | null }) =>
+  call<unknown>(`/v1/admin/referrals/${id}`, { method: 'PATCH', body: JSON.stringify(b) });
+export const adminReferral = (id: string) => call<AdminReferralDetail>(`/v1/admin/referrals/${id}`);
 export const adminUser = (id: string) => call<AdminUserDetail>(`/v1/admin/users/${id}`);
 export const adminGrantCredits = (id: string, amount: number, reason: string) => post(`/v1/admin/users/${id}/credits`, { amount, reason });
 export const adminGrantPass = (id: string, plan: 'basic' | 'pro', days: number) => post(`/v1/admin/users/${id}/pass`, { plan, days });
@@ -79,12 +108,22 @@ export const adminAudit = () => call<{ items: AdminAuditRow[] }>('/v1/admin/audi
 /** Everything up to now counts as read in the overview. */
 export const adminReportsSeen = () => post<void>('/v1/admin/reports/seen');
 
+/** GET /v1/admin/system: ops-api's host, AI, pipeline and supervisor JSON passed through. Every field may be missing or null. */
 export interface AdminSystem {
   configured: boolean;
-  host?: { host: string; cpuPercent: number | null; load: number[] | null; memory: { total: number; used: number }; uptimeSeconds: number; temperatureC: number | null; disks: { mount?: string; path?: string; total?: number; used?: number }[]; gpu: unknown; containers?: { name: string; state?: string; status?: string }[] | null } | null;
-  ai?: { day?: string; updatedAt?: string; slots: { key: string; model: string; requests?: number; in_tokens?: number; out_tokens?: number; r429?: number }[] } | null;
-  pipeline?: unknown;
-  supervisor?: unknown;
+  host?: {
+    host?: string; at?: string; cpuPercent?: number | null;
+    load?: { one?: number; five?: number; fifteen?: number; cores?: number } | null;
+    memory?: { total?: number; available?: number; used?: number; swapTotal?: number; swapUsed?: number } | null;
+    uptimeSeconds?: number | null; temperatureC?: number | null;
+    disks?: { path?: string; total?: number; used?: number; free?: number }[] | null;
+    gpu?: { name?: string; utilization?: number; temperature?: number; memory_used?: number; memory_total?: number } | null;
+    containers?: { name?: string; state?: string; status?: string; image?: string }[] | null;
+    apiHealth?: Record<string, unknown> | null;
+  } | null;
+  ai?: { day?: string; updatedAt?: string; limits?: { rpd?: number } & Record<string, unknown>; slots?: { key?: string; model?: string; requests?: number; in_tokens?: number; out_tokens?: number; r429?: number; jobs?: number }[] } | null;
+  pipeline?: { stages?: { stage?: string; started_at?: string; finished_at?: string; ok?: boolean; counts?: unknown; note?: string; detail?: unknown }[] } | null;
+  supervisor?: { at?: string; paused?: boolean; notes?: unknown[]; actions?: { at?: string; what?: string }[] } | null;
 }
 export const adminSystem = () => call<AdminSystem>('/v1/admin/system');
 

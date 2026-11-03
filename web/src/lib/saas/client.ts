@@ -18,6 +18,10 @@ import { candidateParams, type Estimate, type ForYouFilters } from '../matchEsti
  * VITE_SAAS_MOCK=1 swaps in an in-browser mock (src/lib/saas/mock.ts) so every
  * screen can be built and reviewed before the server side exists.
  */
+export interface MyInviteLink {
+  code: string; url: string; invited: number; joined: number; credits_earned: number;
+  invitee_credits: number; inviter_credits: number; cap_credits: number;
+}
 export interface SaasClient {
   getSession(): Promise<Session | null>;
   signInWithEmail(email: string): Promise<{ sent: true }>;           // magic link / OTP
@@ -108,22 +112,13 @@ export interface SaasClient {
   telegramLink(): Promise<{ url: string }>;
   telegramUnlink(): Promise<void>;
   /** The invite link and progress; 404 on an API without referrals (the invite card stays hidden). */
-  getReferrals(): Promise<Referrals>;
   /** Right after the sign-in that created the account. 404 unknown code, 409 the account already used one. */
-  claimReferral(code: string): Promise<{ status: 'rewarded' | 'capped' | 'rejected'; reason?: string; credits?: number }>;
-}
-
-/** GET /v1/referrals. `pending`: friends who joined over the monthly cap (recorded, not rewarded). */
-export interface Referrals {
-  code: string;
-  url: string;
-  rewarded_this_month: number;
-  cap: number;
-  total_rewarded: number;
-  pending: number;
-  credits_per_referral?: number;
-  bonus_credits_left: number;
-  bonus_expires_at: string | null;
+  /** Public. The owner's /r/<code> pass link (career-agent-api src/saas/referralLinks.ts); counts a click. */
+  refLinkInfo(code: string): Promise<{ valid: boolean; days?: number; credits?: number; plan?: PlanId; by_friend?: boolean }>;
+  /** Signed in. The account's own invite link (made on first call) and its counts: pass days for a friend, and for you. 404 on an older API. */
+  myInviteLink(): Promise<MyInviteLink>;
+  /** Signed in. 409 with a plain message: already used one, paid plan, expired, maxed out. */
+  redeemRefLink(code: string): Promise<{ ok: true; days?: number; credits?: number; plan?: PlanId; by_friend?: boolean }>;
 }
 
 /** `answer` is '' with `notes` saying why when the account has no profile or resume to answer from. */
@@ -407,8 +402,9 @@ const http: SaasClient = {
   telegramStatus: () => call('/v1/telegram/link'),
   telegramLink: () => call('/v1/telegram/link', { method: 'POST' }),
   telegramUnlink: () => call('/v1/telegram/link', { method: 'DELETE' }),
-  getReferrals: () => call('/v1/referrals'),
-  claimReferral: (code) => call('/v1/referrals/claim', { method: 'POST', body: JSON.stringify({ code }) }),
+  refLinkInfo: (code) => call(`/v1/ref/${encodeURIComponent(code)}`),
+  myInviteLink: () => call('/v1/referrals/mine'),
+  redeemRefLink: (code) => call(`/v1/ref/${encodeURIComponent(code)}/redeem`, { method: 'POST' }),
 };
 
 let client: SaasClient = http;

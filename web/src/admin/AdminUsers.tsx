@@ -4,13 +4,14 @@ import { Dialog } from '../components/ui/dialog';
 import { Field, Input, Select } from '../components/ui/field';
 import { useToast } from '../components/ui/toast';
 import {
-  adminDeleteUser, adminGrantCredits, adminGrantPass, adminUser, adminUsers, type AdminUserDetail, type AdminUserRow,
+  adminCsvUrl, adminDeleteUser, adminGrantCredits, adminGrantPass, adminRevokePass, adminUser, adminUsers, type AdminUserDetail, type AdminUserRow,
 } from './api';
 import { Err, Pill, Table, Td, errText, useLoad, when } from './AdminKit';
 
 export function AdminUsers() {
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
+  const [plan, setPlan] = useState('');
   const [rows, setRows] = useState<AdminUserRow[]>([]);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -21,24 +22,28 @@ export function AdminUsers() {
     setBusy(true);
     setError(null);
     try {
-      const { items } = await adminUsers(term, before);
+      const { items } = await adminUsers(term, before, plan);
       setRows((cur) => (before ? [...cur, ...items] : items));
       setMore(items.length >= 30);
     } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [term]);
+  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [term, plan]);
 
   return (
     <>
-      <form className="mb-3 flex max-w-lg gap-2" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim().toLowerCase()); }}>
-        <Input type="search" aria-label="Search users by email prefix" placeholder="Email starts with…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <form className="mb-3 flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim().toLowerCase()); }}>
+        <Input type="search" aria-label="Search users by part of an email" placeholder="Email contains…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Select aria-label="Plan" className="w-32" value={plan} onChange={(e) => setPlan(e.target.value)}>
+          <option value="">Any plan</option><option value="free">Free</option><option value="basic">Basic</option><option value="pro">Pro</option>
+        </Select>
         <Button type="submit" variant="primary" loading={busy && rows.length === 0}>Search</Button>
       </form>
+      <p className="mb-2 text-sm"><a href={adminCsvUrl('users')} className="underline underline-offset-4" download>Export users as CSV</a></p>
       <Err>{error}</Err>
-      <Table head={['Email', 'Name', 'Joined', 'Sign-in', '']}>
+      <Table head={['Email', 'Plan', 'Name', 'Joined', 'Sign-in', '']}>
         {rows.map((u) => (
           <tr key={u.id} className="hover:bg-muted/50">
-            <Td>{u.email}</Td><Td>{u.name ?? '-'}</Td><Td>{when(u.created_at)}</Td>
+            <Td>{u.email}</Td><Td><Pill tone={u.plan && u.plan !== 'free' ? 'ok' : 'muted'}>{u.plan ?? '-'}</Pill></Td><Td>{u.name ?? '-'}</Td><Td>{when(u.created_at)}</Td>
             <Td>{u.sign_in_method ?? '-'}</Td>
             <Td><Button size="sm" variant="ghost" onClick={() => setOpen(u.id)}>Open</Button></Td>
           </tr>
@@ -119,6 +124,20 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
           <Button type="submit" size="sm" variant="primary" loading={busy === 'pass'}>Grant pass</Button>
         </form>
       </section>
+
+      {(d.admin_passes?.length ?? 0) > 0 && (
+        <section>
+          <h3 className="mb-1.5 font-semibold">Granted passes</h3>
+          <Table head={['Plan', 'Ends', '']}>
+            {d.admin_passes!.map((p) => (
+              <tr key={p.id}>
+                <Td>{p.plan}</Td><Td>{when(p.current_period_end)}</Td>
+                <Td><Button size="sm" variant="danger" loading={busy === p.id} onClick={() => { if (window.confirm(`End this ${p.plan} pass now?`)) void act(p.id, () => adminRevokePass(user.id, p.id), 'Pass ended'); }}>Revoke</Button></Td>
+              </tr>
+            ))}
+          </Table>
+        </section>
+      )}
 
       <section>
         <h3 className="mb-1.5 font-semibold">Recent AI requests</h3>

@@ -16,8 +16,8 @@ import { UserAvatar } from '../../components/account/UserAvatar';
 import { formatDate } from '../../components/account/format';
 import { AccountDocuments, AccountResumes } from '../../components/account/AccountFiles';
 import { AiUsageMeter } from '../../components/billing/AiUsageMeter';
-import { InviteCard } from '../../components/account/InviteCard';
-import { useDocuments, useReferrals, useResumes } from '../../lib/saas/hooks';
+import { InvitePassCard } from '../../components/account/InvitePassCard';
+import { useDocuments, useResumes } from '../../lib/saas/hooks';
 
 const METHOD_LABEL = { email: 'Email code', google: 'Google', github: 'GitHub' } as const;
 const CONFIRM_WORD = 'DELETE';
@@ -42,7 +42,6 @@ export function Account() {
   const resumes = useResumes();
   const documents = useDocuments();
   const keepsFiles = Boolean(resumes.data || documents.data);
-  const referrals = useReferrals();
 
   if (!session) return null; // RequireAuth in App.tsx handles loading and signed-out
   const { user, subscription, usage } = session;
@@ -129,16 +128,7 @@ export function Account() {
         </div>
       </Section>}
 
-      {!BETA_FREE && referrals.data && (
-        <Section
-          id="invite"
-          title="Invite friends, get credits"
-          description={`When a friend creates an account through your link, you both get ${referrals.data.credits_per_referral ?? 20} AI credits. They last 60 days, on top of your monthly credits.`}
-          panel
-        >
-          <InviteCard />
-        </Section>
-      )}
+      <InvitePassCard />
 
       <AccountResumes />
 

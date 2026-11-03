@@ -1,7 +1,6 @@
-import { BETA_FREE } from '../lib/beta';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, saas } from '../lib/saas/client';
-import { clearRef, isNewAccount, pendingRef } from '../lib/referral';
+import { clearRefLink, pendingRefLink } from '../lib/referralLink';
 import { useToast } from '../components/ui/toast';
 import { pullServerProfile } from '../lib/serverProfile';
 import { flushAccount, loadAccount, onSyncError } from '../lib/profileStorage';
@@ -41,8 +40,7 @@ const CREDITS_EVENT = 'careeragent_credits_left';
 export const setCreditsLeft = (creditsLeft: number, feature?: Allowance) =>
   window.dispatchEvent(new CustomEvent(CREDITS_EVENT, { detail: { left: creditsLeft, feature } }));
 
-/** Once per page load (StrictMode runs effects twice): posts a kept invite code for a new account. */
-let claimTried = false;
+let linkTried = false;
 
 /** The signed-in plan, for code outside React (the AI helpers' messages). */
 let knownPlan: PlanId = 'free';
@@ -87,25 +85,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (userId && email) void renewExtensionToken(email);
   }, [userId, email, loading]);
 
-  // An invite link opened before signing up: claim it for a new account, then show the bonus. Kept on a network or
-  // server error, dropped on any answer (rewarded, rejected, already used, unknown) and for an older account.
   const toast = useToast();
-  const createdAt = session?.user.createdAt;
+  // An owner pass link (/r/<code>) opened before signing in, where sign-in landed somewhere else (OAuth, email): redeem once,
+  // say what happened, drop the key whatever the answer. The /r/ page itself redeems for the visitor it shows.
   useEffect(() => {
-    const code = userId && createdAt ? pendingRef() : null;
-    if (!code || claimTried) return;
-    if (!isNewAccount(createdAt!)) return clearRef();
-    claimTried = true;
-    saas().claimReferral(code).then(
-      (r) => {
-        clearRef();
-        if (r.status !== 'rewarded') return;
-        if (!BETA_FREE) toast(`A friend invited you: you both got ${r.credits ?? 20} AI credits.`, 'success');
-        void refresh();
-      },
-      (e) => { if (e instanceof ApiError && e.status > 0 && e.status < 500) clearRef(); },
-    );
-  }, [userId, createdAt, toast, refresh]);
+    const code = userId ? pendingRefLink() : null;
+    if (!code || linkTried || window.location.pathname.startsWith('/r/')) return;
+    linkTried = true;
+    saas().redeemRefLink(code).then(
+      (r) => { toast(r.credits ? `You got ${r.credits} free AI credits.` : `Your ${r.days} days of full AI access start now.`, 'success'); void refresh(); },
+      (e) => { if (e instanceof ApiError && e.status !== 409) toast(e.message, 'error'); },
+    ).finally(clearRefLink);
+  }, [userId, toast, refresh]);
 
   useEffect(() => { knownPlan = session?.subscription.plan ?? 'free'; }, [session]);
 
