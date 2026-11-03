@@ -34,6 +34,8 @@ RUN set -eu; \
     typst --version
 # Liberation Sans (Arial metrics) for the modern and India resume templates; Typst ignores other system fonts.
 RUN apk add --no-cache font-liberation
+# pdftotext reads an uploaded PDF resume's text on the server (src/saas/storage.ts pdfToText).
+RUN apk add --no-cache poppler-utils
 ENV FONT_PATH=/usr/share/fonts
 # Applied by dist/migrate.js on boot: schema.sql to an empty database,
 # migrations/ to an existing one.

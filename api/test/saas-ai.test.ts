@@ -460,7 +460,8 @@ describe('credits', () => {
     // On every plan, bounded by the caps rather than an entitlement.
     const everyPlan = [['POST', '/v1/ai/autofill-map'], ['POST', '/v1/ai/draft-answer'], ['GET', '/v1/ai/usage']] as const;
     expect(everyPlan.every(([method, url]) => app.hasRoute({ method, url }))).toBe(true);
-    const gated = routed.filter((r) => !everyPlan.some(([, url]) => url === r));
+    // resume-structure is the same call as resume-import (one entitlement) for a stored resume.
+    const gated = routed.filter((r) => r !== '/v1/ai/resume-structure' && !everyPlan.some(([, url]) => url === r));
     expect(gated.length).toBeGreaterThan(0);
     expect(entitlementsFor('pro').length).toBe(gated.length);
   });

@@ -10,7 +10,7 @@ import { getProfile, saveImportedProfile } from './profile';
 import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSchema, resumeText, withPlan } from './resume';
 import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
 import { applyPlan, describeEdit, promptOutline, type Outline } from './tailor';
-import { getBaseResume } from './storage';
+import { getBaseResume, resumeSourceText } from './storage';
 import { AiUnavailable, generateOnPool, type Chain } from './gemini-pool';
 import { blockedByCaps, CAP_FEATURES, CAP_UNITS, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
@@ -908,6 +908,42 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     return { profile: out.parsed, creditsLeft: out.creditsLeft };
   });
 
+  /**
+   * Reads a stored resume (its saved text, or its PDF read now) into the sections tailoring edits, with the same model
+   * call as resume-import, and saves them. Answers the failure itself and returns null; spends nothing then.
+   */
+  async function structureStored(reply: FastifyReply, g: { userId: string; account: Account }, id: string) {
+    const text = isValidUuid(id) ? await resumeSourceText(g.userId, id) : null;
+    if (text === null) return fail(reply, 404, 'not_found', 'That resume could not be found.'), null;
+    const unreadable = () => (fail(reply, 422, 'unreadable', 'No text could be read from this file. It may be a scan or an image: upload a text-based PDF (export it from Word or Docs), or fill the sections from your profile.'), null);
+    if (text.trim().length < 50) return unreadable();
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'resume_import')) return null;
+    const out = await metered(reply, g,
+      meter(g, 'ai_resume_import', 1, () => model.generateJson(importPrompt(text.slice(0, 50_000)), MAX_OUTPUT.resumeImport), parseProfile, undefined, reply.log));
+    if (!out) return null;
+    const data = resumeFromProfile(out.parsed);
+    if (isEmptyResume(data)) return unreadable();
+    await pool.query('UPDATE resumes SET data = $3::jsonb WHERE id = $1 AND user_id = $2', [id, g.userId, JSON.stringify(data)]);
+    return { data, creditsLeft: out.creditsLeft };
+  }
+
+  // Fills a stored resume's sections from its own text (one resume-import call); a no-op when it already has them.
+  app.post('/v1/ai/resume-structure', {
+    bodyLimit: 4 * 1024,
+    attachValidation: true,
+    schema: { body: { type: 'object', required: ['resume_id'], properties: { resume_id: { type: 'string', maxLength: 64 } } } },
+  }, async (request, reply) => {
+    const g = await gate(request, reply, 'ai_resume_import');
+    if (!g) return reply;
+    const { resume_id: id } = request.body as { resume_id: string };
+    const row = isValidUuid(id) ? await getBaseResume(g.userId, id) : null;
+    if (!row) return fail(reply, 404, 'not_found', 'That resume could not be found.');
+    if (row.tex || row.data) return { resume_id: id.toLowerCase(), has_data: true, creditsLeft: (await leftQuarters(g.userId, g.account)) / 4 };
+    const done = await structureStored(reply, g, id);
+    if (!done) return reply;
+    return { resume_id: id.toLowerCase(), has_data: true, creditsLeft: done.creditsLeft };
+  });
+
   // The extension's form-filling step: names the profile key behind each field. Cached per label for everyone;
   // only uncached labels reach the model, in one call.
   app.post('/v1/ai/autofill-map', {
@@ -1086,7 +1122,12 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       if (!row) return fail(reply, 404, 'not_found', 'That resume could not be found.');
       if (row.tex) body.tex = row.tex;
       else if (row.data) body.base = row.data;
-      else return fail(reply, 400, 'needs_structure', 'This resume has not been read into sections yet: import it first, or start from your profile.');
+      else {
+        // An older upload with no sections yet: read it now (resume-import's one call), then tailor from the result.
+        const done = await structureStored(reply, g, body.resume_id);
+        if (!done) return reply;
+        body.base = done.data;
+      }
     }
     const tex = body.tex?.trim() ? body.tex : null;
     if (tex) {

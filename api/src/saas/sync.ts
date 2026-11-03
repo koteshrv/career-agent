@@ -293,6 +293,16 @@ export async function syncRoutes(app: FastifyInstance) {
     return { saved: true };
   });
 
+  // One draft by its client key (the web's `kind:jobId`); 204 whether or not it existed.
+  app.delete('/v1/drafts', {
+    schema: { querystring: { type: 'object', required: ['key'], properties: { key: { type: 'string', minLength: 1, maxLength: 400 } } } },
+  }, async (request, reply) => {
+    const user = await writer(request);
+    const { key } = request.query as { key: string };
+    await pool.query('DELETE FROM user_drafts WHERE user_id = $1 AND key_hash = $2', [user.id, keyHash(`${user.id}:${key}`)]);
+    return reply.status(204).send();
+  });
+
   app.get('/v1/answers', async (request, reply) => {
     const user = await requireUserOrExtension(request);
     reply.header('Cache-Control', 'no-store');

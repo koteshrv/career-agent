@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
@@ -276,6 +278,37 @@ export async function getBaseResume(userId: string, id: string) {
   return { ...resume, tex: resume.content_type === TEX ? (await readFileDecrypted(storage_key)).toString('utf8') : null };
 }
 
+/**
+ * The text of a PDF, read on the server with poppler's pdftotext (apk poppler-utils in the Dockerfile; PDFTOTEXT_BIN
+ * overrides the path). '' when it has no text layer (a scan) or the tool is missing: the caller says so plainly.
+ */
+export async function pdfToText(pdf: Buffer): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'pdftext-'));
+  try {
+    await writeFile(path.join(dir, 'in.pdf'), pdf);
+    return await new Promise<string>((resolve) =>
+      execFile(env('PDFTOTEXT_BIN', 'pdftotext'), ['-enc', 'UTF-8', '-l', '10', path.join(dir, 'in.pdf'), '-'],
+        { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, env: { PATH: process.env.PATH ?? '' } },
+        (err, stdout) => resolve(err ? '' : String(stdout).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, TEXT_CHARS))));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The readable text of a stored resume: what the upload saved, else (a PDF uploaded without text, or an older row) read
+ * from the file now and saved. '' when there is none to read. Null when the resume is not the user's.
+ */
+export async function resumeSourceText(userId: string, id: string): Promise<string | null> {
+  const { rows: [row] } = await pool.query('SELECT text, content_type, storage_key FROM resumes WHERE id = $1 AND user_id = $2', [id, userId]);
+  if (!row) return null;
+  if (row.text?.trim().length >= 50) return row.text;
+  if (row.content_type !== 'application/pdf') return row.text ?? '';
+  const text = await pdfToText(await readFileDecrypted(row.storage_key));
+  if (text) await pool.query('UPDATE resumes SET text = $3 WHERE id = $1 AND user_id = $2', [id, userId, text]);
+  return text;
+}
+
 // ---------------------------------------------------------------- routes
 
 export async function storageRoutes(app: FastifyInstance) {
@@ -292,6 +325,7 @@ export async function storageRoutes(app: FastifyInstance) {
       if (problem) throw new SaasError(400, 'invalid_latex', problem);
       text = latexToText(pdf.toString('utf8')).slice(0, TEXT_CHARS);
     } else if (contentType.startsWith('text/')) text = pdf.toString('utf8').slice(0, TEXT_CHARS);
+    else if (contentType === 'application/pdf' && (text?.trim().length ?? 0) < 50) text = (await pdfToText(pdf)) || text;
     const name = field('name')?.trim().slice(0, 80) || nameOf(filename);
     const limit = await resumeLimitFor(user.id);
     const id = randomUUID();

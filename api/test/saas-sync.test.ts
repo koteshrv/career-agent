@@ -122,6 +122,15 @@ describe('account sync', () => {
     expect(raw).not.toContain('acme|role');
   });
 
+  it('deletes one draft by its key, only the caller\'s own', async () => {
+    const a = await signIn();
+    const b = await signIn();
+    for (const u of [a, b]) await call('PUT', '/v1/drafts', u.cookie, { draft: { key: 'cover_letter:acme|dev', kind: 'cover_letter', text: 'Hi' } });
+    expect((await call('DELETE', `/v1/drafts?key=${encodeURIComponent('cover_letter:acme|dev')}`, a.cookie)).statusCode).toBe(204);
+    expect((await call('GET', '/v1/drafts', a.cookie)).json().drafts).toHaveLength(0);
+    expect((await call('GET', '/v1/drafts', b.cookie)).json().drafts).toHaveLength(1);
+  });
+
   it('saves answers under the normalized question, encrypted, and deletes them', async () => {
     const u = await signIn();
     expect((await call('PUT', '/v1/answers', u.cookie, { question: 'Why do you want to work here?', answer: 'Because of the payments team.' })).json())
