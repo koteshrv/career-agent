@@ -45,6 +45,21 @@ const base = {
   sections: [{ title: 'Projects', items: ['A Redis rate limiter.'] }, { title: 'Certifications', items: ['AWS Certified Developer'] }],
   template: 'india',
 };
+const resumeLines = [
+  'Asha Rao - asha@example.com', 'Backend engineer with five years of experience building payment systems.',
+  'Software Engineer at Acme, 2020 to present', 'Built billing APIs in TypeScript. Cut p95 latency 40%.', 'B.Tech Computer Science, IIT Madras, 2020',
+];
+const importReply = JSON.stringify({ profile: {
+  firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com', skills: ['TypeScript'],
+  experiences: [{ company: 'Acme', role: 'Software Engineer', startDate: '2020-01', current: true, description: 'Built billing APIs in TypeScript.\nCut p95 latency 40%.' }],
+  education: [{ institution: 'IIT Madras', degree: 'B.Tech', fieldOfStudy: 'Computer Science', graduationYear: '2020' }],
+} });
+/** A one-page PDF whose text layer is `lines` (pdftotext reads it; no xref needed, poppler rebuilds it). */
+const textPdf = (lines: string[]) => Buffer.from(
+  `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n` +
+  `3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n` +
+  `4 0 obj<</Length 0>>stream\nBT /F1 11 Tf 14 TL 40 740 Td ${lines.map((l) => `(${l.replace(/[()\\]/g, '')}) Tj T*`).join(' ')} ET\nendstream endobj\n` +
+  `5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF\n`);
 const job = { title: 'Backend Engineer', company: 'Stripe', description: 'Payments APIs in TypeScript and Postgres. Kubernetes a plus.' };
 
 async function signIn(): Promise<{ id: string; cookie: string }> {
@@ -169,7 +184,9 @@ describe('POST /v1/ai/tailor', () => {
     const u = await signIn();
     const pdf = await uploadResume(u.cookie, Buffer.from('%PDF-1.7\n%%EOF\n'), 'backend.pdf', 'Backend');
     const needs = await post('/v1/ai/tailor', u.cookie, { job, resume_id: pdf.id });
-    expect(needs.json().code).toBe('needs_structure');
+    expect(needs.statusCode).toBe(422); // no text layer (a scan): plain message, nothing spent
+    expect(needs.json().code).toBe('unreadable');
+    expect(modelCalls).toBe(0);
     await app.inject({ method: 'PATCH', url: `/v1/resumes/${pdf.id}`, payload: { data: base }, headers: { cookie: u.cookie } });
     const before = (await pool.query('SELECT data, name, size FROM resumes WHERE id = $1', [pdf.id])).rows[0];
     const res = await post('/v1/ai/tailor', u.cookie, { job, resume_id: pdf.id });
@@ -183,6 +200,44 @@ describe('POST /v1/ai/tailor', () => {
     expect(t.json().tex).toContain('\\item Ran on-call.\\item Built billing APIs in TypeScript.');
     const other = await signIn();
     expect((await post('/v1/ai/tailor', other.cookie, { job, resume_id: tex.id })).statusCode).toBe(404);
+  });
+
+  it('reads a text PDF on the server at upload, structures it on the first tailoring request, and saves the sections', async () => {
+    const u = await signIn();
+    const pdf = await uploadResume(u.cookie, textPdf(resumeLines), 'asha.pdf', 'Asha');
+    const stored = (await pool.query('SELECT text, data FROM resumes WHERE id = $1', [pdf.id])).rows[0];
+    expect(stored.text).toContain('Software Engineer at Acme');
+    expect(stored.data).toBeNull();
+    nextReply = (prompt) => (prompt.includes('Extract a candidate profile') ? importReply : plan);
+    const res = await post('/v1/ai/tailor', u.cookie, { job, resume_id: pdf.id });
+    expect(res.statusCode).toBe(200);
+    expect(modelCalls).toBe(2);
+    expect(res.json().resume.experience[0].company).toBe('Acme');
+    const saved = (await pool.query('SELECT data FROM resumes WHERE id = $1', [pdf.id])).rows[0].data;
+    expect(saved.experience[0]).toMatchObject({ company: 'Acme', title: 'Software Engineer' });
+    expect((await app.inject({ method: 'GET', url: '/v1/resumes', headers: { cookie: u.cookie } })).json().resumes[0].has_data).toBe(true);
+  });
+
+  it('POST /v1/ai/resume-structure fills a PDF uploaded without text, is a no-op once filled, and 404s for others', async () => {
+    const u = await signIn();
+    const pdf = await uploadResume(u.cookie, textPdf(resumeLines), 'asha.pdf', 'Asha');
+    await pool.query('UPDATE resumes SET text = NULL WHERE id = $1', [pdf.id]); // an older row with no text
+    nextReply = () => importReply;
+    const res = await post('/v1/ai/resume-structure', u.cookie, { resume_id: pdf.id });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ resume_id: pdf.id, has_data: true });
+    expect(modelCalls).toBe(1);
+    expect((await pool.query('SELECT text FROM resumes WHERE id = $1', [pdf.id])).rows[0].text).toContain('Acme');
+    await post('/v1/ai/resume-structure', u.cookie, { resume_id: pdf.id });
+    expect(modelCalls).toBe(1);
+    const other = await signIn();
+    expect((await post('/v1/ai/resume-structure', other.cookie, { resume_id: pdf.id })).statusCode).toBe(404);
+    const blank = await uploadResume(u.cookie, Buffer.from('%PDF-1.7\n%%EOF\n'), 'scan.pdf', 'Scan');
+    const bad = await post('/v1/ai/resume-structure', u.cookie, { resume_id: blank.id });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().code).toBe('unreadable');
+    expect(modelCalls).toBe(1);
+    expect((await getUsage(u.id)).creditsUsed).toBe(0.5);
   });
 
   it('400 no_source with nothing to tailor, 400 without a job, both without calling the model', async () => {
