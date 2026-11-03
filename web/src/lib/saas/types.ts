@@ -29,6 +29,8 @@ export interface User {
   name: string | null;
   avatarUrl: string | null;
   emailVerified: boolean;
+  /** True only for the owner (the API's ADMIN_EMAILS): shows the Admin link. */
+  isAdmin?: boolean;
   /** How the user signs in; absent when the server does not say. */
   signInMethod?: 'email' | 'google' | 'github';
   createdAt: string;

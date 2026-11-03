@@ -6,12 +6,13 @@ import { loadEnv, type ProxyOptions } from 'vite'
 // Dev only: the production API accepts requests from https://careeragent.fyi (CSRF origin check), so the proxy presents that origin and
 // sign-in works on http://localhost like on the site. Job search needs a browser that passed Turnstile, which localhost cannot; set
 // VITE_DEV_JWT in .env.local (a bearer issued by the API) to give the proxy one for search.
-const devProxy = (jwt: string): ProxyOptions => ({
-  target: 'https://api.careeragent.fyi',
+// VITE_API_TARGET points the proxy at another API (a local one for testing admin writes); the default is production.
+const devProxy = (jwt: string, target = 'https://api.careeragent.fyi'): ProxyOptions => ({
+  target,
   changeOrigin: true,
   configure: (proxy) => {
     proxy.on('proxyReq', (req) => {
-      req.setHeader('origin', 'https://careeragent.fyi');
+      req.setHeader('origin', target.startsWith('https://api.careeragent.fyi') ? 'https://careeragent.fyi' : 'http://localhost:5173');
       if (jwt && !req.getHeader('authorization')) req.setHeader('authorization', `Bearer ${jwt}`);
     });
   },
@@ -19,14 +20,16 @@ const devProxy = (jwt: string): ProxyOptions => ({
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  const jwt = loadEnv(mode, process.cwd(), 'VITE_').VITE_DEV_JWT ?? ''
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const jwt = env.VITE_DEV_JWT ?? ''
+  const target = process.env.VITE_API_TARGET || env.VITE_API_TARGET || undefined
   return {
   plugins: [
     react(),
     tailwindcss(),
   ],
   server: {
-    proxy: { '/v1': devProxy(jwt), '/api': devProxy(jwt) },
+    proxy: { '/v1': devProxy(jwt, target), '/api': devProxy(jwt, target) },
   },
   }
 })
