@@ -10,19 +10,18 @@ import { getSubscription } from './billing';
 import { runDigestLocked } from './digest';
 import { countryScope, vectorReady } from './embed';
 import { runEmbeddingLocked, startMatchRun } from './matching';
-import { adminEmails, proxyAdmin, requireUser, SaasError } from './session';
+import { adminEmails, proxyAdmin, SaasError } from './session';
 
 /**
- * The owner's admin area, /v1/admin/*: whoever signs in with an address in ADMIN_EMAILS. Signed out is 401; anyone else
- * gets 404, so the area does not show it exists. Every write lands in admin_audit (0040). Reads never touch private
- * content (resume text, profile, drafts, scores).
+ * The owner's admin area, /v1/admin/*: reachable only through the dashboard proxy (ops-api, behind Cloudflare Access),
+ * which sends ADMIN_PROXY_TOKEN and the verified address from the ADMIN_EMAILS allowlist (see proxyAdmin). The normal
+ * user session cookie (ca_session) is NOT accepted here, from the public domain or anywhere: everything else is 401.
+ * Every write lands in admin_audit (0040). Reads never touch private content (resume text, profile, drafts, scores).
  */
 export async function requireAdmin(request: FastifyRequest): Promise<{ id: string | null; email: string }> {
   const proxied = proxyAdmin(request);
   if (proxied) return proxied;
-  const user = await requireUser(request);
-  if (!adminEmails().includes(user.email.toLowerCase())) throw new SaasError(404, 'not_found', 'Not found.');
-  return user;
+  throw new SaasError(401, 'unauthenticated', 'Not signed in.');
 }
 
 export const audit = (admin: { email: string }, action: string, target: string | null, detail: Record<string, unknown> = {}) =>
@@ -52,6 +51,21 @@ export async function grantAdminPass(q: Q, userId: string, plan: string, days: n
   );
   return { extended: false, subscriptionId: ins.rows[0].id };
 }
+
+const STATUSES = ['new', 'seen', 'handled', 'dismissed'] as const;
+/** Report counts per triage status over both report tables (feedback and job reports). */
+export async function reportCounts() {
+  const { rows } = await pool.query(
+    `SELECT status, COUNT(*)::int AS n FROM (SELECT status FROM app_feedback UNION ALL SELECT status FROM job_reports) x GROUP BY status`
+  );
+  const out = { new: 0, seen: 0, handled: 0, dismissed: 0 } as Record<(typeof STATUSES)[number], number>;
+  for (const r of rows) out[r.status as (typeof STATUSES)[number]] = r.n;
+  return out;
+}
+export const bannerLive = async () =>
+  (await pool.query(
+    `SELECT 1 FROM announcements WHERE id = 1 AND active AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now())`
+  )).rowCount === 1;
 
 const limitOf = (v: unknown, def = 50, max = 200) => Math.min(Math.max(parseInt(String(v ?? ''), 10) || def, 1), max);
 const dateOf = (v: unknown) => {
@@ -115,7 +129,7 @@ export async function adminRoutes(app: FastifyInstance) {
     await requireAdmin(request);
     const count = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0].n as number;
     const vector = await vectorReady();
-    const [users, d1, d7, plans, quarters, ai, jobs, active, visible, embedded, needed, unread] = await Promise.all([
+    const [users, d1, d7, plans, quarters, ai, jobs, active, visible, embedded, needed, reports, banner] = await Promise.all([
       count('SELECT COUNT(*)::int AS n FROM users WHERE deleted_at IS NULL'),
       count(`SELECT COUNT(*)::int AS n FROM users WHERE deleted_at IS NULL AND created_at > now() - interval '24 hours'`),
       count(`SELECT COUNT(*)::int AS n FROM users WHERE deleted_at IS NULL AND created_at > now() - interval '7 days'`),
@@ -149,9 +163,9 @@ export async function adminRoutes(app: FastifyInstance) {
             );
           })().catch(() => null)
         : null,
-      count(
-        `SELECT ((SELECT COUNT(*) FROM app_feedback WHERE created_at > s.t) + (SELECT COUNT(*) FROM job_reports WHERE created_at > s.t))::int AS n
-         FROM (SELECT COALESCE(MAX(created_at), 'epoch') AS t FROM admin_audit WHERE action = 'reports_seen') s`
+      reportCounts(),
+      pool.query(
+        `SELECT id, text, severity, active, starts_at, ends_at FROM announcements WHERE id = 1`
       ),
     ]);
     const byPlan = { free: 0, basic: 0, pro: 0, ...Object.fromEntries(plans.rows.map((r) => [r.plan, r.n])) } as Record<string, number>;
@@ -164,7 +178,11 @@ export async function adminRoutes(app: FastifyInstance) {
       ai_requests_today: ai.rows[0],
       jobs: { total: jobs, active, visible },
       embeddings: { enabled: vector, done: embedded, needed },
-      reports_unread: unread,
+      reports_unread: reports.new,
+      reports,
+      announcement: banner.rows[0]
+        ? { text: banner.rows[0].text, severity: banner.rows[0].severity, active: banner.rows[0].active, live: await bannerLive(), starts_at: banner.rows[0].starts_at, ends_at: banner.rows[0].ends_at }
+        : null,
     };
   });
 
@@ -429,12 +447,5 @@ export async function adminRoutes(app: FastifyInstance) {
     );
     reply.header('Cache-Control', 'no-store');
     return { items: rows };
-  });
-
-  // The Reports tab was opened: everything up to now counts as read in the overview.
-  app.post('/v1/admin/reports/seen', async (request, reply) => {
-    const admin = await requireAdmin(request);
-    await audit(admin, 'reports_seen', null);
-    return reply.status(204).send();
   });
 }

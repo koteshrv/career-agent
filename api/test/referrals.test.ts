@@ -21,12 +21,13 @@ async function user(email = `u${++n}-${Date.now()}@example.com`): Promise<U> {
 }
 let admin: U;
 const call = (u: U | null, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown, extra: Record<string, string> = {}) =>
-  app.inject({ method, url, headers: { ...json, 'user-agent': UA, ...extra, ...(u ? { cookie: u.cookie } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
+  app.inject({ method, url, headers: { ...json, 'user-agent': UA, ...extra, ...(u === admin ? { 'x-admin-proxy-token': 'proxy-secret-for-tests', 'x-admin-proxy-email': ADMIN } : u ? { cookie: u.cookie } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
 const as = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown) => call(admin, method, url, body);
 const mk = async (body: Record<string, unknown> = {}) => (await as('POST', '/v1/admin/referrals', { note: 'reddit post', days: 14, ...body })).json();
 
 beforeAll(async () => {
   process.env.ADMIN_EMAILS = ADMIN;
+  process.env.ADMIN_PROXY_TOKEN = 'proxy-secret-for-tests';
   await app.ready();
 });
 beforeEach(async () => {
@@ -131,7 +132,7 @@ describe('referral links', () => {
     expect(d.redeemers.map((r: any) => [r.email, r.paid]).sort()).toEqual([['a@example.com', true], ['b@example.com', false]]);
   });
 
-  it('keeps the admin routes closed: 401 signed out, 404 for non-admins', async () => {
+  it('keeps the admin routes closed: 401 signed out and for non-admins', async () => {
     const plain = await user();
     const id = crypto.randomUUID();
     const routes: ['GET' | 'POST' | 'PATCH' | 'DELETE', string][] = [
@@ -140,7 +141,7 @@ describe('referral links', () => {
     ];
     for (const [m, url] of routes) {
       expect((await call(null, m, url, { note: 'x', days: 1, active: true })).statusCode, `${m} ${url} signed out`).toBe(401);
-      expect((await call(plain, m, url, { note: 'x', days: 1, active: true })).statusCode, `${m} ${url} non-admin`).toBe(404);
+      expect((await call(plain, m, url, { note: 'x', days: 1, active: true })).statusCode, `${m} ${url} non-admin`).toBe(401);
     }
   });
 });
