@@ -105,7 +105,7 @@ export interface CataloguePlan { plan?: PaidPlan; interval: BillingInterval; cur
 export function offeredPrices(catalogue: CataloguePlan[] | undefined, currency: Currency, plan: PaidPlan = 'pro'): PlanPrice[] {
   const listed = catalogue?.filter((p) => p.currency === currency && (p.plan ?? 'pro') === plan)
     .map(({ amount, currency: c, interval }) => ({ amount, currency: c, interval })) ?? [];
-  if (listed.length || plan !== 'pro') return listed;
+  if (catalogue || plan !== 'pro') return listed; // a catalogue with no Pro in it means Pro is not on sale
   const monthly = priceFor(planById('pro'), currency, 'month');
   return monthly ? [monthly] : [];
 }

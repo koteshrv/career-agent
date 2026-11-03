@@ -1,10 +1,10 @@
 export type Count = { key: string; count: number };
 export type Overview = {
   jobs: number; companies: number; sources: number; added_24h?: number; added_1h?: number; updated_at: string | null;
-  by_city: Count[]; by_category: Count[]; by_skill: Count[]; by_seniority: Count[]; by_work_mode: Count[]; by_experience: Count[];
+  by_country?: Count[]; by_city: Count[]; by_category: Count[]; by_skill: Count[]; by_seniority: Count[]; by_work_mode: Count[]; by_experience: Count[];
   added_last_30d: { date: string; count: number }[];
 };
-export const FACETS = ['city', 'category', 'skill', 'seniority', 'work_mode', 'experience'] as const;
+export const FACETS = ['country', 'city', 'category', 'skill', 'seniority', 'work_mode', 'experience'] as const;
 export type Facet = (typeof FACETS)[number];
 export type Explore = { total: number | null; facets: Record<Facet, Count[]> | null; degraded?: boolean };
 export type SiteStatus = {
@@ -34,7 +34,7 @@ export function jobsLink(sp: URLSearchParams): string {
   sp.getAll('city').forEach((v) => out.append('cities', v));
   sp.getAll('skill').forEach((v) => out.append('skills', v));
   const one = (from: string, to: string) => { const v = sp.get(from); if (v) out.set(to, v); };
-  one('category', 'job_category'); one('seniority', 'seniority'); one('work_mode', 'workplace_type');
+  one('country', 'country'); one('category', 'job_category'); one('seniority', 'seniority'); one('work_mode', 'workplace_type');
   // /jobs reads cities and skills as comma lists
   const joined = new URLSearchParams();
   for (const k of new Set(out.keys())) joined.set(k, out.getAll(k).join(','));
@@ -43,4 +43,7 @@ export function jobsLink(sp: URLSearchParams): string {
 }
 
 export const nf = new Intl.NumberFormat('en-IN');
+const regions = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
+/** "IN" -> "India"; anything it cannot name stays as is. */
+export const countryName = (k: string) => { try { return regions?.of(k) ?? k; } catch { return k; } };
 export const label = (k: string) => k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());

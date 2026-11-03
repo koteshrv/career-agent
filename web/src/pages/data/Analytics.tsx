@@ -6,9 +6,9 @@ import { Page, PageHeader } from '../../components/ui/page';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Bars } from '../../components/Bars';
 import { fetchExplore } from '../../lib/statsApi';
-import { FACETS, facetParams, jobsLink, label, nf, toggleFilter, type Explore, type Facet } from '../../lib/stats';
+import { FACETS, countryName, facetParams, jobsLink, label, nf, toggleFilter, type Explore, type Facet } from '../../lib/stats';
 
-const TITLES: Record<Facet, string> = { city: 'City', category: 'Category', skill: 'Skill', seniority: 'Seniority', work_mode: 'Work mode', experience: 'Experience' };
+const TITLES: Record<Facet, string> = { country: 'Country', city: 'City', category: 'Category', skill: 'Skill', seniority: 'Seniority', work_mode: 'Work mode', experience: 'Experience' };
 
 /** Job market explorer: the URL holds the filters, the API returns the total and every facet's counts for them. */
 export function Analytics() {
@@ -51,7 +51,7 @@ export function Analytics() {
         <div className="mt-4 flex flex-wrap gap-2">
           {chips.map(({ f, v }) => (
             <button key={f + v} type="button" onClick={() => toggle(f, v)} aria-label={`Remove ${TITLES[f]} filter ${v}`} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-sm max-lg:min-h-11">
-              <span className="text-muted-foreground">{TITLES[f]}:</span> {f === 'work_mode' || f === 'seniority' || f === 'category' ? label(v) : v} <X className="size-3.5" aria-hidden="true" />
+              <span className="text-muted-foreground">{TITLES[f]}:</span> {f === 'work_mode' || f === 'seniority' || f === 'category' ? label(v) : f === 'country' ? countryName(v) : v} <X className="size-3.5" aria-hidden="true" />
             </button>
           ))}
           <button type="button" onClick={() => setSp(new URLSearchParams(), { replace: true })} className="px-2 text-sm text-muted-foreground underline underline-offset-4 max-lg:min-h-11">Clear all</button>
@@ -67,13 +67,13 @@ export function Analytics() {
 
       {!failed && !degraded && (
         <div className="mt-8 grid gap-8 sm:grid-cols-2 xl:grid-cols-3">
-          {FACETS.map((f) => {
+          {FACETS.filter((f) => !data?.facets || data.facets[f]).map((f) => { // a snapshot from before a facet existed lacks it: hide the column until the next rollup
             const rows = data?.facets?.[f];
             return (
               <section key={f} aria-labelledby={`facet-${f}`}>
                 <h2 id={`facet-${f}`} className="mb-2 text-sm font-medium text-muted-foreground">{TITLES[f]}</h2>
                 {!rows ? <div role="status" aria-label="Loading" className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-8" />)}</div>
-                  : rows.length ? <Bars rows={rows.slice(0, 12)} selected={filters.getAll(f)} onPick={(v) => toggle(f, v)} pretty={f === 'work_mode' || f === 'seniority' || f === 'category'} />
+                  : rows.length ? <Bars rows={rows.slice(0, 12)} selected={filters.getAll(f)} onPick={(v) => toggle(f, v)} pretty={f === 'work_mode' || f === 'seniority' || f === 'category'} country={f === 'country'} />
                   : <p className="text-sm text-muted-foreground">Nothing matches these filters.</p>}
               </section>
             );
