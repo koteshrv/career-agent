@@ -93,7 +93,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
           ['Profile', d.profile.exists ? `saved ${when(d.profile.updated_at)}` : 'none'],
           ['Verified', user.email_verified ? 'yes' : 'no'],
         ] as [string, React.ReactNode][]).map(([k, v]) => (
-          <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="truncate text-foreground">{v}</dd></div>
+          <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="break-words text-foreground">{v}</dd></div>
         ))}
       </dl>
 
