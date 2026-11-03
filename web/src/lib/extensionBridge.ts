@@ -122,6 +122,8 @@ export function sendExtensionMessage<T = unknown>(request: BridgeRequest, timeou
 export interface HostedState {
   mode: 'none' | 'hosted' | 'selfhost';
   expiresAt: string | null;
+  /** The user signed out inside the extension: it is not reconnected on its own. */
+  manual?: boolean;
 }
 
 /**
@@ -142,9 +144,14 @@ export async function getHostedState(): Promise<HostedState | null> {
 
 export const RENEW_WITHIN_MS = 24 * 60 * 60 * 1000;
 
-/** Re-mint when the extension is set to hosted and has no live token, or one that ends within a day. */
+/**
+ * Connect or re-mint without a click: when the extension has no live token (fresh install, expired, signed out on the
+ * site earlier), or one that ends within a day. Not when the user signed out inside the extension, or it is set to a
+ * self-hosted server.
+ */
 export function needsRenewal(h: HostedState | null, now = Date.now()): boolean {
-  if (h?.mode !== 'hosted') return false;
+  if (!h || h.mode === 'selfhost' || h.manual) return false;
+  if (h.mode === 'none') return true;
   const left = h.expiresAt ? Date.parse(h.expiresAt) - now : NaN;
   return !(left > RENEW_WITHIN_MS);
 }
@@ -163,6 +170,9 @@ export async function sendHostedToken(t: { token: string; expiresAt: string }, e
 export function clearHostedToken(): Promise<void> {
   return sendExtensionMessage({ action: 'clear_hosted_token' }, 3000).then(() => undefined, () => undefined);
 }
+
+/** Fired when the extension's connection may have changed (the account hook connected it); Settings re-reads it. */
+export const EXTENSION_STATE_EVENT = 'careeragent_extension_state';
 
 export async function pingExtension(): Promise<boolean> {
   try {
