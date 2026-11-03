@@ -3,6 +3,7 @@ import {
   getApplications,
   getProfile,
   getSettings,
+  saveSettings,
   getAnswers,
   saveAnswer,
   saveAnswers,
@@ -13,12 +14,13 @@ import {
   addApplication,
   migrateLegacyData,
 } from '../src/lib/storage';
-import { autofillMap, draftAnswer, aiStatus, queueJob, queueState } from '../src/lib/backend';
+import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { testKey } from '../src/lib/gemini';
 import { listen, request as _request, requestTab, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
 import type { AutofillResult, JobDetails } from '../src/types';
+import type { FieldReport } from '../src/lib/autofill/fieldreport';
 
 void _request;
 
@@ -26,12 +28,16 @@ void _request;
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) throw new BridgeError('BAD_PAYLOAD', 'No active tab');
-  const [profile, answers, resume, settings, labelKeys] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys()]);
-  const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume, labelKeys });
+  const [profile, answers, stored, settings, labelKeys, ai] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys(), aiStatus().catch(() => null)]);
+  // The resume saved in the extension, else the primary PDF of the signed-in account (so there is nothing to set up twice).
+  const resume = stored ?? (await hostedResume());
+  const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume, labelKeys, draftAI: !!ai?.ai });
   if (!res) throw new BridgeError('PROVIDER_ERROR', 'This page did not respond. Reload it and try again.');
   if (!res.ok) throw new BridgeError(res.code, res.message);
   // Labels the AI mapping placed on this form, so the next form with the same question skips the AI call.
   if (res.data.learnedLabelKeys) await saveLabelKeys(res.data.learnedLabelKeys).catch(() => {});
+  // Fields left empty, to the owner's table, only when the user opted in (Settings, or the one-time question in the popup).
+  if (settings.shareFieldReports === true && res.data.fieldReports?.length) void sendFieldReports(res.data.fieldReports);
 
   let tracked = false;
   if (res.data.success && settings.autoTrackOnAutofill) {
@@ -127,6 +133,11 @@ export default defineBackground(() => {
       return r ? { name: r.name } : null;
     },
     RUN_AUTOFILL_ON_ACTIVE_TAB: () => runAutofillOnActiveTab(),
+    // The popup's one-time "Help improve autofill?" answer: yes sends the reports of the autofill just run.
+    SEND_FIELD_REPORTS: async ({ reports, enable }) => {
+      if (typeof enable === 'boolean') await saveSettings({ ...(await getSettings()), shareFieldReports: enable });
+      return enable === false ? { sent: 0 } : sendFieldReports(Array.isArray(reports) ? (reports as FieldReport[]) : []);
+    },
   });
 
   // Messages from careeragent.fyi (externally_connectable; origin-checked, rate-limited)

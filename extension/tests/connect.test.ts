@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, isConnected, disconnect } from '../src/lib/backend';
+import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, isConnected, disconnect, freshConnection, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { handleExternal } from '../src/lib/bridge';
 import { getConnection, saveConnection, getSettings, saveSettings, exportAll, importAll, getApplications, DEFAULT_SETTINGS } from '../src/lib/storage';
 import { BridgeError } from '../src/lib/messages';
@@ -53,7 +53,7 @@ describe('CareerAgent sign-in', () => {
     assert.ok(!JSON.stringify(bundle).includes('cae_abc'), 'token never exported');
     assert.ok(!('aiApiKey' in bundle.settings));
     await disconnect();
-    assert.deepEqual(await getConnection(), { mode: 'none' });
+    assert.deepEqual(await getConnection(), { mode: 'none', manual: true }, 'signed out in the extension: the dashboard does not reconnect it by itself');
   });
 
   it('an old self-hosted login in storage reads as signed out, and a dashboard token replaces it', async () => {
@@ -198,5 +198,48 @@ describe('Store manifest', () => {
       const src = readFileSync(f, 'utf8');
       for (const bad of ['/api/login', '/api/jobs/extension', '/api/ai/', 'permissions.request', 'selfhost']) assert.ok(!src.includes(bad), `${f}: ${bad}`);
     }
+  });
+});
+
+describe('staying signed in, resume and reports through the account', () => {
+  const SOON = new Date(Date.now() + 86_400_000).toISOString();
+  const NEXT = new Date(Date.now() + 7 * 86_400_000).toISOString();
+
+  it('swaps a token that ends within two days for a fresh one; leaves a healthy or rejected one alone', async () => {
+    await saveConnection({ mode: 'hosted', token: 'cae_old', expiresAt: LATER, email: 'p@x.io' });
+    await freshConnection();
+    assert.equal(calls.length, 0, 'seven days left: no request');
+    await saveConnection({ mode: 'hosted', token: 'cae_old', expiresAt: SOON, email: 'p@x.io' });
+    reply = () => json({ token: 'cae_new', expiresAt: NEXT, email: 'p@x.io' });
+    const c = await freshConnection();
+    assert.equal(calls[0].url, 'https://api.careeragent.fyi/v1/auth/extension-token/refresh');
+    assert.equal(header(calls[0], 'Authorization'), 'Bearer cae_old');
+    assert.deepEqual([c.token, c.expiresAt], ['cae_new', NEXT]);
+    assert.equal((await getConnection()).token, 'cae_new');
+    await saveConnection({ mode: 'hosted', token: 'cae_old', expiresAt: SOON });
+    reply = () => json({ error: 'x' }, 401);
+    assert.equal((await freshConnection()).token, 'cae_old', 'the dashboard reconnects it when it is next open');
+  });
+
+  it('fetches the primary PDF of the account when the extension has none', async () => {
+    await saveConnection(HOSTED);
+    reply = (url) =>
+      url.endsWith('/v1/resumes') ? json({ resumes: [{ id: 'r1', filename: 'cv.docx', content_type: 'application/msword', size: 10, is_primary: true }, { id: 'r2', filename: 'Arjun.pdf', content_type: 'application/pdf', size: 4, is_primary: false }] })
+      : url.endsWith('/file-token') ? json({ url: 'https://api.careeragent.fyi/v1/resumes/r2/file?token=t' })
+      : new Response(new Uint8Array([37, 80, 68, 70]), { status: 200 });
+    const r = await hostedResume();
+    assert.deepEqual([r?.name, r?.type, r?.size, r?.data], ['Arjun.pdf', 'application/pdf', 4, Buffer.from('%PDF').toString('base64')]);
+    await saveConnection({ mode: 'none' });
+    assert.equal(await hostedResume(), null, 'signed out: nothing');
+  });
+
+  it('posts field reports with the bearer, and nothing when signed out', async () => {
+    assert.deepEqual(await sendFieldReports([{ label: 'x' }]), { sent: 0 });
+    assert.equal(calls.length, 0);
+    await saveConnection(HOSTED);
+    reply = () => json({ accepted: 1, dropped: 0 });
+    assert.deepEqual(await sendFieldReports([{ label: 'x' }]), { sent: 1 });
+    assert.equal(calls[0].url, 'https://api.careeragent.fyi/v1/extension/field-reports');
+    assert.equal(header(calls[0], 'Authorization'), 'Bearer cae_abc');
   });
 });

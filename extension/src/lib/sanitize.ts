@@ -31,7 +31,7 @@ const strArr = (v: unknown, max = 100): string[] | undefined =>
 const isoOr = (v: unknown, fallback?: string): string | undefined =>
   typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : fallback;
 
-const WORK_AUTH: ReadonlySet<string> = new Set<WorkAuthorizationStatus>(['US_CITIZEN', 'GREEN_CARD', 'PERMANENT_RESIDENT', 'NEED_SPONSORSHIP', 'STUDENT_VISA', 'OTHER']);
+const WORK_AUTH: ReadonlySet<string> = new Set<WorkAuthorizationStatus>(['INDIAN_CITIZEN', 'NEED_VISA_ABROAD', 'US_CITIZEN', 'GREEN_CARD', 'PERMANENT_RESIDENT', 'NEED_SPONSORSHIP', 'STUDENT_VISA', 'OTHER']);
 const STATUSES: ReadonlySet<string> = new Set<ApplicationStatus>(['SAVED', 'APPLIED', 'INTERVIEWING', 'OFFER', 'ARCHIVED']);
 
 function experience(v: unknown, i: number): WorkExperience | null {
@@ -80,6 +80,13 @@ function workAuthByCountry(v: unknown): CandidateProfile['workAuthByCountry'] {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** The dashboard keeps current CTC as fixed + variable; forms ask for the total. */
+const ctcTotal = (p: Record<string, unknown>): string => {
+  const fixed = numStr(p.currentCtcFixedLpa);
+  if (!fixed) return '';
+  return String(Math.round((Number(fixed) + (Number(numStr(p.currentCtcVariableLpa)) || 0)) * 100) / 100);
+};
+
 export function sanitizeProfile(input: unknown): CandidateProfile {
   const p = clamp(input) as Record<string, unknown> | undefined;
   if (!p || typeof p !== 'object') throw new BridgeError('BAD_PAYLOAD', 'profile must be an object');
@@ -89,17 +96,18 @@ export function sanitizeProfile(input: unknown): CandidateProfile {
     lastName: str(p.lastName),
     email: str(p.email),
     phone: str(p.phone, 64),
-    location: str(p.location),
+    // The dashboard names a few fields differently (currentCity, noticePeriodDays, totalExperienceYears, fixed + variable CTC).
+    location: str(p.location) || str(p.currentCity),
     linkedinUrl: str(p.linkedinUrl, 2048),
     githubUrl: str(p.githubUrl, 2048),
     portfolioUrl: str(p.portfolioUrl, 2048),
     workAuthorization: WORK_AUTH.has(auth) ? (auth as WorkAuthorizationStatus) : '',
     requiresSponsorship: p.requiresSponsorship === true,
     workAuthByCountry: workAuthByCountry(p.workAuthByCountry),
-    currentCtcLpa: numStr(p.currentCtcLpa) || undefined,
+    currentCtcLpa: numStr(p.currentCtcLpa) || ctcTotal(p) || undefined,
     expectedCtcLpa: numStr(p.expectedCtcLpa) || undefined,
-    noticeDays: numStr(p.noticeDays) || undefined,
-    totalYoe: numStr(p.totalYoe) || undefined,
+    noticeDays: numStr(p.noticeDays) || numStr(p.noticePeriodDays) || undefined,
+    totalYoe: numStr(p.totalYoe) || numStr(p.totalExperienceYears) || undefined,
     currentCompany: str(p.currentCompany, 200) || undefined,
     gender: str(p.gender, 64) || undefined,
     veteranStatus: str(p.veteranStatus, 64) || undefined,

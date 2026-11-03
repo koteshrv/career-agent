@@ -10,11 +10,13 @@ import { autofillLever } from './lever';
 import { autofillAshby } from './ashby';
 import { autofillGeneric } from './generic';
 import { fillQuestions, answerFor, type FillContext } from './profile-fields';
-import { applyAnswer, type Question } from './fields';
-import { isAIMappableKey } from './canonical';
+import { applyAnswer, collectQuestions, isEmptyQuestion, type Question } from './fields';
+import { isAIMappableKey, canonicalKey } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
-import { mapLabelsWithAI } from '../ai-client';
+import { mapLabelsWithAI, draftAnswer, type DraftResult } from '../ai-client';
+import { buildFieldReports } from './fieldreport';
+import { setNativeValue } from './helpers';
 
 /** One field the rules could not place, as autofill describes it to a mapper. */
 export interface AIMapField {
@@ -44,6 +46,8 @@ export interface AutofillExtras {
   job?: Pick<JobDetails, 'company' | 'location'> | null;
   /** Cached AI mappings, normalized label → canonical key ("" = none fits). */
   labelKeys?: Record<string, string>;
+  /** Drafts an answer to a required free-text question (/v1/ai/draft-answer); left out when AI is not available. */
+  draft?: (question: string, job: { title: string; company: string; excerpt: string }) => Promise<DraftResult>;
   /** The AI label mapper; tests pass their own. */
   mapLabels?: (fields: AIMapField[]) => Promise<Array<string | null | undefined>>;
 }
@@ -106,6 +110,43 @@ async function fillByAIMapping(
   return { filled: out, learned };
 }
 
+/** How many required free-text questions one autofill drafts: each is an AI call on the user's allowance. */
+const MAX_DRAFTS = 3;
+
+/** The backend's drafter, for the content script. */
+export const draftWithBackend: NonNullable<AutofillExtras['draft']> = (question, job) => draftAnswer(question, job);
+
+/**
+ * Required free-text questions ("Why do you want to work here?") get a draft from the account's AI, from the profile and
+ * resume only, marked "AI draft, review". Yes/no or true/false questions about the company are never guessed.
+ */
+async function fillByDraft(doc: Document, url: string, draft: NonNullable<AutofillExtras['draft']>): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  let job: { title: string; company: string; excerpt: string } | null = null;
+  for (const q of collectQuestions(doc)) {
+    if (Object.keys(out).length >= MAX_DRAFTS) break;
+    if (q.kind !== 'textarea' || !q.required || !q.label || !isEmptyQuestion(q)) continue;
+    const key = canonicalKey(q.label);
+    if (key === 'consent' || key === 'user' || key?.startsWith('eeo:') || /cover letter|additional (information|comments)|anything else/i.test(q.label)) continue;
+    if (!job) {
+      let d: Partial<JobDetails> | null = null;
+      try { d = extractJobDetails(url, doc); } catch {}
+      job = { title: d?.title || 'Position', company: d?.company || doc.title || 'Company', excerpt: (d?.description || '').slice(0, 1500) };
+    }
+    try {
+      const r = await draft(q.label.replace(/\s*\*\s*$/, ''), job);
+      if (!r.answer.trim()) continue;
+      setNativeValue(q.el as HTMLTextAreaElement, r.answer.trim());
+      markAIMapped(q.el);
+      q.el.setAttribute('title', 'Drafted by AI from your profile and resume. Read it and edit before you submit.');
+      out[q.label.slice(0, 60)] = r.answer.trim().slice(0, 60);
+    } catch {
+      break; // out of allowance, signed out or offline: the same answer for the next question
+    }
+  }
+  return out;
+}
+
 /** Executes ATS autofill for the current page. */
 export async function executeAutofill(
   profile: CandidateProfile,
@@ -128,25 +169,31 @@ export async function executeAutofill(
   const ai = await fillByAIMapping(unmapped, profile, ctx, extras.mapLabels ?? mapWithBackend, extras.labelKeys);
   const aiMapped = ai.filled;
   const attached = await attachResume(doc, extras.resume);
+  const drafted = extras.draft ? await fillByDraft(doc, url, extras.draft) : {};
+  const draftCount = Object.keys(drafted).length;
   const fromBank = filled.filter((f) => f.source === 'bank').length;
   const aiCount = Object.keys(aiMapped).length;
-  const fieldsFilled = base.fieldsFilled + filled.length + aiCount + (attached ? 1 : 0);
+  const fieldsFilled = base.fieldsFilled + filled.length + aiCount + draftCount + (attached ? 1 : 0);
   const details: Record<string, string> = { ...(base.details || {}) };
   for (const f of filled) details[f.field] = f.source === 'bank' ? 'Saved answer' : f.value;
   for (const [label, v] of Object.entries(aiMapped)) details[label] = `${v} (AI-mapped, check)`;
+  for (const [label, v] of Object.entries(drafted)) details[label] = `${v}… (AI draft, review)`;
   if (attached) details['Resume'] = extras.resume?.name || 'attached';
 
   const report = buildFillReport(doc);
+  let fieldReports: AutofillResult['fieldReports'];
+  try { fieldReports = buildFieldReports(doc, url, base.atsType, profile, ctx, { resumeProvided: !!extras.resume }); } catch { fieldReports = []; }
   return {
     ...base,
     success: fieldsFilled > 0,
     fieldsFilled,
     details,
     report,
+    fieldReports,
     ...(Object.keys(ai.learned).length ? { learnedLabelKeys: ai.learned } : {}),
     message:
       fieldsFilled > 0
-        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${attached ? ', resume attached' : ''}.${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}`
+        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}`
         : base.message,
   };
 }

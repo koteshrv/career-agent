@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { extractJobDetails } from '../src/lib/extractors';
-import { executeAutofill } from '../src/lib/autofill';
+import { executeAutofill, draftWithBackend } from '../src/lib/autofill';
 import { matchSkills } from '../src/lib/autofill/extras';
 import { initInlineAIHelper } from '../src/lib/inline';
 import { initPanel } from '../src/lib/inline/panel';
@@ -78,11 +78,11 @@ export default defineContentScript({
     listen({
       PING: () => ({ message: 'PONG' }),
       EXTRACT_JOB_DETAILS: () => getJob(),
-      AUTOFILL_APPLICATION: async ({ profile, answers, resume, labelKeys: keys }) => {
+      AUTOFILL_APPLICATION: async ({ profile, answers, resume, labelKeys: keys, draftAI }) => {
         let job = null;
         try { job = getJob(); } catch {}
         labelKeys = { ...(keys ?? {}) };
-        const res = await executeAutofill(profile, window.location.href, document, { answers, resume, job, labelKeys });
+        const res = await executeAutofill(profile, window.location.href, document, { answers, resume, job, labelKeys, ...(draftAI ? { draft: draftWithBackend } : {}) });
         Object.assign(labelKeys, res.learnedLabelKeys);
         return res;
       },

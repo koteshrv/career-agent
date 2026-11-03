@@ -44,6 +44,8 @@ Field values from your profile are never sent for mapping; only the form's label
 
 Never sent with stats: your profile, resume, answers, pipeline, sign-in token, or job description text. Privacy policy: https://careeragent.fyi/privacy
 
+**Settings → Help improve autofill** is off until you choose (the popup asks once, after an autofill that left required questions empty). Only when it is on and you are signed in, an autofill that leaves required questions empty sends `POST /v1/extension/field-reports` with, for each such question: the ATS name, the page's host, its path with query, fragment and id-like segments removed, the question text, the control's type, tag, role, autocomplete, name and id attributes, its option labels, whether it is required, the canonical key it mapped to, why it was not filled, and the extension version. Never what you typed or chose, your profile, resume, answers or email. See `src/lib/autofill/fieldreport.ts`.
+
 ## Layout
 
 ```text

@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><title>Job Application for Software Engineer, Backend at SeatGeek</title></head>
+<body>
+<div class="job-post">
+<h1 class="section-header section-header--large font-primary">Software Engineer, Backend</h1>
+<div class="job__location"><div>New York, NY</div></div>
+<form id="application-form" class="application--form" novalidate>
+ <div class="application--questions">
+  <h2>Apply for this job</h2><p class="required-text">* indicates a required field</p>
+  <div class="text-input-wrapper"><label for="first_name" class="label">First Name<span class="required"> *</span></label><input id="first_name" class="input input__single-line" type="text" aria-required="true" required value=""></div>
+  <div class="text-input-wrapper"><label for="last_name" class="label">Last Name<span class="required"> *</span></label><input id="last_name" class="input input__single-line" type="text" aria-required="true" required value=""></div>
+  <div class="text-input-wrapper"><label for="email" class="label">Email<span class="required"> *</span></label><input id="email" class="input input__single-line" type="text" aria-required="true" required value=""></div>
+  <div class="phone-input-wrapper"><label for="phone" class="label">Phone<span class="required"> *</span></label><div class="phone-input"><div class="select-shell" data-options="India (+91)|United States (+1)"><div class="select__control"><input id="country" class="select__input" role="combobox" aria-label="Country" aria-autocomplete="list"></div></div><input id="phone" class="input" type="tel" aria-required="true" required value=""></div></div>
+  <div class="select"><label id="candidate-location-label" for="candidate-location" class="label">Location (City)<span class="required"> *</span></label>
+   <div class="select__container"><div class="select-shell" data-options="Bengaluru, Karnataka, India|Bengaluru Urban, Karnataka, India|Bangor, ME, United States"><div class="select__control"><div class="select__value-container"><div class="select__input-container"><input id="candidate-location" class="select__input" role="combobox" aria-autocomplete="list" aria-required="true" aria-expanded="false" type="text" value=""></div></div></div></div></div></div>
+  <div class="file-upload" data-field="resume"><div role="group" aria-labelledby="upload-label-resume" aria-required="true">
+    <div id="upload-label-resume" class="label upload-label">Resume/CV<span class="required"> *</span></div>
+    <div class="file-upload__wrapper"><button type="button" class="btn btn--pill">Attach</button><button type="button" class="btn btn--pill">Dropbox</button><button type="button" class="btn btn--pill">Google Drive</button><button type="button" class="btn btn--pill">Enter manually</button>
+    <label for="resume" class="visually-hidden">Attach</label><input id="resume" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf" aria-describedby="resume-allowable-file-types"></div>
+    <p id="resume-allowable-file-types" class="helper-text">Accepted file types: pdf, doc, docx, txt, rtf</p></div></div>
+  <div class="file-upload" data-field="cover_letter"><div role="group" aria-labelledby="upload-label-cover_letter"><div id="upload-label-cover_letter" class="label upload-label">Cover Letter</div><div class="file-upload__wrapper"><button type="button" class="btn btn--pill">Attach</button><input id="cover_letter" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf"></div></div></div>
+  <div class="text-input-wrapper"><label for="question_6001" class="label">LinkedIn Profile</label><input id="question_6001" class="input input__single-line" type="text" value=""></div>
+  <div class="select"><label id="question_6002-label" for="question_6002" class="label">Are you authorized to work in the United States?<span class="required"> *</span></label><div class="select__container"><div class="select-shell" data-options="Yes|No"><div class="select__control"><div class="select__value-container"><div class="select__input-container"><input id="question_6002" class="select__input" role="combobox" aria-required="true" aria-autocomplete="list" type="text" value=""></div></div></div></div></div></div>
+  <div class="select"><label id="question_6003-label" for="question_6003" class="label">Do you now or will you in the future need an employer to sponsor you for a visa to work in the United States?<span class="required"> *</span></label><div class="select__container"><div class="select-shell" data-options="Yes|No"><div class="select__control"><div class="select__value-container"><div class="select__input-container"><input id="question_6003" class="select__input" role="combobox" aria-required="true" aria-autocomplete="list" type="text" value=""></div></div></div></div></div></div>
+  <div class="text-input-wrapper"><label for="question_6004" class="label">Why are you interested in working at SeatGeek?<span class="required"> *</span></label><textarea id="question_6004" class="input input__multi-line" aria-required="true" required rows="4"></textarea></div>
+  <div class="select"><label id="question_6005-label" for="question_6005" class="label">Is the following statement True or False? SeatGeek was founded in 2008<span class="required"> *</span></label><div class="select__container"><div class="select-shell" data-options="True|False"><div class="select__control"><div class="select__value-container"><div class="select__input-container"><input id="question_6005" class="select__input" role="combobox" aria-required="true" aria-autocomplete="list" type="text" value=""></div></div></div></div></div></div>
+  <div class="eeoc"><h3>Voluntary Self-Identification</h3>
+   <div class="select"><label id="gender-label" for="gender" class="label">Gender</label><div class="select__container"><div class="select-shell" data-options="Male|Female|Decline To Self Identify"><div class="select__control"><div class="select__value-container"><div class="select__input-container"><input id="gender" class="select__input" role="combobox" aria-autocomplete="list" type="text" value=""></div></div></div></div></div></div>
+  </div>
+  <button type="submit" class="btn btn--pill">Submit application</button>
+ </div>
+</form></div></body></html>

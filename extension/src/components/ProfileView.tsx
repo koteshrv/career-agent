@@ -86,6 +86,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ profile, resume, onCha
         <Field label="Work authorization">
           <select className={inputClass} value={form.workAuthorization} onChange={(e) => set('workAuthorization', e.target.value as WorkAuthorizationStatus | '')}>
             <option value="">Not set (work-auth questions are left for you)</option>
+            <option value="INDIAN_CITIZEN">Indian citizen</option>
+            <option value="NEED_VISA_ABROAD">Need a visa for roles abroad</option>
             <option value="US_CITIZEN">Citizen</option>
             <option value="GREEN_CARD">Green card holder</option>
             <option value="PERMANENT_RESIDENT">Permanent resident</option>

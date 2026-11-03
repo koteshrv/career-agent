@@ -7,7 +7,7 @@ import { HOSTED_API, CAREERAGENT_WEB_URL } from './api';
 import { BridgeError } from './messages';
 import { getConnection, saveConnection, addApplication, getSettings, getApplications, getByok } from './storage';
 import * as gemini from './gemini';
-import type { Connection } from '../types';
+import type { Connection, StoredResume } from '../types';
 import type { BoardJob, DraftJob, DraftResult, FieldMapping, FormField, AiMode } from './ai-client';
 
 /** The dashboard page that signs the user in if needed, mints an extension token and posts it to the extension. */
@@ -18,6 +18,12 @@ type AiOp = 'autofill-map' | 'draft-answer';
 /** Signed in: a hosted token that has not expired. */
 export function isConnected(c: Connection, now = Date.now()): boolean {
   return c.mode === 'hosted' && !!c.token && Date.parse(c.expiresAt ?? '') > now;
+}
+
+const AI_RETRY_MS = 10 * 60 * 1000;
+/** The API said 404 for an AI route recently. Not forever: a deploy that adds the route fixes it without a sign-in. */
+export function aiUnavailable(c: Connection, now = Date.now()): boolean {
+  return !!c.aiMissing && now - (c.aiMissingAt ?? 0) < AI_RETRY_MS;
 }
 
 function authInit(c: Connection, init: RequestInit = {}): RequestInit {
@@ -56,7 +62,7 @@ async function failure(c: Connection, res: Response): Promise<BridgeError> {
     return unauthenticated();
   }
   if (res.status === 404) {
-    await saveConnection({ ...c, aiMissing: true });
+    await saveConnection({ ...c, aiMissing: true, aiMissingAt: Date.now() });
     return new BridgeError('AI_UNAVAILABLE', AI_MISSING_TEXT);
   }
   if (body.code === 'ai_limit' || res.status === 402) {
@@ -73,8 +79,8 @@ function unauthenticated(): BridgeError {
 }
 
 async function aiCall<T>(op: AiOp, body: unknown): Promise<T> {
-  const c = await getConnection();
-  if (c.aiMissing) throw new BridgeError('AI_UNAVAILABLE', AI_MISSING_TEXT);
+  const c = await freshConnection();
+  if (aiUnavailable(c)) throw new BridgeError('AI_UNAVAILABLE', AI_MISSING_TEXT);
   if (c.mode !== 'hosted') throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent (extension Settings → Sign in) to use AI.');
   if (!isConnected(c)) throw unauthenticated();
   const res = await send(`${HOSTED_API}/v1/ai/${op}`, authInit(c, { method: 'POST', body: JSON.stringify(body) }));
@@ -102,10 +108,10 @@ export async function draftAnswer(question: string, job: DraftJob, maxWords?: nu
 
 /** `mode` is where AI requests go: the user's own key wins over the account. */
 export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {
-  const [c, byok] = await Promise.all([getConnection(), getByok()]);
+  const [c, byok] = await Promise.all([freshConnection(), getByok()]);
   const connected = isConnected(c);
   if (byok.geminiKey) return { connected, ai: true, mode: 'byok' };
-  return { connected, ai: connected && !c.aiMissing, mode: c.mode };
+  return { connected, ai: connected && !aiUnavailable(c), mode: c.mode };
 }
 
 // ------------------------------------------------------------------ connecting
@@ -127,9 +133,9 @@ export async function clearHostedToken(): Promise<{ cleared: boolean }> {
 }
 
 /** For bridge ping: lets the dashboard re-mint before the token runs out. */
-export async function hostedTokenState(): Promise<{ mode: Connection['mode']; expiresAt: string | null }> {
-  const c = await getConnection();
-  return { mode: c.mode, expiresAt: c.mode === 'hosted' && isConnected(c) ? c.expiresAt! : null };
+export async function hostedTokenState(): Promise<{ mode: Connection['mode']; expiresAt: string | null; manual?: boolean }> {
+  const c = await freshConnection();
+  return { mode: c.mode, expiresAt: c.mode === 'hosted' && isConnected(c) ? c.expiresAt! : null, ...(c.manual ? { manual: true } : {}) };
 }
 
 /** For bridge ping: whether the extension's AI runs on the user's own key (the key itself never crosses the bridge). */
@@ -138,7 +144,59 @@ export async function byokState(): Promise<boolean> {
 }
 
 export async function disconnect(): Promise<void> {
-  await saveConnection({ mode: 'none' });
+  await saveConnection({ mode: 'none', manual: true });
+}
+
+const REFRESH_WITHIN_MS = 2 * 24 * 60 * 60 * 1000;
+let refreshing: Promise<Connection> | null = null;
+
+/**
+ * The connection, with its token swapped for a fresh one when it ends within two days (POST /v1/auth/extension-token/refresh,
+ * the old token is the credential). The user stays signed in as long as the extension is used once a week. A 401 or an
+ * API without the route keeps what is stored; the dashboard re-mints when it is next open.
+ */
+export async function freshConnection(now = Date.now()): Promise<Connection> {
+  const c = await getConnection();
+  if (!isConnected(c, now) || Date.parse(c.expiresAt!) - now > REFRESH_WITHIN_MS) return c;
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch(`${HOSTED_API}/v1/auth/extension-token/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${c.token}` }, body: '{}', credentials: 'omit' });
+      if (!res.ok) return c;
+      const t = (await res.json()) as { token?: string; expiresAt?: string; email?: string };
+      if (!t.token?.startsWith(HOSTED_TOKEN_PREFIX) || !(Date.parse(t.expiresAt ?? '') > now)) return c;
+      const next: Connection = { ...c, token: t.token, expiresAt: t.expiresAt, ...(t.email ? { email: t.email } : {}) };
+      await saveConnection(next);
+      return next;
+    } catch {
+      return c;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+/** The signed-in account's primary PDF resume as the autofill attaches it, or null (not signed in, none uploaded, offline). */
+export async function hostedResume(): Promise<StoredResume | null> {
+  try {
+    const c = await freshConnection();
+    if (!isConnected(c)) return null;
+    const list = await send(`${HOSTED_API}/v1/resumes`, authInit(c));
+    if (!list.ok) return null;
+    const rows = ((await list.json()) as { resumes?: Array<{ id: string; filename: string; content_type: string; size: number; is_primary: boolean }> }).resumes ?? [];
+    const pick = rows.find((r) => r.is_primary && /pdf/i.test(r.content_type)) ?? rows.find((r) => /pdf/i.test(r.content_type));
+    if (!pick || pick.size > 5 * 1024 * 1024) return null;
+    const tok = await send(`${HOSTED_API}/v1/resumes/${pick.id}/file-token`, authInit(c, { method: 'POST', body: '{}' }));
+    if (!tok.ok) return null;
+    const file = await send(((await tok.json()) as { url: string }).url, { credentials: 'omit' });
+    if (!file.ok) return null;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { name: pick.filename || 'resume.pdf', type: 'application/pdf', size: bytes.length, data: btoa(bin), updatedAt: new Date().toISOString() };
+  } catch {
+    return null;
+  }
 }
 
 // ------------------------------------------------------------------ Queue button (LinkedIn / Naukri)
@@ -153,4 +211,25 @@ export async function queueJob(job: BoardJob): Promise<{ saved: true }> {
 /** Whether the posting is already in the pipeline (what the Queue button shows). */
 export async function queueState(url: string): Promise<{ done: boolean }> {
   return { done: (await getApplications()).some((a) => a.url === url) };
+}
+
+// ------------------------------------------------------------------ field reports
+
+/**
+ * Sends the fields autofill could not fill (src/lib/autofill/fieldreport.ts: labels and control attributes, no values).
+ * The caller has checked the user's consent; this needs a signed-in account (the API rate-limits per user) and never
+ * throws, because a report must not break an autofill.
+ */
+export async function sendFieldReports(reports: unknown[]): Promise<{ sent: number }> {
+  try {
+    const c = await freshConnection();
+    if (!isConnected(c) || !reports.length) return { sent: 0 };
+    const res = await fetch(`${HOSTED_API}/v1/extension/field-reports`, authInit(c, {
+      method: 'POST',
+      body: JSON.stringify({ reports: reports.slice(0, 50), version: typeof chrome !== 'undefined' && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : 'dev' }),
+    }));
+    return { sent: res.ok ? Math.min(reports.length, 50) : 0 };
+  } catch {
+    return { sent: 0 };
+  }
 }

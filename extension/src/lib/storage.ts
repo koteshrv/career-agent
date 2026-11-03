@@ -121,7 +121,7 @@ export async function getSettings(): Promise<ExtensionSettings> {
 export async function getConnection(): Promise<Connection> {
   const c = await getStorageItem<Connection>(KEYS.connection, { mode: 'none' });
   // Pre-1.0 builds could store a self-hosted login; there is only the hosted account now.
-  return c?.mode === 'hosted' ? c : { mode: 'none' };
+  return c?.mode === 'hosted' ? c : c?.manual === true ? { mode: 'none', manual: true } : { mode: 'none' };
 }
 
 export async function saveConnection(c: Connection): Promise<void> {

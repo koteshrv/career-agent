@@ -5,7 +5,7 @@ import type { FormField, DraftJob, BoardJob } from './ai-client';
 export type Msg =
   | { type: 'PING' }
   | { type: 'EXTRACT_JOB_DETAILS' }
-  | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null; labelKeys?: Record<string, string> }
+  | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null; labelKeys?: Record<string, string>; draftAI?: boolean }
   | { type: 'MATCH_SKILLS'; skills: string[] }
   | { type: 'AI_AUTOFILL_MAP'; fields: FormField[] }
   | { type: 'AI_DRAFT_ANSWER'; question: string; job: DraftJob; maxWords?: number }
@@ -19,6 +19,7 @@ export type Msg =
   | { type: 'APPLICATION_SUBMITTED'; job: JobDetails }
   | { type: 'COMPANY_SIGNAL'; company: string }
   | { type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }
+  | { type: 'SEND_FIELD_REPORTS'; reports: unknown[]; enable?: boolean }
   | { type: 'SAVE_JOB'; job: JobDetails }
   | { type: 'GET_UPLOAD_RESUME' };
 

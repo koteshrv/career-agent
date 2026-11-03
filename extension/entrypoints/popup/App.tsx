@@ -3,7 +3,8 @@ import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, Appli
 import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, getByok, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
 import { request, requestTab, BridgeError } from '../../src/lib/messages';
 import { dueFollowUps } from '../../src/lib/followups';
-import { isConnected } from '../../src/lib/backend';
+import { isConnected, aiUnavailable } from '../../src/lib/backend';
+import { Button } from '../../src/components/ui';
 import { Header } from '../../src/components/Header';
 import { BottomTabs } from '../../src/components/BottomTabs';
 import { JobView } from '../../src/components/JobView';
@@ -24,6 +25,8 @@ export const App: React.FC = () => {
   const [scanning, setScanning] = useState(true);
   const [skills, setSkills] = useState<{ matched: string[]; missing: string[] } | null>(null);
   const [signal, setSignal] = useState<CompanySignal | null>(null);
+  // Required questions the last autofill left empty, kept only to answer the one-time "Help improve autofill?" question.
+  const [pendingReports, setPendingReports] = useState<NonNullable<AutofillResult['fieldReports']>>([]);
   const [autofill, setAutofill] = useState<{ busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport }>({ busy: false, message: null, tone: 'idle' });
 
   // Theme follows the stored preference, else the system, like the dashboard.
@@ -124,10 +127,21 @@ export const App: React.FC = () => {
     try {
       const r = await request<AutofillResult & { tracked?: boolean }>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 30_000);
       setAutofill({ busy: false, message: r.success ? `${r.message}${r.tracked ? ' Added to your pipeline as Applied.' : ''}` : r.message, tone: r.success ? 'success' : 'error', report: r.report });
+      setPendingReports(r.fieldReports ?? []);
       if (r.tracked) await refreshApps();
     } catch (e: unknown) {
       setAutofill({ busy: false, message: e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.', tone: 'error' });
     }
+  };
+
+  const answerReports = async (enable: boolean) => {
+    try {
+      await request({ type: 'SEND_FIELD_REPORTS', reports: enable ? pendingReports : [], enable }, 10_000);
+      setSettings((s) => ({ ...s, shareFieldReports: enable }));
+    } catch {
+      // not saved: asked again next time
+    }
+    setPendingReports([]);
   };
 
   const dueCount = dueFollowUps(apps).length;
@@ -136,6 +150,18 @@ export const App: React.FC = () => {
     <div className="flex h-[560px] w-[380px] flex-col bg-background text-foreground">
       <Header connection={connection} ownKey={ownKey} onOpenSettings={() => setView('settings')} />
       <main className="flex-1 overflow-y-auto overscroll-contain p-3.5">
+        {view === 'job' && pendingReports.length > 0 && settings.shareFieldReports === undefined && isConnected(connection) && (
+          <div role="region" aria-label="Help improve autofill" className="mb-3 space-y-2 rounded-lg border border-border bg-card p-3">
+            <p className="text-xs font-medium text-foreground">Help improve autofill?</p>
+            <p className="text-[11px] text-muted-foreground">
+              {pendingReports.length} required {pendingReports.length === 1 ? 'question was' : 'questions were'} left empty. Send which ones (the question text, the kind of field and the site address without ids) so the rules can be fixed. Never your answers, profile or resume. You can change this in Settings.
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="primary" onClick={() => answerReports(true)}>Share</Button>
+              <Button size="sm" onClick={() => answerReports(false)}>No thanks</Button>
+            </div>
+          </div>
+        )}
         {view === 'job' && (
           <JobView
             job={job}
@@ -148,7 +174,8 @@ export const App: React.FC = () => {
             autofill={autofill}
             skills={skills}
             signal={signal}
-            aiReady={ownKey || (isConnected(connection) && !connection.aiMissing)}
+            aiReady={ownKey || (isConnected(connection) && !aiUnavailable(connection))}
+            signedInAs={isConnected(connection) ? connection.email || 'your account' : null}
             onOpenSettings={() => setView('settings')}
           />
         )}

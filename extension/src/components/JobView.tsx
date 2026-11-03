@@ -18,10 +18,12 @@ interface JobViewProps {
   signal: CompanySignal | null;
   /** Signed in to CareerAgent and AI is available (no 404). */
   aiReady: boolean;
+  /** The signed-in account (email), or null. */
+  signedInAs?: string | null;
   onOpenSettings: () => void;
 }
 
-export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, onOpenSettings }) => {
+export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
   const [saving, setSaving] = React.useState(false);
   const hasKey = aiReady;
 
@@ -172,8 +174,10 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
             Alt+Shift+F autofills without opening this popup.{' '}
             {hasKey ? (
               <>
-                <Sparkles className="inline size-3 align-[-2px]" /> The CareerAgent icon beside any question drafts an answer.
+                <Sparkles className="inline size-3 align-[-2px]" /> {signedInAs ? `Signed in as ${signedInAs}. ` : ''}The CareerAgent icon beside any question drafts an answer.
               </>
+            ) : signedInAs ? (
+              <>Signed in as {signedInAs}. CareerAgent AI is not available right now; autofill still works.</>
             ) : (
               <button type="button" onClick={onOpenSettings} className="font-medium text-primary hover:underline cursor-pointer">
                 Sign in to CareerAgent, or add your own Gemini key, to draft answers.

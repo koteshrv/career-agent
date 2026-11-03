@@ -1,4 +1,6 @@
 export type WorkAuthorizationStatus =
+  | 'INDIAN_CITIZEN'
+  | 'NEED_VISA_ABROAD'
   | 'US_CITIZEN'
   | 'GREEN_CARD'
   | 'PERMANENT_RESIDENT'
@@ -130,6 +132,8 @@ export interface AutofillResult {
   report?: FillReport;
   /** Canonical keys the AI mapping named on this form, by normalized label ("" = none fits), for the caller to cache. */
   learnedLabelKeys?: Record<string, string>;
+  /** Required fields left empty, as a privacy-safe report (src/lib/autofill/fieldreport.ts). Sent only with the user's consent. */
+  fieldReports?: import('../lib/autofill/fieldreport').FieldReport[];
 }
 
 /**
@@ -144,8 +148,11 @@ export interface Connection {
   expiresAt?: string;
   /** hosted: the signed-in account. */
   email?: string;
-  /** The API answered 404 for an AI route: AI buttons are hidden until the next sign-in. */
+  /** The API answered 404 for an AI route (when, ms): AI buttons are hidden for ten minutes, then it is tried again. */
   aiMissing?: boolean;
+  aiMissingAt?: number;
+  /** The user signed out in the extension: the dashboard does not reconnect it on its own. */
+  manual?: boolean;
 }
 
 /** Bring your own key: stored in its own storage key, never in settings, exports or the bridge. */
@@ -164,6 +171,11 @@ export interface ExtensionSettings {
   autoTrackOnSubmit: boolean;
   notificationsEnabled: boolean;
   followUpDays: number;
+  /**
+   * "Help improve autofill": send which required questions could not be filled (label, control attributes, site address
+   * without personal parts; never values). undefined: not asked yet, nothing is sent.
+   */
+  shareFieldReports?: boolean;
 }
 
 /** An answer the user approved once; offered again when the same question appears. */

@@ -34,6 +34,15 @@ export function workAuthAnswer(label: string, p: CandidateProfile, jobCountry?: 
     if (!status) return null;
     sponsorship = status === 'needs_sponsorship';
     authorized = !sponsorship;
+  } else if (p.workAuthorization === 'INDIAN_CITIZEN' || p.workAuthorization === 'NEED_VISA_ABROAD') {
+    // Authorized in India only. Abroad: sponsorship is needed when the profile says so ("I will need visa sponsorship"),
+    // otherwise the user knows better (a work visa already held) and the question stays theirs.
+    const country = countryOf(label) ?? jobCountry ?? null;
+    if (!country) return null;
+    if (country !== 'IN' && !p.requiresSponsorship && p.workAuthorization === 'INDIAN_CITIZEN') return null;
+    sponsorship = country !== 'IN';
+    authorized = country === 'IN';
+    if (key === 'workAuthorization' && !authorized && !WITHOUT_SPONSORSHIP.test(label)) return { field: 'Work Authorized', yes: false };
   } else {
     if (!p.workAuthorization) return null;
     sponsorship = p.requiresSponsorship || p.workAuthorization === 'NEED_SPONSORSHIP';
