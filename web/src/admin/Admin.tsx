@@ -80,7 +80,7 @@ function Overview({ o, reload }: { o: AdminOverview; reload: () => void }) {
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         <Stat label="Users" value={num(o.users.total)} sub={`+${o.users.signups_24h} in 24h · +${o.users.signups_7d} in 7d`} />
-        <Stat label="By plan" value={`${num(o.users.by_plan.free)} free`} sub={`${num(o.users.by_plan.basic)} basic · ${num(o.users.by_plan.pro)} pro`} />
+        <Stat label="By plan" value={`${num(o.users.by_plan.free)} free`} sub={`Pro 149 pass ${num(o.users.by_plan.basic)} · Pro full ${num(o.users.by_plan.pro)}`} />
         <Stat label="Active paid passes" value={num(o.active_passes)} />
         <Stat label="Credits used this month" value={num(o.credits_used_this_month)} />
         <Stat label="AI requests today" value={num(o.ai_requests_today.total)} sub={`${num(o.ai_requests_today.ok)} ok · $${o.ai_requests_today.cost_usd.toFixed(2)}`} />
