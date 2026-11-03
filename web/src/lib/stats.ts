@@ -7,9 +7,12 @@ export type Overview = {
 export const FACETS = ['country', 'city', 'category', 'skill', 'seniority', 'work_mode', 'experience'] as const;
 export type Facet = (typeof FACETS)[number];
 export type Explore = { total: number | null; facets: Record<Facet, Count[]> | null; degraded?: boolean };
+export type StatusState = 'operational' | 'degraded' | 'outage';
+export type StatusBar = StatusState | 'none';
 export type SiteStatus = {
-  api: string; database: { up: boolean; pool_used_pct?: number }; redis?: { up: boolean };
-  last_pull_at: string | null; snapshot_updated_at: string | null;
+  state: StatusState; updated_at: string;
+  components: { id: string; name: string; state: StatusState; uptime_24h: number | null; bars: StatusBar[] }[];
+  incidents: { id: string; title: string; body: string; severity: 'info' | 'minor' | 'major'; component: string | null; started_at: string; resolved_at: string | null }[];
 };
 
 /** Only the facet params of a URL, in a stable order. */

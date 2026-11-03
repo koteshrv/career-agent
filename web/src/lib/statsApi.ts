@@ -9,5 +9,5 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 export const fetchOverview = (s?: AbortSignal) => getJson<Overview>('/v1/stats/overview', s);
 export const fetchExplore = (sp: URLSearchParams, s?: AbortSignal) => getJson<Explore>(`/v1/stats/explore?${sp}`, s);
-export const fetchStatus = (s?: AbortSignal) => getJson<SiteStatus>('/v1/status', s);
+export const fetchStatus = (s?: AbortSignal) => getJson<SiteStatus>('/v1/status/public', s);
 

@@ -306,6 +306,9 @@ export interface FeedbackInput { kind: FeedbackKind; message: string; page_url?:
 /** POST /v1/feedback. Signed in only (401 otherwise). 429: too many reports. */
 export const sendFeedback = (input: FeedbackInput) => call<unknown>('/v1/feedback', { method: 'POST', body: JSON.stringify(input) });
 
+/** GET /v1/pipeline/extension-stats: applications the extension created, this month and all time. */
+export const getExtensionStats = () => call<{ month: number; total: number }>('/v1/pipeline/extension-stats');
+
 const form = (fields: Record<string, string | Blob | undefined>, filename?: string) => {
   const f = new FormData();
   for (const [k, v] of Object.entries(fields)) if (v !== undefined) (v instanceof Blob ? f.append(k, v, filename) : f.append(k, v));
