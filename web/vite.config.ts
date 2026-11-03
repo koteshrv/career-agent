@@ -27,6 +27,20 @@ export default defineConfig(({ mode }) => {
   plugins: [
     react(),
     tailwindcss(),
+    // Optional head tags from build env, production builds only; unset means nothing is rendered.
+    // VITE_CF_ANALYTICS_TOKEN: Cloudflare Web Analytics beacon (cookie-free). VITE_GSC_TOKEN: Google Search Console meta verification.
+    {
+      name: 'optional-head-tags',
+      apply: 'build',
+      transformIndexHtml: () => {
+        const tags: { tag: string; attrs: Record<string, string | boolean>; injectTo: 'head' }[] = []
+        const cf = env.VITE_CF_ANALYTICS_TOKEN?.trim()
+        if (cf) tags.push({ tag: 'script', attrs: { defer: true, src: 'https://static.cloudflareinsights.com/beacon.min.js', 'data-cf-beacon': JSON.stringify({ token: cf }) }, injectTo: 'head' })
+        const gsc = env.VITE_GSC_TOKEN?.trim()
+        if (gsc) tags.push({ tag: 'meta', attrs: { name: 'google-site-verification', content: gsc }, injectTo: 'head' })
+        return tags
+      },
+    },
   ],
   server: {
     proxy: { '/v1': devProxy(jwt, target), '/api': devProxy(jwt, target) },

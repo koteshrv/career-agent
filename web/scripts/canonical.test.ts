@@ -6,6 +6,8 @@ import { canonicalUrl } from '../src/lib/canonical.ts';
 const SITE = 'https://careeragent.fyi/';
 
 test('each public page is its own canonical on the site origin', () => {
+  assert.equal(canonicalUrl(SITE, '/', ''), 'https://careeragent.fyi/');
+  assert.equal(canonicalUrl(SITE, '/extension', ''), 'https://careeragent.fyi/extension');
   assert.equal(canonicalUrl(SITE, '/jobs', ''), 'https://careeragent.fyi/jobs');
   assert.equal(canonicalUrl(SITE, '/jobs/abc123', '?q=go'), 'https://careeragent.fyi/jobs/abc123');
   assert.equal(canonicalUrl(SITE, '/portals/', ''), 'https://careeragent.fyi/portals');

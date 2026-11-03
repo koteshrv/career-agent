@@ -353,7 +353,8 @@ export function Privacy() {
         <h2>Cookies</h2>
         <p>
           One cookie, set only after you sign in, which keeps you signed in. No advertising or tracking cookies, so there
-          is no consent banner. The app keeps display preferences (theme, palette, hints you dismissed) in your browser's
+          is no consent banner. We count page views with Cloudflare Web Analytics: aggregate, cookie-free statistics
+          without personal identifiers, used only to see which pages get read. The app keeps display preferences (theme, palette, hints you dismissed) in your browser's
           local storage; your personal data is in your account.
         </p>
       </section>
