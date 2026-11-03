@@ -1,5 +1,5 @@
 export const PALETTES = [
-  { id: 'graphite', label: 'Graphite', swatch: ['#ffffff', '#171717', '#707070'] },
+  { id: 'graphite', label: 'CareerAgent', swatch: ['#ffffff', '#4338ca', '#707070'] },
   { id: 'slate', label: 'Slate', swatch: ['#f6f7f9', '#2f6fed', '#1a1d23'] },
   { id: 'warm', label: 'Warm', swatch: ['#faf9f5', '#b85a3b', '#1f1e1b'] },
   { id: 'indigo', label: 'Indigo', swatch: ['#f7f7fb', '#5b5bd6', '#1b1b2a'] },

@@ -68,14 +68,14 @@ export function PageHeader({ title, description, actions, tabs, className }: Pag
 export function Section({ title, description, children, panel, actions, id }: { title: string; description?: React.ReactNode; children: React.ReactNode; panel?: boolean; actions?: React.ReactNode; id?: string }) {
   return (
     <section id={id} aria-labelledby={id ? `${id}-title` : undefined} className={cn('mb-10', panel && 'rounded-md border border-border bg-card p-6')}>
-      <div className="flex items-start justify-between gap-3 mb-4">
-        <div className="min-w-0">
+      <div className="flex flex-col items-start gap-2 mb-4 sm:flex-row sm:justify-between sm:gap-3">
+        <div className="min-w-0 sm:flex-1">
           <h2 id={id ? `${id}-title` : undefined} className="text-lg font-semibold text-foreground">
             {title}
           </h2>
           {description && <p className="mt-0.5 text-sm text-muted-foreground max-w-prose">{description}</p>}
         </div>
-        {actions}
+        {actions && <div className="shrink-0">{actions}</div>}
       </div>
       {children}
     </section>
