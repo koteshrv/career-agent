@@ -10,14 +10,16 @@ import { getSubscription } from './billing';
 import { runDigestLocked } from './digest';
 import { countryScope, vectorReady } from './embed';
 import { runEmbeddingLocked, startMatchRun } from './matching';
-import { adminEmails, requireUser, SaasError } from './session';
+import { adminEmails, proxyAdmin, requireUser, SaasError } from './session';
 
 /**
  * The owner's admin area, /v1/admin/*: whoever signs in with an address in ADMIN_EMAILS. Signed out is 401; anyone else
  * gets 404, so the area does not show it exists. Every write lands in admin_audit (0040). Reads never touch private
  * content (resume text, profile, drafts, scores).
  */
-export async function requireAdmin(request: FastifyRequest): Promise<{ id: string; email: string }> {
+export async function requireAdmin(request: FastifyRequest): Promise<{ id: string | null; email: string }> {
+  const proxied = proxyAdmin(request);
+  if (proxied) return proxied;
   const user = await requireUser(request);
   if (!adminEmails().includes(user.email.toLowerCase())) throw new SaasError(404, 'not_found', 'Not found.');
   return user;

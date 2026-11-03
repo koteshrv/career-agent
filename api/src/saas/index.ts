@@ -12,7 +12,7 @@ import { nodeTokenRoutes } from './nodeTokens';
 import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
 import { referralRoutes } from './referrals';
-import { SaasError, applySessionRefresh, extensionBearer } from './session';
+import { SaasError, applySessionRefresh, extensionBearer, proxyAdmin } from './session';
 import { searchRoutes } from './searches';
 import { storageRoutes } from './storage';
 import { syncRoutes } from './sync';
@@ -60,8 +60,9 @@ export async function saasPlugin(app: FastifyInstance) {
     ) return;
     // The extension's bearer token (requireUserOrExtension) is never sent by a browser on its own, and a route that
     // accepts it then ignores the cookie: there is nothing to forge. The extension's origin is chrome-extension://.
+    // The dashboard's admin proxy (ADMIN_PROXY_TOKEN, private socket, no cookie) is server-to-server too.
     const origin = request.headers.origin;
-    if (extensionBearer(request) === undefined && (!origin || !config.allowedOrigins.includes(origin))) {
+    if (request.url.startsWith('/v1/admin/') && proxyAdmin(request)) { /* no browser involved */ } else if (extensionBearer(request) === undefined && (!origin || !config.allowedOrigins.includes(origin))) {
       throw new SaasError(403, 'csrf', 'This request was blocked for your security. Please reload the page and try again.');
     }
     const type = (request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();

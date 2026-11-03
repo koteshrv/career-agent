@@ -69,12 +69,31 @@ describe('access', () => {
     process.env.ADMIN_EMAILS = saved;
   });
 
-  it('marks only admins in the session', async () => {
+  it('does not expose isAdmin in the session', async () => {
     const me = await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie: admin.cookie } });
-    const other = await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie: (await user()).cookie } });
     expect(me.statusCode).toBe(200);
-    expect(me.json().user.isAdmin).toBe(true);
-    expect(other.json().user.isAdmin).toBeUndefined();
+    expect(me.json().user.isAdmin).toBeUndefined();
+  });
+
+  it('accepts the dashboard proxy only with the token, an admin email and no cf-connecting-ip', async () => {
+    process.env.ADMIN_PROXY_TOKEN = 'proxy-secret-for-tests';
+    try {
+      const go = (h: Record<string, string>) => app.inject({ method: 'GET', url: '/v1/admin/overview', headers: h });
+      const ok = { 'x-admin-proxy-token': 'proxy-secret-for-tests', 'x-admin-proxy-email': ` ${ADMIN.toUpperCase()} ` };
+      expect((await go({})).statusCode).toBe(401);
+      expect((await go({ ...ok, 'x-admin-proxy-token': 'wrong' })).statusCode).toBe(401);
+      expect((await go({ ...ok, 'x-admin-proxy-email': 'plain@example.com' })).statusCode).toBe(401);
+      expect((await go({ ...ok, 'cf-connecting-ip': '1.2.3.4' })).statusCode).toBe(401);
+      expect((await go(ok)).statusCode).toBe(200);
+      // a write through the proxy is audited under the admin's email even with no users row
+      await pool.query('DELETE FROM users WHERE email = $1', [ADMIN]);
+      const target = await user();
+      const r = await app.inject({ method: 'POST', url: `/v1/admin/users/${target.id}/credits`, headers: { 'content-type': 'application/json', ...ok }, payload: JSON.stringify({ amount: 1, reason: 'proxy' }) });
+      expect(r.statusCode).toBeLessThan(300);
+      expect((await pool.query(`SELECT 1 FROM admin_audit WHERE admin_email = $1`, [ADMIN])).rowCount).toBe(1);
+      delete process.env.ADMIN_PROXY_TOKEN;
+      expect((await go(ok)).statusCode).toBe(401);
+    } finally { delete process.env.ADMIN_PROXY_TOKEN; }
   });
 });
 

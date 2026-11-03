@@ -19,7 +19,6 @@ export interface User {
   avatarUrl: string | null;
   emailVerified: boolean;
   /** Present (true) only for an address in ADMIN_EMAILS: the web shows the /admin link. */
-  isAdmin?: true;
   signInMethod?: 'email' | 'google' | 'github';
   createdAt: string;
 }
@@ -66,6 +65,26 @@ export class SaasError extends Error {
 
 /** ADMIN_EMAILS (comma list, case-insensitive), read at call time; unset means nobody is the owner. */
 export const adminEmails = () => (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+
+/**
+ * Server-to-server door for the dashboard's ops-api: `x-admin-proxy-token` equal to ADMIN_PROXY_TOKEN (unset = off) plus
+ * `x-admin-proxy-email` in ADMIN_EMAILS. Only from a private/loopback socket and never with `cf-connecting-ip`
+ * (cloudflared sets it on every tunnelled request), so the internet cannot use it. `id` is null when that admin has no
+ * users row; callers only use `email`.
+ */
+export function proxyAdmin(request: FastifyRequest): { id: string | null; email: string } | null {
+  const want = process.env.ADMIN_PROXY_TOKEN;
+  const token = request.headers['x-admin-proxy-token'];
+  const email = request.headers['x-admin-proxy-email'];
+  if (!want || typeof token !== 'string' || typeof email !== 'string') return null;
+  const d = (s: string) => crypto.createHash('sha256').update(s).digest();
+  if (!crypto.timingSafeEqual(d(token), d(want))) return null;
+  if (request.headers['cf-connecting-ip']) return null;
+  const addr = (request.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+  const priv = addr === '::1' || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|f[cd][0-9a-f]{2}:)/i.test(addr);
+  const e = email.trim().toLowerCase();
+  return priv && adminEmails().includes(e) ? { id: null, email: e } : null;
+}
 
 export const SESSION_COOKIE = 'ca_session';
 const DAY_SECS = 86_400;
@@ -229,7 +248,6 @@ export async function getSessionPayload(userId: string): Promise<Session> {
       name: u.name,
       avatarUrl: u.avatar_url,
       emailVerified: u.email_verified,
-      ...(adminEmails().includes(String(u.email).toLowerCase()) ? { isAdmin: true as const } : {}),
       ...(u.sign_in_method ? { signInMethod: u.sign_in_method } : {}),
       createdAt: new Date(u.created_at).toISOString(),
     },
