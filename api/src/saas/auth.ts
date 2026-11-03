@@ -375,27 +375,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.delete('/v1/account', async (request, reply) => {
     const user = await requireUser(request);
-    try {
-      await cancelAllForUser(user.id);
-    } catch (err) {
-      // The deletion is honoured regardless: a provider outage must not make
-      // erasure impossible. The subscription row stays live on a deleted
-      // user, which is reconcileSubscriptions()' cue to cancel it at the
-      // provider on its next run (cron: POST /v1/billing/reconcile).
-      request.log.error({ err, userId: user.id }, 'Account deleted before its subscription could be cancelled');
-    }
-    // Access ends now: sessions go, and node and extension tokens, the OAuth identity, the crons and every signed-in
-    // route check deleted_at. The rows stay DELETED_KEEP_DAYS for fraud and billing checks, then purgeDeletedAccounts
-    // erases them. The email moves to an encrypted column so the address can open a brand-new account.
-    await DB.batch([
-      DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(user.email),
-      DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
-      DB.prepare('DELETE FROM telegram_links WHERE user_id = ?').bind(user.id),
-      DB.prepare(
-        `UPDATE users SET deleted_at = NOW(), email = 'deleted+' || id || '@invalid', deleted_email = ?
-         WHERE id = ? AND deleted_at IS NULL`
-      ).bind(encrypt(Buffer.from(user.email), `users:${user.id}:email`), user.id),
-    ]);
+    await deleteAccount(user, request.log);
     clearSessionCookie(request, reply);
     return reply.status(204).send();
   });
@@ -428,4 +408,32 @@ export async function purgeDeletedAccounts(log: FastifyBaseLogger): Promise<{ pu
   }
   if (rows.length) log.info({ purged: rows.length }, 'Deleted accounts purged');
   return { purged: rows.length };
+}
+
+/**
+ * Deletes an account (DELETE /v1/account, and the admin area's delete): cancels its subscriptions, ends its access now,
+ * and moves the row to the grace period that purgeDeletedAccounts finishes.
+ */
+export async function deleteAccount(user: { id: string; email: string }, log: FastifyBaseLogger): Promise<void> {
+  try {
+    await cancelAllForUser(user.id);
+  } catch (err) {
+    // The deletion is honoured regardless: a provider outage must not make
+    // erasure impossible. The subscription row stays live on a deleted
+    // user, which is reconcileSubscriptions()' cue to cancel it at the
+    // provider on its next run (cron: POST /v1/billing/reconcile).
+    log.error({ err, userId: user.id }, 'Account deleted before its subscription could be cancelled');
+  }
+  // Access ends now: sessions go, and node and extension tokens, the OAuth identity, the crons and every signed-in
+  // route check deleted_at. The rows stay DELETED_KEEP_DAYS for fraud and billing checks, then purgeDeletedAccounts
+  // erases them. The email moves to an encrypted column so the address can open a brand-new account.
+  await DB.batch([
+    DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(user.email),
+    DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+    DB.prepare('DELETE FROM telegram_links WHERE user_id = ?').bind(user.id),
+    DB.prepare(
+      `UPDATE users SET deleted_at = NOW(), email = 'deleted+' || id || '@invalid', deleted_email = ?
+       WHERE id = ? AND deleted_at IS NULL`
+    ).bind(encrypt(Buffer.from(user.email), `users:${user.id}:email`), user.id),
+  ]);
 }

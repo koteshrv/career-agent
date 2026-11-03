@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { hashClientIp, isValidUuid, sanitizeText } from '../app';
 import { pool } from '../db';
 import { checkRateLimit } from '../redis';
-import { clientIp, requireUser, SaasError } from './session';
+import { adminEmails, clientIp, requireUser, SaasError } from './session';
 
 /**
  * POST /v1/feedback: a bug, a bad job, an idea; signed in only (ca_session, so every report has an account and an email;
@@ -13,8 +13,6 @@ import { clientIp, requireUser, SaasError } from './session';
  */
 const KINDS = ['bug', 'job', 'idea', 'other'];
 const MAX_MESSAGE = 4000;
-
-const adminEmails = () => (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 export async function feedbackRoutes(app: FastifyInstance) {
   app.post('/v1/feedback', {

@@ -18,6 +18,8 @@ export interface User {
   name: string | null;
   avatarUrl: string | null;
   emailVerified: boolean;
+  /** Present (true) only for an address in ADMIN_EMAILS: the web shows the /admin link. */
+  isAdmin?: true;
   signInMethod?: 'email' | 'google' | 'github';
   createdAt: string;
 }
@@ -61,6 +63,9 @@ export class SaasError extends Error {
     super(message);
   }
 }
+
+/** ADMIN_EMAILS (comma list, case-insensitive), read at call time; unset means nobody is the owner. */
+export const adminEmails = () => (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 export const SESSION_COOKIE = 'ca_session';
 const DAY_SECS = 86_400;
@@ -224,6 +229,7 @@ export async function getSessionPayload(userId: string): Promise<Session> {
       name: u.name,
       avatarUrl: u.avatar_url,
       emailVerified: u.email_verified,
+      ...(adminEmails().includes(String(u.email).toLowerCase()) ? { isAdmin: true as const } : {}),
       ...(u.sign_in_method ? { signInMethod: u.sign_in_method } : {}),
       createdAt: new Date(u.created_at).toISOString(),
     },

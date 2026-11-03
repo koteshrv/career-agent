@@ -1,0 +1,405 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
+import { computeJobFingerprint, escapeLike, isValidUuid, sanitizeText } from '../app';
+import { pool } from '../db';
+import { deleteAccount } from './auth';
+import { geminiClient } from './ai';
+import { DAY_START } from './caps';
+import { accountFor, getUsage } from './credits';
+import { getSubscription } from './billing';
+import { runDigestLocked } from './digest';
+import { countryScope, vectorReady } from './embed';
+import { runEmbeddingLocked, startMatchRun } from './matching';
+import { adminEmails, requireUser, SaasError } from './session';
+
+/**
+ * The owner's admin area, /v1/admin/*: whoever signs in with an address in ADMIN_EMAILS. Signed out is 401; anyone else
+ * gets 404, so the area does not show it exists. Every write lands in admin_audit (0040). Reads never touch private
+ * content (resume text, profile, drafts, scores).
+ */
+export async function requireAdmin(request: FastifyRequest): Promise<{ id: string; email: string }> {
+  const user = await requireUser(request);
+  if (!adminEmails().includes(user.email.toLowerCase())) throw new SaasError(404, 'not_found', 'Not found.');
+  return user;
+}
+
+const audit = (admin: { email: string }, action: string, target: string | null, detail: Record<string, unknown> = {}) =>
+  pool.query('INSERT INTO admin_audit (admin_email, action, target, detail) VALUES ($1, $2, $3, $4::jsonb)', [
+    admin.email, action, target, JSON.stringify(detail),
+  ]);
+
+const limitOf = (v: unknown, def = 50, max = 200) => Math.min(Math.max(parseInt(String(v ?? ''), 10) || def, 1), max);
+const dateOf = (v: unknown) => {
+  if (!v) return null;
+  const d = new Date(String(v));
+  if (Number.isNaN(d.getTime())) throw new SaasError(400, 'invalid_input', '`before` must be an ISO date.');
+  return d;
+};
+const reasonOf = (v: unknown) => {
+  const s = sanitizeText(String(v ?? '')).trim();
+  if (!s) throw new SaasError(400, 'invalid_input', 'A reason is required.');
+  return s.slice(0, 200);
+};
+const userId = (request: FastifyRequest) => {
+  const id = (request.params as { id: string }).id;
+  if (!isValidUuid(id)) throw new SaasError(404, 'not_found', 'Not found.');
+  return id;
+};
+const reasonBody = { type: 'object', required: ['reason'], properties: { reason: { type: 'string', maxLength: 500 } } };
+
+const JOB_COLS = `id::text, company, title, location, url, apply_url, ats_provider, status, is_flagged, hidden_reason,
+  structured_metadata->>'hidden_note' AS hidden_note, posted_at, created_at, last_verified_at,
+  length(coalesce(cleaned_description, raw_description, '')) AS description_chars`;
+
+async function findJob(raw: string) {
+  const key = String(raw).trim();
+  const isId: boolean = isValidUuid(key);
+  let where: string;
+  let params: unknown[];
+  if (isId) {
+    [where, params] = ['id = $1', [key]];
+  } else if (/^https?:\/\//i.test(key)) {
+    [where, params] = ['job_fingerprint = $1 OR url = $2 OR apply_url = $2', [computeJobFingerprint(key), key]];
+  } else {
+    throw new SaasError(400, 'invalid_input', 'Give a job id (UUID) or its URL.');
+  }
+  const { rows } = await pool.query(`SELECT ${JOB_COLS} FROM jobs WHERE ${where} LIMIT 1`, params);
+  if (!rows[0]) throw new SaasError(404, 'not_found', 'No such job.');
+  const [reports, embedded] = await Promise.all([
+    pool.query('SELECT COUNT(*)::int AS n FROM job_reports WHERE job_id = $1', [rows[0].id]),
+    (await vectorReady()) ? pool.query('SELECT 1 FROM job_embeddings WHERE job_id = $1', [rows[0].id]) : { rowCount: null },
+  ]);
+  return { ...rows[0], reports: reports.rows[0].n, embedded: embedded.rowCount === null ? null : embedded.rowCount > 0 };
+}
+
+const HIDE_SQL = `structured_metadata = jsonb_set(jsonb_set(structured_metadata, '{hidden_reason}', '"admin"'), '{hidden_note}', to_jsonb($2::text))`;
+const COMPANY_MATCH = `status = 'active' AND LOWER(TRIM(company)) = LOWER(TRIM($1))`;
+
+// One admin task at a time, so a double click cannot start the same run twice in this process (the run locks cover the rest).
+// ponytail: per-process; the pg advisory locks inside each run are what stop a second process.
+let taskRunning: string | null = null;
+
+async function runTask(task: string, log: FastifyBaseLogger): Promise<Record<string, unknown>> {
+  if (task === 'embed') return (await runEmbeddingLocked(log)) ?? { status: 'already_running' };
+  if (task === 'digest') return (await runDigestLocked(log)) ?? { status: 'already_running' };
+  return { status: await startMatchRun(geminiClient(undefined, log), log) }; // match: minutes long, continues in the background
+}
+
+export async function adminRoutes(app: FastifyInstance) {
+  app.get('/v1/admin/overview', async (request, reply) => {
+    await requireAdmin(request);
+    const count = async (sql: string, params: unknown[] = []) => (await pool.query(sql, params)).rows[0].n as number;
+    const vector = await vectorReady();
+    const [users, d1, d7, plans, quarters, ai, jobs, active, visible, embedded, needed, unread] = await Promise.all([
+      count('SELECT COUNT(*)::int AS n FROM users WHERE deleted_at IS NULL'),
+      count(`SELECT COUNT(*)::int AS n FROM users WHERE deleted_at IS NULL AND created_at > now() - interval '24 hours'`),
+      count(`SELECT COUNT(*)::int AS n FROM users WHERE deleted_at IS NULL AND created_at > now() - interval '7 days'`),
+      // The plan each user's current subscription row grants, as getSubscription() decides it (status rules of billing.ts).
+      pool.query(
+        `WITH cur AS (
+           SELECT DISTINCT ON (s.user_id) s.plan, s.status, s.current_period_end AS e
+           FROM subscriptions s JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
+           WHERE s.status <> 'created' ORDER BY s.user_id, s.status IN ('active', 'past_due') DESC, s.updated_at DESC)
+         SELECT CASE WHEN plan = 'basic' THEN 'basic' ELSE 'pro' END AS plan, COUNT(*)::int AS n FROM cur
+         WHERE e > CASE WHEN status = 'past_due' THEN now() - interval '3 days' ELSE now() END AND status <> 'created'
+         GROUP BY 1`
+      ),
+      // ponytail: calendar month of period_start; paid periods are anchored on the billing day, so this is approximate.
+      count(`SELECT COALESCE(SUM(quarters), 0)::int AS n FROM ai_credits_used WHERE period_start >= date_trunc('month', now())`),
+      pool.query(
+        `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'ok')::int AS ok,
+                COALESCE(SUM(cost_usd), 0)::float AS cost_usd FROM ai_requests WHERE created_at >= ${DAY_START}`
+      ),
+      count('SELECT COUNT(*)::int AS n FROM jobs'),
+      count(`SELECT COUNT(*)::int AS n FROM jobs WHERE status = 'active'`),
+      count(`SELECT COUNT(*)::int AS n FROM jobs WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL`),
+      vector ? count('SELECT COUNT(*)::int AS n FROM job_embeddings').catch(() => null) : null,
+      vector
+        ? (async () => {
+            const params: unknown[] = [];
+            const scope = await countryScope((v) => `$${params.push(v)}`);
+            return count(
+              `SELECT COUNT(*)::int AS n FROM jobs j LEFT JOIN job_embeddings e ON e.job_id = j.id
+               WHERE j.status = 'active' AND j.is_flagged = false AND j.hidden_reason IS NULL AND ${scope} AND e.job_id IS NULL`, params
+            );
+          })().catch(() => null)
+        : null,
+      count(
+        `SELECT ((SELECT COUNT(*) FROM app_feedback WHERE created_at > s.t) + (SELECT COUNT(*) FROM job_reports WHERE created_at > s.t))::int AS n
+         FROM (SELECT COALESCE(MAX(created_at), 'epoch') AS t FROM admin_audit WHERE action = 'reports_seen') s`
+      ),
+    ]);
+    const byPlan = { free: 0, basic: 0, pro: 0, ...Object.fromEntries(plans.rows.map((r) => [r.plan, r.n])) } as Record<string, number>;
+    byPlan.free = Math.max(0, users - byPlan.basic - byPlan.pro);
+    reply.header('Cache-Control', 'no-store');
+    return {
+      users: { total: users, signups_24h: d1, signups_7d: d7, by_plan: byPlan },
+      active_passes: byPlan.basic + byPlan.pro,
+      credits_used_this_month: quarters / 4,
+      ai_requests_today: ai.rows[0],
+      jobs: { total: jobs, active, visible },
+      embeddings: { enabled: vector, done: embedded, needed },
+      reports_unread: unread,
+    };
+  });
+
+  app.get('/v1/admin/users', async (request, reply) => {
+    await requireAdmin(request);
+    const q = request.query as { q?: string; limit?: string; before?: string };
+    const prefix = (q.q ?? '').trim().toLowerCase();
+    const { rows } = await pool.query(
+      `SELECT id, email, name, email_verified, sign_in_method, created_at FROM users
+       WHERE deleted_at IS NULL AND ($1 = '' OR email LIKE $2) AND ($3::timestamptz IS NULL OR created_at < $3)
+       ORDER BY created_at DESC LIMIT $4`,
+      [prefix, `${escapeLike(prefix)}%`, dateOf(q.before), limitOf(q.limit)]
+    );
+    reply.header('Cache-Control', 'no-store');
+    return { items: rows };
+  });
+
+  app.get('/v1/admin/users/:id', async (request, reply) => {
+    await requireAdmin(request);
+    const id = userId(request);
+    const { rows } = await pool.query(
+      `SELECT id, email, name, email_verified, sign_in_method, created_at, deleted_at FROM users WHERE id = $1`, [id]
+    );
+    if (!rows[0]) throw new SaasError(404, 'not_found', 'No such user.');
+    const account = await accountFor(id);
+    const [subscription, usage, resumes, sessions, profile, recent, invoices, bonus] = await Promise.all([
+      getSubscription(id),
+      getUsage(id, account),
+      pool.query('SELECT COUNT(*)::int AS n FROM resumes WHERE user_id = $1', [id]),
+      pool.query('SELECT MAX(created_at) AS last_sign_in, MAX(last_seen_at) AS last_seen FROM sessions WHERE user_id = $1', [id]),
+      pool.query('SELECT updated_at FROM user_profiles WHERE user_id = $1', [id]),
+      pool.query(
+        `SELECT feature, model, credits, status, cost_usd::float AS cost_usd, created_at FROM ai_requests
+         WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`, [id]
+      ),
+      pool.query(
+        `SELECT id, provider, amount::float AS amount, currency, status, issued_at FROM invoices
+         WHERE user_id = $1 ORDER BY issued_at DESC LIMIT 20`, [id]
+      ),
+      pool.query(
+        `SELECT quarters, used_quarters, reason, expires_at FROM ai_bonus_credits WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`, [id]
+      ),
+    ]);
+    reply.header('Cache-Control', 'no-store');
+    return {
+      user: { ...rows[0], is_admin: adminEmails().includes(rows[0].email) },
+      subscription, usage,
+      resumes: resumes.rows[0].n,
+      last_sign_in: sessions.rows[0].last_sign_in, last_seen: sessions.rows[0].last_seen,
+      profile: { exists: profile.rowCount === 1, updated_at: profile.rows[0]?.updated_at ?? null },
+      recent_ai_requests: recent.rows, invoices: invoices.rows, bonus_credits: bonus.rows,
+    };
+  });
+
+  app.post('/v1/admin/users/:id/credits', {
+    schema: {
+      body: {
+        type: 'object', required: ['amount', 'reason'],
+        properties: { amount: { type: 'number', exclusiveMinimum: 0, maximum: 100_000 }, reason: { type: 'string', maxLength: 500 }, days: { type: 'integer', minimum: 1, maximum: 3650 } },
+      },
+    },
+  }, async (request) => {
+    const admin = await requireAdmin(request);
+    const id = userId(request);
+    const b = request.body as { amount: number; reason: string; days?: number };
+    if (!Number.isInteger(b.amount * 4)) throw new SaasError(400, 'invalid_input', 'Credits come in multiples of 0.25.');
+    const reason = reasonOf(b.reason);
+    const days = b.days ?? 365;
+    const { rows } = await pool.query(
+      `INSERT INTO ai_bonus_credits (user_id, quarters, reason, expires_at)
+       SELECT u.id, $2::int, $3, now() + make_interval(days => $4::int) FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL
+       RETURNING id, expires_at`,
+      [id, b.amount * 4, `admin: ${reason}`, days]
+    );
+    if (!rows[0]) throw new SaasError(404, 'not_found', 'No such user.');
+    await audit(admin, 'grant_credits', id, { amount: b.amount, reason, days });
+    return { ok: true, usage: await getUsage(id) };
+  });
+
+  // A pass without payment is a subscriptions row from provider 'admin': a one-time (once) active row that ends at
+  // current_period_end, so getSubscription() and every credit/plan rule treat it like a paid pass. reconcile and
+  // cancelAllForUser never call a provider for it (provider <> 'razorpay', once).
+  app.post('/v1/admin/users/:id/pass', {
+    schema: {
+      body: {
+        type: 'object', required: ['plan', 'days'],
+        properties: { plan: { type: 'string', enum: ['basic', 'pro'] }, days: { type: 'integer', minimum: 1, maximum: 3650 } },
+      },
+    },
+  }, async (request) => {
+    const admin = await requireAdmin(request);
+    const id = userId(request);
+    const b = request.body as { plan: 'basic' | 'pro'; days: number };
+    const { rows: u } = await pool.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [id]);
+    if (!u[0]) throw new SaasError(404, 'not_found', 'No such user.');
+    // Extends the user's live admin pass of the same plan, else starts one.
+    const extended = await pool.query(
+      `UPDATE subscriptions SET current_period_end = current_period_end + make_interval(days => $3::int), updated_at = now()
+       WHERE id = (SELECT id FROM subscriptions WHERE user_id = $1 AND provider = 'admin' AND plan = $2 AND status = 'active'
+                   AND current_period_end > now() ORDER BY current_period_end DESC LIMIT 1)
+       RETURNING id`,
+      [id, b.plan, b.days]
+    );
+    if (!extended.rowCount) {
+      await pool.query(
+        `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount,
+           current_period_start, current_period_end, cancel_at_period_end, once)
+         VALUES ($1, 'admin', $2, $3, 'active', 'month', 'INR', 0, now(), now() + make_interval(days => $4::int), TRUE, TRUE)`,
+        [id, `admin_${randomUUID()}`, b.plan, b.days]
+      );
+    }
+    await audit(admin, 'grant_pass', id, { plan: b.plan, days: b.days, extended: !!extended.rowCount });
+    return { ok: true, subscription: await getSubscription(id) };
+  });
+
+  app.delete('/v1/admin/users/:id', {
+    schema: { body: { type: 'object', required: ['confirm'], properties: { confirm: { type: 'string', maxLength: 320 } } } },
+  }, async (request, reply) => {
+    const admin = await requireAdmin(request);
+    const id = userId(request);
+    const { rows } = await pool.query('SELECT id, email FROM users WHERE id = $1 AND deleted_at IS NULL', [id]);
+    if (!rows[0]) throw new SaasError(404, 'not_found', 'No such user.');
+    const { email } = rows[0];
+    if (String((request.body as { confirm: string }).confirm).trim().toLowerCase() !== email) {
+      throw new SaasError(400, 'invalid_input', 'Type the user’s email exactly to confirm.');
+    }
+    if (adminEmails().includes(email)) throw new SaasError(400, 'invalid_input', 'An admin account cannot be deleted from here.');
+    await deleteAccount(rows[0], request.log);
+    await audit(admin, 'delete_user', id, { email });
+    return reply.status(204).send();
+  });
+
+  app.get('/v1/admin/jobs/:id', async (request, reply) => {
+    await requireAdmin(request);
+    reply.header('Cache-Control', 'no-store');
+    return { job: await findJob(decodeURIComponent((request.params as { id: string }).id)) };
+  });
+
+  const jobId = (request: FastifyRequest) => {
+    const id = (request.params as { id: string }).id;
+    if (!isValidUuid(id)) throw new SaasError(404, 'not_found', 'No such job.');
+    return id;
+  };
+
+  app.post('/v1/admin/jobs/:id/hide', { schema: { body: reasonBody } }, async (request) => {
+    const admin = await requireAdmin(request);
+    const id = jobId(request);
+    const reason = reasonOf((request.body as { reason: string }).reason);
+    const r = await pool.query(`UPDATE jobs SET ${HIDE_SQL} WHERE id = $1`, [id, reason]);
+    if (!r.rowCount) throw new SaasError(404, 'not_found', 'No such job.');
+    await audit(admin, 'hide_job', id, { reason });
+    return { ok: true, job: await findJob(id) };
+  });
+
+  app.post('/v1/admin/jobs/:id/unhide', async (request) => {
+    const admin = await requireAdmin(request);
+    const id = jobId(request);
+    const r = await pool.query(`UPDATE jobs SET structured_metadata = structured_metadata - 'hidden_reason' - 'hidden_note' WHERE id = $1`, [id]);
+    if (!r.rowCount) throw new SaasError(404, 'not_found', 'No such job.');
+    await audit(admin, 'unhide_job', id);
+    return { ok: true, job: await findJob(id) };
+  });
+
+  app.delete('/v1/admin/jobs/:id', async (request, reply) => {
+    const admin = await requireAdmin(request);
+    const id = jobId(request);
+    const r = await pool.query('DELETE FROM jobs WHERE id = $1 RETURNING company, title, url', [id]);
+    if (!r.rowCount) throw new SaasError(404, 'not_found', 'No such job.');
+    await audit(admin, 'delete_job', id, r.rows[0]);
+    return reply.status(204).send();
+  });
+
+  // Bulk hide of one company's active postings. dry_run only counts (and samples), so the page can preview.
+  app.post('/v1/admin/companies/hide', {
+    schema: {
+      body: {
+        type: 'object', required: ['company', 'reason'],
+        properties: { company: { type: 'string', minLength: 1, maxLength: 200 }, reason: { type: 'string', maxLength: 500 }, dry_run: { type: 'boolean' } },
+      },
+    },
+  }, async (request) => {
+    const admin = await requireAdmin(request);
+    const b = request.body as { company: string; reason: string; dry_run?: boolean };
+    const reason = reasonOf(b.reason);
+    const where = `${COMPANY_MATCH} AND hidden_reason IS NULL`;
+    if (b.dry_run) {
+      const [n, sample] = await Promise.all([
+        pool.query(`SELECT COUNT(*)::int AS n FROM jobs WHERE ${where}`, [b.company]),
+        pool.query(`SELECT id::text, title FROM jobs WHERE ${where} ORDER BY created_at DESC LIMIT 5`, [b.company]),
+      ]);
+      return { dry_run: true, count: n.rows[0].n, sample: sample.rows };
+    }
+    const r = await pool.query(`UPDATE jobs SET ${HIDE_SQL} WHERE ${where}`, [b.company, reason]);
+    await audit(admin, 'hide_company', b.company, { reason, count: r.rowCount });
+    return { dry_run: false, count: r.rowCount };
+  });
+
+  // Undo for a bulk hide: only the postings hidden by an admin.
+  app.post('/v1/admin/companies/unhide', {
+    schema: { body: { type: 'object', required: ['company'], properties: { company: { type: 'string', minLength: 1, maxLength: 200 } } } },
+  }, async (request) => {
+    const admin = await requireAdmin(request);
+    const { company } = request.body as { company: string };
+    const r = await pool.query(
+      `UPDATE jobs SET structured_metadata = structured_metadata - 'hidden_reason' - 'hidden_note'
+       WHERE ${COMPANY_MATCH} AND hidden_reason = 'admin'`, [company]
+    );
+    await audit(admin, 'unhide_company', company, { count: r.rowCount });
+    return { count: r.rowCount };
+  });
+
+  app.get('/v1/admin/payments', async (request, reply) => {
+    await requireAdmin(request);
+    const limit = limitOf((request.query as { limit?: string }).limit, 50, 200);
+    const [invoices, subscriptions] = await Promise.all([
+      pool.query(
+        `SELECT i.id, u.email, i.provider, i.amount::float AS amount, i.currency, i.status, i.url, i.issued_at
+         FROM invoices i LEFT JOIN users u ON u.id = i.user_id ORDER BY i.issued_at DESC LIMIT $1`, [limit]
+      ),
+      pool.query(
+        `SELECT s.id, u.email, s.provider, s.plan, s.status, s.interval, s.currency, s.amount, s.once, s.cancel_at_period_end,
+                s.current_period_end, s.created_at
+         FROM subscriptions s LEFT JOIN users u ON u.id = s.user_id WHERE s.status <> 'created'
+         ORDER BY s.updated_at DESC LIMIT $1`, [limit]
+      ),
+    ]);
+    reply.header('Cache-Control', 'no-store');
+    return { invoices: invoices.rows, subscriptions: subscriptions.rows };
+  });
+
+  app.post('/v1/admin/run/:task', async (request, reply) => {
+    const admin = await requireAdmin(request);
+    const task = (request.params as { task: string }).task;
+    if (!['embed', 'match', 'digest'].includes(task)) throw new SaasError(404, 'not_found', 'Unknown task.');
+    if (taskRunning) throw new SaasError(409, 'conflict', `The ${taskRunning} task is still running.`);
+    taskRunning = task;
+    const started = Date.now();
+    try {
+      const summary = await runTask(task, request.log);
+      await audit(admin, `run_${task}`, task, { summary });
+      return { task, ms: Date.now() - started, summary };
+    } finally {
+      taskRunning = null;
+    }
+  });
+
+  app.get('/v1/admin/audit', async (request, reply) => {
+    await requireAdmin(request);
+    const { rows } = await pool.query(
+      'SELECT id::text, admin_email, action, target, detail, created_at FROM admin_audit ORDER BY admin_audit.id DESC LIMIT $1',
+      [limitOf((request.query as { limit?: string }).limit, 100, 500)]
+    );
+    reply.header('Cache-Control', 'no-store');
+    return { items: rows };
+  });
+
+  // The Reports tab was opened: everything up to now counts as read in the overview.
+  app.post('/v1/admin/reports/seen', async (request, reply) => {
+    const admin = await requireAdmin(request);
+    await audit(admin, 'reports_seen', null);
+    return reply.status(204).send();
+  });
+}

@@ -594,6 +594,25 @@ export async function listMatches(userId: string, limit: number, before: Date | 
   }));
 }
 
+/** One embedding run at a time (the cron route and the admin Tasks tab); null when another is running. */
+export const runEmbeddingLocked = (log: FastifyBaseLogger) => withRunLock(EMBED_LOCK, () => runEmbedding(log));
+
+/**
+ * Starts a background matching run. 'started' at once; the run (minutes) continues in the background. A Redis NX lock
+ * (released when the run ends, TTL as a crash backstop) stops a second call from starting another; the pg advisory lock
+ * stays as the cross-process backstop.
+ */
+export async function startMatchRun(model: ModelClient, log: FastifyBaseLogger): Promise<'started' | 'already_running'> {
+  const got = await redis.set(MATCH_REDIS_LOCK, '1', 'EX', MATCH_LOCK_TTL_S, 'NX').catch(() => 'OK'); // Redis down: fall back to the advisory lock
+  if (got !== 'OK') return 'already_running';
+  log.info('Matching run started');
+  lastMatchRun = withRunLock(MATCH_LOCK, () => runMatching(model, log))
+    .then((r) => { log.info({ ...(r ?? {}), skippedLocked: !r }, 'Matching run finished (cron)'); return r; })
+    .catch((err) => log.error({ err }, 'Matching run failed'))
+    .finally(() => redis.del(MATCH_REDIS_LOCK).catch(() => undefined));
+  return 'started';
+}
+
 export async function matchingRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
   const model = opts.model ?? geminiClient(undefined, app.log);
 
@@ -672,22 +691,12 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     cron.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
     cron.post('/v1/cron/match', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
-      // 202 at once; the run (minutes) continues in the background. A Redis NX lock (released when the run ends, TTL as a
-      // crash backstop) stops a second call from starting another; the pg advisory lock stays as the cross-process backstop.
-      const got = await redis.set(MATCH_REDIS_LOCK, '1', 'EX', MATCH_LOCK_TTL_S, 'NX').catch(() => 'OK'); // Redis down: fall back to the advisory lock
-      if (got !== 'OK') return reply.code(202).send({ status: 'already_running' });
-      const log = request.log;
-      log.info('Matching run started');
-      lastMatchRun = withRunLock(MATCH_LOCK, () => runMatching(model, log))
-        .then((r) => { log.info({ ...(r ?? {}), skippedLocked: !r }, 'Matching run finished (cron)'); return r; })
-        .catch((err) => log.error({ err }, 'Matching run failed'))
-        .finally(() => redis.del(MATCH_REDIS_LOCK).catch(() => undefined));
-      return reply.code(202).send({ status: 'started' });
+      return reply.code(202).send({ status: await startMatchRun(model, request.log) });
     });
     // Run before /v1/cron/match: stage 1 only ranks jobs and profiles that have embeddings.
     cron.post('/v1/cron/embed', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
-      const result = await withRunLock(EMBED_LOCK, () => runEmbedding(request.log));
+      const result = await runEmbeddingLocked(request.log);
       if (!result) return reply.code(409).send({ error: 'An embedding run is already in progress.', code: 'conflict' });
       return result;
     });

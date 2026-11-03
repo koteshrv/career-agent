@@ -761,3 +761,14 @@ CREATE INDEX IF NOT EXISTS idx_jobs_active_company ON jobs (LOWER(TRIM(company))
 CREATE INDEX IF NOT EXISTS idx_jobs_visible_id ON jobs (id)
   WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
 ALTER TABLE jobs SET (autovacuum_vacuum_scale_factor = 0.05, autovacuum_analyze_scale_factor = 0.05);
+
+-- 0040_admin_audit: see migrations/0040_admin_audit.sql.
+CREATE TABLE IF NOT EXISTS admin_audit (
+    id BIGSERIAL PRIMARY KEY,
+    admin_email TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT,
+    detail JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit(created_at DESC);

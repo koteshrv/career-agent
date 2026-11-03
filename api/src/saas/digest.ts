@@ -97,6 +97,9 @@ async function withinEmailBudget(log: FastifyBaseLogger): Promise<boolean> {
 }
 
 /** `weekday`: today's, 0 = Sunday (UTC); weekly digests whose day it is go out. */
+/** One digest run at a time (the cron route and the admin Tasks tab); null when another is running. */
+export const runDigestLocked = (log: FastifyBaseLogger) => withRunLock(DIGEST_LOCK, () => runDigest(log));
+
 export async function runDigest(log: FastifyBaseLogger, weekday = new Date().getUTCDay()) {
   // Every unemailed score, not just the last day's: a user a capped run deferred keeps their matches. Old ones are
   // bounded by the 90-day prune in the match cron.
@@ -176,7 +179,7 @@ export async function digestRoutes(app: FastifyInstance) {
 
     raw.post('/v1/cron/digest', async (request, reply) => {
       if (!cronAuthorized(request, reply)) return reply;
-      const result = await withRunLock(DIGEST_LOCK, () => runDigest(request.log));
+      const result = await runDigestLocked(request.log);
       if (!result) return reply.code(409).send({ error: 'A digest run is already in progress.', code: 'conflict' });
       return result;
     });
