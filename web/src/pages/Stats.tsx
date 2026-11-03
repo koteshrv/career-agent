@@ -1,3 +1,4 @@
+import { MarketTabs } from '../components/MarketTabs';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import useSWR from 'swr';
@@ -53,6 +54,7 @@ function Bars({ title, rows, href, fmt = label }: { title: string; rows?: KC[]; 
 function Shell({ h1, sub, jobs, search, loading, failed, children }: { h1: string; sub?: string; jobs?: number; search?: string; loading: boolean; failed: boolean; children?: React.ReactNode }) {
   return (
     <Page width="wide">
+      <MarketTabs />
       {loading ? <Skeleton className="h-9 w-2/3 max-w-md" /> : <h1 className="text-3xl font-semibold tracking-tight text-foreground">{h1}</h1>}
       {jobs != null && <p className="mt-3 text-base text-muted-foreground">{n(jobs)} open {sub ?? 'jobs'}.{search && <> <Link to={search} className="font-medium text-primary-text underline underline-offset-4">Browse them</Link></>}</p>}
       {loading && <Skeleton className="mt-3 h-5 w-64" />}
@@ -163,6 +165,7 @@ export function InsightsIndex() {
   useDocumentMeta('Job market insights by category | CareerAgent', 'Skills, roles, companies and cities for each job category.');
   return (
     <Page width="wide">
+      <MarketTabs />
       <h1 className="text-3xl font-semibold tracking-tight text-foreground">Insights by category</h1>
       <ul className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {(data?.by_category ?? []).map(({ key, count }) => <li key={key}><Link to={`/insights/${enc(key)}`} className="block rounded-md border border-border bg-card px-4 py-3 text-foreground hover:bg-muted">{label(key)} <span className="text-muted-foreground">({count.toLocaleString('en-IN')})</span></Link></li>)}

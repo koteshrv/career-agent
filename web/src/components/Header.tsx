@@ -1,4 +1,4 @@
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Logo } from './Logo';
 import { AccountMenu } from './account/AccountMenu';
@@ -17,9 +17,7 @@ export const NAV = [
 const PUBLIC_NAV = [
   { to: '/jobs', label: 'Jobs', end: false },
   { to: '/companies', label: 'Companies', end: false },
-  { to: '/skills', label: 'Skills', end: false },
-  { to: '/insights', label: 'Insights', end: false },
-  { to: '/analytics', label: 'Job market', end: false },
+  { to: '/analytics', label: 'Market', end: false },
 ] as const;
 
 export function Header() {
@@ -27,6 +25,7 @@ export function Header() {
   const dueCount = groupFollowUps(apps).actionable;
   const extension = useExtensionStatus();
   const { session, loading } = useAuth();
+  const { pathname } = useLocation();
 
   return (
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
@@ -36,7 +35,7 @@ export function Header() {
             <Logo />
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {(session || loading ? [...NAV, PUBLIC_NAV[3]] : PUBLIC_NAV).map((item) => (
+            {(session || loading ? [...NAV, PUBLIC_NAV[2]] : PUBLIC_NAV).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -44,7 +43,7 @@ export function Header() {
                 className={({ isActive }) =>
                   cn(
                     'inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-xs px-3 text-sm font-medium transition-colors',
-                    isActive ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    isActive || (item.to === '/analytics' && /^\/(skills|insights|open)/.test(pathname)) ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'
                   )
                 }
               >

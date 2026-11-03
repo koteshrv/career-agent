@@ -1,3 +1,4 @@
+import { MarketTabs } from '../../components/MarketTabs';
 import { useEffect, useState } from 'react';
 import { Page, PageHeader } from '../../components/ui/page';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -43,6 +44,7 @@ export function Open() {
 
   return (
     <Page width="wide">
+      <MarketTabs />
       <PageHeader title="Open data" description="What the CareerAgent index holds right now. No sign-in, nothing personal." />
       {failed && <div role="alert" className="rounded-sm border border-border p-4 text-sm">The numbers could not be loaded right now. <button type="button" onClick={() => setTries((n) => n + 1)} className="underline underline-offset-4">Try again</button></div>}
       {!failed && !d && <div role="status" aria-label="Loading" className="space-y-6"><Skeleton className="h-12 w-2/3" />{[0, 1, 2].map((i) => <Skeleton key={i} className="h-32" />)}</div>}

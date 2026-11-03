@@ -1,3 +1,4 @@
+import { MarketTabs } from '../../components/MarketTabs';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
@@ -35,6 +36,7 @@ export function Analytics() {
 
   return (
     <Page width="wide">
+      <MarketTabs />
       <PageHeader title="Job market explorer" description="Open roles by city, skill, category and more. Click a value to narrow the numbers." />
 
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2" aria-live="polite">
