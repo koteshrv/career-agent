@@ -2,6 +2,8 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import { config } from '../config';
 import { adminRoutes } from './admin';
 import { statusRoutes } from './status';
+
+import { adminExtraRoutes } from './adminExtras';
 import { aiRoutes } from './ai';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
@@ -12,7 +14,7 @@ import { matchingRoutes } from './matching';
 import { nodeTokenRoutes } from './nodeTokens';
 import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
-import { referralRoutes } from './referrals';
+import { referralLinkRoutes } from './referralLinks';
 import { SaasError, applySessionRefresh, extensionBearer, proxyAdmin } from './session';
 import { searchRoutes } from './searches';
 import { storageRoutes } from './storage';
@@ -28,7 +30,7 @@ const DEFAULT_CODES: Record<number, string> = {
 /**
  * The SaaS account API (/v1/auth, /v1/account, /v1/billing, /v1/ai, /v1/profile,
  * /v1/matches, /v1/cron, /v1/digest, /v1/resumes, /v1/resume/render, /v1/documents, /v1/push, /v1/telegram, /v1/feed, /v1/config,
- * /v1/referrals, /v1/feedback, /v1/admin/* (the owner's area, src/saas/admin.ts), and account sync: /v1/profile/details, /v1/pipeline, /v1/scores, /v1/drafts, /v1/answers,
+ * /v1/referrals/mine, /v1/feedback, /v1/admin/* (the owner's area, src/saas/admin.ts), and account sync: /v1/profile/details, /v1/pipeline, /v1/scores, /v1/drafts, /v1/answers,
  * /v1/account/import), as one
  * encapsulated plugin: its CSRF check, JSON parser and `{ error, code }`
  * error shape apply to these routes only.
@@ -50,7 +52,7 @@ export async function saasPlugin(app: FastifyInstance) {
   // and a JSON body, which forces a preflight from any other origin. The
   // provider webhooks are server-to-server and verify their own signature.
   app.addHook('onRequest', async (request) => {
-    if (request.method !== 'POST' && request.method !== 'PUT' && request.method !== 'DELETE') return;
+    if (request.method !== 'POST' && request.method !== 'PUT' && request.method !== 'PATCH' && request.method !== 'DELETE') return;
     // Server-to-server, each with its own secret: the provider webhooks verify
     // a signature, the reconcile and /v1/cron routes a cron token, and the
     // digest's one-click unsubscribe (posted by mail clients) a signed token, the Telegram webhook its secret.
@@ -122,7 +124,9 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(feedbackRoutes);
   await app.register(adminRoutes);
   await app.register(statusRoutes);
+
+  await app.register(adminExtraRoutes);
   await app.register(searchRoutes);
-  await app.register(referralRoutes);
+  await app.register(referralLinkRoutes);
   await app.register(syncRoutes);
 }

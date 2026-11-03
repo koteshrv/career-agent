@@ -793,3 +793,38 @@ CREATE TABLE IF NOT EXISTS incidents (
 );
 CREATE INDEX IF NOT EXISTS idx_incidents_started ON incidents(started_at DESC);
 ALTER TABLE user_pipeline ADD COLUMN IF NOT EXISTS source TEXT;
+
+-- 0041_referral_links: see migrations/0041_referral_links.sql.
+CREATE TABLE IF NOT EXISTS referral_links (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code TEXT NOT NULL UNIQUE,
+    note TEXT NOT NULL DEFAULT '',
+    plan TEXT NOT NULL DEFAULT 'basic',
+    days INT NOT NULL,
+    max_redemptions INT,
+    expires_at TIMESTAMP WITH TIME ZONE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS referral_clicks (
+    link_id UUID NOT NULL REFERENCES referral_links(id) ON DELETE CASCADE,
+    at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ip_hash TEXT NOT NULL,
+    ua_class TEXT NOT NULL DEFAULT 'other'
+);
+CREATE INDEX IF NOT EXISTS idx_referral_clicks_link ON referral_clicks(link_id, at DESC);
+CREATE TABLE IF NOT EXISTS referral_redemptions (
+    link_id UUID NOT NULL REFERENCES referral_links(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    redeemed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL,
+    PRIMARY KEY (link_id, user_id)
+);
+
+-- 0042_user_referral_links: see migrations/0042_user_referral_links.sql.
+ALTER TABLE referral_links ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'admin';
+ALTER TABLE referral_links ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_referral_links_owner ON referral_links(owner_user_id) WHERE owner_user_id IS NOT NULL;
+ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_status TEXT;
+ALTER TABLE referral_redemptions ADD COLUMN IF NOT EXISTS reward_credits INT NOT NULL DEFAULT 0;
