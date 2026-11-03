@@ -302,7 +302,8 @@ async function grantOnce(db: Queryable, row: SubscriptionRow, payment: RazorpayP
 }
 
 const RANK: Record<PlanId, number> = { free: 0, basic: 1, pro: 2 };
-const PLAN_NAME: Record<PlanId, string> = { free: 'Free', basic: 'Basic', pro: 'Pro' };
+// Display labels only. The 149 pass (id 'basic') is sold as "Pro"; stored ids and API keys do not change.
+const PLAN_NAME: Record<PlanId, string> = { free: 'Free', basic: 'Pro', pro: 'Pro' };
 
 /**
  * POST /v1/billing/checkout {plan?, interval, currency, mode?}; plan defaults to 'pro' (older webs send none).
@@ -331,7 +332,7 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply, chang
   const currency = body.currency ?? 'INR';
   if ((plan !== 'pro' && plan !== 'basic') || (interval !== 'month' && interval !== 'quarter') ||
       (currency !== 'INR' && currency !== 'USD') || (mode !== undefined && mode !== 'subscription' && mode !== 'once')) {
-    return fail(reply, 400, 'invalid_input', 'Choose Basic (monthly) or Pro (monthly or 3 months) in INR or USD.');
+    return fail(reply, 400, 'invalid_input', 'Choose a plan, a billing interval and INR or USD.');
   }
   // The web always asks for a one-time pass (mode 'once'); a renewing subscription needs Razorpay plan ids, which production does not have.
   const once = mode === 'once';
@@ -359,7 +360,7 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply, chang
     if (current.pastDue) {
       return fail(reply, 409, 'already_subscribed', 'Your subscription has a payment due. Update the payment method first.');
     }
-    if (down && once) return fail(reply, 400, 'invalid_input', 'Switching to Basic at renewal needs a subscription, not a one-time payment.');
+    if (down && once) return fail(reply, 400, 'invalid_input', 'Switching plan at renewal needs a subscription, not a one-time payment.');
   } else if (change) {
     return fail(reply, 400, 'no_subscription', 'There is no plan to change. Choose a plan instead.');
   }

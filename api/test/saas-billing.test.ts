@@ -743,7 +743,7 @@ describe('billing', () => {
       await post('/v1/billing/confirm', confirmBody(id));
       expect(await getSubscription(userId)).toMatchObject({ plan: 'basic', status: 'active', nextPlan: null });
       expect((await post('/v1/billing/checkout', { plan: 'basic', interval: 'month', currency: 'INR' })).json())
-        .toMatchObject({ code: 'already_subscribed', error: 'You already have Basic.' });
+        .toMatchObject({ code: 'already_subscribed', error: 'You already have Pro.' });
 
       await pool.query('TRUNCATE subscriptions CASCADE');
       const once = await post('/v1/billing/checkout', { plan: 'basic', interval: 'month', currency: 'INR', mode: 'once' });
