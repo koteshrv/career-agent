@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Dialog } from '../components/ui/dialog';
 import { Field, Input, Select } from '../components/ui/field';
+import { ExtensionCounter } from '../components/ExtensionCounter';
 import { EmptyState } from '../components/ui/empty-state';
 import { SegmentedControl } from '../components/ui/segmented';
 import { StatusBadge, StatusDot } from '../components/ui/status-badge';
@@ -116,6 +117,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
         }
         tabs={tabs}
       />
+      {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <div className="px-4 pt-3 sm:px-8"><ExtensionCounter /></div>}
 
       {tab === 'board' && (
         <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} />
