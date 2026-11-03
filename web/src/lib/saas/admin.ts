@@ -75,3 +75,12 @@ export const adminRun = (task: AdminTask) => post<{ task: AdminTask; ms: number;
 export const adminAudit = () => call<{ items: AdminAuditRow[] }>('/v1/admin/audit?limit=200');
 /** Everything up to now counts as read in the overview. */
 export const adminReportsSeen = () => post<void>('/v1/admin/reports/seen');
+
+export interface AdminSystem {
+  configured: boolean;
+  host?: { host: string; cpuPercent: number | null; load: number[] | null; memory: { total: number; used: number }; uptimeSeconds: number; temperatureC: number | null; disks: { mount?: string; path?: string; total?: number; used?: number }[]; gpu: unknown; containers?: { name: string; state?: string; status?: string }[] | null } | null;
+  ai?: { day?: string; updatedAt?: string; slots: { key: string; model: string; requests?: number; in_tokens?: number; out_tokens?: number; r429?: number }[] } | null;
+  pipeline?: unknown;
+  supervisor?: unknown;
+}
+export const adminSystem = () => call<AdminSystem>('/v1/admin/system');

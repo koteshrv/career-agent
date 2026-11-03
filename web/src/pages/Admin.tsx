@@ -5,7 +5,7 @@ import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { ApiError } from '../lib/saas/client';
 import {
-  adminAudit, adminOverview, adminPayments, adminReportsSeen, adminRun, type AdminOverview, type AdminTask,
+  adminAudit, adminOverview, adminPayments, adminSystem, adminReportsSeen, adminRun, type AdminOverview, type AdminTask,
 } from '../lib/saas/admin';
 import { Err, Pill, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
 import { AdminUsers } from './AdminUsers';
@@ -15,7 +15,7 @@ import { NotFound } from './NotFound';
 
 const TABS = [
   ['overview', 'Overview'], ['users', 'Users'], ['jobs', 'Jobs'], ['payments', 'Payments'],
-  ['reports', 'Reports'], ['tasks', 'Tasks'], ['audit', 'Audit log'],
+  ['reports', 'Reports'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
 ] as const;
 
 /**
@@ -60,6 +60,7 @@ export function Admin() {
       {current === 'payments' && <Payments />}
       {current === 'reports' && <Reports onSeen={overview.reload} />}
       {current === 'tasks' && <Tasks onDone={overview.reload} />}
+      {current === 'system' && <System />}
       {current === 'audit' && <Audit />}
     </Page>
   );
@@ -85,6 +86,50 @@ function Overview({ o, reload }: { o: AdminOverview; reload: () => void }) {
       </div>
       <Button className="mt-4" size="sm" onClick={reload}>Refresh</Button>
     </>
+  );
+}
+
+function System() {
+  const { data, error, reload } = useLoad(adminSystem);
+  if (error) return <Err>{error}</Err>;
+  if (!data) return <PageSkeleton label="Loading system" />;
+  if (!data.configured) return <p className="text-sm text-muted-foreground">Set OPS_URL and OPS_TOKEN on the API to show the host, AI usage and pipeline here.</p>;
+  const h = data.host;
+  const gb = (n?: number) => (n ? `${(n / 1e9).toFixed(0)} GB` : '–');
+  return (
+    <div className="space-y-8">
+      {h ? (
+        <section>
+          <h2 className="mb-2 text-lg font-semibold">Host: {h.host}</h2>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Stat label="CPU" value={h.cpuPercent != null ? `${h.cpuPercent}%` : '–'} sub={h.load ? `load ${h.load.map((x) => x.toFixed(1)).join(' ')}` : undefined} />
+            <Stat label="Memory" value={`${gb(h.memory?.used)} / ${gb(h.memory?.total)}`} />
+            <Stat label="Temperature" value={h.temperatureC != null ? `${h.temperatureC}°C` : '–'} />
+            <Stat label="Uptime" value={`${Math.floor((h.uptimeSeconds ?? 0) / 3600)} h`} />
+          </div>
+          {h.disks?.length ? (
+            <div className="mt-3"><Table head={['Disk', 'Used', 'Total']}>
+              {h.disks.map((d, i) => <tr key={i}><Td>{d.mount ?? d.path}</Td><Td className="tabular-nums">{gb(d.used)}</Td><Td className="tabular-nums">{gb(d.total)}</Td></tr>)}
+            </Table></div>
+          ) : null}
+        </section>
+      ) : <Err>The ops dashboard did not answer.</Err>}
+      <section>
+        <h2 className="mb-2 text-lg font-semibold">AI usage{data.ai?.day ? ` (${data.ai.day})` : ''}</h2>
+        {data.ai?.slots?.length ? (
+          <Table head={['Key', 'Model', 'Requests', 'In', 'Out', '429s']}>
+            {data.ai.slots.map((x, i) => (
+              <tr key={i}><Td>{x.key}</Td><Td>{x.model}</Td><Td className="tabular-nums">{num(x.requests ?? 0)}</Td><Td className="tabular-nums">{num(x.in_tokens ?? 0)}</Td><Td className="tabular-nums">{num(x.out_tokens ?? 0)}</Td><Td className="tabular-nums">{num(x.r429 ?? 0)}</Td></tr>
+            ))}
+          </Table>
+        ) : <p className="text-sm text-muted-foreground">No AI usage recorded today.</p>}
+      </section>
+      <section>
+        <h2 className="mb-2 text-lg font-semibold">Pipeline and supervisor</h2>
+        <pre className="max-h-80 overflow-auto rounded-md border border-border bg-muted p-3 text-xs">{JSON.stringify({ pipeline: data.pipeline, supervisor: data.supervisor }, null, 2)}</pre>
+      </section>
+      <Button size="sm" onClick={reload}>Refresh</Button>
+    </div>
   );
 }
 
