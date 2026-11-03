@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:admin": "tsc -b && vite build --config vite.admin.config.ts && mv dist-admin/admin.html dist-admin/index.html",
     "build": "tsc -b && vite build && node scripts/build-content.mjs",
     "lint": "oxlint",
     "test": "node --test 'scripts/*.test.ts'",

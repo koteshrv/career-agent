@@ -5,7 +5,7 @@ import { Field, Input, Select } from '../components/ui/field';
 import { useToast } from '../components/ui/toast';
 import {
   adminDeleteUser, adminGrantCredits, adminGrantPass, adminUser, adminUsers, type AdminUserDetail, type AdminUserRow,
-} from '../lib/saas/admin';
+} from './api';
 import { Err, Pill, Table, Td, errText, useLoad, when } from './AdminKit';
 
 export function AdminUsers() {

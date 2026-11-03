@@ -6,7 +6,7 @@ import { PageSkeleton } from '../components/ui/skeleton';
 import { ApiError } from '../lib/saas/client';
 import {
   adminAudit, adminOverview, adminPayments, adminSystem, adminReportsSeen, adminRun, type AdminOverview, type AdminTask,
-} from '../lib/saas/admin';
+} from './api';
 import { Err, Pill, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
 import { AdminUsers } from './AdminUsers';
 import { AdminJobs } from './AdminJobs';
@@ -19,22 +19,25 @@ const TABS = [
 ] as const;
 
 /**
- * /admin/:tab, the owner's area. Whether the viewer is an admin is the API's call: every /v1/admin route answers 404
+ * /:tab under /admin/ on the dashboard host (ops-api proxies to the API). Whether the viewer is an admin is the API's call: every /v1/admin route answers 404
  * to anyone else, so a 404 on the overview renders the ordinary not-found page.
  */
 export function Admin() {
   const { tab } = useParams();
   const overview = useLoad(adminOverview);
   if (overview.error && !overview.data) {
-    return overview.error && /not found|404/i.test(overview.error) ? <NotFound /> : <Page width="wide"><Err>{overview.error}</Err></Page>;
+    if (/not signed in/i.test(overview.error)) {
+      return <Page width="narrow" footer={false}><p className="py-12">Your dashboard session has ended. <a href="/" className="underline underline-offset-4">Sign in at the dashboard</a>, then reload.</p></Page>;
+    }
+    return /not found|404/i.test(overview.error) ? <NotFound /> : <Page width="wide" footer={false}><Err>{overview.error}</Err></Page>;
   }
   if (!overview.data) return <PageSkeleton label="Loading admin" />;
-  if (!tab) return <Navigate to="/admin/overview" replace />;
+  if (!tab) return <Navigate to="/overview" replace />;
   const current = TABS.find(([id]) => id === tab)?.[0];
   if (!current) return <NotFound />;
 
   return (
-    <Page width="wide">
+    <Page width="wide" footer={false}>
       <PageHeader
         title="Admin"
         description="Owner tools. Every change here is written to the audit log."
@@ -42,7 +45,7 @@ export function Admin() {
           <nav aria-label="Admin sections" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
             {TABS.map(([id, label]) => (
               <Link
-                key={id} to={`/admin/${id}`} aria-current={id === current ? 'page' : undefined}
+                key={id} to={`/${id}`} aria-current={id === current ? 'page' : undefined}
                 className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xs px-3 text-sm font-medium transition-colors ${id === current ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
               >
                 {label}
@@ -82,7 +85,7 @@ function Overview({ o, reload }: { o: AdminOverview; reload: () => void }) {
           label="Embeddings" value={o.embeddings.enabled ? num(o.embeddings.done) : 'off'}
           sub={o.embeddings.enabled ? `${num(o.embeddings.needed)} to do${pct != null ? ` · ${pct}%` : ''}` : 'pgvector missing'}
         />
-        <Stat label="Unread reports" value={num(o.reports_unread)} sub={<Link to="/admin/reports" className="underline underline-offset-4">Open</Link>} />
+        <Stat label="Unread reports" value={num(o.reports_unread)} sub={<Link to="/reports" className="underline underline-offset-4">Open</Link>} />
       </div>
       <Button className="mt-4" size="sm" onClick={reload}>Refresh</Button>
     </>

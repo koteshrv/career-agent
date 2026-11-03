@@ -4,7 +4,7 @@ import { Field, Input } from '../components/ui/field';
 import { useToast } from '../components/ui/toast';
 import {
   adminDeleteJob, adminHideCompany, adminHideJob, adminJob, adminUnhideCompany, adminUnhideJob, type AdminJob,
-} from '../lib/saas/admin';
+} from './api';
 import { Err, Pill, errText, num, when } from './AdminKit';
 
 export function AdminJobs() {

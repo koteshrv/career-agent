@@ -1,16 +1,19 @@
-import { API_BASE_URL } from '../api';
-import { ApiError } from './client';
-import type { Subscription, Usage } from './types';
+import { ApiError } from '../lib/saas/client';
+import type { Subscription, Usage } from '../lib/saas/types';
 
 /** The owner's admin API (career-agent-api src/saas/admin.ts). Every route answers 401 signed out and 404 for a non-admin. */
+// Same origin on the dashboard host: ops-api proxies /v1/admin-api/* to the API's /v1/admin/*.
+const BASE = import.meta.env.VITE_ADMIN_API_BASE || '/v1/admin-api';
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const json = init.body !== undefined || (init.method ?? 'GET') !== 'GET';
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(BASE + path.replace(/^\/v1\/admin/, ''), {
     ...init,
     credentials: 'include',
     headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...(init.headers || {}) },
   });
   if (!res.ok) {
+    if (res.status === 401) throw new ApiError(401, 'not signed in', {});
     const body = await res.json().catch(() => ({}));
     throw new ApiError(res.status, body?.error || `Request failed (${res.status})`, body && typeof body === 'object' ? body : {});
   }
@@ -84,3 +87,11 @@ export interface AdminSystem {
   supervisor?: unknown;
 }
 export const adminSystem = () => call<AdminSystem>('/v1/admin/system');
+
+export interface AdminReport {
+  source: 'feedback' | 'job_report'; id: string; created_at: string; kind_or_reason: string; message: string | null;
+  page_url: string | null; job: { id: string; title: string; company: string; url: string } | null; user_email: string | null;
+}
+/** GET /v1/admin/reports, newest first; `before` is the last item's created_at. */
+export const listAdminReports = (before?: string) =>
+  call<{ items: AdminReport[] }>(`/v1/admin/reports?limit=50${before ? `&before=${enc(before)}` : ''}`);

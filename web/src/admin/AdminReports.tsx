@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Page, PageHeader } from '../components/ui/page';
 import { Button } from '../components/ui/button';
-import { ApiError, listAdminReports, type AdminReport } from '../lib/saas/client';
+import { ApiError } from '../lib/saas/client';
+import { listAdminReports, type AdminReport } from './api';
 
 /** Not linked anywhere. Signed-in only; the API decides who is an admin (403). */
 export function AdminReports({ embedded = false }: { embedded?: boolean } = {}) {
@@ -27,7 +28,7 @@ export function AdminReports({ embedded = false }: { embedded?: boolean } = {}) 
 
   const Wrap = embedded ? Fragment : Page;
   return (
-    <Wrap {...(embedded ? {} : { width: 'wide' as const })}>
+    <Wrap {...(embedded ? {} : { width: 'wide' as const, footer: false })}>
       {!embedded && <PageHeader title="Reports" description="Feedback and job reports, newest first." />}
       {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
       <ul className="mt-4 divide-y divide-border">
