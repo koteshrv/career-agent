@@ -135,10 +135,9 @@ function hardFilters(p: Profile, next: (v: unknown) => string): string {
   if (p.open_to) {
     // open_to replaces the country rule.
   } else if (p.country === 'IN') {
-    where += ` AND (j.country_code = 'IN' OR (j.country_code IS NULL AND (j.location ~* ${next(INDIA_PLACE_SQL_RE)}
-      OR j.workplace_type = 'remote' OR j.location IS NULL OR j.location ILIKE '%remote%')))`;
+    where += ` AND (j.country_code = 'IN' OR (j.country_code IS NULL AND j.location ~* ${next(INDIA_PLACE_SQL_RE)}))`;
   } else if (p.country) {
-    where += ` AND (j.country_code = ${next(p.country)} OR (j.workplace_type = 'remote' AND j.country_code IS NULL))`;
+    where += ` AND j.country_code = ${next(p.country)}`;
   }
   const yoe = p.total_yoe ?? (p.fresher ? 0 : undefined);
   if (yoe !== undefined) {

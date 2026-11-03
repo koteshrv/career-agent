@@ -295,7 +295,7 @@ describe('POST /v1/cron/match', () => {
     await putProfile(free.cookie, profile);
     await putProfile(basic.cookie, profile);
     const hit = await seedJob({ title: 'Software Engineer', country_code: 'IN' });
-    const remoteHit = await seedJob({ title: 'Platform Engineer', workplace_type: 'remote' });
+    await seedJob({ title: 'Platform Engineer', workplace_type: 'remote' }); // no country: not matched to an India profile any more
     await seedJob({ title: 'Senior Engineer', country_code: 'IN' });
     await seedJob({ title: 'Engineer', company: 'BadCorp Ltd', country_code: 'IN' });
     await seedJob({ title: 'Designer', country_code: 'IN' });
@@ -304,12 +304,11 @@ describe('POST /v1/cron/match', () => {
 
     const res = await runMatch();
     expect(res.statusCode).toBe(202);
-    expect(res.json()).toEqual({ users: 1, scored: 3, skipped: 0 });
+    expect(res.json()).toEqual({ users: 1, scored: 2, skipped: 0 });
     expect(geminiCalls).toBe(1);
     const rows = (await pool.query('SELECT user_id, job_id, score, reason FROM user_job_scores ORDER BY reason')).rows;
     expect(rows).toEqual([
       { user_id: pro.id, job_id: old, score: 80, reason: 'Fits Old Engineer' },
-      { user_id: pro.id, job_id: remoteHit, score: 80, reason: 'Fits Platform Engineer' },
       { user_id: pro.id, job_id: hit, score: 80, reason: 'Fits Software Engineer' },
     ]);
     expect((await getUsage(pro.id)).creditsUsed).toBe(0);

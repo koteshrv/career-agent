@@ -797,8 +797,9 @@ const NL_NOOP = ['salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'company
 const DEFAULT_FEED_CACHE = 'public, max-age=300, s-maxage=900';
 
 /**
- * The country condition on `jobs` (several countries: any of them). A job with no country_code is matched by its
- * location text (India) or treated as available everywhere when remote; one that has a country_code is only matched on it.
+ * The country condition on `jobs` (several countries: any of them). A job with a country_code is matched on it only; one
+ * without is matched by its location text for India and not at all for the others (a remote job with no country is for
+ * the Remote filter, not for every country: the catalogue is worldwide now).
  * `?` placeholders for DB.prepare; null for no countries.
  */
 export function countryCondition(countries: string[]): { sql: string; params: any[] } | null {
@@ -806,12 +807,11 @@ export function countryCondition(countries: string[]): { sql: string; params: an
   const ors: string[] = [];
   const params: any[] = [];
   if (countries.includes('IN')) {
-    ors.push(`country_code = 'IN'
-      OR (country_code IS NULL AND (location ~* ? OR workplace_type = 'remote' OR location IS NULL OR location ILIKE '%remote%'))`);
+    ors.push(`country_code = 'IN' OR (country_code IS NULL AND location ~* ?)`);
     params.push(INDIA_PLACE_SQL_RE);
   }
   if (others.length) {
-    ors.push(`country_code IN (${others.map(() => '?').join(', ')}) OR (workplace_type = 'remote' AND country_code IS NULL)`);
+    ors.push(`country_code IN (${others.map(() => '?').join(', ')})`);
     params.push(...others);
   }
   return ors.length ? { sql: ors.map((c) => `(${c})`).join(' OR '), params } : null;
