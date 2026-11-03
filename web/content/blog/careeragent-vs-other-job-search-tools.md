@@ -78,7 +78,7 @@ On 19 October 2026, CareerAgent listed **108,915 open jobs at 188 employers in I
 | Basic | ₹149 a month | 400 | Match scores, drafts and tailored resumes |
 | Pro | ₹299 a month, or ₹799 for 3 months | 1,000 | Background matching, push notifications and Telegram alerts |
 
-One credit is one job score or one draft; a tailored resume is two. [AI credits and limits](/help/ai-credits) explains the rest. There is a full refund within 7 days of your first payment ([Billing and refunds](/help/billing-and-refunds)).
+One credit is one job score or one draft; a tailored resume is two. [AI credits and limits](/help/ai-credits) explains the rest. Payments are not refundable once used ([Billing and refunds](/help/billing-and-refunds)).
 
 ## Naukri and LinkedIn, the India baseline
 

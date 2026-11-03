@@ -28,7 +28,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Does it renew? Can I get a refund?',
-    a: <>Passes are one payment with no auto-renew, so there is nothing to cancel: your plan runs to the end of the period you paid for, then moves to Free, and nothing is deleted. Refunds: ask within 14 days and we refund the payment minus what you have used (days elapsed and AI credits spent); a payment taken in error is always refunded. Every payment comes with a receipt, and the price you see is the whole amount. <Link to="/help/billing-and-refunds" className={a}>Billing and refunds</Link> has the details.</>,
+    a: <>Passes are one payment with no auto-renew, so there is nothing to cancel: your plan runs to the end of the period you paid for, then moves to Free, and nothing is deleted. No refunds once the pass is used; a payment taken twice by mistake is always refunded. Every payment comes with a receipt, and the price you see is the whole amount. <Link to="/help/billing-and-refunds" className={a}>Billing and refunds</Link> has the details.</>,
   },
   {
     q: 'What if I run out of AI credits?',

@@ -1,18 +1,11 @@
 import { Link, useLocation } from 'react-router-dom';
-import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
-import { BETA_FREE } from '../lib/beta';
 
 const item = 'inline-flex items-center hover:text-foreground transition-colors max-lg:min-h-11';
 const LEGAL = [
   { to: '/privacy', label: 'Privacy' },
   { to: '/terms', label: 'Terms' },
-  { to: '/refund', label: 'Cancellation and refunds' },
-  { to: '/shipping', label: 'Shipping' },
   { to: '/contact', label: 'Contact' },
 ] as const;
-
-/** Refund and shipping policies only matter once there is billing; they return with BETA_FREE off. */
-const PAYMENT_PAGES = new Set(['/refund', '/shipping']);
 
 /** The site's links, in one order, for both footers. */
 function FooterLinks() {
@@ -21,19 +14,13 @@ function FooterLinks() {
     <>
       <span className="text-foreground">CareerAgent</span>
       <Link to="/about" className={item}>About</Link>
-      {!BETA_FREE && <Link to="/pricing" className={item}>Pricing</Link>}
+      <Link to="/pricing" className={item}>Pricing</Link>
       {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
       {hosted && <Link to="/blog" className={item}>Blog</Link>}
-      {LEGAL.filter((l) => !BETA_FREE || !PAYMENT_PAGES.has(l.to)).map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
+      {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
       <Link to="/portals" className={item}>Companies we index</Link>
-      <Link to="/chatgpt" className={item}>ChatGPT</Link>
-      <Link to="/mcp" className={item}>MCP</Link>
-      <Link to="/skills" className={item}>Skills</Link>
-      <Link to="/insights" className={item}>Insights</Link>
       <Link to="/analytics" className={item}>Job market</Link>
-      <Link to="/open" className={item}>Open data</Link>
       <Link to="/status" className={item}>Status</Link>
-      {hosted && <a href={EXTENSION_INSTALL_URL} target="_blank" rel="noopener noreferrer" className={item}>Extension</a>}
       {hosted && <Link to="/report" className={item}>Report a problem</Link>}
     </>
   );

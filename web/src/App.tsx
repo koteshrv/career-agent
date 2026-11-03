@@ -5,7 +5,7 @@ import { Header } from './components/Header';
 import { BottomTabs } from './components/BottomTabs';
 import { Landing } from './pages/Landing';
 import { CompanyPage, CompaniesIndex, SkillPage, SkillsIndex, InsightPage, InsightsIndex } from './pages/Stats';
-import { BotCheck } from './components/BotCheck';
+import { BotCheck, Verify } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
 import { InstallHint } from './components/InstallHint';
 import { ThemeProvider } from './components/ThemeProvider';
@@ -137,6 +137,7 @@ function App() {
                         <Route path="/logs" element={<Navigate to="/settings/activity" replace />} />
 
                         <Route path="/signin" element={<SignIn />} />
+                        <Route path="/verify" element={<Verify />} />
                         <Route path="/auth/callback" element={<AuthCallback />} />
                         <Route path="/extension/connect" element={<ExtensionConnect />} />
                         {HOSTED && <Route path="/extension" element={<Extension />} />}

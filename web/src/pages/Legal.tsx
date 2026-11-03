@@ -401,17 +401,13 @@ export function Terms() {
       <section>
         <h2>Payment, renewal and cancellation</h2>
         <p>
-          Basic and Pro are prepaid passes: you pay once through Razorpay, at the price shown at checkout, for 30 days
-          (or 90 days, for the Pro 3-month pass). Nothing renews automatically and we never store a mandate on your card
-          or UPI app. When the pass ends your account moves to Free; buy another any time. <F k="taxWording" />.
+          The pass is prepaid: you pay once through Razorpay, at the price shown at checkout, for 30 days. Nothing renews
+          automatically and we never store a mandate on your card or UPI app. When the pass ends your account moves to
+          Free; buy another any time. <F k="taxWording" />.
         </p>
         <p>
-          <strong>Changing plan.</strong> Moving from Basic to Pro starts once Pro is paid; Basic stops then, and the
-          unused part of its period is credited back to your payment method as part of the upgrade.
-        </p>
-        <p>
-          <strong>Refunds.</strong> Ask within 14 days of paying and we refund the payment minus what you have used:
-          the AI credits spent and the days elapsed. A payment taken in error is refunded in full. The{' '}
+          <strong>No refunds once used.</strong> A pass starts working as soon as it is paid, so it is not refundable once
+          you have used it. A payment taken twice for the same period is refunded in full. The{' '}
           <Link to="/refund" className={a}>cancellation and refund policy</Link> has the details.
         </p>
         <p>
@@ -489,12 +485,12 @@ export function Refund() {
   return (
     <Legal
       title="Cancellation and refunds"
-      description="Basic and Pro are prepaid passes with no auto-renewal. Refunds within 14 days, based on usage."
+      description="The pass is prepaid with no auto-renewal. It is not refundable once used."
     >
       <section>
         <h2>Cancelling</h2>
         <p>
-          There is nothing to cancel: passes do not renew. Your plan works until the end of the period you paid for, and
+          There is nothing to cancel: the pass does not renew. Your plan works until the end of the period you paid for, and
           then your account moves to Free. Nothing is deleted.
         </p>
       </section>
@@ -502,28 +498,19 @@ export function Refund() {
       <section>
         <h2>Refunds</h2>
         <ul>
-          <li><strong>14-day refund, based on usage.</strong> Ask within 14 days of paying. We refund the amount minus the value used: the share of the pass's days elapsed and the share of its AI credits spent, whichever is higher.</li>
-          <li><strong>After 14 days</strong> a pass is not refundable. It stays active to the end of the period it covers.</li>
-          <li><strong>Moving from Basic to Pro.</strong> When Pro is paid, the unused part of your Basic period is credited back to your payment method automatically, as part of the upgrade.</li>
-          <li><strong>Charged in error</strong> — twice for the same period — is always refunded in full.</li>
-          <li>If we close a paid account that did nothing wrong, we refund the unused part of the period.</li>
+          <li><strong>No refunds once used.</strong> The pass starts working as soon as it is paid. Once you have used its AI credits, it is not refundable.</li>
+          <li><strong>Charged in error</strong>, such as twice for the same period, is always refunded in full.</li>
         </ul>
-      </section>
-
-      <section>
-        <h2>How to ask</h2>
         <p>
-          If you were charged in error, email <Email k="supportEmail" /> from the address on your account, with the payment
-          reference from your receipt.<If k={['supportResponseTime']}> We reply within <F k="supportResponseTime" />.</If> An approved refund
-          goes back to the original payment method through Razorpay
-          {filled('refundTimeline') ? <> and reaches you within <F k="refundTimeline" />, depending on your bank.</> : <>; how soon it reaches you depends on your bank.</>}
+          For a payment taken in error, email <Email k="supportEmail" /> from the address on your account, with the payment
+          reference from your receipt. An approved refund goes back to the original payment method through Razorpay.
         </p>
       </section>
 
       <section>
         <h2>Prices and tax</h2>
         <p>
-          Basic costs ₹149 for 30 days. Pro costs ₹249 for 30 days or ₹499 for 90 days. <F k="taxWording" />.
+          The pass costs ₹149 for 30 days. <F k="taxWording" />.
           <If k={['entityName']}> Billed by <F k="entityName" />.</If>
         </p>
       </section>
