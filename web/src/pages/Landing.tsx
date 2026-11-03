@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, MousePointerClick, Pause, Play, Bot, FileText, ListChecks, Sparkles } from 'lucide-react';
+import { Search, MousePointerClick, Pause, Play, Bot, FileText, ListChecks, Sparkles, Check, ExternalLink, Clock } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
@@ -305,7 +305,7 @@ function Points({ items, left }: { items: readonly (readonly [string, string])[]
   );
 }
 
-/** One flow, left to right: the five jobs of a search, all in this one app. Every step is a feature that exists today. */
+/** One flow: the five jobs of a search, all in this one app. Every step is a feature that exists today. */
 const FLOW = [
   { icon: Search, title: 'Find', body: 'Jobs read from employers’ own career sites, each scored against your resume.', to: '/jobs' },
   { icon: FileText, title: 'Tailor', body: 'A resume, cover letter and cold email written for each job from your own profile.', to: '/pricing' },
@@ -314,33 +314,105 @@ const FLOW = [
   { icon: ListChecks, title: 'Track', body: 'Every application in one pipeline, with follow-up reminders, on every device.', to: '/pipeline' },
 ] as const;
 
-/** The product in one line and one flow, right after the hero and its numbers. */
-function OnePlace() {
+const row = 'flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2.5 text-sm';
+const tick = <Check aria-hidden="true" className="size-4 shrink-0 text-success" />;
+
+/** What the one example job looks like at each stage. Illustrative content, labelled as an example in the card. */
+function Stage({ step }: { step: number }) {
+  if (step === 0) return (
+    <div className="grid gap-2">
+      <div className={row}><span className="text-muted-foreground">Match with your resume</span><span className="font-medium text-foreground">Strong</span></div>
+      <div className={row}><span className="text-muted-foreground">Skills in common</span><span className="font-medium text-foreground">Java, Spring, SQL</span></div>
+      <div className={row}><span className="text-muted-foreground">Location</span><span className="font-medium text-foreground">Pune, India</span></div>
+      <div className={row}><span className="text-muted-foreground">Found on</span><span className="font-medium text-foreground">the employer’s own career site</span></div>
+      <div className={row}><span className="text-muted-foreground">Looks like a real, open role</span>{tick}</div>
+    </div>
+  );
+  if (step === 1) return (
+    <div className="grid gap-2">
+      {['Resume, tailored to this job', 'Cover letter', 'Cold email to the recruiter', 'PDF ready to upload'].map((t) => <div key={t} className={row}><span className="text-foreground">{t}</span>{tick}</div>)}
+    </div>
+  );
+  if (step === 2) return (
+    <div className="grid gap-3">
+      <div className={row}><span className="text-muted-foreground">Opens on</span><span className="inline-flex items-center gap-1.5 font-medium text-foreground">the employer’s site <ExternalLink aria-hidden="true" className="size-3.5" /></span></div>
+      <div className={row}><span className="text-muted-foreground">Your resume and letter</span><span className="text-foreground">ready to attach</span></div>
+      <p className="px-1 text-sm leading-relaxed text-muted-foreground">Nothing is sent for you. You read the form and you press Submit.</p>
+    </div>
+  );
+  if (step === 3) return (
+    <div className="grid gap-2">
+      {[['Full name', 'filled'], ['Email', 'filled'], ['Notice period', 'filled'], ['Expected salary', 'filled'], ['Why do you want this role?', 'drafted for you to review']].map(([k, v]) => (
+        <div key={k} className={row}><span className="text-muted-foreground">{k}</span><span className="inline-flex items-center gap-1.5 text-foreground">{v}{tick}</span></div>
+      ))}
+    </div>
+  );
   return (
-    <section aria-labelledby="one" className="mx-auto mt-16 max-w-[1100px]">
-      <div className="mx-auto max-w-[60ch] text-center">
-        <h2 id="one" className="text-balance text-3xl font-semibold tracking-tight text-foreground">One application for everything.</h2>
-        <p className="mt-3 text-lg leading-relaxed text-muted-foreground">
-          Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.
-        </p>
-      </div>
-      <ol className="relative mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:gap-0">
-        {FLOW.map(({ icon: Icon, title, body, to }, i) => (
-          <li key={title} className="relative lg:px-3">
-            {i < FLOW.length - 1 && <span aria-hidden="true" className="absolute left-[calc(50%+28px)] right-[calc(-50%+28px)] top-7 hidden border-t-2 border-dashed border-primary/30 lg:block" />}
-            <Link to={to} className="group flex h-full gap-4 rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/50 lg:flex-col lg:items-center lg:border-transparent lg:bg-transparent lg:p-0 lg:text-center lg:hover:border-transparent">
-              <span className="relative z-10 grid size-14 shrink-0 place-items-center rounded-full border border-primary/30 bg-primary-soft text-primary-text">
-                <Icon aria-hidden="true" className="size-6" />
-              </span>
-              <span className="min-w-0 lg:mt-3">
-                <span className="block text-lg font-medium text-foreground"><span className="tabular-nums text-primary-text">{i + 1}</span> {title}</span>
-                <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{body}</span>
-              </span>
-            </Link>
-          </li>
+    <div className="grid gap-3">
+      <ol className="grid grid-cols-4 gap-1.5 text-center text-xs">
+        {['Saved', 'Applied', 'Interview', 'Offer'].map((s, i) => (
+          <li key={s} className={cn('rounded-md border px-1 py-2', i === 1 ? 'border-foreground bg-foreground font-medium text-background' : 'border-border text-muted-foreground')}>{s}</li>
         ))}
       </ol>
-      <p className="mt-8 text-center text-base text-muted-foreground">
+      <div className={row}><span className="inline-flex items-center gap-2 text-foreground"><Clock aria-hidden="true" className="size-4" />Follow up if you hear nothing</span><span className="text-muted-foreground">in 7 days</span></div>
+    </div>
+  );
+}
+
+/** The product in one line and one flow, right after the hero and its numbers. One example job moves through all five stages. */
+function OnePlace() {
+  const [step, setStep] = useState(0);
+  const cur = FLOW[step];
+  return (
+    <section aria-labelledby="one" className="mx-auto mt-20 max-w-[1100px]">
+      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:gap-16">
+        <div>
+          <h2 id="one" className="text-balance text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">One application for everything.</h2>
+          <p className="mt-3 max-w-[48ch] text-lg leading-relaxed text-muted-foreground">
+            Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.
+          </p>
+          <ol className="mt-8 grid gap-1">
+            {FLOW.map(({ icon: Icon, title, body }, i) => (
+              <li key={title}>
+                <button
+                  type="button"
+                  onClick={() => setStep(i)}
+                  onMouseEnter={() => setStep(i)}
+                  aria-current={i === step ? 'step' : undefined}
+                  className={cn('flex w-full gap-4 rounded-lg border p-4 text-left transition-colors', i === step ? 'border-border-strong bg-card' : 'border-transparent hover:bg-card/60')}
+                >
+                  <Icon aria-hidden="true" className={cn('mt-0.5 size-5 shrink-0', i === step ? 'text-foreground' : 'text-muted-foreground')} />
+                  <span className="min-w-0">
+                    <span className={cn('block text-base font-medium', i === step ? 'text-foreground' : 'text-muted-foreground')}>{title}</span>
+                    {i === step && <span className="mt-1 block text-sm leading-relaxed text-muted-foreground">{body}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="lg:sticky lg:top-24">
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+            <div className="flex items-center gap-3">
+              <CompanyLogo name="Bajaj Finserv" size={40} className="shrink-0 rounded-md" />
+              <div className="min-w-0">
+                <p className="truncate text-base font-medium text-foreground">Software Engineer</p>
+                <p className="truncate text-sm text-muted-foreground">Bajaj Finserv · Pune</p>
+              </div>
+            </div>
+            <div className="mt-4 flex gap-1" aria-hidden="true">
+              {FLOW.map((f, i) => <span key={f.title} className={cn('h-1 flex-1 rounded-full', i <= step ? 'bg-foreground' : 'bg-border')} />)}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">Step {step + 1} of 5: {cur.title}</p>
+            <div className="mt-4 min-h-[16rem]" aria-live="polite"><Stage step={step} /></div>
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
+              <span>Example job, to show the flow.</span>
+              <Link to={cur.to} className={a}>{cur.title === 'Track' ? 'Open the pipeline' : cur.title === 'Autofill' ? 'Get the extension' : 'See how'}</Link>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p className="mt-10 text-center text-base text-muted-foreground">
         Finding, applying, tracking and autofill are free. <Link to="/pricing" className={a}>Pro</Link> ({passPrices}) adds the AI for tailoring and scoring.
       </p>
     </section>
