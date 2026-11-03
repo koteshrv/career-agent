@@ -34,7 +34,7 @@ export function AdminUsers() {
       <form className="mb-3 flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); setTerm(q.trim().toLowerCase()); }}>
         <Input type="search" aria-label="Search users by part of an email" placeholder="Email contains…" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select aria-label="Plan" className="w-32" value={plan} onChange={(e) => setPlan(e.target.value)}>
-          <option value="">Any plan</option><option value="free">Free</option><option value="basic">Basic</option><option value="pro">Pro</option>
+          <option value="">Any plan</option><option value="free">Free</option><option value="basic">Pro (149 pass)</option><option value="pro">Pro</option>
         </Select>
         <Button type="submit" variant="primary" loading={busy && rows.length === 0}>Search</Button>
       </form>
@@ -119,7 +119,7 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
           void act('pass', () => adminGrantPass(user.id, plan, Number(days)), `Granted ${days} days of ${plan}`);
         }}>
           <h3 className="font-semibold">Grant or extend a pass</h3>
-          <Field label="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value as 'basic' | 'pro')}><option value="pro">Pro</option><option value="basic">Basic</option></Select></Field>
+          <Field label="Plan"><Select value={plan} onChange={(e) => setPlan(e.target.value as 'basic' | 'pro')}><option value="pro">Pro</option><option value="basic">Pro (149 pass)</option></Select></Field>
           <Field label="Days"><Input type="number" min="1" max="3650" step="1" required value={days} onChange={(e) => setDays(e.target.value)} /></Field>
           <Button type="submit" size="sm" variant="primary" loading={busy === 'pass'}>Grant pass</Button>
         </form>
