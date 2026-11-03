@@ -333,8 +333,8 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply, chang
       (currency !== 'INR' && currency !== 'USD') || (mode !== undefined && mode !== 'subscription' && mode !== 'once')) {
     return fail(reply, 400, 'invalid_input', 'Choose Basic (monthly) or Pro (monthly or 3 months) in INR or USD.');
   }
-  // Passes only: every purchase is one Razorpay order for one period, never a renewing subscription (no autopay).
-  const once = true;
+  // The web always asks for a one-time pass (mode 'once'); a renewing subscription needs Razorpay plan ids, which production does not have.
+  const once = mode === 'once';
   if (currency === 'USD') {
     // ponytail: Stripe is not built yet; USD answers 501 until it ships.
     return fail(reply, 501, 'not_implemented', 'Payments in USD are not available yet. Please pay in INR.');

@@ -344,14 +344,26 @@ async function embedJobs(log: FastifyBaseLogger): Promise<number> {
       const batch = rows.slice(i, i + BATCH);
       const vectors = await embedLogged(batch.map(jobText), log);
       if (!vectors) return done;
-      await pool.query(
-        `INSERT INTO job_embeddings (job_id, model, dims, embedding, input_hash, created_at)
-         SELECT r.job_id, $1, ${EMBED_DIMS}, r.embedding::vector, r.hash, now()
-         FROM unnest($2::uuid[], $3::text[], $4::text[]) AS r(job_id, embedding, hash)
-         ON CONFLICT (job_id) DO UPDATE SET model = EXCLUDED.model, dims = EXCLUDED.dims, embedding = EXCLUDED.embedding,
-           input_hash = EXCLUDED.input_hash, created_at = EXCLUDED.created_at`,
-        [model, batch.map((r) => r.id), vectors.map(toVector), batch.map((r) => r.hash)]
-      );
+      // 100 HNSW inserts into a large index take longer than the pool's 10 s statement_timeout when the disk is busy.
+      const c = await pool.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query(`SET LOCAL statement_timeout = '120s'`);
+        await c.query(
+          `INSERT INTO job_embeddings (job_id, model, dims, embedding, input_hash, created_at)
+           SELECT r.job_id, $1, ${EMBED_DIMS}, r.embedding::vector, r.hash, now()
+           FROM unnest($2::uuid[], $3::text[], $4::text[]) AS r(job_id, embedding, hash)
+           ON CONFLICT (job_id) DO UPDATE SET model = EXCLUDED.model, dims = EXCLUDED.dims, embedding = EXCLUDED.embedding,
+             input_hash = EXCLUDED.input_hash, created_at = EXCLUDED.created_at`,
+          [model, batch.map((r) => r.id), vectors.map(toVector), batch.map((r) => r.hash)]
+        );
+        await c.query('COMMIT');
+      } catch (e) {
+        await c.query('ROLLBACK').catch(() => {});
+        throw e;
+      } finally {
+        c.release();
+      }
       done += batch.length;
     }
     left -= rows.length;

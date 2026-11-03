@@ -225,26 +225,17 @@ describe('/v1/resumes', () => {
     expect((await upload('/v1/resumes', u.cookie, PDF, {}, 'application/pdf', { origin: 'https://evil.example' })).statusCode).toBe(403);
   });
 
-  it('enforces the per-plan limit with 409 resume_limit (5 on Free and Basic, 10 on Pro)', async () => {
+  it('enforces one resume limit for every plan with 409 resume_limit (10 by default)', async () => {
     const free = await signIn('free');
-    for (let i = 0; i < 5; i++) expect((await upload('/v1/resumes', free.cookie, PDF)).statusCode).toBe(200);
+    process.env.RESUME_LIMIT_PAID = '2';
+    for (let i = 0; i < 2; i++) expect((await upload('/v1/resumes', free.cookie, PDF)).statusCode).toBe(200);
     const over = await upload('/v1/resumes', free.cookie, PDF);
     expect(over.statusCode).toBe(409);
-    expect(over.json()).toMatchObject({ code: 'resume_limit', limit: 5 });
-
-    const basic = await signIn('basic');
-    process.env.RESUME_LIMIT_BASIC = '1';
-    expect((await upload('/v1/resumes', basic.cookie, PDF)).statusCode).toBe(200);
-    expect((await upload('/v1/resumes', basic.cookie, PDF)).json()).toMatchObject({ code: 'resume_limit', limit: 1 });
-    delete process.env.RESUME_LIMIT_BASIC;
-    expect((await upload('/v1/resumes', basic.cookie, PDF)).statusCode).toBe(200);
-
-    const pro = await signIn('pro');
-    process.env.RESUME_LIMIT_PAID = '2';
-    for (let i = 0; i < 2; i++) expect((await upload('/v1/resumes', pro.cookie, PDF)).statusCode).toBe(200);
-    expect((await upload('/v1/resumes', pro.cookie, PDF)).json()).toMatchObject({ code: 'resume_limit', limit: 2 });
-    // The refused uploads leave no object behind.
-    expect(storedFiles()).toHaveLength(9);
+    expect(over.json()).toMatchObject({ code: 'resume_limit', limit: 2 });
+    delete process.env.RESUME_LIMIT_PAID;
+    expect((await upload('/v1/resumes', free.cookie, PDF)).statusCode).toBe(200);
+    // The refused upload leaves no object behind.
+    expect(storedFiles()).toHaveLength(3);
   });
 
   it('keeps Word, text and LaTeX bases too; a .tex must pass the LaTeX check', async () => {

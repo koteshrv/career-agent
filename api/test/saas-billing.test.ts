@@ -189,9 +189,9 @@ describe('billing', () => {
     config.priceInrQuarterly = 849;
     delete process.env.RAZORPAY_PLAN_PRO_INR_MONTH;
     try {
-      // Only plans with a Razorpay plan id are listed, at the configured price.
+      // Passes are one-time orders, so no plan id is needed: every priced pass is listed, at the configured price.
       expect((await app.inject({ method: 'GET', url: '/v1/billing/plans' })).json().plans).toEqual([
-        { plan: 'pro', interval: 'quarter', currency: 'INR', amount: 849 }, { plan: 'basic', interval: 'month', currency: 'INR', amount: 149 },
+        { plan: 'pro', interval: 'month', currency: 'INR', amount: 299 }, { plan: 'pro', interval: 'quarter', currency: 'INR', amount: 849 }, { plan: 'basic', interval: 'month', currency: 'INR', amount: 149 },
       ]);
     } finally {
       config.priceInrQuarterly = saved;
