@@ -19,6 +19,7 @@ const ROLE = `lower(btrim(title))`;
 
 /** facet name -> SQL yielding one key per (job, value); unnested for arrays. */
 const DIMS: Record<string, string> = {
+  country: 'country_code',
   city: 'unnest(cities)',
   category: 'job_category',
   skill: 'unnest(skills)',
@@ -28,6 +29,7 @@ const DIMS: Record<string, string> = {
 };
 /** facet name -> WHERE predicate over one bound array parameter. */
 const FILTERS: Record<string, string> = {
+  country: 'country_code = ANY($N::text[])',
   city: 'cities && $N::text[]',
   category: 'job_category = ANY($N::text[])',
   skill: 'skills && $N::text[]',
@@ -69,7 +71,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
     await client.query(`SET LOCAL statement_timeout = '600s'`); // this run only; the pool's default stays 10 s
     await client.query(
       `CREATE TEMP TABLE v ON COMMIT DROP AS
-         SELECT ${SLUG} AS slug, company, ${ROLE} AS role, job_category, seniority, yoe_min, workplace_type, skills, cities, created_at, ats_provider, last_verified_at
+         SELECT ${SLUG} AS slug, company, ${ROLE} AS role, job_category, seniority, yoe_min, workplace_type, skills, cities, country_code, created_at, ats_provider, last_verified_at
          FROM jobs WHERE ${VISIBLE}`
     );
     const q = async (sql: string) => (await client.query(sql)).rows;
@@ -83,7 +85,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
     data.set('overview', {
       jobs: tot.jobs, companies: tot.companies, sources: tot.sources, added_24h: tot.added_24h, added_1h: tot.added_1h, updated_at,
       by_city: dims.city, by_category: dims.category, by_skill: dims.skill, by_seniority: dims.seniority,
-      by_work_mode: dims.work_mode, by_experience: dims.experience, added_last_30d: added,
+      by_country: dims.country, by_work_mode: dims.work_mode, by_experience: dims.experience, added_last_30d: added,
     });
     data.set('explore', {
       total: tot.jobs,
