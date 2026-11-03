@@ -290,7 +290,7 @@ describe('monthly credits', () => {
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(402);
     expect(res.json()).toMatchObject({ code: 'out_of_credits', needed: 0.5, left: 0.25, resetsAt: nextMonth });
-    expect(res.json().error).toMatch(/^This needs 0\.5 credits and you have 0\.25 of this month's free credits left\. Upgrade to Basic or Pro/);
+    expect(res.json().error).toMatch(/^This needs 0\.5 credits and you have 0\.25 of this month's free credits left\. Upgrade to Pro for more/);
     expect(modelCalls).toBe(calls);
     nextReply = scoreAll;
     expect((await post('/v1/ai/evaluate', u.cookie, { jobs: jobs(3), profile })).statusCode).toBe(402);
@@ -370,7 +370,7 @@ describe('monthly credits', () => {
     expect((await getSessionPayload(basic.id)).entitlements).toEqual(entitlementsFor('pro'));
     expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().creditsLeft).toBe(399.5);
     await setUsed(basic.id, 400);
-    expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().error).toMatch(/Upgrade to Pro for 1,000 a month/);
+    expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().error).toMatch(/Credits reset on/);
   });
 
   it('a 3-month period resets credits every month', async () => {
