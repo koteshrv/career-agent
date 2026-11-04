@@ -46,6 +46,28 @@ interface ReadingPaneProps {
   onBack?: () => void;
 }
 
+/** Where else the posting is open: identical places once, the first six shown, the rest behind a toggle. */
+function Locations({ members, total, onApply }: { members: { id: string; location?: string | null; url: string }[]; total: number; onApply: (id: string) => void }) {
+  const [all, setAll] = useState(false);
+  const seen = new Set<string>();
+  const rows = members.filter((m) => { const k = (m.location ?? '').trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  const shown = all ? rows : rows.slice(0, 6);
+  return (
+    <section aria-labelledby="locations-title" className="mb-8">
+      <h3 id="locations-title" className="mb-3 flex items-center gap-1.5 text-sm font-medium text-foreground"><MapPin className="size-4" aria-hidden="true" />Open in {total} locations</h3>
+      <ul className="grid gap-x-8 sm:grid-cols-2">
+        {shown.map((m) => (
+          <li key={m.id} className="flex items-center justify-between gap-3 border-b border-border py-3 text-sm">
+            <span className="min-w-0 truncate">{m.location}</span>
+            <a href={m.url} target="_blank" rel="noopener noreferrer" onClick={() => onApply(m.id)} aria-label={`Apply in ${m.location}`} className="inline-flex shrink-0 items-center gap-1 font-medium text-primary-text underline-offset-4 hover:underline">Apply<ExternalLink className="size-3" /></a>
+          </li>
+        ))}
+      </ul>
+      {rows.length > 6 && <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 text-sm font-medium text-primary-text underline-offset-4 hover:underline cursor-pointer">{all ? 'Show fewer locations' : `Show all ${rows.length} locations`}</button>}
+    </section>
+  );
+}
+
 export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Estimate }) {
   const [showReportModal, setShowReportModal] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
@@ -216,8 +238,8 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
         </div>
 
         {/* The pane flexes with the screen; the posting keeps one 820px column (the description stops at 72ch, see .reading), with the AI column beside it at 2xl. */}
-        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 [&>*]:max-w-[820px] 2xl:grid 2xl:grid-cols-[minmax(0,820px)_360px] 2xl:[grid-template-rows:auto_auto_auto_auto_1fr] 2xl:content-start 2xl:justify-center 2xl:gap-x-10">
-          <header className="flex items-start gap-3.5">
+        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-8 [&>*]:max-w-[820px] 2xl:grid 2xl:grid-cols-[minmax(0,820px)_360px] 2xl:[grid-template-rows:auto_auto_auto_auto_1fr] 2xl:content-start 2xl:justify-center 2xl:gap-x-10">
+          <header className="flex items-start gap-4">
             <CompanyLogo name={current.company} className="size-12 shrink-0 rounded-md border border-border" />
             <div className="min-w-0 flex-1">
               <h2 className="text-[19px] font-medium leading-snug tracking-tight text-foreground">{current.title}</h2>
@@ -232,18 +254,18 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                 </p>
               )}
               {chips.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-3 flex flex-wrap gap-2">
                   {chips.map((c) => <Chip key={c.key} size="sm" tone={c.tone}>{c.label}</Chip>)}
                 </div>
               )}
-              {summary && <p className="mt-2 text-sm text-foreground">{summary}</p>}
+              {summary && <p className="mt-3 text-sm text-foreground">{summary}</p>}
               {hidden && <p className="mt-2 rounded-xs border border-border bg-muted px-3 py-2 text-sm text-muted-foreground" role="note">{hidden}</p>}
             </div>
           </header>
 
           {/* One grid child with the answers below it, so the 2xl rows (header, actions, facts...) stay as they were. */}
           <div>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <Button asChild variant="primary" size="lg" className="max-w-full">
               <a href={destinationUrl} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(current.id)}>
                 <span>Apply</span>
@@ -255,7 +277,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
           <div className="2xl:col-start-2 2xl:row-start-1 2xl:row-span-5 2xl:sticky 2xl:top-0 2xl:self-start 2xl:[&>*:first-child]:mt-0">
-          <section aria-labelledby="draft-title" className="mt-5 rounded-md border border-border bg-muted/50 p-3.5">
+          <section aria-labelledby="draft-title" className="mt-6 rounded-md border border-border bg-muted/50 p-5">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-foreground" />
@@ -264,9 +286,9 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </div>
             </div>
             {!evaluation && (
-              <div className="mt-3 relative overflow-hidden rounded-md border border-border bg-card">
+              <div className="mt-4 relative overflow-hidden rounded-md border border-border bg-card">
                  {/* Placeholder bars, so no made-up score ever reads as this posting's result */}
-                 <div className="p-3.5 pb-24">
+                 <div className="p-5 pb-24">
                    {evaluating
                      ? <AiWorking steps={['Reading the posting', 'Comparing it with your resume', 'Scoring the fit']} hint="usually 5-15 s" />
                      : <div aria-hidden="true" className="space-y-2"><Skeleton className="h-5 w-1/3" /><Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-3/4" /></div>}
@@ -290,11 +312,11 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                  </div>
               </div>
             )}
-            <div className="mt-3 grid gap-2 sm:grid-cols-2 2xl:grid-cols-1">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 2xl:grid-cols-1">
               <button
                 type="button"
                 onClick={() => openDrafts('resume')}
-                className="group flex items-start gap-3 rounded-xs border border-border bg-card p-3 text-left transition-colors hover:border-border-strong cursor-pointer"
+                className="group flex items-start gap-3 rounded-xs border border-border bg-card p-4 text-left transition-colors hover:border-border-strong cursor-pointer"
               >
                 <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xs bg-muted text-foreground [&_svg]:size-4">
                   <FileText />
@@ -307,7 +329,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               <button
                 type="button"
                 onClick={() => openDrafts('cover_letter')}
-                className="group flex items-start gap-3 rounded-xs border border-border bg-card p-3 text-left transition-colors hover:border-border-strong cursor-pointer"
+                className="group flex items-start gap-3 rounded-xs border border-border bg-card p-4 text-left transition-colors hover:border-border-strong cursor-pointer"
               >
                 <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xs bg-muted text-foreground [&_svg]:size-4">
                   <PenLine />
@@ -320,7 +342,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </div>
           </section>
           {!evaluation && estimate && typeof estimate.match === 'number' && (
-            <section aria-label="Match estimate" className="mt-5 rounded-md border border-border bg-muted/50 p-3.5">
+            <section aria-label="Match estimate" className="mt-6 rounded-md border border-border bg-muted/50 p-5">
               <p className="flex text-sm"><ScoreBadge estimate={estimate} /></p>
               {haveLine(estimate.skills_have) && <p className="mt-2 text-sm text-foreground">{haveLine(estimate.skills_have)}</p>}
               {missingLine(estimate.skills_missing) && <p className="mt-1 text-sm text-foreground">{missingLine(estimate.skills_missing)}</p>}
@@ -328,7 +350,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </section>
           )}
           {evaluation && (
-            <section aria-label="AI evaluation" className={cn('mt-5 rounded-md border border-border p-3.5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
+            <section aria-label="AI evaluation" className={cn('mt-6 rounded-md border border-border p-5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-lg font-medium tabular-nums text-foreground">{score100(evaluation)}<span className="text-sm text-muted-foreground">/100</span></span>
                 <span className="text-sm font-medium text-foreground">{VERDICT_LABEL[evaluation.verdict]}</span>
@@ -356,7 +378,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           </div>
 
           {facts.length > 0 && (
-            <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-border py-4 sm:grid-cols-3">
+            <dl className="mt-8 grid grid-cols-2 gap-x-8 gap-y-4 border-y border-border py-6 sm:grid-cols-3">
               {facts.map(([k, v]) => (
                 <div key={k} className="min-w-0">
                   <dt className="text-xs text-muted-foreground">{k}</dt>
@@ -370,10 +392,10 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
 
           {(meta?.tech_stack?.length || meta?.required_skills?.length) ? (
-            <div className="mt-5 space-y-3">
+            <div className="mt-8 space-y-6">
               {meta?.tech_stack && meta.tech_stack.length > 0 && (
                 <div>
-                  <h3 className="mb-1.5 text-xs text-muted-foreground">Stack</h3>
+                  <h3 className="mb-2.5 text-xs text-muted-foreground">Stack</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {meta.tech_stack.map((item) => (
                       <Chip key={item} size="sm" tone={hasSkill(estimate?.skills_have, item) ? 'good' : 'neutral'}>{hasSkill(estimate?.skills_have, item) && <Check aria-label="You have this" />}{item}</Chip>
@@ -383,7 +405,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               )}
               {meta?.required_skills && meta.required_skills.length > 0 && (
                 <div>
-                  <h3 className="mb-1.5 text-xs text-muted-foreground">Skills they ask for</h3>
+                  <h3 className="mb-2.5 text-xs text-muted-foreground">Skills they ask for</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {meta.required_skills.map((s) => (
                       <Chip key={s} size="sm" tone={hasSkill(estimate?.skills_have, s) ? 'good' : 'neutral'}>{hasSkill(estimate?.skills_have, s) && <Check aria-label="You have this" />}{s}</Chip>
@@ -394,19 +416,9 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </div>
           ) : null}
 
-          <div className="mt-6">
+          <div className="mt-8">
             {members.length > 1 && (
-              <section aria-labelledby="locations-title" className="mb-6">
-                <h3 id="locations-title" className="mb-2 flex items-center gap-1.5 text-sm font-medium text-foreground"><MapPin className="size-4" aria-hidden="true" />Open in {Math.max(current.group_size ?? 0, members.length)} locations</h3>
-                <ul className="grid gap-x-6 sm:grid-cols-2">
-                  {members.map((m) => (
-                    <li key={m.id} className="flex items-center justify-between gap-3 border-b border-border py-1.5 text-sm">
-                      <span className="min-w-0 truncate">{m.location}</span>
-                      <a href={m.url} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(m.id)} aria-label={`Apply in ${m.location}`} className="inline-flex shrink-0 items-center gap-1 font-medium text-primary-text underline-offset-4 hover:underline">Apply<ExternalLink className="size-3" /></a>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              <Locations members={members} total={Math.max(current.group_size ?? 0, members.length)} onApply={noteApplyTap} />
             )}
             {isFetchingDetail ? (
               <div className="space-y-3" aria-busy="true" aria-label="Loading description">

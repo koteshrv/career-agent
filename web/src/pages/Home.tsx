@@ -11,6 +11,7 @@ import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../li
 import { useEvaluationRun, startRun, stopRun, clearRun, isRunning } from '../lib/evaluationRun';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { defaultCountry } from '../lib/defaultCountry';
+import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
@@ -175,6 +176,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (prev && !prev.has_more) return null;
     if (defaultFeed) return prev ? null : DEFAULT_FEED_URL;
     const p = new URLSearchParams(baseKey);
+    // Signed in with a profile: the API orders every page by the score the rows show (a keyword search is otherwise relevance-ordered).
+    if (session && profileReady && !p.has('sort')) p.set('sort', 'match');
     p.set('limit', String(PAGE_SIZE));
     p.set('offset', String(prev ? prev.offset + prev.limit : 0));
     return `/v1/jobs?${p.toString()}`;
@@ -223,6 +226,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     [estimateOf]
   );
   const evaluationOf = useCallback((job: Job) => matchEvaluations[job.id] ?? evaluations[job.id] ?? estEvaluations[job.id], [matchEvaluations, evaluations, estEvaluations]);
+  const scoreOf = useCallback((job: Job) => shownScore(evaluationOf(job), estimateOf[job.id]), [evaluationOf, estimateOf]);
   const excludes = useMemo(() => (matches ? excludeTerms(defaults) : []), [matches, defaults]);
   // For you re-applies title exclusions and "Open to" here, for API versions that ignore `exclude`, `remote` or a second `country`.
   const keep = useCallback(
@@ -236,16 +240,16 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (!matches) {
       const listed = excludes.length ? rawJobs.filter((j) => !excludes.some((t) => j.title.toLowerCase().includes(t))) : rawJobs;
       const shown = extraParams.size ? listed.filter((j) => passes(j, extraParams)) : listed;
-      // Best match first within what is loaded; the sort is stable, so postings without a score keep the latest-first order.
-      return [...shown].sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1));
+      // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
+      return sortByShownScore(shown, scoreOf);
     }
     const list = rawJobs.filter(keep);
     // Hand-picked postings join the search results; evaluated postings float to the top by score, then the
     // user's own cities, then the rest of their country, abroad last.
     const seen = new Set(list.map((j) => j.id));
     const merged = [...pinnedJobs.filter((j) => !seen.has(j.id)), ...list];
-    return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1) || placeRank(b, place) - placeRank(a, place));
-  }, [rawJobs, excludes, matches, extraParams, evaluationOf, pinnedJobs, fromCand, candidates, fromServer, serverMatches, place, keep]);
+    return merged.sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1) || placeRank(b, place) - placeRank(a, place));
+  }, [rawJobs, excludes, matches, extraParams, scoreOf, pinnedJobs, fromCand, candidates, fromServer, serverMatches, place, keep]);
 
   // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
   const haveRows = rawJobs.length > 0;
@@ -454,7 +458,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <Onboarding />
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col gap-5 px-4 pt-6 pb-4 sm:px-8 md:pb-8">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || undefined)}
@@ -513,7 +517,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             }
           />
         ) : (
-          <div className="flex flex-1 min-h-0 gap-4">
+          <div className="flex flex-1 min-h-0 gap-6">
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">

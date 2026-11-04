@@ -40,7 +40,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
 
   return (
     <li className={cn('relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
-      {selected && <span aria-hidden="true" className="absolute left-0 top-3 bottom-3 w-[3px] rounded-full bg-primary" />}
+      {selected && <span aria-hidden="true" className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-primary" />}
       <a
         href={href}
         onClick={(e) => {
@@ -53,26 +53,26 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
         aria-label={`${job.title} at ${job.company}${location ? `, ${location}` : ''}`}
         className="absolute inset-0 w-full cursor-pointer focus-visible:outline-offset-[-2px]"
       />
-      <div className="pointer-events-none relative flex gap-3 px-4 py-3.5 sm:px-5">
+      <div className="pointer-events-none relative flex gap-4 px-5 py-5 sm:px-6">
         <CompanyLogo name={job.company} size={40} className="mt-0.5 shrink-0 rounded-xs" />
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2">{job.title}</h3>
-          <p className="mt-0.5 truncate text-sm text-foreground">{job.company}</p>
-          {where && <p className="truncate text-xs text-muted-foreground">{where}</p>}
-          <p className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
+          <p className="mt-1 truncate text-sm text-foreground">{job.company}</p>
+          {where && <p className="mt-0.5 truncate text-xs text-muted-foreground">{where}</p>}
+          <p className="mt-2.5 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             <ScoreBadge evaluation={evaluation} estimate={estimate} />
             <span>{fresh.posted ?? 'Recently'}</span>
             {fresh.checked && <span className="text-success">{fresh.checked}</span>}
             {credit && <span>{credit.text}</span>}
           </p>
           {chips.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
               {chips.map((c) => <Chip key={c.key} size="sm" tone={c.tone}>{c.label}</Chip>)}
             </div>
           )}
-          {skills.length > 0 && <p className="mt-1.5 truncate text-xs text-muted-foreground">{skills.join(' · ')}</p>}
-          {summary && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p>}
-          {hidden && <p className="mt-1.5 text-xs text-muted-foreground">{hidden}</p>}
+          {skills.length > 0 && <p className="mt-2.5 truncate text-xs text-muted-foreground">{skills.join(' · ')}</p>}
+          {summary && <p className="mt-2.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p>}
+          {hidden && <p className="mt-2.5 text-xs text-muted-foreground">{hidden}</p>}
         </div>
       </div>
     </li>
