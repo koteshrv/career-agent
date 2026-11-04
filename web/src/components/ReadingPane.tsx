@@ -12,6 +12,7 @@ import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { Chip } from './ui/chip';
 import { MapPin } from 'lucide-react';
+import { SaveButton } from './SaveButton';
 import { ReportModal } from './ReportModal';
 import { useToast } from './ui/toast';
 import { Link } from 'react-router-dom';
@@ -272,7 +273,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                 <ExternalLink />
               </a>
             </Button>
-
+            <SaveButton job={current} variant="labelled" />
           </div>
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}

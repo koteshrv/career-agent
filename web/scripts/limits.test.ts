@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiFailureText, allowanceLeft, cannotRecur, capNotice, limitInfo, resetDay, resetPhrase } from '../src/lib/saas/limits.ts';
+import { isPaidPlan, aiFailureText, allowanceLeft, cannotRecur, capNotice, limitInfo, resetDay, resetPhrase } from '../src/lib/saas/limits.ts';
 
 test('resume_limit: free gets the upgrade path, Pro is told to delete one', () => {
   const free = limitInfo(409, { code: 'resume_limit', limit: 1 }, 'free');
@@ -129,4 +129,13 @@ test('beta: credit and daily limits read as one plain message, no numbers or upg
     assert.deepEqual(limitInfo(s, b, 'beta')?.message, msg);
     assert.equal(limitInfo(s, b, 'beta')?.upgrade, false);
   }
+});
+
+test('isPaidPlan: the 149 pass (basic) counts as paid, free and unknown do not', () => {
+  assert.equal(isPaidPlan('basic'), true);
+  assert.equal(isPaidPlan('pro'), true);
+  assert.equal(isPaidPlan('beta'), true);
+  assert.equal(isPaidPlan('free'), false);
+  assert.equal(isPaidPlan(undefined), false);
+  assert.equal(isPaidPlan(null), false);
 });

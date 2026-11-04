@@ -4,6 +4,7 @@ import { Link, useSearchParams, useParams, useNavigate, useLocation } from 'reac
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import { Sparkles, Upload, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft, SearchX } from 'lucide-react';
+import { isPaidPlan } from '../lib/saas/limits';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
 import { jobsParams, excludeTerms, profilePlace, placeRank, openToAllows } from '../lib/jobQuery';
@@ -115,7 +116,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // (GET /v1/scores, which also holds every Evaluate with AI result).
   const { data: serverData, error: serverError, setSize: setServerSize, isValidating: serverValidating } = useSWRInfinite<{ matches: ServerMatch[] }>(
     (_i, prev: { matches: ServerMatch[] } | null) => {
-      if (!matches || session?.subscription.plan !== 'pro' || candPending || fromCand) return null;
+      if (!matches || !isPaidPlan(session?.subscription.plan) || candPending || fromCand) return null;
       if (prev && prev.matches.length < PAGE_SIZE) return null;
       return ['v1/matches', prev?.matches[prev.matches.length - 1]?.scored_at ?? ''];
     },
@@ -124,7 +125,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   );
   const serverMatches = useMemo(() => (fromCand ? [] : serverData?.flatMap((p) => p.matches ?? []) ?? []), [serverData, fromCand]);
   const fromServer = fromCand || serverMatches.length > 0;
-  const serverPending = candPending || (matches && session?.subscription.plan === 'pro' && !fromCand && !serverData && !serverError);
+  const serverPending = candPending || (matches && isPaidPlan(session?.subscription.plan) && !fromCand && !serverData && !serverError);
   const matchEvaluations = useMemo(() => Object.fromEntries(serverMatches.map((m) => [m.job.id, fromServerMatch(m)])), [serverMatches]);
 
   // Pinned postings that the search did not bring in are fetched by id.

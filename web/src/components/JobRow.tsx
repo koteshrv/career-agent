@@ -3,6 +3,7 @@ import { CompanyLogo } from './CompanyLogo';
 import { formatFullDate } from '../lib/utils';
 import { freshness, locationSummary, sourceCredit, hiddenReason } from '../lib/jobFacts';
 import { cn } from '../lib/utils';
+import { SaveButton } from './SaveButton';
 import { ScoreBadge } from './MatchEstimate';
 import type { Estimate } from '../lib/matchEstimate';
 import type { JobEvaluation } from '../lib/evaluations';
@@ -35,7 +36,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
   const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter((x, i, a) => x && a.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(' · ');
 
   return (
-    <li className={cn('relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
+    <li className={cn('group relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
       {selected && <span aria-hidden="true" className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-primary" />}
       <a
         href={href}
@@ -52,7 +53,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
       <div className="pointer-events-none relative flex gap-4 px-5 py-5 sm:px-6">
         <CompanyLogo name={job.company} size={40} className="mt-0.5 shrink-0 rounded-xs" />
         <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2">{job.title}</h3>
+          <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2 pr-8">{job.title}</h3>
           <p className="mt-2 truncate text-sm text-foreground">{job.company}</p>
           {where && <p className="mt-2 truncate text-xs text-muted-foreground">{where}</p>}
           <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
@@ -64,6 +65,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
           {hidden && <p className="mt-3 text-xs text-muted-foreground">{hidden}</p>}
         </div>
       </div>
+      <SaveButton job={job} className="absolute right-3 top-3" />
     </li>
   );
 }

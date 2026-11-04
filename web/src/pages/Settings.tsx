@@ -16,6 +16,7 @@ import { ApiError, saas } from '../lib/saas/client';
 import { pushServerProfile } from '../lib/serverProfile';
 import { BETA_FREE } from '../lib/beta';
 import { useAuth } from '../context/AuthContext';
+import { isPaidPlan } from '../lib/saas/limits';
 
 export function Settings() {
   const { theme, setTheme } = useTheme();
@@ -161,7 +162,7 @@ function NotificationsSection() {
   // Self-hosted builds have no alerts.
   if (import.meta.env.VITE_APP_MODE === 'selfhosted' || !session) return null;
   // The Telegram match cron runs for Pro only (src/saas/matching.ts in the API).
-  const pro = session.subscription?.plan === 'pro';
+  const pro = isPaidPlan(session.subscription?.plan);
   return (
     <Section id="notifications" title="Notifications">
       <TelegramRow pro={pro} />

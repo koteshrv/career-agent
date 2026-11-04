@@ -2,8 +2,8 @@ import * as React from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-type Toast = { id: number; message: string; tone: 'info' | 'success' | 'error' };
-type ToastFn = (message: string, tone?: Toast['tone']) => void;
+type Toast = { id: number; message: string; tone: 'info' | 'success' | 'error'; action?: { label: string; onClick: () => void } };
+type ToastFn = (message: string, tone?: Toast['tone'], action?: Toast['action']) => void;
 
 const ToastContext = React.createContext<ToastFn>(() => {});
 
@@ -14,9 +14,9 @@ export function useToast(): ToastFn {
 /** Announces short confirmations through a polite live region. */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
-  const toast = React.useCallback<ToastFn>((message, tone = 'info') => {
+  const toast = React.useCallback<ToastFn>((message, tone = 'info', action) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, message, tone }]);
+    setToasts((t) => [...t, { id, message, tone, action }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
   }, []);
   return (
@@ -35,6 +35,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             {t.tone === 'success' && <CheckCircle2 className="size-4 text-success" />}
             {t.tone === 'error' && <AlertCircle className="size-4 text-destructive" />}
             <span>{t.message}</span>
+            {t.action && <button type="button" onClick={t.action.onClick} className="ml-1 cursor-pointer font-medium text-primary-text underline underline-offset-4">{t.action.label}</button>}
           </div>
         ))}
       </div>

@@ -7,6 +7,8 @@ export interface LimitBody {
 }
 /** 'beta' is the free-for-everyone build (BETA_FREE): every limit reads as the plain daily message, with no numbers or upgrade. */
 type Plan = 'free' | 'basic' | 'pro' | 'beta';
+/** True for any paid pass. The 149 pass is stored as 'basic' but sold as Pro, so never compare a plan to 'pro' to gate a feature. */
+export const isPaidPlan = (plan?: string | null) => Boolean(plan) && plan !== 'free';
 export const DAILY_LIMIT_NOTICE = 'You\u2019ve reached today\u2019s limit for this. Try again tomorrow.';
 export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused' | 'allowance'; message: string; upgrade: boolean }
 
