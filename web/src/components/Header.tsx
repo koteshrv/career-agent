@@ -31,7 +31,7 @@ export function Header() {
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
       <div className={cn('mx-auto flex min-h-16 w-full max-w-[1440px] items-center justify-between gap-6 px-4 sm:px-8',
         // Jobs, 1100px up: logo | search | account as 1fr / centre / 1fr, so the search sits on the viewport axis whatever the side groups weigh.
-        pathname.startsWith('/jobs') && 'min-[1100px]:grid min-[1100px]:grid-cols-[1fr_minmax(0,min(23vw,560px))_1fr] xl:grid-cols-[1fr_minmax(0,min(26vw,560px))_1fr] min-[1100px]:gap-4'
+        pathname.startsWith('/jobs') && 'min-[1100px]:grid min-[1100px]:grid-cols-[1fr_minmax(0,min(21vw,440px))_1fr] xl:grid-cols-[1fr_minmax(0,min(26vw,440px))_1fr] min-[1100px]:gap-4'
       )}>
         <div className="flex items-center gap-4 xl:gap-10">
           <Link to={session ? '/jobs' : '/'} className="flex items-center" aria-label="CareerAgent home">
