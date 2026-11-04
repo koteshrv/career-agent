@@ -9,6 +9,7 @@ import {
 } from './api';
 import { Err, Pill, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
 import { AdminUsers } from './AdminUsers';
+import { AdminAiUsage } from './AdminAiUsage';
 import { AdminJobs } from './AdminJobs';
 import { AdminReports } from './AdminReports';
 import { AdminAnnouncement } from './AdminAnnouncement';
@@ -17,7 +18,7 @@ import { System } from './AdminSystem';
 import { NotFound } from './NotFound';
 
 const TABS = [
-  ['overview', 'Overview'], ['users', 'Users'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
+  ['overview', 'Overview'], ['users', 'Users'], ['ai-usage', 'AI usage'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
   ['reports', 'Reports'], ['announcement', 'Announcement'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
 ] as const;
 
@@ -67,6 +68,7 @@ export function Admin() {
       />
       {current === 'overview' && <Overview o={overview.data} reload={overview.reload} />}
       {current === 'users' && <AdminUsers />}
+      {current === 'ai-usage' && <AdminAiUsage />}
       {current === 'jobs' && <AdminJobs />}
       {current === 'payments' && <Payments />}
       {current === 'referrals' && <AdminReferrals />}

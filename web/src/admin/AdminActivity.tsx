@@ -21,8 +21,8 @@ const detail = (i: ActivityItem) => {
 };
 
 /** A user's activity, newest first, grouped by day. Metadata only: the API never returns resume text, drafts or email bodies. */
-export function Activity({ userId }: { userId: string }) {
-  const [types, setTypes] = useState<string[]>([]);
+export function Activity({ userId, initialTypes = [] }: { userId: string; initialTypes?: string[] }) {
+  const [types, setTypes] = useState<string[]>(initialTypes);
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [pipeline, setPipeline] = useState<Page['pipeline']>();
@@ -50,7 +50,6 @@ export function Activity({ userId }: { userId: string }) {
   }
   return (
     <section aria-label="Activity">
-      <h3 className="mb-1.5 font-semibold">Activity</h3>
       {pipe.length > 0 && (
         <p className="mb-2 text-xs text-muted-foreground tabular-nums">
           Pipeline: {pipe.map(([s, v]) => `${v.count} ${s.toLowerCase()}${v.extension ? ` (${v.extension} via extension)` : ''}`).join(' · ')}
@@ -66,7 +65,7 @@ export function Activity({ userId }: { userId: string }) {
         {types.length > 0 && <button type="button" className="h-7 cursor-pointer px-2 text-xs text-muted-foreground underline underline-offset-4" onClick={() => setTypes([])}>All</button>}
       </div>
       <Err>{error}</Err>
-      <div className="max-h-96 overflow-y-auto rounded-md border border-border">
+      <div className="rounded-md border border-border">
         {groups.map(([d, list]) => (
           <div key={d}>
             <h4 className="sticky top-0 border-b border-border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">{d}</h4>
