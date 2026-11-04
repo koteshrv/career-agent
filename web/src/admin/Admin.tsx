@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
+import { Logo } from '../components/Logo';
 import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { ApiError } from '../lib/saas/client';
@@ -43,6 +44,7 @@ export function Admin() {
 
   return (
     <Page width="wide" footer={false}>
+      <a href="/" aria-label="CareerAgent dashboard" className="mb-4 inline-flex"><Logo markSize={24} /></a>
       <PageHeader
         title="Admin"
         description="Owner tools. Every change here is written to the audit log."
