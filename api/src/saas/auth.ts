@@ -15,11 +15,13 @@ import {
   clearSessionCookie,
   createSession,
   endSession,
+  extensionBearer,
   getSessionPayload,
   mintToken,
   randomToken,
   readCookie,
   requireUser,
+  requireUserOrExtension,
   setCookie,
   sha256,
 } from './session';
@@ -366,6 +368,16 @@ export async function authRoutes(app: FastifyInstance) {
     reply.header('Cache-Control', 'no-store');
     const { token, expiresAt } = mintToken('ext', user.id, EXT_TOKEN_SECS);
     return { token: EXT_TOKEN_PREFIX + token, expiresAt };
+  });
+
+  // The extension keeps itself signed in: a token that is still valid buys a fresh one, so it never has to wait for the
+  // dashboard to be opened. An expired token (or a deleted account) gets 401 and the dashboard reconnects it.
+  app.post('/v1/auth/extension-token/refresh', async (request, reply) => {
+    if (extensionBearer(request) === undefined) throw new SaasError(401, 'unauthenticated', 'Send the extension token.');
+    const user = await requireUserOrExtension(request);
+    reply.header('Cache-Control', 'no-store');
+    const { token, expiresAt } = mintToken('ext', user.id, EXT_TOKEN_SECS);
+    return { token: EXT_TOKEN_PREFIX + token, expiresAt, email: user.email };
   });
 
   app.post('/v1/auth/signout', async (request, reply) => {

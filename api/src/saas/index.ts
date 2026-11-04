@@ -6,6 +6,7 @@ import { statusRoutes } from './status';
 
 import { adminExtraRoutes } from './adminExtras';
 import { aiRoutes } from './ai';
+import { autofillReportRoutes } from './autofillReports';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
 import { digestRoutes } from './digest';
@@ -133,4 +134,5 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(searchRoutes);
   await app.register(referralLinkRoutes);
   await app.register(syncRoutes);
+  await app.register(autofillReportRoutes);
 }
