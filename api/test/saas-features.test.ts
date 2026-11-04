@@ -9,7 +9,7 @@ import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
 import { lastMatchRun } from '../src/saas/matching';
-import { autofillCacheKey, normalizeLabel } from '../src/saas/ai';
+import { autofillCacheKey, forgetPromotedRules, normalizeLabel } from '../src/saas/ai';
 import { resetGeminiPool } from '../src/saas/gemini-pool';
 import { getUsage } from '../src/saas/credits';
 import { decrypt, encrypt, pruneDocuments, signV4 } from '../src/saas/storage';
@@ -540,6 +540,42 @@ describe('POST /v1/ai/autofill-map', () => {
     expect((await autofill(other.cookie, [{ label: 'Middle name', type: 'text' }])).json()).toMatchObject({ code: 'ai_limit', scope: 'minute' });
   });
 
+  it('never sends identity numbers, relocation or hear-about-us to the model', async () => {
+    const u = await signIn('free');
+    const res = await autofill(u.cookie, [
+      { label: 'Aadhaar number', type: 'text' }, { label: 'PAN', type: 'text' }, { label: 'Passport No.', type: 'text' },
+      { label: 'Willing to relocate?', type: 'radio' }, { label: 'How did you hear about us?', type: 'select' },
+    ]);
+    expect(res.json().mappings.map((m: any) => m.key)).toEqual(['eeo', 'eeo', 'eeo', 'eeo', 'eeo']);
+    expect(geminiBodies).toHaveLength(0);
+  });
+
+  it('promotes a mapping seen by enough distinct users to a rule served with the response', async () => {
+    process.env.AUTOFILL_PROMOTE_SEEN = '3';
+    process.env.AUTOFILL_PROMOTE_USERS = '3';
+    forgetPromotedRules();
+    geminiReply = () => ({ mappings: [{ i: 0, key: 'currentCompany', shape: 'text' }] });
+    const f = [{ label: 'Name of the organisation you work for', type: 'text' }];
+    const send = (cookie: string, platform?: string) => json('POST', '/v1/ai/autofill-map', cookie, { fields: f, ...(platform ? { platform } : {}) });
+    const a = await signIn('free'), b = await signIn('free'), c = await signIn('free');
+    expect((await send(a.cookie, 'workday')).json().rules).toEqual([]);
+    await send(a.cookie, 'workday'); // same user again: seen grows, users does not
+    forgetPromotedRules();
+    expect((await send(b.cookie, 'workday')).json().rules).toEqual([]); // 2 users
+    expect(geminiBodies).toHaveLength(1); // one AI call in total; the rest were cache hits
+    forgetPromotedRules();
+    forgetPromotedRules();
+    const third = (await send(c.cookie, 'workday')).json(); // 3 users, 4 sightings: promoted, served at once
+    expect(third.rules).toEqual([{ label: 'name of the organisation you work for', key: 'currentCompany' }]);
+    expect(geminiBodies).toHaveLength(1);
+    expect((await pool.query('SELECT platform, ftype FROM autofill_label_cache')).rows).toEqual([{ platform: 'workday', ftype: 'text' }]);
+    expect(JSON.stringify((await pool.query('SELECT * FROM autofill_label_seen')).rows)).not.toContain(a.id);
+    // The same label on another platform is its own pattern: AI once more.
+    await send(a.cookie, 'lever');
+    expect(geminiBodies).toHaveLength(2);
+    forgetPromotedRules();
+  });
+
   it('spends 0.25 credits per call that reaches the model; EEO and cached labels spend none', async () => {
     geminiReply = () => ({ mappings: [{ i: 0, key: 'firstName', shape: 'text' }] });
     const u = await signIn('free');
@@ -601,7 +637,9 @@ describe('POST /v1/ai/autofill-map', () => {
   it('keys the cache on the normalized label and the sorted options', () => {
     expect(normalizeLabel('  Work-Authorization?  (US) ')).toBe('work authorization us');
     const a = autofillCacheKey({ label: 'Country', type: 'select', options: ['India', 'United States'] });
-    expect(autofillCacheKey({ label: 'country:', type: 'radio', options: ['united states', 'INDIA'] })).toBe(a);
+    expect(autofillCacheKey({ label: 'country:', type: 'Select', options: ['united states', 'INDIA'] })).toBe(a);
+    expect(autofillCacheKey({ label: 'country:', type: 'radio', options: ['united states', 'INDIA'] })).not.toBe(a);
+    expect(autofillCacheKey({ label: 'Country', type: 'select', options: ['India', 'United States'] }, 'lever')).not.toBe(a);
     expect(autofillCacheKey({ label: 'Country', type: 'select', options: ['India'] })).not.toBe(a);
   });
 
