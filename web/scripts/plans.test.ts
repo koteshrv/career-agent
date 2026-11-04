@@ -30,6 +30,6 @@ test('offered prices per plan; an API from before Basic lists Pro only', () => {
 test('credit copy: the API number replaces the plan default; what a credit buys', () => {
   assert.ok(planFeatures(planById('pro'), 1200).includes('1,200 AI credits a month'));
   assert.ok(planFeatures(planById('basic')).includes('400 AI credits a month'));
-  assert.equal(creditBuys(), '1 job evaluation · 1 draft · 2 per tailored resume · 4 extension answers');
-  assert.equal(creditBuys({ answer: 0.5, tailor: 3 }), '1 job evaluation · 1 draft · 3 per tailored resume · 2 extension answers');
+  assert.equal(creditBuys(), '2 job evaluations · 2 drafts · 1 per tailored resume · 4 extension answers');
+  assert.equal(creditBuys({ answer: 0.5, tailor: 3 }), '2 job evaluations · 2 drafts · 3 per tailored resume · 2 extension answers');
 });
