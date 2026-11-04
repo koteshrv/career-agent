@@ -73,7 +73,6 @@ function PriceBlock({ pricing: p, loading, days }: { pricing?: Pricing; loading:
       {early.active && (
         <>
           <p className="mt-3 text-sm text-foreground">First {early.limit} buyers, then {inr(p.list)}.</p>
-          <p className="mt-1 text-sm tabular-nums text-muted-foreground">{early.taken} of {early.limit} early spots taken</p>
         </>
       )}
     </div>
