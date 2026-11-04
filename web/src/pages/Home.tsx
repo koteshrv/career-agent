@@ -567,7 +567,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   />
                 )}
 
-                {jobs.length > 0 && (
+                {jobs.length > 0 && !isLoadingInitialData && (
                   <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
                     {jobs.map((job) => (
                       <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={(j) => setJob(j.id)} />
