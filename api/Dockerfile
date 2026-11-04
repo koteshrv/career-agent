@@ -55,10 +55,10 @@ CMD ["node", "dist/index.js"]
 # --- LaTeX sandbox (`docker build --target latex`): compiles users' own .tex resumes (src/latex-worker.ts). ---
 # Its own container, so pdflatex never runs where the API's secrets are: see the `latex` service in docker-compose.yml.
 # TeX Live from Alpine with the collections common resume templates need (Jake's resume: titlesec, enumitem,
-# fullpage, marvosym); about 1.1 GB on top of the runtime image.
+# fullpage, marvosym) and extra fonts (lato, fontawesome, ...); about 1.6 GB on top of the runtime image.
 FROM runtime AS latex
 USER root
-RUN apk add --no-cache texlive texmf-dist-latexrecommended texmf-dist-latexextra texmf-dist-fontsrecommended && pdflatex --version | head -1
+RUN apk add --no-cache texlive texmf-dist-latexrecommended texmf-dist-latexextra texmf-dist-fontsrecommended texmf-dist-fontsextra && pdflatex --version | head -1
 USER node
 ENV PORT=3100
 EXPOSE 3100
