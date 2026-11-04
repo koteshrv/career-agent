@@ -20,7 +20,6 @@ import { jobMeta, useDocumentMeta } from '../lib/docMeta';
 import { allowJobPostingLd, applyTarget, freshness, hiddenReason, jobChips, locationSummary, requirementsLine, salaryLpa, sourceCredit } from '../lib/jobFacts';
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { ScoreBadge } from './MatchEstimate';
-import { useAuth } from '../context/AuthContext';
 import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
 import { Skeleton } from './ui/skeleton';
 import { AiWorking } from './AiWorking';
@@ -70,7 +69,6 @@ function Locations({ members, total, onApply }: { members: { id: string; locatio
 }
 
 export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Estimate }) {
-  const { session } = useAuth();
   const [showReportModal, setShowReportModal] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -343,13 +341,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </button>
             </div>
           </section>
-          {!session && (
-            <section aria-label="Match estimate" className="mt-8 rounded-md border border-border bg-muted/50 p-5">
-              <p className="flex text-sm"><ScoreBadge /></p>
-              <p className="mt-2 text-xs text-muted-foreground">Your match score compares your skills, target roles and experience with this posting.</p>
-            </section>
-          )}
-          {session && !evaluation && estimate && typeof estimate.match === 'number' && (
+          {!evaluation && estimate && typeof estimate.match === 'number' && (
             <section aria-label="Match estimate" className="mt-8 rounded-md border border-border bg-muted/50 p-5">
               <p className="flex text-sm"><ScoreBadge estimate={estimate} /></p>
               {haveLine(estimate.skills_have) && <p className="mt-2 text-sm text-foreground">{haveLine(estimate.skills_have)}</p>}
