@@ -65,6 +65,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else search everywhere (no country).
   const [implicitCountry, setImplicitCountry] = useState('');
+  const [geoDone, setGeoDone] = useState(false);
   const extraKey = new URLSearchParams(FILTER_KEYS.flatMap((k) => (searchParams.get(k) ? [[k, searchParams.get(k)!] as [string, string]] : []))).toString();
   const extraParams = useMemo(() => new URLSearchParams(extraKey), [extraKey]);
   const filters = {
@@ -87,7 +88,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const candQuery = JSON.stringify(candFilters);
   // The Jobs list uses the same server ranking when signed in with a profile, so a reload shows the same order; filters the
   // ranking cannot apply (city, seniority, hidden, anywhere) fall back to the latest-first search.
-  const candActive = Boolean(session) && hasDefaults && (matches || (!extraKey && !filters.anywhere));
+  const candActive = Boolean(session) && hasDefaults && (geoDone || Boolean(searchParams.get('country')) || filters.anywhere) && (matches || (!extraKey && !filters.anywhere));
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
     (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
     ([, q, i]: [string, string, number]) => {
@@ -204,11 +205,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     }
   };
 
-  const needsCountry = !matches && !implicitCountry && !searchParams.get('country') && !filters.anywhere && Boolean(data?.[0]) && !data![0].country;
+  // The ranked list (signed in) never learns a country from a job search, so ask /api/geo up front whenever none is chosen.
+  const needsCountry = !matches && !implicitCountry && !geoDone && !searchParams.get('country') && !filters.anywhere;
   useEffect(() => {
     if (!needsCountry) return;
     let live = true;
-    fetch('/api/geo').then((r) => r.json()).catch(() => null).then((g) => { if (live) setImplicitCountry(defaultCountry({ geo: g?.country })); });
+    fetch('/api/geo').then((r) => r.json()).catch(() => null).then((g) => { if (live) { setImplicitCountry(defaultCountry({ geo: g?.country })); setGeoDone(true); } });
     return () => { live = false; };
   }, [needsCountry]);
 
@@ -458,7 +460,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <Onboarding />
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6 xl:px-10 md:pb-8">
+      <div className="mx-auto flex w-full max-w-[1760px] flex-1 min-h-0 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6 xl:px-10 md:pb-8">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || undefined)}

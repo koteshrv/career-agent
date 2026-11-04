@@ -3,7 +3,7 @@ import { cn } from '../../lib/utils';
 import { SiteFooter } from '../SiteFooter';
 
 interface PageProps {
-  /** narrow: forms, settings and legal (800px, centred in the frame). wide and full: the whole frame, which is the header's (1440px, centred, same gutters), so content edges line up with the logo and the avatar. */
+  /** narrow: forms, settings and legal (800px, centred in the frame). wide and full: the whole frame, which is the header's (1760px, centred, same gutters), so content edges line up with the logo and the avatar. */
   width?: 'narrow' | 'wide' | 'full';
   className?: string;
   /** Slim site footer (About, privacy, source) at the bottom of the page. Off for full-height workspaces. */
@@ -16,7 +16,7 @@ interface PageProps {
 const measure = { narrow: 'mx-auto max-w-[800px]', wide: '', full: '' } as const;
 
 /**
- * Scrollable page body. Every page sits in the header's frame (1440px, centred, px-4 sm:px-8); a narrow column is centred in it. The footer uses the same frame
+ * Scrollable page body. Every page sits in the header's frame (1760px, centred, px-4 sm:px-8); a narrow column is centred in it. The footer uses the same frame
  * and is pushed to the bottom of the viewport on short pages.
  */
 export function Page({ width = 'narrow', className, footer = true, bottomBar = false, children }: PageProps) {
@@ -25,7 +25,7 @@ export function Page({ width = 'narrow', className, footer = true, bottomBar = f
   return (
     <div className="relative flex-1 min-h-0 overflow-y-auto">
       <div className="flex min-h-full flex-col">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 sm:px-6 xl:px-10">
+        <div className="mx-auto flex w-full max-w-[1760px] flex-1 flex-col px-4 sm:px-6 xl:px-10">
           <div className={cn('w-full flex-1', footer ? 'pt-8 pb-12' : 'py-8 pb-6 md:pb-12', measure[width], className)}>{children}</div>
         </div>
         {/* Clearance below the footer: the tab bar (3.5rem + safe area) below lg, plus the page's own fixed bar if it has one. */}

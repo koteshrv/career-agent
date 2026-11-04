@@ -50,7 +50,7 @@ interface JobsToolbarProps {
 }
 
 /** Search with keyword chips plus three filters, owned by the Jobs page. */
-export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, servedSource }: JobsToolbarProps) {
+export function JobsToolbar({ action, note, compact, servedCountry, servedSource }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
   const keywords = useMemo(() => queryParam.split(',').map((k) => k.trim()).filter(Boolean), [queryParam]);
@@ -240,12 +240,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
     <div className="shrink-0 space-y-3">
       {slot ? createPortal(searchRow, slot) : searchRow}
 
-      {(resultSummary || action) && (
-        <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground">
-          <span aria-live="polite">{resultSummary}</span>
-          {action}
-        </div>
-      )}
+      {action && <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground">{action}</div>}
       <AllFiltersDialog
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
