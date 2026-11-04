@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Gift, Receipt, ShieldCheck } from 'lucide-react';
+import { Check, FileText, Gift, Mail, Receipt, Send, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
@@ -21,7 +21,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What does Pro include?',
-    a: 'Pro is one pass for 30 days with 400 AI credits, on top of everything in Free (search, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile, for the jobs you pick yourself. Credits reset when your next pass starts; they do not roll over.',
+    a: 'Pro is one pass for 30 days with 400 AI credits, on top of everything in Free (search, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile, for the jobs you pick yourself, plus instant Telegram alerts for new matches, checked every 15 minutes. Credits reset when your next pass starts; they do not roll over.',
   },
   {
     q: 'Does it renew? Can I get a refund?',
@@ -44,7 +44,16 @@ const EXAMPLE: { key: string; count: number; noun: [string, string] }[] = [
 const unit = (c: number) => `${creditCount(c)} ${c <= 1 ? 'credit' : 'credits'}`;
 const inr = (amount: number) => formatPrice({ amount, currency: 'INR', interval: 'month' });
 
+/** What Pro adds, each with its own accent so the list scans by colour as well as by word. */
+const PRO_FEATURES: { icon: LucideIcon; tint: string; title: string; body: string }[] = [
+  { icon: Target, tint: 'bg-tint-green', title: 'Match scores and fit summaries', body: 'See how a posting fits your resume before you spend time on it.' },
+  { icon: FileText, tint: 'bg-tint-lavender', title: 'Tailored resumes', body: 'A resume rewritten for each job you pick, from your own experience.' },
+  { icon: Mail, tint: 'bg-tint-pink', title: 'Cover letters, answers and outreach', body: 'Drafts and extension answers grounded in your profile.' },
+  { icon: Send, tint: 'bg-tint-blue', title: 'Instant Telegram alerts', body: 'A message when a new job matches your profile. Matches are checked every 15 minutes.' },
+];
+
 const Tick = () => <Check aria-hidden="true" strokeWidth={2.25} className="size-4 shrink-0 text-success" />;
+const No = () => <><X aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="sr-only">Not included</span></>;
 
 /** The price, as the API states it. With no answer from the API it shows no number: checkout shows what is charged. */
 function PriceBlock({ pricing: p, loading, days }: { pricing?: Pricing; loading: boolean; days: number }) {
@@ -116,12 +125,13 @@ function PricingPlans() {
     ['Export your data any time', <Tick />, <Tick />],
     ['AI credits', `${n(planCredits.free)} a month`, `${n(total)} for ${days} days`],
     ['Match scores, tailored resumes, drafts and answers', 'Only what your credits cover', 'Across all your credits'],
+    ['Instant Telegram alerts for new matches, checked every 15 minutes', <No />, <Tick />],
   ];
 
   return (
     <Page width="wide">
       <header className="max-w-3xl">
-        <p className="text-sm font-medium text-muted-foreground">Pricing</p>
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-tint-lavender px-2.5 py-1 text-sm font-medium text-foreground"><Sparkles aria-hidden="true" className="size-3.5" />Pricing</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">One application for everything.</h1>
         <p className="mt-4 max-w-prose text-base text-muted-foreground">
           Find the job, score your fit, tailor the resume, draft the letter, fill the form and track what happens next, in one place.
@@ -131,10 +141,11 @@ function PricingPlans() {
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex flex-col gap-6">
-        <section aria-label="Pro" className="flex flex-col rounded-md border border-border-strong bg-card p-6 sm:p-8">
+        <section aria-label="Pro" className="flex flex-col rounded-md border-2 border-dot-lavender bg-card p-6 sm:p-8">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-foreground">Pro</h2>
-            {onPro && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Current plan</span>}
+            <span className="rounded-full bg-tint-lavender px-2 py-0.5 text-xs font-medium text-foreground">One pass, no subscription</span>
+            {onPro && <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">Current plan</span>}
           </div>
           <PriceBlock pricing={p} loading={pricing.isLoading} days={days} />
           <p className="mt-3 text-sm text-muted-foreground">
@@ -148,13 +159,21 @@ function PricingPlans() {
               <Button asChild variant="primary" size="lg" className="w-full sm:w-auto"><Link to={to}>{session ? 'Get Pro' : 'Sign in to get Pro'}</Link></Button>
             )}
           </div>
+          <ul className="mt-6 space-y-3 border-t border-border pt-5" aria-label="What Pro adds">
+            {PRO_FEATURES.map(({ icon: Icon, tint, title, body }) => (
+              <li key={title} className="flex gap-3">
+                <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-sm text-foreground ${tint}`}><Icon className="size-4" /></span>
+                <span className="text-sm"><span className="block font-medium text-foreground">{title}</span><span className="block text-muted-foreground">{body}</span></span>
+              </li>
+            ))}
+          </ul>
           <ul className="mt-6 space-y-2 border-t border-border pt-5 text-sm text-muted-foreground">
-            <li className="flex gap-2"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />Paid securely through Razorpay (UPI, cards, netbanking). We never see or store your card.</li>
-            <li className="flex gap-2"><Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0" />The price is the whole amount, and every payment comes with a receipt.</li>
+            <li className="flex gap-2"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />Paid securely through Razorpay (UPI, cards, netbanking). We never see or store your card.</li>
+            <li className="flex gap-2"><Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-dot-blue" />The price is the whole amount, and every payment comes with a receipt.</li>
           </ul>
         </section>
           {p && ledger.length > 0 && (
-            <section aria-labelledby="example" className="rounded-md border border-border bg-card p-6 sm:p-8">
+            <section aria-labelledby="example" className="rounded-md border border-border border-l-4 border-l-dot-green bg-card p-6 sm:p-8">
               <h2 id="example" className="text-lg font-semibold text-foreground">One job search, start to finish</h2>
               <p className="mt-1 text-sm text-muted-foreground">A realistic month of applying, at the costs above.</p>
               <table className="mt-4 w-full text-sm">
@@ -186,7 +205,7 @@ function PricingPlans() {
           )}
         </div>
 
-        <section aria-labelledby="credits" className="rounded-md border border-border bg-card p-6 sm:p-8">
+        <section aria-labelledby="credits" className="rounded-md border border-border border-l-4 border-l-dot-blue bg-card p-6 sm:p-8">
           <h2 id="credits" className="text-lg font-semibold text-foreground">What each action costs</h2>
           <p className="mt-1 text-sm text-muted-foreground">Each AI action spends credits from one pool of {n(total)}. A failed request spends nothing.</p>
           {p ? (
@@ -233,16 +252,16 @@ function PricingPlans() {
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground">
                 <th scope="col" className="px-4 py-3 font-medium"><span className="sr-only">Feature</span></th>
-                <th scope="col" className="w-28 px-3 py-3 font-medium sm:w-44">Free</th>
-                <th scope="col" className="w-28 px-3 py-3 font-medium text-foreground sm:w-44">Pro</th>
+                <th scope="col" className="w-28 bg-tint-blue px-3 py-3 font-medium text-foreground sm:w-44">Free</th>
+                <th scope="col" className="w-28 bg-tint-lavender px-3 py-3 font-medium text-foreground sm:w-44">Pro</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {compare.map(([label, free, pro]) => (
                 <tr key={label}>
                   <th scope="row" className="px-4 py-3 text-left font-normal text-foreground">{label}</th>
-                  <td className="px-3 py-3 text-muted-foreground">{free}</td>
-                  <td className="px-3 py-3 text-foreground">{pro}</td>
+                  <td className="px-3 py-3 text-muted-foreground"><span className="inline-flex items-center gap-1.5">{free}</span></td>
+                  <td className="px-3 py-3 text-foreground"><span className="inline-flex items-center gap-1.5">{pro}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -251,9 +270,9 @@ function PricingPlans() {
         {!session && <p className="mt-3 text-sm text-muted-foreground">Free needs no card. <Link to="/signin" className={a}>Create a free account</Link>.</p>}
       </Section>
 
-      <div className="mt-10 flex items-start gap-3 rounded-md border border-border p-4 text-sm">
-        <Gift aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <p className="text-muted-foreground"><span className="text-foreground">Bring a friend.</span> When someone signs up through your invite link, you each get 20 bonus AI credits that last 60 days. You can earn up to 50 credits from invites in total. Find your link in <Link to="/account" className={a}>Account</Link>.</p>
+      <div className="mt-10 flex items-start gap-3 rounded-md bg-tint-yellow p-4 text-sm">
+        <Gift aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground" />
+        <p className="text-foreground"><span className="font-medium">Bring a friend.</span> When someone signs up through your invite link, you each get 20 bonus AI credits that last 60 days. You can earn up to 50 credits from invites in total. Find your link in <Link to="/account" className={a}>Account</Link>.</p>
       </div>
 
       <Section title="Questions" id="faq">

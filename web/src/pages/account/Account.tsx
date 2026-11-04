@@ -140,7 +140,7 @@ export function Account() {
             This deletes your account and everything kept in it on our servers: your profile, pipeline, match scores, drafts,
             saved answers{keepsFiles ? ', resumes and documents' : ''}
             {isPro && !BETA_FREE ? ', and ends your Pro pass now, with no further charges' : ''}.
-            {BETA_FREE ? ' Your account and everything in it is deleted.' : ' Invoices are kept, detached from your account, as tax law requires. Download your data first from Settings if you want a copy.'} The extension keeps its own copy on your computer until you clear it there.
+            {BETA_FREE ? ' Your account and everything in it is deleted.' : ' Invoices are kept, detached from your account, as tax law requires.'} The extension keeps its own copy on your computer until you clear it there.
           </p>
           <Button variant="danger" className="mt-4" onClick={() => setConfirmOpen(true)}>
             Delete account
