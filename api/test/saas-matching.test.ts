@@ -57,7 +57,7 @@ function stubFetch() {
 
 // ---------------------------------------------------------------- helpers
 
-async function signIn(plan: 'free' | 'basic' | 'pro'): Promise<{ id: string; cookie: string }> {
+async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
   const { rows } = await pool.query('INSERT INTO users (email, email_verified) VALUES ($1, TRUE) RETURNING id', [
     `u${randomBytes(6).toString('hex')}@example.com`,
   ]);
@@ -289,12 +289,10 @@ describe('POST /v1/cron/match', () => {
 
   it('scores only matching new jobs, without spending AI credits, and is idempotent', async () => {
     const pro = await signIn('pro');
-    const free = await signIn('free');
-    const basic = await signIn('basic'); // background matching is Pro-only
+    const free = await signIn('free'); // background matching is Pro-only
     const profile = { target_roles: ['engineer'], excludes: ['senior', 'BadCorp'], country: 'IN' };
     await putProfile(pro.cookie, profile);
     await putProfile(free.cookie, profile);
-    await putProfile(basic.cookie, profile);
     const hit = await seedJob({ title: 'Software Engineer', country_code: 'IN' });
     await seedJob({ title: 'Platform Engineer', workplace_type: 'remote' }); // no country: not matched to an India profile any more
     await seedJob({ title: 'Senior Engineer', country_code: 'IN' });
@@ -492,8 +490,8 @@ describe('POST /v1/cron/digest', () => {
   });
 
   it('is Pro-only and off unless turned on', async () => {
-    const users = { free: await signIn('free'), basic: await signIn('basic'), pro: await signIn('pro'), unset: await signIn('pro') };
-    for (const u of [users.free, users.basic, users.pro]) await putProfile(u.cookie, DAILY);
+    const users = { free: await signIn('free'), pro: await signIn('pro'), unset: await signIn('pro') };
+    for (const u of [users.free, users.pro]) await putProfile(u.cookie, DAILY);
     // A profile stored before digest settings existed: no digest_enabled at all.
     await pool.query(`INSERT INTO user_profiles (user_id, profile) VALUES ($1, '{"skills":[],"target_roles":[],"locations":[],"excludes":[],"min_score":70}')`, [users.unset.id]);
     const job = await seedJob();

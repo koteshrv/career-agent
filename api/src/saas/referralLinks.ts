@@ -129,7 +129,7 @@ export async function referralLinkRoutes(app: FastifyInstance) {
       let granted = { subscriptionId: null as string | null }, rewardStatus: string | null = null, rewardCredits = 0;
       if (!friend) {
         if (l.days < 1) throw new SaasError(409, 'conflict', 'This invite link is not giving access right now.');
-        granted = await grantAdminPass(client, user.id, l.plan, l.days);
+        granted = await grantAdminPass(client, user.id, l.days);
       } else {
         // Friend link: both sides get AI credits. The invitee's are not conditional; the inviter's are withheld (and the reason
         // recorded) for the same network, a throwaway address, a lookalike of their own address, a deleted inviter or once they
@@ -226,7 +226,7 @@ export async function referralLinkRoutes(app: FastifyInstance) {
       body: {
         type: 'object', required: ['note', 'days'],
         properties: {
-          note: { type: 'string', maxLength: 300 }, plan: { type: 'string', enum: ['basic', 'pro'] },
+          note: { type: 'string', maxLength: 300 }, plan: { type: 'string', enum: ['basic', 'pro'] }, // always Pro; 'basic' from admin web builds before 0067
           days: { type: 'integer', minimum: 1, maximum: 3650 }, max_redemptions: { type: ['integer', 'null'], minimum: 1, maximum: 1_000_000 },
           expires_at: { type: ['string', 'null'], maxLength: 40 },
         },
@@ -242,7 +242,7 @@ export async function referralLinkRoutes(app: FastifyInstance) {
     const { rows } = await pool.query(
       `INSERT INTO referral_links (code, note, plan, days, max_redemptions, expires_at, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${LINK_COLS}`,
-      [newCode(), note, b.plan ?? 'basic', b.days, b.max_redemptions ?? null, expires, admin.email]
+      [newCode(), note, 'pro', b.days, b.max_redemptions ?? null, expires, admin.email]
     );
     await audit(admin, 'create_referral', rows[0].id, { code: rows[0].code, note, days: b.days, plan: rows[0].plan });
     return reply.status(201).send({ code: rows[0].code, url: urlOf(rows[0].code), link: rows[0] });

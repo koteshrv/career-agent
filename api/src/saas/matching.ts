@@ -521,7 +521,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
   await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
     for (let row = queue.shift(); row; row = queue.shift()) {
       try {
-        // Free, Basic or lapsed accounts are not counted at all: background matching is Pro-only (or MATCH_ALL_USERS).
+        // Free or lapsed accounts are not counted at all: background matching is Pro-only (or MATCH_ALL_USERS).
         const account = await accountFor(row.user_id);
         if (account.plan !== 'pro' && !matchAllUsers()) continue;
         users++;

@@ -24,8 +24,8 @@ const profile = { firstName: 'Asha', headline: 'Backend engineer', skills: ['Typ
 const draftBody = { kind: 'cover_letter', job: { title: 'Engineer', company: 'Acme' }, profile };
 const resume = 'Asha Rao. Software engineer at Acme 2020-2024. TypeScript, Postgres, Kubernetes. B.Tech IIT Madras 2020.';
 
-/** A signed-in user; Basic and Pro get an active subscription ending in 20 days. Returns the cookie. */
-async function signIn(plan: 'free' | 'basic' | 'pro'): Promise<{ id: string; cookie: string }> {
+/** A signed-in user; Pro gets an active subscription ending in 20 days. Returns the cookie. */
+async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
   const { rows } = await pool.query("INSERT INTO users (email) VALUES ($1) RETURNING id", [
     `u${randomBytes(6).toString('hex')}@example.com`,
   ]);
@@ -112,11 +112,11 @@ describe('/v1/ai metering', () => {
     expect(await used(u.id)).toBe(0);
   });
 
-  it('Pro draft succeeds and costs 0.5 of its 1,000 credits', async () => {
+  it('Pro draft succeeds and costs 0.5 of its 400 credits', async () => {
     const u = await signIn('pro');
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ kind: 'cover_letter', text: 'Dear Acme, ...', creditsLeft: 999.5 });
+    expect(res.json()).toEqual({ kind: 'cover_letter', text: 'Dear Acme, ...', creditsLeft: 399.5 });
     expect(await used(u.id)).toBe(0.5);
     const log = (await pool.query('SELECT * FROM ai_requests WHERE user_id = $1', [u.id])).rows;
     expect(log).toHaveLength(1);
@@ -132,7 +132,7 @@ describe('/v1/ai metering', () => {
     nextReply = scoreAsked;
     const one = await post('/v1/ai/evaluate', u.cookie, { jobs: evalJobs(1), profile });
     expect(one.statusCode).toBe(200);
-    expect(one.json().creditsLeft).toBe(999.5);
+    expect(one.json().creditsLeft).toBe(399.5);
     for (const n of [2, 20]) {
       const before = await used(u.id);
       const res = await post('/v1/ai/evaluate', u.cookie, { jobs: evalJobs(n), profile });
@@ -146,7 +146,7 @@ describe('/v1/ai metering', () => {
 
   it('a bulk evaluation the pool cannot pay is refused whole, a single one still fits', async () => {
     const u = await signIn('pro');
-    await setUsed(u.id, 998.5);   // 1.5 left
+    await setUsed(u.id, 398.5);   // 1.5 left
     nextReply = scoreAsked;
     const calls = modelCalls;
     const bulk = await post('/v1/ai/evaluate', u.cookie, { jobs: evalJobs(5), profile });
@@ -184,7 +184,7 @@ describe('/v1/ai metering', () => {
 
   it('402 out_of_credits { needed, left, resetsAt } when the pool cannot pay, without calling the model', async () => {
     const u = await signIn('pro');
-    await setUsed(u.id, 999.75);
+    await setUsed(u.id, 399.75);
     const res = await post('/v1/ai/draft', u.cookie, draftBody);
     expect(res.statusCode).toBe(402);
     const { resetsAt } = await accountFor(u.id);
@@ -240,7 +240,7 @@ describe('/v1/ai metering', () => {
     const res = await post('/v1/ai/resume-import', u.cookie, { resumeText: resume });
     expect(res.statusCode).toBe(200);
     const { profile: p, creditsLeft } = res.json();
-    expect(creditsLeft).toBe(999.5);
+    expect(creditsLeft).toBe(399.5);
     expect(p.firstName).toBe('Asha');
     expect(p.skills).toEqual(['TypeScript']);
     expect(p.password).toBeUndefined();
@@ -249,20 +249,20 @@ describe('/v1/ai metering', () => {
 
   it('concurrent requests never overspend', async () => {
     const u = await signIn('pro');
-    await setUsed(u.id, 995);
+    await setUsed(u.id, 395);
     process.env.AI_RPM_USER = '100'; // the pool, not the per-minute cap, is under test here
     const results = await Promise.all(Array.from({ length: 20 }, () => post('/v1/ai/draft', u.cookie, draftBody)));
     const codes = results.map((r) => r.statusCode);
     expect(codes.filter((c) => c === 200)).toHaveLength(10);
     expect(codes.filter((c) => c === 402)).toHaveLength(10);
-    expect(await used(u.id)).toBe(1000);
+    expect(await used(u.id)).toBe(400);
     delete process.env.AI_RPM_USER;
   });
 });
 
 describe('monthly credits', () => {
   afterEach(() => {
-    for (const k of ['AI_CREDITS_FREE', 'AI_CREDITS_BASIC', 'AI_CREDITS_PAID', 'AI_CREDIT_WEIGHTS', 'AI_DAILY_FREE']) delete process.env[k];
+    for (const k of ['AI_CREDITS_FREE', 'AI_CREDITS_PRO', 'AI_CREDITS_BASIC', 'AI_CREDIT_WEIGHTS', 'AI_DAILY_FREE']) delete process.env[k];
   });
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -309,12 +309,16 @@ describe('monthly credits', () => {
     expect(creditPeriod(null, new Date('2026-03-31T23:59:59Z')).end).toEqual(new Date('2026-04-01T00:00:00Z'));
   });
 
-  it('AI_CREDITS_FREE / _BASIC / _PAID and AI_CREDIT_WEIGHTS override; malformed values keep the defaults', async () => {
-    expect([planCredits('free'), planCredits('basic'), planCredits('pro')]).toEqual([10, 400, 1000]);
+  it('AI_CREDITS_FREE / _PRO (old name _BASIC) and AI_CREDIT_WEIGHTS override; malformed values keep the defaults', async () => {
+    expect([planCredits('free'), planCredits('pro')]).toEqual([10, 400]);
+    process.env.AI_CREDITS_BASIC = '500';
+    expect(planCredits('pro')).toBe(500);
+    process.env.AI_CREDITS_PRO = '600';
+    expect(planCredits('pro')).toBe(600);
     process.env.AI_CREDITS_FREE = '3';
-    process.env.AI_CREDITS_BASIC = '-1';
-    process.env.AI_CREDITS_PAID = '1.5';
-    expect([planCredits('free'), planCredits('basic'), planCredits('pro')]).toEqual([3, 400, 1000]);
+    process.env.AI_CREDITS_PRO = '1.5';
+    delete process.env.AI_CREDITS_BASIC;
+    expect([planCredits('free'), planCredits('pro')]).toEqual([3, 400]);
     process.env.AI_CREDIT_WEIGHTS = JSON.stringify({ draft: 3, answer: 0.3, tailor: -2, evaluate: 'x', evaluate_bulk: 3.25, resume_import: 0.75 });
     expect(creditWeights()).toEqual({ ...WEIGHTS, draft: 3, evaluate_bulk: 3.25, resume_import: 0.75 });
     const u = await signIn('free');
@@ -359,18 +363,16 @@ describe('monthly credits', () => {
     expect(j.usage.creditsIncluded).toBe(10);
   });
 
-  it('Pro: 1,000 and Basic: 400 on the subscription period, not the calendar month', async () => {
+  it('Pro: 400 on the subscription period, not the calendar month', async () => {
     const pro = await signIn('pro');
     const usage = await getUsage(pro.id);
-    expect(usage.credits).toMatchObject({ used: 0, limit: 1000 });
-    expect(usage.creditsIncluded).toBe(1000);
+    expect(usage.credits).toMatchObject({ used: 0, limit: 400 });
+    expect(usage.creditsIncluded).toBe(400);
     expect(usage.resets_at).not.toBe(nextMonth);
-    const basic = await signIn('basic');
-    expect((await getUsage(basic.id)).credits).toMatchObject({ used: 0, limit: 400 });
-    expect((await getSessionPayload(basic.id)).entitlements).toEqual(entitlementsFor('pro'));
-    expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().creditsLeft).toBe(399.5);
-    await setUsed(basic.id, 400);
-    expect((await post('/v1/ai/draft', basic.cookie, draftBody)).json().error).toMatch(/Credits reset on/);
+    expect((await getSessionPayload(pro.id)).entitlements).toEqual(entitlementsFor('pro'));
+    expect((await post('/v1/ai/draft', pro.cookie, draftBody)).json().creditsLeft).toBe(399.5);
+    await setUsed(pro.id, 400);
+    expect((await post('/v1/ai/draft', pro.cookie, draftBody)).json().error).toMatch(/Credits reset on/);
   });
 
   it('a 3-month period resets credits every month', async () => {
@@ -380,10 +382,10 @@ describe('monthly credits', () => {
     const days = (Date.parse(a.resetsAt) - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(10);
     expect(days).toBeLessThan(18);
-    await setUsed(u.id, 1000);
+    await setUsed(u.id, 400);
     // The next month of the same 3-month period starts with a full pool.
     await pool.query("UPDATE subscriptions SET current_period_end = now() + interval '45 days' WHERE user_id = $1", [u.id]);
-    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0, limit: 1000 });
+    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0, limit: 400 });
   });
 });
 

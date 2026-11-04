@@ -63,7 +63,7 @@ export function envLimits<K extends string>(name: string, defaults: Record<K, nu
 const daily = (tier: 'free' | 'paid') => envLimits(tier === 'free' ? 'AI_DAILY_FREE' : 'AI_DAILY_PAID', DAILY_DEFAULTS[tier]);
 
 export function limitsFor(plan: PlanId) {
-  const tier = plan === 'free' ? 'free' : 'paid'; // Basic pays: its 400 credits need the paid safety caps
+  const tier = plan === 'free' ? 'free' : 'paid'; 
   return {
     rpm: num('AI_RPM_USER', 10),
     daily: daily(tier),

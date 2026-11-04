@@ -60,7 +60,7 @@ function stubFetch() {
 
 // ---------------------------------------------------------------- helpers
 
-async function signIn(plan: 'free' | 'basic' | 'pro'): Promise<{ id: string; cookie: string }> {
+async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
   const { rows } = await pool.query('INSERT INTO users (email, email_verified) VALUES ($1, TRUE) RETURNING id', [
     `u${randomBytes(6).toString('hex')}@example.com`,
   ]);
@@ -461,13 +461,13 @@ describe('AI caps', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       plan: 'pro',
-      usage: { credits: { used: 0, limit: 1000 }, resets_at: expect.any(String) },
+      usage: { credits: { used: 0, limit: 400 }, resets_at: expect.any(String) },
       today: { score: 1, draft: 1, tailor: 0, resume_import: 0, autofill_map: 1 },
       month_tokens: 600,
       limits: { rpm: 10, daily: { score: 100, draft: 50, tailor: 25, resume_import: 15, autofill_map: 300 }, month_tokens: 10_000_000 },
       daily_limits: { score: { limit: 100, used: 1, unit: 'calls' }, autofill_map: { limit: 300, used: 1, unit: 'calls' } },
       weights: { evaluate: 0.5, evaluate_bulk: 2 },
-      monthly_credits: { used: 0, total: 1000 },
+      monthly_credits: { used: 0, total: 400 },
     });
   });
 });
@@ -792,12 +792,11 @@ describe('Telegram alerts', () => {
 
   it('POST /v1/telegram/link is Pro-only and needs the bot configured', async () => {
     const free = await signIn('free');
-    const basic = await signIn('basic');
     const pro = await signIn('pro');
     expect((await json('POST', '/v1/telegram/link', null)).statusCode).toBe(401);
     expect((await json('POST', '/v1/telegram/link', pro.cookie)).statusCode).toBe(503);
     enable();
-    for (const u of [free, basic]) {
+    for (const u of [free]) {
       const res = await json('POST', '/v1/telegram/link', u.cookie);
       expect(res.statusCode).toBe(403);
       expect(res.json().code).toBe('upgrade_required');
@@ -906,6 +905,39 @@ describe('Telegram alerts', () => {
     // Connecting again clears it.
     await hook(update(`/start ${await link(u.cookie)}`));
     expect((await get('/v1/telegram/link', u.cookie)).json()).toMatchObject({ linked: true, blocked: false });
+  });
+
+  it("a pass stored as 'basic' (sold as Pro before 0067) links Telegram and gets instant alerts, before and after the migration", async () => {
+    scoreBy({ 'SDE-2': 88 });
+    enable();
+    const u = await signIn('free');
+    await pool.query(
+      `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end, cancel_at_period_end, once)
+       VALUES ($1, 'razorpay', $2, 'basic', 'active', 'month', 'INR', 149, NOW() + INTERVAL '20 days', TRUE, TRUE)`, [u.id, `order_${u.id}`]
+    );
+    await putProfile(u.cookie, { target_roles: ['SDE'], min_score: 75 });
+    await hook(update(`/start ${await link(u.cookie)}`));
+    // Migration 0067, twice: idempotent.
+    const migration = readFileSync(path.join(__dirname, '../migrations/0067_single_pro_plan.sql'), 'utf8');
+    for (let i = 0; i < 2; i++) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(migration);
+        await client.query('COMMIT');
+      } finally { client.release(); }
+    }
+    expect((await pool.query('SELECT plan FROM subscriptions WHERE user_id = $1', [u.id])).rows).toEqual([{ plan: 'pro' }]);
+    expect((await get('/v1/auth/session', u.cookie)).json().subscription).toMatchObject({ plan: 'pro', status: 'active' });
+    expect((await link(u.cookie))).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect((await json('POST', '/v1/telegram/test', u.cookie)).statusCode).toBe(204);
+    telegramSent = [];
+
+    await seedJob({ company: 'Razorpay', title: 'SDE-2' });
+    expect((await cronMatch()).json()).toMatchObject({ users: 1 });
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0]).toMatchObject({ chat_id: '4242' });
+    expect(telegramSent[0].text).toContain('Razorpay');
   });
 
   it('sends nothing to free users, users under their min_score or users who turned instant alerts off', async () => {

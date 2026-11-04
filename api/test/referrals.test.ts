@@ -49,7 +49,7 @@ describe('referral links', () => {
   it('counts a click once per visitor in 30 minutes, ignores bots, and exposes only days and plan', async () => {
     const { code } = await mk({ days: 7 });
     const v = await call(null, 'GET', `/v1/ref/${code}`);
-    expect(v.json()).toEqual({ valid: true, days: 7, plan: 'basic' });
+    expect(v.json()).toEqual({ valid: true, days: 7, plan: 'pro' });
     await call(null, 'GET', `/v1/ref/${code}`);
     await call(null, 'GET', `/v1/ref/${code}`, undefined, { 'user-agent': 'Slackbot-LinkExpanding 1.0' });
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM referral_clicks')).rows[0].n).toBe(1);
@@ -68,9 +68,9 @@ describe('referral links', () => {
     const r = await call(u, 'POST', `/v1/ref/${code}/redeem`, {});
     expect(r.statusCode).toBe(200);
     const s = (await pool.query(`SELECT provider, status, plan, amount, once, current_period_end - now() AS left FROM subscriptions WHERE user_id = $1`, [u.id])).rows[0];
-    expect(s).toMatchObject({ provider: 'admin', status: 'active', plan: 'basic', amount: 0, once: true });
+    expect(s).toMatchObject({ provider: 'admin', status: 'active', plan: 'pro', amount: 0, once: true });
     expect(s.left.days).toBeGreaterThanOrEqual(13);
-    expect((await call(u, 'GET', '/v1/auth/session')).json().subscription).toMatchObject({ plan: 'basic', status: 'active' });
+    expect((await call(u, 'GET', '/v1/auth/session')).json().subscription).toMatchObject({ plan: 'pro', status: 'active' });
     const again = await call(u, 'POST', `/v1/ref/${code}/redeem`, {});
     expect(again.statusCode).toBe(409);
     expect(again.json().error).toMatch(/already used/);
@@ -184,6 +184,7 @@ describe('admin extras', () => {
     const emails = async (qs: string) => (await as('GET', `/v1/admin/users?${qs}`)).json().items.map((u: any) => u.email);
     expect(await emails('q=corp')).toEqual(['bob@corp.io']);
     expect(await emails('plan=pro')).toEqual(['alice@example.com']);
+    expect(await emails('plan=basic')).toEqual(['alice@example.com']); // admin web builds before 0067
     expect((await emails('plan=free')).sort()).toEqual(['bob@corp.io', ADMIN]);
     expect((await as('GET', '/v1/admin/users?plan=gold')).statusCode).toBe(400);
   });
@@ -239,7 +240,7 @@ describe('user invite links (AI credits)', () => {
     const payer = await user();
     await pool.query(
       `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
-       VALUES ($1, 'razorpay', 'sub_x', 'basic', 'active', 'month', 'INR', 149, now() + interval '5 days')`, [payer.id]
+       VALUES ($1, 'razorpay', 'sub_x', 'pro', 'active', 'month', 'INR', 149, now() + interval '5 days')`, [payer.id]
     );
     expect((await redeem(payer, code)).statusCode).toBe(200);
     expect(await bonus(payer.id)).toBe(20);

@@ -115,7 +115,7 @@ describe('overview and users', () => {
     await job('Acme', 'Dev');
     await pool.query(`INSERT INTO app_feedback (user_id, kind, message, ip_hash) VALUES ($1, 'bug', 'hi', 'h')`, [a.id]);
     let o = (await as('GET', '/v1/admin/overview')).json();
-    expect(o.users).toMatchObject({ total: 3, signups_24h: 3, signups_7d: 3, by_plan: { free: 2, basic: 0, pro: 1 } });
+    expect(o.users).toMatchObject({ total: 3, signups_24h: 3, signups_7d: 3, by_plan: { free: 2, basic: 0, pro: 1 } }); // basic: always 0, for older admin webs
     expect(o.active_passes).toBe(1);
     expect(o.early_joiner).toEqual({ limit: 200, taken: 0 });
     expect(o.jobs).toEqual({ total: 1, active: 1, visible: 1 });
@@ -162,16 +162,19 @@ describe('user actions', () => {
 
   it('grants a pass the plan logic honours, extends it, and leaves reconcile alone', async () => {
     const a = await user();
+    // 'basic' is what admin web builds before 0067 send: it is Pro, like no plan at all.
     const first = await as('POST', `/v1/admin/users/${a.id}/pass`, { plan: 'basic', days: 10 });
-    expect(first.json().subscription).toMatchObject({ plan: 'basic', status: 'active', provider: 'admin', once: true });
+    expect(first.json().subscription).toMatchObject({ plan: 'pro', status: 'active', provider: 'admin', once: true });
     const end1 = new Date(first.json().subscription.currentPeriodEnd).getTime();
     const second = await as('POST', `/v1/admin/users/${a.id}/pass`, { plan: 'basic', days: 5 });
     expect(new Date(second.json().subscription.currentPeriodEnd).getTime() - end1).toBe(5 * 86_400_000);
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM subscriptions WHERE user_id = $1', [a.id])).rows[0].n).toBe(1);
     const d = (await as('GET', `/v1/admin/users/${a.id}`)).json();
     expect(d.usage.credits.limit).toBe(400);
-    await as('POST', `/v1/admin/users/${a.id}/pass`, { plan: 'pro', days: 3 });
-    expect((await as('GET', `/v1/admin/users/${a.id}`)).json().subscription.plan).toBe('pro');
+    const third = (await as('POST', `/v1/admin/users/${a.id}/pass`, { days: 3 })).json().subscription;
+    expect(third).toMatchObject({ plan: 'pro' });
+    expect(new Date(third.currentPeriodEnd).getTime() - end1).toBe(8 * 86_400_000); // one pass, extended again
+    expect((await pool.query('SELECT plan FROM subscriptions WHERE user_id = $1', [a.id])).rows).toEqual([{ plan: 'pro' }]);
     // A grant after a live paid period starts when that ends.
     const b = await user();
     await pool.query(
@@ -185,8 +188,8 @@ describe('user actions', () => {
     const { reconcileSubscriptions } = await import('../src/saas/billing');
     expect(await reconcileSubscriptions()).toMatchObject({ checked: 0 });
     const pay = (await as('GET', '/v1/admin/payments')).json();
-    expect(pay.subscriptions).toHaveLength(4);
-    expect(pay.subscriptions.filter((s: any) => s.email === a.email)).toHaveLength(2);
+    expect(pay.subscriptions).toHaveLength(3);
+    expect(pay.subscriptions.filter((s: any) => s.email === a.email)).toHaveLength(1);
     expect(pay.subscriptions[0]).toMatchObject({ provider: 'admin', email: b.email });
   });
 

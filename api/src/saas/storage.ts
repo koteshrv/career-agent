@@ -26,7 +26,7 @@ import { getDetails, listAnswers, listDrafts, listPipeline } from './sync';
  * S3_ENDPOINT=http://host:9000 and S3_REGION=us-east-1; S3_FORCE_PATH_STYLE is not needed. Turning S3 on does not move
  * existing local files: scripts/migrate-storage-to-s3.ts uploads them.
  * STORAGE_DIR (default ./.data/storage), FILE_ENC_KEY (base64 of 32 bytes; required in production),
- * RESUME_LIMIT_FREE (5), RESUME_LIMIT_BASIC (5), RESUME_LIMIT_PAID (10: Pro), RESUME_MAX_BYTES (2 MiB), DOCS_KEEP_FREE (5), DOCS_KEEP_PAID (30),
+ * RESUME_LIMIT_PAID (10, every plan), RESUME_MAX_BYTES (2 MiB), DOCS_KEEP_FREE (5), DOCS_KEEP_PAID (30),
  * DOCS_TTL_DAYS (90).
  */
 const env = (name: string, fallback = '') => process.env[name] || fallback;
@@ -34,7 +34,7 @@ const envInt = (name: string, fallback: number) => {
   const n = parseInt(process.env[name] ?? '', 10);
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 };
-// Pro only: Basic keeps Free's storage, except for its own resume limit.
+// Pro keeps more generated documents than Free.
 const isPaid = async (userId: string) => (await accountFor(userId)).plan === 'pro';
 // Same for every plan: usage is limited by credits, not resume count.
 const resumeLimitFor = async (_userId: string) => envInt('RESUME_LIMIT_PAID', 10);

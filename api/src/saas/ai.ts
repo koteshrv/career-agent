@@ -553,8 +553,8 @@ const credits = (q: number) => { const n = q / 4; return `${n} credit${n === 1 ?
 export function outOfCredits(reply: FastifyReply, account: Account, neededQ: number, leftQ: number) {
   const reset = resetDay(account.resetsAt);
   const need = `This needs ${credits(neededQ)} and you have ${leftQ / 4}`;
-  // 'basic' is the pass sold as "Pro"; a paid account has nothing higher to upgrade to.
-  const error = account.plan === 'pro' || account.plan === 'basic'
+  // A paid account has nothing higher to upgrade to.
+  const error = account.plan === 'pro'
     ? `${need} left this billing month. Credits reset on ${reset}.`
     : `${need} of this month's free credits left. Upgrade to Pro for more, or wait for the reset on ${reset}.`;
   return fail(reply, 402, 'out_of_credits', error, { needed: neededQ / 4, left: leftQ / 4, resetsAt: account.resetsAt });

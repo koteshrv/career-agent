@@ -5,7 +5,7 @@ import type { Feature, PlanId, Usage } from './session';
 /**
  * One weighted pool of AI credits a month, what a plan sells (the daily caps, token caps and budget pause of
  * src/saas/caps.ts are extra safety under it). Free: AI_CREDITS_FREE (10) per calendar month (UTC).
- * Basic: AI_CREDITS_BASIC (400) and Pro: AI_CREDITS_PAID (1,000), per billing month. Each kind of call spends its weight (AI_CREDIT_WEIGHTS, JSON merged over
+ * Pro: AI_CREDITS_PRO (400; the old name AI_CREDITS_BASIC is still read) per billing month. Each kind of call spends its weight (AI_CREDIT_WEIGHTS, JSON merged over
  * the defaults): a single-job evaluation 0.5, a bulk evaluation (2..20 jobs in one call) 2 flat per call, a cover letter or cold
  * email 0.5, a tailored resume 1, a resume import 0.5, an extension answer (draft-answer, or an autofill-map call that
  * reaches the model) 0.25. Usage is stored in quarter-credits, so
@@ -29,13 +29,14 @@ export function creditWeights(): Record<CreditKind, number> {
 }
 
 /** A plan's credits a month (an integer >= 0). */
-const CREDITS: Record<PlanId, [string, number]> = {
-  free: ['AI_CREDITS_FREE', 10], basic: ['AI_CREDITS_BASIC', 400], pro: ['AI_CREDITS_PAID', 1000],
+const CREDITS: Record<PlanId, [string[], number]> = {
+  free: [['AI_CREDITS_FREE'], 10], pro: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], 400],
 };
 export function planCredits(plan: PlanId): number {
-  const [name, fallback] = CREDITS[plan];
-  const n = Number(process.env[name]);
-  return process.env[name] && Number.isInteger(n) && n >= 0 ? n : fallback;
+  const [names, fallback] = CREDITS[plan];
+  const raw = names.map((k) => process.env[k]).find((v) => v);
+  const n = Number(raw);
+  return raw && Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
 /** ai_requests.feature (and entitlement) -> what it spends. background_match spends nothing. */
@@ -52,7 +53,7 @@ const PLAN_FEATURES: Feature[] = ['ai_evaluate', 'ai_drafts', 'ai_resume_import'
 /**
  * Contract section 7, the server's single definition. With `credits` (the account's monthly credits) every plan gets
  * the metered features while it has a pool, so AI_CREDITS_FREE=0 takes AI off Free (403 upgrade_required). Without,
- * the plan alone: background matching passes none, so it stays Pro-only (not Basic).
+ * the plan alone: background matching passes none, so it stays Pro-only.
  */
 // ponytail: bonus credits do not count here, so with AI_CREDITS_FREE=0 a Free account cannot spend referral credits;
 // pass included + bonus if Free ever goes to 0.

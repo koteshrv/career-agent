@@ -15,9 +15,7 @@ import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 
 process.env.DATABASE_URL =
   process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/postgres';
-process.env.PRICE_INR_MONTHLY = '299';
-process.env.PRICE_INR_QUARTERLY = '799';
-process.env.PRICE_INR_BASIC_MONTHLY = '149';
+process.env.PRICE_INR_BASIC_MONTHLY = '149'; // the old name of PRICE_INR_PRO_MONTHLY, as prod .env sets it
 process.env.REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 process.env.ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 // Arbitrary header name — the point of TRUSTED_IP_HEADER being configurable

@@ -7,7 +7,8 @@ import { getSubscription } from './billing';
 import { accountFor, entitlementsFor, getUsage, type CreditKind } from './credits';
 
 // Shapes the web client reads (career-agent-web src/lib/saas/types.ts).
-export type PlanId = 'free' | 'basic' | 'pro';
+// One paid plan, Pro (migration 0067 renamed the old 'basic' rows). Web builds still send 'basic'; it is read as 'pro'.
+export type PlanId = 'free' | 'pro';
 // Only features with a route behind them: an entitlement the API cannot
 // serve is a promise to the client it has to break. ai_requests.feature is a
 // plain text column, so rows logged under a retired name stay readable.
@@ -34,7 +35,7 @@ export interface Subscription {
   pastDue: boolean;
   /** A one-time payment (no auto-renew): Pro ends at currentPeriodEnd unless the user pays again. */
   once: boolean;
-  /** A switch scheduled for currentPeriodEnd (Pro -> Basic at renewal), or null. */
+  /** A plan switch recorded on the row before there was one paid plan; only older rows have it. */
   nextPlan: PlanId | null;
 }
 /**

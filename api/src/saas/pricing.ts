@@ -23,7 +23,7 @@ export const VALIDITY_DAYS = 30;
 export async function earlyTaken(): Promise<number> {
   const { rows } = await pool.query(
     `SELECT COUNT(*)::int AS n FROM invoices i JOIN subscriptions s ON s.id = i.subscription_id
-     WHERE i.status = 'paid' AND s.once AND s.plan = 'basic' AND s.provider = 'razorpay'`
+     WHERE i.status = 'paid' AND s.once AND s.plan = 'pro' AND s.provider = 'razorpay'`
   );
   return rows[0].n;
 }
@@ -54,7 +54,7 @@ export async function pricingPayload() {
     list: listPaise() / 100,
     price: paise / 100,
     early: { active: early, limit, taken: Math.min(taken, limit), left: Math.max(0, limit - taken) },
-    credits: planCredits('basic'),
+    credits: planCredits('pro'),
     validity_days: VALIDITY_DAYS,
     per_action: ACTIONS.map(({ kind, key, label, description }) => ({ key, label, description, credits: w[kind] })),
   };
