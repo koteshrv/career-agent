@@ -54,13 +54,13 @@ const PRO_FEATURES: { icon: LucideIcon; tint: string; title: string; body: strin
 ];
 
 /** Accent per action; an action the API adds later falls back to the sparkle. */
-const ACTION_LOOK: Record<string, { icon: LucideIcon; tint: string }> = {
-  score: { icon: Target, tint: 'bg-tint-green' },
-  tailor: { icon: FileText, tint: 'bg-tint-lavender' },
-  draft: { icon: Mail, tint: 'bg-tint-pink' },
-  answer: { icon: MessageSquareText, tint: 'bg-tint-blue' },
+const ACTION_LOOK: Record<string, { icon: LucideIcon; tint: string; dot: string }> = {
+  score: { icon: Target, tint: 'bg-tint-green', dot: 'bg-dot-green' },
+  tailor: { icon: FileText, tint: 'bg-tint-lavender', dot: 'bg-dot-lavender' },
+  draft: { icon: Mail, tint: 'bg-tint-pink', dot: 'bg-dot-pink' },
+  answer: { icon: MessageSquareText, tint: 'bg-tint-blue', dot: 'bg-dot-blue' },
 };
-const lookFor = (key: string) => ACTION_LOOK[key] ?? { icon: Sparkles, tint: 'bg-tint-yellow' };
+const lookFor = (key: string) => ACTION_LOOK[key] ?? { icon: Sparkles, tint: 'bg-tint-yellow', dot: 'bg-dot-yellow' };
 
 const Tick = () => <Check aria-hidden="true" strokeWidth={2.25} className="size-4 shrink-0 text-success" />;
 const No = () => <><X aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="sr-only">Not included</span></>;
@@ -188,19 +188,19 @@ function PricingPlans() {
           <h2 id="credits" className="text-lg font-semibold text-foreground">What {n(total)} credits buy</h2>
           <p className="mt-1 text-sm text-muted-foreground">One pool for every AI action. A failed request spends nothing.</p>
           {p ? (
-            <ul className="mt-2 divide-y divide-border">
+            <ul className="mt-3 divide-y divide-border">
               {p.per_action.filter((x) => x.key !== 'score_bulk').map((x) => {
                 const { icon: Icon, tint } = lookFor(x.key);
                 return (
-                  <li key={x.key} className="flex items-start gap-3 py-4">
-                    <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-sm text-foreground ${tint}`}><Icon className="size-4" /></span>
+                  <li key={x.key} className="flex items-center gap-3 py-3.5">
+                    <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-sm text-foreground ${tint}`}><Icon className="size-5" /></span>
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="block font-medium text-foreground">{x.label}</span>
                       <span className="block text-muted-foreground">{x.description}</span>
                     </span>
                     <span className="shrink-0 text-right tabular-nums">
-                      <span className="block text-lg font-semibold leading-tight text-foreground">about {n(Math.floor(total / x.credits + 1e-9))}</span>
-                      <span className="block text-xs text-muted-foreground">{unit(x.credits)} each</span>
+                      <span className="block text-2xl font-semibold leading-none text-foreground">{n(Math.floor(total / x.credits + 1e-9))}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">{unit(x.credits)} each</span>
                     </span>
                   </li>
                 );
@@ -211,26 +211,33 @@ function PricingPlans() {
               {pricing.isLoading ? 'Loading the credit costs.' : 'The credit costs could not be loaded right now.'} <Link to="/help/ai-credits" className={a}>AI credits and limits</Link> lists them.
             </p>
           )}
-          <p className="text-xs text-muted-foreground">Each figure is if you spend every credit on that one thing; in practice you mix. <Link to="/help/ai-credits" className={a}>AI credits and limits</Link></p>
+          <p className="text-xs text-muted-foreground">Each count is if you spend every credit on that one thing; in practice you mix. <Link to="/help/ai-credits" className={a}>AI credits and limits</Link></p>
 
           {p && ledger.length > 0 && (
-            <div className="mt-6 rounded-sm bg-muted/50 p-4 sm:p-5" role="group" aria-labelledby="example">
-              <h3 id="example" className="text-base font-semibold text-foreground">One job search, start to finish</h3>
-              <p className="mt-1 text-sm text-foreground">
-                {ledger.map((r) => `${r.count} ${r.noun[r.count === 1 ? 0 : 1]}`).join(', ')}.
+            <div className="mt-6 rounded-sm border border-border bg-muted/40 p-4 sm:p-5" role="group" aria-labelledby="example">
+              <h3 id="example" className="text-base font-semibold text-foreground">Example: one whole job search</h3>
+              <p className="mt-1 flex items-baseline gap-2 text-sm text-muted-foreground">
+                <span className="text-3xl font-semibold tabular-nums leading-none text-foreground">{creditCount(spent)}</span>
+                credits of {n(total)}, and {creditCount(Math.max(0, total - spent))} still yours.
               </p>
-              <p className="mt-3 text-sm text-muted-foreground"><span className="text-2xl font-semibold tabular-nums text-foreground">{creditCount(spent)}</span> of {n(total)} credits spent, <span className="font-medium tabular-nums text-foreground">{creditCount(Math.max(0, total - spent))}</span> left for the next one.</p>
-              <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-tint-green" role="img" aria-label={`${creditCount(spent)} of ${n(total)} credits used in this example, ${creditCount(Math.max(0, total - spent))} left`}>
-                <span className="h-full bg-dot-green" style={{ width: `${Math.max(2, (spent / total) * 100)}%` }} />
+              <div className="mt-3 flex h-4 gap-px overflow-hidden rounded-full bg-border" role="img" aria-label={`Example only: ${ledger.map((r) => `${r.count} ${r.noun[r.count === 1 ? 0 : 1]}`).join(', ')} use ${creditCount(spent)} of ${n(total)} credits, ${creditCount(Math.max(0, total - spent))} left`}>
+                {ledger.map((r) => <span key={r.key} className={`h-full ${lookFor(r.key).dot}`} style={{ width: `${(r.sum / total) * 100}%`, minWidth: 4 }} />)}
               </div>
-              <p className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Used in this example</span><span>Still yours</span></p>
-              <p className="mt-3 text-xs text-muted-foreground">An illustration at the costs above, not a limit on how you spend them. Searching, filtering, tracking and autofill cost nothing.</p>
+              <ul className="mt-3 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
+                {ledger.map((r) => (
+                  <li key={r.key} className="flex items-center gap-2 text-foreground">
+                    <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${lookFor(r.key).dot}`} />
+                    <span className="min-w-0">{r.count} {r.noun[r.count === 1 ? 0 : 1]} <span className="tabular-nums text-muted-foreground">({creditCount(r.sum)})</span></span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs text-muted-foreground">An example at the costs above, not a limit on how you spend them. Searching, filtering, tracking and autofill cost nothing.</p>
             </div>
           )}
 
-          <div className="mt-auto flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-foreground">
-              {p ? <><span className="text-2xl font-semibold tabular-nums">{inr(p.price)}</span> <span className="text-muted-foreground">once, for {days} days{p.early.active ? `. Early-joiner price, then ${inr(p.list)}.` : '.'}</span></> : <span className="text-muted-foreground">Checkout shows the price before you pay.</span>}
+          <div className="mt-auto flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm">
+              {p ? <><span className="block text-3xl font-semibold tabular-nums leading-none text-foreground">{inr(p.price)}</span><span className="mt-1 block text-muted-foreground">once, for {days} days{p.early.active ? `. Early-joiner price, then ${inr(p.list)}.` : '.'}</span></> : <span className="text-muted-foreground">Checkout shows the price before you pay.</span>}
             </p>
             {onPro ? (
               <Button asChild className="w-full sm:w-auto"><Link to="/account/billing">Manage billing</Link></Button>
