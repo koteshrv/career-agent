@@ -451,7 +451,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <Onboarding />
-      <div className="mx-auto flex w-full max-w-[1920px] flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col gap-4 px-4 pt-5 pb-3 sm:px-8 md:pb-6">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             servedCountry={data?.[0]?.country ?? undefined}

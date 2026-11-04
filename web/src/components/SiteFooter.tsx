@@ -34,7 +34,7 @@ function FooterLinks() {
 export function SiteFooter() {
   return (
     <footer className="border-t border-border text-xs text-muted-foreground">
-      <div className="mx-auto flex w-full max-w-[1920px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-5 sm:px-8">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-5 sm:px-8">
         <FooterLinks />
       </div>
     </footer>
@@ -49,7 +49,7 @@ export function WorkspaceFooter() {
   if (!WORKSPACES.some((w) => pathname === w || pathname.startsWith(`${w}/`))) return null;
   return (
     <footer className="hidden shrink-0 border-t border-border text-xs text-muted-foreground lg:block">
-      <nav aria-label="Site" className="no-scrollbar mx-auto flex w-full max-w-[1920px] items-center gap-x-5 overflow-x-auto whitespace-nowrap px-4 py-3 sm:px-8">
+      <nav aria-label="Site" className="no-scrollbar mx-auto flex w-full max-w-[1440px] items-center gap-x-5 overflow-x-auto whitespace-nowrap px-4 py-3 sm:px-8">
         <FooterLinks />
       </nav>
     </footer>

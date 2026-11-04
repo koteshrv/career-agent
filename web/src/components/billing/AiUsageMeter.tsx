@@ -10,7 +10,6 @@ const LABEL: Record<string, string> = {
 const label = (k: string) => LABEL[k] ?? k.replace(/^ai_/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 /** "What costs credits": the response's weights when present, else the beta defaults. */
 const COSTS: Array<[string, string[], number]> = [
-  ['Bulk evaluation (up to 20 jobs)', ['bulk_evaluate', 'evaluate_bulk', 'bulk'], 2],
   ['Single evaluation', ['evaluate', 'score'], 0.5],
   ['Cover letter', ['draft', 'cover_letter'], 0.5],
   ['Resume import', ['resume_import'], 0.5],

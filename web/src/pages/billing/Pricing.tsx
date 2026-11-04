@@ -200,7 +200,7 @@ function PricingPlans() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {p.per_action.map((x) => (
+                {p.per_action.filter((x) => x.key !== 'score_bulk').map((x) => (
                   <tr key={x.key} className="align-top">
                     <th scope="row" className="py-3 pr-3 text-left font-normal">
                       <span className="text-foreground">{x.label}</span>

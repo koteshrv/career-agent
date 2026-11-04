@@ -233,13 +233,14 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   );
 
   const searchRow = (
-    <div className="flex w-full items-center gap-2">
+    // In the header the Filters button hangs off the search's right edge, so the input itself stays on the centre axis.
+    <div className={cn('flex w-full items-center gap-2', slot && 'relative')}>
       {searchForm}
       <button
         type="button"
         aria-haspopup="dialog"
         onClick={() => setFiltersOpen(true)}
-        className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
+        className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer', slot && 'absolute left-full top-0 ml-2')}
       >
         <SlidersHorizontal className="size-3.5" aria-hidden="true" />
         Filters
