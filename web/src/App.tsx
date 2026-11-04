@@ -2,6 +2,7 @@ import { BETA_FREE } from './lib/beta';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { lazy, Suspense, useEffect } from 'react';
 import { Header } from './components/Header';
+import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { BottomTabs } from './components/BottomTabs';
 import { Landing } from './pages/Landing';
 import { CompanyPage, CompaniesIndex, SkillPage, SkillsIndex, InsightPage, InsightsIndex } from './pages/Stats';
@@ -84,6 +85,7 @@ function App() {
               <>
                 <div className="h-[100dvh] flex flex-col bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-foreground">
                   <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xs focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
+                  <AnnouncementBanner />
                   <Header />
                   <ResumeImportDialog />
                   <ErrorBoundary>

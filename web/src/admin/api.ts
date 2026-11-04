@@ -31,6 +31,8 @@ export interface AdminOverview {
   jobs: { total: number; active: number; visible: number };
   embeddings: { enabled: boolean; done: number | null; needed: number | null };
   reports_unread: number;
+  reports: ReportCounts;
+  announcement: { text: string; severity: 'info' | 'warning'; active: boolean; live: boolean; starts_at: string | null; ends_at: string | null } | null;
 }
 export interface AdminUserRow { plan?: 'free' | 'basic' | 'pro'; id: string; email: string; name: string | null; email_verified: boolean; sign_in_method: string | null; created_at: string }
 export interface AdminUserDetail {
@@ -105,9 +107,6 @@ export const adminUnhideCompany = (company: string) => post<{ count: number }>('
 export const adminPayments = () => call<AdminPayments>('/v1/admin/payments?limit=100');
 export const adminRun = (task: AdminTask) => post<{ task: AdminTask; ms: number; summary: Record<string, unknown> }>(`/v1/admin/run/${task}`);
 export const adminAudit = () => call<{ items: AdminAuditRow[] }>('/v1/admin/audit?limit=200');
-/** Everything up to now counts as read in the overview. */
-export const adminReportsSeen = () => post<void>('/v1/admin/reports/seen');
-
 /** GET /v1/admin/system: ops-api's host, AI, pipeline and supervisor JSON passed through. Every field may be missing or null. */
 export interface AdminSystem {
   configured: boolean;
@@ -127,10 +126,40 @@ export interface AdminSystem {
 }
 export const adminSystem = () => call<AdminSystem>('/v1/admin/system');
 
+export type ReportStatus = 'new' | 'seen' | 'handled' | 'dismissed';
+export type ReportCounts = Record<ReportStatus, number>;
 export interface AdminReport {
-  source: 'feedback' | 'job_report'; id: string; created_at: string; kind_or_reason: string; message: string | null;
-  page_url: string | null; job: { id: string; title: string; company: string; url: string } | null; user_email: string | null;
+  source: 'feedback' | 'job_report'; id: string; created_at: string; type: string; kind_or_reason: string; message: string | null;
+  page_url: string | null; job: { id: string; title: string; company: string; url: string; hidden: boolean } | null;
+  user_id: string | null; user_email: string | null; status: ReportStatus; admin_note: string | null; handled_by: string | null; handled_at: string | null;
 }
+export interface ReportFilter { status?: string; type?: string; from?: string; to?: string }
 /** GET /v1/admin/reports, newest first; `before` is the last item's created_at. */
-export const listAdminReports = (before?: string) =>
-  call<{ items: AdminReport[] }>(`/v1/admin/reports?limit=50${before ? `&before=${enc(before)}` : ''}`);
+export const listAdminReports = (f: ReportFilter, before?: string) => {
+  const p = new URLSearchParams({ limit: '50' });
+  for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
+  if (before) p.set('before', before);
+  return call<{ items: AdminReport[]; counts: ReportCounts }>(`/v1/admin/reports?${p}`);
+};
+export const adminPatchReport = (r: Pick<AdminReport, 'source' | 'id'>, b: { status?: ReportStatus; note?: string }) =>
+  call<{ report: Pick<AdminReport, 'status' | 'admin_note' | 'handled_by' | 'handled_at'>; counts: ReportCounts }>(`/v1/admin/reports/${r.source}/${r.id}`, { method: 'PATCH', body: JSON.stringify(b) });
+export const adminBulkReports = (items: Pick<AdminReport, 'source' | 'id'>[], status: ReportStatus) =>
+  post<{ changed: number; counts: ReportCounts }>('/v1/admin/reports/bulk', { status, items: items.map(({ source, id }) => ({ source, id })) });
+export const adminReportsSeen = () => post<{ count: number; counts: ReportCounts }>('/v1/admin/reports/seen');
+
+export interface AdminAnnouncement {
+  id: string; text: string; link_href: string | null; link_label: string | null; severity: 'info' | 'warning';
+  starts_at: string | null; ends_at: string | null; active: boolean; updated_by: string | null; updated_at: string;
+}
+export type AnnouncementInput = {
+  text: string; severity: 'info' | 'warning'; link_href: string | null; link_label: string | null; starts_at: string | null; ends_at: string | null; active: boolean;
+};
+export const adminAnnouncement = () => call<{ announcement: AdminAnnouncement | null; live: boolean }>('/v1/admin/announcement');
+export const adminSetAnnouncement = (b: AnnouncementInput) => call<{ live: boolean }>('/v1/admin/announcement', { method: 'PUT', body: JSON.stringify(b) });
+export const adminClearAnnouncement = () => call<void>('/v1/admin/announcement', { method: 'DELETE' });
+
+export const ACTIVITY_TYPES = ['signin', 'resume', 'ai', 'draft', 'pipeline', 'payment', 'referral', 'report', 'admin'] as const;
+export interface ActivityItem { at: string; k: string; type: string; title: string; meta: Record<string, unknown> }
+export interface AdminActivity { items: ActivityItem[]; next: string | null; pipeline?: Record<string, { count: number; extension: number }> }
+export const adminActivity = (id: string, types: string[], before?: string) =>
+  call<AdminActivity>(`/v1/admin/users/${id}/activity?limit=40${types.length ? `&types=${types.join(',')}` : ''}${before ? `&before=${enc(before)}` : ''}`);

@@ -10,7 +10,7 @@ import { NotFound } from './NotFound'
 /** The owner's admin app, served by ops-api at /admin/ on the dashboard host. Signed in through the ops session only. */
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider defaultTheme="system" storageKey="careeragent-theme">
+    <ThemeProvider defaultTheme="dark" storageKey="careeragent-theme">
       <ToastProvider>
         <BrowserRouter basename="/admin">
           <div className="flex h-dvh flex-col bg-background text-foreground">
