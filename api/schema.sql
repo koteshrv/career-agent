@@ -69,7 +69,7 @@ CREATE INDEX IF NOT EXISTS idx_jobs_search_tsv ON jobs USING GIN (search_tsv);
 
 -- 3. Community Reporting & Moderation
 CREATE TABLE IF NOT EXISTS job_reports (
-    job_id UUID NOT NULL, -- no FK to jobs: the constraint needs a SHARE ROW EXCLUSIVE lock on jobs, which a long data load holds off at boot
+    job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
     reporter_ip_hash VARCHAR(64) NOT NULL,
     reason VARCHAR(32) NOT NULL,                      -- 'dead_link', 'already_closed', 'spam_or_scam', 'incorrect_metadata'
     details TEXT,
@@ -911,7 +911,7 @@ CREATE TABLE IF NOT EXISTS autofill_label_seen (
 ALTER TABLE telegram_links ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMP WITH TIME ZONE;
 CREATE TABLE IF NOT EXISTS telegram_alerts (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    job_id UUID NOT NULL, -- no FK to jobs: the constraint needs a SHARE ROW EXCLUSIVE lock on jobs, which a long data load holds off at boot
     alerted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, job_id)
 );
