@@ -6,6 +6,7 @@ import { config } from '../config';
 import { env, razorpay, UpstreamError, verifyOrderSignature, verifyPaymentSignature, verifyWebhookSignature, type RazorpaySubscription } from './razorpay';
 import { getSessionPayload, requireUser, type PlanId, type Subscription } from './session';
 import { addMonths, creditWeights, planCredits } from './credits';
+import { currentPrice, listPaise } from './pricing';
 
 // 'year' is no longer sold; rows from before stay valid until their period ends.
 export type BillingInterval = 'month' | 'quarter' | 'year';
@@ -340,7 +341,8 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply, chang
     // ponytail: Stripe is not built yet; USD answers 501 until it ships.
     return fail(reply, 501, 'not_implemented', 'Payments in USD are not available yet. Please pay in INR.');
   }
-  const amount = priceOf(plan, interval);
+  // The one-time Pro pass is priced by src/saas/pricing.ts (early-joiner price, then list); never by the client.
+  const amount = plan === 'basic' && interval === 'month' && mode === 'once' ? (await currentPrice()).rupees : priceOf(plan, interval);
   const planEnv = PLAN_ENV(plan, interval, currency);
   const planId = once ? '' : env(planEnv);
   if (amount <= 0) return fail(reply, 400, 'invalid_input', 'That plan is not available.');
@@ -546,11 +548,16 @@ async function cancel(request: FastifyRequest, reply: FastifyReply) {
 async function invoices(request: FastifyRequest) {
   const user = await requireUser(request);
   const { rows } = await pool.query(
-    `SELECT id, issued_at, amount, currency, status, url FROM invoices WHERE user_id = $1 ORDER BY issued_at DESC`,
+    `SELECT i.id, i.issued_at, i.amount, i.currency, i.status, i.url, (s.plan = 'basic' AND s.once) AS pass
+     FROM invoices i LEFT JOIN subscriptions s ON s.id = i.subscription_id WHERE i.user_id = $1 ORDER BY i.issued_at DESC`,
     [user.id]
   );
+  // A Pro pass receipt shows the list price, the early-joiner discount and the amount paid (amount).
+  // ponytail: the list price is today's, not stored per invoice; store it if LIST_PRICE_PAISE ever changes.
+  const list = listPaise() / 100;
   return rows.map((r) => ({
     id: r.id, date: r.issued_at.toISOString(), amount: Number(r.amount), currency: r.currency, status: r.status, url: r.url,
+    ...(r.pass && r.currency === 'INR' ? { list_price: list, discount: Math.max(0, list - Number(r.amount)) } : {}),
   }));
 }
 
@@ -845,6 +852,12 @@ export async function reconcileSubscriptions(
   return { checked: rows.length, updated, failed };
 }
 
+/** planCatalogue() with the one-time Pro pass at today's price (early-joiner or list). */
+async function currentCatalogue() {
+  const { rupees } = await currentPrice();
+  return planCatalogue().map((p) => (p.plan === 'basic' && p.interval === 'month' ? { ...p, amount: rupees } : p));
+}
+
 export async function billingRoutes(app: FastifyInstance) {
   app.post('/v1/billing/checkout', checkout);
   app.post('/v1/billing/change-plan', changePlan);
@@ -855,7 +868,7 @@ export async function billingRoutes(app: FastifyInstance) {
   // credits: each plan's AI credits a month; weights: what one call of each kind spends. free_credits: Free's
   // credits again, for older web builds.
   app.get('/v1/billing/plans', async () => ({
-    plans: planCatalogue(),
+    plans: await currentCatalogue(),
     credits: { free: planCredits('free'), basic: planCredits('basic'), pro: planCredits('pro') },
     weights: creditWeights(),
     free_credits: planCredits('free'),

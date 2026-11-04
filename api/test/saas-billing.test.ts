@@ -6,6 +6,7 @@ import { pool } from '../src/db';
 import { redis } from '../src/redis';
 import { billingRoutes, cancelAllForUser, getSubscription, reconcileSubscriptions } from '../src/saas/billing';
 import { http } from '../src/saas/razorpay';
+import { pricingRoutes } from '../src/saas/pricing';
 
 // Billing is tested on its own: the session layer is replaced by a header.
 vi.mock('../src/saas/session', () => ({
@@ -28,6 +29,7 @@ process.env.RAZORPAY_PLAN_BASIC_INR_MONTH = 'plan_basic';
 
 const app = Fastify();
 app.register(billingRoutes);
+app.register(pricingRoutes);
 
 const hmac = (secret: string, payload: string) => createHmac('sha256', secret).update(payload).digest('hex');
 const now = () => Math.floor(Date.now() / 1000);
@@ -833,5 +835,66 @@ describe('billing', () => {
       await reconcileSubscriptions();
       expect((await getSubscription(userId)).plan).toBe('basic');
     });
+  });
+});
+
+describe('early-joiner price and GET /v1/pricing', () => {
+  const orderSig = (orderId: string, paymentId: string) => hmac('key-secret', `${orderId}|${paymentId}`);
+  const order = async () => {
+    const res = await post('/v1/billing/checkout', { plan: 'basic', interval: 'month', currency: 'INR', mode: 'once' });
+    expect(res.statusCode).toBe(200);
+    return res.json() as { orderId: string; amount: number };
+  };
+  /** n captured, paid Pro purchases of other accounts (receipts as grantOnce writes them). */
+  const buyers = async (n: number, status = 'paid') => {
+    for (let i = 0; i < n; i++) {
+      const u = (await pool.query(`INSERT INTO users (email) VALUES ($1) RETURNING id`, [`b${Date.now()}${Math.random()}@x.com`])).rows[0].id;
+      const s = (await pool.query(
+        `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, once)
+         VALUES ($1, 'razorpay', $2, 'basic', 'active', 'month', 'INR', 149, TRUE) RETURNING id`, [u, `o_${Math.random()}`])).rows[0].id;
+      await pool.query(`INSERT INTO invoices (id, user_id, subscription_id, provider, amount, currency, status) VALUES ($1,$2,$3,'razorpay',149,'INR',$4)`, [`p_${Math.random()}`, u, s, status]);
+    }
+  };
+  const pricing = async () => (await app.inject({ method: 'GET', url: '/v1/pricing' })).json();
+
+  it('199 buyers: the next is still early; 200: list. Orders are charged by the server', async () => {
+    await buyers(199);
+    expect(await pricing()).toMatchObject({ list: 199, price: 149, early: { active: true, limit: 200, taken: 199, left: 1 } });
+    expect((await order()).amount).toBe(149);
+    expect(calls.at(-1)).toMatchObject({ path: '/orders', body: { amount: 14900 } });
+    await buyers(1);
+    expect(await pricing()).toMatchObject({ price: 199, early: { active: false, taken: 200, left: 0 } });
+    await pool.query(`TRUNCATE subscriptions CASCADE`); await buyers(201);
+    expect(await pricing()).toMatchObject({ price: 199, early: { taken: 200, left: 0 } }); // taken never shows above the limit
+    await pool.query(`DELETE FROM subscriptions WHERE user_id = $1`, [userId]);
+    expect((await order()).amount).toBe(199);
+    expect(calls.at(-1)).toMatchObject({ body: { amount: 19900 } });
+  });
+
+  it('an order created at 149 is granted when captured after the cap filled; the receipt shows list, discount, paid', async () => {
+    const o = await order();
+    expect(o.amount).toBe(149);
+    await buyers(200);
+    expect((await pricing()).price).toBe(199);
+    payments.pay_e = { id: 'pay_e', order_id: o.orderId, status: 'captured', amount: 14900, currency: 'INR', created_at: now() };
+    const res = await post('/v1/billing/confirm', { orderId: o.orderId, paymentId: 'pay_e', signature: orderSig(o.orderId, 'pay_e') });
+    expect(res.json().subscription).toMatchObject({ plan: 'basic', status: 'active' });
+    const inv = (await app.inject({ method: 'GET', url: '/v1/billing/invoices', headers: { 'x-test-user': userId } })).json();
+    expect(inv[0]).toMatchObject({ amount: 149, list_price: 199, discount: 50, status: 'paid' });
+  });
+
+  it('refunded, failed and admin-granted purchases do not count (a refund reopens its spot)', async () => {
+    await buyers(3, 'refunded');
+    await pool.query(`INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, once)
+      VALUES ($1, 'admin', 'adm_1', 'basic', 'active', 'month', 'INR', 0, FALSE)`, [userId]);
+    await buyers(2);
+    expect((await pricing()).early).toMatchObject({ taken: 2, left: 198 });
+  });
+
+  it('per_action comes from the credit weights', async () => {
+    const p = await pricing();
+    expect(p).toMatchObject({ currency: 'INR', credits: 400, validity_days: 30 });
+    expect(p.per_action.find((a: any) => a.key === 'answer').credits).toBe(0.25);
+    expect(p.per_action.find((a: any) => a.key === 'tailor').credits).toBe(1);
   });
 });

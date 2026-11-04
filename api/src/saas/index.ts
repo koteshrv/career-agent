@@ -9,6 +9,7 @@ import { aiRoutes } from './ai';
 import { autofillReportRoutes } from './autofillReports';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
+import { pricingRoutes } from './pricing';
 import { digestRoutes } from './digest';
 import { feedbackRoutes } from './feedback';
 import { feedRoutes } from './feed';
@@ -102,6 +103,7 @@ export async function saasPlugin(app: FastifyInstance) {
 
   await app.register(authRoutes);
   await app.register(billingRoutes);
+  await app.register(pricingRoutes);
   await app.register(aiRoutes);
   await app.register(profileRoutes);
   await app.register(matchingRoutes);

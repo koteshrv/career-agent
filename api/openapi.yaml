@@ -2119,12 +2119,54 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  /v1/pricing:
+    get:
+      summary: Pro Pass Price And What Credits Buy
+      description: >
+        Public, no auth, cached 30 s (`Cache-Control: public, max-age=30`). The price is decided server side:
+        the first `early.limit` (EARLY_JOINER_LIMIT, 200) captured paid Pro purchases pay `price` = the early
+        price (EARLY_PRICE_PAISE, 149), later ones the `list` price (LIST_PRICE_PAISE, 199). Admin grants,
+        referral credits, trials and refunded payments do not count (a refund reopens its spot). An order created
+        at the early price keeps it when paid after the cap fills. `per_action` is the credit charge table
+        (src/saas/credits.ts), the single source of truth for what one action costs. One-time pass, no GST.
+      security: []
+      responses:
+        '200':
+          description: The price.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [currency, list, price, early, credits, validity_days, per_action]
+                properties:
+                  currency: { type: string, enum: [INR] }
+                  list: { type: number, example: 199 }
+                  price: { type: number, description: What a checkout started now charges., example: 149 }
+                  early:
+                    type: object
+                    properties:
+                      active: { type: boolean }
+                      limit: { type: integer, example: 200 }
+                      taken: { type: integer, description: Spots taken, at most `limit`., example: 37 }
+                      left: { type: integer, example: 163 }
+                  credits: { type: integer, description: AI credits one pass includes., example: 400 }
+                  validity_days: { type: integer, example: 30 }
+                  per_action:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string, example: tailor }
+                        label: { type: string, example: Tailored resume }
+                        description: { type: string }
+                        credits: { type: number, description: Credits one call spends (multiples of 0.25)., example: 1 }
+
   /v1/billing/plans:
     get:
       summary: Plans On Sale
       description: >
-        Public. The plans checkout accepts, at the configured price (major units; the whole amount, no
-        GST is charged), Pro first. Only plans with a Razorpay plan id are listed. `credits` is each
+        Public. The plans checkout accepts, at the current price (major units; the whole amount, no
+        GST is charged; the Pro pass at its early-joiner price while spots remain, see /v1/pricing), Pro first. Only plans with a Razorpay plan id are listed. `credits` is each
         plan's AI credits a month and `weights` what one call of each kind spends; an older API omits
         them. `free_credits` is Free's credits again, for older web builds.
       security: []
@@ -3357,8 +3399,16 @@ components:
           format: date-time
         amount:
           type: number
-          description: Major units.
-          example: 299
+          description: The amount paid, major units.
+          example: 149
+        list_price:
+          type: number
+          description: Pro pass receipts only. The list price (today's LIST_PRICE_PAISE / 100).
+          example: 199
+        discount:
+          type: number
+          description: Pro pass receipts only. The early-joiner discount, list_price minus amount (0 at the list price).
+          example: 50
         currency:
           type: string
           example: INR

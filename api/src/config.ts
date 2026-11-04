@@ -77,5 +77,5 @@ export const config = {
   priceInrMonthly: int('PRICE_INR_MONTHLY', 249),
   priceInrQuarterly: int('PRICE_INR_QUARTERLY', 499),
   // Basic, monthly only (RAZORPAY_PLAN_BASIC_INR_MONTH at 14900 paise).
-  priceInrBasicMonthly: int('PRICE_INR_BASIC_MONTHLY', 149),
+  priceInrBasicMonthly: int('PRICE_INR_BASIC_MONTHLY', 199),
 };

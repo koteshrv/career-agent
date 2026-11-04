@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { computeJobFingerprint, escapeLike, isValidUuid, sanitizeText } from '../app';
 import { pool } from '../db';
+import { earlyLimit, earlyTaken } from './pricing';
 import { deleteAccount } from './auth';
 import { geminiClient } from './ai';
 import { DAY_START } from './caps';
@@ -174,6 +175,7 @@ export async function adminRoutes(app: FastifyInstance) {
     return {
       users: { total: users, signups_24h: d1, signups_7d: d7, by_plan: byPlan },
       active_passes: byPlan.basic + byPlan.pro,
+      early_joiner: { limit: earlyLimit(), taken: Math.min(await earlyTaken(), earlyLimit()) },
       credits_used_this_month: quarters / 4,
       ai_requests_today: ai.rows[0],
       jobs: { total: jobs, active, visible },

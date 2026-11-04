@@ -117,6 +117,7 @@ describe('overview and users', () => {
     let o = (await as('GET', '/v1/admin/overview')).json();
     expect(o.users).toMatchObject({ total: 3, signups_24h: 3, signups_7d: 3, by_plan: { free: 2, basic: 0, pro: 1 } });
     expect(o.active_passes).toBe(1);
+    expect(o.early_joiner).toEqual({ limit: 200, taken: 0 });
     expect(o.jobs).toEqual({ total: 1, active: 1, visible: 1 });
     // CI's Postgres has no pgvector; the counts only exist where the extension does.
     expect(typeof o.embeddings.enabled).toBe('boolean');
