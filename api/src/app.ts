@@ -5,6 +5,7 @@ import { config } from './config';
 import { DB, firstWithinBudget, pool, readPool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { statsRoutes } from './stats';
+import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
 import { timed, timingHeader, timingStore } from './timing';
 import { resetWarm, warmCached } from './warm';
@@ -910,6 +911,21 @@ function countMatches(sql: string, params: any[], textSearch: boolean): Promise<
 export const searchJobRows = (search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> =>
   warmCached(`search:${crypto.createHash('sha1').update(JSON.stringify(search)).digest('base64url')}`, SEARCH_CACHE_MS, () => searchJobRowsUncached(search));
 
+/** The ranking CTEs over a `matched` (id, gk, company, posted_at, created_at) set: one representative per group, then each company's rank. */
+export const rankedCtes = (memberOrder: string) => `
+    reps AS (
+      SELECT DISTINCT ON (gk) * FROM matched ORDER BY gk, ${memberOrder}
+    ), ranked AS (
+      SELECT reps.*, ROW_NUMBER() OVER (
+               PARTITION BY LOWER(TRIM(company))
+               ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
+             ) AS company_rank
+      FROM reps
+    )`;
+/** The "diverse" order (the default feed): member choice within a group, and the page order. feedSnapshots.ts stores exactly this. */
+export const DIVERSE_MEMBER_ORDER = `COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
+export const DIVERSE_PAGE_ORDER = `(company_rank - 1) / ${PER_COMPANY_ROUND}, posted_at DESC NULLS LAST, created_at DESC, id`;
+
 async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> {
   const {
     qTerms, matchAny = false, company = '', excludeTerms = [], workplaceType = '', countries, nlf = {}, city = '', atsProvider = '',
@@ -1012,15 +1028,7 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
   // for the page's rows at the end.
   const pageOrder = `${order}posted_at DESC NULLS LAST, created_at DESC, id`;
   const rankAndPage = `
-    reps AS (
-      SELECT DISTINCT ON (gk) * FROM matched ORDER BY gk, ${memberOrder}
-    ), ranked AS (
-      SELECT reps.*, ROW_NUMBER() OVER (
-               PARTITION BY LOWER(TRIM(company))
-               ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
-             ) AS company_rank
-      FROM reps
-    ), page AS (
+    ${rankedCtes(memberOrder)}, page AS (
       SELECT * FROM ranked ORDER BY ${pageOrder} LIMIT ? OFFSET ?
     )
     SELECT m.id, m.group_id, m.company, m.title, m.location, m.workplace_type, m.country_code, m.employment_type,
@@ -1053,12 +1061,27 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
     return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
   };
 
+  // A precomputed ranked list (feedSnapshots.ts) answers the broad default-order feeds with a 51-row key range; any other
+  // search, a stale or missing snapshot, or an error runs the live query below.
+  const snapKey = snapKeyFor({ ...search, countries });
+  const fromSnapshot = async (): Promise<any[] | null> => {
+    if (!snapKey || !(await snapshotFresh(snapKey))) return null;
+    try {
+      const r = await DB.read(`
+        SELECT m.id, m.group_id, m.company, m.title, m.location, m.workplace_type, m.country_code, m.employment_type,
+               COALESCE(m.apply_url, m.url) AS url, s.posted_at, ${JOB_FLAG_COLUMNS('m.')}, ${excerptCols}
+        FROM feed_snapshot_rows s JOIN jobs m ON m.id = s.job_id
+        WHERE s.key = ? AND s.pos >= ? AND s.pos <= ? AND m.status = 'active' AND m.is_flagged = false AND m.hidden_reason IS NULL
+        ORDER BY s.pos`).bind(snapKey, offset, offset + limit).all();
+      return withGroupInfo(r.results as any[], pref);
+    } catch { return null; }
+  };
   // The total is group-exact up to COUNT_CAP rows, then a lower bound.
   const [found, counted] = await Promise.all([
-    run(sql, tiered ? [...params, ...params, ...qTerms, ...qTerms, limit + 1, offset]
+    fromSnapshot().then((rows) => rows ?? run(sql, tiered ? [...params, ...params, ...qTerms, ...qTerms, limit + 1, offset]
       // The relevance column sits before WHERE in the text, so its placeholders come first.
       : [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset])
-      .then((r) => withGroupInfo(r.results as any[], pref)),
+      .then((r) => withGroupInfo(r.results as any[], pref))),
     // Only computed for the first page; later pages reuse the client's copy.
     offset === 0 ? countMatches(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params, qTerms.length > 0) : Promise.resolve(null),
   ]);
@@ -2057,6 +2080,7 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 
 app.register(saasPlugin);
 app.register(statsRoutes);
+app.register(feedSnapshotRoutes);
 app.register(mcpRoutes);
 
 /** What src/warm.ts loads at boot, one at a time, so the first visitors after a deploy do not pay either. */

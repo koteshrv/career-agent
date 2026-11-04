@@ -919,3 +919,18 @@ CREATE TABLE IF NOT EXISTS telegram_alerts (
     alerted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, job_id)
 );
+
+-- 0064 feed snapshots
+CREATE TABLE IF NOT EXISTS feed_snapshot_meta (
+    key TEXT PRIMARY KEY,                 -- "<country>|<workplace>|<days>", e.g. "IN|remote|7", "||0" = no filter
+    built_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    n INT NOT NULL,                       -- rows stored (< 2001 means the list is complete)
+    digest TEXT NOT NULL                  -- md5 of the ordered ids: an unchanged list is not rewritten
+);
+CREATE TABLE IF NOT EXISTS feed_snapshot_rows (
+    key TEXT NOT NULL,
+    pos INT NOT NULL,                     -- 0-based rank
+    job_id UUID NOT NULL,
+    posted_at TIMESTAMP WITH TIME ZONE,   -- COALESCE(posted_at, created_at) of the job when ranked
+    PRIMARY KEY (key, pos)
+);
