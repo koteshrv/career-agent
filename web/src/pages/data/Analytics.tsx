@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { Page, PageHeader } from '../../components/ui/page';
 import { Skeleton } from '../../components/ui/skeleton';
+import { CompaniesHiring } from '../Stats';
 import { Bars } from '../../components/Bars';
 import { fetchExplore, fetchOverview } from '../../lib/statsApi';
 import { FACETS, countryName, facetParams, jobsLink, label, nf, toggleFilter, type Explore, type Facet, type Overview } from '../../lib/stats';
@@ -97,6 +98,8 @@ export function Analytics() {
           })}
         </div>
       )}
+
+      {!chips.length && <section className="mt-10 max-w-xl"><CompaniesHiring /></section>}
 
       {days.length > 0 && !chips.length && (
         <section className="mt-10 max-w-xl" aria-labelledby="added-daily">

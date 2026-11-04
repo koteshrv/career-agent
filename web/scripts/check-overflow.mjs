@@ -51,7 +51,7 @@ const account = {
 };
 
 const ROUTES = {
-  out: ['/', '/jobs', '/jobs/job1', '/pricing', '/about', '/privacy', '/portals', '/signin', `/share?text=${encodeURIComponent(`Check out this job at ${LONG}: ${jobs[2].title} ${URL_LONG}`)}`],
+  out: ['/', '/jobs', '/jobs/job1', '/pricing', '/about', '/privacy', '/companies', '/signin', `/share?text=${encodeURIComponent(`Check out this job at ${LONG}: ${jobs[2].title} ${URL_LONG}`)}`],
   in: ['/jobs', '/jobs/job1', '/matches', '/pipeline', '/pipeline/followups', '/pipeline/stats', '/drafts', '/profile', '/settings', '/account', '/account/billing'],
 };
 

@@ -5,7 +5,7 @@ import { Header } from './components/Header';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { BottomTabs } from './components/BottomTabs';
 import { Landing } from './pages/Landing';
-import { CompanyPage, CompaniesIndex, SkillPage, SkillsIndex, InsightPage, InsightsIndex } from './pages/Stats';
+import { CompanyPage, SkillPage, SkillsIndex, InsightPage, InsightsIndex } from './pages/Stats';
 import { BotCheck, Verify } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
 import { InstallHint } from './components/InstallHint';
@@ -96,7 +96,7 @@ function App() {
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
                         <Route path="/jobs/:skill/:city" element={<SkillCity />} />
-                        <Route path="/companies" element={<CompaniesIndex />} />
+                        <Route path="/companies" element={<Portals />} />
                         <Route path="/companies/:slug" element={<CompanyPage />} />
                         <Route path="/skills" element={<SkillsIndex />} />
                         <Route path="/skills/:skill" element={<SkillPage />} />
@@ -107,7 +107,7 @@ function App() {
                         <Route path="/explore" element={<Navigate to="/jobs" replace />} />
                         <Route path="/dashboard" element={<Navigate to="/jobs" replace />} />
                         <Route path="/home" element={<Navigate to="/jobs" replace />} />
-                        <Route path="/portals" element={<Portals />} />
+                        <Route path="/portals" element={<Navigate to="/companies" replace />} />
                         <Route path="/about" element={<About />} />
                         <Route path="/chatgpt" element={<Chatgpt />} />
                         <Route path="/mcp" element={<Mcp />} />

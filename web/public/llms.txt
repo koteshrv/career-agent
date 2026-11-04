@@ -11,7 +11,7 @@
 - Browser extension: autofills job application forms; it never signs in or submits for the user (https://careeragent.fyi/help/browser-extension)
 - Use it from an AI assistant (Claude, ChatGPT, Cursor, VS Code): https://careeragent.fyi/mcp
 - Market data (skills, roles, companies hiring): https://careeragent.fyi/insights and https://careeragent.fyi/skills
-- Companies indexed: https://careeragent.fyi/portals
+- Companies indexed: https://careeragent.fyi/companies
 - Privacy: https://careeragent.fyi/privacy
 
 ## Core features

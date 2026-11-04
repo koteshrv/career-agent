@@ -11,6 +11,7 @@ import { safeNext } from '../../components/auth/next';
 import { usePlanCredits } from '../../lib/saas/hooks';
 import { RESULT_LIMITS } from '../../lib/saas/limits';
 import { pendingRefOffer } from '../../lib/referralLink';
+import { Wordmark } from '../../components/Logo';
 
 const RESEND_SECONDS = 30;
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
@@ -127,7 +128,7 @@ export function SignIn() {
     <Page width="full">
       <div className="mx-auto w-full max-w-sm sm:pt-6">
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-          {step === 'email' ? <>Sign in to CareerAgent<span className="hidden sm:inline text-muted-foreground">.fyi</span></> : 'Check your email'}
+          {step === 'email' ? <>Sign in to <Wordmark /></> : 'Check your email'}
         </h1>
         <p className="mt-1 text-base text-muted-foreground">
           {step === 'email' ? (

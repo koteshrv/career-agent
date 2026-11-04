@@ -10,7 +10,7 @@ order: 2
 
 Every job on CareerAgent comes straight from the employer's own career site, including Indian hiring systems. We do not copy jobs from job boards or recruiters' reposts.
 
-You can see every employer we cover, with the number of open roles at each, on [Companies we index](/portals). If one you care about is missing, tell us on the [Contact](/contact) page. We add an employer once we can read its job listings reliably.
+You can see every employer we cover, with the number of open roles at each, on [Companies](/companies). If one you care about is missing, tell us on the [Contact](/contact) page. We add an employer once we can read its job listings reliably.
 
 ## How fresh postings are
 

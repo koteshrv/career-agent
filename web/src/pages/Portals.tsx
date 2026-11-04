@@ -37,7 +37,7 @@ export function Portals() {
   return (
     <Page width="wide">
       <PageHeader
-        title="Companies we index"
+        title="Companies"
         description="Every posting in Jobs is read from one of these employers' own applicant systems. Nothing is scraped from job boards."
       />
 

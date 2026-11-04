@@ -4,7 +4,7 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/': { title: 'CareerAgent: one application for everything in your job search', description: DEFAULT_DESCRIPTION },
   '/jobs': { title: 'Jobs | CareerAgent', description: 'Search open roles straight from employers’ own career sites. Free, no account needed.' },
   '/matches': { title: 'Matched Jobs | CareerAgent' },
-  '/portals': { title: 'Company Portals | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-role counts.' },
+  '/companies': { title: 'Companies | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-role counts.' },
   '/analytics': { title: 'Job market explorer | CareerAgent', description: 'Open roles by city, skill, category, seniority and work mode, with live counts you can filter.' },
   '/status': { title: 'Status | CareerAgent', description: 'Live status of CareerAgent: website, API, job feed freshness, search, AI features and sign-in, with 24-hour uptime and incident notes.' },
   '/about': { title: 'About | CareerAgent', description: 'Who builds CareerAgent, how the job index is made, and how your data is handled.' },

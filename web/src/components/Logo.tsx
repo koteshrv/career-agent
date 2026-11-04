@@ -50,11 +50,21 @@ export const MarkYantra = (p: MarkProps) => <MarkShapes shapes={YANTRA} {...p} /
 const MARKS = { door1: MarkDoor1, door2: MarkDoor2, door3: MarkDoor3, bubble: MarkBubble, classic: MarkClassic, orbit: MarkOrbit, galaxy: MarkGalaxy, yantra: MarkYantra };
 export const Mark = MARKS[LOGO];
 
+/** careeragent.fyi in two tones: "career" and ".fyi" muted, "agent" full-contrast and one step bolder; ".fyi" is dropped below sm.
+ * Alternate: make "agent" an accent hue by changing text-foreground to text-primary-text on that span. */
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn('font-medium text-muted-foreground', className)}>
+      career<span className="font-semibold text-foreground">agent</span><span className="hidden sm:inline text-muted-foreground">.fyi</span>
+    </span>
+  );
+}
+
 export function Logo({ className, markSize = 30 }: { className?: string; markSize?: number }) {
   return (
     <span className={cn('ca-logo inline-flex items-center gap-2.5 text-foreground', className)}>
       <Mark size={markSize} />
-      <span className="text-[20px] font-semibold leading-none tracking-[-0.035em]">CareerAgent<span className="hidden sm:inline text-muted-foreground">.fyi</span></span>
+      <span className="text-[20px] font-semibold leading-none tracking-[-0.035em]"><Wordmark /></span>
     </span>
   );
 }
