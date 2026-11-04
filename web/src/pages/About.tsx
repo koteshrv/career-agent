@@ -90,7 +90,7 @@ export function About() {
         <h2 id="privacy-title" className="text-lg font-medium text-foreground">How your data is handled</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Your resume PDF is stored, encrypted, only if you keep it in your account, and we never sell your data, show ads
-          or apply to jobs for you. The extension shares only anonymous job-board signals, never your name, email, resume or AI keys. The{' '}
+          or apply to jobs for you. The extension shares only anonymous job-board signals, never your name, email or resume. The{' '}
           <Link to="/privacy" className={a}>privacy policy</Link> has the full detail, including what an account stores and how to delete it,
           and the <Link to="/terms" className={a}>terms of service</Link> cover the paid plans.
         </p>

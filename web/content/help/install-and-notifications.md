@@ -44,13 +44,13 @@ Each phone or browser is switched on separately, and you can have alerts on in u
 
 ## Who gets alerts, and when
 
-Alerts come from background matching. Notification settings are coming soon in the beta.
+Alerts come from background matching.
 
-Every few hours, CareerAgent scores new postings against your [profile](/profile): your target roles, skills, locations and exclusions. If a run finds postings at or above your **Minimum score for match alerts** (70 unless you change it in your profile), you get one notification listing them, best first. A run that finds nothing new above your minimum score sends nothing, so quiet days are normal. The more complete your profile, especially your target roles, the better the matches.
+Every 15 minutes, CareerAgent scores new postings against your [profile](/profile): your target roles, skills, locations and exclusions. If a run finds postings at or above your **Minimum score for match alerts** (70 unless you change it in your profile), you get one notification listing them, best first. A run that finds nothing new above your minimum score sends nothing, so quiet days are normal. The more complete your profile, especially your target roles, the better the matches.
 
 ## Telegram alerts and the email digest
 
-Two more ways to hear about new matches, both coming soon and both off until you turn them on. They list the same matches as the notifications, at or above your minimum score.
+Two more ways to hear about new matches, both off until you turn them on. They list the same matches as the notifications, at or above your minimum score.
 
 **Telegram alerts**
 
