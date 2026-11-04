@@ -24,7 +24,7 @@ export function About() {
         <p className="mt-2 text-sm text-muted-foreground">
           Straight from employers’ own career sites, not job boards or recruiters. Postings are checked regularly, and roles
           that close are removed. See something wrong? Report it from the job page. You can browse{' '}
-          <Link to="/portals" className={a}>every employer we index</Link>.
+          <Link to="/companies" className={a}>every employer we index</Link>.
         </p>
       </section>
 

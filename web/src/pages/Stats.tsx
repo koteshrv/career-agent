@@ -29,7 +29,7 @@ function useStat<T>(path: string) {
 }
 
 /** Horizontal bars; each row links where `href` says. Widths are relative to the largest count. */
-function Bars({ title, rows, href, fmt = label }: { title: string; rows?: KC[]; href: (k: string) => string; fmt?: (k: string) => string }) {
+function Bars({ title, rows, href, fmt = label, limit = 10 }: { title: string; rows?: KC[]; href: (k: string) => string; fmt?: (k: string) => string; limit?: number }) {
   if (rows && rows.length === 0) return null;
   const max = Math.max(1, ...(rows ?? []).map((r) => r.count));
   return (
@@ -37,7 +37,7 @@ function Bars({ title, rows, href, fmt = label }: { title: string; rows?: KC[]; 
       <h2 className="text-sm font-medium text-foreground">{title}</h2>
       <ul className="mt-2 space-y-1.5">
         {!rows && Array.from({ length: 5 }, (_, i) => <li key={i}><Skeleton className="h-7 w-full" /></li>)}
-        {rows?.slice(0, 10).map((r) => (
+        {rows?.slice(0, limit).map((r) => (
           <li key={r.key}>
             <Link to={href(r.key)} className="relative flex items-center justify-between gap-3 overflow-hidden rounded-sm bg-muted px-2 py-1 text-sm hover:text-foreground">
               <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-primary/20" style={{ width: `${(r.count / max) * 100}%` }} />
@@ -82,13 +82,19 @@ export function CompanyPage() {
   );
 }
 
-export function CompaniesIndex() {
+/** The companies with the most open roles, for the Market page: ten rows, then 25 more each time, from one /stats/companies fetch. */
+export function CompaniesHiring() {
   const { data, failed } = useStat<Company[]>('companies?limit=100');
-  useDocumentMeta('Companies hiring | CareerAgent', 'The companies with the most open roles on CareerAgent, with their top skills and cities.');
+  const [shown, setShown] = useState(10);
+  if (failed) return null;
   return (
-    <Shell h1="Companies hiring" loading={!data && !failed} failed={failed}>
-      <Bars title="Most open roles" rows={data?.map((c) => ({ key: c.name, count: c.jobs }))} href={(k) => `/companies/${enc(data?.find((c) => c.name === k)?.slug ?? k)}`} />
-    </Shell>
+    <div>
+      <Bars title="Companies hiring" limit={shown} rows={data?.map((c) => ({ key: c.name, count: c.jobs }))} href={(k) => `/companies/${enc(data?.find((c) => c.name === k)?.slug ?? k)}`} />
+      <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+        {data && shown < data.length && <button type="button" onClick={() => setShown((x) => x + 25)} className="font-medium text-primary-text underline underline-offset-4 cursor-pointer">Show more</button>}
+        <Link to="/companies" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">See all companies</Link>
+      </div>
+    </div>
   );
 }
 

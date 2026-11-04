@@ -29,7 +29,7 @@ export function Header() {
 
   return (
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
-      <div className="mx-auto flex h-16 w-full max-w-[1920px] items-center justify-between gap-6 px-4 sm:px-8">
+      <div className="mx-auto flex min-h-16 w-full max-w-[1920px] items-center justify-between gap-6 px-4 sm:px-8">
         <div className="flex items-center gap-10">
           <Link to={session ? '/jobs' : '/'} className="flex items-center" aria-label="CareerAgent home">
             <Logo />
@@ -58,7 +58,8 @@ export function Header() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
+        {pathname.startsWith('/jobs') && <div id="header-search" className="hidden min-w-0 max-w-[640px] flex-1 min-[1100px]:block" />}
+        <div className="flex shrink-0 items-center gap-2">
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
           {extension === false && (

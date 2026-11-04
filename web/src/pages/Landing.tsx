@@ -250,7 +250,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Where do the jobs come from?',
-    a: <>From company career sites and the hiring systems they use, not from job boards or recruiting agencies. Each posting links to its source and shows when we last saw it there; roles that close there leave the feed. See <Link to="/portals" className={a}>every company we index</Link>.</>,
+    a: <>From company career sites and the hiring systems they use, not from job boards or recruiting agencies. Each posting links to its source and shows when we last saw it there; roles that close there leave the feed. See <Link to="/companies" className={a}>every company we index</Link>.</>,
   },
   {
     q: 'Which countries and roles do you cover?',
@@ -382,7 +382,7 @@ export function Landing() {
         </div>
         <p className="mt-6 text-center text-base text-muted-foreground">
           Questions are answered in the{' '}
-          <Link to="/help" className={a}>help centre</Link>. See <Link to="/portals" className={a}>every company we index</Link>, or{' '}
+          <Link to="/help" className={a}>help centre</Link>. See <Link to="/companies" className={a}>every company we index</Link>, or{' '}
           <Link to="/about" className={a}>where the jobs come from</Link>.
         </p>
       </Band>

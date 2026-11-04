@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { Wordmark } from './Logo';
 
 const item = 'inline-flex items-center hover:text-foreground transition-colors max-lg:min-h-11';
 const LEGAL = [
@@ -12,13 +13,13 @@ function FooterLinks() {
   const hosted = import.meta.env.VITE_APP_MODE !== 'selfhosted';
   return (
     <>
-      <span className="text-foreground">CareerAgent<span className="hidden sm:inline text-muted-foreground">.fyi</span></span>
+      <Wordmark />
       <Link to="/about" className={item}>About</Link>
       <Link to="/pricing" className={item}>Pricing</Link>
       {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
       {hosted && <Link to="/blog" className={item}>Blog</Link>}
       {LEGAL.map((l) => <Link key={l.to} to={l.to} className={item}>{l.label}</Link>)}
-      <Link to="/portals" className={item}>Companies we index</Link>
+      <Link to="/companies" className={item}>Companies</Link>
       <Link to="/analytics" className={item}>Market</Link>
       <Link to="/status" className={item}>Status</Link>
       {hosted && <Link to="/report" className={item}>Report a problem</Link>}

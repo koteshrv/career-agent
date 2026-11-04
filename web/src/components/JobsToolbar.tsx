@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, X, Globe, Building2, Calendar, RotateCcw, MapPin, SlidersHorizontal } from 'lucide-react';
-import { AllFiltersDialog, ANYWHERE, CITIES, DATES, WORKPLACE } from './AllFiltersDialog';
-import { DropdownSelect } from './DropdownSelect';
-import { fetcher, type CountriesResponse } from '../lib/api';
-import { countries } from '../lib/countries';
+import { Search, X, SlidersHorizontal } from 'lucide-react';
+import { AllFiltersDialog, DATES, WORKPLACE } from './AllFiltersDialog';
+import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
 import { FILTER_KEYS, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
@@ -102,12 +101,8 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
     setSearchParams(next);
   };
 
-  const { data: countriesData } = useSWR<CountriesResponse>('/v1/countries', fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
-  const countryOptions = useMemo(() => [{ value: ANYWHERE, label: 'Anywhere' }, ...(countriesData?.countries ?? countries()).map((c) => ({ value: c.code, label: c.name }))], [countriesData]);
 
   const activeCount = [countryParam, workplaceParam, dateParam, companyParam].filter(Boolean).length + keywords.length + filterChips.length + (hiddenOn ? 1 : 0) + (anywhere ? 1 : 0);
-  // India is the default: the API's own pick when it names one, else Anywhere (what an API without the default returns).
-  const countryValue = countryParam || (anywhere || !servedCountry ? ANYWHERE : servedCountry);
   const savable = Boolean(session) && !compact && !savedError;
   const saveSearch = async (sp: URLSearchParams) => {
     const kw = (sp.get('q') || '').split(',').map((k) => k.trim()).filter(Boolean);
@@ -135,10 +130,30 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
     }
   };
   const deleteSaved = async (id: string) => { await saas().deleteSearch(id).catch(() => toast('Could not delete it.', 'error')); void mutateSaved(); };
-  const addCity = (c: string) => c && update({ cities: [...new Set([...(searchParams.get('cities') || '').split(',').filter(Boolean), c])].join(',') });
 
-  return (
-    <div className="shrink-0 space-y-3 min-[1100px]:flex min-[1100px]:flex-wrap min-[1100px]:items-center min-[1100px]:gap-x-2 min-[1100px]:gap-y-1.5 min-[1100px]:space-y-0">
+  // From 1100px the one search form moves into the header's slot (Header.tsx); below that it stays here. Same element, so
+  // one input and one state either way.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1100px)');
+    const sync = () => setSlot(mq.matches ? document.getElementById('header-search') : null);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const filterCount = activeCount - keywords.length;
+  const activePills = [
+    companyParam && { keys: 'company', label: companyParam, remove: () => update({ company: null }) },
+    countryParam && { keys: 'country', label: countryName(countryParam), remove: () => update({ country: null }) },
+    anywhere && !countryParam && { keys: 'anywhere', label: 'Anywhere', remove: () => update({ anywhere: null }) },
+    workplaceParam && { keys: 'workplace_type', label: WORKPLACE.find((w) => w.value === workplaceParam)?.label ?? workplaceParam, remove: () => update({ workplace_type: null }) },
+    dateParam && { keys: 'date', label: DATES.find((d) => d.value === dateParam)?.label ?? dateParam, remove: () => update({ date: null }) },
+    hiddenOn && { keys: 'hidden', label: 'Hidden jobs shown', remove: () => update({ hidden: null }) },
+    ...filterChips.map((c) => ({ keys: c.keys, label: c.label, remove: () => { const next = removeChip(searchParams, c.keys); next.delete('job'); setSearchParams(next); } })),
+  ].filter(Boolean) as { keys: string; label: string; remove: () => void }[];
+
+  const searchForm = (
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -146,47 +161,12 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         }}
         onClick={() => inputRef.current?.focus()}
         className={cn(
-          'flex min-h-11 items-center gap-2 min-[1100px]:min-w-[320px] min-[1100px]:flex-1 rounded-md border border-border-strong bg-card px-3.5 cursor-text transition-colors',
+          'flex min-h-11 min-w-0 flex-1 items-center gap-2 min-[1100px]:min-h-9 rounded-md border border-border-strong bg-card px-3.5 cursor-text transition-colors',
           'focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/10'
         )}
       >
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="flex flex-1 flex-wrap items-center gap-1.5 py-1.5 min-w-0">
-          {companyParam && (
-            <span className="inline-flex h-7 items-center gap-1 rounded-full bg-tint-blue pl-3 pr-1.5 text-sm font-medium text-foreground" title="Only postings from this employer">
-              <Building2 className="size-3.5 text-muted-foreground" aria-hidden="true" />
-              <span className="max-w-[180px] truncate">{companyParam}</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  update({ company: null });
-                }}
-                aria-label={`Stop filtering by ${companyParam}`}
-                className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          )}
-          {filterChips.map((c) => (
-            <span key={c.keys + c.label} className={cn('inline-flex h-7 items-center gap-1 rounded-full pl-3 pr-1.5 text-sm font-medium', c.keys.split(',').some((k) => ignored?.includes(k)) ? 'bg-muted text-muted-foreground' : 'bg-tint-blue text-foreground')} title={c.keys.split(',').some((k) => ignored?.includes(k)) ? 'The server does not apply this filter yet (available soon). Loaded results are filtered where the posting states it.' : undefined}>
-              <span className="max-w-[180px] truncate">{c.label}</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const next = removeChip(searchParams, c.keys);
-                  next.delete('job');
-                  setSearchParams(next);
-                }}
-                aria-label={`Remove filter ${c.label}`}
-                className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          ))}
+        <div className="flex flex-1 flex-wrap items-center gap-1.5 py-1.5 min-w-0 min-[1100px]:flex-nowrap min-[1100px]:overflow-hidden min-[1100px]:py-0">
           {keywords.map((kw, idx) => (
             <span key={`${kw}-${idx}`} className="inline-flex h-7 items-center gap-1 rounded-full bg-muted pl-3 pr-1.5 text-sm font-medium text-foreground">
               <span className="max-w-[160px] truncate">{kw}</span>
@@ -223,7 +203,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
             onKeyDown={(e) => {
               if (e.key === 'Backspace' && !input && keywords.length) applyKeywords(keywords.slice(0, -1));
             }}
-            className="min-w-[140px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
+            className="min-w-[140px] flex-1 bg-transparent min-[1100px]:min-w-[80px] text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
         {input.trim() && (
@@ -250,40 +230,44 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
           </button>
         )}
       </form>
+  );
 
-      <div className="flex flex-wrap items-center gap-2 min-[1100px]:contents">
-        <div className="flex flex-wrap items-center gap-2 min-[1100px]:flex-nowrap">
-          <DropdownSelect icon={<Globe />} value={countryValue} onChange={(v) => update(v === ANYWHERE ? { country: null, anywhere: '1' } : { country: v, anywhere: null })} options={countryOptions} placeholder="Anywhere" ariaLabel="Country" searchable />
-          <DropdownSelect icon={<MapPin />} value="" onChange={addCity} options={[{ value: '', label: 'Add city' }, ...CITIES.map((c) => ({ value: c, label: c }))]} placeholder="Add city" ariaLabel="City" searchable />
-          <DropdownSelect icon={<Building2 />} value={workplaceParam} onChange={(v) => update({ workplace_type: v || null })} options={WORKPLACE} placeholder="Any workplace" ariaLabel="Workplace" />
-          <DropdownSelect icon={<Calendar />} value={dateParam} onChange={(v) => update({ date: v || null })} options={DATES} placeholder="Any time" ariaLabel="Date posted" />
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setFiltersOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
-          >
-            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-            All filters{activeCount > 0 ? ` (${activeCount})` : ''}
-          </button>
-          {activeCount > 0 && (
-            <button type="button" onClick={() => setSearchParams(new URLSearchParams())} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xs px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer">
-              <RotateCcw className="size-3.5" />
-              Reset
-            </button>
-          )}
+  const searchRow = (
+    <div className="flex w-full items-center gap-2">
+      {searchForm}
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setFiltersOpen(true)}
+        className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer"
+      >
+        <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+        Filters
+        {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-5 text-background">{filterCount}</span>}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="shrink-0 space-y-3">
+      {slot ? createPortal(searchRow, slot) : searchRow}
+
+      {(activePills.length > 0 || keywords.length > 0 || action) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          {activePills.map((c) => (
+            <span key={c.keys + c.label} className={cn('inline-flex h-6 items-center gap-1 rounded-full pl-2.5 pr-1 text-xs font-medium', c.keys.split(',').some((k) => ignored?.includes(k)) ? 'bg-muted text-muted-foreground' : 'bg-tint-blue text-foreground')} title={c.keys.split(',').some((k) => ignored?.includes(k)) ? 'The server does not apply this filter yet (available soon). Loaded results are filtered where the posting states it.' : undefined}>
+              <span className="max-w-[180px] truncate">{c.label}</span>
+              <button type="button" onClick={() => c.remove()} aria-label={`Remove filter ${c.label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer">
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+          <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
+            <span aria-live="polite">{resultSummary}</span>
+            {action}
+          </div>
         </div>
-        <div className="ml-auto flex items-center gap-3 text-sm text-muted-foreground min-[1100px]:order-last min-[1100px]:ml-0 min-[1100px]:w-full min-[1100px]:text-xs">
-          <span aria-live="polite">{resultSummary}</span>
-          {action}
-          {!compact && (
-            <Link to="/portals" className="font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground whitespace-nowrap">
-              <span className="sm:hidden">Companies</span>
-              <span className="hidden sm:inline">Companies we index</span>
-            </Link>
-          )}
-        </div>
-      </div>
+      )}
       <AllFiltersDialog
         open={filtersOpen}
         onClose={() => setFiltersOpen(false)}
@@ -298,7 +282,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         fromSaved={paramsFromSaved}
         signedIn={Boolean(session) && !compact}
       />
-      {note && <div className="min-[1100px]:order-last min-[1100px]:w-full">{note}</div>}
+      {note}
     </div>
   );
 }
