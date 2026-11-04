@@ -290,7 +290,7 @@ export const data = (value: unknown) => `<data>${JSON.stringify(value ?? null).r
 /** Never a fact about the candidate: ids, the matcher's and notifications' settings, stored files. */
 const NOT_FACTS = new Set([
   'id', 'updatedAt', 'resumeText', 'resumeFileName', 'min_score', 'digest_enabled', 'digest_frequency', 'digest_weekday',
-  'push_enabled', 'excludes',
+  'push_enabled', 'telegram_instant', 'excludes',
 ]);
 /** Who they are and how to reach them: a cover letter signs with it, a score does not need it. */
 const CONTACT_KEYS = ['firstName', 'lastName', 'email', 'phone', 'linkedinUrl', 'githubUrl', 'portfolioUrl'];
@@ -786,7 +786,7 @@ export function parseMappings(text: string, n: number): ({ key: string; shape?: 
 }
 
 /** What the candidate is, for the tailor prompt: not the matcher and notification settings. */
-const SETTINGS_KEYS = ['min_score', 'digest_enabled', 'push_enabled', 'open_to'];
+const SETTINGS_KEYS = ['min_score', 'digest_enabled', 'push_enabled', 'telegram_instant', 'open_to'];
 /** Resume text for an answer: the free tier's tokens-per-minute limit is per key, and every answer sends the resume. */
 const ANSWER_RESUME_CHARS = 8000;
 

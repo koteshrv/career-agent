@@ -18,7 +18,7 @@ import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
 import { matchesUrl, matchPushText, pushToUser } from './push';
 import { requireUser, SaasError } from './session';
 import { pruneDocuments } from './storage';
-import { sendTelegramAlerts } from './telegram';
+import { sendInstantAlerts } from './telegram';
 
 /**
  * Background matching: POST /v1/cron/match scores each paid user's new jobs
@@ -455,11 +455,11 @@ async function scoredToday(userId: string): Promise<number> {
   return rows[0].n;
 }
 
-type Alert = { userId: string; text: string };
+type Alert = { userId: string; jobIds: string[] };
 
 /**
  * Scores one user's new jobs; returns how many were stored, and sends one push listing the new ones at or above
- * min_score when the user turned push on. The same text, with a link, goes on `alerts` for Telegram.
+ * min_score when the user turned push on. Pro users with instant Telegram alerts on (the default) get their fresh job ids on `alerts`.
  */
 async function matchUser(
   model: ModelClient, userId: string, account: Account, profile: Profile, log: FastifyBaseLogger, alerts: Alert[]
@@ -474,7 +474,7 @@ async function matchUser(
   // The model sees what describes the candidate: not the digest, push and location settings, and of pay only the
   // expected CTC, which the rubric compares with a posting's stated pay (evaluatePrompt drops the current CTC).
   const {
-    min_score: _m, digest_enabled: _d, digest_frequency: _f, digest_weekday: _w, push_enabled: _p, open_to: _o, ...candidate
+    min_score: _m, digest_enabled: _d, digest_frequency: _f, digest_weekday: _w, push_enabled: _p, telegram_instant: _t, open_to: _o, ...candidate
   } = profile;
   const stored: { job_id: string; score: number }[] = [];
   for (let i = 0; i < jobs.length; i += BATCH) {
@@ -488,11 +488,12 @@ async function matchUser(
   const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
   const byId = new Map(jobs.map((j) => [j.id.toLowerCase(), j]));
   const fresh = stored.filter((s) => s.score >= minScore)
-    .map((s) => ({ company: byId.get(s.job_id)?.company ?? '', title: byId.get(s.job_id)?.title ?? '', score: s.score }));
+    .map((s) => ({ job_id: s.job_id, company: byId.get(s.job_id)?.company ?? '', title: byId.get(s.job_id)?.title ?? '', score: s.score }));
   if (fresh.length) {
     const text = matchPushText(fresh, minScore);
     if (profile.push_enabled) await pushToUser(userId, text, matchesUrl(), log);
-    alerts.push({ userId, text: `${text}\n\n${matchesUrl()}` });
+    // Free accounts (MATCH_ALL_USERS beta) never get Telegram alerts: linking is Pro-only, and so is this.
+    if (account.plan === 'pro' && profile.telegram_instant !== false) alerts.push({ userId, jobIds: fresh.map((f) => f.job_id) });
   }
   return stored.length;
 }
@@ -537,7 +538,7 @@ export async function runMatching(model: ModelClient, log: FastifyBaseLogger) {
   }));
   if (users) log.info({ users, scored, skipped }, 'Matching run finished');
   // After the run, one at a time: Telegram's rate limit is global, and the three workers above would share it.
-  await sendTelegramAlerts(alerts, log).catch((err) => log.warn({ err }, 'Telegram alerts failed'));
+  await sendInstantAlerts(alerts, log).catch((err) => log.warn({ err }, 'Telegram alerts failed'));
   await pruneScores(log).catch((err) => log.warn({ err }, 'Pruning old match scores failed'));
   await pruneDocuments(log).catch((err) => log.warn({ err }, 'Pruning old documents failed'));
   return { users, scored, skipped };

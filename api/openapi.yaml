@@ -1268,6 +1268,79 @@ paths:
         '403':
           $ref: '#/components/responses/Csrf'
 
+  /v1/telegram/link:
+    get:
+      summary: Telegram Alert Link State
+      description: >
+        Whether the alerts bot is configured (`available`), whether this account's chat is linked and its Telegram username.
+        `blocked` is true when Telegram answered 403 to an alert (the user blocked the bot): instant alerts are paused until
+        the user connects again with POST. Instant alerts are switched by the profile field `telegram_instant` (PUT /v1/profile;
+        on unless false): one message per new match at or above `min_score`, one grouped message past three, at most
+        TELEGRAM_ALERTS_PER_HOUR (10) and TELEGRAM_ALERTS_PER_DAY (30) messages per user.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available: { type: boolean }
+                  linked: { type: boolean }
+                  blocked: { type: boolean }
+                  username: { type: string, nullable: true }
+                  linked_at: { type: string, format: date-time, nullable: true }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      summary: Start Linking Telegram (Pro)
+      description: Returns a t.me deep link carrying a one-time code (15 minutes). Linking again clears `blocked`. 403 `upgrade_required` without Pro, 503 without the bot.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The link.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Csrf'
+    delete:
+      summary: Unlink Telegram
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Unlinked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /v1/telegram/test:
+    post:
+      summary: Send a Test Telegram Alert (Pro)
+      description: >
+        Sends one test message to the linked chat; 5 an hour per user, not counted against the instant-alert limits.
+        409 `not_linked`, or 409 `telegram_blocked` when Telegram refuses the bot (the link is then marked blocked);
+        403 `upgrade_required` without Pro.
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Sent.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: Not linked, or the bot is blocked.
+        '429':
+          description: Too many test alerts.
+
   /v1/profile/details:
     get:
       summary: Full Profile

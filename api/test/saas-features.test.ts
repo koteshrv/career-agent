@@ -809,7 +809,7 @@ describe('Telegram alerts', () => {
     const key = `telegram-link:${sha(code)}`;
     expect(await redis.get(key)).toBe(pro.id);
     expect(await redis.ttl(key)).toBeGreaterThan(890);
-    expect((await get('/v1/telegram/link', pro.cookie)).json()).toEqual({ available: true, linked: false, username: null, linked_at: null });
+    expect((await get('/v1/telegram/link', pro.cookie)).json()).toEqual({ available: true, linked: false, blocked: false, username: null, linked_at: null });
   });
 
   it('checks the webhook secret in the path and the header', async () => {
@@ -847,32 +847,124 @@ describe('Telegram alerts', () => {
     expect(await links()).toEqual([]);
   });
 
-  it('the match cron sends linked Pro users their new matches, and unlinks a chat that blocked the bot', async () => {
-    enable();
+  const scoreBy = (map: Record<string, number>) => {
     geminiReply = (prompt) => {
       const jobs = JSON.parse(prompt.match(/Jobs:\n<data>(.*?)<\/data>/s)![1]);
-      return { results: jobs.map((j: any) => ({ id: j.id, score: j.title.includes('SDE-2') ? 88 : j.title.includes('Backend') ? 81 : 40, verdict: 'PASS', reason: 'r' })) };
+      const hit = (t: string) => Object.entries(map).find(([k]) => t.includes(k))?.[1] ?? 40;
+      return { results: jobs.map((j: any) => ({ id: j.id, score: hit(j.title), verdict: 'PASS', reason: `Fits <${j.title}> & more` })) };
     };
-    const u = await signIn('pro');
-    const unlinked = await signIn('pro');
-    for (const x of [u, unlinked]) await putProfile(x.cookie, { target_roles: ['SDE', 'Backend', 'Engineer'], min_score: 75 });
-    await hook(update(`/start ${await link(u.cookie)}`));
-    await seedJob({ company: 'Razorpay', title: 'SDE-2' });
+  };
+  const prep = async (plan: 'pro' | 'free' = 'pro', profile: object = {}) => {
+    enable();
+    const u = await signIn(plan);
+    await putProfile(u.cookie, { target_roles: ['SDE', 'Backend', 'Engineer'], min_score: 75, ...profile });
+    if (plan === 'pro') await hook(update(`/start ${await link(u.cookie)}`));
+    return u;
+  };
+
+  it('sends a linked Pro user one escaped alert per new match, once, and keeps the link when the bot is blocked', async () => {
+    scoreBy({ 'SDE-2': 88, Backend: 81 });
+    const u = await prep();
+    const other = await signIn('pro');
+    await putProfile(other.cookie, { target_roles: ['SDE', 'Backend', 'Engineer'], min_score: 75 });
+    await seedJob({ company: 'Razorpay', title: 'SDE-2', location: 'Bengaluru', apply_url: 'https://razorpay.com/apply?a=1&b=2' });
     await seedJob({ company: 'Zeta', title: 'Backend Developer' });
     await seedJob({ company: 'Acme', title: 'QA Engineer' });
 
     expect((await cronMatch()).json()).toMatchObject({ users: 2, scored: 6 });
-    expect(telegramSent).toEqual([{
-      url: 'https://api.telegram.org/bot123:bot-token/sendMessage', chat_id: '4242', disable_web_page_preview: true,
-      text: `2 new matches ≥ 75: Razorpay SDE-2 (88), Zeta Backend Developer (81)\n\n${config.webAppUrl}/matches`,
-    }]);
+    // Two matches, three or fewer: one message each; the QA job is under min_score.
+    expect(telegramSent).toHaveLength(2);
+    const first = telegramSent[0];
+    expect(first).toMatchObject({ url: 'https://api.telegram.org/bot123:bot-token/sendMessage', chat_id: '4242', parse_mode: 'HTML' });
+    expect(first.text).toContain('<b>SDE-2</b>\nRazorpay · Bengaluru\nMatch 88/100: Fits');
+    expect(first.text).toContain('Fits &lt;SDE-2&gt; &amp; more');
+    expect(first.text).not.toMatch(/<SDE-2>/);
+    expect(first.text).toContain('>Open on CareerAgent</a> · <a href="https://razorpay.com/apply?a=1&amp;b=2">Apply</a>');
+    expect(first.text).toMatch(new RegExp(`href="${config.webAppUrl}/jobs/[0-9a-f-]{36}"`));
+    expect(telegramSent[1].text).toContain('Zeta');
+    expect((await pool.query('SELECT count(*)::int n FROM telegram_alerts WHERE user_id = $1', [u.id])).rows[0].n).toBe(2);
 
-    // The user blocked the bot: Telegram answers 403 and the link goes.
-    telegramStatus = 403;
+    // A new job only alerts about itself; the earlier ones are never sent again.
+    telegramSent = [];
     await seedJob({ company: 'Kite', title: 'SDE-2 Platform' });
     await cronMatch();
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0].text).toContain('Kite');
+
+    // The user blocked the bot: Telegram answers 403, the link stays but is blocked, and nothing more is sent.
+    telegramStatus = 403;
+    await seedJob({ company: 'Blocked Co', title: 'SDE-2 Infra' });
+    await cronMatch();
     expect(telegramSent).toHaveLength(2);
-    expect(await links()).toEqual([]);
+    expect(await links()).toHaveLength(1);
+    expect((await get('/v1/telegram/link', u.cookie)).json()).toMatchObject({ linked: true, blocked: true });
+    telegramStatus = 200;
+    telegramSent = [];
+    await seedJob({ company: 'After Co', title: 'SDE-2 Data' });
+    await cronMatch();
+    expect(telegramSent).toHaveLength(0);
+    // Connecting again clears it.
+    await hook(update(`/start ${await link(u.cookie)}`));
+    expect((await get('/v1/telegram/link', u.cookie)).json()).toMatchObject({ linked: true, blocked: false });
+  });
+
+  it('sends nothing to free users, users under their min_score or users who turned instant alerts off', async () => {
+    scoreBy({ 'SDE-2': 88 });
+    enable();
+    const off = await prep('pro', { telegram_instant: false });
+    const high = await prep('pro', { min_score: 95 });
+    // A free account that somehow has a link row (a lapsed Pro) gets nothing either.
+    const free = await signIn('free');
+    await putProfile(free.cookie, { target_roles: ['SDE'], min_score: 75 });
+    await pool.query('INSERT INTO telegram_links (user_id, chat_id) VALUES ($1, 777)', [free.id]);
+    process.env.MATCH_ALL_USERS = 'true';
+    try {
+      await seedJob({ company: 'Razorpay', title: 'SDE-2' });
+      await cronMatch();
+    } finally { delete process.env.MATCH_ALL_USERS; }
+    expect(telegramSent).toHaveLength(0);
+    expect(off.id && high.id).toBeTruthy();
+  });
+
+  it('groups more than three new matches into one message', async () => {
+    scoreBy({ SDE: 90 });
+    await prep();
+    for (let i = 1; i <= 5; i++) await seedJob({ company: `Co${i}`, title: `SDE-${i}` });
+    await cronMatch();
+    expect(telegramSent).toHaveLength(1);
+    expect(telegramSent[0].text).toMatch(/^<b>5 new job matches<\/b>/);
+    expect(telegramSent[0].text.match(/<a href=/g)).toHaveLength(5);
+    expect((await pool.query('SELECT count(*)::int n FROM telegram_alerts')).rows[0].n).toBe(5);
+  });
+
+  it('stops at the per-hour limit without queueing the skipped alert', async () => {
+    scoreBy({ SDE: 90 });
+    process.env.TELEGRAM_ALERTS_PER_HOUR = '2';
+    try {
+      await prep();
+      for (let run = 1; run <= 3; run++) {
+        await seedJob({ company: `Co${run}`, title: `SDE-${run}` });
+        await cronMatch();
+      }
+    } finally { delete process.env.TELEGRAM_ALERTS_PER_HOUR; }
+    expect(telegramSent).toHaveLength(2);
+    expect((await pool.query('SELECT count(*)::int n FROM telegram_alerts')).rows[0].n).toBe(2);
+  });
+
+  it('POST /v1/telegram/test sends a test message, Pro and linked only, and reports a blocked bot', async () => {
+    enable();
+    const free = await signIn('free');
+    expect((await json('POST', '/v1/telegram/test', free.cookie)).statusCode).toBe(403);
+    const pro = await signIn('pro');
+    expect((await json('POST', '/v1/telegram/test', pro.cookie)).json().code).toBe('not_linked');
+    await hook(update(`/start ${await link(pro.cookie)}`));
+    expect((await json('POST', '/v1/telegram/test', pro.cookie)).statusCode).toBe(204);
+    expect(telegramSent[0]).toMatchObject({ chat_id: '4242', parse_mode: 'HTML' });
+    telegramStatus = 403;
+    const res = await json('POST', '/v1/telegram/test', pro.cookie);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('telegram_blocked');
+    expect((await json('POST', '/v1/telegram/test', pro.cookie)).json().code).toBe('telegram_blocked');
   });
 
   it('goes with the account', async () => {

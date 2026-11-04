@@ -906,3 +906,12 @@ CREATE TABLE IF NOT EXISTS autofill_label_seen (
     last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (cache_key, user_hash)
 );
+
+-- 0063_telegram_instant_alerts (see migrations/0063_telegram_instant_alerts.sql). Idempotent.
+ALTER TABLE telegram_links ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMP WITH TIME ZONE;
+CREATE TABLE IF NOT EXISTS telegram_alerts (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    alerted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, job_id)
+);
