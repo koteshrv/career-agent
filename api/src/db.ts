@@ -58,10 +58,12 @@ class PgStatement {
    * than the GIN index (measured: 750 ms against 50 ms on 39,000 jobs).
    * SET LOCAL lasts only until the transaction ends.
    */
-  async allUsingIndex<T = any>(): Promise<{ results: T[] }> {
+  async allUsingIndex<T = any>(opts: { timeoutMs?: number; bitmapOnly?: boolean } = {}): Promise<{ results: T[] }> {
     const client = await this.db.connect();
     try {
-      await client.query('BEGIN; SET LOCAL enable_seqscan = off');
+      // timeoutMs: cancelled server-side after that long (SQLSTATE 57014); bitmapOnly: no plain index scans, so a GIN
+      // search reads only its matches instead of walking a whole btree.
+      await client.query(`BEGIN; SET LOCAL enable_seqscan = off${opts.bitmapOnly ? '; SET LOCAL enable_indexscan = off' : ''}${opts.timeoutMs ? `; SET LOCAL statement_timeout = ${Math.floor(opts.timeoutMs)}` : ''}`);
       const res = await client.query(this.queryText, this.params);
       await client.query('COMMIT');
       return { results: res.rows as T[] };
@@ -77,6 +79,21 @@ class PgStatement {
     const res = await this.db.query(this.queryText, this.params);
     return { success: true, meta: { changes: res.rowCount ?? 0 } };
   }
+}
+
+/**
+ * The first attempt that finishes inside its own time budget, or null when every one is cancelled (SQLSTATE 57014,
+ * statement_timeout). Any other error is thrown. For answers that are nice to have, like a result count.
+ */
+export async function firstWithinBudget<T>(attempts: Array<() => Promise<T>>): Promise<T | null> {
+  for (const attempt of attempts) {
+    try {
+      return await attempt();
+    } catch (err: any) {
+      if (err?.code !== '57014') throw err;
+    }
+  }
+  return null;
 }
 
 // Exported for lifecycle handling (error listener, shutdown) and tests —
