@@ -1,4 +1,4 @@
--- 0052_autofill_reports: form fields the extension's autofill could not fill, as it reports them (opt-in on the
+-- 0053_autofill_reports: form fields the extension's autofill could not fill, as it reports them (opt-in on the
 -- extension side). Structure only: the label, the control's attributes and option labels, never a value. One row per
 -- (host, label, canonical, reason); `count` says how many times it was reported.
 CREATE TABLE IF NOT EXISTS autofill_reports (

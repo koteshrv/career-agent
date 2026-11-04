@@ -794,7 +794,7 @@ CREATE TABLE IF NOT EXISTS incidents (
 CREATE INDEX IF NOT EXISTS idx_incidents_started ON incidents(started_at DESC);
 ALTER TABLE user_pipeline ADD COLUMN IF NOT EXISTS source TEXT;
 
--- 0052_autofill_reports: see migrations/0052_autofill_reports.sql.
+-- 0053_autofill_reports: see migrations/0053_autofill_reports.sql.
 CREATE TABLE IF NOT EXISTS autofill_reports (
     id BIGSERIAL PRIMARY KEY,
     ats TEXT NOT NULL,
