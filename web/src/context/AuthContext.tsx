@@ -4,7 +4,7 @@ import { clearRefLink, pendingRefLink, redeemOnce } from '../lib/referralLink';
 import { useToast } from '../components/ui/toast';
 import { pullServerProfile } from '../lib/serverProfile';
 import { flushAccount, loadAccount, onSyncError } from '../lib/profileStorage';
-import { clearHostedToken, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
+import { clearHostedToken, EXTENSION_STATE_EVENT, getHostedState, needsRenewal, sendHostedToken } from '../lib/extensionBridge';
 import type { Allowance, Feature, PlanId, Session } from '../lib/saas/types';
 import { allowanceLeft } from '../lib/saas/limits';
 
@@ -24,15 +24,22 @@ const AuthContext = createContext<AuthState | null>(null);
  * feature's allowance. The AI helpers (src/lib/saas/ai.ts) run outside React too, so they announce that number as an event
  * and the provider folds it into the live session; <CreditMeter> and the gates then update without refetching.
  */
-/** Once per page load: an extension on hosted whose token is missing or ends within a day gets a fresh one. */
-let renewalTried = false;
+/**
+ * Signed in here means signed in there: an extension with no live token (fresh install, expired, signed out earlier) or
+ * one ending within a day gets a fresh token over the bridge, silently. Tried on load, whenever the tab becomes visible
+ * and every half hour; at most once a minute, and not at all when the user signed out inside the extension.
+ */
+let lastRenewal = 0;
 async function renewExtensionToken(email: string) {
-  if (renewalTried) return;
-  renewalTried = true;
+  if (Date.now() - lastRenewal < 60_000) return;
+  lastRenewal = Date.now();
   try {
-    if (needsRenewal(await getHostedState())) await sendHostedToken(await saas().extensionToken(), email);
+    if (needsRenewal(await getHostedState())) {
+      await sendHostedToken(await saas().extensionToken(), email);
+      window.dispatchEvent(new Event(EXTENSION_STATE_EVENT));
+    }
   } catch {
-    // No extension, or an API without /v1/auth/extension-token: the extension keeps what it has.
+    // No extension, or an API without /v1/auth/extension-token: nothing to do; Settings offers Reconnect.
   }
 }
 
@@ -82,7 +89,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading) return;
     void loadAccount(userId ?? null).then(() => { if (userId) void pullServerProfile(); });
-    if (userId && email) void renewExtensionToken(email);
+    if (!userId || !email) return;
+    void renewExtensionToken(email);
+    const onVisible = () => { if (document.visibilityState === 'visible') void renewExtensionToken(email); };
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = setInterval(() => void renewExtensionToken(email), 30 * 60_000);
+    return () => { document.removeEventListener('visibilitychange', onVisible); clearInterval(timer); };
   }, [userId, email, loading]);
 
   const toast = useToast();

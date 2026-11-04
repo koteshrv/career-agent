@@ -5,14 +5,15 @@ import { needsRenewal, RENEW_WITHIN_MS, setHostedTokenRequest, sendHostedToken, 
 const now = Date.parse('2026-10-18T10:00:00Z');
 const at = (ms: number) => new Date(now + ms).toISOString();
 
-test('renews only a hosted extension with no token or one ending within 24 h', () => {
+test('connects an extension with no live token, and renews one ending within 24 h', () => {
   assert.equal(needsRenewal({ mode: 'hosted', expiresAt: null }, now), true);
   assert.equal(needsRenewal({ mode: 'hosted', expiresAt: at(RENEW_WITHIN_MS - 60_000) }, now), true);
   assert.equal(needsRenewal({ mode: 'hosted', expiresAt: at(-1000) }, now), true);
   assert.equal(needsRenewal({ mode: 'hosted', expiresAt: 'garbage' }, now), true);
   assert.equal(needsRenewal({ mode: 'hosted', expiresAt: at(RENEW_WITHIN_MS + 60_000) }, now), false);
   assert.equal(needsRenewal({ mode: 'selfhost', expiresAt: null }, now), false);
-  assert.equal(needsRenewal({ mode: 'none', expiresAt: null }, now), false);
+  assert.equal(needsRenewal({ mode: 'none', expiresAt: null }, now), true, 'a fresh install connects itself');
+  assert.equal(needsRenewal({ mode: 'none', expiresAt: null, manual: true }, now), false, 'signed out inside the extension: left alone');
   assert.equal(needsRenewal(null, now), false);
 });
 

@@ -11,7 +11,7 @@ import { PALETTES, getPalette, setPalette, type PaletteId } from '../lib/palette
 import { Page, PageHeader, Section } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
 import { hydrateFromExtension, LEGACY_KEYS } from '../lib/profileStorage';
-import { getHostedState, type HostedState } from '../lib/extensionBridge';
+import { EXTENSION_STATE_EVENT, getHostedState, type HostedState } from '../lib/extensionBridge';
 import { InstallExtension } from '../components/InstallExtension';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
@@ -37,7 +37,8 @@ export function Settings() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [pendingImport, setPendingImport] = useState<Backup | null>(null);
   const [busy, setBusy] = useState<'export' | 'import' | null>(null);
-  const signedIn = Boolean(useAuth().session);
+  const session = useAuth().session;
+  const signedIn = Boolean(session);
   const exportData = async () => {
     setBusy('export');
     try {
@@ -87,11 +88,15 @@ export function Settings() {
 
   useEffect(() => {
     let cancelled = false;
-    getHostedState().then((h) => {
+    const read = () => getHostedState().then((h) => {
       if (!cancelled) setExt(h);
     });
+    void read();
+    // The account hook connects the extension on its own a moment after sign-in; show it when it does.
+    window.addEventListener(EXTENSION_STATE_EVENT, read);
     return () => {
       cancelled = true;
+      window.removeEventListener(EXTENSION_STATE_EVENT, read);
     };
   }, [configuredId]);
 
@@ -102,7 +107,7 @@ export function Settings() {
       <Section
         id="extension"
         title="Browser extension"
-        description="The official Chrome extension autofills applications and saves postings from job boards to your pipeline, which this site moves into your account. Connect it to your account for AI help with application forms."
+        description="The official Chrome extension autofills applications and saves postings from job boards to your pipeline, which this site moves into your account. It connects to your account by itself while you are signed in here, for AI help with application forms."
         panel
         actions={
           <span
@@ -112,7 +117,7 @@ export function Settings() {
             )}
           >
             <span aria-hidden="true" className={cn('size-2 rounded-full', linked ? 'bg-success' : 'bg-muted-foreground')} />
-            {ext === undefined ? 'Checking' : ext === null ? 'Not installed' : ext.mode === 'selfhost' ? 'Connected to self-host' : linked ? 'Connected to CareerAgent' : 'Not connected'}
+            {ext === undefined ? 'Checking' : ext === null ? 'Not installed' : ext.mode === 'selfhost' ? 'Connected to self-host' : linked ? `Connected${session?.user.email ? ` as ${session.user.email}` : ' to CareerAgent'}` : 'Not connected'}
           </span>
         }
       >
@@ -128,9 +133,9 @@ export function Settings() {
               <RefreshCw className={checking ? 'animate-spin' : ''} />
               {detected ? 'Sync now' : 'Check connection'}
             </Button>
-            {detected && (
-              <Button asChild variant={linked ? 'secondary' : 'primary'}>
-                <Link to="/extension/connect">Connect extension</Link>
+            {detected && !linked && (
+              <Button asChild variant="primary">
+                <Link to="/extension/connect">Reconnect</Link>
               </Button>
             )}
             {!detected && <InstallExtension />}
