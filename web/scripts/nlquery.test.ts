@@ -31,3 +31,8 @@ test('client filter keeps jobs whose data is missing and drops the ones that con
   assert.equal(passes(j({ location: 'Chennai' }), f), false);
   assert.equal(passes(j({ country_code: 'IN', structured_metadata: { salary_min: 1000000, currency: 'INR', salary_period: 'year' } }), f), false);
 });
+
+test('"20+ lpa" (plus before the unit) is a salary floor', () => {
+  for (const q of ['senior react developer in pune, 20+ lpa, remote', 'backend 20+ LPA', 'java 20 lpa+']) assert.equal(parseQuery(q).filters.salary_lpa_min, 20, q);
+  assert.equal(parseQuery('react developer 20+ lpa').text, 'developer');
+});

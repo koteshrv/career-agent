@@ -1,10 +1,10 @@
 import { Link, useLocation } from 'react-router-dom';
 
-const TABS = [['/analytics', 'Explorer'], ['/skills', 'Skills'], ['/insights', 'Insights'], ['/open', 'Open data']] as const;
+const TABS = [['/analytics', 'Explorer'], ['/skills', 'Skills'], ['/insights', 'Insights']] as const;
 /** The Market pages' own index paths; detail pages (/skills/react) get no tab strip. */
 export const MARKET_PATHS: string[] = TABS.map(([to]) => to);
 
-/** One strip over the four market pages, so the top bar needs a single Market link. */
+/** One strip over the three market pages, so the top bar needs a single Market link. */
 export function MarketTabs() {
   const { pathname } = useLocation();
   if (!MARKET_PATHS.includes(pathname)) return null;

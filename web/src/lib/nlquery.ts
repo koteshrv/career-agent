@@ -534,7 +534,7 @@ export function parseQuery(q: string): ParsedQuery {
   };
   eat(new RegExp(`(?<![\\d.])(?:${QUAL}\\s*)?${MONEY}${NUM}${UNIT_OPT}\\s*(?:-|to)\\s*${MONEY}${NUM}${UNIT}`, 'g'),
     (m) => setSal(Number(m[3]) * mult(m[4] ?? m[6]), Number(m[5]) * mult(m[6])));
-  eat(new RegExp(`(?<![\\d.])(?:${QUAL}\\s*)?${MONEY}${NUM}${UNIT}(\\s*\\+)?`, 'g'), (m) => {
+  eat(new RegExp(`(?<![\\d.])(?:${QUAL}\\s*)?${MONEY}${NUM}(?:\\s*\\+)?${UNIT}(\\s*\\+)?`, 'g'), (m) => {
     const v = Number(m[3]) * mult(m[4]);
     return m[2] ? setSal(undefined, v) : setSal(v, undefined);
   });

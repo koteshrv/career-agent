@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom';
 import { Upload, FileText, CheckCircle2 } from 'lucide-react';
 import { Dialog } from './ui/dialog';
 import { Button } from './ui/button';
-import { Spinner } from './ui/skeleton';
 import { useToast } from './ui/toast';
 import type { ResumeImport } from '../lib/extensionBridge';
 import { getStoredProfile, saveStoredProfile, setSearchDefaults } from '../lib/profileStorage';
 import { addLog } from '../lib/logger';
 import type { CandidateProfile } from '../types/profile';
+import { AiWorking } from './AiWorking';
 import { cn } from '../lib/utils';
 import { aiError, importResumeText } from '../lib/saas/ai';
 import { UpgradeDialog } from './billing/UpgradeDialog';
@@ -208,14 +208,7 @@ export function ResumeImportDialog() {
             {fileName && !error ? <FileText className="size-7 text-muted-foreground" /> : <Upload className="size-7 text-muted-foreground" />}
             <span className="text-base font-medium text-foreground">{busy ? 'Reading your resume' : fileName && !error ? fileName : 'Choose your resume'}</span>
             {busy ? (
-              <ol role="status" className="mt-1 space-y-1 text-left text-sm text-muted-foreground">
-                {([['reading', 'Reading the file'], ['ai', 'Finding your details with AI (15 to 45 seconds)']] as const).map(([s, label]) => (
-                  <li key={s} className={cn('flex items-center gap-2', stage === s && 'text-foreground')}>
-                    {s === 'reading' && stage === 'ai' ? <CheckCircle2 className="size-4 text-success" aria-hidden="true" /> : stage === s ? <Spinner className="size-4" /> : <span className="size-4" aria-hidden="true" />}
-                    {label}
-                  </li>
-                ))}
-              </ol>
+              <AiWorking className="mt-1 w-full max-w-sm text-left" steps={['Reading the file', 'Finding your details with AI']} current={stage === 'ai' ? 1 : 0} hint="usually 15-45 s" />
             ) : (
               <span className="text-sm text-muted-foreground">PDF, .txt or .md, up to 5 MB.</span>
             )}

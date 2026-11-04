@@ -5,6 +5,7 @@ import { Search, X, Globe, Building2, Calendar, RotateCcw, MapPin, SlidersHorizo
 import { AllFiltersDialog, ANYWHERE, CITIES, DATES, WORKPLACE } from './AllFiltersDialog';
 import { DropdownSelect } from './DropdownSelect';
 import { fetcher, type CountriesResponse } from '../lib/api';
+import { countries } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
 import { FILTER_KEYS, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
@@ -102,7 +103,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   };
 
   const { data: countriesData } = useSWR<CountriesResponse>('/v1/countries', fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
-  const countryOptions = useMemo(() => [{ value: ANYWHERE, label: 'Anywhere' }, ...(countriesData?.countries || []).map((c) => ({ value: c.code, label: c.name }))], [countriesData]);
+  const countryOptions = useMemo(() => [{ value: ANYWHERE, label: 'Anywhere' }, ...(countriesData?.countries ?? countries()).map((c) => ({ value: c.code, label: c.name }))], [countriesData]);
 
   const activeCount = [countryParam, workplaceParam, dateParam, companyParam].filter(Boolean).length + keywords.length + filterChips.length + (hiddenOn ? 1 : 0) + (anywhere ? 1 : 0);
   // India is the default: the API's own pick when it names one, else Anywhere (what an API without the default returns).

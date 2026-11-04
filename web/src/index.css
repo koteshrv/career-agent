@@ -292,3 +292,15 @@
 .ca-drift-down { animation: ca-drift-y 100s linear infinite reverse; }
 .ca-drift-x { animation: ca-drift-x 60s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ca-drift-up, .ca-drift-down, .ca-drift-x { animation: none; } }
+
+/* AiWorking: the two chevrons light up in turn, a soft light sweeps the placeholder lines. Still under reduced motion. */
+@keyframes ca-work { 0%, 100% { opacity: .25; transform: translateX(-1px); } 40% { opacity: 1; transform: translateX(1.5px); } }
+@keyframes ca-sweep { to { background-position: -200% 0; } }
+@keyframes ca-blink { 50% { opacity: 0; } }
+.ca-caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -0.15em; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .ca-work { animation: ca-work 1.4s ease-in-out infinite; }
+  .ca-work-2 { animation-delay: .25s; }
+  .ca-shimmer { background-image: linear-gradient(90deg, transparent, color-mix(in srgb, currentColor 12%, transparent), transparent); background-size: 200% 100%; animation: ca-sweep 1.8s linear infinite; }
+  .ca-caret { animation: ca-blink 1s steps(1) infinite; }
+}

@@ -7,7 +7,7 @@
 - Job pages: https://careeragent.fyi/jobs/{id}
 - Free: every feature is free
 - Help: https://careeragent.fyi/help
-- Blog: https://careeragent.fyi/blog (including a dated, sourced comparison with other job search tools: https://careeragent.fyi/blog/careeragent-vs-other-job-search-tools)
+- Blog: https://careeragent.fyi/blog
 - Browser extension: autofills job application forms; it never signs in or submits for the user (https://careeragent.fyi/help/browser-extension)
 - Use it from an AI assistant (Claude, ChatGPT, Cursor, VS Code): https://careeragent.fyi/mcp
 - Market data (skills, roles, companies hiring): https://careeragent.fyi/insights and https://careeragent.fyi/skills
