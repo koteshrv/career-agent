@@ -40,6 +40,7 @@ interface MockState {
 /**
  * Mock AI caps. Set localStorage `careeragent-saas-mock-paused` to 1 to get 503 ai_paused on every AI call.
  * Set `careeragent-saas-mock-no-ext-token` to 1 for an API without POST /v1/auth/extension-token (404).
+ * Set `careeragent-saas-mock-tg-blocked` to 1 for a linked Telegram chat that blocked the bot.
  * Set `careeragent-saas-mock-referrals` to a number for that many friends joined through the invite link this month.
  * ponytail: files live in memory only (localStorage cannot hold several PDFs); after a reload a download is a stub PDF.
  */
@@ -471,7 +472,7 @@ export const mockClient: SaasClient = {
     const storeUrl = localStorage.getItem('careeragent-saas-mock-store-url');
     return { extension: { id: 'flinemhgajjplodcfjnplecffnilcnoi', ...(storeUrl ? { storeUrl } : {}) } };
   }),
-  telegramStatus: () => withState((s) => ({ available: true, linked: Boolean(s.telegram), username: s.telegram?.username ?? null, linked_at: s.telegram?.linked_at ?? null })),
+  telegramStatus: () => withState((s) => ({ available: true, linked: Boolean(s.telegram), blocked: Boolean(s.telegram) && localStorage.getItem('careeragent-saas-mock-tg-blocked') === '1', username: s.telegram?.username ?? null, linked_at: s.telegram?.linked_at ?? null })),
   // ponytail: no bot to tap Start in, so the mock links at once and the link goes nowhere useful.
   telegramLink: () => withState((s) => {
     if (planOf(s) !== 'pro') throw new ApiError(403, 'Telegram alerts need CareerAgent Pro.', { code: 'upgrade_required' });
@@ -479,6 +480,7 @@ export const mockClient: SaasClient = {
     return { url: 'https://t.me/CareerAgentAlertsBot?start=mock' };
   }),
   telegramUnlink: () => withState((s) => { s.telegram = null; }),
+  telegramTest: async () => undefined,
 
   myInviteLink: async () => ({ code: 'abc123defg', url: 'https://careeragent.fyi/r/abc123defg', invited: 3, joined: 1, credits_earned: 20, invitee_credits: 20, inviter_credits: 20, cap_credits: 50 }),
   refLinkInfo: async () => ({ valid: true, credits: 20, by_friend: true }),
