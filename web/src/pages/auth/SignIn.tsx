@@ -127,7 +127,7 @@ export function SignIn() {
     <Page width="full">
       <div className="mx-auto w-full max-w-sm sm:pt-6">
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">
-          {step === 'email' ? 'Sign in to CareerAgent' : 'Check your email'}
+          {step === 'email' ? <>Sign in to CareerAgent<span className="hidden sm:inline text-muted-foreground">.fyi</span></> : 'Check your email'}
         </h1>
         <p className="mt-1 text-base text-muted-foreground">
           {step === 'email' ? (

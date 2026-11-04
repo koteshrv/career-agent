@@ -138,7 +138,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const addCity = (c: string) => c && update({ cities: [...new Set([...(searchParams.get('cities') || '').split(',').filter(Boolean), c])].join(',') });
 
   return (
-    <div className="shrink-0 space-y-3">
+    <div className="shrink-0 space-y-3 min-[1100px]:flex min-[1100px]:flex-wrap min-[1100px]:items-center min-[1100px]:gap-x-2 min-[1100px]:gap-y-1.5 min-[1100px]:space-y-0">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -146,7 +146,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         }}
         onClick={() => inputRef.current?.focus()}
         className={cn(
-          'flex min-h-11 items-center gap-2 rounded-md border border-border-strong bg-card px-3.5 cursor-text transition-colors',
+          'flex min-h-11 items-center gap-2 min-[1100px]:min-w-[320px] min-[1100px]:flex-1 rounded-md border border-border-strong bg-card px-3.5 cursor-text transition-colors',
           'focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/10'
         )}
       >
@@ -251,8 +251,8 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         )}
       </form>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 min-[1100px]:contents">
+        <div className="flex flex-wrap items-center gap-2 min-[1100px]:flex-nowrap">
           <DropdownSelect icon={<Globe />} value={countryValue} onChange={(v) => update(v === ANYWHERE ? { country: null, anywhere: '1' } : { country: v, anywhere: null })} options={countryOptions} placeholder="Anywhere" ariaLabel="Country" searchable />
           <DropdownSelect icon={<MapPin />} value="" onChange={addCity} options={[{ value: '', label: 'Add city' }, ...CITIES.map((c) => ({ value: c, label: c }))]} placeholder="Add city" ariaLabel="City" searchable />
           <DropdownSelect icon={<Building2 />} value={workplaceParam} onChange={(v) => update({ workplace_type: v || null })} options={WORKPLACE} placeholder="Any workplace" ariaLabel="Workplace" />
@@ -273,7 +273,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
             </button>
           )}
         </div>
-        <div className="ml-auto flex items-center gap-3 text-sm text-muted-foreground">
+        <div className="ml-auto flex items-center gap-3 text-sm text-muted-foreground min-[1100px]:order-last min-[1100px]:ml-0 min-[1100px]:w-full min-[1100px]:text-xs">
           <span aria-live="polite">{resultSummary}</span>
           {action}
           {!compact && (
@@ -298,7 +298,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         fromSaved={paramsFromSaved}
         signedIn={Boolean(session) && !compact}
       />
-      {note}
+      {note && <div className="min-[1100px]:order-last min-[1100px]:w-full">{note}</div>}
     </div>
   );
 }

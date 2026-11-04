@@ -57,6 +57,10 @@ To keep a copy, use **Download your data** in [Settings](/settings) first.
 
 We keep only **invoices** after that, because tax law requires it, and they are no longer linked to you.
 
+## Autofill reports
+
+**Autofill reports.** When you use the CareerAgent extension while signed in, it sends us a small report of application form fields it could not fill or had to map with AI: the website's address (host and path, without query parameters or identifiers), the form platform, the question text, the field's type, name, id and option labels, and, for AI-mapped fields, which profile key was chosen. It never sends what you typed or selected, your profile, resume, saved answers or email address. We use these reports only to improve autofill and keep them with counts, not linked to your account. You can turn this off at any time in the extension's popup or Settings (Help improve autofill).
+
 ## Clearing data on your devices
 
 Your browser holds none of your account's data. The extension keeps its own copy until you clear it there, or remove the extension from Chrome. **Clear this browser** in [Settings](/settings) removes cached job pages and anything this browser kept from before your account held it.

@@ -12,7 +12,7 @@ function FooterLinks() {
   const hosted = import.meta.env.VITE_APP_MODE !== 'selfhosted';
   return (
     <>
-      <span className="text-foreground">CareerAgent</span>
+      <span className="text-foreground">CareerAgent<span className="hidden sm:inline text-muted-foreground">.fyi</span></span>
       <Link to="/about" className={item}>About</Link>
       <Link to="/pricing" className={item}>Pricing</Link>
       {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
