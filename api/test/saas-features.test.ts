@@ -524,7 +524,7 @@ describe('POST /v1/ai/autofill-map', () => {
     const sent = JSON.parse(prompt.match(/<data>(.*)<\/data>/)![1]);
     expect(sent.map((f: any) => f.label)).toEqual(['First Name *', 'Notice period (days)', 'Why do you want to join us?', 'Secret field']);
     expect(prompt).not.toContain('Gender');
-    expect(geminiBodies[0].generationConfig).toEqual({ maxOutputTokens: 4 * 40 + 100, temperature: 0.3 }); // Gemma: no JSON mode, no thinking budget
+    expect(geminiBodies[0].generationConfig).toEqual({ maxOutputTokens: 4 * 40 + 100, temperature: 0.3, thinkingConfig: { thinkingLevel: 'minimal' } }); // Gemma: no JSON mode, minimal thinking level, no thinking budget
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM autofill_label_cache')).rows[0].n).toBe(4);
     expect((await pool.query("SELECT field_key FROM autofill_label_cache WHERE label = 'first name'")).rows).toEqual([{ field_key: 'firstName' }]);
 
@@ -571,7 +571,7 @@ describe('POST /v1/ai/autofill-map', () => {
     expect((await autofill(u.cookie, [{ label: 'Email address', type: 'email' }])).statusCode).toBe(200);
     expect(geminiUrls[0]).toContain('/models/gemma-4-26b-a4b-it:generateContent');
     expect(geminiBodies[0].generationConfig.responseMimeType).toBeUndefined();
-    expect(geminiBodies[0].generationConfig.thinkingConfig).toBeUndefined();
+    expect(geminiBodies[0].generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' }); // 26b only
     process.env.GEMINI_MODELS_ANSWER = 'gemma-4-31b-it';
     expect((await autofill(u.cookie, [{ label: 'Email', type: 'email' }])).statusCode).toBe(200);
     expect(geminiUrls[1]).toContain('/models/gemma-4-31b-it:generateContent');
@@ -646,7 +646,7 @@ describe('POST /v1/ai/draft-answer', () => {
     expect(prompt).toContain('Never invent experience');
     expect(prompt).toContain('at most 150 words');
     expect(prompt).not.toContain('min_score');
-    expect(body.generationConfig).toEqual({ maxOutputTokens: 400, temperature: 0.3 }); // 150 words, notes and JSON fit
+    expect(body.generationConfig).toEqual({ maxOutputTokens: 400, temperature: 0.3, thinkingConfig: { thinkingLevel: 'minimal' } }); // 150 words, notes and JSON fit
     const log = (await pool.query('SELECT feature, credits, status FROM ai_requests WHERE user_id = $1', [u.id])).rows;
     expect(log).toEqual([{ feature: 'draft_answer', credits: 1, status: 'ok' }]);
     expect((await getUsage(u.id)).credits).toMatchObject({ used: 0.25, limit: 10 });
