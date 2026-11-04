@@ -16,7 +16,7 @@ import { InstallExtension } from '../components/InstallExtension';
 import { useTheme } from '../components/ThemeProvider';
 import { cn } from '../lib/utils';
 import { usePublicConfig, usePushKey, useServerProfile, useTelegramStatus } from '../lib/saas/hooks';
-import { saas } from '../lib/saas/client';
+import { ApiError, saas } from '../lib/saas/client';
 import { pushServerProfile } from '../lib/serverProfile';
 import { currentSubscription, disablePush, enablePush, pushSupported } from '../lib/push';
 import { iosNotInstalled, promptInstall, useInstallPrompt } from '../lib/install';
@@ -485,8 +485,38 @@ function TelegramRow({ pro }: { pro: boolean }) {
   const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data, mutate } = useTelegramStatus(waiting);
+  const { data: sp, mutate: mutateProfile } = useServerProfile();
   const linked = Boolean(data?.linked);
+  const blocked = linked && Boolean(data?.blocked);
+  const instant = sp?.profile ? sp.profile.telegram_instant !== false : null;
   if (!data?.available) return null;
+
+  const toggleInstant = async () => {
+    if (instant === null) return;
+    setBusy(true);
+    try {
+      const profile = await pushServerProfile({ telegram_instant: !instant });
+      await mutateProfile({ profile }, { revalidate: false });
+      toast(instant ? 'Instant Telegram alerts off' : 'Instant Telegram alerts on', 'success');
+    } catch (e) {
+      toast(`Could not change Telegram alerts: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sendTest = async () => {
+    setBusy(true);
+    try {
+      await saas().telegramTest();
+      toast('Test alert sent. Check Telegram.', 'success');
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'telegram_blocked') void mutate();
+      toast(`Could not send the test alert: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
 
   const connect = async () => {
     // Opened inside the click, before the await, so a popup blocker lets it through.
@@ -524,20 +554,41 @@ function TelegramRow({ pro }: { pro: boolean }) {
       <span className="min-w-0 flex-1 basis-64">
         <span className="block text-base font-medium text-foreground">Telegram alerts <ProBadge /></span>
         <span className="block text-sm text-muted-foreground mt-1">
-          {linked
-            ? <>Connected{data.username ? <> as <span className="text-foreground">@{data.username}</span></> : ''}. A message after each match run with your new matches. Send /stop to the bot or disconnect here to end them.</>
-            : waiting
-              ? 'Tap Start in Telegram to finish. This updates on its own.'
-              : 'A Telegram message after each match run with your new matches. We store your Telegram chat id and username.'}
+          {blocked
+            ? 'Telegram says the bot was blocked, so alerts are paused. Connect again to resume them.'
+            : linked
+              ? <>Connected{data.username ? <> as <span className="text-foreground">@{data.username}</span></> : ''}. Send /stop to the bot or disconnect here to end alerts.</>
+              : waiting
+                ? 'Tap Start in Telegram to finish. This updates on its own.'
+                : 'Get a Telegram message as soon as a new job matches your profile. We store your Telegram chat id and username.'}
         </span>
+        {linked && !blocked && (
+          <label className="mt-3 flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={instant !== false}
+              disabled={busy || instant === null}
+              onChange={toggleInstant}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span>
+              <span className="block text-sm font-medium text-foreground">Instant alerts</span>
+              <span className="block text-sm text-muted-foreground">A message for each new match at or above your minimum score, a few at a time at most, after each background match run.</span>
+            </span>
+          </label>
+        )}
         {!pro && <ProOnly what="Telegram alerts" />}
       </span>
-      {linked ? (
-        <Button size="sm" variant="danger" onClick={disconnect} disabled={busy}>Disconnect</Button>
+      {linked && !blocked ? (
+        <span className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={sendTest} disabled={busy}>Send test alert</Button>
+          <Button size="sm" variant="danger" onClick={disconnect} disabled={busy}>Disconnect</Button>
+        </span>
       ) : (
         <Button size="sm" variant={pro ? 'primary' : 'secondary'} onClick={connect} disabled={!pro || busy}>
           {pro ? null : <Lock aria-hidden="true" />}
-          {waiting ? 'Open Telegram again' : 'Connect'}
+          {waiting ? 'Open Telegram again' : blocked ? 'Reconnect Telegram' : 'Connect'}
           {pro && <ExternalLink />}
         </Button>
       )}

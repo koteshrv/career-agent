@@ -113,6 +113,8 @@ export interface SaasClient {
   /** A t.me link with a one-time code (15 minutes). 403 upgrade_required below Pro, 503 when the bot is not set up. */
   telegramLink(): Promise<{ url: string }>;
   telegramUnlink(): Promise<void>;
+  /** Sends one test message to the linked chat. 409 `telegram_blocked`: the user blocked the bot; connect again. */
+  telegramTest(): Promise<void>;
   /** The invite link and progress; 404 on an API without referrals (the invite card stays hidden). */
   /** Right after the sign-in that created the account. 404 unknown code, 409 the account already used one. */
   /** Public. The owner's /r/<code> pass link (career-agent-api src/saas/referralLinks.ts); counts a click. */
@@ -129,7 +131,7 @@ export interface ExtensionToken { token: string; expiresAt: string }
 /** GET /v1/config. storeUrl overrides the built-in Chrome Web Store link. */
 export interface PublicConfig { extension: { storeUrl?: string; id: string; version?: string } }
 /** `available`: the API has an alerts bot. `username`: the linked Telegram account's, when it has one. */
-export interface TelegramStatus { available: boolean; linked: boolean; username: string | null; linked_at: string | null }
+export interface TelegramStatus { available: boolean; linked: boolean; blocked?: boolean; username: string | null; linked_at: string | null }
 /** `name`, `content_type`, `has_data`: absent on an older API (PDF only, no names). */
 export interface StoredResume { id: string; name?: string; filename: string; content_type?: string; size: number; is_primary: boolean; has_data?: boolean; created_at: string }
 export interface BaseResume extends StoredResume { data: TailoredResume | null; tex: string | null; text: string | null }
@@ -198,6 +200,8 @@ export interface ServerProfile {
   digest_frequency?: 'daily' | 'weekly';
   /** Web push for new matches; an older API drops both fields. */
   push_enabled?: boolean;
+  /** One Telegram message per new match (Pro, Telegram linked); on unless false. An older API drops it. */
+  telegram_instant?: boolean;
   open_to?: OpenTo;
 }
 /** The full profile document: the profile, the search defaults and the postings pinned to For you. */
@@ -407,6 +411,7 @@ const http: SaasClient = {
   telegramStatus: () => call('/v1/telegram/link'),
   telegramLink: () => call('/v1/telegram/link', { method: 'POST' }),
   telegramUnlink: () => call('/v1/telegram/link', { method: 'DELETE' }),
+  telegramTest: () => call('/v1/telegram/test', { method: 'POST' }),
   refLinkInfo: (code) => call(`/v1/ref/${encodeURIComponent(code)}`),
   myInviteLink: () => call('/v1/referrals/mine'),
   redeemRefLink: (code) => call(`/v1/ref/${encodeURIComponent(code)}/redeem`, { method: 'POST' }),
