@@ -33,13 +33,13 @@ export interface BoardJob { id: string; url: string; title: string; company: str
 
 const MAX_FIELDS = 100;
 
-export function mapLabelsWithAI(fields: FormField[]): Promise<FieldMapping[]> {
+export function mapLabelsWithAI(fields: FormField[], platform?: string): Promise<FieldMapping[]> {
   const clean = fields.slice(0, MAX_FIELDS).map((f) => ({
     label: String(f.label ?? '').slice(0, 300),
     type: String(f.type ?? '').slice(0, 40),
     ...(f.options?.length ? { options: f.options.slice(0, 50).map((o) => String(o).slice(0, 120)) } : {}),
   }));
-  return request<FieldMapping[]>({ type: 'AI_AUTOFILL_MAP', fields: clean }, 60_000);
+  return request<FieldMapping[]>({ type: 'AI_AUTOFILL_MAP', fields: clean, ...(platform ? { platform: String(platform).slice(0, 32) } : {}) }, 60_000);
 }
 
 /** `maxWords` is clamped to 10–150. */

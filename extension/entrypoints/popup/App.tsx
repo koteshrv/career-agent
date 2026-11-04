@@ -150,16 +150,12 @@ export const App: React.FC = () => {
     <div className="flex h-[560px] w-[380px] flex-col bg-background text-foreground">
       <Header connection={connection} ownKey={ownKey} onOpenSettings={() => setView('settings')} />
       <main className="flex-1 overflow-y-auto overscroll-contain p-3.5">
-        {view === 'job' && pendingReports.length > 0 && settings.shareFieldReports === undefined && isConnected(connection) && (
-          <div role="region" aria-label="Help improve autofill" className="mb-3 space-y-2 rounded-lg border border-border bg-card p-3">
-            <p className="text-xs font-medium text-foreground">Help improve autofill?</p>
+        {view === 'job' && pendingReports.length > 0 && settings.shareFieldReports !== false && isConnected(connection) && (
+          <div role="region" aria-label="Help improve autofill" className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
             <p className="text-[11px] text-muted-foreground">
-              {pendingReports.length} required {pendingReports.length === 1 ? 'question was' : 'questions were'} left empty. Send which ones (the question text, the kind of field and the site address without ids) so the rules can be fixed. Never your answers, profile or resume. You can change this in Settings.
+              Fields autofill missed are reported to CareerAgent (question text and field type, never your answers, profile or resume) to improve autofill.
             </p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="primary" onClick={() => answerReports(true)}>Share</Button>
-              <Button size="sm" onClick={() => answerReports(false)}>No thanks</Button>
-            </div>
+            <Button size="sm" onClick={() => answerReports(false)}>Turn off</Button>
           </div>
         )}
         {view === 'job' && (

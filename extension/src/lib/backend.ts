@@ -5,7 +5,9 @@
  */
 import { HOSTED_API, CAREERAGENT_WEB_URL } from './api';
 import { BridgeError } from './messages';
-import { getConnection, saveConnection, addApplication, getSettings, getApplications, getByok } from './storage';
+import { isAIMappableKey } from './autofill/canonical';
+import { normalizeQuestion } from './answers';
+import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications, getByok } from './storage';
 import * as gemini from './gemini';
 import type { Connection, StoredResume } from '../types';
 import type { BoardJob, DraftJob, DraftResult, FieldMapping, FormField, AiMode } from './ai-client';
@@ -92,10 +94,18 @@ async function aiCall<T>(op: AiOp, body: unknown): Promise<T> {
 // (src/lib/gemini.ts) and never to the CareerAgent API; a failure there is shown, never retried through our API.
 // With no key, the signed-in account's /v1/ai/* routes answer.
 
-export async function autofillMap(fields: FormField[]): Promise<FieldMapping[]> {
+export async function autofillMap(fields: FormField[], platform?: string): Promise<FieldMapping[]> {
   const byok = await getByok();
   if (byok.geminiKey) return gemini.autofillMap(byok, fields);
-  const out = await aiCall<{ mappings?: FieldMapping[] }>('autofill-map', { fields });
+  const out = await aiCall<{ mappings?: FieldMapping[]; rules?: Array<{ label?: string; key?: string }> }>('autofill-map', { fields, ...(platform ? { platform } : {}) });
+  // Rules the API promoted (many users, one answer): kept like AI-learned labels, so those fields cost no AI call.
+  if (Array.isArray(out.rules) && out.rules.length) {
+    const add: Record<string, string> = {};
+    for (const r of out.rules.slice(0, 500)) {
+      if (typeof r?.label === 'string' && typeof r?.key === 'string' && isAIMappableKey(r.key)) add[normalizeQuestion(r.label)] = r.key;
+    }
+    if (Object.keys(add).length) await saveLabelKeys(add).catch(() => {});
+  }
   return Array.isArray(out.mappings) ? out.mappings : [];
 }
 

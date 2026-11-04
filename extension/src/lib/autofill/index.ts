@@ -11,13 +11,16 @@ import { autofillAshby } from './ashby';
 import { autofillGeneric } from './generic';
 import { fillQuestions, answerFor, type FillContext } from './profile-fields';
 import { applyAnswer, collectQuestions, isEmptyQuestion, type Question } from './fields';
-import { isAIMappableKey, canonicalKey } from './canonical';
+import { isAIMappableKey, canonicalKey, isConsentOptions } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
 import { mapLabelsWithAI, draftAnswer, type DraftResult } from '../ai-client';
-import { buildFieldReports } from './fieldreport';
+import { buildFieldReports, describe, cleanPath } from './fieldreport';
 import { detectPlatform } from './platform';
 import { setNativeValue } from './helpers';
+
+/** Never sent to the AI mapper: identity numbers, demographics, consent, relocation, "how did you hear". */
+const SENSITIVE = /aadhaa?r|\bpan\b|passport|\bssn\b|social security|national id|date of birth|\bdob\b|marital|religion|\bcaste\b|gender|\bsex\b|\brace\b|ethnic|veteran|disabilit|orientation|consent|privacy|\bagree|relocat|how did you (hear|find|learn)|where did you (hear|find|learn)/i;
 
 /** One field the rules could not place, as autofill describes it to a mapper. */
 export interface AIMapField {
@@ -30,8 +33,8 @@ export interface AIMapField {
  * The CareerAgent API's mapping (ai-client → background → /v1/ai/autofill-map), as one key per field: `unknown` and
  * `eeo` become null (EEO stays local), a label the reply leaves out stays undefined (not answered, not cached).
  */
-export async function mapWithBackend(fields: AIMapField[]): Promise<Array<string | null | undefined>> {
-  const res = await mapLabelsWithAI(fields.map((f) => ({ label: f.label, type: f.kind, ...(f.options?.length ? { options: f.options } : {}) })));
+export async function mapWithBackend(fields: AIMapField[], platform?: string): Promise<Array<string | null | undefined>> {
+  const res = await mapLabelsWithAI(fields.map((f) => ({ label: f.label, type: f.kind, ...(f.options?.length ? { options: f.options } : {}) })), platform);
   const byLabel = new Map((Array.isArray(res) ? res : []).map((m) => [String(m.label), String(m.key)]));
   return fields.map((f) => {
     const k = byLabel.get(f.label.slice(0, 300));
@@ -50,7 +53,7 @@ export interface AutofillExtras {
   /** Drafts an answer to a required free-text question (/v1/ai/draft-answer); left out when AI is not available. */
   draft?: (question: string, job: { title: string; company: string; excerpt: string }) => Promise<DraftResult>;
   /** The AI label mapper; tests pass their own. */
-  mapLabels?: (fields: AIMapField[]) => Promise<Array<string | null | undefined>>;
+  mapLabels?: (fields: AIMapField[], platform?: string) => Promise<Array<string | null | undefined>>;
 }
 
 /** The job's country and company, from the job record, else the page itself. */
@@ -89,17 +92,22 @@ async function fillByAIMapping(
   ctx: FillContext,
   mapLabels: NonNullable<AutofillExtras['mapLabels']>,
   known: Record<string, string> = {},
-): Promise<{ filled: Record<string, string>; learned: Record<string, string> }> {
+  platform = '',
+): Promise<{ filled: Record<string, string>; learned: Record<string, string>; resolved: Array<{ q: Question; key: string }> }> {
   const out: Record<string, string> = {};
   const learned: Record<string, string> = {};
-  if (!unmapped.length) return { filled: out, learned };
+  const resolved: Array<{ q: Question; key: string }> = [];
+  // Only what no rule knows, one batched call. Sensitive questions never go (the rules already hold them back as
+  // `user`/`consent`/`eeo`; this is the backstop if a rule ever slips).
+  unmapped = unmapped.filter((q) => !SENSITIVE.test(q.label) && !isConsentOptions(q.options));
+  if (!unmapped.length) return { filled: out, learned, resolved };
   let cache = known;
   const norm = unmapped.map((q) => normalizeQuestion(q.label));
   const ask = unmapped.filter((_q, i) => !(norm[i] in cache));
   if (ask.length) {
     let keys: Array<string | null | undefined> = [];
     try {
-      keys = await mapLabels(ask.map((q) => ({ label: q.label, kind: q.kind, ...(q.options.length ? { options: q.options } : {}) })));
+      keys = await mapLabels(ask.map((q) => ({ label: q.label, kind: q.kind, ...(q.options.length ? { options: q.options } : {}) })), platform);
     } catch {}
     ask.forEach((q, i) => {
       if (i >= keys.length || keys[i] === undefined) return;
@@ -120,8 +128,9 @@ async function fillByAIMapping(
     const picked = q.controls.filter((c) => c.hasAttribute('data-careeragent-filled'));
     (picked.length ? picked : [q.el]).forEach(markAIMapped);
     out[q.label.slice(0, 60)] = value;
+    resolved.push({ q, key });
   }
-  return { filled: out, learned };
+  return { filled: out, learned, resolved };
 }
 
 const MULTI_STEP = new Set(['workday', 'oracle', 'successfactors', 'icims', 'taleo', 'phenom', 'darwinbox', 'peoplestrong', 'smartrecruiters', 'csod', 'eightfold', 'avature']);
@@ -182,7 +191,7 @@ export async function executeAutofill(
 
   // Every question the ATS pass left empty, whatever its control: profile answers, then the answer bank.
   const { filled, unmapped } = await fillQuestions(doc, profile, ctx);
-  const ai = await fillByAIMapping(unmapped, profile, ctx, extras.mapLabels ?? mapWithBackend, extras.labelKeys);
+  const ai = await fillByAIMapping(unmapped, profile, ctx, extras.mapLabels ?? mapWithBackend, extras.labelKeys, detectPlatform(url, doc));
   const aiMapped = ai.filled;
   const attached = await attachResume(doc, extras.resume);
   const drafted = extras.draft ? await fillByDraft(doc, url, extras.draft) : {};
@@ -201,7 +210,16 @@ export async function executeAutofill(
   // Applications that run over several pages: the controls of the next step do not exist yet.
   const steps = MULTI_STEP.has(platform) ? ' This site applies in steps: run autofill again on each step.' : '';
   let fieldReports: AutofillResult['fieldReports'];
-  try { fieldReports = buildFieldReports(doc, url, platform, profile, ctx, { resumeProvided: !!extras.resume }); } catch { fieldReports = []; }
+  try {
+    fieldReports = buildFieldReports(doc, url, platform, profile, ctx, { resumeProvided: !!extras.resume });
+    // Fields the AI resolved: which key it chose, so the API can see which patterns the rules should learn. Metadata only.
+    const host = new URL(url).hostname.toLowerCase();
+    for (const { q, key } of ai.resolved) {
+      const r = describe(q.el, q.label, q.required, q.options, key, 'ai_mapped', platform, host, cleanPath(url));
+      if (r) fieldReports.push(r);
+    }
+    fieldReports = fieldReports.slice(0, 50);
+  } catch { fieldReports = []; }
   return {
     ...base,
     success: fieldsFilled > 0,

@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 
 import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, isConnected, disconnect, freshConnection, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { handleExternal } from '../src/lib/bridge';
-import { getConnection, saveConnection, getSettings, saveSettings, exportAll, importAll, getApplications, DEFAULT_SETTINGS } from '../src/lib/storage';
+import { getLabelKeys, getConnection, saveConnection, getSettings, saveSettings, exportAll, importAll, getApplications, DEFAULT_SETTINGS } from '../src/lib/storage';
 import { BridgeError } from '../src/lib/messages';
 import { jobKey, readBoardJob } from '../src/lib/jobboards';
 
@@ -83,6 +83,13 @@ describe('ai-client routing', () => {
     assert.equal(calls[0].init.credentials, 'omit');
     assert.equal(header(calls[0], 'Authorization'), 'Bearer cae_abc');
     assert.deepEqual(JSON.parse(calls[0].init.body as string), { fields: FIELDS });
+
+    // Platform goes along; promoted rules from the API land in the local label cache (so no AI call next time).
+    reply = () => json({ mappings: [], rules: [{ label: 'Total Experience (Yrs)', key: 'totalYoe' }, { label: 'x', key: 'bogus' }] });
+    await autofillMap(FIELDS, 'lever');
+    assert.equal(JSON.parse(calls[1].init.body as string).platform, 'lever');
+    assert.deepEqual(await getLabelKeys(), { 'total experience yrs': 'totalYoe' });
+    calls.pop();
 
     reply = () => json({ answer: 'I built ledgers.', grounded: true, notes: '' });
     const job = { title: 'SDE', company: 'Acme', excerpt: 'Payments' };

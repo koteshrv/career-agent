@@ -37,8 +37,8 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
   if (!res.ok) throw new BridgeError(res.code, res.message);
   // Labels the AI mapping placed on this form, so the next form with the same question skips the AI call.
   if (res.data.learnedLabelKeys) await saveLabelKeys(res.data.learnedLabelKeys).catch(() => {});
-  // Fields left empty, to the owner's table, only when the user opted in (Settings, or the one-time question in the popup).
-  if (settings.shareFieldReports === true && res.data.fieldReports?.length) void sendFieldReports(res.data.fieldReports);
+  // Fields left empty, to the owner's table, unless the user turned "Help improve autofill" off (default on, disclosed in the popup and Settings).
+  if (settings.shareFieldReports !== false && res.data.fieldReports?.length) void sendFieldReports(res.data.fieldReports);
 
   let tracked = false;
   if (res.data.success && settings.autoTrackOnAutofill) {
@@ -91,7 +91,7 @@ export default defineBackground(() => {
   // Messages from our own popup and content scripts
   listen({
     // AI goes to the connected backend, or straight to Google on the user's own key (src/lib/backend.ts routes).
-    AI_AUTOFILL_MAP: ({ fields }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 100) : [])),
+    AI_AUTOFILL_MAP: ({ fields, platform }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 100) : [], typeof platform === 'string' ? platform : undefined)),
     AI_DRAFT_ANSWER: ({ question, job, maxWords }) => withKeepalive(draftAnswer(String(question ?? '').slice(0, 2000), job, maxWords)),
     AI_STATUS: () => aiStatus(),
     AI_TEST_KEY: ({ key, model }) => withKeepalive(testKey(String(key ?? '').slice(0, 200), String(model ?? '').slice(0, 128))),
@@ -136,6 +136,7 @@ export default defineBackground(() => {
     RUN_AUTOFILL_ON_ACTIVE_TAB: () => runAutofillOnActiveTab(),
     // The popup's one-time "Help improve autofill?" answer: yes sends the reports of the autofill just run.
     SEND_FIELD_REPORTS: async ({ reports, enable }) => {
+      // enable=false is the popup's "Turn off".
       if (typeof enable === 'boolean') await saveSettings({ ...(await getSettings()), shareFieldReports: enable });
       return enable === false ? { sent: 0 } : sendFieldReports(Array.isArray(reports) ? (reports as FieldReport[]) : []);
     },

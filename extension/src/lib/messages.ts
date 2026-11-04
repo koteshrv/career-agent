@@ -7,7 +7,7 @@ export type Msg =
   | { type: 'EXTRACT_JOB_DETAILS' }
   | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null; labelKeys?: Record<string, string>; draftAI?: boolean }
   | { type: 'MATCH_SKILLS'; skills: string[] }
-  | { type: 'AI_AUTOFILL_MAP'; fields: FormField[] }
+  | { type: 'AI_AUTOFILL_MAP'; fields: FormField[]; platform?: string }
   | { type: 'AI_DRAFT_ANSWER'; question: string; job: DraftJob; maxWords?: number }
   | { type: 'AI_STATUS' }
   | { type: 'AI_TEST_KEY'; key: string; model: string }

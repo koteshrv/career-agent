@@ -6,11 +6,11 @@ import { detectQuestionText } from './questions';
 
 /**
  * What autofill could not fill, as a report the owner can read to improve the rules (POST /v1/extension/field-reports,
- * sent only when the user turned "Help improve autofill" on). Structure only: the question text, the control's
+ * sent unless the user turned "Help improve autofill" off; on by default). Structure only: the question text, the control's
  * attributes, its option labels, the page's host and a path with query, fragment and id-like segments removed. Never a
  * value, nothing the user typed, nothing from the profile, the resume or the answer bank. The API cleans it again.
  */
-export type ReportReason = 'no_match' | 'no_profile_value' | 'widget_unsupported' | 'upload_blocked' | 'needs_ai' | 'needs_user';
+export type ReportReason = 'ai_mapped' | 'no_match' | 'no_profile_value' | 'widget_unsupported' | 'upload_blocked' | 'needs_ai' | 'needs_user';
 
 export interface FieldReport {
   ats: string;
@@ -37,7 +37,7 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s
 /** An email address or a long digit run is a value, not a question: such a label is not reported. */
 const looksPersonal = (s: string) => /[^\s@]+@[^\s@]+\.[^\s@]+|\d{7,}/.test(s);
 
-function describe(el: Element, label: string, required: boolean, options: string[], canonical: string, reason: ReportReason, ats: string, host: string, path: string): FieldReport | null {
+export function describe(el: Element, label: string, required: boolean, options: string[], canonical: string, reason: ReportReason, ats: string, host: string, path: string): FieldReport | null {
   const l = text(label.replace(/[\s*✱]+$/, ''), 200);
   if (!l || looksPersonal(l)) return null;
   const opts = options.map((o) => text(o, 80)).filter(Boolean).slice(0, 30);

@@ -301,6 +301,31 @@ describe('AI mapping hook', () => {
   });
 });
 
+describe('AI mapping: batching, sensitive fields, metadata reports', () => {
+  const html = `<form>
+    <label for="a">Name of the organisation you work for</label><input id="a" type="text">
+    <label for="b">Aadhaar number</label><input id="b" type="text">
+    <label for="c">PAN</label><input id="c" type="text">
+    <label for="d">Would you consider relocating?</label><input id="d" type="text">
+    <label for="e">How did you hear about us?</label><input id="e" type="text">
+    <label for="f">Do you consent to background checks?</label><input id="f" type="text">
+    <label for="g">Gender</label><select id="g"><option value="">--</option><option>Male</option></select>
+  </form>`;
+  it('one call with only the non-sensitive unresolved fields, the platform, and an ai_mapped report with no values', async () => {
+    const doc = page(html, 'https://boards.greenhouse.io/acme/jobs/4012345?gh_src=x');
+    const calls: Array<{ labels: string[]; platform?: string }> = [];
+    const res = await executeAutofill(p, doc.location.href, doc, { mapLabels: async (f, platform) => { calls.push({ labels: f.map((x) => x.label), platform }); return f.map(() => 'currentCompany'); } });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0].labels, ['Name of the organisation you work for']);
+    assert.equal(calls[0].platform, 'greenhouse');
+    const r = res.fieldReports!.find((x) => x.reason === 'ai_mapped')!;
+    assert.equal(r.canonical, 'currentCompany');
+    assert.equal(r.host, 'boards.greenhouse.io');
+    assert.equal(r.path, '/acme/jobs/:id');
+    assert.ok(!JSON.stringify(res.fieldReports).includes('Finlytics'), 'no profile value in a report');
+  });
+});
+
 describe('Companies\' own ATSes (captured live markup, trimmed)', () => {
   it('Keka: salary amounts beside an INR currency box are rupees; Freshteam: experience in months', async () => {
     const doc = page(`<form id="jobApplicationForm">

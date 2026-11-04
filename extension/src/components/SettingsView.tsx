@@ -196,8 +196,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         <div className="border-t border-border/60 pt-2.5">
           <Toggle
             label="Help improve autofill"
-            hint="Off until you choose. When on, and you are signed in, a form that autofill could not complete sends which required questions it missed: the question text, the kind of field (type, name, option labels) and the site address with ids, query and fragment removed. Never what you typed, your profile, resume, answers or email."
-            checked={settings.shareFieldReports === true}
+            hint="On by default. When on, and you are signed in, a form that autofill could not complete sends which required questions it missed: the question text, the kind of field (type, name, option labels), the answer the AI mapper picked for a field (the profile key, not your data) and the site address with ids, query and fragment removed. Never what you typed, your profile, resume, answers or email."
+            checked={settings.shareFieldReports !== false}
             onChange={(v) => toggle({ shareFieldReports: v }, v ? 'Field reports on.' : 'Field reports off.')}
           />
         </div>

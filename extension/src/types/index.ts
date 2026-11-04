@@ -175,7 +175,7 @@ export interface ExtensionSettings {
   followUpDays: number;
   /**
    * "Help improve autofill": send which required questions could not be filled (label, control attributes, site address
-   * without personal parts; never values). undefined: not asked yet, nothing is sent.
+   * without personal parts; never values). On unless false (undefined = on).
    */
   shareFieldReports?: boolean;
 }
