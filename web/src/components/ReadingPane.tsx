@@ -125,16 +125,17 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
   const salary = formatSalary(meta?.salary_min, meta?.salary_max, meta?.currency, current.country_code);
 
-  const facts: Array<[string, string]> = [];
-  // Workplace and type sit with the experience chips in the header, not in a block of their own.
+  // Workplace, type, pay, sponsorship, clearance and source are chips beside the experience chips, not a block of their own.
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const metaChips = [
-    workplace && workplace.charAt(0).toUpperCase() + workplace.slice(1),
+    workplace && cap(workplace),
     current.employment_type && current.employment_type.replace('_', '-').replace(/^\w/, (c) => c.toUpperCase()),
+    salary && !salaryLpa(current) && salary,
+    meta?.visa_sponsorship === true && 'Sponsorship offered',
+    meta?.visa_sponsorship === false && 'No sponsorship',
+    meta?.clearance_required && 'Clearance required',
+    current.ats_provider && current.ats_provider.toLowerCase() !== 'custom' && `via ${cap(current.ats_provider)}`,
   ].filter(Boolean) as string[];
-  if (salary && !salaryLpa(current)) facts.push(['Compensation', salary]);
-  if (meta?.visa_sponsorship !== null && meta?.visa_sponsorship !== undefined) facts.push(['Sponsorship', meta.visa_sponsorship ? 'Offered' : 'Not offered']);
-  if (meta?.clearance_required) facts.push(['Clearance', 'Required']);
-  if (current.ats_provider && current.ats_provider.toLowerCase() !== 'custom') facts.push(['Source', current.ats_provider.charAt(0).toUpperCase() + current.ats_provider.slice(1)]);
 
   const handleCopyLink = async () => {
     const cleanUrl = `${window.location.origin}/jobs/${encodeURIComponent(current.id)}`;
@@ -382,16 +383,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           )}
           </div>
 
-          {facts.length > 0 && (
-            <dl className="mt-8 grid grid-cols-2 gap-x-8 gap-y-4 border-y border-border py-6 sm:grid-cols-3">
-              {facts.map(([k, v]) => (
-                <div key={k} className="min-w-0">
-                  <dt className="text-xs text-muted-foreground">{k}</dt>
-                  <dd className="text-sm font-medium text-foreground">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
 
 
 
