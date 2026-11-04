@@ -69,7 +69,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setInput(''), [queryParam]);
   // Keep the caret in view: many chips scroll the single line to the end.
-  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length]);
+  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length, filterChips.length]);
 
   const update = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
@@ -152,7 +152,6 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
     workplaceParam && { keys: 'workplace_type', label: WORKPLACE.find((w) => w.value === workplaceParam)?.label ?? workplaceParam, remove: () => update({ workplace_type: null }) },
     dateParam && { keys: 'date', label: DATES.find((d) => d.value === dateParam)?.label ?? dateParam, remove: () => update({ date: null }) },
     hiddenOn && { keys: 'hidden', label: 'Hidden jobs shown', remove: () => update({ hidden: null }) },
-    ...filterChips.map((c) => ({ keys: c.keys, label: c.label, remove: () => { const next = removeChip(searchParams, c.keys); next.delete('job'); setSearchParams(next); } })),
   ].filter(Boolean) as { keys: string; label: string; remove: () => void }[];
 
   const searchForm = (
@@ -180,6 +179,19 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
                   inputRef.current?.focus();
                 }}
                 aria-label={`Remove ${kw}`}
+                className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          ))}
+          {filterChips.map((c) => (
+            <span key={c.keys + c.label} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-tint-blue pl-3 pr-1.5 text-sm font-medium text-foreground">
+              <span className="max-w-[160px] truncate">{c.label}</span>
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); const next = removeChip(searchParams, c.keys); next.delete('job'); setSearchParams(next); inputRef.current?.focus(); }}
+                aria-label={`Remove ${c.label}`}
                 className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"
               >
                 <X className="size-3.5" />
