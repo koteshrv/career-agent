@@ -30,7 +30,7 @@ The [browser extension](/help/browser-extension) still keeps its own copy of you
 
 ## AI features
 
-Match scores, drafts, AI answers and reading your resume run on Google's Gemini API, in the United States. **During the beta, AI features run on Google's Gemini API free tier. Under Google's terms for that tier, Google may use the content sent to improve its products, and human reviewers may read it.** What is sent is what each feature needs: your profile, your resume's text, the job posting, and a form's field labels for autofill. Don't put information in your profile or resume that you wouldn't want processed this way. We'll update this notice when we move to the paid tier.
+Match scores, drafts, AI answers and reading your resume send only what each feature needs: your profile, your resume's text, the job posting, and a form's field labels for autofill. Don't put information in your profile or resume that you wouldn't want processed this way.
 
 - Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not. Cover letters, cold emails and tailored resumes never include your pay; the browser extension's answer drafts can use both, so an answer to "What is your expected CTC?" can fill it in.
 - Equal-opportunity answers and consent questions are never sent to the AI.
@@ -42,13 +42,9 @@ We never sell your data, never show ads, and never apply to jobs for you.
 
 ## Deleting your account
 
-1. Sign in and open [Account](/account).
-2. At the bottom, choose **Delete account**.
-3. Type `DELETE` to confirm.
+To delete your account, email us from the address on your account, using the privacy contact on the [Contact](/contact) page. Deletion **cannot be undone**. Your access ends at once. It:
 
-Deletion **cannot be undone**. Your access ends immediately. It:
-
-- signs you out everywhere and disconnects the extension, Telegram and any self-hosted install;
+- signs you out everywhere and disconnects the extension and Telegram;
 - frees your email address, so it can open a brand-new account.
 
 We erase the data within 90 days: your account, email and sign-in; your profile, pipeline, match scores, drafts, saved answers, AI usage history; and every resume and document stored in your account. Until then it is kept only for fraud checks, and never used otherwise.
@@ -63,7 +59,7 @@ We keep only **invoices** after that, because tax law requires it, and they are 
 
 ## Clearing data on your devices
 
-Your browser holds none of your account's data. The extension keeps its own copy until you clear it there, or remove the extension from Chrome. **Clear this browser** in [Settings](/settings) removes cached job pages and anything this browser kept from before your account held it.
+Your browser holds none of your account's data. The extension keeps its own copy until you clear it there, or remove the extension from Chrome.
 
 ## Getting a copy of your data, or a correction
 

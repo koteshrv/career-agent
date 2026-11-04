@@ -5,33 +5,20 @@ date: 2026-10-19
 order: 7
 ---
 
-There are three places a resume or document can live. Each one is your choice.
+Your resumes and your saved documents live in two different places.
 
-## In your account: base resumes
+## On your Profile page
 
-Under [Account](/account), **Resumes** keeps your resumes in your CareerAgent account, so they follow you to any browser.
+The resumes on your [Profile](/profile) page are kept by the browser extension on your computer, not in your account. Add one PDF for application forms, plus any number of `.tex`, `.md` or `.txt` files to tailor from. Each file can be up to 5 MB. The PDF you mark for uploads is the one attached to application forms. Remove a resume there with its remove button.
 
-- **Each account keeps up to 10 resumes.**
-- PDF, Word (`.docx`), text, Markdown or LaTeX (`.tex`) files, up to 2 MB each.
-- Mark one as **primary** to use it by default.
-- Files are encrypted before they are stored. You can download or delete them at any time.
+## In your account: saved documents
 
-If you use **Fill from resume with AI** while signed in, the PDF you choose is also kept here when you apply the results, if it is 2 MB or smaller.
+Cover letters, cold emails and tailored resume PDFs you save from [Drafts](/drafts) are kept in your account, encrypted, so you can reopen them on any device. They appear under [Documents](/documents). Each document is kept for 90 days, then deleted automatically. Download anything you want to keep for longer.
 
-## In your account: generated documents
+## Tailored resumes
 
-Tailored resume PDFs you save to your account from [Drafts](/drafts) appear under **Documents**.
-
-- **Each document is kept for 90 days**, then deleted automatically. Download anything you want to keep for longer.
-
-## In the browser extension
-
-The resumes on your [Profile](/profile) page are stored inside the browser extension on your computer, not in your account. They can be PDF, LaTeX (`.tex`), Markdown or text files up to 5 MB. The PDF you mark for uploads is the one attached to application forms.
-
-## Drafts
-
-Cover letters, cold emails and tailored resumes written on [Drafts](/drafts) are saved in your account, encrypted, so you can reopen them on any device. A tailored resume only reorders and rewords what your profile says: an employer, date, degree or number that is not in your profile is removed. You can edit the summary, skills and bullets before you download the PDF, which costs nothing and works on your phone too.
+A tailored resume only reorders and rewords what your profile says: an employer, date, degree or number that is not in your profile is removed. You can edit the summary, skills and bullets before you download the PDF, which costs nothing and works on your phone too.
 
 ## Deleting
 
-Delete any stored resume or document from Account. [Deleting your account](/help/privacy-and-deleting-your-account) removes every resume and document kept in it.
+Remove a saved document from [Documents](/documents). [Deleting your account](/help/privacy-and-deleting-your-account) removes everything you saved in your account.

@@ -70,7 +70,7 @@ export function Privacy() {
           <li>You can browse and search jobs without an account. Your profile, pipeline, match scores, drafts and saved answers need one: they are kept in your account, so every device you sign in on shows the same.</li>
           <li>An account stores your email address, your profile, your pipeline, the match scores for you, your drafts and saved answers, any resumes or documents you choose to keep, and your billing records. What you write yourself (your profile, notes, drafts and answers) is encrypted on our servers.</li>
           <li>Signing in with Google gives us only your name, email address, profile picture and Google account ID, and we use them only for your account.</li>
-          <li>AI features run on Google’s Gemini API free tier, where Google may use what is sent to improve its products and human reviewers may read it (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
+          <li>AI features read only what each feature needs (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
           <li>You can see, correct and delete your data. Deleting your account removes your access immediately; we erase its data within 90 days (kept only for fraud and billing checks until then, never used otherwise), except invoices, which tax law makes us keep.</li>
         </ul>
@@ -144,7 +144,7 @@ export function Privacy() {
           resulting match scores for 90 days. Scores you ask for with Evaluate with AI are kept with them, with the
           reasons, until you delete your account, so they and For you are the same on every device. To rank postings it
           also keeps an embedding (a list of numbers) of your headline, summary, target roles and skills, made by
-          Google's Gemini embedding API. If you fill them in, the profile also holds your job-search details: current and
+          an AI model. If you fill them in, the profile also holds your job-search details: current and
           expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to working.
           Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not.
           Cover letters, cold emails and tailored resumes never include your pay. The browser extension's answer drafts
@@ -158,7 +158,7 @@ export function Privacy() {
           tailored resumes or cover letters you choose to save (the latest five, each deleted
           after 90 days). The PDF files are encrypted (AES-256-GCM) and stored on our own server in India; the resume text (and the sections you fill in
           for tailoring) is kept in our database beside them. Your stored resumes' text is used for AI answers and tailored resumes, and is
-          processed by our AI provider as described below. You can download or delete any of them at any time, and
+          processed by our AI features as described below. You can download or delete any of them at any time, and
           deleting your account deletes them all.
         </p>
         <h3>Push notifications — only if you turn them on</h3>
@@ -259,22 +259,13 @@ export function Privacy() {
         <h2>AI features</h2>
         <p>
           Job match evaluations, drafts (cover letters, cold emails and tailored resumes), AI answers to application
-          questions and resume import run on Google's Gemini API, in the United States. Each plan has
+          questions and resume import run on our AI services. Each plan has
           a monthly pool of AI credits, listed on <Link to="/pricing" className={a}>Pricing</Link>. Each
           request carries what the feature needs: the job posting, your profile (without the equal-opportunity
           answers), the text of your stored resume for AI answers and tailored resumes, the text your browser extracted
           from a resume for resume import, or only a form's field labels when the extension asks which profile field
           fills which box. The resume file itself is never sent to the AI. Prompts are not logged. What the AI returns
           is kept only where it belongs to your account: your match scores, and the drafts you generate (encrypted).
-        </p>
-        <p>
-          <strong>
-            AI features run on Google's Gemini API free tier. Under Google's terms for that tier,
-            Google may use the content sent to improve its products, and human reviewers may read it.
-          </strong>{' '}
-          That content is what is listed above: your profile, your resume's text, the job posting, and a form's field
-          labels for autofill. Don't put information in your profile or resume that you wouldn't want processed this
-          way. We'll update this notice when we move to the paid tier.
         </p>
         <p>
           AI output is a suggestion. CareerAgent never sends an application, an email or a message for you.
@@ -284,7 +275,7 @@ export function Privacy() {
       <section id="processors">
         <h2>Who else processes your data, and where</h2>
         <ul>
-          <li><strong>Google (Gemini API)</strong> — runs the AI features. United States.</li>
+          <li><strong>An AI service provider</strong> — runs the AI features. United States.</li>
           <li><strong>Cloudflare</strong> — hosts this site and carries traffic to the API, runs the Turnstile bot check, tells the pricing page your country, and counts page views with its cookieless Web Analytics (aggregate numbers, no identifiers). Global network.</li>
           <li><strong>Resend</strong> — delivers sign-in codes and, if you turn it on, the match digest. It sees your email address and the message. Every email comes from notifications@careeragent.fyi, and replies go to <Email k="supportEmail" />. United States.</li>
           <li><strong>Razorpay</strong> — takes payments and issues receipts, under its own privacy policy. India.</li>
