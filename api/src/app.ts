@@ -14,6 +14,8 @@ import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
 import { mcpRoutes } from './saas/mcp';
+import { rankByShownScore } from './saas/matching';
+import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { parseQuery, type NlFilters } from './search/nlquery';
 import {
@@ -882,6 +884,8 @@ const CARD_META = `jsonb_strip_nulls(jsonb_build_object(${[
 
 /** Counting stops here: past it the total is "at least this many" (an exact count of 160k matches took 3 s). */
 const COUNT_CAP = 1000;
+/** How many of a search's newest results the match ordering ranks. */
+export const MATCH_POOL = 200;
 const SEARCH_CACHE_MS = 2 * 60_000;
 
 /**
@@ -1114,6 +1118,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // An explicit sort wins; a keyword search with none is ordered by relevance.
   const sortParam = String(query.sort ?? '');
   const sort = sortParam === 'recent' || sortParam === 'diverse' ? sortParam : qTerms.length > 0 ? 'relevance' : 'diverse';
+  // Signed in with a profile and no explicit sort (or sort=match): ordered by the score the UI shows, see rankByShownScore.
+  // A keyword search keeps its relevance order unless sort=match asks for this one.
+  const wantsMatch = sortParam === 'match' || (sortParam === '' && qTerms.length === 0);
 
   if (countries.length > 10 || countries.some((c) => !/^[A-Z]{2}$/.test(c))) {
     return reply.status(400).send({ error: 'Invalid country (expected two-letter ISO 3166-1 codes, e.g. IN or IN,US)' });
@@ -1189,17 +1196,26 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     return reply.send({ success: true, jobs: [], limit, offset, has_more: false, ...capFields(true), ...countryFields, ...nlFields });
   }
 
+  // Ranked within the newest MATCH_POOL (interleaved by employer) of the search, not the whole table: one bounded query, then one
+  // estimate query for those ids. ponytail: deeper than MATCH_POOL results are not offered in this order; raise it if that shows.
+  const profile = wantsMatch && principal?.userId ? await getProfile(principal.userId) : null;
+  const poolMode = Boolean(profile);
+  const searchLimit = poolMode ? MATCH_POOL : pageLimit;
   const pref = { locRe: hasCity ? locationPattern(city) : null, countries: countries.length ? countries : isIndia ? ['IN'] : null };
   const search = () => searchJobRows({
     qTerms, matchAny, company, excludeTerms, workplaceType: hasWorkplaceType ? workplaceType : undefined, countries: effectiveCountries,
     nlf, city: hasCity ? city : undefined, atsProvider, postedWithinDays: hasPostedWithin ? postedWithinDays : undefined,
-    includeExcerpt, includeHidden, sort, limit: pageLimit, offset, pref,
+    includeExcerpt, includeHidden, sort: poolMode ? 'diverse' : sort, limit: searchLimit, offset: poolMode ? 0 : offset, pref,
   });
-  const countryOnly = offset === 0 && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
+  const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
-  const { rows: candidates, total: counted, totalCapped } = countryOnly
-    ? await warmCached(`country:${country}:${pageLimit}:${sort}:${includeExcerpt}:${includeHidden}`, FEED_CACHE_MS, search)
+  const found = countryOnly
+    ? await warmCached(`country:${country}:${searchLimit}:${poolMode ? 'pool' : sort}:${includeExcerpt}:${includeHidden}`, FEED_CACHE_MS, search)
     : await search();
+  const { total: counted, totalCapped } = found;
+  const candidates = poolMode
+    ? (await rankByShownScore(principal!.userId!, profile!, found.rows.slice(0, MATCH_POOL))).slice(offset, offset + pageLimit + 1)
+    : found.rows;
   const more = candidates.length > pageLimit;
   const capped = cap !== null && more && offset + pageLimit >= cap;
   const hasMore = more && !capped && offset + pageLimit < depthMax;

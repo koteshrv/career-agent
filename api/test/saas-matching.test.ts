@@ -4,6 +4,7 @@ import app, { computeJobFingerprint } from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
 import { redis } from '../src/redis';
+import { resetWarm } from '../src/warm';
 import { lastMatchRun } from '../src/saas/matching';
 import { creditPeriod, getUsage } from '../src/saas/credits';
 import { runDigest, unsubscribeToken, verifyUnsubscribeToken } from '../src/saas/digest';
@@ -618,5 +619,46 @@ describe('/v1/account/node-tokens', () => {
     const u = await signIn('free');
     expect((await create(u.cookie, { label: 'x'.repeat(101) })).statusCode).toBe(400);
     expect((await create(u.cookie, { label: 7 })).statusCode).toBe(400);
+  });
+});
+
+// ---------------------------------------------------------------- the Jobs list, ordered by the shown score
+describe('GET /v1/jobs match ordering', () => {
+  const ids = (res: { json: () => any }) => res.json().jobs.map((j: any) => j.title);
+  // /v1/jobs wants the human-check bearer; the session cookie says who is asking.
+  const list = (url: string, cookie?: string) =>
+    get(url, cookie, { authorization: `Bearer ${(app as any).jwt.sign({ human: true, ip: 'test-ip-hash' }, { expiresIn: '1h' })}` });
+  beforeEach(() => resetWarm()); // the jobs are new each test; a cached search would list the last test's ids
+  async function seed() {
+    const u = await signIn('free');
+    expect((await putProfile(u.cookie, { skills: ['Go', 'Postgres'], target_roles: ['Backend Engineer'], country: 'IN' })).statusCode).toBe(200);
+    const mk = (title: string, hoursAgo: number, skills: string[]) =>
+      seedJob({ title, country_code: 'IN', posted_at: new Date(Date.now() - hoursAgo * 3600_000), structured_metadata: JSON.stringify({ tech_stack: skills }) });
+    await mk('Sales Manager', 1, ['Excel']);                   // newest, poor fit
+    await mk('Backend Engineer', 5, ['Go', 'Rust', 'Java', 'Kafka']); // older, partial fit
+    const scored = await mk('Office Manager', 9, []);          // oldest, AI-scored 95
+    await addScore(u.id, scored, 95);
+    return u;
+  }
+
+  it('orders by AI score else estimate, descending, when a profile exists and no sort is given', async () => {
+    const u = await seed();
+    expect(ids(await list('/v1/jobs?country=IN', u.cookie))).toEqual(['Office Manager', 'Backend Engineer', 'Sales Manager']);
+  });
+
+  it('keeps newest first for sort=recent and for a signed-out reader', async () => {
+    const u = await seed();
+    const newest = ['Sales Manager', 'Backend Engineer', 'Office Manager'];
+    expect(ids(await list('/v1/jobs?country=IN&sort=recent', u.cookie))).toEqual(newest);
+    expect(ids(await list('/v1/jobs?country=IN&sort=recent'))).toEqual(newest);
+  });
+
+  it('pages the ranked order without repeats', async () => {
+    const u = await seed();
+    const a = (await list('/v1/jobs?country=IN&limit=2&offset=0', u.cookie)).json();
+    const b = (await list('/v1/jobs?country=IN&limit=2&offset=2', u.cookie)).json();
+    expect(a.has_more).toBe(true);
+    expect([...a.jobs, ...b.jobs].map((j: any) => j.title)).toEqual(['Office Manager', 'Backend Engineer', 'Sales Manager']);
+    expect(b.has_more).toBe(false);
   });
 });

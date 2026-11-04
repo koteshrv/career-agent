@@ -419,10 +419,12 @@ paths:
           name: sort
           schema:
             type: string
-            enum: [diverse, recent]
+            enum: [diverse, recent, match]
           description: >
             `recent`: newest first. `diverse`: newest first, at most three postings per company per round.
-            Default: relevance when `q` is given, otherwise `diverse`.
+            `match`: signed in with a profile, the newest 200 results ordered by the match score the UI shows (AI score,
+            else estimate), ties by recency; jobs with no embedding rank by the estimate without the similarity bonus.
+            Default: `match` for a signed-in account with a profile and no `q`; otherwise relevance when `q` is given, else `diverse`.
         - in: query
           name: company
           schema:

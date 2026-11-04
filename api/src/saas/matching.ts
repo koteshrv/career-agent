@@ -374,6 +374,38 @@ export async function groupScores(userId: string, gks: string[]): Promise<Map<st
   return new Map(rows.map((r) => [r.gk, { score: r.score, verdict: r.verdict }]));
 }
 
+/**
+ * The estimate for given job ids (POST /v1/matches/estimate and the Jobs list's match ordering). `score` is the AI score
+ * (the job's own, else its group's); a job with no embedding gets the heuristic only, without the similarity bonus.
+ */
+export async function estimateJobs(userId: string, profile: Profile, jobIds: string[]): Promise<Record<string, MatchResult & { score: number | null; verdict: string | null }>> {
+  // The jobs and the similarities are independent (ids that do not exist simply have no embedding): one round trip, not two.
+  const [{ rows }, sims] = await Promise.all([
+    pool.query(
+      `SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.title, j.structured_metadata AS meta, j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max, s.score, s.verdict,
+         left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
+       FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id WHERE j.id = ANY($2::uuid[])`,
+      [userId, jobIds]
+    ),
+    profileVector(userId, profile).then((vec) => similarities(vec, jobIds)),
+  ]);
+  const gs = await groupScores(userId, [...new Set(rows.map((r) => r.gk))]);
+  const estimates: Record<string, any> = {};
+  for (const r of rows) {
+    const m = matchScore(profile, { title: r.title, description: r.description, skills: jobSkills(r.meta), ...columnYears(r.col_yoe_min, r.col_yoe_max, r.meta), seniority: r.seniority }, sims.get(r.id) ?? null);
+    estimates[r.id] = { ...m, score: r.score ?? gs.get(r.gk)?.score ?? null, verdict: r.verdict ?? gs.get(r.gk)?.verdict ?? null };
+  }
+  return estimates;
+}
+
+/** Rows (with `id`) ordered by the score the UI shows (AI score, else estimate) descending; ties keep their incoming (recency) order. */
+export async function rankByShownScore<T extends { id: string }>(userId: string, profile: Profile, rows: T[]): Promise<T[]> {
+  if (rows.length < 2) return rows;
+  const est = await estimateJobs(userId, profile, rows.map((r) => r.id));
+  const s = (r: T) => (est[r.id] ? shown(est[r.id]) : -1);
+  return rows.map((r, i) => [r, i] as const).sort((a, b) => s(b[0]) - s(a[0]) || a[1] - b[1]).map(([r]) => r);
+}
+
 /** A stage 1 page for the response: group_size and group_locations on each card (stage1 with minScore already set the group's score). */
 async function decorate(userId: string, p: Profile, jobs: Candidate[]): Promise<Candidate[]> {
   const withInfo = await withGroupInfo(
@@ -668,22 +700,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const user = await requireUser(request);
     const { job_ids } = request.body as { job_ids: string[] };
     const profile = (await getProfile(user.id)) ?? ({ skills: [], target_roles: [] } as unknown as Profile);
-    // The jobs and the similarities are independent (ids that do not exist simply have no embedding): one round trip, not two.
-    const [{ rows }, sims] = await Promise.all([
-      pool.query(
-        `SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.title, j.structured_metadata AS meta, j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max, s.score, s.verdict,
-           left(coalesce(j.cleaned_description, j.raw_description, ''), 4000) AS description
-         FROM jobs j LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id WHERE j.id = ANY($2::uuid[])`,
-        [user.id, job_ids]
-      ),
-      profileVector(user.id, profile).then((vec) => similarities(vec, job_ids)),
-    ]);
-    const gs = await groupScores(user.id, [...new Set(rows.map((r) => r.gk))]);
-    const estimates: Record<string, unknown> = {};
-    for (const r of rows) {
-      const m = matchScore(profile, { title: r.title, description: r.description, skills: jobSkills(r.meta), ...columnYears(r.col_yoe_min, r.col_yoe_max, r.meta), seniority: r.seniority }, sims.get(r.id) ?? null);
-      estimates[r.id] = { ...m, score: r.score ?? gs.get(r.gk)?.score ?? null, verdict: r.verdict ?? gs.get(r.gk)?.verdict ?? null };
-    }
+    const estimates = await estimateJobs(user.id, profile, job_ids);
     reply.header('Cache-Control', 'no-store');
     return { estimates };
   });
