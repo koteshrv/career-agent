@@ -60,7 +60,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const profileReady = useProfileReadyForAi();
   const needsResume = !profileReady && evaluateGate === 'ok';
 
-  // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else India, and search that country.
+  // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else search everywhere (no country).
   const [implicitCountry, setImplicitCountry] = useState('');
   const extraKey = new URLSearchParams(FILTER_KEYS.flatMap((k) => (searchParams.get(k) ? [[k, searchParams.get(k)!] as [string, string]] : []))).toString();
   const extraParams = useMemo(() => new URLSearchParams(extraKey), [extraKey]);
