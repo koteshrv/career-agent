@@ -78,9 +78,9 @@ export function Checkout() {
   const plan: PaidPlan = params.get('plan') === 'pro' ? 'pro' : 'basic'; // 'basic' is the pass sold as Pro
   const sub = session?.subscription;
   // Pro choosing Basic: a switch at renewal, not a purchase now.
-  const downgrade = !!sub && sub.plan === 'pro' && plan === 'basic' && live(sub);
+  const downgrade = false; // ponytail: one paid plan now (API stores 'pro'); the Basic switch-at-renewal flow is gone, delete its branches when convenient
   const [once, setOnce] = useState(!downgrade) // passes only: one payment, no auto-renew;
-  const reached = (s: Session | null) => !!s && (downgrade ? s.subscription.nextPlan === plan : s.subscription.plan === plan);
+  const reached = (s: Session | null) => !!s && (downgrade ? s.subscription.nextPlan === plan : s.subscription.plan === plan || s.subscription.plan === 'pro');
   const isDone = reached(session);
 
   // While activating, re-read the session every 3 s for up to a minute. getSession, not refresh(): a failed
@@ -271,7 +271,7 @@ export function Checkout() {
   }
 
   const busy = step.kind === 'working';
-  const upgrade = sub.plan === 'basic' && plan === 'pro' && live(sub);
+  const upgrade = false; // one paid plan
   const otherInterval: BillingInterval = interval === 'quarter' ? 'month' : 'quarter';
   const canSwitch = !downgrade && offered.some((p) => p.interval === otherInterval);
   const switchHref = `/checkout?${new URLSearchParams({ ...Object.fromEntries(params), interval: otherInterval, currency })}`;

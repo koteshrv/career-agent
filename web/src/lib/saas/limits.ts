@@ -86,7 +86,7 @@ export const RESUME_LIMITS = { free: 10, basic: 10, pro: 10 } as const;
 /** Generated documents kept, by plan, each for DOCUMENT_DAYS. Pro (stored as 'basic') keeps Free's. */
 export const DOCUMENT_LIMITS = { free: 5, basic: 5, pro: 30 } as const;
 /** AI credits a month, by plan, when the API does not say (GET /v1/billing/plans `credits`). */
-export const PLAN_CREDITS = { free: 10, basic: 400, pro: 1000 } as const;
+export const PLAN_CREDITS = { free: 10, basic: 400, pro: 400 } as const;
 export const DOCUMENT_DAYS = 90;
 /**
  * Results one search can show, by who is asking (career-agent-api src/quota.ts resultCaps). The server enforces it
