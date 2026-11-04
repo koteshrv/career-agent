@@ -1,0 +1,15 @@
+<!-- Approximation of a Phenom People careers apply form (company-hosted domain): ph-* classes, aria-label inputs, native selects, Yes/No radios, step header. -->
+<html><body><div class="ph-apply-form" data-ph-id="ph-page-element-apply"><div class="ph-steps"><span class="active">Personal Information</span><span>Experience</span><span>Review</span></div><form>
+<div class="form-group"><label for="firstName">First Name *</label><input id="firstName" name="firstName" class="form-control" type="text" aria-required="true" required></div>
+<div class="form-group"><label for="lastName">Last Name *</label><input id="lastName" name="lastName" class="form-control" type="text" aria-required="true" required></div>
+<div class="form-group"><input id="email" name="email" class="form-control" type="email" aria-label="Email Address *" placeholder="Email Address *" aria-required="true" required></div>
+<div class="form-group"><input id="phone" name="phone" class="form-control" type="tel" aria-label="Phone Number" placeholder="Mobile number" required></div>
+<div class="form-group"><label for="location">Location *</label><input id="location" name="location" class="form-control" role="combobox" aria-autocomplete="list" aria-expanded="false" data-options="Bengaluru, Karnataka, India|Bengal, India|Mumbai, Maharashtra, India" type="text" required></div>
+<div class="form-group"><label for="country">Country *</label><select id="country" name="country" class="form-control" required><option value="">Select</option><option value="IN">India</option><option value="US">United States</option></select></div>
+<div class="form-group"><label for="gender">Gender</label><select id="gender" name="gender" class="form-control"><option value="">Select</option><option>Male</option><option>Female</option><option>I do not wish to disclose</option></select></div>
+<fieldset class="form-group"><legend>Have you worked at this company before? *</legend><div class="radio"><label><input type="radio" name="prior" value="yes"> Yes</label></div><div class="radio"><label><input type="radio" name="prior" value="no"> No</label></div></fieldset>
+<div class="form-group"><label for="exp">Total Experience *</label><select id="exp" name="exp" class="form-control" required><option value="">Select</option><option>0-1 years</option><option>2-4 years</option><option>5-8 years</option><option>9+ years</option></select></div>
+<div class="form-group"><label for="grad">Graduation Year</label><input id="grad" name="grad" class="form-control" type="text"></div>
+<div class="form-group"><span class="lbl" id="cv-l">Resume *</span><div class="ph-dropzone" role="button" aria-labelledby="cv-l"><span>Drop your resume here or</span><label for="cv" class="btn">Upload</label><input type="file" id="cv" class="visually-hidden" accept=".pdf,.docx"></div></div>
+<div class="form-group"><label><input type="checkbox" name="consent" required> I agree to the processing of my personal data</label></div>
+</form></div></body></html>

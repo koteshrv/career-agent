@@ -109,6 +109,7 @@ export function sanitizeProfile(input: unknown): CandidateProfile {
     noticeDays: numStr(p.noticeDays) || numStr(p.noticePeriodDays) || undefined,
     totalYoe: numStr(p.totalYoe) || numStr(p.totalExperienceYears) || undefined,
     currentCompany: str(p.currentCompany, 200) || undefined,
+    preferredLocations: strArr(p.preferredLocations ?? p.preferredCities, 10),
     gender: str(p.gender, 64) || undefined,
     veteranStatus: str(p.veteranStatus, 64) || undefined,
     disabilityStatus: str(p.disabilityStatus, 64) || undefined,

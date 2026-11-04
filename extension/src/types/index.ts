@@ -57,6 +57,8 @@ export interface CandidateProfile {
   noticeDays?: string;
   totalYoe?: string;
   currentCompany?: string;
+  /** Cities the candidate would work in, best first (the dashboard's preferred cities). */
+  preferredLocations?: string[];
   gender?: string;
   veteranStatus?: string;
   disabilityStatus?: string;

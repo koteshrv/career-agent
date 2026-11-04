@@ -1,5 +1,6 @@
 import type { FillReport } from '../../types';
 import { detectQuestionText } from './questions';
+import { DROPDOWN, dropdownValue } from './fields';
 
 /**
  * What autofill did, made visible: every field it set is marked and outlined, every required field still empty is
@@ -63,7 +64,7 @@ const comboValue = (el: Element) => el.closest('[class*="control"]')?.querySelec
 
 function labelFor(el: Element): string {
   if (isFile(el) && groupLabel(el)) return groupLabel(el).slice(0, 80);
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el.matches(DROPDOWN)) {
     const q = detectQuestionText(el as HTMLInputElement);
     if (q) return q;
   }
@@ -107,6 +108,7 @@ function isEmpty(el: Element): boolean {
   }
   if (el instanceof HTMLTextAreaElement) return el.value.trim() === '';
   if (el instanceof HTMLSelectElement) return el.value === '' || el.selectedIndex < 0;
+  if (el.matches(DROPDOWN)) return !dropdownValue(el);
   return false;
 }
 
@@ -124,7 +126,7 @@ export function buildFillReport(doc: Document): FillReport {
   }
   const seen = new Set<string>();
   const empty: string[] = [];
-  const candidates = Array.from(doc.querySelectorAll<Element>('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea, select'));
+  const candidates = Array.from(doc.querySelectorAll<Element>(`input:not([type="hidden"]):not([type="submit"]):not([type="button"]), textarea, select, ${DROPDOWN}`));
   for (const el of candidates) {
     // A file input is often hidden behind an "Attach" button, with "required" on its upload group instead.
     const required = el.hasAttribute('required') || el.getAttribute('aria-required') === 'true' || (isFile(el) && !!el.closest('[aria-required="true"]'));

@@ -87,6 +87,16 @@ export interface FillContext {
   answers?: Record<string, SavedAnswer>;
 }
 
+/** "B.Tech" → the spellings option lists use for the same level ("Bachelor's Degree", "B.E./B.Tech", "Graduate"). */
+function degreeAlts(degree: string | undefined): string[] {
+  const d = (degree ?? '').toLowerCase();
+  if (/^(b\.?\s?(tech|e|sc|com|a|ca|ba|arch|des)\b|bachelor|undergrad|be\b)/.test(d)) return ["bachelor's degree", 'bachelors degree', 'bachelor', 'graduate', 'bachelor of technology', 'bachelor of engineering', 'b.e./b.tech', 'undergraduate'];
+  if (/^(m\.?\s?(tech|e|sc|com|a|ca|ba|s|des)\b|mba|pgdm|master|post ?grad)/.test(d)) return ["master's degree", 'masters degree', 'master', 'post graduate', 'postgraduate', 'master of technology', 'm.e./m.tech'];
+  if (/^(ph\.?d|doctor)/.test(d)) return ['doctorate', 'phd', 'ph.d'];
+  if (/diploma/.test(d)) return ['diploma'];
+  return [];
+}
+
 /** The current role from the profile's experiences. */
 const currentJob = (p: CandidateProfile) => p.experiences?.find((e) => e.current) ?? null;
 
@@ -119,7 +129,13 @@ export function profileAnswer(key: string, label: string, p: CandidateProfile, c
     case 'headline': return text('Headline', p.headline);
     case 'summary': return text('Summary', p.summary);
     case 'skills': return text('Skills', p.skills?.join(', '));
-    case 'degree': return text('Degree', edu?.degree);
+    case 'degree': return text('Degree', edu?.degree, { alts: degreeAlts(edu?.degree) });
+    case 'phoneType': return { field: 'Phone type', text: 'Mobile', alts: ['Cell', 'Cellular', 'Personal'] };
+    // The first city the profile prefers, else where the candidate lives.
+    case 'preferredLocation': {
+      const city = p.preferredLocations?.[0]?.split(',')[0].trim() || loc.city;
+      return text('Preferred location', city, { alts: cityAliases(city), prefix: typeahead });
+    }
     case 'institution': return text('Institution', edu?.institution);
     case 'fieldOfStudy': return text('Field of study', edu?.fieldOfStudy);
     case 'gradYear': return text('Graduation year', edu?.graduationYear);

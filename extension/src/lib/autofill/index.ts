@@ -16,6 +16,7 @@ import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
 import { mapLabelsWithAI, draftAnswer, type DraftResult } from '../ai-client';
 import { buildFieldReports } from './fieldreport';
+import { detectPlatform } from './platform';
 import { setNativeValue } from './helpers';
 
 /** One field the rules could not place, as autofill describes it to a mapper. */
@@ -61,7 +62,20 @@ function jobContext(url: string, doc: Document, job: AutofillExtras['job']): Pic
       j = { company: j?.company || page?.company || '', location: j?.location || page?.location || '' };
     } catch {}
   }
-  return { jobCountry: countryOf(j?.location), company: j?.company || '' };
+  let jobCountry = countryOf(j?.location);
+  // An application page often carries no location. A work-authorization question that names one country says it:
+  // "Are you authorized to work in the United States?" also settles "Will you require sponsorship?" beside it.
+  if (!jobCountry) {
+    const named = new Set<string>();
+    for (const l of Array.from(doc.querySelectorAll('label, legend, [class*="label" i], [class*="question" i]'))) {
+      const t = (l.textContent || '').replace(/\s+/g, ' ').trim();
+      const k = t.length < 300 ? canonicalKey(t) : null;
+      const c = k === 'workAuthorization' || k === 'requiresSponsorship' ? countryOf(t) : null;
+      if (c) named.add(c);
+    }
+    if (named.size === 1) jobCountry = [...named][0];
+  }
+  return { jobCountry, company: j?.company || '' };
 }
 
 /**
@@ -109,6 +123,8 @@ async function fillByAIMapping(
   }
   return { filled: out, learned };
 }
+
+const MULTI_STEP = new Set(['workday', 'oracle', 'successfactors', 'icims', 'taleo', 'phenom', 'darwinbox', 'peoplestrong', 'smartrecruiters', 'csod', 'eightfold', 'avature']);
 
 /** How many required free-text questions one autofill drafts: each is an AI call on the user's allowance. */
 const MAX_DRAFTS = 3;
@@ -181,8 +197,11 @@ export async function executeAutofill(
   if (attached) details['Resume'] = extras.resume?.name || 'attached';
 
   const report = buildFillReport(doc);
+  const platform = detectPlatform(url, doc);
+  // Applications that run over several pages: the controls of the next step do not exist yet.
+  const steps = MULTI_STEP.has(platform) ? ' This site applies in steps: run autofill again on each step.' : '';
   let fieldReports: AutofillResult['fieldReports'];
-  try { fieldReports = buildFieldReports(doc, url, base.atsType, profile, ctx, { resumeProvided: !!extras.resume }); } catch { fieldReports = []; }
+  try { fieldReports = buildFieldReports(doc, url, platform, profile, ctx, { resumeProvided: !!extras.resume }); } catch { fieldReports = []; }
   return {
     ...base,
     success: fieldsFilled > 0,
@@ -193,7 +212,7 @@ export async function executeAutofill(
     ...(Object.keys(ai.learned).length ? { learnedLabelKeys: ai.learned } : {}),
     message:
       fieldsFilled > 0
-        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}`
+        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}${steps}`
         : base.message,
   };
 }

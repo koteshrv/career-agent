@@ -25,7 +25,7 @@ export const PROFILE_KEYS = new Set([
   'firstName', 'lastName', 'fullName', 'email', 'phone', 'location', 'city', 'country', 'linkedinUrl', 'githubUrl',
   'portfolioUrl', 'website', 'headline', 'summary', 'currentCompany', 'currentTitle', 'totalYoe', 'skills',
   'workAuthorization', 'requiresSponsorship', 'noticeDays', 'currentCtcLpa', 'expectedCtcLpa', 'degree', 'institution',
-  'fieldOfStudy', 'gradYear', 'saved:worked_here_before',
+  'fieldOfStudy', 'gradYear', 'phoneType', 'preferredLocation', 'saved:worked_here_before',
 ]);
 /** Canonical keys the profile has no field for: the user's own answer is saved and reused by key. */
 const BANK_CANONICAL = new Set(['relevantYoe', 'willingToRelocate', 'servingNotice', 'address', 'postalCode', 'expectedSalary', 'degree', 'institution', 'fieldOfStudy', 'gradYear']);
@@ -81,12 +81,14 @@ const RULES: Rule[] = [
   [/^(legal )?first name|given name|forename|^first$/, 'firstName'],
   [/^(legal )?(last|family) name|surname|^last$/, 'lastName'],
   [/^(your |full |legal |candidate'?s? |applicant'?s? )?(full )?name( \(.*\))?$|^name of (the )?(candidate|applicant)/, 'fullName'],
+  [/phone (device )?type|type of phone|contact number type|^phone number type/, 'phoneType'],
   [/e-?mail/, 'email'],
   [/phone|mobile|contact (number|no)|telephone|\bcell\b/, 'phone'],
   [/^.{0,30}linked ?in.{0,30}$|linked ?in.*\b(url|profile|link|handle|id)\b/, 'linkedinUrl'],
   [/^.{0,30}git ?hub.{0,30}$|git ?hub.*\b(url|profile|link|handle|username)\b/, 'githubUrl'],
   [/portfolio|personal (website|site|url|page)|^website|^web ?site|^blog|^other (website|url|link)|^url$/, 'portfolioUrl'],
   [/^(resume|cv|résumé)/, 'resume'],
+  [/graduation (year|date)|year of (graduation|passing|completion)|passing year|year passed|batch year/, 'gradYear'],
   // Compensation.
   [/(expect|desired|expectation|asking)\w*.*\b(ctc|salary|compensation|pay|package|remuneration|lpa|ote)\b|\b(ctc|salary|compensation|package|remuneration)\b.*\b(expect|desired)/, 'expectedCtcLpa'],
   [/(current|present|existing|last drawn|latest|annual)\w*.*\b(ctc|salary|compensation|package|remuneration|fixed pay|ote)\b|\bctc\b/, 'currentCtcLpa'],
@@ -109,9 +111,10 @@ const RULES: Rule[] = [
   [/current (company|employer|organi[sz]ation|firm|workplace)|present (company|employer|organi[sz]ation)|currently (working|employed) (at|with|for)|most recent (employer|company)|current or (previous|most recent|last) (employer|company)|(previous|last) employer|firm you'?re (part of|with)|employer name|company name|name of (your )?(current )?(company|employer|organi[sz]ation)/, 'currentCompany'],
   [/^(what is |what's |please (share|enter|mention|provide) )?(your )?(current|present) (job )?(title|designation|role|position)\b\s*\??$|current or (previous|most recent|last) (job )?title|most recent (job )?title|^(job )?title$|^designation$/, 'currentTitle'],
   // Location, in the shape asked for.
+  [/preferred (work |job |base )?(location|city|cities|place)|location preference|where would you like to (work|be based)|(preferred|desired) (work )?location/, 'preferredLocation'],
   [/city and state|city, state|city\/state/, 'location'],
   [/countr(y|ies) .*(anticipate|plan|intend|expect)\w* (to )?work/, 'country'],
-  [/countr(y|ies) (where|in which) you (currently )?(reside|live|are based|are located)|country of residence|^(current )?country( of residence)?$|residing country|which country (do|are) you/, 'country'],
+  [/countr(y|ies) (where|in which) you (currently )?(reside|live|are based|are located)|country of residence|^(current )?country( ?\/ ?region)?( of residence)?$|residing country|which country (do|are) you/, 'country'],
   [/^state\b|state\/province|^province|state of residence/, 'location'],
   [/location \(city\)|^city\b|current city|city of residence|which city (do|are) you|^home ?town/, 'city'],
   [/current location|^location$|^your location|where are you (currently )?(located|based)|primary residence|place of residence|residential (location|city)|where do you (currently )?live|^current address$|^location \(/, 'location'],

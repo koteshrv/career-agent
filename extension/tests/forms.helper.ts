@@ -11,6 +11,10 @@ export function loadForm(name: string, url: string) {
   Object.defineProperty((w as unknown as { HTMLInputElement: { prototype: object } }).HTMLInputElement.prototype, 'files', { configurable: true, get() { return store.get(this) || []; }, set(v) { store.set(this, v); } });
   const doc = d.window.document;
   for (const shell of Array.from(doc.querySelectorAll<HTMLElement>('.select-shell[data-options]'))) reactSelect(doc, shell);
+  for (const b of Array.from(doc.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"][data-options]'))) listboxButton(doc, b);
+  for (const m of Array.from(doc.querySelectorAll<HTMLElement>('mat-select[data-options]'))) matSelect(doc, m);
+  for (const t of Array.from(doc.querySelectorAll<HTMLInputElement>('input[role="combobox"][data-options]'))) typeahead(doc, t);
+  for (const host of Array.from(doc.querySelectorAll<HTMLElement>('[data-shadow]'))) shadowControl(doc, host);
   return { doc, win: d.window };
 }
 
@@ -47,3 +51,102 @@ function reactSelect(doc: Document, shell: HTMLElement) {
 
 export const shown = (doc: Document, inputId: string) => doc.getElementById(inputId)?.closest('.select-shell')?.querySelector('.select__single-value')?.textContent ?? '';
 export const PDF = { name: 'Arjun_Rao_Resume.pdf', type: 'application/pdf', size: 3, data: Buffer.from('%PDF').toString('base64'), updatedAt: '' };
+
+/** Workday: a button that opens a listbox under it; picking an option puts its text on the button. */
+function listboxButton(doc: Document, b: HTMLElement) {
+  const options = b.dataset.options!.split('|');
+  b.addEventListener('click', () => {
+    doc.querySelectorAll('ul[data-lb]').forEach((u) => u.remove());
+    const ul = doc.createElement('ul');
+    ul.setAttribute('role', 'listbox');
+    ul.setAttribute('data-lb', '1');
+    for (const o of options) {
+      const li = doc.createElement('li');
+      li.setAttribute('role', 'option');
+      li.textContent = o;
+      li.addEventListener('click', () => { b.textContent = o; ul.remove(); });
+      ul.appendChild(li);
+    }
+    b.insertAdjacentElement('afterend', ul);
+  });
+}
+
+/** Angular Material: clicking the select opens an overlay at the end of <body> with mat-option rows. */
+function matSelect(doc: Document, m: HTMLElement) {
+  const options = m.dataset.options!.split('|');
+  m.addEventListener('click', () => {
+    doc.querySelector('.cdk-overlay-pane')?.remove();
+    const pane = doc.createElement('div');
+    pane.className = 'cdk-overlay-pane';
+    const box = doc.createElement('div');
+    box.setAttribute('role', 'listbox');
+    for (const o of options) {
+      const opt = doc.createElement('mat-option');
+      opt.setAttribute('role', 'option');
+      opt.textContent = o;
+      opt.addEventListener('click', () => {
+        const val = m.querySelector('.mat-select-value')!;
+        val.innerHTML = '';
+        const t = doc.createElement('span');
+        t.className = 'mat-select-value-text';
+        t.textContent = o;
+        val.appendChild(t);
+        pane.remove();
+      });
+      box.appendChild(opt);
+    }
+    pane.appendChild(box);
+    doc.body.appendChild(pane);
+  });
+}
+
+/** A plain autocomplete: typing lists matches in a listbox right after the input. */
+function typeahead(doc: Document, input: HTMLInputElement) {
+  const options = input.dataset.options!.split('|');
+  input.addEventListener('input', () => {
+    input.parentElement!.querySelector('[role=listbox]')?.remove();
+    if (!input.value) return;
+    const list = doc.createElement('ul');
+    list.id = `${input.id}-lb`;
+    list.setAttribute('role', 'listbox');
+    for (const o of options.filter((o) => o.toLowerCase().includes(input.value.toLowerCase()))) {
+      const li = doc.createElement('li');
+      li.setAttribute('role', 'option');
+      li.textContent = o;
+      li.addEventListener('click', () => { input.value = o; list.remove(); });
+      list.appendChild(li);
+    }
+    input.setAttribute('aria-controls', list.id);
+    setTimeout(() => input.insertAdjacentElement('afterend', list), 10);
+  });
+}
+
+/** SmartRecruiters: <spl-*> custom element whose control lives in an open shadow root; the label is an attribute. */
+function shadowControl(doc: Document, host: HTMLElement) {
+  const spec = JSON.parse(host.dataset.shadow!);
+  const root = host.attachShadow({ mode: 'open' });
+  const el = doc.createElement(spec.tag);
+  el.id = spec.id;
+  if (spec.type) el.setAttribute('type', spec.type);
+  if (spec.required) el.setAttribute('aria-required', 'true');
+  for (const o of spec.options ?? []) {
+    const opt = doc.createElement('option');
+    opt.value = o;
+    opt.textContent = o;
+    el.appendChild(opt);
+  }
+  root.appendChild(el);
+}
+
+/** What the user sees as the value of a Workday button / Material select / combobox, or the input's value. */
+export function visibleValue(doc: Document, sel: string): string {
+  const el = doc.querySelector(sel) as HTMLElement | null;
+  if (!el) return '';
+  if (el.tagName === 'BUTTON') return /^select/i.test(el.textContent ?? '') ? '' : (el.textContent ?? '').trim();
+  if (el.tagName === 'MAT-SELECT') return el.querySelector('.mat-select-value-text')?.textContent ?? '';
+  if (el.tagName === 'SELECT') { const s = el as HTMLSelectElement; return s.value ? s.options[s.selectedIndex].text : ''; }
+  const shell = el.closest('.select-shell');
+  if (shell) return shell.querySelector('.select__single-value')?.textContent ?? '';
+  return (el as HTMLInputElement).value ?? '';
+}
+export const checkedLabel = (doc: Document, name: string) => (doc.querySelector(`input[name="${name}"]:checked`)?.closest('label')?.textContent ?? doc.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? '').trim();

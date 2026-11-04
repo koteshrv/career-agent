@@ -1,0 +1,17 @@
+<!-- Approximation of Oracle Recruiting Cloud (fa.*.oraclecloud.com candidateExperience) apply flow: JET web components, label|input ids, oj-select-single comboboxes. -->
+<html><body><div class="apply-flow"><h2>Contact Information</h2>
+<div class="input-row"><label class="input-row__label" for="firstName|input" id="firstName|label">First Name <span class="required-mark">*</span></label><oj-input-text id="firstName"><div class="oj-text-field-container"><input id="firstName|input" class="oj-text-field-control oj-component-initnode" type="text" aria-required="true" value=""></div></oj-input-text></div>
+<div class="input-row"><label for="lastName|input">Last Name <span>*</span></label><oj-input-text id="lastName"><input id="lastName|input" class="oj-text-field-control" type="text" aria-required="true" value=""></oj-input-text></div>
+<div class="input-row"><label for="email|input">Email <span>*</span></label><oj-input-text id="email"><input id="email|input" class="oj-text-field-control" type="text" aria-required="true" value=""></oj-input-text></div>
+<div class="input-row"><label for="phone|input">Phone Number <span>*</span></label><input id="phone|input" class="oj-text-field-control" type="tel" aria-required="true" value=""></div>
+<div class="input-row"><label for="country|input">Country <span>*</span></label><div class="select-shell" data-options="India|United States|United Kingdom"><div class="select__control"><div class="select__value-container"><input id="country|input" class="select__input" role="combobox" aria-required="true" aria-autocomplete="list" type="text" value=""></div></div></div></div>
+<div class="input-row"><label for="city|input">City <span>*</span></label><input id="city|input" class="oj-text-field-control" type="text" aria-required="true" value=""></div>
+<h2>Application Questions</h2>
+<div class="input-row"><label for="q1|input">Total years of experience <span>*</span></label><input id="q1|input" type="text" aria-required="true" value=""></div>
+<div class="input-row"><label for="q2|input">Notice period (in days) <span>*</span></label><input id="q2|input" type="text" aria-required="true" value=""></div>
+<div class="input-row"><label for="q3|input">Expected CTC (in LPA) <span>*</span></label><input id="q3|input" type="text" aria-required="true" value=""></div>
+<div class="input-row"><label for="q4|input">Highest qualification <span>*</span></label><div class="select-shell" data-options="Diploma|Bachelor's Degree|Master's Degree|Doctorate"><div class="select__control"><div class="select__value-container"><input id="q4|input" class="select__input" role="combobox" aria-required="true" type="text" value=""></div></div></div></div>
+<div class="input-row"><label for="q5|input">PAN Number</label><input id="q5|input" type="text" value=""></div>
+<div class="input-row"><div id="q6-l" class="label">Are you legally authorized to work in India? *</div><div role="radiogroup" aria-labelledby="q6-l"><label><input type="radio" name="q6" value="Y">Yes</label><label><input type="radio" name="q6" value="N">No</label></div></div>
+<div class="input-row"><div class="label" id="up-l">Upload your resume *</div><div class="dropzone" aria-labelledby="up-l"><span>Drag and drop or</span><button type="button">Browse</button><input type="file" id="resume-in" style="display:none"></div></div>
+</div></body></html>

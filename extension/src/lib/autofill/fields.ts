@@ -7,7 +7,7 @@ import { markFilled } from './report';
  * react-select style combobox, or a row of Yes/No buttons (Ashby). Lets every answer source (profile, answer bank,
  * AI mapping) fill and read back every control type the same way.
  */
-export type Kind = 'text' | 'number' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'combobox' | 'buttons';
+export type Kind = 'text' | 'number' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'combobox' | 'buttons' | 'dropdown';
 
 export interface Question {
   label: string;
@@ -150,7 +150,27 @@ export function collectQuestions(doc: Document): Question[] {
     const kind: Kind = el.tagName === 'TEXTAREA' ? 'textarea' : input.getAttribute('role') === 'combobox' ? 'combobox' : input.type === 'number' ? 'number' : 'text';
     out.push({ label: withCurrency(input, detectQuestionText(input)), kind, el, controls: [el], options: [], required });
   }
+  // Button / div dropdowns that open a listbox: Workday's "Select One", Angular Material's <mat-select>, Phenom/Oracle
+  // custom selects. Their options only exist while open, so the question has none until it is filled.
+  for (const el of deepQueryAll<HTMLElement>(doc, DROPDOWN)) {
+    if (el.tagName === 'INPUT' || el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true' || !visible(el)) continue;
+    const label = detectQuestionText(el as unknown as HTMLInputElement);
+    if (!label) continue;
+    out.push({ label, kind: 'dropdown', el, controls: [el], options: [], required: el.getAttribute('aria-required') === 'true' || el.hasAttribute('required') });
+  }
   return out;
+}
+
+/** A control that opens a listbox on click and shows its choice as text (not an input). */
+export const DROPDOWN = 'button[aria-haspopup="listbox"], mat-select, [role="combobox"][aria-haspopup="listbox"]:not(input), [role="button"][aria-haspopup="listbox"]';
+
+/** The text a dropdown shows for its choice, '' while it shows a placeholder ("Select One"). */
+export function dropdownValue(el: Element): string {
+  const own = el.querySelector('.mat-select-value-text, [class*="singleValue"], [class*="single-value"], [class*="selected-value"]');
+  if (own?.textContent?.trim()) return optText(own.textContent);
+  if (el.querySelector('[class*="placeholder"]')) return '';
+  const t = optText(el.textContent);
+  return PLACEHOLDER_OPTION.test(t) ? '' : t;
 }
 
 const pressed = (b: Element) => b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-checked') === 'true' || b.getAttribute('data-state') === 'on' || /(^|[\s_-])(active|selected|checked|isSelected)/i.test(b.className);
@@ -172,6 +192,8 @@ export function readValue(q: Question): string {
     }
     case 'combobox':
       return comboboxValue(q.el);
+    case 'dropdown':
+      return dropdownValue(q.el);
     default:
       return (q.el as HTMLInputElement).value.trim();
   }
@@ -225,6 +247,9 @@ export function pickOption(options: string[], a: Answer): number {
       const nums = ranges.filter((r): r is [number, number] => !!r).flatMap((r) => r.filter(Number.isFinite));
       if (nums.length && Math.max(...nums) >= 1000 && v < 1000) v *= 100_000;
       let best = -1;
+      // 4.5 years against "2-4 years" / "5-8 years": the whole years completed.
+      const covers = (r: [number, number] | null, x: number) => !!r && x >= r[0] && x <= r[1];
+      if (!ranges.some((r) => covers(r, v)) && !Number.isInteger(v)) v = Math.floor(v);
       ranges.forEach((r, i) => {
         if (!r || v < r[0] || v > r[1]) return;
         const b = best >= 0 ? ranges[best]! : null;
@@ -269,16 +294,21 @@ export async function pickCombobox(input: HTMLInputElement, typed: string, a: An
   if (input.getAttribute('aria-expanded') !== 'true') {
     for (const type of ['mousedown', 'mouseup', 'click']) input.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
   }
-  setValue(typed);
   let opts: HTMLElement[] = [];
-  // Location typeaheads answer from a server; give them a few more ticks.
-  for (let t = 0; t < (a.prefix ? 4 : 1) && !opts.length; t++) {
-    await sleep(t ? waitMs * 2 : waitMs);
-    const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
-    // Only this input's own listbox: pages keep other option lists in the DOM (Greenhouse's 245 phone countries).
-    const root = input.getRootNode() as Document | ShadowRoot;
-    const scope: ParentNode | null = (listId && (root.getElementById(listId) || doc.getElementById(listId))) || input.closest('.select-shell, [class*="fieldEntry"], .field-wrapper, [role="group"]');
-    opts = scope ? Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]')) : [];
+  // Typing the answer first; when nothing matches and the answer has other spellings ("B.Tech" → "Bachelor's Degree"),
+  // an empty search lists every option for them to be matched against.
+  for (const attempt of a.alts?.length && typed ? [typed, ''] : [typed]) {
+    setValue(attempt);
+    // Location typeaheads answer from a server; give them a few more ticks.
+    for (let t = 0; t < (a.prefix ? 4 : 1) && !opts.length; t++) {
+      await sleep(t ? waitMs * 2 : waitMs);
+      const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
+      // Only this input's own listbox: pages keep other option lists in the DOM (Greenhouse's 245 phone countries).
+      const root = input.getRootNode() as Document | ShadowRoot;
+      const scope: ParentNode | null = (listId && (root.getElementById(listId) || doc.getElementById(listId))) || input.closest('.select-shell, [class*="fieldEntry"], .field-wrapper, [role="group"]');
+      opts = scope ? Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]')) : [];
+    }
+    if (opts.length) break;
   }
   const i = pickOption(opts.map((o) => optText(o.textContent)), a);
   if (i < 0) {
@@ -291,6 +321,33 @@ export async function pickCombobox(input: HTMLInputElement, typed: string, a: An
   option.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
   option.click();
   markFilled(input);
+  return text;
+}
+
+/** Opens a button/div dropdown, waits for its listbox, clicks the option the answer picks. Null (and closed again) when none fits. */
+export async function pickDropdown(el: HTMLElement, a: Answer, waitMs = 250): Promise<string | null> {
+  const doc = el.ownerDocument;
+  const root = el.getRootNode() as Document | ShadowRoot;
+  const before = new Set(doc.querySelectorAll('[role="listbox"]'));
+  click(el);
+  let opts: HTMLElement[] = [];
+  for (let t = 0; t < 4 && !opts.length; t++) {
+    await sleep(waitMs);
+    const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
+    const own = id ? root.getElementById?.(id) ?? doc.getElementById(id) : null;
+    // Its own listbox, else one that appeared with the click (Material renders it in an overlay at the end of <body>).
+    const lists = own ? [own] : Array.from(doc.querySelectorAll<HTMLElement>('[role="listbox"]')).filter((l) => !before.has(l));
+    opts = lists.flatMap((l) => Array.from(l.querySelectorAll<HTMLElement>('[role="option"]')));
+  }
+  const i = pickOption(opts.map((o) => optText(o.textContent)), a);
+  if (i < 0) {
+    el.dispatchEvent(new (doc.defaultView as Window & typeof globalThis).KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    if (opts.length) click(el);
+    return null;
+  }
+  const text = optText(opts[i].textContent);
+  click(opts[i]);
+  markFilled(el);
   return text;
 }
 
@@ -342,6 +399,8 @@ export function applyAnswer(q: Question, a: Answer): string | null | Promise<str
       markFilled(q.controls[i]);
       return q.options[i];
     }
+    case 'dropdown':
+      return pickDropdown(q.el, a);
     case 'combobox': {
       const typed = a.yes !== undefined && a.num === undefined ? (a.yes ? 'Yes' : 'No') : a.num !== undefined ? '' : a.text;
       return pickCombobox(q.el as HTMLInputElement, typed, a);

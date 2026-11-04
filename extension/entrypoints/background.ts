@@ -16,7 +16,7 @@ import {
 } from '../src/lib/storage';
 import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { testKey } from '../src/lib/gemini';
-import { listen, request as _request, requestTab, BridgeError } from '../src/lib/messages';
+import { listen, request as _request, requestTab, formFrame, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
 import type { AutofillResult, JobDetails } from '../src/types';
@@ -31,7 +31,8 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
   const [profile, answers, stored, settings, labelKeys, ai] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys(), aiStatus().catch(() => null)]);
   // The resume saved in the extension, else the primary PDF of the signed-in account (so there is nothing to set up twice).
   const resume = stored ?? (await hostedResume());
-  const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume, labelKeys, draftAI: !!ai?.ai });
+  const frame = await formFrame(tab.id);
+  const res = await requestTab<AutofillResult>(tab.id, { type: 'AUTOFILL_APPLICATION', profile, answers, resume, labelKeys, draftAI: !!ai?.ai }, frame);
   if (!res) throw new BridgeError('PROVIDER_ERROR', 'This page did not respond. Reload it and try again.');
   if (!res.ok) throw new BridgeError(res.code, res.message);
   // Labels the AI mapping placed on this form, so the next form with the same question skips the AI call.

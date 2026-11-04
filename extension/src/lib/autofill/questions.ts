@@ -24,7 +24,7 @@ export function detectQuestionText(control: HTMLTextAreaElement | HTMLInputEleme
   // The nearest container with label-like text before the control (Ashby's location combobox has no id or label[for]).
   let container: Element | null = control.closest('div, section, fieldset, tr, td, li');
   for (let depth = 0; container && depth < 4; depth++, container = container.parentElement?.closest('div, section, fieldset, tr, td, li') ?? null) {
-    for (const h of Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, label, p, strong, span'))) {
+    for (const h of Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6, legend, label, p, strong, span, dt, th, [class*="label" i], [class*="question" i], [class*="caption" i]'))) {
       if (depth > 0 && !(h.compareDocumentPosition(control) & 4 /* control follows */)) continue;
       if (depth > 0 && h.querySelector('input, select, textarea')) continue;
       const text = h.textContent?.trim() || '';

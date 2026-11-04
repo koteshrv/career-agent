@@ -97,22 +97,50 @@ export function request<T>(msg: Msg, timeoutMs = 15_000): Promise<T> {
   });
 }
 
-/** Sends a message to a tab's content script, injecting it first if the page has none (activeTab). */
-export function requestTab<T>(tabId: number, msg: Msg): Promise<Res<T> | null> {
+/**
+ * Sends a message to a tab's content script (one frame when `frameId` is given), injecting it first if the page has none
+ * (activeTab; into every frame the grant covers, so an application form inside an iframe is reached too).
+ */
+export function requestTab<T>(tabId: number, msg: Msg, frameId?: number): Promise<Res<T> | null> {
   const send = () =>
     new Promise<Res<T> | null>((resolve) => {
-      chrome.tabs.sendMessage(tabId, msg, (res: Res<T>) => {
-        resolve(chrome.runtime.lastError ? null : res ?? null);
-      });
+      const done = (res: Res<T>) => resolve(chrome.runtime.lastError ? null : res ?? null);
+      if (frameId === undefined) chrome.tabs.sendMessage(tabId, msg, done);
+      else chrome.tabs.sendMessage(tabId, msg, { frameId }, done);
     });
   return send().then(async (res) => {
     if (res) return res;
     try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ['content-scripts/content.js'] });
+      await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['content-scripts/content.js'] });
       await new Promise((r) => setTimeout(r, 150));
       return await send();
     } catch {
       return null;
     }
   });
+}
+
+/**
+ * The frame of the tab that holds the application form: the one with the most form controls, shadow roots included
+ * (iCIMS and Greenhouse embed the form in an iframe on the company's page). undefined: no frame has any, or the
+ * browser did not allow looking; the caller then talks to the top frame.
+ */
+export async function formFrame(tabId: number): Promise<number | undefined> {
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      func: () => {
+        const count = (root: ParentNode): number => {
+          let n = root.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select').length;
+          for (const el of Array.from(root.querySelectorAll('*'))) if (el.shadowRoot) n += count(el.shadowRoot);
+          return n;
+        };
+        return count(document);
+      },
+    });
+    const best = results.filter((r) => typeof r.result === 'number').sort((a, b) => (b.result as number) - (a.result as number))[0];
+    return best && (best.result as number) > 0 ? best.frameId : undefined;
+  } catch {
+    return undefined;
+  }
 }
