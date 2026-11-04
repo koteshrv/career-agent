@@ -11,7 +11,7 @@ export const DAILY_LIMIT_NOTICE = 'You\u2019ve reached today\u2019s limit for th
 export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused' | 'allowance'; message: string; upgrade: boolean }
 
 /** What one call of each kind spends (career-agent-api src/saas/credits.ts), when the API does not say. */
-export const CREDIT_WEIGHTS = { evaluate: 1, draft: 1, tailor: 2, resume_import: 1, answer: 0.25 };
+export const CREDIT_WEIGHTS = { evaluate: 0.5, draft: 0.5, tailor: 1, resume_import: 0.5, answer: 0.25 };
 /** The credit weight an entitlement spends. */
 export const KIND_OF: Record<string, keyof typeof CREDIT_WEIGHTS> = {
   ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_tailor: 'tailor', ai_resume_import: 'resume_import',

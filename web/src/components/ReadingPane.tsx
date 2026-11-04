@@ -34,6 +34,8 @@ import { UpgradeGate } from './billing/UpgradeGate';
 import { UpgradeDialog } from './billing/UpgradeDialog';
 import { ResumeFirst } from './ResumeFirst';
 import { QuotaNotice } from './QuotaNotice';
+import { useCreditWeights } from '../lib/saas/hooks';
+import { credits as fmtCredits } from '../lib/saas/limits';
 import { AppliedPrompt } from './AppliedPrompt';
 import { noteApplyTap } from '../lib/applyFlow';
 import { parseResumeDraft } from '../lib/tailoredResume';
@@ -49,6 +51,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const aiGate = useAiGate('ai_evaluate');
+  const evalCost = useCreditWeights().evaluate;
   // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
   const needsResume = !useProfileReadyForAi() && aiGate === 'ok';
   const [copied, setCopied] = useState(false);
@@ -121,7 +124,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
 
 
-  /** Score this one posting (1 AI credit). */
+  /** Score this one posting (costs the evaluate weight in credits). */
   const evaluateOne = async () => {
     setEvaluating(true);
     const job = { id: current.id, title: current.title, company: current.company, location: location || undefined, description: description.slice(0, 4000) };
@@ -281,7 +284,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                      </Button>
                    </UpgradeGate>
                    <span className="text-[11px] font-medium text-foreground bg-background/90 px-2 py-0.5 rounded-sm border border-border shadow-sm mb-2">
-                     {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? '1 AI credit' : 'Scores this posting against your profile'}
+                     {!description ? 'No description to read' : aiGate === 'ok' && !BETA_FREE ? `${fmtCredits(evalCost)} AI credit${evalCost === 1 ? '' : 's'}` : 'Scores this posting against your profile'}
                    </span>
                    </>)}
                  </div>

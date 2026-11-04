@@ -22,7 +22,8 @@ import { ApiError, saas } from '../lib/saas/client';
 import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
 import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
 import { ResumeEditor, ResumePreview, TailorChanges } from '../components/ResumeEditor';
-import { useDocuments, useResumes } from '../lib/saas/hooks';
+import { useCreditWeights, useDocuments, useResumes } from '../lib/saas/hooks';
+import { credits as fmtCredits } from '../lib/saas/limits';
 
 const KINDS: Array<{ value: MaterialKind; label: string; title: string }> = [
   { value: 'resume', label: 'Tailored resume', title: 'Resume for this job' },
@@ -72,6 +73,7 @@ const fromBase64 = (b64: string) => new Blob([Uint8Array.from(atob(b64), (c) => 
 type View = 'changes' | 'edit' | 'preview';
 
 export function Drafts() {
+  const weights = useCreditWeights();
   const [params] = useSearchParams();
   const ctx = readContext();
   const extension = useExtensionStatus();
@@ -395,8 +397,8 @@ export function Drafts() {
         title="Drafts"
         description={
           isResume
-            ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ' Tailoring uses one AI credit; the PDF is free.')
-            : 'Written by AI from your profile and the posting.' + (BETA_FREE ? '' : ' Each draft uses one AI credit.') + ' Edit before you send.'
+            ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}; the PDF is free.`)
+            : 'Written by AI from your profile and the posting.' + (BETA_FREE ? '' : ` Each draft uses ${fmtCredits(weights.draft)} AI credit${weights.draft === 1 ? '' : 's'}.`) + ' Edit before you send.'
         }
       />
 
