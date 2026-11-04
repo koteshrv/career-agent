@@ -911,3 +911,11 @@ CREATE TABLE IF NOT EXISTS autofill_label_seen (
 CREATE INDEX IF NOT EXISTS idx_jobs_feed_cover ON jobs ((COALESCE(posted_at, created_at)) DESC NULLS LAST)
   INCLUDE (id, country_code, workplace_type, location, group_id, company, posted_at, created_at)
   WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;
+-- 0063_telegram_instant_alerts (see migrations/0063_telegram_instant_alerts.sql). Idempotent.
+ALTER TABLE telegram_links ADD COLUMN IF NOT EXISTS blocked_at TIMESTAMP WITH TIME ZONE;
+CREATE TABLE IF NOT EXISTS telegram_alerts (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    job_id UUID NOT NULL, -- no FK to jobs: the constraint needs a SHARE ROW EXCLUSIVE lock on jobs, which a long data load holds off at boot
+    alerted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, job_id)
+);

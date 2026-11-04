@@ -37,6 +37,8 @@ export interface Profile {
   work_authorization?: string;
   /** Web push for new matches (src/saas/push.ts); off unless the user opts in. */
   push_enabled?: boolean;
+  /** One Telegram message per new match for Pro users with Telegram linked (src/saas/telegram.ts); on unless false. */
+  telegram_instant?: boolean;
   /** Where the user would work. Unset: the matcher uses `country` alone, as before. */
   open_to?: OpenTo;
 }
@@ -49,7 +51,7 @@ export interface OpenTo {
 
 const OPTIONAL = [
   'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
-  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'digest_weekday', 'work_authorization',
+  'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'telegram_instant', 'digest_weekday', 'work_authorization',
 ] as const;
 
 /**
@@ -102,6 +104,7 @@ const profileSchema = {
     current_ctc_fixed_lpa: { type: 'number', minimum: 0, maximum: 1000 },
     current_ctc_variable_lpa: { type: 'number', minimum: 0, maximum: 1000 },
     push_enabled: { type: 'boolean' },
+    telegram_instant: { type: 'boolean' },
     open_to: {
       type: 'object',
       additionalProperties: false,
