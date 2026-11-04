@@ -32,9 +32,3 @@ Your pipeline is kept **in your CareerAgent account**, so you need to [sign in](
 If you used the pipeline before it moved into accounts, the first time you sign in CareerAgent moves what this browser held into your account and then deletes it from the browser. Where your account already has a posting, your account's version is kept.
 
 The [browser extension](/help/browser-extension) still keeps its own copy for now. Jobs you save with it go into your account the next time you open CareerAgent in the same browser, and changes made on the site go back to the extension. You can also press **Sync now** in [Settings](/settings).
-
-## Downloading a copy
-
-In [Settings](/settings), under **Your data**, **Download your data** saves one file with everything your account holds: profile, pipeline, scores, drafts, saved answers, resumes and documents.
-
-A backup file from an earlier version (named like `careeragent-backup-2026-10-18.json`) can still be loaded with **Import backup**. What your account does not have yet is added; nothing in it is overwritten.

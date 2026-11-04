@@ -53,7 +53,7 @@ Deletion **cannot be undone**. Your access ends immediately. It:
 
 We erase the data within 90 days: your account, email and sign-in; your profile, pipeline, match scores, drafts, saved answers, AI usage history; and every resume and document stored in your account. Until then it is kept only for fraud checks, and never used otherwise.
 
-To keep a copy, use **Download your data** in [Settings](/settings) first.
+To keep a copy, write to us before deleting.
 
 We keep only **invoices** after that, because tax law requires it, and they are no longer linked to you.
 
