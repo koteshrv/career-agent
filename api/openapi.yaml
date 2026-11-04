@@ -1958,9 +1958,9 @@ paths:
         auto-renew (for cards and UPI that cannot hold a recurring mandate), and returns what
         Checkout.js needs to open (`subscription_id` or `order_id`). A subscription checkout the same
         account started for the same plan in the last 20 minutes is handed back instead of a new one.
-        A Basic account checking out Pro is the upgrade: Basic stays until Pro is paid, then is
-        cancelled and its unused days refunded pro rata. A paid account cannot buy its own plan or a
-        lower one here (`409`; see change-plan). USD answers `501` until Stripe ships.
+        Pro is the one paid plan, monthly only; the one-time pass is priced at today's early-joiner or
+        list price. A paid account cannot buy again (`409 already_subscribed`). USD answers `501`
+        until Stripe ships.
       security:
         - sessionCookie: []
       requestBody:
@@ -1973,9 +1973,9 @@ paths:
               properties:
                 plan:
                   type: string
-                  enum: [basic, pro]
+                  enum: [pro, basic]
                   default: pro
-                  description: Basic is sold monthly only.
+                  description: "`basic` (web builds before migration 0067) is read as `pro`."
                 interval:
                   type: string
                   enum: [month, quarter]
@@ -2013,7 +2013,7 @@ paths:
                     example: INR
                   plan:
                     type: string
-                    enum: [basic, pro]
+                    enum: [pro]
                   mode:
                     type: string
                     enum: [subscription, once]
@@ -2054,13 +2054,8 @@ paths:
     post:
       summary: Change Plan
       description: >
-        Up (Basic to Pro): the same as checkout with `plan: pro`, taking effect once Pro is paid. Down
-        (Pro to Basic, subscription mode only): a Basic subscription whose `start_at` is Pro's period
-        end. Once the payer authorises it (confirm or `subscription.authenticated`), Pro is cancelled
-        at cycle end and the session shows `nextPlan: basic`; Basic's first charge lands as Pro runs
-        out. Razorpay's own subscription update is not used: it refuses UPI and e-mandate
-        subscriptions and lets domestic-card ones change only their offer. The body and answer are
-        checkout's. Free answers `400 no_subscription`.
+        Legacy, for web builds before migration 0067: the same as checkout. With one paid plan there
+        is nothing to change to, so a paid account answers `409 already_subscribed`.
       security:
         - sessionCookie: []
       requestBody:
@@ -2071,8 +2066,8 @@ paths:
               type: object
               required: [plan, interval]
               properties:
-                plan: { type: string, enum: [basic, pro] }
-                interval: { type: string, enum: [month, quarter] }
+                plan: { type: string, enum: [pro, basic] }
+                interval: { type: string, enum: [month] }
                 mode: { type: string, enum: [subscription, once] }
       responses:
         '200':
@@ -2258,10 +2253,11 @@ paths:
                       properties:
                         plan:
                           type: string
-                          enum: [basic, pro]
+                          enum: [pro, basic]
+                          description: "Pro; each entry is listed again as `basic` for web builds before 0067."
                         interval:
                           type: string
-                          enum: [month, quarter]
+                          enum: [month]
                         currency:
                           type: string
                           enum: [INR]
@@ -2272,8 +2268,8 @@ paths:
                     type: object
                     properties:
                       free: { type: integer, example: 10 }
-                      basic: { type: integer, example: 400 }
-                      pro: { type: integer, example: 1000 }
+                      pro: { type: integer, example: 400 }
+                      basic: { type: integer, example: 400, description: Mirrors pro, for web builds before 0067. }
                   weights:
                     $ref: '#/components/schemas/CreditWeights'
                   free_credits:
@@ -2290,7 +2286,7 @@ paths:
         (active), `subscription.pending|halted|paused` (past_due), `subscription.cancelled|completed`
         (canceled; a canceled row is never reopened), `payment.failed`, `refund.processed` (a full
         refund ends the plan now) and `invoice.paid` (stores the invoice link); `subscription.charged`
-        also records the invoice. `subscription.authenticated` schedules a Pro to Basic switch,
+        also records the invoice.
         `subscription.updated` applies a plan changed at Razorpay, and `payment.captured` /
         `order.paid` grant a one-time payment whose confirm never arrived. Anything else is
         acknowledged and ignored.
@@ -3384,7 +3380,7 @@ components:
           properties:
             plan:
               type: string
-              enum: [free, basic, pro]
+              enum: [free, pro]
             status:
               type: string
               enum: [active, trialing, past_due, canceled, none]
@@ -3412,16 +3408,16 @@ components:
               description: A one-time payment with no auto-renew; the plan ends at currentPeriodEnd.
             nextPlan:
               type: string
-              enum: [basic]
+              enum: [pro]
               nullable: true
-              description: A switch scheduled for currentPeriodEnd (Pro to Basic at renewal).
+              description: A plan switch recorded before there was one paid plan; only older rows have it.
           description: >
-            `plan` is the paid plan (`basic` or `pro`) while the subscription is active, within 3
+            `plan` is `pro` while the subscription is active, within 3
             days of a past_due period ending, or canceled but not yet expired.
         usage:
           type: object
           description: >
-            The current monthly period and its AI credits. Basic and Pro: on the subscription's
+            The current monthly period and its AI credits. Pro: on the subscription's
             period (a 3-month one resets monthly). Free: the calendar month (UTC), `resets_at` the 1st
             of next month. creditsIncluded, creditsUsed and resetsAt are the same numbers in the shape
             older web builds read.
