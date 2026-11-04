@@ -279,13 +279,14 @@ const paysFor = (row: SubscriptionRow, p: RazorpayPayment | undefined) =>
 type Queryable = { query: typeof pool.query };
 
 /**
- * Grants a paid one-time row its period, one month or 3 from now, and records the receipt. Idempotent: confirm and
+ * Grants a paid one-time row its period, 30 days (or 3 months for the quarterly) from now, and records the receipt. Idempotent: confirm and
  * both webhooks (payment.captured, order.paid) may all arrive; only the first moves the row, the invoice insert is
  * keyed on the payment id. Returns the user id when this call activated it.
  */
 async function grantOnce(db: Queryable, row: SubscriptionRow, payment: RazorpayPayment): Promise<string | null> {
   const start = new Date();
-  const end = addMonths(start, row.interval === 'quarter' ? 3 : 1);
+  // The monthly pass is sold and shown as 30 days (pricing page, terms), so it lasts exactly 30 days, not a calendar month.
+  const end = row.interval === 'quarter' ? addMonths(start, 3) : new Date(start.getTime() + PERIOD_DAYS.month * 86_400_000);
   const { rows } = await db.query(
     `UPDATE subscriptions SET status = 'active', current_period_start = $2, current_period_end = $3,
        cancel_at_period_end = TRUE, updated_at = now()
