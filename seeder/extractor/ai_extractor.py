@@ -33,8 +33,8 @@ DEFAULT_MODELS: List[Tuple[str, int]] = [
     ("gemini-3.6-flash", 20),
     ("gemini-3.8-flash", 20),
 ]
-# A slot that answers 429 this many times in a row without a success is retired for the run.
-MAX_429_STRIKES = 3
+# Load (429 without a daily quota, 503) waits: cooldown backs off from the server's retry-after up to this many seconds.
+MAX_LOAD_WAIT = 120.0
 
 
 def models_from_env() -> List[Tuple[str, int]]:
@@ -750,7 +750,12 @@ async def extract_batch_metadata_async(
     try:
         last_error = ""
         split = False
-        for attempt in range(1, max_retries + 1):
+        # Load responses wait and do not spend the batch's attempts; only real failures do, and the batch gets a time budget.
+        deadline = time.monotonic() + float(os.getenv("AI_BATCH_DEADLINE", "1800"))
+        attempt = 0
+        failures = 0
+        while failures < max_retries and time.monotonic() < deadline:
+            attempt += 1
             slot = await slot_pool.acquire_slot()
             if slot is None:
                 raise QuotaExhausted("no AI slot available (daily quota used up or every model retired)")
@@ -761,7 +766,7 @@ async def extract_batch_metadata_async(
                     pass
             try:
                 batch_desc = f"{len(batch)} jobs (e.g. {batch[0].get('company', 'Unknown')})"
-                logger.info(f"[{slot.name}] 🚀 Initiated batch AI extraction for {batch_desc} (Attempt {attempt}/{max_retries})")
+                logger.info(f"[{slot.name}] 🚀 Initiated batch AI extraction for {batch_desc} (Attempt {attempt}, failures {failures}/{max_retries})")
                 slot_pool.note_request(slot)
                 raw_text, usage, elapsed = await call_gemma_api(
                     prompt, slot, client, timeout=request_timeout(), max_output_tokens=max_output_tokens
@@ -802,21 +807,24 @@ async def extract_batch_metadata_async(
                     slot_pool.note_429(slot)
                 if rle.daily:
                     slot_pool.retire(slot, f"daily quota exhausted ({slot.total_requests} reqs this run)")
-                elif slot.strikes >= MAX_429_STRIKES:
-                    slot_pool.retire(slot, f"{slot.strikes} consecutive 429s")
                 else:
-                    slot_pool.report_cooldown(slot, retry_after=rle.retry_after, reason=str(rle))
+                    # High load is not a dead key: wait longer after each consecutive answer, and keep the key.
+                    wait = min(rle.retry_after * (2 ** max(0, slot.strikes - 1)), MAX_LOAD_WAIT)
+                    slot_pool.report_cooldown(slot, retry_after=wait, reason=str(rle))
                 continue
             except ModelNotFound as e:
                 last_error = str(e)
+                failures += 1
                 slot_pool.retire_model(slot.model, f"model {slot.model} not found (404)")
                 continue
             except KeyRejected as e:
                 last_error = str(e)
+                failures += 1
                 slot_pool.retire_key(slot.key, f"API key rejected: {e}")
                 continue
             except (json.JSONDecodeError, ValueError) as jerr:
                 slot.total_errors += 1
+                failures += 1
                 last_error = str(jerr)
                 head = raw_text[:150].replace("\n", " ") if "raw_text" in locals() else ""
                 logger.warning(f"[{slot.name}] JSON parse error in batch of {len(batch)}: {jerr} | reply starts: {head!r}")
@@ -827,8 +835,9 @@ async def extract_batch_metadata_async(
                 await asyncio.sleep(1.0)
             except Exception as e:
                 slot.total_errors += 1
+                failures += 1
                 last_error = str(e)
-                logger.warning(f"[{slot.name}] Extraction error (attempt {attempt}/{max_retries}): {e}")
+                logger.warning(f"[{slot.name}] Extraction error (attempt {attempt}, failures {failures}/{max_retries}): {e}")
                 await asyncio.sleep(1.0)
             finally:
                 slot_pool.release_slot(slot)
@@ -840,7 +849,7 @@ async def extract_batch_metadata_async(
             return (await extract_batch_metadata_async(batch[:mid], slot_pool, **kw)
                     + await extract_batch_metadata_async(batch[mid:], slot_pool, **kw))
 
-        logger.error(f"[AI Extractor] Failed all {max_retries} attempts for batch of {len(batch)}. Last error: {last_error}")
+        logger.error(f"[AI Extractor] Gave up on batch of {len(batch)} after {attempt} attempts ({failures} failures). Last error: {last_error}")
         return [{} for _ in batch]
     finally:
         if close_client:
