@@ -1,8 +1,7 @@
 import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { formatFullDate } from '../lib/utils';
-import { freshness, jobChips, locationSummary, requirementsLine, sourceCredit, hiddenReason } from '../lib/jobFacts';
-import { Chip } from './ui/chip';
+import { freshness, locationSummary, sourceCredit, hiddenReason } from '../lib/jobFacts';
 import { cn } from '../lib/utils';
 import { ScoreBadge } from './MatchEstimate';
 import type { Estimate } from '../lib/matchEstimate';
@@ -31,10 +30,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
   const posted = job.posted_at || job.created_at;
   const fresh = freshness(job);
-  const chips = jobChips(job);
-  const skills = [...new Set([...(meta?.tech_stack ?? []), ...(meta?.required_skills ?? [])])].slice(0, 4);
   const credit = sourceCredit(job);
-  const summary = requirementsLine(job);
   const hidden = hiddenReason(job);
   const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter((x, i, a) => x && a.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(' · ');
 
@@ -57,22 +53,15 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
         <CompanyLogo name={job.company} size={40} className="mt-0.5 shrink-0 rounded-xs" />
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2">{job.title}</h3>
-          <p className="mt-1 truncate text-sm text-foreground">{job.company}</p>
-          {where && <p className="mt-0.5 truncate text-xs text-muted-foreground">{where}</p>}
-          <p className="mt-2.5 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
+          <p className="mt-2 truncate text-sm text-foreground">{job.company}</p>
+          {where && <p className="mt-2 truncate text-xs text-muted-foreground">{where}</p>}
+          <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             <ScoreBadge evaluation={evaluation} estimate={estimate} />
             <span>{fresh.posted ?? 'Recently'}</span>
             {fresh.checked && <span className="text-success">{fresh.checked}</span>}
             {credit && <span>{credit.text}</span>}
           </p>
-          {chips.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {chips.map((c) => <Chip key={c.key} size="sm" tone={c.tone}>{c.label}</Chip>)}
-            </div>
-          )}
-          {skills.length > 0 && <p className="mt-2.5 truncate text-xs text-muted-foreground">{skills.join(' · ')}</p>}
-          {summary && <p className="mt-2.5 line-clamp-2 text-xs text-muted-foreground">{summary}</p>}
-          {hidden && <p className="mt-2.5 text-xs text-muted-foreground">{hidden}</p>}
+          {hidden && <p className="mt-3 text-xs text-muted-foreground">{hidden}</p>}
         </div>
       </div>
     </li>

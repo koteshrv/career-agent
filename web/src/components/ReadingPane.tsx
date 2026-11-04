@@ -20,6 +20,7 @@ import { jobMeta, useDocumentMeta } from '../lib/docMeta';
 import { allowJobPostingLd, applyTarget, freshness, hiddenReason, jobChips, locationSummary, requirementsLine, salaryLpa, sourceCredit } from '../lib/jobFacts';
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { ScoreBadge } from './MatchEstimate';
+import { useAuth } from '../context/AuthContext';
 import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
 import { Skeleton } from './ui/skeleton';
 import { AiWorking } from './AiWorking';
@@ -69,6 +70,7 @@ function Locations({ members, total, onApply }: { members: { id: string; locatio
 }
 
 export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: ReadingPaneProps & { evaluation?: JobEvaluation; forYou?: boolean; estimate?: Estimate }) {
+  const { session } = useAuth();
   const [showReportModal, setShowReportModal] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -238,7 +240,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
         </div>
 
         {/* The pane flexes with the screen; the posting keeps one 820px column (the description stops at 72ch, see .reading), with the AI column beside it at 2xl. */}
-        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-8 [&>*]:max-w-[820px] 2xl:grid 2xl:grid-cols-[minmax(0,820px)_360px] 2xl:[grid-template-rows:auto_auto_auto_auto_1fr] 2xl:content-start 2xl:justify-center 2xl:gap-x-10">
+        <div key={current.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-8 sm:px-8 [&>*]:max-w-[820px] 2xl:grid 2xl:grid-cols-[minmax(0,820px)_360px] 2xl:[grid-template-rows:auto_auto_auto_auto_1fr] 2xl:content-start 2xl:justify-center 2xl:gap-x-10">
           <header className="flex items-start gap-4">
             <CompanyLogo name={current.company} className="size-12 shrink-0 rounded-md border border-border" />
             <div className="min-w-0 flex-1">
@@ -265,7 +267,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
 
           {/* One grid child with the answers below it, so the 2xl rows (header, actions, facts...) stay as they were. */}
           <div>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <Button asChild variant="primary" size="lg" className="max-w-full">
               <a href={destinationUrl} target="_blank" rel="noopener noreferrer" onClick={() => noteApplyTap(current.id)}>
                 <span>Apply</span>
@@ -277,7 +279,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
           <div className="2xl:col-start-2 2xl:row-start-1 2xl:row-span-5 2xl:sticky 2xl:top-0 2xl:self-start 2xl:[&>*:first-child]:mt-0">
-          <section aria-labelledby="draft-title" className="mt-6 rounded-md border border-border bg-muted/50 p-5">
+          <section aria-labelledby="draft-title" className="mt-8 rounded-md border border-border bg-muted/50 p-5">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-foreground" />
@@ -341,8 +343,14 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </button>
             </div>
           </section>
-          {!evaluation && estimate && typeof estimate.match === 'number' && (
-            <section aria-label="Match estimate" className="mt-6 rounded-md border border-border bg-muted/50 p-5">
+          {!session && (
+            <section aria-label="Match estimate" className="mt-8 rounded-md border border-border bg-muted/50 p-5">
+              <p className="flex text-sm"><ScoreBadge /></p>
+              <p className="mt-2 text-xs text-muted-foreground">Your match score compares your skills, target roles and experience with this posting.</p>
+            </section>
+          )}
+          {session && !evaluation && estimate && typeof estimate.match === 'number' && (
+            <section aria-label="Match estimate" className="mt-8 rounded-md border border-border bg-muted/50 p-5">
               <p className="flex text-sm"><ScoreBadge estimate={estimate} /></p>
               {haveLine(estimate.skills_have) && <p className="mt-2 text-sm text-foreground">{haveLine(estimate.skills_have)}</p>}
               {missingLine(estimate.skills_missing) && <p className="mt-1 text-sm text-foreground">{missingLine(estimate.skills_missing)}</p>}
@@ -350,7 +358,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </section>
           )}
           {evaluation && (
-            <section aria-label="AI evaluation" className={cn('mt-6 rounded-md border border-border p-5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
+            <section aria-label="AI evaluation" className={cn('mt-8 rounded-md border border-border p-5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-lg font-medium tabular-nums text-foreground">{score100(evaluation)}<span className="text-sm text-muted-foreground">/100</span></span>
                 <span className="text-sm font-medium text-foreground">{VERDICT_LABEL[evaluation.verdict]}</span>

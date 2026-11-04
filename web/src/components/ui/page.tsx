@@ -25,7 +25,7 @@ export function Page({ width = 'narrow', className, footer = true, bottomBar = f
   return (
     <div className="relative flex-1 min-h-0 overflow-y-auto">
       <div className="flex min-h-full flex-col">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 sm:px-8">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 sm:px-6 xl:px-10">
           <div className={cn('w-full flex-1', footer ? 'pt-8 pb-12' : 'py-8 pb-6 md:pb-12', measure[width], className)}>{children}</div>
         </div>
         {/* Clearance below the footer: the tab bar (3.5rem + safe area) below lg, plus the page's own fixed bar if it has one. */}

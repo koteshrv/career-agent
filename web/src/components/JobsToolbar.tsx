@@ -8,7 +8,7 @@ import { appliedFilters, SOURCE_LABEL } from '../lib/appliedFilters';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
-import { FILTER_KEYS, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
+import { FILTER_KEYS, chipsFromParams, filtersToParams } from '../lib/searchFilters';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
 import { useToast } from './ui/toast';
@@ -59,12 +59,14 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const toast = useToast();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
-  const filterChips = useMemo(() => chipsFromParams(searchParams), [searchParams]);
+  // Every active filter, the detected country included, lives in the search box as a removable chip.
+  const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
+  const applied = appliedFilters(searchParams, implied);
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setInput(''), [queryParam]);
   // Keep the caret in view: many chips scroll the single line to the end.
-  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length, filterChips.length]);
+  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length, applied.length]);
 
   const update = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
@@ -99,8 +101,6 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   };
 
 
-  const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
-  const applied = appliedFilters(searchParams, implied);
   const savable = Boolean(session) && !compact && !savedError;
   const saveSearch = async (sp: URLSearchParams) => {
     const kw = (sp.get('q') || '').split(',').map((k) => k.trim()).filter(Boolean);
@@ -140,10 +140,6 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   }, []);
 
   const filterCount = applied.length;
-  // The search box already shows the chips for skills, cities and the rest; the row under it adds the others, with their source on hover.
-  const activePills = applied.filter((f) => ['company', 'country', 'anywhere', 'workplace_type', 'date'].includes(f.id))
-    .map((f) => ({ keys: f.id, label: f.label, title: SOURCE_LABEL[f.source], remove: () => { const n = f.without(searchParams); n.delete('job'); setSearchParams(n); } }));
-
   const searchForm = (
       <form
         onSubmit={(e) => {
@@ -175,13 +171,13 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
               </button>
             </span>
           ))}
-          {filterChips.map((c) => (
-            <span key={c.keys + c.label} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-tint-blue pl-3 pr-1.5 text-sm font-medium text-foreground">
-              <span className="max-w-[160px] truncate">{c.label}</span>
+          {applied.map((f) => (
+            <span key={f.id + f.label} title={SOURCE_LABEL[f.source]} className={cn('inline-flex h-7 shrink-0 items-center gap-1 rounded-full pl-3 pr-1.5 text-sm font-medium text-foreground', ignored?.includes(f.id) ? 'bg-muted' : 'bg-tint-blue')}>
+              <span className="max-w-[160px] truncate">{f.label}</span>
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); const next = removeChip(searchParams, c.keys); next.delete('job'); setSearchParams(next); inputRef.current?.focus(); }}
-                aria-label={`Remove ${c.label}`}
+                onClick={(e) => { e.stopPropagation(); const next = f.without(searchParams); next.delete('job'); setSearchParams(next); inputRef.current?.focus(); }}
+                aria-label={`Remove ${f.label}`}
                 className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"
               >
                 <X className="size-3.5" />
@@ -193,7 +189,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
             type="search"
             enterKeyHint="search"
             aria-label="Describe the job you want, for example: react developer pune 3-5 yrs 20 lpa. Press Enter to search."
-            placeholder={keywords.length || filterChips.length ? 'Add another keyword or filter' : 'Try "react developer pune 3-5 yrs 20 lpa remote"'}
+            placeholder={keywords.length || applied.length ? 'Add another keyword or filter' : 'Try "react developer pune 3-5 yrs 20 lpa remote"'}
             value={input}
             onChange={(e) => {
               const v = e.target.value;
@@ -215,7 +211,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
             Press <kbd className="rounded-xs border border-border-strong bg-muted px-1 font-sans">Enter</kbd> to search
           </span>
         )}
-        {(keywords.length > 0 || filterChips.length > 0 || input) && (
+        {(keywords.length > 0 || applied.length > 0 || input) && (
           <button
             type="button"
             onClick={(e) => {
@@ -257,20 +253,10 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
     <div className="shrink-0 space-y-3">
       {slot ? createPortal(searchRow, slot) : searchRow}
 
-      {(activePills.length > 0 || keywords.length > 0 || action) && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          {activePills.map((c) => (
-            <span key={c.keys + c.label} className={cn('inline-flex h-6 items-center gap-1 rounded-full pl-2.5 pr-1 text-xs font-medium', c.keys.split(',').some((k) => ignored?.includes(k)) ? 'bg-muted text-muted-foreground' : 'bg-tint-blue text-foreground')} title={c.keys.split(',').some((k) => ignored?.includes(k)) ? 'The server does not apply this filter yet (available soon). Loaded results are filtered where the posting states it.' : c.title}>
-              <span className="max-w-[180px] truncate">{c.label}</span>
-              <button type="button" onClick={() => c.remove()} aria-label={`Remove filter ${c.label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer">
-                <X className="size-3" />
-              </button>
-            </span>
-          ))}
-          <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
-            <span aria-live="polite">{resultSummary}</span>
-            {action}
-          </div>
+      {(resultSummary || action) && (
+        <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground">
+          <span aria-live="polite">{resultSummary}</span>
+          {action}
         </div>
       )}
       <AllFiltersDialog
