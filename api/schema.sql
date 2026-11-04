@@ -280,7 +280,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
     -- 0022: a one-time payment (a Razorpay order id above), no auto-renew.
     once BOOLEAN NOT NULL DEFAULT FALSE,
-    -- 0023: the plan a scheduled switch (Pro -> Basic at renewal) moves to at current_period_end.
+    -- 0023: the plan a scheduled switch moved to at current_period_end (older rows only; one paid plan since 0067).
     next_plan TEXT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -818,7 +818,7 @@ CREATE TABLE IF NOT EXISTS referral_links (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     code TEXT NOT NULL UNIQUE,
     note TEXT NOT NULL DEFAULT '',
-    plan TEXT NOT NULL DEFAULT 'basic',
+    plan TEXT NOT NULL DEFAULT 'pro', -- 0067: was 'basic'
     days INT NOT NULL,
     max_redemptions INT,
     expires_at TIMESTAMP WITH TIME ZONE,
