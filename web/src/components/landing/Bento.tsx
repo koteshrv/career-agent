@@ -159,7 +159,7 @@ export function Bento({ jobs }: { jobs: string }) {
       <Tile className="lg:col-span-3" title="A ranked list made for you" body="Add your resume once. Every job gets an instant, free match estimate from the meaning of your resume, and your list is sorted best fit first."><RankedPic /></Tile>
       <Tile className="lg:col-span-2" title="AI evaluation" body="For the jobs you care about, a full read of the posting against your resume: a score, the reasons, and the gaps. 1 credit."><EvaluatePic /></Tile>
       <Tile className="lg:col-span-2" title="Tailored resume and cover letter" body="Your own resume, reordered and reworded for the posting. Every change is checked against what your resume says."><TailorPic /></Tile>
-      <Tile className="sm:col-span-2 lg:col-span-2" to={EXTENSION_INSTALL_URL} title="Autofill with the extension" body="Fills application forms from your profile and stops before Submit. Nothing is sent without you."><AutofillPic /></Tile>
+      <Tile className="sm:col-span-2 lg:col-span-2" to={EXTENSION_INSTALL_URL} title="Autofill with the extension" body="Fills application forms from your profile, in one click."><AutofillPic /></Tile>
       <Tile className="sm:col-span-2 lg:col-span-6" title="Track every application" body="A simple pipeline from saved to offer, with notes and follow-ups."><TrackPic /></Tile>
     </ul>
   );

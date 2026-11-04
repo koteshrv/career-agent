@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, MousePointerClick, Pause, Play, Bot } from 'lucide-react';
+import { Search, MousePointerClick, Pause, Play, Bot, Check, X } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
+import { MatchPanel, ResumeDropZone, useResumePreview } from '../components/landing/ResumeDrop';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { primaryLocation } from '../components/JobRow';
@@ -149,7 +150,7 @@ function McpBanner() {
 }
 
 /** The hero: one search box, and the biggest categories and places as one-tap searches. */
-function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number; companies: number } }) {
+function Hero({ data, totals, preview }: { data?: Overview; totals: { active_jobs: number; companies: number }; preview: ReturnType<typeof useResumePreview> }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const n = (v: number) => v.toLocaleString();
@@ -183,6 +184,7 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
         </label>
         <Button type="submit" variant="primary" size="lg" className="h-12 px-6">Search</Button>
       </form>
+      <ResumeDropZone preview={preview} />
       {(categories.length > 0 || places.length > 0) && (
         <div className="mx-auto mt-6 flex max-w-[760px] flex-wrap justify-center gap-2">
           <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
@@ -228,20 +230,22 @@ function Catalogue({ data }: { data?: Overview }) {
 const thousands = (n: number) => `${Math.floor(n / 1000)}k+`;
 
 
-const DIFFERENCES = [
-  ['You press Submit', 'The extension fills the form from your profile and stops there. Nothing goes to an employer in your name without you.'],
-  ['Fewer, better, first', 'Each score comes with the skills you bring and the ones they also want, so your evening goes on the ten postings worth it, while they are new.'],
-  ['Every posting links to its source', 'Each one shows the employer’s own site and when we last saw it there. Roles that close there leave the feed.'],
-  ['Drafts from your own resume', 'Cover letters and answers are written from your profile and the posting, and you edit them before they go anywhere.'],
-  ['No ads, no selling', 'No ads, and your resume is never sold. Delete your account and everything in it goes with it.'],
+// The bots' column holds only what we say about them in the intro; CareerAgent's rows are the product's own claims.
+const BOTS = ['Send hundreds of applications a week, in your name', 'Many are screened out unread', 'Hundreds sent, no interviews to show for it'] as const;
+const OURS = [
+  ['You press Submit', 'The extension fills the form and stops there. Nothing goes out in your name without you.'],
+  ['Fewer, better, first', 'Scores show the skills you bring and the ones they want, so you can pick the ten worth your evening.'],
+  ['Every posting has a source', 'It links to the employer’s own site, with when we last saw it. Closed roles leave the feed.'],
+  ['Drafts from your resume', 'Cover letters and answers come from your profile and the posting. You edit them first.'],
+  ['No ads, no selling', 'Your resume is never sold. Delete your account and everything in it goes.'],
 ] as const;
 
 const FORMS = [
-  ['Salary the way the form asks for it', 'Current and expected pay, per year or in LPA, plus notice period, serving notice and last working day, are profile fields the extension fills in. More currencies are coming.'],
-  ['Work authorization and sponsorship', 'Whether you can work in a country, and whether you will need a visa, are set once in your profile and used to answer the eligibility and sponsorship questions forms ask.'],
-  ['Screening questions', 'Free-text questions like “Why this role?” get a draft written from your resume and the posting, for you to edit before you submit.'],
-  ['Works on the hiring systems employers use', 'Greenhouse, Lever, Ashby, Workday and more, including regional systems like Keka and PeopleStrong. On any other form, the toolbar button or Alt+Shift+F fills the usual fields.'],
-  ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles sit beside the engineering ones, for new graduates and mid-career alike.'],
+  ['Salary, the way the form asks', 'Current and expected pay, per year or in LPA, notice period and last working day.'],
+  ['Work authorization', 'Set once, used for the eligibility and sponsorship questions.'],
+  ['Screening questions', 'A draft from your resume and the posting, for you to edit.'],
+  ['The hiring systems employers use', 'Greenhouse, Lever, Ashby, Workday, Keka, PeopleStrong. Any other form: the toolbar button or Alt+Shift+F.'],
+  ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles sit beside engineering.'],
 ] as const;
 
 const FAQ: { q: string; a: React.ReactNode }[] = [
@@ -292,22 +296,10 @@ function Band({ id, title, intro, panel, children }: { id: string; title: string
   );
 }
 
-function Points({ items, left }: { items: readonly (readonly [string, string])[]; left?: boolean }) {
-  return (
-    <dl className={left ? 'grid gap-3' : 'flex flex-wrap justify-center gap-4 text-center'}>
-      {items.map(([t, body]) => (
-        <div key={t} className={left ? 'rounded-lg border border-border bg-card p-5' : 'w-full rounded-lg border border-border bg-card p-6 shadow-sm sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]'}>
-          <dt className="text-lg font-medium text-foreground">{t}</dt>
-          <dd className={cn('mt-1.5 max-w-[60ch] text-base leading-relaxed text-muted-foreground', !left && 'mx-auto')}>{body}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
+  const preview = useResumePreview();
   // Same key as the jobs toolbar. The snapshot shows (static, no animation) until the live totals arrive, then swaps in place.
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
   const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
@@ -319,48 +311,70 @@ export function Landing() {
   return (
     <Page width="full">
       <div className="pt-2 sm:pt-8">
-        <Hero data={overview} totals={totals} />
-        <Catalogue data={overview} />
-        <JustAdded />
+        <Hero data={overview} totals={totals} preview={preview} />
+        {preview.state.kind === 'done' ? (
+          <MatchPanel state={preview.state} onClear={preview.clear} />
+        ) : (
+          <>
+            <Catalogue data={overview} />
+            <JustAdded />
+          </>
+        )}
       </div>
 
       <Band id="what" title="One application for everything." intro="Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
         <Bento jobs={thousands(totals.active_jobs)} />
       </Band>
 
-      <Band
-        panel
-        id="differ"
-        title="How we differ from auto-apply bots"
-        intro="Auto-apply tools send hundreds of applications a week in your name. Many are screened out unread, and people report hundreds sent with no interviews to show for it."
-      >
-        <Points items={DIFFERENCES} />
-      </Band>
-
-      <Band id="forms" title="Made for the forms you actually fill">
-        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Points items={FORMS} left />
-          <figure className="self-start">
-            <AutofillDemo />
-            <figcaption className="mt-3 text-sm text-muted-foreground">
-              Sample data. The extension fills Greenhouse, Lever, Ashby and Workday forms, and
-              other sites when you click its toolbar button. It stops there: you check the form and click Submit.
-            </figcaption>
-          </figure>
+      <Band id="differ" title="How we differ from auto-apply bots">
+        <div className="mx-auto grid max-w-[980px] gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="rounded-xl border border-dashed border-border bg-muted/40 p-6">
+            <h3 className="text-lg font-medium text-muted-foreground">Auto-apply bots</h3>
+            <ul className="mt-4 grid gap-3 text-base leading-snug text-muted-foreground">
+              {BOTS.map((t) => <li key={t} className="flex gap-2.5"><X aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{t}</li>)}
+            </ul>
+          </div>
+          <div className="rounded-xl border border-border-strong bg-card p-6 shadow-sm">
+            <h3 className="text-lg font-semibold text-foreground">CareerAgent</h3>
+            <dl className="mt-4 grid gap-3.5">
+              {OURS.map(([t, body]) => (
+                <div key={t} className="flex gap-2.5">
+                  <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-foreground" />
+                  <div><dt className="text-base font-medium text-foreground">{t}</dt><dd className="text-base leading-snug text-muted-foreground">{body}</dd></div>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </Band>
 
-      <Band panel id="carry" title="Take it with you">
-        <ul className="grid gap-4 sm:grid-cols-2">
+      <Band id="forms" title="Made for the forms you actually fill">
+        <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <figure>
+            <AutofillDemo />
+            <figcaption className="mt-3 text-sm text-muted-foreground">Sample data. Greenhouse, Lever, Ashby and Workday forms fill automatically; other sites when you click the toolbar button.</figcaption>
+          </figure>
+          <dl className="divide-y divide-border border-y border-border">
+            {FORMS.map(([t, body]) => (
+              <div key={t} className="py-3.5">
+                <dt className="text-base font-medium text-foreground">{t}</dt>
+                <dd className="text-base leading-snug text-muted-foreground">{body}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <ul className="mt-10 grid divide-y divide-border rounded-xl border border-border bg-card sm:grid-cols-2 sm:divide-x sm:divide-y-0">
           {[
-            { icon: Bot, title: 'Search from your AI assistant', body: 'Connect CareerAgent to Claude, ChatGPT or any MCP client and ask for jobs in plain words: “remote backend roles in Europe, posted this week”. Searching needs no account.', to: '/mcp', cta: 'Connect your assistant' },
-            { icon: MousePointerClick, title: 'Apply where you already are', body: 'The Chrome extension fills application forms from your profile on the page you are reading, and stops before Submit. It also saves jobs from LinkedIn and other sites that block syncing.', to: EXTENSION_INSTALL_URL, cta: 'Add to Chrome', external: true },
+            { icon: MousePointerClick, title: 'Chrome extension', body: 'Autofills where you already are, and saves jobs from LinkedIn and other sites that block syncing.', to: EXTENSION_INSTALL_URL, cta: 'Add to Chrome', external: true },
+            { icon: Bot, title: 'Your AI assistant', body: 'Search jobs from Claude, ChatGPT or any MCP client in plain words. No account needed.', to: '/mcp', cta: 'Connect over MCP' },
           ].map(({ icon: Icon, title, body, to, cta, external }) => (
-            <li key={title} className="flex flex-col items-center rounded-lg border border-border bg-card p-6 text-center">
-              <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
-              <h3 className="mt-3 text-lg font-medium text-foreground">{title}</h3>
-              <p className="mt-1.5 flex-1 text-base leading-relaxed text-muted-foreground">{body}</p>
-              <Button asChild variant="secondary" size="lg" className="mt-5">{external ? <a href={to} target="_blank" rel="noopener noreferrer">{cta}</a> : <Link to={to}>{cta}</Link>}</Button>
+            <li key={title} className="flex items-start gap-3.5 p-5">
+              <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-medium text-foreground">{title}</h3>
+                <p className="text-base leading-snug text-muted-foreground">{body}</p>
+                {external ? <a href={to} target="_blank" rel="noopener noreferrer" className={cn(a, 'mt-1.5 inline-block text-base')}>{cta}</a> : <Link to={to} className={cn(a, 'mt-1.5 inline-block text-base')}>{cta}</Link>}
+              </div>
             </li>
           ))}
         </ul>
