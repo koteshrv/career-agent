@@ -55,6 +55,17 @@ export interface Subscription {
 /** What one call of each kind spends, in credits (GET /v1/billing/plans and the session's `weights`). */
 export type CreditWeights = Record<'evaluate' | 'draft' | 'tailor' | 'resume_import' | 'answer', number>;
 
+/** GET /v1/pricing (public): the price decided by the server, the early-joiner counter and the credit cost table. */
+export interface Pricing {
+  currency: 'INR';
+  list: number;
+  price: number;
+  early: { active: boolean; limit: number; taken: number; left: number };
+  credits: number;
+  validity_days: number;
+  per_action: { key: string; label: string; description: string; credits: number }[];
+}
+
 export interface Usage {
   /** This month's AI credits (may be fractional: an extension answer is 0.25). Absent on an older API. */
   credits?: {

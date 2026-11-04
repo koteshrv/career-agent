@@ -200,7 +200,9 @@ export function AccountBilling() {
                 {invoices.map((inv) => (
                   <tr key={inv.id}>
                     <td className="px-4 py-3 whitespace-nowrap text-foreground">{formatDate(inv.date)}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-right tabular-nums text-foreground">{money(inv.amount, inv.currency)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-right tabular-nums text-foreground">{money(inv.amount, inv.currency)}
+                      {inv.discount ? <span className="block text-xs font-normal text-muted-foreground">List {money(inv.list_price ?? inv.amount + inv.discount, inv.currency)}, early-joiner discount {money(inv.discount, inv.currency)}</span> : null}
+                    </td>
                     <td className="px-4 py-3"><Chip size="sm" tone={invoiceStatus(inv.status).tone}>{invoiceStatus(inv.status).label}</Chip></td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       {inv.url ? (

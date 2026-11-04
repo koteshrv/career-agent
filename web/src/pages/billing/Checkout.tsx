@@ -319,7 +319,7 @@ export function Checkout() {
           {!downgrade && 'A receipt is emailed after payment.'}
         </p>
         {upgrade && (
-          <p className="mt-2 text-sm text-foreground">Your 149 plan stops when the higher plan starts, and its unused days are credited back to your payment method.</p>
+          <p className="mt-2 text-sm text-foreground">Your current plan stops when the higher plan starts, and its unused days are credited back to your payment method.</p>
         )}
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">

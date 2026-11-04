@@ -16,7 +16,7 @@ export const LEGAL = {
   /** Not registered for GST: leave unfilled, and no page prints it. */
   gstin: fill('GSTIN'),
   /** Printed on Terms and the Refund policy. The prices are the whole amount charged. */
-  taxWording: 'The price is ₹149 as shown at checkout. No GST is charged. You get a receipt by email',
+  taxWording: 'The price is as shown at checkout. No GST is charged. You get a receipt by email',
 
   // One public address for everything; replies to every email the API sends also go here.
   supportEmail: 'support@careeragent.fyi',

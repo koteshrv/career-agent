@@ -24,7 +24,7 @@ test('offered prices per plan; an API from before Basic lists Pro only', () => {
   assert.equal(offeredPrices(catalogue, 'INR', 'pro').length, 2); // the retired tier can still be asked for, never shown
   const old = [{ interval: 'month' as const, currency: 'INR' as const, amount: 299 }];
   assert.deepEqual(offeredPrices(old, 'INR'), []);
-  assert.equal(offeredPrices(undefined, 'INR')[0].amount, 149); // no catalogue (404): the pass's monthly price
+  assert.deepEqual(offeredPrices(undefined, 'INR'), []); // the API failed: no price of our own
 });
 
 test('credit copy: the API number replaces the plan default; what a credit buys', () => {

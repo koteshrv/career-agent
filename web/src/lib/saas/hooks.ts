@@ -30,6 +30,9 @@ export const usePlanCredits = (): Record<PlanId, number> => {
 /** What one call of each kind spends. */
 export const useCreditWeights = () => usePlansResponse().data?.weights ?? CREDIT_WEIGHTS;
 
+/** GET /v1/pricing; undefined while loading or when the API fails (callers then show no number of their own). */
+export const usePricing = () => useSWR('v1/pricing', () => saas().getPricing(), once);
+
 export const useResumes = () => useAccount('v1/resumes', () => saas().listResumes());
 export const useDocuments = () => useAccount('v1/documents', () => saas().listDocuments());
 export const useAiUsage = () => useAccount('v1/ai/usage', () => saas().aiUsage());

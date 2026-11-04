@@ -2,7 +2,7 @@ import { API_BASE_URL, type Job } from '../api';
 import type { CandidateProfile } from '../../types/profile';
 import type { JobEvaluation } from '../evaluations';
 import type { OpenTo } from '../jobQuery';
-import type { BillingInterval, CreditWeights, Currency, PaidPlan, PlanId, Session } from './types';
+import type { BillingInterval, CreditWeights, Currency, PaidPlan, PlanId, Pricing, Session } from './types';
 import type { CataloguePlan } from './plans';
 import type { TailoredResume, TailorEdit } from '../tailoredResume';
 import type { TrackedApplication } from '../../types/tracker';
@@ -31,6 +31,8 @@ export interface SaasClient {
   /** Public. An older API answers 404: callers then offer monthly only (see offeredPrices). */
   /** `credits`: each plan's AI credits a month and `weights` what a call spends (absent on an older API). */
   listPlans(): Promise<{ plans: CataloguePlan[]; free_credits?: number; credits?: Record<PlanId, number>; weights?: CreditWeights }>;
+  /** Public. The Pro pass price, the early-joiner counter and what each AI action costs. */
+  getPricing(): Promise<Pricing>;
   /** A 7-day bearer for the extension (cae_…). An API without it answers 404; the page says connecting is coming soon. */
   extensionToken(): Promise<ExtensionToken>;
   /** `plan` defaults to Pro on the API. `mode: 'once'`: one period, no auto-renew (a Razorpay order). A Basic account checking out Pro is the upgrade. */
@@ -259,7 +261,9 @@ export interface CheckoutOrder {
 }
 
 /** `status` may be one this build does not know yet: render it, never assume the list is closed. */
-export interface Invoice { id: string; date: string; amount: number; currency: Currency; status: 'paid' | 'open' | 'failed' | 'refunded' | (string & {}); url: string | null }
+export interface Invoice { id: string; date: string; amount: number; currency: Currency; status: 'paid' | 'open' | 'failed' | 'refunded' | (string & {}); url: string | null;
+  /** Pro pass receipts: the list price and the early-joiner discount; `amount` is what was paid. */
+  list_price?: number; discount?: number }
 
 export class ApiError extends Error {
   status: number;
@@ -324,6 +328,7 @@ const http: SaasClient = {
   oauthUrl: (provider, returnTo) => `${API_BASE_URL}/v1/auth/oauth/${provider}?return_to=${encodeURIComponent(returnTo)}`,
   signOut: () => call('/v1/auth/signout', { method: 'POST' }),
   listPlans: () => call('/v1/billing/plans'),
+  getPricing: () => call('/v1/pricing'),
   extensionToken: () => call('/v1/auth/extension-token', { method: 'POST' }),
   createCheckout: (input) => call('/v1/billing/checkout', { method: 'POST', body: JSON.stringify(input) }),
   changePlan: (input) => call('/v1/billing/change-plan', { method: 'POST', body: JSON.stringify(input) }),

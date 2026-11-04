@@ -5,10 +5,10 @@ import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
 import { useAuth } from '../../context/AuthContext';
-import { SOLD_PLAN, USD_BILLING_ENABLED, billableCurrency, formatPrice, offeredPrices } from '../../lib/saas/plans';
-import { useCreditWeights, usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
+import { SOLD_PLAN, USD_BILLING_ENABLED, billableCurrency, formatPrice } from '../../lib/saas/plans';
+import { usePlanCredits, usePricing } from '../../lib/saas/hooks';
 import { credits as creditCount } from '../../lib/saas/limits';
-import type { Currency } from '../../lib/saas/types';
+import type { Currency, Pricing } from '../../lib/saas/types';
 import { detectCountryFromIP, getInitialCurrency, savePreferredCurrency } from '../../lib/geoPricing';
 import { BETA_FREE } from '../../lib/beta';
 
@@ -25,7 +25,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Does it renew? Can I get a refund?',
-    a: <>Passes are one payment with no auto-renew, so there is nothing to cancel: your plan runs to the end of the period you paid for, then moves to Free, and nothing is deleted. No refunds once the pass is used; a payment taken twice by mistake is always refunded. Every payment comes with a receipt by email. The price is ₹149 as shown at checkout. No GST is charged. <Link to="/help/billing-and-refunds" className={a}>Billing and refunds</Link> has the details.</>,
+    a: <>Passes are one payment with no auto-renew, so there is nothing to cancel: your plan runs to the end of the period you paid for, then moves to Free, and nothing is deleted. No refunds once the pass is used; a payment taken twice by mistake is always refunded. Every payment comes with a receipt by email. The price is as shown at checkout. No GST is charged. <Link to="/help/billing-and-refunds" className={a}>Billing and refunds</Link> has the details.</>,
   },
   {
     q: 'What if I run out of AI credits?',
@@ -33,23 +33,59 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
 ];
 
-const WHAT: { key: 'evaluate' | 'tailor' | 'draft' | 'resume_import' | 'answer'; label: string; hint: string }[] = [
-  { key: 'evaluate', label: 'Match score', hint: 'your fit and the skills a job still wants' },
-  { key: 'tailor', label: 'Tailored resume', hint: 'reworded for one posting, as a PDF' },
-  { key: 'draft', label: 'Cover letter or outreach draft', hint: 'grounded in your resume' },
-  { key: 'resume_import', label: 'Resume into your profile', hint: 'read once, filled for you' },
-  { key: 'answer', label: 'Extension answer', hint: 'one application question answered' },
+/** One job search, start to finish: how many of each action. Costs come from GET /v1/pricing; only the counts are ours. */
+const EXAMPLE: { key: string; count: number; noun: [string, string] }[] = [
+  { key: 'score', count: 40, noun: ['match score', 'match scores'] },
+  { key: 'tailor', count: 5, noun: ['tailored resume', 'tailored resumes'] },
+  { key: 'draft', count: 5, noun: ['cover letter', 'cover letters'] },
+  { key: 'answer', count: 30, noun: ['extension answer', 'extension answers'] },
 ];
 
+const unit = (c: number) => `${creditCount(c)} ${c <= 1 ? 'credit' : 'credits'}`;
+const inr = (amount: number) => formatPrice({ amount, currency: 'INR', interval: 'month' });
+
 const Tick = () => <Check aria-hidden="true" strokeWidth={2.25} className="size-4 shrink-0 text-success" />;
-const Dash = () => <span aria-label="Not included" className="text-muted-foreground">&ndash;</span>;
+
+/** The price, as the API states it. With no answer from the API it shows no number: checkout shows what is charged. */
+function PriceBlock({ pricing: p, loading, days }: { pricing?: Pricing; loading: boolean; days: number }) {
+  if (!p) {
+    return (
+      <div className="mt-5">
+        <p role={loading ? 'status' : undefined} className="text-2xl font-semibold tracking-tight text-foreground">{loading ? 'Loading the price' : 'Price shown at checkout'}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{loading ? '' : 'We could not load the price just now. Checkout shows exactly what you pay before you pay it.'}</p>
+      </div>
+    );
+  }
+  const { early } = p;
+  return (
+    <div className="mt-5">
+      {early.active && <p className="text-sm font-medium text-foreground">Early-joiner price</p>}
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-6xl font-semibold tracking-tight tabular-nums text-foreground">{inr(p.price)}</span>
+        {early.active && (
+          <>
+            <s className="text-xl tabular-nums text-muted-foreground"><span className="sr-only">List price </span>{inr(p.list)}</s>
+            <span className="text-sm tabular-nums text-foreground">Save {inr(p.list - p.price)}</span>
+          </>
+        )}
+        <span className="basis-full text-sm text-muted-foreground sm:basis-auto">once, for {days} days</span>
+      </p>
+      {early.active && (
+        <>
+          <p className="mt-3 text-sm text-foreground">First {early.limit} buyers, then {inr(p.list)}.</p>
+          <p className="mt-1 text-sm tabular-nums text-muted-foreground">{early.taken} of {early.limit} early spots taken</p>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Free and Pro (the one paid pass), in INR. Browsable without signing in. */
 function PricingPlans() {
   const { session } = useAuth();
-  const catalogue = usePlanCatalogue();
-  const credits = usePlanCredits();
-  const weights = useCreditWeights();
+  const pricing = usePricing();
+  const p = pricing.data;
+  const planCredits = usePlanCredits();
   const [currency, setCurrency] = useState<Currency>(() => billableCurrency(getInitialCurrency().currency));
   const [currencyPicked, setCurrencyPicked] = useState(false);
 
@@ -65,19 +101,21 @@ function PricingPlans() {
 
   const currentPlan = session?.subscription?.plan ?? null;
   const onPro = currentPlan === 'basic' || currentPlan === 'pro';
-  const proPrice = offeredPrices(catalogue.data, currency)[0];
   const checkoutLink = `/checkout?plan=${SOLD_PLAN}&interval=month&currency=${currency}`;
   const to = session ? checkoutLink : `/signin?next=${encodeURIComponent(checkoutLink)}`;
   const n = (v: number) => v.toLocaleString('en-IN');
-  const buys = WHAT.map((w) => ({ ...w, weight: weights[w.key], count: Math.floor(credits.basic / weights[w.key] + 1e-9) }));
-  const most = Math.max(1, ...buys.map((b) => b.count));
+  const total = p?.credits ?? planCredits.basic;
+  const days = p?.validity_days ?? 30;
+  const cost = (key: string) => p?.per_action.find((x) => x.key === key)?.credits;
+  const ledger = EXAMPLE.flatMap((e) => { const c = cost(e.key); return c === undefined ? [] : [{ ...e, c, sum: c * e.count }]; });
+  const spent = ledger.reduce((t, r) => t + r.sum, 0);
 
   const compare: [string, React.ReactNode, React.ReactNode][] = [
     ['Search and filter every indexed job', <Tick />, <Tick />],
     ['Pipeline and follow-up reminders on every device', <Tick />, <Tick />],
     ['Autofill in the browser extension', <Tick />, <Tick />],
     ['Export your data any time', <Tick />, <Tick />],
-    ['AI credits', `${n(credits.free)} a month`, proPrice ? `${n(credits.basic)} for 30 days` : <Dash />],
+    ['AI credits', `${n(planCredits.free)} a month`, `${n(total)} for ${days} days`],
     ['Match scores, tailored resumes, drafts and answers', 'Only what your credits cover', 'Across all your credits'],
   ];
 
@@ -93,53 +131,94 @@ function PricingPlans() {
       </header>
 
       <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="flex flex-col gap-6">
         <section aria-label="Pro" className="flex flex-col rounded-md border border-border-strong bg-card p-6 sm:p-8">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-foreground">Pro</h2>
             {onPro && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Current plan</span>}
           </div>
-          {proPrice ? (
-            <>
-              <p className="mt-5 flex flex-wrap items-baseline gap-x-2">
-                <span className="text-6xl font-semibold tracking-tight tabular-nums text-foreground">{formatPrice(proPrice)}</span>
-                <span className="text-sm text-muted-foreground">once, for 30 days</span>
-              </p>
-              <p className="mt-3 text-sm text-muted-foreground">
-                <span className="text-foreground">{n(credits.basic)} AI credits</span>, on top of everything in Free. No auto-renew, so there is nothing to cancel;
-                after 30 days you are back on Free and nothing is deleted.
-              </p>
-              <div className="mt-6">
-                {onPro ? (
-                  <Button asChild className="w-full sm:w-auto"><Link to="/account/billing">Manage billing</Link></Button>
-                ) : (
-                  <Button asChild variant="primary" size="lg" className="w-full sm:w-auto"><Link to={to}>{session ? 'Get Pro' : 'Sign in to get Pro'}</Link></Button>
-                )}
-              </div>
-              <ul className="mt-6 space-y-2 border-t border-border pt-5 text-sm text-muted-foreground">
-                <li className="flex gap-2"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />Paid securely through Razorpay (UPI, cards, netbanking). We never see or store your card.</li>
-                <li className="flex gap-2"><Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0" />The price is the whole amount, and every payment comes with a receipt.</li>
-              </ul>
-            </>
-          ) : (
-            <p className="mt-4 text-sm text-muted-foreground">Pro is not on sale right now. Everything in Free keeps working.</p>
-          )}
+          <PriceBlock pricing={p} loading={pricing.isLoading} days={days} />
+          <p className="mt-3 text-sm text-muted-foreground">
+            <span className="text-foreground">{n(total)} AI credits</span>, on top of everything in Free. No auto-renew, so there is nothing to cancel;
+            after {days} days you are back on Free and nothing is deleted.
+          </p>
+          <div className="mt-6">
+            {onPro ? (
+              <Button asChild className="w-full sm:w-auto"><Link to="/account/billing">Manage billing</Link></Button>
+            ) : (
+              <Button asChild variant="primary" size="lg" className="w-full sm:w-auto"><Link to={to}>{session ? 'Get Pro' : 'Sign in to get Pro'}</Link></Button>
+            )}
+          </div>
+          <ul className="mt-6 space-y-2 border-t border-border pt-5 text-sm text-muted-foreground">
+            <li className="flex gap-2"><ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />Paid securely through Razorpay (UPI, cards, netbanking). We never see or store your card.</li>
+            <li className="flex gap-2"><Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0" />The price is the whole amount, and every payment comes with a receipt.</li>
+          </ul>
         </section>
+          {p && ledger.length > 0 && (
+            <section aria-labelledby="example" className="rounded-md border border-border bg-card p-6 sm:p-8">
+              <h2 id="example" className="text-lg font-semibold text-foreground">One job search, start to finish</h2>
+              <p className="mt-1 text-sm text-muted-foreground">A realistic month of applying, at the costs above.</p>
+              <table className="mt-4 w-full text-sm">
+                <caption className="sr-only">Credits spent in one example job search</caption>
+                <tbody className="divide-y divide-dashed divide-border">
+                  {ledger.map((r) => (
+                    <tr key={r.key}>
+                      <th scope="row" className="py-2 pr-3 text-left font-normal text-foreground">
+                        {r.count} {r.noun[r.count === 1 ? 0 : 1]}
+                        <span className="block text-xs text-muted-foreground tabular-nums">{r.count} &times; {unit(r.c)}</span>
+                      </th>
+                      <td className="whitespace-nowrap py-2 text-right tabular-nums text-foreground">{unit(r.sum)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t border-border-strong">
+                  <tr>
+                    <th scope="row" className="pt-3 pr-3 text-left font-medium text-foreground">Total</th>
+                    <td className="whitespace-nowrap pt-3 text-right font-medium tabular-nums text-foreground">{unit(spent)}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row" className="pt-1 pr-3 text-left font-normal text-muted-foreground">Left over</th>
+                    <td className="whitespace-nowrap pt-1 text-right tabular-nums text-muted-foreground">{unit(Math.max(0, total - spent))}</td>
+                  </tr>
+                </tfoot>
+              </table>
+              <p className="mt-4 text-sm text-muted-foreground">That is about {creditCount(spent)} of your {n(total)} credits. Everything in Free stays free: searching, filtering, tracking and autofill rules.</p>
+            </section>
+          )}
+        </div>
 
         <section aria-labelledby="credits" className="rounded-md border border-border bg-card p-6 sm:p-8">
-          <h2 id="credits" className="text-lg font-semibold text-foreground">What {n(credits.basic)} credits buy</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Each AI action spends a share of one pool. A failed request spends nothing, and searching, filtering and tracking never count.</p>
-          <ul className="mt-5 space-y-4">
-            {buys.map((b) => (
-              <li key={b.key}>
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="text-foreground">{b.label}<span className="hidden text-muted-foreground sm:inline"> &middot; {b.hint}</span></span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground"><span className="font-medium text-foreground">{n(b.count)}</span> &middot; {creditCount(b.weight)} cr</span>
-                </div>
-                <div className="mt-1.5 h-1.5 rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full bg-foreground/70" style={{ width: `${Math.max(3, (b.count / most) * 100)}%` }} /></div>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-5 text-xs text-muted-foreground">Counts are if you spend every credit on that one thing; in practice you mix. <Link to="/help/ai-credits" className={a}>AI credits and limits</Link></p>
+          <h2 id="credits" className="text-lg font-semibold text-foreground">What each action costs</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Each AI action spends credits from one pool of {n(total)}. A failed request spends nothing.</p>
+          {p ? (
+            <table className="mt-4 w-full text-sm">
+              <caption className="sr-only">Credits spent by each AI action, and about how many fit in {n(total)}</caption>
+              <thead>
+                <tr className="border-b border-border text-left text-muted-foreground">
+                  <th scope="col" className="py-2 pr-3 font-medium">Action</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Cost</th>
+                  <th scope="col" className="py-2 pl-3 text-right font-medium">From {n(total)}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {p.per_action.map((x) => (
+                  <tr key={x.key} className="align-top">
+                    <th scope="row" className="py-3 pr-3 text-left font-normal">
+                      <span className="text-foreground">{x.label}</span>
+                      <span className="mt-0.5 block text-muted-foreground">{x.description}</span>
+                    </th>
+                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-foreground">{unit(x.credits)}</td>
+                    <td className="whitespace-nowrap py-3 pl-3 text-right tabular-nums text-muted-foreground">about {n(Math.floor(total / x.credits + 1e-9))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p role={pricing.isLoading ? 'status' : undefined} className="mt-4 text-sm text-muted-foreground">
+              {pricing.isLoading ? 'Loading the credit costs.' : 'The credit costs could not be loaded right now.'} <Link to="/help/ai-credits" className={a}>AI credits and limits</Link> lists them.
+            </p>
+          )}
+          <p className="mt-4 text-xs text-muted-foreground">Each figure is if you spend every credit on that one thing; in practice you mix. <Link to="/help/ai-credits" className={a}>AI credits and limits</Link></p>
         </section>
       </div>
 
@@ -164,7 +243,7 @@ function PricingPlans() {
                 <tr key={label}>
                   <th scope="row" className="px-4 py-3 text-left font-normal text-foreground">{label}</th>
                   <td className="px-3 py-3 text-muted-foreground">{free}</td>
-                  <td className="px-3 py-3 text-foreground">{proPrice ? pro : <Dash />}</td>
+                  <td className="px-3 py-3 text-foreground">{pro}</td>
                 </tr>
               ))}
             </tbody>

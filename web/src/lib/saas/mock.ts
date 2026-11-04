@@ -1,7 +1,7 @@
 import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type ServerProfile, type StoredDocument, type StoredResume } from './client';
 import { planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
-import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Session, Usage } from './types';
+import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Pricing, Session, Usage } from './types';
 import { profileResume } from '../tailoredResume';
 import { DEFAULT_PROFILE } from '../../types/profile';
 import type { TrackedApplication } from '../../types/tracker';
@@ -215,10 +215,20 @@ export const mockClient: SaasClient = {
     return delay(undefined, 100);
   },
 
-  // The mock plays the current API: the 149 pass (stored as 'basic', sold as Pro) in INR; prices are the whole amount.
+  getPricing: () => delay<Pricing>({
+    currency: 'INR', list: 199, price: 149, early: { active: true, limit: 200, taken: 37, left: 163 }, credits: PLAN_CREDITS.basic, validity_days: 30,
+    per_action: [
+      { key: 'score', label: 'Match score', description: 'How well one job fits your profile.', credits: CREDIT_WEIGHTS.evaluate },
+      { key: 'tailor', label: 'Tailored resume', description: 'Your resume rewritten for one job.', credits: CREDIT_WEIGHTS.tailor },
+      { key: 'draft', label: 'Cover letter or cold email', description: 'A draft for one job.', credits: CREDIT_WEIGHTS.draft },
+      { key: 'answer', label: 'Extension answer', description: 'One application question answered.', credits: CREDIT_WEIGHTS.answer },
+    ],
+  }, 100),
+
+  // The mock plays the current API: the Pro pass (stored as 'basic', sold as Pro) in INR; prices are the whole amount.
   listPlans: () => delay({
     plans: [
-      ...planById('basic').prices.map((p) => ({ ...p, plan: 'basic' as const })),
+      { plan: 'basic' as const, amount: 149, currency: 'INR' as const, interval: 'month' as const },
     ],
     credits: { ...PLAN_CREDITS },
     weights: CREDIT_WEIGHTS,
@@ -479,7 +489,7 @@ export const mockClient: SaasClient = {
 function mockCheckout({ plan = 'pro', interval, currency, mode }: Parameters<SaasClient['createCheckout']>[0], change: boolean): Promise<CheckoutOrder> {
   const s = load();
   if (!s.signedIn || !s.account) return Promise.reject(new ApiError(401, 'Sign in first.'));
-  const price = priceFor(planById(plan), currency, interval);
+  const price = plan === 'basic' && interval === 'month' && currency === 'INR' ? { amount: 149, currency, interval } : priceFor(planById(plan), currency, interval);
   if (!price) return Promise.reject(new ApiError(400, 'That plan is not available.'));
   const sub = s.account.subscription;
   const down = RANK[plan] < RANK[sub.plan];

@@ -14,7 +14,6 @@ import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, 
 import { fetchOverview } from '../lib/statsApi';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
-import { PLANS, formatPrice } from '../lib/saas/plans';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
@@ -52,8 +51,6 @@ function city(job: Job): string {
   return first === first.toUpperCase() ? first.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : first;
 }
 
-const basic = PLANS.find((p) => p.id === 'basic')!.prices[0]; // the 149 pass, sold as Pro
-const passPrices = `${formatPrice(basic)} for 30 days`;
 
 /** One just-added posting: logo, title, employer and place, and how long ago we saw it. */
 function Row({ job, sample }: { job: Job; sample: boolean }) {
@@ -249,7 +246,7 @@ const FORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
-    a: <>Searching jobs, the tracker and a few AI credits are free. For the whole workflow with AI there is Pro, {passPrices}: a one-time payment, not a subscription, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
+    a: <>Searching jobs, the tracker and a few AI credits are free. For the whole workflow with AI there is Pro, a 30-day pass: a one-time payment, not a subscription, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
   },
   {
     q: 'Where do the jobs come from?',

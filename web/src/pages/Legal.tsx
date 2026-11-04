@@ -513,7 +513,7 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          The pass costs ₹149 for 30 days. <F k="taxWording" />.
+          The pass lasts 30 days; its price, including any early-joiner price, is shown on the Pricing page and at checkout. <F k="taxWording" />.
           <If k={['entityName']}> Billed by <F k="entityName" />.</If>
         </p>
       </section>
