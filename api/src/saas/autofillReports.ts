@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { pool } from '../db';
 import { checkRateLimit } from '../redis';
 import { requireAdmin } from './admin';
+import { ruleCandidates } from './ai';
 import { requireUserOrExtension, SaasError } from './session';
 
 /**
@@ -11,7 +12,7 @@ import { requireUserOrExtension, SaasError } from './session';
  * modified client cannot store a query string or a typed value.
  */
 
-export const REASONS = ['no_match', 'no_profile_value', 'widget_unsupported', 'upload_blocked', 'needs_ai', 'needs_user'] as const;
+export const REASONS = ['ai_mapped', 'no_match', 'no_profile_value', 'widget_unsupported', 'upload_blocked', 'needs_ai', 'needs_user'] as const;
 const REASON_SET = new Set<string>(REASONS);
 const MAX_BATCH = 50;
 const SLUG = /^[a-z0-9][a-z0-9_.-]{0,31}$/;
@@ -114,6 +115,24 @@ export async function autofillReportRoutes(app: FastifyInstance) {
       add('last_seen_at >= ?', d);
     }
     const limit = Math.min(Math.max(parseInt(q.limit ?? '', 10) || 100, 1), 1000);
+    if (q.group === 'pattern') {
+      // Top unresolved fields: per (ats, label, field type), what no rule placed (needs_user is by design, not a gap), and
+      // which key the AI chose for the same pattern. `rules` is the promotion evidence (see AUTOFILL_PROMOTE_*).
+      const { rows: patterns } = await pool.query(
+        `SELECT ats, label, field->>'type' AS type,
+                SUM(count) FILTER (WHERE reason NOT IN ('ai_mapped', 'needs_user'))::int AS unresolved,
+                SUM(count) FILTER (WHERE reason = 'ai_mapped')::int AS ai_resolved,
+                array_agg(DISTINCT canonical) FILTER (WHERE reason = 'ai_mapped' AND canonical <> '') AS ai_keys,
+                array_agg(DISTINCT reason ORDER BY reason) AS reasons, MAX(last_seen_at) AS last_seen
+         FROM autofill_reports ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+         GROUP BY ats, label, field->>'type'
+         HAVING SUM(count) FILTER (WHERE reason NOT IN ('ai_mapped', 'needs_user')) > 0
+         ORDER BY unresolved DESC, MAX(last_seen_at) DESC LIMIT ${limit}`,
+        params
+      );
+      reply.header('Cache-Control', 'no-store');
+      return { patterns, rules: await ruleCandidates(limit) };
+    }
     const { rows } = await pool.query(
       `SELECT host, label, MIN(ats) AS ats, SUM(count)::int AS count, MAX(last_seen_at) AS last_seen,
               array_agg(DISTINCT reason ORDER BY reason) AS reasons,

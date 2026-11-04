@@ -712,14 +712,45 @@ export const normalizeLabel = (s: string) =>
 export const EEO_RE =
   /\b(gender|sex|race|racial|ethnic|ethnicity|hispanic|latin[aox]|latinx|veteran|veterans|disability|disabilities|disabled|sexual orientation|transgender|consent|consents|agree|agreement)\b/;
 
-export interface FormField { label: string; type: string; options?: string[] }
 export interface FieldMapping { label: string; key: string; shape?: (typeof FIELD_SHAPES)[number] }
 
-/** The shared cache key: the normalized label and its normalized options, sorted. */
-export function autofillCacheKey(f: FormField): string {
+/** Identity numbers and personal details: like EEO, answered by the user, never sent to the model. */
+export const SENSITIVE_RE =
+  /\b(aadhaa?r|pan|passport|ssn|social security|national id|date of birth|dob|marital|religion|caste|relocate|relocating|relocation)\b|\bhow did you (hear|find|learn)|\bwhere did you (hear|find|learn)/;
+
+export interface FormField { label: string; type: string; options?: string[] }
+/** The shared cache key: platform, field type, the normalized label and its normalized options, sorted. No user data. */
+export function autofillCacheKey(f: FormField, platform = ''): string {
   const options = (f.options ?? []).map(normalizeLabel).filter(Boolean).sort();
-  return sha256(`${normalizeLabel(f.label)}\n${options.join('\n')}`);
+  return sha256(`${platform}\n${normalizeLabel(f.type)}\n${normalizeLabel(f.label)}\n${options.join('\n')}`);
 }
+
+/**
+ * Promotion: a cached mapping seen at least AUTOFILL_PROMOTE_SEEN times by at least AUTOFILL_PROMOTE_USERS distinct users
+ * is served to the extension as a rule (label -> key), so later fills use no AI. Defaults 5 and 3.
+ */
+const promoteMin = () => ({
+  seen: Math.max(1, Number(process.env.AUTOFILL_PROMOTE_SEEN) || 5),
+  users: Math.max(1, Number(process.env.AUTOFILL_PROMOTE_USERS) || 3),
+});
+const PROMOTED_SQL = `SELECT c.label, c.field_key AS key, c.platform, c.ftype AS type, SUM(s.seen)::int AS seen, COUNT(*)::int AS users
+  FROM autofill_label_cache c JOIN autofill_label_seen s USING (cache_key)
+  WHERE c.field_key <> 'unknown' GROUP BY c.cache_key`;
+let rulesMemo: { at: number; rules: Array<{ label: string; key: string }> } | null = null;
+export async function promotedRules(): Promise<Array<{ label: string; key: string }>> {
+  if (rulesMemo && Date.now() - rulesMemo.at < 5 * 60_000) return rulesMemo.rules;
+  const m = promoteMin();
+  const { rows } = await pool.query(`SELECT label, key FROM (${PROMOTED_SQL} HAVING SUM(s.seen) >= $1 AND COUNT(*) >= $2) p ORDER BY users DESC, seen DESC LIMIT 300`, [m.seen, m.users]);
+  rulesMemo = { at: Date.now(), rules: rows };
+  return rows;
+}
+/** Admin: the AI-resolved patterns with their evidence, promoted or not (most users first). */
+export async function ruleCandidates(limit = 100) {
+  const m = promoteMin();
+  const { rows } = await pool.query(`SELECT *, (seen >= $1 AND users >= $2) AS promoted FROM (${PROMOTED_SQL}) p ORDER BY users DESC, seen DESC LIMIT $3`, [m.seen, m.users, limit]);
+  return rows;
+}
+export const forgetPromotedRules = () => { rulesMemo = null; };
 
 /** The first AUTOFILL_OPTIONS options, short: enough to tell a yes/no from a country list, at a fraction of the tokens. */
 const AUTOFILL_OPTIONS = 12;
@@ -954,6 +985,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
         type: 'object',
         required: ['fields'],
         properties: {
+          platform: { type: 'string', maxLength: 32 },
           fields: {
             type: 'array', minItems: 1, maxItems: 100,
             items: {
@@ -972,21 +1004,23 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
   }, async (request, reply) => {
     const g = await gate(request, reply, null);
     if (!g) return reply;
-    const { fields } = request.body as { fields: FormField[] };
+    const { fields, platform: rawPlatform } = request.body as { fields: FormField[]; platform?: string };
+    const platform = /^[a-z0-9][a-z0-9_.-]{0,31}$/.test(rawPlatform ?? '') ? rawPlatform! : '';
     const mappings: FieldMapping[] = fields.map((f) => ({ label: f.label, key: 'unknown' }));
     const pending = new Map<string, { field: FormField; label: string; at: number[] }>();
     fields.forEach((f, i) => {
       const label = normalizeLabel(f.label);
       if (!label) return;
-      if (EEO_RE.test(label)) {
+      if (EEO_RE.test(label) || SENSITIVE_RE.test(label)) {
         mappings[i].key = 'eeo';
         return;
       }
-      const key = autofillCacheKey(f);
+      const key = autofillCacheKey(f, platform);
       const entry = pending.get(key) ?? { field: { label: f.label.trim(), type: f.type, options: f.options }, label, at: [] };
       entry.at.push(i);
       pending.set(key, entry);
     });
+    const allKeys = [...pending.keys()];
     const fill = (at: number[], key: string, shape?: string | null) => {
       for (const i of at) mappings[i] = { label: fields[i].label, key, ...(shape ? { shape: shape as FieldMapping['shape'] } : {}) };
     };
@@ -1013,13 +1047,22 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       // mappings (never values). Cache only after two users agree if that is ever seen.
       const named = keys.flatMap((k, j) => (out.parsed[j] ? [{ k, j, m: out.parsed[j]! }] : []));
       await pool.query(
-        `INSERT INTO autofill_label_cache (cache_key, label, field_key, shape)
-         SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) ON CONFLICT (cache_key) DO NOTHING`,
-        [named.map((x) => x.k), named.map((x) => list[x.j].label), named.map((x) => x.m.key), named.map((x) => x.m.shape ?? null)]
+        `INSERT INTO autofill_label_cache (cache_key, label, field_key, shape, platform, ftype)
+         SELECT k, l, f, s, $5, t FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $6::text[]) AS u(k, l, f, s, t) ON CONFLICT (cache_key) DO NOTHING`,
+        [named.map((x) => x.k), named.map((x) => list[x.j].label), named.map((x) => x.m.key), named.map((x) => x.m.shape ?? null), platform, named.map((x) => list[x.j].field.type.slice(0, 40))]
       ).catch((err) => reply.log.warn({ err }, 'Could not cache autofill labels'));
       list.forEach((e, j) => fill(e.at, out.parsed[j]?.key ?? 'unknown', out.parsed[j]?.shape));
     }
-    return { mappings };
+    // One sighting per user and pattern (a hash, not the id): the evidence for promoting a mapping to a rule.
+    if (allKeys.length) {
+      await pool.query(
+        `INSERT INTO autofill_label_seen (cache_key, user_hash) SELECT k, $2 FROM unnest($1::text[]) AS k
+         WHERE EXISTS (SELECT 1 FROM autofill_label_cache WHERE cache_key = k)
+         ON CONFLICT (cache_key, user_hash) DO UPDATE SET seen = autofill_label_seen.seen + 1, last_seen_at = now()`,
+        [allKeys, sha256(`autofill-seen:${g.userId}`).slice(0, 32)]
+      ).catch((err) => reply.log.warn({ err }, 'Could not record autofill sightings'));
+    }
+    return { mappings, rules: await promotedRules().catch(() => []) };
   });
 
   // One application question, answered from the user's stored profile and primary resume only.

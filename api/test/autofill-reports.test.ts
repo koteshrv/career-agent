@@ -102,6 +102,27 @@ describe('GET /v1/admin/autofill-reports', () => {
   });
 });
 
+describe('GET /v1/admin/autofill-reports?group=pattern', () => {
+  it('lists top unresolved fields per (platform, label, type) with the AI-resolved key, and the rule candidates', async () => {
+    await user(ADMIN);
+    const PX = { 'x-admin-proxy-token': 'proxy-secret-for-tests', 'x-admin-proxy-email': ADMIN };
+    const u = await user();
+    const b = { authorization: `Bearer ${(await call(u.cookie, 'POST', '/v1/auth/extension-token')).json().token}`, origin: 'chrome-extension://abc' };
+    const q = { label: 'Name of your referrer', field: { type: 'text', tag: 'input' } };
+    await call(null, 'POST', '/v1/extension/field-reports', { reports: [
+      report({ ...q, host: 'a.example.com', canonical: '', reason: 'no_match' }),
+      report({ ...q, host: 'b.example.com', canonical: '', reason: 'no_match' }),
+      report({ ...q, host: 'b.example.com', canonical: 'currentCompany', reason: 'ai_mapped' }),
+      report({ label: 'Consent', host: 'a.example.com', canonical: 'consent', reason: 'needs_user' }),
+    ] }, b);
+    const out = (await call(null, 'GET', '/v1/admin/autofill-reports?group=pattern', undefined, PX)).json();
+    expect(out.patterns).toHaveLength(1); // needs_user is by design, not a gap
+    expect(out.patterns[0]).toMatchObject({ ats: 'greenhouse', label: 'Name of your referrer', type: 'text', unresolved: 2, ai_resolved: 1, ai_keys: ['currentCompany'] });
+    expect(out.rules).toEqual([]);
+    expect(JSON.stringify(out)).not.toContain('secret@x.com');
+  });
+});
+
 describe('POST /v1/auth/extension-token/refresh', () => {
   it('swaps a live extension token for a fresh one, and refuses cookies and garbage', async () => {
     const u = await user();
