@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileText, Gift, Mail, Receipt, Send, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
+import { Check, FileText, Gift, Mail, MessageSquareText, Plug, Receipt, Send, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
@@ -17,7 +17,7 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is Free really free?',
-    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and export are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Pro adds 400.',
+    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and the MCP server for your AI tools are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Pro adds 400.',
   },
   {
     q: 'What does Pro include?',
@@ -50,7 +50,17 @@ const PRO_FEATURES: { icon: LucideIcon; tint: string; title: string; body: strin
   { icon: FileText, tint: 'bg-tint-lavender', title: 'Tailored resumes', body: 'A resume rewritten for each job you pick, from your own experience.' },
   { icon: Mail, tint: 'bg-tint-pink', title: 'Cover letters, answers and outreach', body: 'Drafts and extension answers grounded in your profile.' },
   { icon: Send, tint: 'bg-tint-blue', title: 'Instant Telegram alerts', body: 'A message when a new job matches your profile. Matches are checked every 15 minutes.' },
+  { icon: Plug, tint: 'bg-tint-yellow', title: 'Your AI tools, connected', body: 'Search, read and save jobs from Claude, ChatGPT or Cursor through the MCP server, with a token from Settings. Free has it too.' },
 ];
+
+/** Accent per action; an action the API adds later falls back to the sparkle. */
+const ACTION_LOOK: Record<string, { icon: LucideIcon; tint: string }> = {
+  score: { icon: Target, tint: 'bg-tint-green' },
+  tailor: { icon: FileText, tint: 'bg-tint-lavender' },
+  draft: { icon: Mail, tint: 'bg-tint-pink' },
+  answer: { icon: MessageSquareText, tint: 'bg-tint-blue' },
+};
+const lookFor = (key: string) => ACTION_LOOK[key] ?? { icon: Sparkles, tint: 'bg-tint-yellow' };
 
 const Tick = () => <Check aria-hidden="true" strokeWidth={2.25} className="size-4 shrink-0 text-success" />;
 const No = () => <><X aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="sr-only">Not included</span></>;
@@ -122,14 +132,14 @@ function PricingPlans() {
     ['Search and filter every indexed job', <Tick />, <Tick />],
     ['Pipeline and follow-up reminders on every device', <Tick />, <Tick />],
     ['Autofill in the browser extension', <Tick />, <Tick />],
-    ['Export your data any time', <Tick />, <Tick />],
+    ['Search jobs from Claude, ChatGPT and other AI tools (MCP server)', <Tick />, <Tick />],
     ['AI credits', `${n(planCredits.free)} a month`, `${n(total)} for ${days} days`],
     ['Match scores, tailored resumes, drafts and answers', 'Only what your credits cover', 'Across all your credits'],
     ['Instant Telegram alerts for new matches, checked every 15 minutes', <No />, <Tick />],
   ];
 
   return (
-    <Page width="wide">
+    <Page width="wide" className="space-y-12">
       <header className="max-w-3xl">
         <p className="inline-flex items-center gap-1.5 rounded-full bg-tint-lavender px-2.5 py-1 text-sm font-medium text-foreground"><Sparkles aria-hidden="true" className="size-3.5" />Pricing</p>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">One application for everything.</h1>
@@ -139,9 +149,9 @@ function PricingPlans() {
         </p>
       </header>
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex flex-col gap-6">
-        <section aria-label="Pro" className="flex flex-col rounded-md border-2 border-dot-lavender bg-card p-6 sm:p-8">
+        <section aria-label="Pro" className="flex flex-1 flex-col rounded-md border-2 border-dot-lavender bg-card p-6 sm:p-8">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-foreground">Pro</h2>
             <span className="rounded-full bg-tint-lavender px-2 py-0.5 text-xs font-medium text-foreground">One pass, no subscription</span>
@@ -172,81 +182,72 @@ function PricingPlans() {
             <li className="flex gap-2"><Receipt aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-dot-blue" />The price is the whole amount, and every payment comes with a receipt.</li>
           </ul>
         </section>
-          {p && ledger.length > 0 && (
-            <section aria-labelledby="example" className="rounded-md border border-border border-l-4 border-l-dot-green bg-card p-6 sm:p-8">
-              <h2 id="example" className="text-lg font-semibold text-foreground">One job search, start to finish</h2>
-              <p className="mt-1 text-sm text-muted-foreground">A realistic month of applying, at the costs above.</p>
-              <table className="mt-4 w-full text-sm">
-                <caption className="sr-only">Credits spent in one example job search</caption>
-                <tbody className="divide-y divide-dashed divide-border">
-                  {ledger.map((r) => (
-                    <tr key={r.key}>
-                      <th scope="row" className="py-2 pr-3 text-left font-normal text-foreground">
-                        {r.count} {r.noun[r.count === 1 ? 0 : 1]}
-                        <span className="block text-xs text-muted-foreground tabular-nums">{r.count} &times; {unit(r.c)}</span>
-                      </th>
-                      <td className="whitespace-nowrap py-2 text-right tabular-nums text-foreground">{unit(r.sum)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot className="border-t border-border-strong">
-                  <tr>
-                    <th scope="row" className="pt-3 pr-3 text-left font-medium text-foreground">Total</th>
-                    <td className="whitespace-nowrap pt-3 text-right font-medium tabular-nums text-foreground">{unit(spent)}</td>
-                  </tr>
-                  <tr>
-                    <th scope="row" className="pt-1 pr-3 text-left font-normal text-muted-foreground">Left over</th>
-                    <td className="whitespace-nowrap pt-1 text-right tabular-nums text-muted-foreground">{unit(Math.max(0, total - spent))}</td>
-                  </tr>
-                </tfoot>
-              </table>
-              <p className="mt-4 text-sm text-muted-foreground">That is about {creditCount(spent)} of your {n(total)} credits. Everything in Free stays free: searching, filtering, tracking and autofill rules.</p>
-            </section>
-          )}
         </div>
 
-        <section aria-labelledby="credits" className="rounded-md border border-border border-l-4 border-l-dot-blue bg-card p-6 sm:p-8">
-          <h2 id="credits" className="text-lg font-semibold text-foreground">What each action costs</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Each AI action spends credits from one pool of {n(total)}. A failed request spends nothing.</p>
+        <section aria-labelledby="credits" className="flex flex-col rounded-md border border-border border-l-4 border-l-dot-blue bg-card p-6 sm:p-8">
+          <h2 id="credits" className="text-lg font-semibold text-foreground">What {n(total)} credits buy</h2>
+          <p className="mt-1 text-sm text-muted-foreground">One pool for every AI action. A failed request spends nothing.</p>
           {p ? (
-            <table className="mt-4 w-full text-sm">
-              <caption className="sr-only">Credits spent by each AI action, and about how many fit in {n(total)}</caption>
-              <thead>
-                <tr className="border-b border-border text-left text-muted-foreground">
-                  <th scope="col" className="py-2 pr-3 font-medium">Action</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">Cost</th>
-                  <th scope="col" className="py-2 pl-3 text-right font-medium">From {n(total)}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {p.per_action.filter((x) => x.key !== 'score_bulk').map((x) => (
-                  <tr key={x.key} className="align-top">
-                    <th scope="row" className="py-3 pr-3 text-left font-normal">
-                      <span className="text-foreground">{x.label}</span>
-                      <span className="mt-0.5 block text-muted-foreground">{x.description}</span>
-                    </th>
-                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-foreground">{unit(x.credits)}</td>
-                    <td className="whitespace-nowrap py-3 pl-3 text-right tabular-nums text-muted-foreground">about {n(Math.floor(total / x.credits + 1e-9))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="mt-2 divide-y divide-border">
+              {p.per_action.filter((x) => x.key !== 'score_bulk').map((x) => {
+                const { icon: Icon, tint } = lookFor(x.key);
+                return (
+                  <li key={x.key} className="flex items-start gap-3 py-4">
+                    <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-sm text-foreground ${tint}`}><Icon className="size-4" /></span>
+                    <span className="min-w-0 flex-1 text-sm">
+                      <span className="block font-medium text-foreground">{x.label}</span>
+                      <span className="block text-muted-foreground">{x.description}</span>
+                    </span>
+                    <span className="shrink-0 text-right tabular-nums">
+                      <span className="block text-lg font-semibold leading-tight text-foreground">about {n(Math.floor(total / x.credits + 1e-9))}</span>
+                      <span className="block text-xs text-muted-foreground">{unit(x.credits)} each</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           ) : (
             <p role={pricing.isLoading ? 'status' : undefined} className="mt-4 text-sm text-muted-foreground">
               {pricing.isLoading ? 'Loading the credit costs.' : 'The credit costs could not be loaded right now.'} <Link to="/help/ai-credits" className={a}>AI credits and limits</Link> lists them.
             </p>
           )}
-          <p className="mt-4 text-xs text-muted-foreground">Each figure is if you spend every credit on that one thing; in practice you mix. <Link to="/help/ai-credits" className={a}>AI credits and limits</Link></p>
+          <p className="text-xs text-muted-foreground">Each figure is if you spend every credit on that one thing; in practice you mix. <Link to="/help/ai-credits" className={a}>AI credits and limits</Link></p>
+
+          {p && ledger.length > 0 && (
+            <div className="mt-6 rounded-sm bg-muted/50 p-4 sm:p-5" role="group" aria-labelledby="example">
+              <h3 id="example" className="text-base font-semibold text-foreground">One job search, start to finish</h3>
+              <p className="mt-1 text-sm text-foreground">
+                {ledger.map((r) => `${r.count} ${r.noun[r.count === 1 ? 0 : 1]}`).join(', ')}.
+              </p>
+              <p className="mt-3 text-sm text-muted-foreground"><span className="text-2xl font-semibold tabular-nums text-foreground">{creditCount(spent)}</span> of {n(total)} credits spent, <span className="font-medium tabular-nums text-foreground">{creditCount(Math.max(0, total - spent))}</span> left for the next one.</p>
+              <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-tint-green" role="img" aria-label={`${creditCount(spent)} of ${n(total)} credits used in this example, ${creditCount(Math.max(0, total - spent))} left`}>
+                <span className="h-full bg-dot-green" style={{ width: `${Math.max(2, (spent / total) * 100)}%` }} />
+              </div>
+              <p className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Used in this example</span><span>Still yours</span></p>
+              <p className="mt-3 text-xs text-muted-foreground">An illustration at the costs above, not a limit on how you spend them. Searching, filtering, tracking and autofill cost nothing.</p>
+            </div>
+          )}
+
+          <div className="mt-auto flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-foreground">
+              {p ? <><span className="text-2xl font-semibold tabular-nums">{inr(p.price)}</span> <span className="text-muted-foreground">once, for {days} days{p.early.active ? `. Early-joiner price, then ${inr(p.list)}.` : '.'}</span></> : <span className="text-muted-foreground">Checkout shows the price before you pay.</span>}
+            </p>
+            {onPro ? (
+              <Button asChild className="w-full sm:w-auto"><Link to="/account/billing">Manage billing</Link></Button>
+            ) : (
+              <Button asChild variant="primary" size="lg" className="w-full sm:w-auto"><Link to={to}>{session ? 'Get Pro' : 'Sign in to get Pro'}</Link></Button>
+            )}
+          </div>
         </section>
       </div>
 
       {USD_BILLING_ENABLED ? (
-        <SegmentedControl<Currency> ariaLabel="Currency" className="mt-4" value={currency} onChange={pickCurrency} options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]} />
+        <SegmentedControl<Currency> ariaLabel="Currency" value={currency} onChange={pickCurrency} options={[{ value: 'INR', label: '₹ INR' }, { value: 'USD', label: '$ USD' }]} />
       ) : (
-        <p className="mt-4 max-w-prose text-sm text-muted-foreground">Priced in rupees for everyone. Cards from outside India work.</p>
+        <p className="-mt-6 max-w-prose text-sm text-muted-foreground">Priced in rupees for everyone. Cards from outside India work.</p>
       )}
 
-      <Section title="Free and Pro, side by side" id="compare">
+      <div className="[&>section]:mb-0"><Section title="Free and Pro, side by side" id="compare">
         <div className="overflow-hidden rounded-md border border-border bg-card">
           <table className="w-full text-sm">
             <thead>
@@ -268,14 +269,14 @@ function PricingPlans() {
           </table>
         </div>
         {!session && <p className="mt-3 text-sm text-muted-foreground">Free needs no card. <Link to="/signin" className={a}>Create a free account</Link>.</p>}
-      </Section>
+      </Section></div>
 
-      <div className="mt-10 flex items-start gap-3 rounded-md bg-tint-yellow p-4 text-sm">
+      <div className="flex items-start gap-3 rounded-md bg-tint-yellow p-4 text-sm">
         <Gift aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground" />
         <p className="text-foreground"><span className="font-medium">Bring a friend.</span> When someone signs up through your invite link, you each get 20 bonus AI credits that last 60 days. You can earn up to 50 credits from invites in total. Find your link in <Link to="/account" className={a}>Account</Link>.</p>
       </div>
 
-      <Section title="Questions" id="faq">
+      <div className="[&>section]:mb-0"><Section title="Questions" id="faq">
         <div className="divide-y divide-border rounded-md border border-border bg-card">
           {FAQ.map((item) => (
             <details key={item.q} className="group px-4">
@@ -290,7 +291,7 @@ function PricingPlans() {
         <p className="mt-4 text-sm text-muted-foreground">
           Something else? Read <Link to="/privacy" className={a}>how your data is handled</Link> or <Link to="/contact" className={a}>get in touch</Link>.
         </p>
-      </Section>
+      </Section></div>
     </Page>
   );
 }

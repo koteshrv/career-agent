@@ -9,17 +9,17 @@ import { fetcher, type CountriesResponse, type JobsResponse } from '../lib/api';
 import { fetchExplore } from '../lib/statsApi';
 import { jobsParams, profilePlace, terms } from '../lib/jobQuery';
 import { parseQuery } from '../lib/nlquery';
-import { CATEGORIES, EMPLOYMENT, SENIORITY, chipsFromParams, filtersToParams, removeChip } from '../lib/searchFilters';
+import { CATEGORIES, EMPLOYMENT, SENIORITY, filtersToParams } from '../lib/searchFilters';
 import { profileLadder } from '../lib/profileFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
+import { appliedFilters, SOURCE_LABEL, WORKPLACE, DATES } from '../lib/appliedFilters';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { SavedSearch } from '../lib/saas/client';
 
 export const ANYWHERE = '__any';
 export const CITIES = ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Chennai', 'Delhi', 'Gurugram', 'Noida', 'Kolkata', 'Ahmedabad', 'Kochi', 'Coimbatore', 'Jaipur', 'Indore', 'Chandigarh', 'Thiruvananthapuram', 'Nagpur', 'Bhubaneswar'];
-export const WORKPLACE = [{ value: '', label: 'Any workplace' }, { value: 'remote', label: 'Remote' }, { value: 'hybrid', label: 'Hybrid' }, { value: 'onsite', label: 'Onsite' }];
-export const DATES = [{ value: '', label: 'Any time' }, { value: '24h', label: 'Past 24 hours' }, { value: 'week', label: 'Past week' }, { value: 'month', label: 'Past month' }];
+export { WORKPLACE, DATES };
 // value is "min-max" in years; either side may be empty.
 const EXPERIENCE = [{ value: '0-1', label: 'Fresher (0–1)' }, { value: '1-3', label: '1–3 yrs' }, { value: '3-5', label: '3–5 yrs' }, { value: '5-8', label: '5–8 yrs' }, { value: '8-', label: '8+ yrs' }];
 const LPA = [3, 6, 10, 15, 25, 40].map((n) => ({ value: String(n), label: `₹${n}+ LPA` }));
@@ -41,6 +41,7 @@ interface Props {
   /** For you: the server ranks the list, so no pending count. */
   compact?: boolean;
   servedCountry?: string;
+  servedSource?: 'request' | 'profile' | 'ip' | null;
   saved?: SavedSearch[];
   canSave: boolean;
   onSave: (draft: URLSearchParams) => Promise<void>;
@@ -80,7 +81,7 @@ function Section({ id, title, hint, children }: { id: string; title: string; hin
 }
 const Sub = ({ children }: { children: React.ReactNode }) => <p className="mb-2 text-sm font-medium text-muted-foreground">{children}</p>;
 
-export function AllFiltersDialog({ open, onClose, params, onApply, compact, servedCountry, saved, canSave, onSave, onDeleteSaved, fromSaved, signedIn }: Props) {
+export function AllFiltersDialog({ open, onClose, params, onApply, compact, servedCountry, servedSource, saved, canSave, onSave, onDeleteSaved, fromSaved, signedIn }: Props) {
   const [draft, setDraft] = useState(params);
   const [describe, setDescribe] = useState('');
   const [understood, setUnderstood] = useState<string[]>([]);
@@ -162,15 +163,9 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const total = countData?.total;
   const countLabel = compact || !draftKey ? null : countError ? null : !settled || (countData === undefined) ? '…' : total == null ? null : `${total.toLocaleString()}${countData?.total_capped ? '+' : ''}`;
 
-  const chips = chipsFromParams(draft);
   const kws = terms(g('q'));
-  const basics = [
-    g('company') && { keys: 'company', label: g('company') },
-    g('country') && { keys: 'country', label: countryName(g('country')) },
-    g('workplace_type') && { keys: 'workplace_type', label: WORKPLACE.find((w) => w.value === g('workplace_type'))?.label ?? g('workplace_type') },
-    g('date') && { keys: 'date', label: DATES.find((d) => d.value === g('date'))?.label ?? g('date') },
-  ].filter(Boolean) as { keys: string; label: string }[];
-  const activeCount = basics.length + chips.length + kws.length;
+  const applied = appliedFilters(draft, servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined);
+  const activeCount = applied.length + kws.length;
 
   const runDescribe = () => {
     const t = describe.trim();
@@ -244,13 +239,11 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               className="h-9 min-w-0 flex-1 rounded-xs border border-border-strong bg-card px-3 text-base outline-none placeholder:text-muted-foreground/80 focus:border-foreground" />
             <Button type="submit" size="md" disabled={!describe.trim()}>Understand</Button>
           </form>
-          {(chips.length > 0 || kws.length > 0 || basics.length > 0 || understood.length > 0) && (
+          {(kws.length > 0 || understood.length > 0 || profileNote) && (
             <div className="mt-2.5 flex max-h-[4.5rem] flex-wrap overflow-y-auto sm:max-h-none items-center gap-1.5" aria-label="Understood filters">
               {profileNote && <span className="w-full text-xs text-muted-foreground" role="status">{profileNote}</span>}
               {understood.length > 0 && <span className="text-xs text-muted-foreground">Understood: {understood.join(' · ')}</span>}
               {kws.map((kw) => <Pill key={'q' + kw} label={kw} muted onRemove={() => set({ q: kws.filter((x) => x !== kw).join(', ') || null })} />)}
-              {basics.map((c) => <Pill key={c.keys} label={c.label} onRemove={() => set({ [c.keys]: null })} />)}
-              {chips.map((c) => <Pill key={c.keys + c.label} label={c.label} onRemove={() => setDraft((d) => removeChip(d, c.keys))} />)}
             </div>
           )}
         </div>
@@ -272,6 +265,20 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           </nav>
 
           <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+            <section aria-labelledby="af-applied" className="mb-8 rounded-md border border-border bg-muted/40 p-4">
+              <h3 id="af-applied" className="text-base font-semibold text-foreground">Applied ({applied.length})</h3>
+              {applied.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">Nothing narrows your results.</p> : (
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {applied.map((f) => (
+                    <li key={f.id + f.label} className="inline-flex items-center gap-1 rounded-full bg-tint-blue py-1 pl-3 pr-1.5 text-sm font-medium text-foreground">
+                      {f.label} <span className="text-xs font-normal text-muted-foreground">{SOURCE_LABEL[f.source]}</span>
+                      <button type="button" onClick={() => setDraft((d) => f.without(d))} aria-label={`Remove ${f.label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"><X className="size-3.5" /></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
             <Section id="role" title="Role & seniority">
               <div><Sub>Field</Sub><Chips label="Field" options={entries(CATEGORIES)} value={[g('job_category')]} onPick={(v) => pickOne('job_category', v)} counts={counts('category')} /></div>
               <div><Sub>Seniority</Sub><Chips label="Seniority" options={entries(SENIORITY)} value={[g('seniority')]} onPick={(v) => pickOne('seniority', v)} counts={counts('seniority')} /></div>
@@ -285,6 +292,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                   <option value={ANYWHERE}>Anywhere</option>
                   {(countriesData?.countries ?? countries()).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                 </select>
+                {!g('country') && g('anywhere') !== '1' && servedCountry && <p className="mt-1 text-xs text-muted-foreground">{servedCountry && servedSource === 'profile' ? 'From your profile' : 'Detected from your location'}. Pick another, or Anywhere, to change it.</p>}
               </div>
               <div><Sub>Cities</Sub><Chips label="Cities" options={CITIES.map((c) => ({ value: c, label: c }))} value={list('cities')} onPick={(v) => toggleList('cities', v)} counts={counts('city')} /></div>
             </Section>

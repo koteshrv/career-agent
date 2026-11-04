@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { Search, X, SlidersHorizontal } from 'lucide-react';
-import { AllFiltersDialog, DATES, WORKPLACE } from './AllFiltersDialog';
+import { AllFiltersDialog } from './AllFiltersDialog';
+import { appliedFilters, SOURCE_LABEL } from '../lib/appliedFilters';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
@@ -43,25 +44,21 @@ interface JobsToolbarProps {
   /** The country the API applied when the request named none (response `country`). */
   servedCountry?: string;
   /** Why the API chose that country: the request, the profile, or the visitor's IP. */
+  servedSource?: 'request' | 'profile' | 'ip' | null;
   /** Filters the API accepted but does not apply yet (response `parsed.ignored`). */
   ignored?: string[];
 }
 
 /** Search with keyword chips plus three filters, owned by the Jobs page. */
-export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, ignored }: JobsToolbarProps) {
+export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, servedSource, ignored }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
-  const countryParam = searchParams.get('country') || '';
-  const workplaceParam = searchParams.get('workplace_type') || '';
-  const dateParam = searchParams.get('date') || '';
-  const companyParam = searchParams.get('company') || '';
   const keywords = useMemo(() => queryParam.split(',').map((k) => k.trim()).filter(Boolean), [queryParam]);
 
   const { session } = useAuth();
   const toast = useToast();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
-  const anywhere = searchParams.get('anywhere') === '1';
   const filterChips = useMemo(() => chipsFromParams(searchParams), [searchParams]);
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -102,7 +99,8 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   };
 
 
-  const activeCount = [countryParam, workplaceParam, dateParam, companyParam].filter(Boolean).length + keywords.length + filterChips.length + (anywhere ? 1 : 0);
+  const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
+  const applied = appliedFilters(searchParams, implied);
   const savable = Boolean(session) && !compact && !savedError;
   const saveSearch = async (sp: URLSearchParams) => {
     const kw = (sp.get('q') || '').split(',').map((k) => k.trim()).filter(Boolean);
@@ -141,14 +139,10 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  const filterCount = activeCount - keywords.length;
-  const activePills = [
-    companyParam && { keys: 'company', label: companyParam, remove: () => update({ company: null }) },
-    countryParam && { keys: 'country', label: countryName(countryParam), remove: () => update({ country: null }) },
-    anywhere && !countryParam && { keys: 'anywhere', label: 'Anywhere', remove: () => update({ anywhere: null }) },
-    workplaceParam && { keys: 'workplace_type', label: WORKPLACE.find((w) => w.value === workplaceParam)?.label ?? workplaceParam, remove: () => update({ workplace_type: null }) },
-    dateParam && { keys: 'date', label: DATES.find((d) => d.value === dateParam)?.label ?? dateParam, remove: () => update({ date: null }) },
-  ].filter(Boolean) as { keys: string; label: string; remove: () => void }[];
+  const filterCount = applied.length;
+  // The search box already shows the chips for skills, cities and the rest; the row under it adds the others, with their source on hover.
+  const activePills = applied.filter((f) => ['company', 'country', 'anywhere', 'workplace_type', 'date'].includes(f.id))
+    .map((f) => ({ keys: f.id, label: f.label, title: SOURCE_LABEL[f.source], remove: () => { const n = f.without(searchParams); n.delete('job'); setSearchParams(n); } }));
 
   const searchForm = (
       <form
@@ -266,7 +260,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
       {(activePills.length > 0 || keywords.length > 0 || action) && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           {activePills.map((c) => (
-            <span key={c.keys + c.label} className={cn('inline-flex h-6 items-center gap-1 rounded-full pl-2.5 pr-1 text-xs font-medium', c.keys.split(',').some((k) => ignored?.includes(k)) ? 'bg-muted text-muted-foreground' : 'bg-tint-blue text-foreground')} title={c.keys.split(',').some((k) => ignored?.includes(k)) ? 'The server does not apply this filter yet (available soon). Loaded results are filtered where the posting states it.' : undefined}>
+            <span key={c.keys + c.label} className={cn('inline-flex h-6 items-center gap-1 rounded-full pl-2.5 pr-1 text-xs font-medium', c.keys.split(',').some((k) => ignored?.includes(k)) ? 'bg-muted text-muted-foreground' : 'bg-tint-blue text-foreground')} title={c.keys.split(',').some((k) => ignored?.includes(k)) ? 'The server does not apply this filter yet (available soon). Loaded results are filtered where the posting states it.' : c.title}>
               <span className="max-w-[180px] truncate">{c.label}</span>
               <button type="button" onClick={() => c.remove()} aria-label={`Remove filter ${c.label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer">
                 <X className="size-3" />
@@ -286,6 +280,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         onApply={setSearchParams}
         compact={compact}
         servedCountry={servedCountry}
+        servedSource={servedSource}
         saved={saved?.searches}
         canSave={savable}
         onSave={saveSearch}

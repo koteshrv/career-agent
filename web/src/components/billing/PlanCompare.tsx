@@ -19,7 +19,7 @@ const EVERY_PLAN = [
   'Search and filter every indexed posting',
   'Application pipeline and follow-up reminders, on every device you sign in on',
   'Autofill in the browser extension (you click Submit)',
-  'Export your data any time',
+  'The MCP server: search jobs from Claude, ChatGPT and other AI tools',
 ];
 
 /**

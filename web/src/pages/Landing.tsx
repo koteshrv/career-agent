@@ -1,112 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, MousePointerClick, Pause, Play, Bot, Check, X } from 'lucide-react';
+import { Search, MousePointerClick, Bot, Check, X } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
-import { primaryLocation } from '../components/JobRow';
 import { useAuth } from '../context/AuthContext';
-import { DEFAULT_FEED_URL, defaultFeedFetcher, fetcher, type CompaniesResponse, type CountriesResponse, type Job, type JobsResponse } from '../lib/api';
+import { fetcher, type CompaniesResponse, type CountriesResponse } from '../lib/api';
 import { fetchOverview } from '../lib/statsApi';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-// Shown until the bot check passes, and to crawlers: the index totals and six real rows, copied on 3 Nov 2026.
+// Shown until the bot check passes, and to crawlers: the index totals, copied on 3 Nov 2026.
 // Refresh these numbers when the corpus changes materially (live: /v1/companies?limit=1 totals), or the page shows one count, then another.
 // ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
 // except the remote count, which has no endpoint of its own.
 const SNAPSHOT_TOTALS = { active_jobs: 375_000, companies: 11_000 };
-const SAMPLE: Job[] = [
-  { id: '', company: 'Infosys', title: 'iOS Developer', location: 'BANGALORE', url: 'https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-EXTERNAL-254079', created_at: '2026-10-05T06:00:16Z' },
-  { id: '', company: 'Kotak Mahindra Bank', title: 'Premier Acquisition Manager-Sales-Sales', location: 'Hassan, Karnataka, India', url: 'https://hcbt.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/257026', created_at: '2026-10-05T19:44:26Z' },
-  { id: '', company: 'Bajaj Finserv', title: 'Software Engineer', location: 'Pune, MAHARASHTRA, India', url: 'https://bflcareers.peoplestrong.com/job/detail/JR00230190', created_at: '2026-10-05T22:49:42Z' },
-  { id: '', company: 'Virtusa', title: 'Lead Software Engineer', location: 'Hyderabad, Telangana, India', url: 'https://www.virtusa.com/careers/job-search/global/en/job/CREQ253519/Lead-Software-Engineer', created_at: '2026-10-05T07:20:34Z' },
-  { id: '', company: 'Cars24', title: 'Builder - Marketing', location: 'Gurgaon', url: 'https://careers.cars24.com/builder-marketing/?id=a6aa79dcf3f2df', created_at: '2026-10-04T15:55:29Z' },
-  { id: '', company: 'Accenture', title: 'AI / ML Engineer', location: 'Hyderabad, India', url: 'https://www.accenture.com/in-en/careers/jobdetails?id=ATCI-4822036-S1848441_en&title=AI+%2F+ML+Engineer', created_at: '2026-10-05T22:31:46Z' },
-];
-
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-
-/** "4 minutes ago", "yesterday", "11 days ago", from the real date. A date ahead of the clock reads "just now", never in the future. */
-function ago(iso: string, now = Date.now()): string {
-  const secs = Math.max(0, (now - new Date(iso).getTime()) / 1000);
-  if (Number.isNaN(secs)) return '';
-  if (secs < 60) return 'just now';
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-  if (secs < 3600) return rtf.format(-Math.floor(secs / 60), 'minute');
-  if (secs < 86_400) return rtf.format(-Math.floor(secs / 3600), 'hour');
-  if (secs < 30 * 86_400) return rtf.format(-Math.floor(secs / 86_400), 'day');
-  return `on ${shortDate(iso)}`;
-}
-
-/** The first part of the location, with "BANGALORE" shown as "Bangalore". */
-function city(job: Job): string {
-  const first = primaryLocation(job)?.split(',')[0].trim() ?? '';
-  return first === first.toUpperCase() ? first.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : first;
-}
-
-
-/** One just-added posting: logo, title, employer and place, and how long ago we saw it. */
-function Row({ job, sample }: { job: Job; sample: boolean }) {
-  const seen = job.last_verified_at || job.posted_at || job.created_at;
-  const place = city(job);
-  return (
-    <li className="relative flex items-center gap-3.5 bg-card px-4 py-3 hover:bg-muted/60 sm:px-5">
-      <CompanyLogo name={job.company} size={36} className="shrink-0 rounded-xs" />
-      <div className="min-w-0 flex-1">
-        <h3 className="truncate text-base font-medium text-foreground">
-          <Link to={sample ? `/jobs?q=${encodeURIComponent(job.title)}` : `/jobs/${job.id}`} className="after:absolute after:inset-0">{job.title}</Link>
-        </h3>
-        <p className="truncate text-sm text-muted-foreground">{place ? `${job.company} · ${place}` : job.company}</p>
-      </div>
-      <time dateTime={seen} title={new Date(seen).toLocaleString()} className="shrink-0 text-sm tabular-nums text-muted-foreground">
-        {sample ? shortDate(seen) : ago(seen)}
-      </time>
-    </li>
-  );
-}
-
-const ROWS = 8;
-
-/** The newest postings, refreshed while the page is open. Falls back to the saved sample until the feed loads. */
-function JustAdded() {
-  const [paused, setPaused] = useState(false);
-  const { data, error } = useSWR<JobsResponse>(DEFAULT_FEED_URL, defaultFeedFetcher, {
-    revalidateOnFocus: false, shouldRetryOnError: false, refreshInterval: paused ? 0 : 30_000,
-  });
-  // A relative time ("5 minutes ago") must keep moving between refreshes.
-  const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15_000); return () => clearInterval(t); }, []);
-  const live = data?.jobs?.length ? data.jobs.slice(0, ROWS) : null;
-  return (
-    <section aria-labelledby="added" className="mx-auto mt-14 max-w-[820px]">
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 id="added" className="text-xl font-semibold tracking-tight text-foreground">Just added</h2>
-        {live ? (
-          <button type="button" onClick={() => setPaused((p) => !p)} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-            {paused ? <Play aria-hidden="true" className="size-3.5" /> : <Pause aria-hidden="true" className="size-3.5" />}
-            {paused ? 'Resume updates' : 'Pause updates'}
-          </button>
-        ) : (
-          <p role="status" className="text-sm text-muted-foreground">{error ? 'A saved sample. Open the feed for the latest.' : 'A saved sample until the latest load'}</p>
-        )}
-      </div>
-      <ul aria-live="off" className="grid grid-cols-[minmax(0,1fr)] gap-px overflow-hidden rounded-lg border border-border bg-border">
-        {(live ?? SAMPLE).map((job) => <Row key={job.id || job.url} job={job} sample={!live} />)}
-      </ul>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Each one links to the employer’s own site. <Link to="/jobs" className={a}>Browse all jobs</Link>
-      </p>
-    </section>
-  );
-}
-
 /** Employers with a bundled, crisp logo: the hero's wall of names job seekers know. */
 const WALL = [
   'Google', 'HCLTech', 'Microsoft', 'TCS', 'Amazon', 'Accenture', 'Flipkart', 'Stripe', 'Wipro', 'Apple', 'Razorpay', 'Deloitte',
@@ -307,7 +221,6 @@ export function Landing() {
       <div className="pt-2 sm:pt-8">
         <Hero data={overview} totals={totals} />
         <Catalogue data={overview} />
-        <JustAdded />
       </div>
 
       <Band id="what" title="One application for everything." intro="Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
