@@ -119,6 +119,8 @@ beforeEach(async () => {
   await pool.query('TRUNCATE users, subscriptions, jobs, ai_requests CASCADE');
   const counters = await redis.keys('ratelimit:*');
   if (counters.length > 0) await redis.del(...counters);
+  const cursors = await redis.keys('embed:cursor:*');
+  if (cursors.length > 0) await redis.del(...cursors);
   resetEmbedKeys(); // key cooldowns and counters are per process
   embedCalls = [];
   embedDown = false;
@@ -181,6 +183,20 @@ describe.runIf(HAS_VECTOR)('POST /v1/cron/embed', () => {
     expect(embedCalls).toEqual([]);
     delete process.env.AI_DAILY_BUDGET_USD;
     expect((await cron('embed')).json()).toMatchObject({ jobs: 12 });
+  });
+
+  it('scans from a Redis cursor, resets it when nothing is left', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) ids.push(await seedJob({ title: `Engineer ${i}` }));
+    ids.sort();
+    const key = 'embed:cursor:gemini-embedding-2';
+    await redis.set(key, ids[2]); // an earlier call stopped after the third job
+    expect((await cron('embed')).json()).toMatchObject({ jobs: 3 });
+    const done = async () => (await pool.query(`SELECT job_id::text AS id FROM job_embeddings ORDER BY job_id`)).rows.map((r) => r.id);
+    expect(await done()).toEqual(ids.slice(3));
+    expect(await redis.get(key)).toBeNull(); // the scan ran dry: next call starts over
+    expect((await cron('embed')).json()).toMatchObject({ jobs: 3 });
+    expect(await done()).toEqual(ids);
   });
 
   it('leaves everything for the next run when the embedding API fails', async () => {

@@ -317,18 +317,44 @@ async function embedProfiles(log: FastifyBaseLogger): Promise<number> {
   return done;
 }
 
+/** One query on its own connection with a longer statement_timeout (EMBED_SCAN_TIMEOUT_MS, default 120 s) than the pool's 10 s:
+ * the missing-embedding anti-join reads past every already-embedded row before the cursor. */
+async function scanQuery(sql: string, params: unknown[]) {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`SET LOCAL statement_timeout = ${Math.floor(num('EMBED_SCAN_TIMEOUT_MS', 120_000))}`);
+    const res = await c.query(sql, params);
+    await c.query('COMMIT');
+    return res;
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
+export const embedCursorKey = (model: string) => `embed:cursor:${model}`;
+
 async function embedJobs(log: FastifyBaseLogger): Promise<number> {
   const model = embedModel();
-  const { rows: today } = await pool.query(`SELECT COUNT(*)::int AS n FROM job_embeddings WHERE created_at >= ${DAY_START}`);
+  const { rows: today } = await scanQuery(`SELECT COUNT(*)::int AS n FROM job_embeddings WHERE created_at >= ${DAY_START}`, []);
   let left = embedDailyMax() - today[0].n;
   let done = 0;
-  let cursor = '00000000-0000-0000-0000-000000000000';
+  // The keyset cursor survives between calls (Redis; a rejected command just restarts from the beginning), so a call resumes
+  // where the last stopped instead of re-reading every embedded row; it resets once a scan finds nothing. A job changed
+  // behind the cursor is picked up on the next pass.
+  const ck = embedCursorKey(model);
+  let cursor = await redis.get(ck).catch(() => null) ?? ZERO_UUID;
+  if (!/^[0-9a-f-]{36}$/.test(cursor)) cursor = ZERO_UUID;
   while (left > 0) {
     // PAGE jobs per scan, embedded BATCH at a time. Keyset on the primary key: ordering the anti-join by created_at
     // sorted every matching row on each scan, past the pool's 10 s statement_timeout at 280k jobs.
     const params: unknown[] = [model, Math.min(PAGE, left), cursor];
     const scope = await countryScope((v) => `$${params.push(v)}`);
-    const { rows } = await pool.query(
+    const { rows } = await scanQuery(
       `SELECT j.id::text, j.title, j.company, j.location, ${EMBED_INPUT_HASH} AS hash,
               j.skills, j.structured_metadata->>'seniority' AS seniority, j.workplace_type AS workplace,
               left(coalesce(j.cleaned_description, j.raw_description, ''), ${JD_CHARS}) AS jd
@@ -338,7 +364,7 @@ async function embedJobs(log: FastifyBaseLogger): Promise<number> {
        ORDER BY j.id LIMIT $2`,
       params
     );
-    if (!rows.length) break;
+    if (!rows.length) { await redis.del(ck).catch(() => {}); break; }
     cursor = rows[rows.length - 1].id;
     for (let i = 0; i < rows.length; i += BATCH) {
       const batch = rows.slice(i, i + BATCH);
@@ -366,6 +392,7 @@ async function embedJobs(log: FastifyBaseLogger): Promise<number> {
       }
       done += batch.length;
     }
+    await redis.set(ck, cursor, 'EX', 7 * 86400).catch(() => {});
     left -= rows.length;
   }
   return done;
