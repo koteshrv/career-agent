@@ -49,6 +49,9 @@ export function AccountMenu() {
         <Link to="/pricing">Upgrade to Pro</Link>
       </Button>
     )}
+    {subscription.plan !== 'free' && !BETA_FREE && (
+      <span className="ml-1 inline-flex h-5 items-center rounded-full border border-border px-1.5 text-[11px] font-semibold leading-none text-muted-foreground">Pro</span>
+    )}
     <div className="relative ml-1">
       <button
         ref={triggerRef}
