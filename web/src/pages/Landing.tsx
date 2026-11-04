@@ -6,7 +6,6 @@ import { Search, MousePointerClick, Pause, Play, Bot, Check, X } from 'lucide-re
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
-import { MatchPanel, ResumeDropZone, useResumePreview } from '../components/landing/ResumeDrop';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { primaryLocation } from '../components/JobRow';
@@ -150,7 +149,7 @@ function McpBanner() {
 }
 
 /** The hero: one search box, and the biggest categories and places as one-tap searches. */
-function Hero({ data, totals, preview }: { data?: Overview; totals: { active_jobs: number; companies: number }; preview: ReturnType<typeof useResumePreview> }) {
+function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const n = (v: number) => v.toLocaleString();
@@ -184,7 +183,6 @@ function Hero({ data, totals, preview }: { data?: Overview; totals: { active_job
         </label>
         <Button type="submit" variant="primary" size="lg" className="h-12 px-6">Search</Button>
       </form>
-      <ResumeDropZone preview={preview} />
       {(categories.length > 0 || places.length > 0) && (
         <div className="mx-auto mt-6 flex max-w-[760px] flex-wrap justify-center gap-2">
           <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
@@ -299,7 +297,6 @@ function Band({ id, title, intro, panel, children }: { id: string; title: string
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
-  const preview = useResumePreview();
   // Same key as the jobs toolbar. The snapshot shows (static, no animation) until the live totals arrive, then swaps in place.
   const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
   const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
@@ -311,15 +308,9 @@ export function Landing() {
   return (
     <Page width="full">
       <div className="pt-2 sm:pt-8">
-        <Hero data={overview} totals={totals} preview={preview} />
-        {preview.state.kind === 'done' ? (
-          <MatchPanel state={preview.state} onClear={preview.clear} />
-        ) : (
-          <>
-            <Catalogue data={overview} />
-            <JustAdded />
-          </>
-        )}
+        <Hero data={overview} totals={totals} />
+        <Catalogue data={overview} />
+        <JustAdded />
       </div>
 
       <Band id="what" title="One application for everything." intro="Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">

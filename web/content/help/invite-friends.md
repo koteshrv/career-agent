@@ -1,6 +1,6 @@
 ---
 title: Invite friends, get AI credits
-description: How invite links work, how many credits you and a friend get, the monthly cap, the 60-day expiry, and the rules that keep invites fair.
+description: How invite links work, how many credits you and a friend get, the 50-credit cap, the 60-day expiry, and the rules that keep invites fair.
 date: 2026-10-19
 hidden: true
 order: 4.6
@@ -26,9 +26,9 @@ Invite credits sit on top of your monthly [AI credits](/help/ai-credits):
 
 Your credits meter shows them as, for example, "+20 bonus (expires 18 Dec 2026)".
 
-## The monthly cap
+## The cap
 
-You earn credits for up to **10 friends a calendar month**. Friends can still join with your link after that; they are counted, but neither of you gets credits for them. The count starts again on the 1st.
+You can earn up to **50 credits** in total from invites. Friends can still join with your link after that; they are counted, but you get no more credits for them, and a friend's own 20 credits are unaffected.
 
 ## What counts as an invite
 

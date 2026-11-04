@@ -25,7 +25,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'Does it renew? Can I get a refund?',
-    a: <>Passes are one payment with no auto-renew, so there is nothing to cancel: your plan runs to the end of the period you paid for, then moves to Free, and nothing is deleted. No refunds once the pass is used; a payment taken twice by mistake is always refunded. Every payment comes with a receipt, and the price you see is the whole amount, with no GST added on top. <Link to="/help/billing-and-refunds" className={a}>Billing and refunds</Link> has the details.</>,
+    a: <>Passes are one payment with no auto-renew, so there is nothing to cancel: your plan runs to the end of the period you paid for, then moves to Free, and nothing is deleted. No refunds once the pass is used; a payment taken twice by mistake is always refunded. Every payment comes with a receipt by email. The price is ₹149 as shown at checkout. No GST is charged. <Link to="/help/billing-and-refunds" className={a}>Billing and refunds</Link> has the details.</>,
   },
   {
     q: 'What if I run out of AI credits?',
@@ -175,7 +175,7 @@ function PricingPlans() {
 
       <div className="mt-10 flex items-start gap-3 rounded-md border border-border p-4 text-sm">
         <Gift aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <p className="text-muted-foreground"><span className="text-foreground">Bring a friend.</span> When someone signs up through your invite link, you each get 20 bonus AI credits that last 60 days (up to 10 rewarded invites a month). Find your link in <Link to="/account" className={a}>Account</Link>.</p>
+        <p className="text-muted-foreground"><span className="text-foreground">Bring a friend.</span> When someone signs up through your invite link, you each get 20 bonus AI credits that last 60 days. You can earn up to 50 credits from invites in total. Find your link in <Link to="/account" className={a}>Account</Link>.</p>
       </div>
 
       <Section title="Questions" id="faq">
