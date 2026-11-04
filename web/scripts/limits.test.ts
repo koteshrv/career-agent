@@ -83,11 +83,11 @@ test('resume_limit for the paid plan says the account limit', () => {
 });
 
 test('allowanceLeft on the credit pool: calls that still fit at their weight', () => {
-  const usage = { creditsIncluded: 10, creditsUsed: 8.5, credits: { used: 8.5, limit: 10 } };
+  const usage = { creditsIncluded: 10, creditsUsed: 9.5, credits: { used: 9.5, limit: 10 } };
   assert.equal(allowanceLeft(usage, 'ai_drafts'), 1);
-  assert.equal(allowanceLeft(usage, 'ai_tailor'), 0); // needs 2
-  assert.equal(allowanceLeft(usage, 'answer'), 6);
-  assert.equal(allowanceLeft({ ...usage, weights: { tailor: 1 } }, 'ai_tailor'), 1);
+  assert.equal(allowanceLeft(usage, 'ai_tailor'), 0); // needs 1
+  assert.equal(allowanceLeft(usage, 'answer'), 2);
+  assert.equal(allowanceLeft({ ...usage, weights: { tailor: 0.5 } }, 'ai_tailor'), 1);
 });
 
 test("allowanceLeft: the feature's own allowance, or the older API's shared credits", () => {
