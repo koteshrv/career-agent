@@ -15,3 +15,10 @@ describe('parseEvaluations accepts the shapes models return', async () => {
   it('another list name, ignoring unknown ids', () => expect(parseEvaluations(JSON.stringify({ evaluations: [row, { ...row, id: 'zzz' }] }), ['a'])).toHaveLength(1));
   it('still rejects text with nothing usable', () => expect(() => parseEvaluations('{"results": []}', ['a'])).toThrow('no usable evaluations'));
 });
+
+describe('parseMappings accepts the object and the bare list', async () => {
+  const { parseMappings } = await import('../src/saas/ai');
+  const list = [{ i: 0, key: 'email', shape: 'text' }, { i: 1, key: 'noticeDays' }];
+  it('{"mappings": [...]}', () => expect(parseMappings(JSON.stringify({ mappings: list }), 2)[0]).toEqual({ key: 'email', shape: 'text' }));
+  it('a bare list (Gemini Flash-Lite)', () => expect(parseMappings(JSON.stringify(list), 2)[1]).toEqual({ key: 'noticeDays' }));
+});

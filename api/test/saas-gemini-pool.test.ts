@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { redis } from '../src/redis';
 import { costUsd } from '../src/saas/caps';
 import {
-  AiUnavailable, DEFAULT_ANSWER_MODELS, DEFAULT_MODELS, generateOnPool, resetGeminiPool, secondsToPacificMidnight,
+  AiUnavailable, DEFAULT_ANSWER_MODELS, DEFAULT_MODELS, generateOnPool, modelCaps, requestBody, resetGeminiPool, secondsToPacificMidnight,
 } from '../src/saas/gemini-pool';
 
 const ENV = ['GEMINI_API_KEY', 'GEMINI_API_KEYS', 'GEMINI_API_KEY_ANSWER', 'GEMINI_API_KEYS_ANSWER', 'GEMINI_MODEL', 'GEMINI_MODELS',
-  'GEMINI_MODEL_ANSWER', 'GEMINI_MODELS_ANSWER'];
+  'GEMINI_MODEL_ANSWER', 'GEMINI_MODELS_ANSWER', 'GEMINI_MODELS_EVALUATE', 'GEMINI_MODELS_AUTOFILL'];
 
 /** Each call records (key, model); `reply(key, model)` decides the response, default 200 with `{"ok":1}`. */
 let calls: { key: string; model: string; body: any }[];
@@ -165,5 +165,33 @@ describe('Gemini slot pool', () => {
     expect(secondsToPacificMidnight(new Date('2026-10-18T06:59:00Z'))).toBe(60); // 23:59 PDT
     expect(secondsToPacificMidnight(new Date('2026-12-18T07:00:00Z'))).toBe(3600); // 23:00 PST
     expect(secondsToPacificMidnight(new Date('2026-12-18T08:00:00Z'))).toBe(86_400); // midnight PST
+  });
+
+  it('builds each model family\'s request from its capabilities: Gemma gets no JSON mode and no thinking config', () => {
+    const cfg = (m: string) => requestBody('p', 50, m).generationConfig as any;
+    expect(modelCaps('gemma-4-26b-a4b-it')).toEqual({ jsonMode: false, thinkingBudget0: false, temperature: true, thinkingLevel: true });
+    expect(cfg('gemma-4-26b-a4b-it')).toEqual({ maxOutputTokens: 50, temperature: 0.3, thinkingConfig: { thinkingLevel: 'minimal' } });
+    expect(modelCaps('gemma-4-31b-it').thinkingLevel).toBe(false);
+    expect(cfg('gemma-4-31b-it')).toEqual({ maxOutputTokens: 50 + 4096, temperature: 0.3 }); // rejects thinkingLevel; thoughts get headroom
+    process.env.GEMMA_THINKING_LEVEL = 'default'; // default thinking: no config, headroom for the thoughts that count against the cap
+    expect(cfg('gemma-4-26b-a4b-it')).toEqual({ maxOutputTokens: 50 + 4096, temperature: 0.3 });
+    delete process.env.GEMMA_THINKING_LEVEL;
+    expect(cfg('gemini-3.5-flash-lite')).toEqual({ responseMimeType: 'application/json', maxOutputTokens: 50 });
+    expect(cfg('gemini-2.5-flash')).toEqual({ responseMimeType: 'application/json', maxOutputTokens: 50, temperature: 0.3, thinkingConfig: { thinkingBudget: 0 } });
+    expect(cfg('gemini-2.5-pro').thinkingConfig).toBeUndefined();
+    expect(cfg('some-future-model')).toEqual({ responseMimeType: 'application/json', maxOutputTokens: 50 }); // unknown: the safest shape
+    expect(requestBody('p', 1, 'gemma-4-31b-it').contents).toEqual([{ role: 'user', parts: [{ text: 'p' }] }]); // no systemInstruction anywhere
+  });
+
+  it('GEMINI_MODELS_<FEATURE> overrides one feature and falls back to its chain; the answer chain keeps the default one behind it', async () => {
+    process.env.GEMINI_API_KEY = 'k';
+    process.env.GEMINI_MODELS_EVALUATE = 'gemma-4-31b-it';
+    await generateOnPool('p', 10, 'default', fakeFetch, undefined, 'evaluate');
+    await generateOnPool('p', 10, 'default', fakeFetch, undefined, 'tailor');
+    expect(calls.map((c) => c.model)).toEqual(['gemma-4-31b-it', DEFAULT_MODELS[0]]);
+    process.env.GEMINI_MODELS_AUTOFILL = 'gemini-3.1-flash-lite';
+    await generateOnPool('p', 10, 'answer', fakeFetch, undefined, 'autofill');
+    await generateOnPool('p', 10, 'answer', fakeFetch, undefined, 'answer');
+    expect(calls.slice(2).map((c) => c.model)).toEqual(['gemini-3.1-flash-lite', DEFAULT_ANSWER_MODELS[0]]);
   });
 });
