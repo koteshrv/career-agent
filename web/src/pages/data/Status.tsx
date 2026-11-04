@@ -75,6 +75,10 @@ export function Status() {
             ))}
           </ul>
 
+          <p className="mt-6 text-sm text-muted-foreground">
+            CareerAgent is run by a small team, and like any online service we can't promise 100% uptime. Short interruptions for maintenance and upgrades are expected. When something is down, it shows here.
+          </p>
+
           <h2 className="mt-8 text-base font-semibold">Past incidents</h2>
           {past.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">No incidents in the last 14 days.</p> : (
             <ul className="mt-2 space-y-4">
