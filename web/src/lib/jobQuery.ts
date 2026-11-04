@@ -12,8 +12,6 @@ export interface PageFilters {
   workplace: string;
   /** The search box's parsed filters and the filter bar's choices, as the page's URL params (see searchFilters.ts). */
   extra?: URLSearchParams;
-  /** Show staffing, scam and ghost postings too. */
-  hidden?: boolean;
   /** The user chose "Anywhere": do not narrow to a country. */
   anywhere?: boolean;
 }
@@ -80,7 +78,6 @@ function addExtra(p: URLSearchParams, f: PageFilters) {
     const skills = (x.get('skills') || '').split(',').filter(Boolean);
     if (skills.length) p.set('q', [...new Set([...(p.get('q') || '').split(',').map((t) => t.trim()).filter(Boolean), ...skills])].join(', '));
   }
-  if (f.hidden) p.set('include_hidden', '1');
   if (f.anywhere) p.set('anywhere', '1');
 }
 

@@ -152,7 +152,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   // Pending count: the same request the page would make, limit=1, after a pause. Counted searches cost quota, so only
   // when the draft is a real filter set and differs from what is applied.
   const draftKey = useMemo(() => {
-    const f = { q: g('q'), company: g('company'), date: g('date'), country: g('country'), workplace: g('workplace_type'), extra: draft, hidden: g('hidden') === '1', anywhere: g('anywhere') === '1' };
+    const f = { q: g('q'), company: g('company'), date: g('date'), country: g('country'), workplace: g('workplace_type'), extra: draft, anywhere: g('anywhere') === '1' };
     return jobsParams('all', f, { roles: '', keywords: '', excludes: '', location: '' }).toString();
   }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
   const [debounced, setDebounced] = useState(draftKey);
@@ -169,7 +169,6 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     g('country') && { keys: 'country', label: countryName(g('country')) },
     g('workplace_type') && { keys: 'workplace_type', label: WORKPLACE.find((w) => w.value === g('workplace_type'))?.label ?? g('workplace_type') },
     g('date') && { keys: 'date', label: DATES.find((d) => d.value === g('date'))?.label ?? g('date') },
-    g('hidden') && { keys: 'hidden', label: 'Hidden jobs shown' },
   ].filter(Boolean) as { keys: string; label: string }[];
   const activeCount = basics.length + chips.length + kws.length;
 
@@ -199,7 +198,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     let pick = ladder[ladder.length - 1];
     for (const rung of ladder) {
       const d = draftWith(rung.updates);
-      const f = { q: d.get('q') || '', company: d.get('company') || '', date: d.get('date') || '', country: d.get('country') || '', workplace: d.get('workplace_type') || '', extra: d, hidden: d.get('hidden') === '1', anywhere: d.get('anywhere') === '1' };
+      const f = { q: d.get('q') || '', company: d.get('company') || '', date: d.get('date') || '', country: d.get('country') || '', workplace: d.get('workplace_type') || '', extra: d, anywhere: d.get('anywhere') === '1' };
       const r = await fetcher(`/v1/jobs?${jobsParams('all', f, { roles: '', keywords: '', excludes: '', location: '' })}&limit=1`).then((x) => x as JobsResponse).catch(() => null);
       if (!r || (r.total ?? 1) > 0) { pick = rung; break; } // no count to go by: keep the strictest that the API accepted
     }
@@ -321,10 +320,6 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
             </Section>
 
             <Section id="other" title="More options">
-              <label className="flex cursor-pointer items-start gap-2 text-sm" title="Staffing agencies, suspected scams and ghost jobs are hidden unless you ask for them">
-                <input type="checkbox" checked={g('hidden') === '1'} onChange={(e) => set({ hidden: e.target.checked ? '1' : null })} className="mt-0.5 size-4 accent-[var(--color-primary)]" />
-                <span>Show hidden jobs<span className="block text-muted-foreground">Staffing agencies, suspected scams and ghost postings.</span></span>
-              </label>
               <div className="sm:hidden">
                 <Sub>Saved searches</Sub>
                 {!signedIn && <p className="text-sm text-muted-foreground">Sign in to save searches.</p>}

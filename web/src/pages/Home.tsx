@@ -74,10 +74,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     workplace: searchParams.get('workplace_type') || '',
     // The search box's parsed filters and the filter bar's choices (see lib/searchFilters.ts).
     extra: extraParams,
-    hidden: searchParams.get('hidden') === '1',
     anywhere: searchParams.get('anywhere') === '1',
   };
-  const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace || extraKey || filters.hidden || filters.anywhere);
+  const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace || extraKey || filters.anywhere);
 
   // For you (signed in, with search defaults) lists the server's ranking of the profile (GET /v1/matches/candidates), best
   // first, with the toolbar's search and filters applied server-side. Each page asks for the next offset. Signed out,
@@ -87,7 +86,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const candQuery = JSON.stringify(candFilters);
   // The Jobs list uses the same server ranking when signed in with a profile, so a reload shows the same order; filters the
   // ranking cannot apply (city, seniority, hidden, anywhere) fall back to the latest-first search.
-  const candActive = Boolean(session) && hasDefaults && (matches || (!extraKey && !filters.hidden && !filters.anywhere));
+  const candActive = Boolean(session) && hasDefaults && (matches || (!extraKey && !filters.anywhere));
   const { data: candPages, error: candError, size: candSize, setSize: setCandSize, isValidating: candValidating, mutate: candMutate } = useSWRInfinite<CandidatesResponse>(
     (i, prev: CandidatesResponse | null) => (!candActive || (prev && !prev.has_more) ? null : ['v1/matches/candidates', candQuery, i]),
     ([, q, i]: [string, string, number]) => {

@@ -23,7 +23,6 @@ function paramsFromSaved(p: Record<string, string>): URLSearchParams {
   if (p.workplace_type) n.set('workplace_type', p.workplace_type);
   if (DAYS_TO_DATE[p.posted_within_days]) n.set('date', DAYS_TO_DATE[p.posted_within_days]);
   for (const k of FILTER_KEYS) if (p[k] != null && p[k] !== '') n.set(k, String(p[k]));
-  if (String(p.include_hidden) === '1' || String(p.include_hidden) === 'true') n.set('hidden', '1');
   if (String(p.anywhere) === '1' || String(p.anywhere) === 'true') n.set('anywhere', '1');
   if (p.nl) {
     const parsed = parseQuery(p.nl);
@@ -62,7 +61,6 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const toast = useToast();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
-  const hiddenOn = searchParams.get('hidden') === '1';
   const anywhere = searchParams.get('anywhere') === '1';
   const filterChips = useMemo(() => chipsFromParams(searchParams), [searchParams]);
   const [input, setInput] = useState('');
@@ -104,7 +102,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   };
 
 
-  const activeCount = [countryParam, workplaceParam, dateParam, companyParam].filter(Boolean).length + keywords.length + filterChips.length + (hiddenOn ? 1 : 0) + (anywhere ? 1 : 0);
+  const activeCount = [countryParam, workplaceParam, dateParam, companyParam].filter(Boolean).length + keywords.length + filterChips.length + (anywhere ? 1 : 0);
   const savable = Boolean(session) && !compact && !savedError;
   const saveSearch = async (sp: URLSearchParams) => {
     const kw = (sp.get('q') || '').split(',').map((k) => k.trim()).filter(Boolean);
@@ -116,7 +114,6 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
       ...(workplace ? { workplace_type: workplace } : {}), ...(days ? { posted_within_days: days } : {}),
     };
     const filters: Record<string, string> = Object.fromEntries(FILTER_KEYS.flatMap((k) => (sp.get(k) ? [[k, sp.get(k)!]] : [])));
-    if (sp.get('hidden') === '1') filters.include_hidden = '1';
     if (sp.get('anywhere') === '1') filters.anywhere = '1';
     const name = kw.join(', ') || label || undefined;
     try {
@@ -151,7 +148,6 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
     anywhere && !countryParam && { keys: 'anywhere', label: 'Anywhere', remove: () => update({ anywhere: null }) },
     workplaceParam && { keys: 'workplace_type', label: WORKPLACE.find((w) => w.value === workplaceParam)?.label ?? workplaceParam, remove: () => update({ workplace_type: null }) },
     dateParam && { keys: 'date', label: DATES.find((d) => d.value === dateParam)?.label ?? dateParam, remove: () => update({ date: null }) },
-    hiddenOn && { keys: 'hidden', label: 'Hidden jobs shown', remove: () => update({ hidden: null }) },
   ].filter(Boolean) as { keys: string; label: string; remove: () => void }[];
 
   const searchForm = (

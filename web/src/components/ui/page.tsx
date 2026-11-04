@@ -64,7 +64,7 @@ export function PageHeader({ title, description, actions, tabs, className }: Pag
 }
 
 /** A titled group of fields or content. Space and a title, not a box, unless `panel`. */
-export function Section({ title, description, children, panel, actions, id }: { title: string; description?: React.ReactNode; children: React.ReactNode; panel?: boolean; actions?: React.ReactNode; id?: string }) {
+export function Section({ title, description, children, panel, actions, id }: { title: string; description?: React.ReactNode; children?: React.ReactNode; panel?: boolean; actions?: React.ReactNode; id?: string }) {
   return (
     <section id={id} aria-labelledby={id ? `${id}-title` : undefined} className={cn('mb-10', panel && 'rounded-md border border-border bg-card p-6')}>
       <div className="flex flex-col items-start gap-2 mb-4 sm:flex-row sm:justify-between sm:gap-3">
