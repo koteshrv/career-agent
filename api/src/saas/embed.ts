@@ -225,12 +225,12 @@ async function embedGemini(
   return { vectors, model, tokens: Math.ceil(texts.reduce((n, t) => n + t.length, 0) / 4) };
 }
 
-async function logEmbed(model: string, tokens: number, status: string) {
+async function logEmbed(model: string, tokens: number, status: string, latencyMs?: number) {
   const free = useOllama() && model === embedModel(); // local model: no spend to account for
   await pool.query(
-    `INSERT INTO ai_requests (id, user_id, feature, model, credits, tokens_in, tokens_out, cost_usd, status)
-     VALUES ($1, NULL, 'embed', $2, 0, $3, 0, $4, $5)`,
-    [randomUUID(), model, tokens, free ? 0 : status === 'ok' && !embedBudgetExempt() ? costUsd(model, tokens, 0) : null, status]
+    `INSERT INTO ai_requests (id, user_id, feature, model, credits, tokens_in, tokens_out, cost_usd, status, latency_ms, credits_q)
+     VALUES ($1, NULL, 'embed', $2, 0, $3, 0, $4, $5, $6, 0)`,
+    [randomUUID(), model, tokens, free ? 0 : status === 'ok' && !embedBudgetExempt() ? costUsd(model, tokens, 0) : null, status, latencyMs ?? null]
   ).catch(() => {});
 }
 
@@ -238,13 +238,14 @@ async function logEmbed(model: string, tokens: number, status: string) {
 async function embedLogged(texts: string[], log: FastifyBaseLogger, kind: 'document' | 'query' = 'document'): Promise<number[][] | null> {
   if (!useOllama() && !embedBudgetExempt() && (await aiPaused(false, log))) return null;
   try {
+    const t0 = Date.now();
     const out = await embedTexts(texts, log, {}, kind);
     // The stored rows are labelled embedModel(): Gemini vectors from a fallback would sit in the wrong vector space.
     if (out.model !== embedModel()) {
       log.warn({ model: out.model }, 'Embedding came from the fallback model, not storing it');
       return null;
     }
-    await logEmbed(out.model, out.tokens, 'ok');
+    await logEmbed(out.model, out.tokens, 'ok', Date.now() - t0);
     return out.vectors;
   } catch (err) {
     if (err instanceof EmbedKeysExhausted) { // not an upstream failure: the caller stops and keeps what it stored

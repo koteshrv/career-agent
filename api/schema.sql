@@ -934,3 +934,13 @@ CREATE TABLE IF NOT EXISTS feed_snapshot_rows (
     posted_at TIMESTAMP WITH TIME ZONE,   -- COALESCE(posted_at, created_at) of the job when ranked
     PRIMARY KEY (key, pos)
 );
+
+-- 0066_ai_request_details (see migrations/0066_ai_request_details.sql). Idempotent.
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS thought_tokens INT;
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS latency_ms INT;
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS attempts SMALLINT;
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS models_tried TEXT;
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS error_code TEXT;
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS credits_q INT;
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS input_chars INT;
+ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS output_chars INT;

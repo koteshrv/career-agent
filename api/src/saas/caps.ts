@@ -90,9 +90,10 @@ const PRICES: Record<string, [number, number]> = {
   'gemini-embedding-001': [0.15, 0],
 };
 const UNKNOWN_PRICE: [number, number] = [0.5, 3];
-export function costUsd(model: string | null | undefined, tokensIn: number, tokensOut: number): number {
+/** Thought tokens are billed as output tokens. */
+export function costUsd(model: string | null | undefined, tokensIn: number, tokensOut: number, thoughtTokens = 0): number {
   const [i, o] = PRICES[model ?? ''] ?? UNKNOWN_PRICE;
-  return (tokensIn * i + tokensOut * o) / 1e6;
+  return (tokensIn * i + (tokensOut + thoughtTokens) * o) / 1e6;
 }
 
 export const embedDailyMax = () => num('EMBED_DAILY_MAX', 50_000);

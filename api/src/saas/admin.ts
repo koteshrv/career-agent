@@ -219,14 +219,15 @@ export async function adminRoutes(app: FastifyInstance) {
     );
     if (!rows[0]) throw new SaasError(404, 'not_found', 'No such user.');
     const account = await accountFor(id);
-    const [subscription, usage, resumes, sessions, profile, recent, invoices, bonus, passes] = await Promise.all([
+    const [subscription, usage, resumes, sessions, profile, recent, invoices, bonus, passes, tokens30] = await Promise.all([
       getSubscription(id),
       getUsage(id, account),
       pool.query('SELECT COUNT(*)::int AS n FROM resumes WHERE user_id = $1', [id]),
       pool.query('SELECT MAX(created_at) AS last_sign_in, MAX(last_seen_at) AS last_seen FROM sessions WHERE user_id = $1', [id]),
       pool.query('SELECT updated_at FROM user_profiles WHERE user_id = $1', [id]),
       pool.query(
-        `SELECT feature, model, credits, status, cost_usd::float AS cost_usd, created_at FROM ai_requests
+        `SELECT feature, model, credits, credits_q, status, cost_usd::float AS cost_usd, tokens_in, tokens_out, thought_tokens, latency_ms, attempts,
+                models_tried, error_code, created_at FROM ai_requests
          WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`, [id]
       ),
       pool.query(
@@ -240,6 +241,11 @@ export async function adminRoutes(app: FastifyInstance) {
         `SELECT id, plan, current_period_end FROM subscriptions
          WHERE user_id = $1 AND provider = 'admin' AND status = 'active' AND current_period_end > now() ORDER BY current_period_end DESC`, [id]
       ),
+      pool.query(
+        `SELECT COALESCE(SUM(tokens_in), 0)::float AS tokens_in, COALESCE(SUM(tokens_out), 0)::float AS tokens_out,
+                COALESCE(SUM(thought_tokens), 0)::float AS thought_tokens, COUNT(*)::int AS requests
+         FROM ai_requests WHERE user_id = $1 AND created_at > now() - interval '30 days'`, [id]
+      ),
     ]);
     reply.header('Cache-Control', 'no-store');
     return {
@@ -248,7 +254,7 @@ export async function adminRoutes(app: FastifyInstance) {
       resumes: resumes.rows[0].n,
       last_sign_in: sessions.rows[0].last_sign_in, last_seen: sessions.rows[0].last_seen,
       profile: { exists: profile.rowCount === 1, updated_at: profile.rows[0]?.updated_at ?? null },
-      recent_ai_requests: recent.rows, invoices: invoices.rows, bonus_credits: bonus.rows, admin_passes: passes.rows,
+      recent_ai_requests: recent.rows, tokens_30d: tokens30.rows[0], invoices: invoices.rows, bonus_credits: bonus.rows, admin_passes: passes.rows,
     };
   });
 

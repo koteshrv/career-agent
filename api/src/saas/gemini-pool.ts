@@ -35,10 +35,63 @@ const DEFAULT_COOLDOWN_S = 20;
 export type Chain = 'default' | 'answer';
 /** A feature name for a per-feature override (GEMINI_MODELS_<FEATURE>); it still belongs to one of the two chains. */
 export type ModelFeature = 'evaluate' | 'draft' | 'tailor' | 'import' | 'autofill' | 'answer';
-export interface GeminiResult { text: string; model: string; tokensIn: number; tokensOut: number; keyIndex: number }
+/** attempts / trail (e.g. 'gemma-4-26b-a4b-it:timeout,gemini-3.5-flash-lite:ok') / sizes only: the log row never holds content. */
+export interface CallInfo { attempts: number; trail: string; inputChars: number; outputChars: number; thoughtTokens: number }
+export interface GeminiResult extends CallInfo { text: string; model: string; tokensIn: number; tokensOut: number; keyIndex: number }
 
 /** Every slot of the chain is exhausted, cooling down or retired: the routes answer 503 ai_unavailable. */
-export class AiUnavailable extends Error {}
+export class AiUnavailable extends Error { info?: Partial<CallInfo> & { code: string } }
+/** Slots answered but failed (timeout, 5xx, empty reply) or the request deadline ran out: the routes answer 502 upstream. */
+export class UpstreamFailed extends Error { info?: Partial<CallInfo> & { code: string } }
+
+/**
+ * Time limits. Per attempt (a slow model must not eat the whole request): GEMINI_TIMEOUT_MS_<FEATURE>, else 25 s for
+ * evaluate/draft/answer/autofill and 45 s for tailor/import, else the old global GEMINI_TIMEOUT_MS, else 75 s. Per request:
+ * GEMINI_DEADLINE_MS (85 s, under Cloudflare's 100 s cut); each attempt gets min(its timeout, time left), and under
+ * MIN_ATTEMPT_MS left no new attempt starts.
+ */
+const FEATURE_TIMEOUT_MS: Record<ModelFeature, number> = { evaluate: 25_000, draft: 25_000, answer: 25_000, autofill: 25_000, tailor: 45_000, import: 45_000 };
+const MIN_ATTEMPT_MS = 5_000;
+const envNum = (name: string, dflt: number) => Number(process.env[name]) || dflt;
+export const attemptTimeoutMs = (feature?: ModelFeature) =>
+  (feature && Number(process.env[`GEMINI_TIMEOUT_MS_${feature.toUpperCase()}`])) || (feature && FEATURE_TIMEOUT_MS[feature]) || envNum('GEMINI_TIMEOUT_MS', 75_000);
+export const deadlineMs = () => envNum('GEMINI_DEADLINE_MS', 85_000);
+
+/**
+ * Per-model circuit breaker, in memory per process. GEMINI_BREAKER_FAILS (3) consecutive timeouts / 5xx / empty replies
+ * within GEMINI_BREAKER_WINDOW_MS (60 s) open it for GEMINI_BREAKER_COOLDOWN_MS (120 s): the model is skipped, so users
+ * do not pay a timeout each while it is flaky. After the cooldown one request probes it (half-open): success closes it,
+ * failure re-opens it. If every model of a chain is open they are all tried anyway. 429s are quota, handled by cooldowns.
+ */
+type Breaker = { fails: number[]; openUntil: number; probeAt: number };
+const breakers = new Map<string, Breaker>();
+const breakerOf = (m: string) => { let b = breakers.get(m); if (!b) breakers.set(m, (b = { fails: [], openUntil: 0, probeAt: 0 })); return b; };
+function breakerAllows(model: string): boolean {
+  const b = breakerOf(model), now = Date.now();
+  if (!b.openUntil) return true;
+  if (now < b.openUntil) return false;
+  if (now - b.probeAt < envNum('GEMINI_BREAKER_COOLDOWN_MS', 120_000)) return false; // a probe is in flight
+  b.probeAt = now;
+  return true;
+}
+function breakerFail(model: string, log?: FastifyBaseLogger) {
+  const b = breakerOf(model), now = Date.now(), win = envNum('GEMINI_BREAKER_WINDOW_MS', 60_000);
+  b.fails = [...b.fails.filter((t) => now - t < win), now];
+  if (b.openUntil || b.fails.length >= envNum('GEMINI_BREAKER_FAILS', 3)) {
+    if (!b.openUntil || now >= b.openUntil) log?.warn({ model, failures: b.fails.length }, 'Gemini circuit breaker opened');
+    b.openUntil = now + envNum('GEMINI_BREAKER_COOLDOWN_MS', 120_000);
+    b.fails = [];
+    b.probeAt = 0;
+  }
+}
+function breakerOk(model: string, log?: FastifyBaseLogger) {
+  const b = breakers.get(model);
+  if (!b) return;
+  if (b.openUntil) log?.info({ model }, 'Gemini circuit breaker closed');
+  b.fails = []; b.openUntil = 0; b.probeAt = 0;
+}
+/** Models whose breaker is open now, for the admin view. */
+export const openBreakers = () => [...breakers].filter(([, b]) => b.openUntil > Date.now()).map(([model, b]) => ({ model, until: new Date(b.openUntil).toISOString() }));
 
 const list = (name: string) => (process.env[name] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const first = (...lists: string[][]) => lists.find((l) => l.length > 0) ?? [];
@@ -89,6 +142,7 @@ export function resetGeminiPool() {
   retiredKeys.clear();
   retiredModels.clear();
   roundRobin.clear();
+  breakers.clear();
 }
 
 export const slotId = (key: string, model: string) => createHash('sha256').update(`${key}\0${model}`).digest('hex').slice(0, 24);
@@ -170,45 +224,76 @@ export function requestBody(prompt: string, maxOutputTokens: number, model: stri
   };
 }
 
-/** One completion on the chain, failing over across slots, at most min(live slots, MAX_TRIES) attempts. */
+/** One completion on the chain, failing over across slots, at most min(live slots, MAX_TRIES) attempts, within the deadline. */
 export async function generateOnPool(
   prompt: string, maxOutputTokens: number, chain: Chain, fetchImpl: typeof fetch, log?: FastifyBaseLogger, feature?: ModelFeature
 ): Promise<GeminiResult> {
   if (!geminiKeys(chain).length) throw new Error('GEMINI_API_KEY is not set');
-  const live = await liveSlots(chain, feature);
+  const started = Date.now();
+  const deadline = started + deadlineMs();
+  const perAttempt = attemptTimeoutMs(feature);
+  const all = await liveSlots(chain, feature);
+  const models = new Set(all.map((s) => s.model));
+  const open = new Set([...models].filter((m) => !breakerAllows(m)));
+  const live = open.size < models.size ? all.filter((s) => !open.has(s.model)) : all;
   const tries = Math.min(live.length, MAX_TRIES);
   const tried = new Set<string>();
+  const trail: string[] = [];
+  let lastCode = '';
+  const fail = (m: string, code: string) => { trail.push(`${m}:${code}`); lastCode = code; };
+  const info = (): CallInfo => ({ attempts: trail.filter((t) => t !== 'deadline').length, trail: trail.join(','), inputChars: prompt.length, outputChars: 0, thoughtTokens: 0 });
   for (let attempt = 0; attempt < tries; attempt++) {
+    const left = deadline - Date.now();
+    if (left < MIN_ATTEMPT_MS) { lastCode = 'deadline'; trail.push('deadline'); break; }
     const slot = pick(live, tried);
     if (!slot) break;
     tried.add(slot.id);
     const st = stateOf(slot.id);
-    const res = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(slot.model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': slot.key },
-        body: JSON.stringify(requestBody(prompt, maxOutputTokens, slot.model)),
-        signal: AbortSignal.timeout(Number(process.env.GEMINI_TIMEOUT_MS) || 75_000), // free-tier Flash-Lite took 25-35 s per call at peak; Cloudflare cuts a request at 100 s
-      }
-    );
+    let res: Response;
+    let body: any;
+    try {
+      res = await fetchImpl(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(slot.model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': slot.key },
+          body: JSON.stringify(requestBody(prompt, maxOutputTokens, slot.model)),
+          signal: AbortSignal.timeout(Math.min(perAttempt, left)),
+        }
+      );
+      if (res.ok) body = await res.json(); // the timeout covers reading the body too
+    } catch (err: any) {
+      fail(slot.model, err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'timeout' : 'network');
+      breakerFail(slot.model, log);
+      log?.warn({ model: slot.model, key: maskKey(slot.key), code: lastCode, ms: Date.now() - started }, 'Gemini attempt failed, trying the next slot');
+      continue;
+    }
     if (res.ok) {
-      st.strikes = 0;
-      const body: any = await res.json();
       // A thinking model may return its thoughts as parts of their own; only the answer is parsed.
       const text = (body?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p?.thought).map((p: any) => p?.text ?? '').join('');
       const finish = body?.candidates?.[0]?.finishReason;
-      log?.[finish && finish !== 'STOP' ? 'warn' : 'info']({ model: slot.model, keyIndex: slot.keyIndex, attempt, finish, maxOutputTokens }, 'Gemini request served');
+      if (!text.trim()) { // empty or cut off before any answer (MAX_TOKENS spent on thoughts): the next model may do better
+        fail(slot.model, finish === 'MAX_TOKENS' ? 'empty_max_tokens' : 'empty');
+        breakerFail(slot.model, log);
+        log?.warn({ model: slot.model, finish }, 'Gemini returned no text, trying the next slot');
+        continue;
+      }
+      st.strikes = 0;
+      breakerOk(slot.model, log);
+      trail.push(`${slot.model}:ok`);
+      log?.[finish && finish !== 'STOP' ? 'warn' : 'info']({ model: slot.model, keyIndex: slot.keyIndex, attempt, attempts: trail.length, ms: Date.now() - started, finish, maxOutputTokens }, 'Gemini request served');
       return {
         text, model: slot.model, keyIndex: slot.keyIndex,
         tokensIn: body?.usageMetadata?.promptTokenCount ?? 0,
         tokensOut: body?.usageMetadata?.candidatesTokenCount ?? 0,
+        ...info(), outputChars: text.length, thoughtTokens: body?.usageMetadata?.thoughtsTokenCount ?? 0,
       };
     }
     // The provider's body is read for its quota fields only; it never reaches logs or the client.
     const text = await res.text().catch(() => '');
     if (res.status === 429 || res.status >= 500) {
-      if (res.status === 429) st.strikes++;
+      if (res.status === 429) st.strikes++; else breakerFail(slot.model, log);
+      fail(slot.model, res.status === 429 ? '429' : '5xx');
       if (res.status === 429 && text.includes('PerDay')) await exhaust(slot, secondsToPacificMidnight(), 'daily quota', log);
       else if (st.strikes >= MAX_429_STRIKES) await exhaust(slot, 3600, `${st.strikes} consecutive 429s`, log);
       else {
@@ -221,14 +306,22 @@ export async function generateOnPool(
     if (res.status === 401 || res.status === 403 || (res.status === 400 && text.includes('API_KEY_INVALID'))) {
       if (!retiredKeys.has(slot.key)) log?.error({ key: maskKey(slot.key), status: res.status }, 'Gemini key rejected, retiring its slots');
       retiredKeys.add(slot.key);
+      fail(slot.model, 'key_rejected');
       continue;
     }
     if (res.status === 404) {
       if (!retiredModels.has(slot.model)) log?.error({ model: slot.model }, 'Gemini model not found, retiring its slots');
       retiredModels.add(slot.model);
+      fail(slot.model, 'model_not_found');
       continue;
     }
-    throw new Error(`gemini responded ${res.status}`);
+    const e = new Error(`gemini responded ${res.status}`);
+    (e as any).info = { ...info(), code: `http_${res.status}` };
+    throw e;
   }
-  throw new AiUnavailable(tried.size ? 'every Gemini slot tried failed' : 'no Gemini slot available');
+  // Slow or broken answers are an upstream failure (502); only quota, retirement or nothing to try is "unavailable" (503).
+  const upstream = /^(timeout|network|5xx|empty|empty_max_tokens|deadline)$/.test(lastCode);
+  const err = upstream ? new UpstreamFailed('every Gemini slot tried failed or ran out of time') : new AiUnavailable(tried.size ? 'every Gemini slot tried failed' : 'no Gemini slot available');
+  err.info = { ...info(), code: lastCode || 'no_slot' };
+  throw err;
 }

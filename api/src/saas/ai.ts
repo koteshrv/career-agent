@@ -11,7 +11,7 @@ import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSch
 import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
 import { applyPlan, describeEdit, promptOutline, type Outline } from './tailor';
 import { getBaseResume, resumeSourceText } from './storage';
-import { AiUnavailable, generateOnPool, type Chain, type ModelFeature } from './gemini-pool';
+import { AiUnavailable, generateOnPool, type CallInfo, type Chain, type ModelFeature } from './gemini-pool';
 import { blockedByCaps, CAP_FEATURES, CAP_UNITS, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
 
 /**
@@ -32,7 +32,7 @@ import { blockedByCaps, CAP_FEATURES, CAP_UNITS, costUsd, limitsFor, monthTokens
 
 // ---------------------------------------------------------------- model
 
-export interface ModelResult { text: string; model: string; tokensIn: number; tokensOut: number }
+export interface ModelResult extends Partial<CallInfo> { text: string; model: string; tokensIn: number; tokensOut: number }
 /** One JSON-mode completion. Tests inject a fake. */
 export interface ModelClient { generateJson(prompt: string, maxOutputTokens: number, chain?: Chain, feature?: ModelFeature): Promise<ModelResult> }
 
@@ -503,14 +503,19 @@ type LoggedFeature = Feature | 'background_match' | 'autofill_map' | 'draft_answ
 
 async function logRequest(row: {
   id: string; userId: string; feature: LoggedFeature; credits: number; status: string; result?: ModelResult;
+  creditsQ?: number; latencyMs?: number; errorCode?: string; info?: Partial<CallInfo>;
 }) {
   const r = row.result;
-  const cost = r ? costUsd(r.model, r.tokensIn, r.tokensOut) : null;
+  const i = r ?? row.info; // on failure the pool's error carries the trail and sizes
+  const cost = r ? costUsd(r.model, r.tokensIn, r.tokensOut, r.thoughtTokens ?? 0) : null;
   await pool
     .query(
-      `INSERT INTO ai_requests (id, user_id, feature, model, credits, tokens_in, tokens_out, cost_usd, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [row.id, row.userId, row.feature, r?.model ?? null, row.credits, r?.tokensIn ?? null, r?.tokensOut ?? null, cost, row.status]
+      `INSERT INTO ai_requests (id, user_id, feature, model, credits, tokens_in, tokens_out, cost_usd, status,
+                                thought_tokens, latency_ms, attempts, models_tried, error_code, credits_q, input_chars, output_chars)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+      [row.id, row.userId, row.feature, r?.model ?? null, row.credits, r?.tokensIn ?? null, r?.tokensOut ?? null, cost, row.status,
+        r?.thoughtTokens ?? null, row.latencyMs ?? null, i?.attempts ?? null, i?.trail?.slice(0, 300) ?? null, row.errorCode ?? null,
+        row.creditsQ ?? 0, i?.inputChars ?? null, i?.outputChars ?? null]
     )
     .catch(() => {}); // the log must never fail a request the user has paid for
 }
@@ -582,19 +587,22 @@ export async function meter<T>(
   if (q > 0 && !r) return { ok: false, code: 'out_of_credits', neededQ: q, leftQ: await leftQuarters(g.userId, g.account) };
   let reserved = q;
   let result: ModelResult | undefined;
+  const t0 = Date.now();
   try {
     result = await call();
     const parsed = parse(result.text);
     const used = Math.min(credits, billed(parsed));
     if (used < credits && r) await refund(g.userId, q - quarters(kind, used), g.account, r);
     reserved = 0;
-    await logRequest({ id, userId: g.userId, feature, credits: used, status: 'ok', result });
+    await logRequest({ id, userId: g.userId, feature, credits: used, status: 'ok', result, creditsQ: quarters(kind, used), latencyMs: Date.now() - t0 });
     return { ok: true, parsed, creditsLeft: (await leftQuarters(g.userId, g.account)) / 4 };
   } catch (err) {
     if (reserved > 0 && r) await refund(g.userId, reserved, g.account, r);
     const status = err instanceof BadOutput ? 'bad_output' : 'upstream_error';
-    await logRequest({ id, userId: g.userId, feature, credits: 0, status, result });
-    log?.warn({ feature, status, err: (err as Error).message }, 'ai request failed');
+    const info = (err as any)?.info as (Partial<CallInfo> & { code: string }) | undefined;
+    const errorCode = err instanceof BadOutput ? 'parse' : info?.code ?? 'error';
+    await logRequest({ id, userId: g.userId, feature, credits: 0, status, result, creditsQ: 0, latencyMs: Date.now() - t0, errorCode, info });
+    log?.warn({ feature, status, errorCode, attempts: info?.attempts ?? result?.attempts, ms: Date.now() - t0, err: (err as Error).message }, 'ai request failed');
     return { ok: false, code: err instanceof AiUnavailable ? 'unavailable' : 'upstream' };
   }
 }

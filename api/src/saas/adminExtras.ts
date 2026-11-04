@@ -4,6 +4,7 @@ import { pool } from '../db';
 import { audit, requireAdmin } from './admin';
 import { getSubscription } from './billing';
 import { SaasError } from './session';
+import { openBreakers } from './gemini-pool';
 
 /** More of the owner's area: growth numbers, revoking a granted pass, CSV exports. Same access rules as admin.ts. */
 
@@ -17,7 +18,63 @@ const cell = (v: unknown) => {
 const toCsv = (cols: string[], rows: Record<string, unknown>[]) =>
   [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n') + '\n';
 
+const dateParam = (v: unknown, name: string) => {
+  if (v === undefined || v === '') return null;
+  const d = new Date(String(v));
+  if (Number.isNaN(d.getTime())) throw new SaasError(400, 'invalid_input', `\`${name}\` must be an ISO date.`);
+  return d;
+};
+const GROUPS: Record<string, string> = {
+  user: `COALESCE(u.email, '(system)')`, model: `COALESCE(r.model, '-')`, feature: 'r.feature', day: `to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
+};
+
 export async function adminExtraRoutes(app: FastifyInstance) {
+  // Token and latency usage of the AI calls, grouped. Metadata only (ai_requests never holds content).
+  app.get('/v1/admin/ai-usage', async (request, reply) => {
+    await requireAdmin(request);
+    const q = request.query as Record<string, string | undefined>;
+    const to = dateParam(q.to, 'to') ?? new Date();
+    const from = dateParam(q.from, 'from') ?? new Date(to.getTime() - 7 * 86_400_000);
+    const group = GROUPS[q.group ?? 'user'];
+    if (!group) throw new SaasError(400, 'invalid_input', '`group` must be user, model, feature or day.');
+    const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 500);
+    const { rows } = await pool.query(
+      `SELECT ${group} AS "group", COUNT(*)::int AS requests, COUNT(*) FILTER (WHERE r.status = 'ok')::int AS ok,
+              COUNT(*) FILTER (WHERE r.status <> 'ok')::int AS failed,
+              COALESCE(SUM(r.tokens_in), 0)::float AS tokens_in, COALESCE(SUM(r.tokens_out), 0)::float AS tokens_out,
+              COALESCE(SUM(r.thought_tokens), 0)::float AS thought_tokens,
+              COALESCE(SUM(r.credits_q), 0)::float / 4 AS credits, COALESCE(SUM(r.cost_usd), 0)::float AS cost_usd,
+              (percentile_cont(0.5) WITHIN GROUP (ORDER BY r.latency_ms))::float AS p50_latency_ms,
+              (percentile_cont(0.95) WITHIN GROUP (ORDER BY r.latency_ms))::float AS p95_latency_ms,
+              COALESCE(COUNT(*) FILTER (WHERE r.attempts > 1)::float / NULLIF(COUNT(*) FILTER (WHERE r.attempts IS NOT NULL), 0), 0)::float AS fallback_rate
+       FROM ai_requests r LEFT JOIN users u ON u.id = r.user_id
+       WHERE r.created_at >= $1 AND r.created_at < $2
+       GROUP BY 1 ORDER BY ${q.group === 'day' ? '1 DESC' : 'requests DESC'} LIMIT $3`,
+      [from, to, limit]
+    );
+    reply.header('Cache-Control', 'no-store');
+    return { from, to, group: q.group ?? 'user', groups: rows, open_breakers: openBreakers() };
+  });
+
+  // One user's AI requests, filtered and paged, for the admin user page.
+  app.get('/v1/admin/users/:id/ai-requests', async (request, reply) => {
+    await requireAdmin(request);
+    const id = (request.params as { id: string }).id;
+    if (!isValidUuid(id)) throw new SaasError(404, 'not_found', 'No such user.');
+    const q = request.query as Record<string, string | undefined>;
+    const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 200);
+    const offset = Math.max(Number(q.offset) || 0, 0);
+    const { rows } = await pool.query(
+      `SELECT feature, model, credits, credits_q, status, cost_usd::float AS cost_usd, tokens_in, tokens_out, thought_tokens, latency_ms,
+              attempts, models_tried, error_code, created_at
+       FROM ai_requests WHERE user_id = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR feature = $3)
+       ORDER BY created_at DESC LIMIT $4 OFFSET $5`,
+      [id, q.status || null, q.feature || null, limit + 1, offset]
+    );
+    reply.header('Cache-Control', 'no-store');
+    return { requests: rows.slice(0, limit), has_more: rows.length > limit };
+  });
+
   app.get('/v1/admin/growth', async (request, reply) => {
     await requireAdmin(request);
     const [signups, active, paid, mrr] = await Promise.all([
