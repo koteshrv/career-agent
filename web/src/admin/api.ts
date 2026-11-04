@@ -43,11 +43,32 @@ export interface AdminUserDetail {
   last_sign_in: string | null;
   last_seen: string | null;
   profile: { exists: boolean; updated_at: string | null };
-  recent_ai_requests: { feature: string; model: string | null; credits: number; status: string; cost_usd: number | null; created_at: string }[];
+  recent_ai_requests: AiRequestRow[];
+  tokens_30d?: { tokens_in: number; tokens_out: number; thought_tokens: number; requests: number };
   invoices: { id: string; provider: string; amount: number; currency: string; status: string; issued_at: string }[];
   admin_passes?: { id: string; plan: string; current_period_end: string }[];
   bonus_credits: { quarters: number; used_quarters: number; reason: string; expires_at: string }[];
 }
+/** One ai_requests row (metadata only). The detail columns are null on rows from before migration 0066. */
+export interface AiRequestRow {
+  feature: string; model: string | null; credits: number; credits_q: number | null; status: string; cost_usd: number | null; created_at: string;
+  tokens_in: number | null; tokens_out: number | null; thought_tokens: number | null; latency_ms: number | null; attempts: number | null;
+  models_tried: string | null; error_code: string | null;
+}
+export interface AiUsageGroup {
+  group: string; requests: number; ok: number; failed: number; tokens_in: number; tokens_out: number; thought_tokens: number; credits: number;
+  cost_usd: number; p50_latency_ms: number | null; p95_latency_ms: number | null; fallback_rate: number;
+}
+export type AiUsageBy = 'user' | 'model' | 'feature' | 'day';
+export const adminAiUsage = (group: AiUsageBy, days: number) =>
+  call<{ groups: AiUsageGroup[]; open_breakers: { model: string; until: string }[] }>(
+    `/v1/admin/ai-usage?group=${group}&limit=200&from=${encodeURIComponent(new Date(Date.now() - days * 86_400_000).toISOString())}`);
+export const adminUserAiRequests = (id: string, f: { status?: string; feature?: string }, offset: number) => {
+  const p = new URLSearchParams({ limit: '50', offset: String(offset) });
+  if (f.status) p.set('status', f.status);
+  if (f.feature) p.set('feature', f.feature);
+  return call<{ requests: AiRequestRow[]; has_more: boolean }>(`/v1/admin/users/${id}/ai-requests?${p}`);
+};
 export interface AdminJob {
   id: string; company: string; title: string; location: string | null; url: string; apply_url: string | null; ats_provider: string | null;
   status: string; is_flagged: boolean; hidden_reason: string | null; hidden_note: string | null; posted_at: string | null; created_at: string;
