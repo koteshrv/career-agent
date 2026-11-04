@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { Search, X, SlidersHorizontal } from 'lucide-react';
 import { AllFiltersDialog } from './AllFiltersDialog';
-import { appliedFilters, SOURCE_LABEL } from '../lib/appliedFilters';
+import { appliedFilters } from '../lib/appliedFilters';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
@@ -50,7 +50,7 @@ interface JobsToolbarProps {
 }
 
 /** Search with keyword chips plus three filters, owned by the Jobs page. */
-export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, servedSource, ignored }: JobsToolbarProps) {
+export function JobsToolbar({ resultSummary, action, note, compact, servedCountry, servedSource }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
   const keywords = useMemo(() => queryParam.split(',').map((k) => k.trim()).filter(Boolean), [queryParam]);
@@ -59,14 +59,14 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const toast = useToast();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
-  // Every active filter, the detected country included, lives in the search box as a removable chip.
+  // Applied filters (detected country included) are only counted on the Filters button and listed in its dialog.
   const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
   const applied = appliedFilters(searchParams, implied);
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setInput(''), [queryParam]);
   // Keep the caret in view: many chips scroll the single line to the end.
-  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length, applied.length]);
+  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length]);
 
   const update = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
@@ -171,25 +171,12 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
               </button>
             </span>
           ))}
-          {applied.map((f) => (
-            <span key={f.id + f.label} title={SOURCE_LABEL[f.source]} className={cn('inline-flex h-7 shrink-0 items-center gap-1 rounded-full pl-3 pr-1.5 text-sm font-medium text-foreground', ignored?.includes(f.id) ? 'bg-muted' : 'bg-tint-blue')}>
-              <span className="max-w-[160px] truncate">{f.label}</span>
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); const next = f.without(searchParams); next.delete('job'); setSearchParams(next); inputRef.current?.focus(); }}
-                aria-label={`Remove ${f.label}`}
-                className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          ))}
           <input
             ref={inputRef}
             type="search"
             enterKeyHint="search"
             aria-label="Describe the job you want, for example: react developer pune 3-5 yrs 20 lpa. Press Enter to search."
-            placeholder={keywords.length || applied.length ? 'Add another keyword or filter' : 'Try "react developer pune 3-5 yrs 20 lpa remote"'}
+            placeholder={keywords.length ? 'Add another keyword' : 'Try "react developer pune 3-5 yrs 20 lpa remote"'}
             value={input}
             onChange={(e) => {
               const v = e.target.value;
@@ -211,7 +198,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
             Press <kbd className="rounded-xs border border-border-strong bg-muted px-1 font-sans">Enter</kbd> to search
           </span>
         )}
-        {(keywords.length > 0 || applied.length > 0 || input) && (
+        {(keywords.length > 0 || input) && (
           <button
             type="button"
             onClick={(e) => {
