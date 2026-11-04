@@ -184,7 +184,7 @@ function PricingPlans() {
         </section>
         </div>
 
-        <section aria-labelledby="credits" className="flex flex-col rounded-md border border-border border-l-4 border-l-dot-blue bg-card p-6 sm:p-8">
+        <section aria-labelledby="credits" className="flex flex-col rounded-md border border-border bg-card p-6 sm:p-8">
           <h2 id="credits" className="text-lg font-semibold text-foreground">What {n(total)} credits buy</h2>
           <p className="mt-1 text-sm text-muted-foreground">One pool for every AI action. A failed request spends nothing.</p>
           {p ? (
