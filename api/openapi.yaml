@@ -1756,8 +1756,10 @@ paths:
     get:
       summary: The owner's inbox (feedback and job reports)
       description: >
-        Newest first, app_feedback merged with job_reports. Only for users whose email is in ADMIN_EMAILS (403
-        otherwise, 401 when signed out). Page with `before` set to the last item's created_at.
+        Newest first, app_feedback merged with job_reports, with triage status and `counts`. Reachable only through the
+        dashboard's admin proxy (x-admin-proxy-token); anything else, including a session cookie, is 401. Page with
+        `before` set to the last item's created_at; filter with `status`, `type`, `from`, `to`. Triage:
+        PATCH /v1/admin/reports/{source}/{id}, POST /v1/admin/reports/bulk, POST /v1/admin/reports/seen.
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: before, in: query, schema: { type: string, format: date-time } }
@@ -1785,8 +1787,25 @@ paths:
                           type: object
                           nullable: true
                           properties: { id: { type: string }, title: { type: string }, company: { type: string }, url: { type: string } }
-        '401': { description: Not signed in. }
-        '403': { description: Not the owner (code forbidden). }
+        '401': { description: Not the dashboard proxy (code unauthenticated). }
+
+  /v1/announcement:
+    get:
+      summary: The live site banner, or null
+      description: Public, cached 30 s. `null` when none is live. Set by the owner via PUT /v1/admin/announcement.
+      responses:
+        '200':
+          description: The banner or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                nullable: true
+                properties:
+                  id: { type: string }
+                  text: { type: string, maxLength: 200 }
+                  severity: { type: string, enum: [info, warning] }
+                  link: { type: object, nullable: true, properties: { href: { type: string }, label: { type: string } } }
 
   /v1/referrals:
     get:

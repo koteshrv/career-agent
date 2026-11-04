@@ -154,7 +154,7 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `EMBED_TPM` / `EMBED_RPM` / `EMBED_RPD` | no | Per-key embedding pacing (28000 tokens/min, 90 requests/min, 950 requests/day). |
 | `MATCH_ALL_USERS` | no | `true`: `POST /v1/cron/match` serves every user with a profile, not only Pro (stage 1 for all, stage 2 for non-Pro limited to `MATCH_DAILY_FREE`); Pro users go first. `GET /v1/matches` and `/candidates` are open to every signed-in user either way. Default off. |
 | `MATCH_DAILY_FREE` | no | Jobs scored per non-Pro user per UTC day when `MATCH_ALL_USERS=true` (default 15, one model call). |
-| `ADMIN_EMAILS` | no | Comma list of owner addresses allowed to read `GET /v1/admin/reports`; unset = nobody. |
+| `ADMIN_EMAILS` | no | Comma list of owner addresses the admin proxy may act as (`/v1/admin/*` accepts only `ADMIN_PROXY_TOKEN` from the dashboard, never a session cookie); unset = nobody. |
 | `FEEDBACK_PER_HOUR` | no | `POST /v1/feedback` per client per hour (default 10). |
 | `EMBED_DAILY_MAX` | no | Jobs `POST /v1/cron/embed` embeds per UTC day (default 50,000). Profiles are not counted. |
 | `GEMINI_EMBED_MODEL` | no | Embedding model (default `gemini-embedding-2`, 768 dimensions). Changing it re-embeds every job and profile, within `EMBED_DAILY_MAX`. |

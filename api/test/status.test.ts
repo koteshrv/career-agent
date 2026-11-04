@@ -23,6 +23,7 @@ const call = (cookie: string | null, method: 'GET' | 'POST' | 'PUT', url: string
 
 beforeAll(async () => {
   process.env.ADMIN_EMAILS = ADMIN;
+  process.env.ADMIN_PROXY_TOKEN = 'proxy-secret-for-tests';
   await app.ready();
 });
 beforeEach(async () => {
@@ -95,17 +96,17 @@ describe('cron and admin routes', () => {
 
   it('guards incident routes and audits the owner creating and resolving', async () => {
     const plain = await user();
-    const owner = await user(ADMIN);
+    const px = { 'x-admin-proxy-token': 'proxy-secret-for-tests', 'x-admin-proxy-email': ADMIN };
     for (const [m, url] of [['POST', '/v1/admin/incidents'], ['POST', '/v1/admin/incidents/1/resolve']] as const) {
       expect((await call(null, m, url, { title: 'x' })).statusCode, 'signed out').toBe(401);
-      expect((await call(plain.cookie, m, url, { title: 'x' })).statusCode, 'non-admin').toBe(404);
+      expect((await call(plain.cookie, m, url, { title: 'x' })).statusCode, 'non-admin').toBe(401);
     }
-    const created = await call(owner.cookie, 'POST', '/v1/admin/incidents', { title: 'Feed delayed', body: 'Pull is late.', severity: 'major', component: 'feed' });
+    const created = await call(null, 'POST', '/v1/admin/incidents', { title: 'Feed delayed', body: 'Pull is late.', severity: 'major', component: 'feed' }, px);
     expect(created.statusCode).toBe(200);
     const id = created.json().id;
-    expect((await call(owner.cookie, 'POST', '/v1/admin/incidents', { title: 'x', severity: 'bogus' })).statusCode).toBe(400);
-    expect((await call(owner.cookie, 'POST', `/v1/admin/incidents/${id}/resolve`)).statusCode).toBe(200);
-    expect((await call(owner.cookie, 'POST', `/v1/admin/incidents/${id}/resolve`)).statusCode).toBe(404);
+    expect((await call(null, 'POST', '/v1/admin/incidents', { title: 'x', severity: 'bogus' }, px)).statusCode).toBe(400);
+    expect((await call(null, 'POST', `/v1/admin/incidents/${id}/resolve`, undefined, px)).statusCode).toBe(200);
+    expect((await call(null, 'POST', `/v1/admin/incidents/${id}/resolve`, undefined, px)).statusCode).toBe(404);
     const { rows } = await pool.query('SELECT action FROM admin_audit ORDER BY id');
     expect(rows.map((r) => r.action)).toEqual(['create_incident', 'resolve_incident']);
     const pub = (await call(null, 'GET', '/v1/status/public')).json();

@@ -22,9 +22,14 @@ async function user(email = `u${++n}-${Date.now()}@example.com`): Promise<U> {
   return { id: rows[0].id, email, cookie: `ca_session=${token}` };
 }
 let admin: U;
-const call = (u: U | null, method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown) =>
-  app.inject({ method, url, headers: { ...json, ...(u ? { cookie: u.cookie } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
-const as = (method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown) => call(admin, method, url, body);
+const PROXY = 'proxy-secret-for-tests';
+const proxyHeaders = (email: string) => ({ 'x-admin-proxy-token': PROXY, 'x-admin-proxy-email': email });
+// The admin reaches /v1/admin/* only through the dashboard proxy; everyone else sends their session cookie, which must not count.
+const call = (u: U | null, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
+  app.inject({ method, url, headers: { ...json, ...(u === admin ? proxyHeaders(ADMIN) : u ? { cookie: u.cookie } : {}) }, payload: body === undefined ? undefined : JSON.stringify(body) });
+const asCookie = (u: U, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
+  app.inject({ method, url, headers: { ...json, cookie: u.cookie }, payload: body === undefined ? undefined : JSON.stringify(body) });
+const as = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) => call(admin, method, url, body);
 
 async function job(company: string, title: string, url = `https://jobs.example.com/${crypto.randomUUID()}`) {
   const { rows } = await pool.query(
@@ -36,6 +41,7 @@ async function job(company: string, title: string, url = `https://jobs.example.c
 
 beforeAll(async () => {
   process.env.ADMIN_EMAILS = ` ${ADMIN.toUpperCase()} , other-admin@example.com`;
+  process.env.ADMIN_PROXY_TOKEN = PROXY;
   await app.ready();
 });
 beforeEach(async () => {
@@ -44,20 +50,25 @@ beforeEach(async () => {
 });
 
 describe('access', () => {
-  it('is 401 signed out and 404 for anyone but an admin, on every route', async () => {
+  it('is 401 for everything but the dashboard proxy, on every route, even with an admin\'s own session cookie', async () => {
     const plain = await user();
     const id = plain.id;
-    const routes: ['GET' | 'POST' | 'DELETE', string, unknown?][] = [
+    const routes: ['GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', string, unknown?][] = [
       ['GET', '/v1/admin/overview'], ['GET', '/v1/admin/users'], ['GET', `/v1/admin/users/${id}`],
       ['POST', `/v1/admin/users/${id}/credits`, { amount: 1, reason: 'x' }], ['POST', `/v1/admin/users/${id}/pass`, { plan: 'pro', days: 1 }],
       ['DELETE', `/v1/admin/users/${id}`, { confirm: plain.email }], ['GET', `/v1/admin/jobs/${id}`],
       ['POST', `/v1/admin/jobs/${id}/hide`, { reason: 'x' }], ['POST', `/v1/admin/jobs/${id}/unhide`], ['DELETE', `/v1/admin/jobs/${id}`],
       ['POST', '/v1/admin/companies/hide', { company: 'x', reason: 'x' }], ['GET', '/v1/admin/payments'],
       ['POST', '/v1/admin/run/embed'], ['GET', '/v1/admin/audit'], ['POST', '/v1/admin/reports/seen'],
+      ['GET', '/v1/admin/reports'], ['PATCH', `/v1/admin/reports/feedback/${id}`, { status: 'seen' }], ['POST', '/v1/admin/reports/bulk', { status: 'seen', items: [{ source: 'feedback', id }] }],
+      ['GET', '/v1/admin/announcement'], ['PUT', '/v1/admin/announcement', { text: 'x' }], ['DELETE', '/v1/admin/announcement'],
+      ['GET', `/v1/admin/users/${id}/activity`], ['GET', '/v1/admin/growth'], ['GET', '/v1/admin/referrals'], ['GET', '/v1/admin/system'],
     ];
     for (const [m, url, body] of routes) {
       expect((await call(null, m, url, body ?? {})).statusCode, `${m} ${url} signed out`).toBe(401);
-      expect((await call(plain, m, url, body ?? {})).statusCode, `${m} ${url} non-admin`).toBe(404);
+      expect((await call(plain, m, url, body ?? {})).statusCode, `${m} ${url} non-admin`).toBe(401);
+      expect((await asCookie(admin, m, url, body ?? {})).statusCode, `${m} ${url} admin cookie`).toBe(401);
+      if (m !== 'DELETE' || url.includes('/jobs/')) expect((await call(admin, m, url, body ?? {})).statusCode, `${m} ${url} proxy`).not.toBe(401);
     }
     expect((await pool.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [id])).rowCount).toBe(1);
   });
@@ -65,7 +76,7 @@ describe('access', () => {
   it('nobody is admin with ADMIN_EMAILS unset', async () => {
     const saved = process.env.ADMIN_EMAILS;
     delete process.env.ADMIN_EMAILS;
-    expect((await as('GET', '/v1/admin/overview')).statusCode).toBe(404);
+    expect((await as('GET', '/v1/admin/overview')).statusCode).toBe(401);
     process.env.ADMIN_EMAILS = saved;
   });
 
@@ -76,7 +87,6 @@ describe('access', () => {
   });
 
   it('accepts the dashboard proxy only with the token, an admin email and no cf-connecting-ip', async () => {
-    process.env.ADMIN_PROXY_TOKEN = 'proxy-secret-for-tests';
     try {
       const go = (h: Record<string, string>) => app.inject({ method: 'GET', url: '/v1/admin/overview', headers: h });
       const ok = { 'x-admin-proxy-token': 'proxy-secret-for-tests', 'x-admin-proxy-email': ` ${ADMIN.toUpperCase()} ` };
@@ -93,7 +103,7 @@ describe('access', () => {
       expect((await pool.query(`SELECT 1 FROM admin_audit WHERE admin_email = $1`, [ADMIN])).rowCount).toBe(1);
       delete process.env.ADMIN_PROXY_TOKEN;
       expect((await go(ok)).statusCode).toBe(401);
-    } finally { delete process.env.ADMIN_PROXY_TOKEN; }
+    } finally { process.env.ADMIN_PROXY_TOKEN = PROXY; }
   });
 });
 
@@ -112,7 +122,7 @@ describe('overview and users', () => {
     expect(typeof o.embeddings.enabled).toBe('boolean');
     if (o.embeddings.enabled) expect(o.embeddings.needed).toBe(1);
     expect(o.reports_unread).toBe(1);
-    expect((await as('POST', '/v1/admin/reports/seen')).statusCode).toBe(204);
+    expect((await as('POST', '/v1/admin/reports/seen')).statusCode).toBe(200);
     o = (await as('GET', '/v1/admin/overview')).json();
     expect(o.reports_unread).toBe(0);
   });
