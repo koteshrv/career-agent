@@ -906,3 +906,8 @@ CREATE TABLE IF NOT EXISTS autofill_label_seen (
     last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (cache_key, user_hash)
 );
+
+-- 0062_feed_covering_index: see migrations/0062_feed_covering_index.sql.
+CREATE INDEX IF NOT EXISTS idx_jobs_feed_cover ON jobs ((COALESCE(posted_at, created_at)) DESC NULLS LAST)
+  INCLUDE (id, country_code, workplace_type, location, group_id, company, posted_at, created_at)
+  WHERE status = 'active' AND is_flagged = false AND hidden_reason IS NULL;

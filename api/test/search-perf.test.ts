@@ -34,3 +34,20 @@ describe('idx_jobs_visible_sort', () => {
     expect(plan).toContain('idx_jobs_visible_sort');
   });
 });
+
+describe('idx_jobs_feed_cover', () => {
+  it('covers the filtered feed: country + posting age is an index-only scan', async () => {
+    const { rows } = await pool.query("SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_jobs_feed_cover'");
+    expect(rows[0].indexdef).toMatch(/INCLUDE \(id, country_code, workplace_type, location, group_id, company, posted_at, created_at\)/);
+    expect(rows[0].indexdef).toMatch(/hidden_reason IS NULL/);
+    await pool.query(`INSERT INTO jobs (id, job_fingerprint, company, title, url, posted_at, country_code, location)
+      SELECT gen_random_uuid(), md5(g::text) || 'f', 'C' || g % 50, 'Dev ' || g, 'https://y/' || g, NOW() - (g || ' minutes')::interval,
+             CASE WHEN g % 3 = 0 THEN 'IN' ELSE 'US' END, 'Pune'
+      FROM generate_series(1, 30000) g`);
+    await pool.query('VACUUM ANALYZE jobs');
+    const plan = (await pool.query(`EXPLAIN SELECT id, COALESCE(group_id, id::text) AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at
+      FROM jobs WHERE is_flagged = false AND status = 'active' AND hidden_reason IS NULL AND country_code = 'IN'
+      AND COALESCE(posted_at, created_at) >= NOW() - INTERVAL '7 days'`)).rows.map((r) => r['QUERY PLAN']).join('\n');
+    expect(plan).toContain('Index Only Scan using idx_jobs_feed_cover');
+  });
+});

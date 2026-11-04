@@ -886,7 +886,9 @@ const CARD_META = `jsonb_strip_nulls(jsonb_build_object(${[
 const COUNT_CAP = 1000;
 /** How many of a search's newest results the match ordering ranks. */
 export const MATCH_POOL = 200;
-const SEARCH_CACHE_MS = 2 * 60_000;
+// Five minutes (was two): warmCached serves the old page while one background load replaces it, so a longer TTL only
+// cuts how often the heavy filtered queries run (each key is re-run at most once per TTL while someone reads it).
+const SEARCH_CACHE_MS = 5 * 60_000;
 
 /**
  * The match count, or null when it cannot be had quickly. Two plans, each with a time budget: the LIMIT plan walks an
@@ -904,7 +906,7 @@ function countMatches(sql: string, params: any[], textSearch: boolean): Promise<
   ]).then((r) => r?.results[0] ?? null);
 }
 
-/** Same searches repeat (popular queries, the same page): two minutes, shared by concurrent readers. */
+/** Same searches repeat (popular queries, the same page): five minutes, shared by concurrent readers. */
 export const searchJobRows = (search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> =>
   warmCached(`search:${crypto.createHash('sha1').update(JSON.stringify(search)).digest('base64url')}`, SEARCH_CACHE_MS, () => searchJobRowsUncached(search));
 
