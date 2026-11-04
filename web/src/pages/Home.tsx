@@ -176,12 +176,16 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return `/v1/jobs?${p.toString()}`;
   };
 
-  const listFetcher = (url: string) => (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>));
+  // Each page remembers the search that produced it (`_k`), so a page kept from the previous search is told apart.
+  const listFetcher = (url: string) => (url === DEFAULT_FEED_URL ? defaultFeedFetcher() : (cachedFetcher(url) as Promise<JobsResponse>)).then((d) => ({ ...d, _k: baseKey }));
+  // keepPreviousData: a new search leaves the old results on screen (dimmed) until the new ones arrive, instead of a skeleton flash.
   const { data, size, setSize, error, mutate, isValidating } = useSWRInfinite<JobsResponse>(getKey, listFetcher, {
     revalidateFirstPage: false,
     revalidateOnFocus: false,
     shouldRetryOnError: false,
+    keepPreviousData: true,
   });
+  const stale = Boolean(data?.[0]) && data![0]._k !== baseKey && isValidating;
 
   const handleRetry = async () => {
     setIsRetrying(true);
@@ -231,6 +235,14 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return merged.sort((a, b) => (evaluationOf(b)?.score ?? -1) - (evaluationOf(a)?.score ?? -1) || placeRank(b, place) - placeRank(a, place));
   }, [rawJobs, excludes, matches, extraParams, evaluationOf, pinnedJobs, fromCand, candidates, fromServer, serverMatches, place, keep]);
 
+  // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
+  const haveRows = rawJobs.length > 0;
+  useEffect(() => {
+    if (!haveRows) return;
+    const t = setTimeout(() => void import('../components/Markdown'), 800);
+    return () => clearTimeout(t);
+  }, [haveRows]);
+
   const total = fromServer ? undefined : data?.[0]?.total;
   const last = data?.[data.length - 1];
   const serverLast = serverData?.[serverData.length - 1];
@@ -255,13 +267,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (!root || !target || isReachingEnd || error || fromCand) return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting) && !isLoadingMore && !isValidating) (fromServer ? setServerSize : setSize)((s) => s + 1);
+        if (entries.some((e) => e.isIntersecting) && !isLoadingMore && !isValidating && !stale) (fromServer ? setServerSize : setSize)((s) => s + 1);
       },
       { root, rootMargin: '0px 0px 1600px 0px' }
     );
     io.observe(target);
     return () => io.disconnect();
-  }, [isReachingEnd, isLoadingMore, isValidating, error, setSize, rawJobs.length, fromServer, fromCand, setServerSize, jobs.length]);
+  }, [isReachingEnd, isLoadingMore, isValidating, stale, error, setSize, rawJobs.length, fromServer, fromCand, setServerSize, jobs.length]);
 
   // Put the list back where this feed was left once enough pages have loaded to reach it, on mount, on a filter change
   // (a different feed, so usually the top) and when a phone closes a posting and the list shows again.
@@ -314,6 +326,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const summary = isLoadingInitialData
     ? 'Loading'
+    : stale
+    ? 'Searching'
     : failedEmpty
     ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
     : total !== undefined && capped?.cap && total > capped.cap
@@ -529,7 +543,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 )}
 
                 {jobs.length > 0 && (
-                  <ul>
+                  <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
                     {jobs.map((job) => (
                       <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={(j) => setJob(j.id)} />
                     ))}

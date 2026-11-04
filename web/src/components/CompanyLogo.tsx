@@ -50,6 +50,8 @@ export function CompanyLogo({ name, size = 28, className = "", fallbackIcon }: C
         <img
           src={src}
           alt={`${name} logo`}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-contain p-[12%]"
           onLoad={(e) => {
             // Google hands back a 16px globe for unknown domains and tiny icons for many known ones; neither survives upscaling.
