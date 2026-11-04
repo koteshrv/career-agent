@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
-import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare } from 'lucide-react';
+import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Dialog } from '../components/ui/dialog';
@@ -28,6 +28,10 @@ import { cn } from '../lib/utils';
 
 type Tab = 'board' | 'followups' | 'stats';
 
+/** The board shows these four; Archived lives behind the header button. */
+const BOARD_STAGES = STATUS_ORDER.filter((s) => s !== 'ARCHIVED');
+const DRAG_TYPE = 'application/x-careeragent-job';
+
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 export function Pipeline({ tab }: { tab: Tab }) {
@@ -37,6 +41,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [nudgeApp, setNudgeApp] = useState<TrackedApplication | null>(null);
   const [deleteApp, setDeleteApp] = useState<TrackedApplication | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const toast = useToast();
 
   const groups = useMemo(() => groupFollowUps(apps), [apps]);
@@ -47,9 +52,14 @@ export function Pipeline({ tab }: { tab: Tab }) {
   }, [apps, query]);
 
   const setStatus = (id: string, status: ApplicationStatus) => {
-    updateApplicationStatus(id, status);
-    refresh();
-    toast(`Moved to ${STATUS_CONFIG[status].label}`);
+    try {
+      updateApplicationStatus(id, status);
+      toast(`Moved to ${STATUS_CONFIG[status].label}`);
+    } catch (e) {
+      toast(`Could not move the job: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      refresh(); // re-reads the store, so a failed move snaps back
+    }
   };
   const confirmDelete = () => {
     if (!deleteApp) return;
@@ -109,6 +119,12 @@ export function Pipeline({ tab }: { tab: Tab }) {
                 />
               </div>
             )}
+            {tab === 'board' && (
+              <Button onClick={() => setArchiveOpen(true)}>
+                <Archive />
+                Archived ({apps.filter((a) => a.status === 'ARCHIVED').length})
+              </Button>
+            )}
             <Button variant="primary" onClick={() => setIsAddOpen(true)}>
               <Plus />
               Add job
@@ -117,13 +133,30 @@ export function Pipeline({ tab }: { tab: Tab }) {
         }
         tabs={tabs}
       />
-      {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <div className="pt-3"><ExtensionCounter /></div>}
+      {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <div className="py-3"><ExtensionCounter /></div>}
 
       {tab === 'board' && (
         <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} />
       )}
       {tab === 'followups' && <FollowUps apps={apps} refresh={refresh} onNudge={setNudgeApp} />}
       {tab === 'stats' && <Stats apps={apps} />}
+
+      <Dialog open={archiveOpen} onClose={() => setArchiveOpen(false)} title="Archived jobs" description="Restore a job to put it back on the board under Saved.">
+        {apps.filter((a) => a.status === 'ARCHIVED').length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing is archived.</p>
+        ) : (
+          <ul className="max-h-[60vh] space-y-2 overflow-y-auto">
+            {apps.filter((a) => a.status === 'ARCHIVED').map((a) => (
+              <li key={a.id} className="flex items-center gap-3 rounded-md border border-border bg-card p-3">
+                <CompanyLogo name={a.company} size={28} className="shrink-0 rounded-xs" />
+                <span className="min-w-0 flex-1 text-sm"><span className="block truncate font-medium text-foreground">{a.title}</span><span className="block truncate text-muted-foreground">{a.company}</span></span>
+                <Button size="sm" onClick={() => setStatus(a.id, 'SAVED')}><ArchiveRestore />Restore</Button>
+                <IconButton label={`Remove ${a.title} from pipeline`} size="sm" tone="danger" onClick={() => { setArchiveOpen(false); setDeleteApp(a); }}><Trash2 /></IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Dialog>
 
       <AddJobDialog
         open={isAddOpen}
@@ -172,6 +205,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
   onDelete: (a: TrackedApplication) => void;
   onAdd: () => void;
 }) {
+  const [over, setOver] = useState<ApplicationStatus | null>(null);
   if (total === 0) {
     return (
       <EmptyState
@@ -199,11 +233,24 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
   return (
     <>
       {/* Board on wide screens */}
-      <div className="hidden lg:flex flex-1 min-h-0 gap-4 overflow-x-auto pb-2">
-        {STATUS_ORDER.map((status) => {
+      <div className="hidden lg:grid flex-1 min-h-0 grid-cols-4 gap-4 pb-2">
+        {BOARD_STAGES.map((status) => {
           const col = apps.filter((a) => a.status === status);
           return (
-            <section key={status} aria-labelledby={`col-${status}`} className="flex min-w-[220px] flex-1 flex-col rounded-md bg-muted/50">
+            <section
+              key={status}
+              aria-labelledby={`col-${status}`}
+              onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(status); } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                const id = e.dataTransfer.getData(DRAG_TYPE);
+                const dragged = apps.find((a) => a.id === id);
+                if (dragged && dragged.status !== status) onStatus(id, status);
+              }}
+              className={cn('flex min-w-0 flex-col rounded-md bg-muted/50 transition-shadow', over === status && 'ring-2 ring-ring')}
+            >
               <h2 id={`col-${status}`} className="flex items-center gap-2 px-4 pt-3.5 pb-2 text-sm font-medium text-foreground">
                 <StatusDot status={status} />
                 {STATUS_CONFIG[status].label}
@@ -221,7 +268,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
 
       {/* Grouped list below lg */}
       <div className="lg:hidden space-y-6">
-        {STATUS_ORDER.map((status) => {
+        {BOARD_STAGES.map((status) => {
           const col = apps.filter((a) => a.status === status);
           if (col.length === 0) return null;
           return (
@@ -251,7 +298,11 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
 }) {
   const needsNudge = (app.status === 'APPLIED' || app.status === 'INTERVIEWING') && !app.followedUp && daysUntilFollowUp(app) <= 2;
   return (
-    <li className="group rounded-md border border-border bg-card p-3.5 shadow-sm">
+    <li
+      draggable
+      onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, app.id); e.dataTransfer.effectAllowed = 'move'; }}
+      className="group rounded-md border border-border bg-card p-3.5 shadow-sm lg:cursor-grab lg:active:cursor-grabbing"
+    >
       <div className="flex items-start gap-3">
         <CompanyLogo name={app.company} size={32} className="mt-0.5 shrink-0 rounded-xs" />
         <div className="min-w-0 flex-1">
