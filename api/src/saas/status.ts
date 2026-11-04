@@ -78,6 +78,8 @@ export function barOf(total: number, failed: number): Bar {
   return total === 0 ? 'none' : failed === 0 ? 'operational' : failed / total >= 0.5 ? 'outage' : 'degraded';
 }
 
+const EXPECTED_PER_HOUR = 12;
+
 export async function publicStatus() {
   const [live, hist, inc] = await Promise.all([
     runChecks(),
@@ -97,12 +99,18 @@ export async function publicStatus() {
   }));
   const components = live.map((c) => {
     const rows = hist.rows.filter((r) => r.component === c.id);
+    // The checks run every 5 min (12 an hour). An hour past the first recorded one with fewer than half of them means nothing was
+    // watching (the host or its link was down), so it counts as an outage rather than as a blank.
+    const first = Math.max(-1, ...rows.map((x) => x.ago));
+    const hourOf = (ago: number) => rows.find((x) => x.ago === ago);
     const bars: Bar[] = Array.from({ length: 24 }, (_, i) => {
-      const r = rows.find((x) => x.ago === 23 - i);
+      const ago = 23 - i, r = hourOf(ago);
+      if (ago > 0 && ago < first && (r?.total ?? 0) < EXPECTED_PER_HOUR / 2) return 'outage';
       return r ? barOf(r.total, r.failed) : 'none';
     });
-    const total = rows.reduce((n, r) => n + r.total, 0);
-    const failed = rows.reduce((n, r) => n + r.failed, 0);
+    let total = rows.reduce((n, r) => n + r.total, 0);
+    let failed = rows.reduce((n, r) => n + r.failed, 0);
+    for (let ago = 1; ago < first; ago++) { const missing = Math.max(0, EXPECTED_PER_HOUR - (hourOf(ago)?.total ?? 0)); total += missing; failed += missing; }
     return { id: c.id, name: c.name, state: c.state, uptime_24h: total ? Math.round((1000 * (total - failed)) / total) / 10 : null, bars };
   });
   let overall = components.reduce<State>((s, c) => worst(s, c.state), 'operational');
