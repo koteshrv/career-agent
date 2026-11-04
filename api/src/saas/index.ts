@@ -13,7 +13,6 @@ import { digestRoutes } from './digest';
 import { feedbackRoutes } from './feedback';
 import { feedRoutes } from './feed';
 import { matchingRoutes } from './matching';
-import { matchPreviewRoutes } from './matchPreview';
 import { nodeTokenRoutes } from './nodeTokens';
 import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
@@ -106,7 +105,6 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(aiRoutes);
   await app.register(profileRoutes);
   await app.register(matchingRoutes);
-  await app.register(matchPreviewRoutes);
   await app.register(digestRoutes);
   await app.register(nodeTokenRoutes);
   await app.register(feedRoutes);
