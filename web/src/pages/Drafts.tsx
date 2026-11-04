@@ -141,7 +141,7 @@ export function Drafts() {
     setChanges(d?.changes ?? []);
     setSavedAt(d?.savedAt ?? null);
     if (d?.baseId) setBaseId(d.baseId);
-    setView('changes');
+    setView(r || t ? 'preview' : 'changes');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const persist = (text: string, changeList: string[]) => {
@@ -179,7 +179,7 @@ export function Drafts() {
     setResumeVersion((v) => v + 1);
     setLegacyPdf(null);
     setChanges(changeList);
-    setView('changes');
+    setView('preview');
     persist(t ?? JSON.stringify(r), changeList);
   };
   const editResume = (r: TailoredResume) => {
@@ -393,16 +393,9 @@ export function Drafts() {
   return (
     <Page width="full">
       <UpgradeDialog open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
-      <PageHeader
-        title="Drafts"
-        description={
-          isResume
-            ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}; the PDF is free.`)
-            : 'Written by AI from your profile and the posting.' + (BETA_FREE ? '' : ` Each draft uses ${fmtCredits(weights.draft)} AI credit${weights.draft === 1 ? '' : 's'}.`) + ' Edit before you send.'
-        }
-      />
+      <PageHeader title="Drafts" description={isResume ? 'A tailored copy of the resume you pick, for one posting.' : 'Written by AI from your profile and the posting.'} className="mb-4" />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)] px-4 sm:px-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(340px,2fr)_minmax(0,3fr)]">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -410,13 +403,18 @@ export function Drafts() {
           }}
           className="min-w-0 space-y-4"
         >
+          <p className="max-w-prose text-sm text-muted-foreground">
+            {isResume
+            ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}; the PDF is free.`)
+            : 'Written by AI from your profile and the posting.' + (BETA_FREE ? '' : ` Each draft uses ${fmtCredits(weights.draft)} AI credit${weights.draft === 1 ? '' : 's'}.`) + ' Edit before you send.'}
+          </p>
           <div>
             <p className="mb-1.5 text-sm font-medium text-foreground">What to draft</p>
             <SegmentedControl ariaLabel="Material" value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.value, label: k.label }))} />
           </div>
           {isResume && (
             <div className="space-y-2">
-              <Field label="Start from" hint={bases.length ? <>Your resumes are under <Link to="/account#resumes" className="underline">Account, Resumes</Link>.</> : 'Your profile, or a resume you upload (PDF, Word, text or your own LaTeX).'}>
+              <Field label="Start from" hint={bases.length ? <>Your resumes are under <Link to="/documents" className="underline">Documents</Link>.</> : 'Your profile, or a resume you upload (PDF, Word, text or your own LaTeX).'}>
                 <div className="flex flex-wrap gap-2">
                   <Select className="min-w-0 flex-1" value={baseId || 'profile'} onChange={(e) => setBaseId(e.target.value)} disabled={busy}>
                     <option value="profile">My profile</option>
