@@ -3,6 +3,15 @@ import { ApiError } from '../lib/saas/client';
 
 export const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong.');
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '-');
+/** "3h ago" style, for scanning; the exact time is the tooltip. */
+export function ago(iso: string, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return 'just now';
+  const units: [number, string][] = [[60, 'm'], [3600, 'h'], [86400, 'd']];
+  if (s < 86400 * 30) { const [d, u] = s < 3600 ? units[0] : s < 86400 ? units[1] : units[2]; return `${Math.floor(s / d)}${u} ago`; }
+  return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
+}
+export const Time = ({ at }: { at: string }) => <time dateTime={at} title={when(at)} className="tabular-nums">{ago(at)}</time>;
 export const num = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString());
 
 /** Loads on mount and on reload(); keeps the last data while reloading. */

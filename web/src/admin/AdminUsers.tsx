@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Dialog } from '../components/ui/dialog';
 import { Field, Input, Select } from '../components/ui/field';
@@ -6,6 +7,7 @@ import { useToast } from '../components/ui/toast';
 import {
   adminCsvUrl, adminDeleteUser, adminGrantCredits, adminGrantPass, adminRevokePass, adminUser, adminUsers, type AdminUserDetail, type AdminUserRow,
 } from './api';
+import { Activity } from './AdminActivity';
 import { Err, Pill, Table, Td, errText, useLoad, when } from './AdminKit';
 
 export function AdminUsers() {
@@ -16,7 +18,9 @@ export function AdminUsers() {
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState<string | null>(params.get('open'));
+  useEffect(() => { if (params.has('open')) setParams({}, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = async (before?: string) => {
     setBusy(true);
@@ -138,6 +142,8 @@ function Detail({ d, reload, onDeleted }: { d: AdminUserDetail; reload: () => vo
           </Table>
         </section>
       )}
+
+      <Activity userId={user.id} />
 
       <section>
         <h3 className="mb-1.5 font-semibold">Recent AI requests</h3>

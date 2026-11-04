@@ -1,23 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Page, PageHeader } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { ApiError } from '../lib/saas/client';
 import {
-  adminAudit, adminCsvUrl, adminGrowth, adminOverview, adminPayments, adminReportsSeen, adminRun, type AdminOverview, type AdminTask,
+  adminAudit, adminCsvUrl, adminGrowth, adminOverview, adminPayments, adminRun, type AdminOverview, type AdminTask, type ReportCounts,
 } from './api';
 import { Err, Pill, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
 import { AdminUsers } from './AdminUsers';
 import { AdminJobs } from './AdminJobs';
 import { AdminReports } from './AdminReports';
+import { AdminAnnouncement } from './AdminAnnouncement';
 import { AdminReferrals } from './AdminReferrals';
 import { System } from './AdminSystem';
 import { NotFound } from './NotFound';
 
 const TABS = [
   ['overview', 'Overview'], ['users', 'Users'], ['jobs', 'Jobs'], ['payments', 'Payments'], ['referrals', 'Referrals'],
-  ['reports', 'Reports'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
+  ['reports', 'Reports'], ['announcement', 'Announcement'], ['tasks', 'Tasks'], ['system', 'System'], ['audit', 'Audit log'],
 ] as const;
 
 /**
@@ -27,6 +28,7 @@ const TABS = [
 export function Admin() {
   const { tab } = useParams();
   const overview = useLoad(adminOverview);
+  const [live, setLive] = useState<ReportCounts | null>(null); // counts from the Reports tab, fresher than the overview
   if (overview.error && !overview.data) {
     if (/not signed in/i.test(overview.error)) {
       return <Page width="narrow" footer={false}><p className="py-12">Your dashboard session has ended. <a href="/" className="underline underline-offset-4">Sign in at the dashboard</a>, then reload.</p></Page>;
@@ -52,8 +54,11 @@ export function Admin() {
                 className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xs px-3 text-sm font-medium transition-colors ${id === current ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
               >
                 {label}
-                {id === 'reports' && overview.data!.reports_unread > 0 && (
-                  <span className="rounded-full bg-destructive px-1.5 text-xs text-destructive-foreground tabular-nums">{overview.data!.reports_unread}</span>
+                {id === 'reports' && (live ?? overview.data!.reports).new > 0 && (
+                  <span
+                    className="rounded-full bg-foreground px-1.5 text-xs text-background tabular-nums"
+                    title={Object.entries(live ?? overview.data!.reports).map(([s, n]) => `${n} ${s}`).join(' · ')}
+                  ><span className="sr-only">New: </span>{(live ?? overview.data!.reports).new}</span>
                 )}
               </Link>
             ))}
@@ -65,7 +70,8 @@ export function Admin() {
       {current === 'jobs' && <AdminJobs />}
       {current === 'payments' && <Payments />}
       {current === 'referrals' && <AdminReferrals />}
-      {current === 'reports' && <Reports onSeen={overview.reload} />}
+      {current === 'reports' && <AdminReports onCounts={setLive} />}
+      {current === 'announcement' && <AdminAnnouncement onChange={overview.reload} />}
       {current === 'tasks' && <Tasks onDone={overview.reload} />}
       {current === 'system' && <System />}
       {current === 'audit' && <Audit />}
@@ -89,7 +95,12 @@ function Overview({ o, reload }: { o: AdminOverview; reload: () => void }) {
           label="Embeddings" value={o.embeddings.enabled ? num(o.embeddings.done) : 'off'}
           sub={o.embeddings.enabled ? `${num(o.embeddings.needed)} to do${pct != null ? ` · ${pct}%` : ''}` : 'pgvector missing'}
         />
-        <Stat label="Unread reports" value={num(o.reports_unread)} sub={<Link to="/reports" className="underline underline-offset-4">Open</Link>} />
+        <Stat label="Reports to triage" value={num(o.reports.new)} sub={<><span>{o.reports.seen} seen · {o.reports.handled} handled · </span><Link to="/reports" className="underline underline-offset-4">Open</Link></>} />
+        <Stat
+          label="Announcement"
+          value={o.announcement ? (o.announcement.live ? 'Live' : o.announcement.active ? 'Scheduled' : 'Off') : 'None'}
+          sub={<>{o.announcement && <span className="block max-w-full truncate">{o.announcement.text}</span>}<Link to="/announcement" className="underline underline-offset-4">{o.announcement ? 'Edit' : 'Set one'}</Link></>}
+        />
       </div>
       <Growth />
       <Button className="mt-4" size="sm" onClick={reload}>Refresh</Button>
@@ -160,11 +171,6 @@ function Payments() {
       </section>
     </div>
   );
-}
-
-function Reports({ onSeen }: { onSeen: () => void }) {
-  useEffect(() => { adminReportsSeen().then(onSeen, () => {}); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
-  return <AdminReports embedded />;
 }
 
 const TASKS: { id: AdminTask; title: string; text: string }[] = [
