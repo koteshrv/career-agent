@@ -126,8 +126,11 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
   const salary = formatSalary(meta?.salary_min, meta?.salary_max, meta?.currency, current.country_code);
 
   const facts: Array<[string, string]> = [];
-  if (workplace) facts.push(['Workplace', workplace.charAt(0).toUpperCase() + workplace.slice(1)]);
-  if (current.employment_type) facts.push(['Type', current.employment_type.replace('_', '-').replace(/^\w/, (c) => c.toUpperCase())]);
+  // Workplace and type sit with the experience chips in the header, not in a block of their own.
+  const metaChips = [
+    workplace && workplace.charAt(0).toUpperCase() + workplace.slice(1),
+    current.employment_type && current.employment_type.replace('_', '-').replace(/^\w/, (c) => c.toUpperCase()),
+  ].filter(Boolean) as string[];
   if (salary && !salaryLpa(current)) facts.push(['Compensation', salary]);
   if (meta?.visa_sponsorship !== null && meta?.visa_sponsorship !== undefined) facts.push(['Sponsorship', meta.visa_sponsorship ? 'Offered' : 'Not offered']);
   if (meta?.clearance_required) facts.push(['Clearance', 'Required']);
@@ -254,9 +257,10 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   {credit.href ? <a href={credit.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">{credit.text}</a> : credit.text}
                 </p>
               )}
-              {chips.length > 0 && (
+              {(chips.length > 0 || metaChips.length > 0) && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {chips.map((c) => <Chip key={c.key} size="sm" tone={c.tone}>{c.label}</Chip>)}
+                  {metaChips.map((m) => <Chip key={m} size="sm" tone="neutral">{m}</Chip>)}
                 </div>
               )}
               {summary && <p className="mt-3 text-sm text-foreground">{summary}</p>}
