@@ -261,7 +261,9 @@ export function firstTexError(log: string): string {
   const i = lines.findIndex((l) => l.startsWith('!'));
   if (i < 0) return 'The LaTeX did not compile.';
   const where = lines.slice(i + 1, i + 8).find((l) => /^l\.\d+/.test(l));
-  return `${lines[i].slice(2).trim()}${where ? ` (line ${where.match(/^l\.(\d+)/)![1]})` : ''}`.slice(0, 300);
+  // The source text TeX stopped at (l.72 \\faPhone ...) names the missing command, which "Undefined control sequence" alone does not.
+  const m = where?.match(/^l\.(\d+)\s*(.*)/);
+  return `${lines[i].slice(2).trim()}${m ? ` (line ${m[1]}${m[2] ? `: ${m[2].trim().slice(0, 60)}` : ''})` : ''}`.slice(0, 300);
 }
 
 /** pdflatex on one document in an empty temp dir: no shell escape, paranoid file access, clean environment. */
