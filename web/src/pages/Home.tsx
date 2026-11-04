@@ -16,6 +16,8 @@ import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
 import { passes, FILTER_KEYS } from '../lib/searchFilters';
 import { Onboarding } from '../components/Onboarding';
+import { AiWorking } from '../components/AiWorking';
+import { Skeleton } from '../components/ui/skeleton';
 import { JobsToolbar } from '../components/JobsToolbar';
 import { ReadingPane } from '../components/ReadingPane';
 import { Button } from '../components/ui/button';
@@ -259,6 +261,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const serverLast = serverData?.[serverData.length - 1];
   const isLoadingInitialData = serverPending || (!fromServer && !nothingToMatch && !data && !error);
   const isLoadingMore = isLoadingInitialData || (fromCand ? candLoadingMore : fromServer ? serverValidating : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
+  // Only promise a resume step to someone who has one; no fake completion, the block just goes when data arrives.
+  const loadSteps = ['Fetching fresh postings', profileReady ? 'Reading your resume and skills' : 'Reading your preferences', profileReady ? 'Matching and ranking for you' : 'Matching with your preferences'];
   const isEmpty = !isLoadingInitialData && !error && jobs.length === 0;
   const isReachingEnd = isEmpty || (fromCand ? candLast?.has_more !== true : fromServer ? (serverLast?.matches.length ?? 0) < PAGE_SIZE : last?.has_more === false);
   // The API stopped this search at the caller's result cap (20 signed out, 200 Free, 400 Pro).
@@ -514,11 +518,14 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
                 {isLoadingInitialData && (
-                  <ul aria-busy="true" aria-label="Loading postings">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                      <JobRowSkeleton key={i} />
-                    ))}
-                  </ul>
+                  <div aria-label="Loading postings">
+                    <AiWorking className="border-b border-border px-5 py-4" steps={loadSteps} stepMs={3500} />
+                    <ul aria-hidden="true">
+                      {Array.from({ length: 6 }).map((_, i) => (
+                        <JobRowSkeleton key={i} />
+                      ))}
+                    </ul>
+                  </div>
                 )}
 
                 {rankingPreparing && (
@@ -626,6 +633,12 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 ) : (
                   <p className="p-6 text-sm text-muted-foreground" aria-busy="true">Loading the posting</p>
                 )}
+              </section>
+            ) : isLoadingInitialData ? (
+              <section aria-hidden="true" className="hidden min-h-0 min-w-0 flex-1 rounded-md border border-border bg-card p-6 lg:block">
+                <Skeleton className="h-6 w-1/2" />
+                <Skeleton className="mt-3 h-4 w-1/3" />
+                <div className="mt-6 space-y-2.5">{['w-full', 'w-11/12', 'w-3/4', 'w-full', 'w-2/3'].map((w, i) => <div key={i} className={cn('ca-shimmer h-3.5 rounded-sm bg-muted', w)} />)}</div>
               </section>
             ) : null}
           </div>

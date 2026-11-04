@@ -68,6 +68,8 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setInput(''), [queryParam]);
+  // Keep the caret in view: many chips scroll the single line to the end.
+  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length]);
 
   const update = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
@@ -166,9 +168,9 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
         )}
       >
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="flex flex-1 flex-wrap items-center gap-1.5 py-1.5 min-w-0 min-[1100px]:flex-nowrap min-[1100px]:overflow-hidden min-[1100px]:py-0">
+        <div className="flex flex-1 flex-nowrap items-center gap-1.5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {keywords.map((kw, idx) => (
-            <span key={`${kw}-${idx}`} className="inline-flex h-7 items-center gap-1 rounded-full bg-muted pl-3 pr-1.5 text-sm font-medium text-foreground">
+            <span key={`${kw}-${idx}`} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-muted pl-3 pr-1.5 text-sm font-medium text-foreground">
               <span className="max-w-[160px] truncate">{kw}</span>
               <button
                 type="button"
@@ -203,7 +205,7 @@ export function JobsToolbar({ resultSummary, action, note, compact, servedCountr
             onKeyDown={(e) => {
               if (e.key === 'Backspace' && !input && keywords.length) applyKeywords(keywords.slice(0, -1));
             }}
-            className="min-w-[140px] flex-1 bg-transparent min-[1100px]:min-w-[80px] text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
+            className="min-w-[80px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
         {input.trim() && (
