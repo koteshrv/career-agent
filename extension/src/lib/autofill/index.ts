@@ -154,7 +154,7 @@ async function fillByDraft(doc: Document, url: string, draft: NonNullable<Autofi
   let choices = 0;
   for (const q of collectQuestions(doc)) {
     if (q.kind !== 'textarea' && CHOICE_KINDS.has(q.kind)) {
-      if (choices >= MAX_CHOICES || !q.required || !q.label || !isEmptyQuestion(q) || SENSITIVE.test(q.label) || isConsentOptions(q.options)) continue;
+      if (choices >= MAX_CHOICES || !q.required || !q.label || !isEmptyQuestion(q) || SENSITIVE.test(q.label) || isConsentOptions(q.options) || /true or false|\bfounded\b|headquarter|\bCEO\b/i.test(q.label)) continue;
       const k = canonicalKey(q.label);
       if (k === 'consent' || k === 'user' || k?.startsWith('eeo:')) continue;
       if (!job) {

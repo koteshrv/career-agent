@@ -45,9 +45,9 @@ export function initPanel(getJob: () => JobDetails | null) {
       .fab { position:absolute; right:0; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 7px; border-radius:10px 0 0 10px; border:1px solid #d0d0d0; border-right:0; background:#fff; color:#171717; font:500 12px/1 inherit; cursor:pointer; box-shadow:-4px 4px 16px -6px rgba(0,0,0,.3); }
       .fab span { writing-mode:vertical-rl; letter-spacing:.02em; }
       .fab:hover { background:#f4f4f4; }
-      .panel { position:absolute; top:0; right:0; bottom:0; width:340px; max-width:100vw; transform:translateX(100%); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; border-left:1px solid #e9e9e9; background:#fff; color:#171717; box-shadow:-16px 0 40px -16px rgba(0,0,0,.35); overflow:auto; }
+      .panel { position:absolute; top:12px; right:12px; bottom:12px; width:330px; max-width:calc(100vw - 24px); border-radius:14px; border:1px solid #e9e9e9; transform:translateX(calc(100% + 24px)); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; background:#fff; color:#171717; box-shadow:0 16px 40px -12px rgba(0,0,0,.4); overflow:auto; }
       .panel.open { transform:none; visibility:visible; transition:transform .2s ease; }
-      .fab.shifted { right:340px; }
+      .fab.shifted { display:none; }
       @media (prefers-reduced-motion: reduce) { .panel { transition:none; } }
       .head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid #e9e9e9; }
       .title { font-size:13px; font-weight:500; line-height:1.3; }
@@ -71,7 +71,7 @@ export function initPanel(getJob: () => JobDetails | null) {
     <div class="panel" role="dialog" aria-label="CareerAgent">
       <div class="head">
         <div><div class="title"></div><div class="sub"></div></div>
-        <button class="x" aria-label="Hide for this tab" title="Hide for this tab">×</button>
+        <button class="x" aria-label="Close" title="Close">×</button>
       </div>
       <div class="body">
         <button class="btn primary autofill">Autofill this application</button>
@@ -120,9 +120,9 @@ export function initPanel(getJob: () => JobDetails | null) {
     if (open) { refreshJob(); refreshResume(); }
   });
   $<HTMLButtonElement>('.x').addEventListener('click', () => {
-    try { sessionStorage.setItem(HIDE_KEY, '1'); } catch {}
-    dismissed = true;
-    host.remove();
+    panel.classList.remove('open');
+    fab.setAttribute('aria-expanded', 'false');
+    fab.classList.remove('shifted');
   });
 
   autofillBtn.addEventListener('click', async () => {
