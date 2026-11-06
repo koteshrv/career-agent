@@ -75,7 +75,7 @@ export default defineContentScript({
 </div>`;
       const $ = <T extends Element>(q: string) => shadow.querySelector(q) as T;
       const card = $<HTMLElement>('.card'), pill = $<HTMLButtonElement>('.pill'), go = $<HTMLButtonElement>('.go');
-      const msg = $<HTMLElement>('.msg'), cost = $<HTMLElement>('.cost'), headMark = $<SVGElement>('.head .mark');
+      const msg = $<HTMLElement>('.msg'), cost = $<HTMLElement>('.cost'), costLabel = $<HTMLElement>('.cost span'), costValue = $<HTMLElement>('.cost b'), headMark = $<SVGElement>('.head .mark');
       const idle = msg.textContent!;
       let running = false;
 
@@ -86,13 +86,17 @@ export default defineContentScript({
         if (running) return;
         running = true;
         go.disabled = true; cost.hidden = true; busy(true);
+        costLabel.textContent = 'Expected AI use'; costValue.textContent = 'up to 0.5 credits';
         msg.classList.add('state'); msg.textContent = 'Reading the form…';
         const t = setTimeout(() => { msg.textContent = 'Writing your answers…'; }, 4000);
         try {
           const r = await request<AutofillResult>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 120_000);
-          const used = r.aiRequests ? ` Used ${r.aiRequests} AI request${r.aiRequests > 1 ? 's' : ''}, up to ${r.aiRequests * 0.25} credits.` : '';
-          msg.textContent = (r.message || (r.success ? 'Done.' : 'Nothing to fill on this page.')) + used;
+          msg.textContent = (r.message || (r.success ? 'Done.' : 'Nothing to fill on this page.')).replace(/ Used \d+ AI requests?, up to [\d.]+ credits?\./, '');
+          const n = r.aiRequests ?? 0;
+          costLabel.textContent = 'AI used this run';
+          costValue.textContent = n ? `${n} request${n > 1 ? 's' : ''} · up to ${n * 0.25} credits` : 'none · 0 credits';
         } catch (e) {
+          costLabel.textContent = 'AI used this run'; costValue.textContent = 'unknown (the run failed)';
           msg.textContent = e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.';
         }
         clearTimeout(t); busy(false);
