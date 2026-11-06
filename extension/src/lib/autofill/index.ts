@@ -148,8 +148,12 @@ export const answerFormWithBackend: NonNullable<AutofillExtras['form']> = (quest
  * /v1/ai/answer-form as ONE request: the account pays per request. Answers come from the profile and resume only;
  * consent, EEO, personal data and company trivia are never sent. A "?" answer leaves the question empty.
  */
+/** Why the last fillByForm left its questions empty (shown after the result), '' when it did not. */
+let formNote = '';
+
 async function fillByForm(doc: Document, url: string, form: NonNullable<AutofillExtras['form']>): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  formNote = '';
   const qs = collectQuestions(doc).filter((q) => {
     const choice = CHOICE_KINDS.has(q.kind);
     if ((!choice && q.kind !== 'textarea') || !q.label || !isEmptyQuestion(q)) return false;
@@ -169,7 +173,10 @@ async function fillByForm(doc: Document, url: string, form: NonNullable<Autofill
       q: q.label.replace(/\s*\*\s*$/, '').slice(0, 300),
       ...(q.options.length ? { options: q.options.slice(0, 40).map((o) => o.slice(0, 120)) } : {}),
     })), job);
-  } catch { return out; } // out of allowance, signed out or offline: the questions stay empty
+  } catch (e) { // out of allowance, signed out or offline: the questions stay empty, and the user is told why
+    formNote = `AI answers skipped: ${e instanceof Error ? e.message : 'the request failed'}`;
+    return out;
+  }
   for (const { n, a } of answers) {
     const q = qs[n - 1];
     const r = a.replace(/[*"]/g, '').trim();
@@ -189,6 +196,7 @@ async function fillByForm(doc: Document, url: string, form: NonNullable<Autofill
     (hit.length ? hit : [q.el]).forEach(markAIMapped);
     out[q.label.slice(0, 60)] = value;
   }
+  if (!Object.keys(out).length) formNote = 'AI had no answer for the open questions from your profile and resume. Add details in your profile and try again.';
   return out;
 }
 
@@ -215,6 +223,7 @@ export async function executeAutofill(
   const ai = await fillByAIMapping(unmapped, profile, ctx, extras.mapLabels ?? mapWithBackend, extras.labelKeys, detectPlatform(url, doc));
   const aiMapped = ai.filled;
   const attached = await attachResume(doc, extras.resume);
+  formNote = '';
   const drafted = extras.form ? await fillByForm(doc, url, extras.form) : {};
   const draftCount = Object.keys(drafted).length;
   const fromBank = filled.filter((f) => f.source === 'bank').length;
@@ -252,7 +261,7 @@ export async function executeAutofill(
     ...(Object.keys(ai.learned).length ? { learnedLabelKeys: ai.learned } : {}),
     message:
       fieldsFilled > 0
-        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}${steps}`
+        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${formNote ? ` ${formNote}` : ''}${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}${steps}`
         : base.message,
   };
 }
