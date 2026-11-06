@@ -90,11 +90,6 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     scan();
-    // The panel stays open across tabs and navigations: read the page again when either changes.
-    const again = (_id: number, info?: { status?: string }) => { if (!info || info.status === 'complete') scan(); };
-    chrome.tabs.onActivated.addListener(again as () => void);
-    chrome.tabs.onUpdated.addListener(again);
-    return () => { chrome.tabs.onActivated.removeListener(again as () => void); chrome.tabs.onUpdated.removeListener(again); };
   }, [scan]);
 
   const tracked = job ? apps.find((a) => (job.url && a.url === job.url) || (a.company.toLowerCase() === job.company.toLowerCase() && a.title.toLowerCase() === job.title.toLowerCase())) ?? null : null;

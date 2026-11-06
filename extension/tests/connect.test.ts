@@ -188,7 +188,7 @@ describe('Store manifest', () => {
     assert.ok(d.length > 0 && d.length <= 132, `${d.length} chars`);
     assert.ok(!cfg.includes('optional_host_permissions'), 'no optional host permissions');
     assert.ok(!cfg.includes('<all_urls>'));
-    assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'sidePanel'\]/);
+    assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage'\]/);
     assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
   });
   it('no self-host routes and no runtime permission requests anywhere in the source', () => {
