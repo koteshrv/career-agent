@@ -612,7 +612,7 @@ app.post('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (requ
     let atsProvider = typeof item.ats_provider === 'string' ? sanitizeText(item.ats_provider).slice(0, 32).toLowerCase() : '';
     if (!atsProvider) {
       try {
-        atsProvider = detectAtsProvider(hostname);
+        atsProvider = detectAtsProvider(parsedUrl.hostname.toLowerCase());
       } catch {
         atsProvider = 'custom';
       }
