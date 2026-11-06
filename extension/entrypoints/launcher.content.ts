@@ -38,14 +38,35 @@ p { margin: 0; color: #525252; }
 [hidden] { display: none !important; }
 .fit { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid rgba(0,0,0,.1); padding-top: 10px; }
 .fit-row { display: flex; justify-content: space-between; align-items: baseline; color: #525252; }
-.fit-row b { color: #171717; font-weight: 600; font-size: 15px; }
+.fit { --tone: #737373; --tint: #f5f5f5; }
+.fit.good { --tone: #15803d; --tint: #ecfdf3; }
+.fit.partial { --tone: #b45309; --tint: #fff7e6; }
+.fit.weak { --tone: #b91c1c; --tint: #fef2f2; }
+.fit-row b { color: var(--tone); background: var(--tint); font-weight: 600; font-size: 13px; padding: 3px 10px; border-radius: 999px; }
+.meter { height: 4px; border-radius: 4px; background: rgba(0,0,0,.08); overflow: hidden; margin: 2px 0 4px; }
+.meter i { display: block; height: 100%; width: var(--pct, 0%); background: var(--tone); border-radius: 4px; }
 .fit-why { font-size: 12px; }
+.bar { height: 2px; margin: -4px 0 -6px; border-radius: 2px; background: rgba(0,0,0,.08); overflow: hidden; opacity: 0; transition: opacity .2s; }
+.card.working .bar { opacity: 1; }
+.bar::after { content: ''; display: block; height: 100%; width: 38%; background: linear-gradient(90deg, transparent, #171717, transparent); }
+.done { color: #15803d; }
 .ghost { text-align: center; padding: 9px 14px; border: 1px solid rgba(0,0,0,.14); border-radius: 10px; background: #fff; }
 .ghost:hover { background: #fafafa; }
 .ghost[disabled] { opacity: .5; cursor: progress; }
 svg { flex: none; display: block; }
 @keyframes go { from { transform: translateX(-5px); opacity: 0; } 55% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(270%); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes grow { from { width: 0; } to { width: var(--pct, 0%); } }
+@keyframes shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes pop { 40% { transform: scale(1.04); } }
 @media (prefers-reduced-motion: no-preference) {
+  .card:not([hidden]) { animation: rise .22s cubic-bezier(.2,.7,.2,1); }
+  .card.working .bar::after { animation: sweep 1.1s ease-in-out infinite; }
+  .go[disabled] { background: linear-gradient(110deg, #171717 35%, #404040 50%, #171717 65%) 150% 0 / 250% 100%; animation: shine 1.4s linear infinite; opacity: 1; }
+  .fit:not([hidden]) { animation: rise .3s cubic-bezier(.2,.7,.2,1); }
+  .fit .meter i { animation: grow .7s cubic-bezier(.2,.7,.2,1); }
+  .card.finished .head { animation: pop .4s ease; }
   .busy path { transform-box: view-box; animation: go .9s cubic-bezier(.2,.7,.2,1) infinite; }
   .busy path:first-child { animation-delay: .12s; }
 }`;
@@ -80,8 +101,9 @@ export default defineContentScript({
 <div class="wrap">
   <div class="card" hidden role="dialog" aria-label="CareerAgent autofill">
     <div class="head">${mark(28)}<span class="wm">career<b>agent</b><i>.fyi</i></span><button class="x" aria-label="Close">×</button></div>
+    <div class="bar"></div>
     <p class="msg">Autofill this application. Fills your details, picks dropdown and yes/no answers, and drafts the written questions from your profile and resume. You review everything before submitting.</p>
-    <div class="fit" hidden><div class="fit-row"><span class="fit-label">Your fit</span><b class="fit-score"></b></div><p class="fit-why"></p></div>
+    <div class="fit" hidden><div class="fit-row"><span class="fit-label">Your fit</span><b class="fit-score"></b></div><div class="meter"><i></i></div><p class="fit-why"></p></div>
     <button class="ghost" hidden>Score this job · 0.5 credits</button>
     <div class="cost"><span>Expected AI use</span><b>up to 0.5 credits</b></div>
     <button class="go">Autofill</button>
@@ -94,7 +116,7 @@ export default defineContentScript({
       const idle = msg.textContent!;
       let running = false;
 
-      const busy = (on: boolean) => { headMark.classList.toggle('busy', on); pill.querySelector('.mark')!.classList.toggle('busy', on); };
+      const busy = (on: boolean) => { card.classList.toggle('working', on); headMark.classList.toggle('busy', on); pill.querySelector('.mark')!.classList.toggle('busy', on); };
       // Fit: a score the account already holds shows for free; otherwise the user may pay 0.5 credit to score this page.
       const fit = $<HTMLElement>('.fit'), scoreBtn = $<HTMLButtonElement>('.ghost');
       const LABEL = { PASS: 'good fit', MARGINAL: 'partial fit', FAIL: 'weak fit' } as const;
@@ -125,6 +147,8 @@ export default defineContentScript({
         $<HTMLElement>('.fit-label').textContent = r.cached ? 'Your fit (already scored)' : 'Your fit';
         $<HTMLElement>('.fit-score').textContent = `${score}% · ${LABEL[verdict]}`;
         $<HTMLElement>('.fit-why').textContent = [reason, gaps.length ? `Missing: ${gaps.slice(0, 3).join(', ')}.` : ''].filter(Boolean).join(' ');
+        fit.className = 'fit ' + ({ PASS: 'good', MARGINAL: 'partial', FAIL: 'weak' } as const)[verdict];
+        fit.style.setProperty('--pct', Math.max(0, Math.min(100, score)) + '%');
         fit.hidden = false; scoreBtn.hidden = true;
       };
       let checked = false;
@@ -148,9 +172,10 @@ export default defineContentScript({
       go.addEventListener('click', async () => {
         if (running) return;
         running = true;
-        go.disabled = true; cost.hidden = true; busy(true);
+        go.disabled = true; cost.hidden = true; busy(true); card.classList.remove('finished');
         costLabel.textContent = 'Expected AI use'; costValue.textContent = 'up to 0.5 credits';
         msg.classList.add('state'); msg.textContent = 'Reading the form…';
+        const t1 = setTimeout(() => { msg.textContent = 'Filling your details…'; }, 1500);
         const t = setTimeout(() => { msg.textContent = 'Writing your answers…'; }, 4000);
         try {
           const r = await request<AutofillResult>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 120_000);
@@ -162,14 +187,14 @@ export default defineContentScript({
           costLabel.textContent = 'AI used this run'; costValue.textContent = 'unknown (the run failed)';
           msg.textContent = e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.';
         }
-        clearTimeout(t); busy(false);
+        clearTimeout(t); clearTimeout(t1); busy(false); card.classList.add('finished');
         go.textContent = 'Autofill again'; go.disabled = false; cost.hidden = false; running = false;
         msg.classList.remove('state');
         if (!msg.textContent) msg.textContent = idle;
       });
       document.documentElement.appendChild(host);
       // Pages that hydrate the whole document (Greenhouse's job boards) drop nodes they did not render: put the button back.
-      const keep = () => { if (host && !host.isConnected) document.documentElement.appendChild(host); };
+      const keep = () => { if (host && !host.isConnected) document.documentElement.appendChild(host); if (!font.isConnected) (document.head ?? document.documentElement).appendChild(font); };
       new MutationObserver(keep).observe(document, { childList: true, subtree: true });
       const iv = setInterval(keep, 1000);
       setTimeout(() => clearInterval(iv), 30_000);
