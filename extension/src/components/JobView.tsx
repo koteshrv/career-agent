@@ -180,7 +180,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
               <>Signed in as {signedInAs}. CareerAgent AI is not available right now; autofill still works.</>
             ) : (
               <button type="button" onClick={onOpenSettings} className="font-medium text-primary hover:underline cursor-pointer">
-                Sign in to CareerAgent, or add your own Gemini key, to draft answers.
+                Sign in to CareerAgent to draft answers.
               </button>
             )}
           </span>

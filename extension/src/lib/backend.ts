@@ -7,8 +7,7 @@ import { HOSTED_API, CAREERAGENT_WEB_URL } from './api';
 import { BridgeError } from './messages';
 import { isAIMappableKey } from './autofill/canonical';
 import { normalizeQuestion } from './answers';
-import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications, getByok } from './storage';
-import * as gemini from './gemini';
+import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications } from './storage';
 import type { Connection, StoredResume } from '../types';
 import type { BoardJob, DraftJob, DraftResult, FieldMapping, FormField, AiMode } from './ai-client';
 
@@ -90,13 +89,9 @@ async function aiCall<T>(op: AiOp, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-// Routing: a stored Gemini key (Settings → AI with your own key) sends both operations straight to Google
-// (src/lib/gemini.ts) and never to the CareerAgent API; a failure there is shown, never retried through our API.
-// With no key, the signed-in account's /v1/ai/* routes answer.
+// AI goes through the signed-in account's /v1/ai/* routes.
 
 export async function autofillMap(fields: FormField[], platform?: string): Promise<FieldMapping[]> {
-  const byok = await getByok();
-  if (byok.geminiKey) return gemini.autofillMap(byok, fields);
   const out = await aiCall<{ mappings?: FieldMapping[]; rules?: Array<{ label?: string; key?: string }> }>('autofill-map', { fields, ...(platform ? { platform } : {}) });
   // Rules the API promoted (many users, one answer): kept like AI-learned labels, so those fields cost no AI call.
   if (Array.isArray(out.rules) && out.rules.length) {
@@ -110,17 +105,13 @@ export async function autofillMap(fields: FormField[], platform?: string): Promi
 }
 
 export async function draftAnswer(question: string, job: DraftJob, maxWords?: number): Promise<DraftResult> {
-  const byok = await getByok();
-  if (byok.geminiKey) return gemini.draftAnswer(byok, question, job, maxWords);
   const out = await aiCall<Partial<DraftResult>>('draft-answer', { question, job, ...(maxWords ? { max_words: Math.min(Math.max(Math.round(maxWords), 10), 150) } : {}) });
   return { answer: String(out.answer ?? ''), grounded: out.grounded === true, notes: String(out.notes ?? '') };
 }
 
-/** `mode` is where AI requests go: the user's own key wins over the account. */
 export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {
-  const [c, byok] = await Promise.all([freshConnection(), getByok()]);
+  const c = await freshConnection();
   const connected = isConnected(c);
-  if (byok.geminiKey) return { connected, ai: true, mode: 'byok' };
   return { connected, ai: connected && !aiUnavailable(c), mode: c.mode };
 }
 
@@ -146,11 +137,6 @@ export async function clearHostedToken(): Promise<{ cleared: boolean }> {
 export async function hostedTokenState(): Promise<{ mode: Connection['mode']; expiresAt: string | null; manual?: boolean }> {
   const c = await freshConnection();
   return { mode: c.mode, expiresAt: c.mode === 'hosted' && isConnected(c) ? c.expiresAt! : null, ...(c.manual ? { manual: true } : {}) };
-}
-
-/** For bridge ping: whether the extension's AI runs on the user's own key (the key itself never crosses the bridge). */
-export async function byokState(): Promise<boolean> {
-  return !!(await getByok()).geminiKey;
 }
 
 export async function disconnect(): Promise<void> {

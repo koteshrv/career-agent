@@ -157,18 +157,6 @@ export interface Connection {
   manual?: boolean;
 }
 
-/** Bring your own key: stored in its own storage key, never in settings, exports or the bridge. */
-export type Provider = 'gemini' | 'openai' | 'anthropic' | 'xai';
-
-export interface Byok {
-  /** Which provider the key is for; Gemini by default. */
-  provider: Provider;
-  /** The API key the user pasted (named geminiKey from when Gemini was the only provider; stored data keeps that name); empty means AI goes through the CareerAgent account. */
-  geminiKey: string;
-  /** Model id; empty means the provider's default. */
-  model: string;
-}
-
 export interface ExtensionSettings {
   /** Share anonymous usage stats (see README "Data sent"). On by default, with a switch. */
   shareAnonymousStats: boolean;

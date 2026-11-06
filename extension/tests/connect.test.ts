@@ -181,12 +181,8 @@ describe('Queue button', () => {
 
 describe('Store manifest', () => {
   const cfg = readFileSync(new URL('../wxt.config.ts', import.meta.url), 'utf8');
-  it('names AI vendor hosts only in connect-src (no host permission)', () => {
-    const named = ['api.openai.com', 'api.anthropic.com', 'api.x.ai'].filter((h) => cfg.includes(h));
-    assert.equal(named.length, 3, 'the bring-your-own-key hosts live in OTHER_AI_HOSTS');
-    assert.ok(!/host_permissions: \[[^\]]*(openai|anthropic|x\.ai)/.test(cfg) && !/OTHER_AI_HOSTS\.map/.test(cfg), 'never a host permission');
-    const hosts = /host_permissions: \[([^\]]*)\]/.exec(cfg)?.[1] ?? '';
-    assert.ok(hosts.includes('API_HOST') && !hosts.includes('GEMINI_HOST') && !hosts.includes('googleapis'), 'Gemini is reached by CORS, not a host permission');
+  it('names no AI vendor host: AI goes through the CareerAgent API only', () => {
+    for (const host of ['api.openai.com', 'api.anthropic.com', 'api.x.ai', 'googleapis.com']) assert.ok(!cfg.includes(host), host);
   });
   it('keeps the description under the store limit and the permissions to the listed set', () => {
     const d = /const DESCRIPTION = '([^']+)'/.exec(cfg)?.[1] ?? '';
@@ -194,7 +190,7 @@ describe('Store manifest', () => {
     assert.ok(!cfg.includes('optional_host_permissions'), 'no optional host permissions');
     assert.ok(!cfg.includes('<all_urls>'));
     assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage'\]/);
-    assert.match(cfg, /connect-src 'self' \$\{API_HOST\} \$\{GEMINI_HOST\} \$\{OTHER_AI_HOSTS\.join\(' '\)\}\$\{mode/, 'extension pages talk to the API host and the four AI hosts only');
+    assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
   });
   it('no self-host routes and no runtime permission requests anywhere in the source', () => {
     const files = ['src', 'entrypoints'].flatMap((d) =>

@@ -22,7 +22,7 @@ import {
 import { sanitizeProfile, sanitizeApplication, str } from './sanitize';
 export { sanitizeProfile, sanitizeApplication } from './sanitize';
 import { BridgeError } from './messages';
-import { setHostedToken, clearHostedToken, hostedTokenState, byokState } from './backend';
+import { setHostedToken, clearHostedToken, hostedTokenState } from './backend';
 
 const MAX_PDF_B64 = 7 * 1024 * 1024; // ~5 MB PDF
 const RATE_LIMIT_PER_MIN = 30;
@@ -99,8 +99,6 @@ export async function handleExternal(msg: ExternalRequest): Promise<unknown> {
         version: typeof chrome !== 'undefined' && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : 'dev',
         // The dashboard re-mints with set_hosted_token when expiresAt is null (none, expired) or close.
         hosted: await hostedTokenState(),
-        // true when the extension's AI runs on the user's own Gemini key, so the dashboard can say "using your key".
-        byok: await byokState(),
       };
     // The signed-in dashboard's POST /v1/auth/extension-token result; the extension's only hosted credential.
     case 'set_hosted_token':

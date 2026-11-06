@@ -10,7 +10,6 @@ export type Msg =
   | { type: 'AI_AUTOFILL_MAP'; fields: FormField[]; platform?: string }
   | { type: 'AI_DRAFT_ANSWER'; question: string; job: DraftJob; maxWords?: number }
   | { type: 'AI_STATUS' }
-  | { type: 'AI_TEST_KEY'; key: string; model: string; provider: string }
   | { type: 'QUEUE_JOB'; job: BoardJob }
   | { type: 'QUEUE_STATE'; url: string }
   | { type: 'GET_SAVED_ANSWER'; question: string }

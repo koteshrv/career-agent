@@ -1,4 +1,3 @@
-import { isProvider } from './providers';
 import {
   CandidateProfile,
   TrackedApplication,
@@ -8,7 +7,6 @@ import {
   StoredResume,
   ResumeMeta,
   Connection,
-  Byok,
 } from '../types';
 import { normalizeQuestion, bankKeyFor } from './answers';
 import { canonicalKey, isBankKey } from './autofill/canonical';
@@ -48,6 +46,7 @@ const KEYS = {
   resume: 'careeragent_resume',
   resumes: 'careeragent_resumes',
   connection: 'careeragent_connection',
+  /** Retired: 1.1 stored a pasted AI key here; migrate() deletes it. */
   byok: 'careeragent_byok',
   labelKeys: 'careeragent_label_keys',
 } as const;
@@ -131,16 +130,6 @@ export async function getConnection(): Promise<Connection> {
 
 export async function saveConnection(c: Connection): Promise<void> {
   await setStorageItem(KEYS.connection, c);
-}
-
-// Bring your own key: same rule as the connection, its own key so exports and the bridge never carry it.
-export async function getByok(): Promise<Byok> {
-  const b = await getStorageItem<Partial<Byok>>(KEYS.byok, {});
-  return { provider: isProvider(b?.provider) ? b.provider : 'gemini', geminiKey: typeof b?.geminiKey === 'string' ? b.geminiKey : '', model: typeof b?.model === 'string' ? b.model : '' };
-}
-
-export async function saveByok(b: Byok): Promise<void> {
-  await setStorageItem(KEYS.byok, { provider: b.provider, geminiKey: b.geminiKey.trim(), model: b.model.trim() });
 }
 
 export interface ExportBundle {
@@ -324,7 +313,7 @@ export async function migrateLegacyData(): Promise<void> {
       )
     );
   }
-  getStorageAPI()?.remove(LEGACY_SYNCED_PROFILE_KEY, () => void chrome.runtime?.lastError);
+  getStorageAPI()?.remove([LEGACY_SYNCED_PROFILE_KEY, KEYS.byok], () => void chrome.runtime?.lastError);
   // Rewrites settings without the retired BYOK fields, so an old provider key does not linger on disk.
   await saveSettings(await getSettings());
 }
