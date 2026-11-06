@@ -99,13 +99,26 @@ export default defineContentScript({
       const fit = $<HTMLElement>('.fit'), scoreBtn = $<HTMLButtonElement>('.ghost');
       const LABEL = { PASS: 'good fit', MARGINAL: 'partial fit', FAIL: 'weak fit' } as const;
       let page: { url: string; title: string; company: string; location?: string; description: string } | null = null;
+      // The job text of this page; on an application page that has none, the one read on the job page of the same site.
+      const KEY = 'careeragent-jd:' + location.hostname;
       const readPage = () => {
+        const take = (title: string, company: string, loc: string | undefined, description: string) => ({ url: location.href, title, company: company || document.title, location: loc || undefined, description: description.slice(0, 12000) });
         try {
           const d = extractJobDetails(location.href, document);
-          if (d?.title && (d.description ?? '').length >= 200) page = { url: location.href, title: d.title, company: d.company || document.title, location: d.location || undefined, description: d.description! };
+          if (d?.title && (d.description ?? '').length >= 200) page = take(d.title, d.company || '', d.location || undefined, d.description!);
+        } catch {}
+        if (!page) { // unknown layout: the heading and the page's own text
+          const text = ((document.querySelector('main, article, [role="main"]') as HTMLElement | null) ?? document.body).innerText?.replace(/\s+/g, ' ').trim() ?? '';
+          const h1 = document.querySelector('h1')?.textContent?.trim() ?? '';
+          if (h1 && text.length >= 600 && /responsibilit|requirement|qualification|experience|skills|about the (role|job)/i.test(text)) page = take(h1, '', undefined, text);
+        }
+        try {
+          if (page) sessionStorage.setItem(KEY, JSON.stringify(page));
+          else { const saved = sessionStorage.getItem(KEY); if (saved) page = JSON.parse(saved); }
         } catch {}
         return page;
       };
+      readPage(); // remembered now, so a separate application page can still be scored
       const showFit = (r: PageScore) => {
         if (!r.found || !r.result) return;
         const { score, verdict, reason, gaps } = r.result;
