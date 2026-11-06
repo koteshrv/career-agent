@@ -1,16 +1,15 @@
 import React from 'react';
-import { Briefcase, KanbanSquare, User, Settings } from 'lucide-react';
+import { Briefcase, KanbanSquare, Settings } from 'lucide-react';
 import { ExtensionView } from '../types';
 
 const TABS: Array<{ view: ExtensionView; label: string; icon: React.FC<{ className?: string }> }> = [
   { view: 'job', label: 'This job', icon: Briefcase },
   { view: 'pipeline', label: 'Pipeline', icon: KanbanSquare },
-  { view: 'profile', label: 'Profile', icon: User },
   { view: 'settings', label: 'Settings', icon: Settings },
 ];
 
 export const BottomTabs: React.FC<{ view: ExtensionView; onChange: (v: ExtensionView) => void; pipelineCount?: number }> = ({ view, onChange, pipelineCount }) => (
-  <nav aria-label="Sections" className="sticky bottom-0 z-40 grid shrink-0 grid-cols-4 border-t border-border bg-background">
+  <nav aria-label="Sections" className="sticky bottom-0 z-40 grid shrink-0 grid-cols-3 border-t border-border bg-background">
     {TABS.map((t) => {
       const active = t.view === view;
       return (

@@ -231,4 +231,4 @@ export interface ResumeFilters {
   location: string;
 }
 
-export type ExtensionView = 'job' | 'pipeline' | 'profile' | 'settings';
+export type ExtensionView = 'job' | 'pipeline' | 'settings';

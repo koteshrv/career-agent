@@ -9,7 +9,6 @@ import { Header } from '../../src/components/Header';
 import { BottomTabs } from '../../src/components/BottomTabs';
 import { JobView } from '../../src/components/JobView';
 import { PipelineView } from '../../src/components/PipelineView';
-import { ProfileView } from '../../src/components/ProfileView';
 import { SettingsView } from '../../src/components/SettingsView';
 
 export const App: React.FC = () => {
@@ -176,7 +175,6 @@ export const App: React.FC = () => {
           />
         )}
         {view === 'pipeline' && <PipelineView apps={apps} profile={profile} onStatusChange={setStatus} onFollowedUp={followedUp} onDelete={remove} />}
-        {view === 'profile' && <ProfileView profile={profile} resume={resume} onChanged={setProfile} onResumeChanged={setResume} />}
         {view === 'settings' && <SettingsView settings={settings} connection={connection} onSettingsSaved={setSettings} onConnectionChanged={setConnection} onBack={() => setView('job')} />}
       </main>
       <BottomTabs view={view} onChange={setView} pipelineCount={dueCount} />
