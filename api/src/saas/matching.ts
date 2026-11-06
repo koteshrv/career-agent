@@ -608,7 +608,7 @@ export function warmCandidates(userId: string, log: FastifyBaseLogger): void {
   });
 }
 
-/** The account's scored matches at or above its min_score, newest first. Backs GET /v1/matches and MCP my_matches. */
+/** The account's scored matches at or above its min_score, newest first. Backs GET /v1/matches. */
 export async function listMatches(userId: string, limit: number, before: Date | null) {
   const { rows } = await pool.query(
     `SELECT ${JOB_ITEM_COLUMNS}, s.score, s.verdict, s.reason, s.matches, s.gaps, s.scored_at

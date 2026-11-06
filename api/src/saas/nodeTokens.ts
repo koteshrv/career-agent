@@ -7,14 +7,11 @@ import { randomToken, requireUser, SaasError, sha256 } from './session';
  * Per-user credentials, only the sha256 is stored:
  *   - node tokens: a self-hosted install sends one as `x-node-token` instead of a Turnstile reader JWT (accepted
  *     wherever NODE_API_KEY is, see `authenticate` in src/app.ts);
- *   - MCP tokens: an AI assistant sends one as `Authorization: Bearer cam_...` to POST /v1/mcp/account (src/saas/mcp.ts).
- * Different kinds on purpose: an MCP token writes to the pipeline, a node token only reads the index, and neither
- * works as the other (prefix and kind are both checked). Any plan may create them.
+ * Any plan may create them.
  */
 const MAX_TOKENS = 20;
 const KINDS = [
   { path: '/v1/account/node-tokens', kind: 'node', prefix: 'cant_', noun: 'node tokens' },
-  { path: '/v1/account/mcp-tokens', kind: 'mcp', prefix: 'cam_', noun: 'assistant tokens' },
 ];
 
 /** The owner of a live token, bumping last_used_at at most every five minutes. */
@@ -33,8 +30,6 @@ async function tokenOwner(token: unknown, { prefix, kind }: (typeof KINDS)[numbe
 
 /** True for a live node token. */
 export const verifyNodeToken = async (token: unknown): Promise<boolean> => (await tokenOwner(token, KINDS[0])) !== null;
-/** The user a live MCP token belongs to, or null. */
-export const mcpTokenUser = (token: unknown): Promise<string | null> => tokenOwner(token, KINDS[1]);
 
 export async function nodeTokenRoutes(app: FastifyInstance) {
   for (const { path, kind, prefix, noun } of KINDS) {

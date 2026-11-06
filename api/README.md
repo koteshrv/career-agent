@@ -60,7 +60,6 @@ curl -H "Authorization: Bearer $TOKEN" \
 ## API Documentation
 
 - **[openapi.yaml](openapi.yaml)** — the full request/response reference, as an OpenAPI 3.0 spec
-- **MCP server** — `POST /v1/mcp` (anonymous job search for ChatGPT, Claude and other MCP clients; job cards widget) and `POST /v1/mcp/account` (bearer token from `POST /v1/account/mcp-tokens`); see `src/saas/mcp.ts`. Custom GPT schema: `GET /v1/mcp/openapi.json`
 - **[postman/postman_collection.json](postman/postman_collection.json)** — ready-to-run requests for the index endpoints (it does not cover the account, billing and AI routes)
 
 | Endpoint | Purpose |

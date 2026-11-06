@@ -1564,126 +1564,6 @@ paths:
         '204':
           description: Gone.
 
-  /v1/mcp:
-    post:
-      summary: MCP server (anonymous, read-only)
-      description: >
-        Stateless Streamable HTTP MCP: one JSON-RPC 2.0 message per POST, answered as JSON. Serves both `initialize`
-        clients and 2026-07-28 clients (`server/discover`, version in `_meta`). Tools: search_jobs, get_job,
-        search_companies, get_company, check_jobs_open, similar_jobs, market_stats, list_filter_values, search, fetch. The
-        tools and their schemas are listed by `tools/list`. Limits: MCP_RATE_PER_MIN per address (429), and a daily quota, the
-        concurrency cap and every other failure come back as a tool result with `isError`. Any origin, no credentials.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [jsonrpc, method]
-              properties:
-                jsonrpc: { type: string, enum: ['2.0'] }
-                id: { oneOf: [{ type: string }, { type: integer }] }
-                method: { type: string, example: tools/call }
-                params: { type: object, additionalProperties: true }
-      responses:
-        '200': { description: A JSON-RPC response. }
-        '202': { description: A notification was accepted. }
-        '400': { description: 'Malformed message, unsupported protocol version (-32022) or header mismatch (-32020).' }
-        '404': { description: 'Unknown method, from a client declaring 2026-07-28 (-32601). Earlier clients get it with a 200.' }
-        '429': { description: 'Over MCP_RATE_PER_MIN. Carries Retry-After.' }
-    get:
-      summary: Not served (stateless, no event stream)
-      security: []
-      responses:
-        '405': { description: POST only. }
-  /v1/mcp/account:
-    post:
-      summary: MCP server for one account (bearer token)
-      description: >
-        The same transport as /v1/mcp, for the account that created the token. Tools: my_matches, my_pipeline, save_job
-        (adds at SAVED, never overwrites). Without a valid `cam_` token every method is a 401.
-      security:
-        - mcpToken: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, additionalProperties: true }
-      responses:
-        '200': { description: A JSON-RPC response. }
-        '401': { description: 'No valid token. Carries WWW-Authenticate: Bearer.' }
-        '429': { description: Over MCP_RATE_PER_MIN. }
-  /v1/mcp/actions/{tool}:
-    post:
-      summary: One MCP tool as plain JSON, for a custom GPT
-      description: The arguments are the body, the tool's structured result is the response. The schema to import is /v1/mcp/openapi.json. search and fetch work here too, but are left out of that schema.
-      security: []
-      parameters:
-        - name: tool
-          in: path
-          required: true
-          schema: { type: string, example: search_jobs }
-      requestBody:
-        content:
-          application/json:
-            schema: { type: object, additionalProperties: true }
-      responses:
-        '200': { description: The tool's result. }
-        '400': { description: 'The tool could not use its arguments: `{ error }`, one sentence.' }
-        '404': { description: Unknown tool. }
-        '429': { description: Over the per-address rate or the daily quota. }
-        '503': { description: At the concurrency cap, or the query took too long. Try again. }
-  /v1/mcp/openapi.json:
-    get:
-      summary: Public OpenAPI 3.1 schema of the read tools, for a custom GPT's Actions (auth None)
-      security: []
-      responses:
-        '200': { description: The schema. }
-  /v1/account/mcp-tokens:
-    post:
-      summary: Create a token for an AI assistant
-      description: Returned once, stored as a hash. It opens /v1/mcp/account and nothing else; at most 20.
-      security:
-        - sessionCookie: []
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                label: { type: string, maxLength: 100 }
-      responses:
-        '200':
-          description: The token.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  id: { type: string, format: uuid }
-                  token: { type: string, example: cam_abc }
-        '409': { description: Already 20 tokens. }
-    get:
-      summary: List your assistant tokens (never the token itself)
-      security:
-        - sessionCookie: []
-      responses:
-        '200': { description: 'Your tokens: `{ tokens: [{ id, label, created_at, last_used_at }] }`.' }
-  /v1/account/mcp-tokens/{id}:
-    delete:
-      summary: Revoke an assistant token
-      security:
-        - sessionCookie: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-      responses:
-        '204': { description: Revoked. }
-        '404': { description: No such token. }
-
   /v1/account/import:
     post:
       summary: Upload a Browser's Copy
@@ -2745,10 +2625,6 @@ paths:
 
 components:
   securitySchemes:
-    mcpToken:
-      type: http
-      scheme: bearer
-      description: A `cam_` token from POST /v1/account/mcp-tokens.
     readerJwt:
       type: http
       scheme: bearer

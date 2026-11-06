@@ -14,7 +14,6 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import fastifyJwt from '@fastify/jwt';
 import { saasPlugin } from './saas';
-import { mcpRoutes } from './saas/mcp';
 import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
@@ -184,17 +183,8 @@ const SITE_CORS = {
   credentials: true,
   maxAge: 600,
 };
-// The MCP routes never read a cookie, so any origin may call them (a browser-based client such as the MCP Inspector).
-const MCP_CORS = {
-  origin: '*',
-  allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'Mcp-Protocol-Version', 'Mcp-Method', 'Mcp-Name', 'Mcp-Session-Id', 'Last-Event-ID'],
-  exposedHeaders: ['Mcp-Protocol-Version', 'WWW-Authenticate', 'Retry-After'],
-  methods: ['POST', 'GET', 'OPTIONS'],
-  credentials: false,
-  maxAge: 600,
-};
 app.register(cors, () => (req: FastifyRequest, cb: (err: Error | null, options: any) => void) =>
-  cb(null, req.url.split('?')[0].startsWith('/v1/mcp') ? MCP_CORS : SITE_CORS));
+  cb(null, SITE_CORS));
 
 app.register(fastifyJwt, { secret: config.jwtSecret });
 
@@ -868,7 +858,7 @@ app.get('/v1/jobs/default', async (request, reply) => {
   return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
 });
 
-/** What GET /v1/jobs and the MCP tools (src/saas/mcp.ts) filter on. `countries`: the effective ones, already defaulted. */
+/** What GET /v1/jobs filters on. `countries`: the effective ones, already defaulted. */
 export interface JobSearch {
   qTerms: string[]; matchAny?: boolean; company?: string; excludeTerms?: string[]; workplaceType?: string; countries: string[];
   nlf?: NlFilters; city?: string; atsProvider?: string; postedWithinDays?: number;
@@ -2081,7 +2071,6 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 app.register(saasPlugin);
 app.register(statsRoutes);
 app.register(feedSnapshotRoutes);
-app.register(mcpRoutes);
 
 /** What src/warm.ts loads at boot, one at a time, so the first visitors after a deploy do not pay either. */
 export const bootWarm = {
