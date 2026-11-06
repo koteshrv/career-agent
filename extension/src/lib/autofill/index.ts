@@ -10,7 +10,7 @@ import { autofillLever } from './lever';
 import { autofillAshby } from './ashby';
 import { autofillGeneric } from './generic';
 import { fillQuestions, answerFor, type FillContext } from './profile-fields';
-import { applyAnswer, collectQuestions, isEmptyQuestion, type Question } from './fields';
+import { applyAnswer, collectQuestions, isEmptyQuestion, type Question, type Answer } from './fields';
 import { isAIMappableKey, canonicalKey, isConsentOptions } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
@@ -51,7 +51,7 @@ export interface AutofillExtras {
   /** Cached AI mappings, normalized label → canonical key ("" = none fits). */
   labelKeys?: Record<string, string>;
   /** Drafts an answer to a required free-text question (/v1/ai/draft-answer); left out when AI is not available. */
-  draft?: (question: string, job: { title: string; company: string; excerpt: string }) => Promise<DraftResult>;
+  draft?: (question: string, job: { title: string; company: string; excerpt: string }, opts?: { maxWords?: number }) => Promise<DraftResult>;
   /** The AI label mapper; tests pass their own. */
   mapLabels?: (fields: AIMapField[], platform?: string) => Promise<Array<string | null | undefined>>;
 }
@@ -137,19 +137,49 @@ const MULTI_STEP = new Set(['workday', 'oracle', 'successfactors', 'icims', 'tal
 
 /** How many required free-text questions one autofill drafts: each is an AI call on the user's allowance. */
 const MAX_DRAFTS = 3;
+/** Required dropdowns, radios and Yes/No rows the rules and the mapper left empty: one short AI answer each, picked from the options. */
+const MAX_CHOICES = 8;
+const CHOICE_KINDS = new Set(['select', 'radio', 'buttons', 'combobox', 'dropdown']);
 
 /** The backend's drafter, for the content script. */
-export const draftWithBackend: NonNullable<AutofillExtras['draft']> = (question, job) => draftAnswer(question, job);
+export const draftWithBackend: NonNullable<AutofillExtras['draft']> = (question, job, opts) => draftAnswer(question, job, opts);
 
 /**
  * Required free-text questions ("Why do you want to work here?") get a draft from the account's AI, from the profile and
- * resume only, marked "AI draft, review". Yes/no or true/false questions about the company are never guessed.
+ * resume only, marked "AI draft, review". Required dropdowns and Yes/No questions the rules could not answer get one short AI answer picked from the options (about the candidate only, never consent, EEO or personal data).
  */
 async function fillByDraft(doc: Document, url: string, draft: NonNullable<AutofillExtras['draft']>): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   let job: { title: string; company: string; excerpt: string } | null = null;
+  let choices = 0;
   for (const q of collectQuestions(doc)) {
-    if (Object.keys(out).length >= MAX_DRAFTS) break;
+    if (q.kind !== 'textarea' && CHOICE_KINDS.has(q.kind)) {
+      if (choices >= MAX_CHOICES || !q.required || !q.label || !isEmptyQuestion(q) || SENSITIVE.test(q.label) || isConsentOptions(q.options)) continue;
+      const k = canonicalKey(q.label);
+      if (k === 'consent' || k === 'user' || k?.startsWith('eeo:')) continue;
+      if (!job) {
+        let d: Partial<JobDetails> | null = null;
+        try { d = extractJobDetails(url, doc); } catch {}
+        job = { title: d?.title || 'Position', company: d?.company || doc.title || 'Company', excerpt: (d?.description || '').slice(0, 1500) };
+      }
+      const label = q.label.replace(/\s*\*\s*$/, '');
+      const ask = q.options.length ? `${label}\nReply with exactly one of: ${q.options.join(' | ')}` : `${label}\nReply with only "Yes" or "No" if this is a yes/no question, otherwise the shortest direct answer.`;
+      try {
+        const r = (await draft(ask, job, { maxWords: 10 })).answer.trim().split('\n')[0].replace(/[.*"]/g, '').trim();
+        if (!r) continue;
+        choices++;
+        const a: Answer = /^yes\b/i.test(r) ? { text: 'Yes', yes: true } : /^no\b/i.test(r) ? { text: 'No', yes: false } : { text: r };
+        const set = applyAnswer(q, a);
+        const value = set instanceof Promise ? await set : set;
+        if (!value) continue;
+        (q.controls.filter((c) => c.hasAttribute('data-careeragent-filled')).length ? q.controls.filter((c) => c.hasAttribute('data-careeragent-filled')) : [q.el]).forEach(markAIMapped);
+        out[q.label.slice(0, 60)] = value;
+      } catch {
+        break;
+      }
+      continue;
+    }
+    if (Object.keys(out).length >= MAX_DRAFTS + choices) break;
     if (q.kind !== 'textarea' || !q.required || !q.label || !isEmptyQuestion(q)) continue;
     const key = canonicalKey(q.label);
     if (key === 'consent' || key === 'user' || key?.startsWith('eeo:') || /cover letter|additional (information|comments)|anything else/i.test(q.label)) continue;
