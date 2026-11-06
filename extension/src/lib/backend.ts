@@ -211,10 +211,27 @@ export async function hostedResume(): Promise<StoredResume | null> {
 
 // ------------------------------------------------------------------ Queue button (LinkedIn / Naukri)
 
-/** Saves the posting to the extension pipeline as Saved, which the dashboard reads over the bridge. Nothing is sent. */
+const PII = /[\w.+-]+@[\w-]+\.[\w.-]+|\+?\d[\d\s().-]{8,}\d/g;
+
+/**
+ * Saves the posting or post to the extension pipeline as Saved (the dashboard reads it over the bridge). When the user is
+ * signed in and "Share anonymous stats" is on, it is also sent to /v1/jobs (the staging table), with emails and phone
+ * numbers removed, so we can match it against the database. A failed send never fails the save.
+ */
 export async function queueJob(job: BoardJob): Promise<{ saved: true }> {
   const site = new URL(job.url).hostname.includes('naukri') ? 'naukri' : 'linkedin';
   await addApplication({ title: job.title || job.page_title, company: job.company, url: job.url, atsProvider: site, status: 'SAVED', followUpDays: (await getSettings()).followUpDays });
+  try {
+    const c = await freshConnection();
+    if (isConnected(c) && (await getSettings()).shareAnonymousStats) {
+      await send(`${HOSTED_API}/v1/jobs`, authInit(c, {
+        method: 'POST',
+        body: JSON.stringify({ url: job.url, title: job.title || job.page_title, company: job.company, raw_description: job.description.replace(PII, '').slice(0, 20_000) }),
+      }));
+    }
+  } catch {
+    /* saved locally; the send is best-effort */
+  }
   return { saved: true };
 }
 

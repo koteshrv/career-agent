@@ -79,3 +79,36 @@ export function readBoardJob(href: string, doc: Document): BoardJob | null {
 export function findAnchor(doc: Document, site: Site): HTMLElement | null {
   return [...doc.querySelectorAll<HTMLElement>('button, a')].find((el) => site.anchor(text(el).toLowerCase()) && !el.closest(site.skip)) ?? null;
 }
+
+// ------------------------------------------------------------------ LinkedIn feed posts (manual single-post save)
+
+const POST_WRAPPER = '.feed-shared-update-v2, [data-urn], [data-id], [componentkey*="update-card"], div[role="listitem"]';
+const POST_TEXT = '.update-components-text, .feed-shared-update-v2__description-wrapper, .feed-shared-update-v2__commentary, .update-components-update-v2__commentary, [dir="ltr"]';
+
+/** The post card around an element (the feed lists many; a /posts/ or /feed/update/ page has one). */
+export const postWrapper = (el: Element, doc: Document): Element => el.closest(POST_WRAPPER) ?? doc.body;
+
+function postUrl(wrapper: Element, href: string): string {
+  const u = new URL(href);
+  if ((u.pathname.startsWith('/posts/') || u.pathname.startsWith('/feed/update/')) && !u.pathname.includes('/company/')) return `${u.origin}${u.pathname}`;
+  const urn = `${wrapper.getAttribute('data-urn') ?? ''} ${wrapper.getAttribute('data-id') ?? ''}`.match(/urn:li:(?:activity|share|ugcPost):\d+/)?.[0];
+  return urn ? `https://www.linkedin.com/feed/update/${urn}/` : '';
+}
+
+/** What the user is looking at in one LinkedIn post, or null when it has no permalink or text. Reads only that card. */
+export function readPost(wrapper: Element, href: string): BoardJob | null {
+  const url = postUrl(wrapper, href);
+  const description = [...wrapper.querySelectorAll<HTMLElement>(POST_TEXT)]
+    .map((n) => n.innerText.trim())
+    .find((t) => t.length > 10 && !/Video Player is loading|Play Video/.test(t));
+  if (!url || !description) return null;
+  const actor = (wrapper.querySelector<HTMLElement>('.update-components-actor__name, .feed-shared-actor__name')?.innerText ?? '').split('\n')[0].trim();
+  return {
+    id: `linkedin-post:${url}`,
+    url,
+    title: `LinkedIn post: ${description.split('\n')[0].slice(0, 80)}`,
+    company: actor.slice(0, 200) || 'LinkedIn',
+    page_title: `LinkedIn post${actor ? ` by ${actor}` : ''}`,
+    description: description.slice(0, 20_000),
+  };
+}

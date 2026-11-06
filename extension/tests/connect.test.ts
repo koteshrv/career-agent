@@ -168,10 +168,18 @@ describe('Queue button', () => {
     assert.equal(readBoardJob('https://www.linkedin.com/jobs/view/4012345678/', new JSDOM('<h1>x</h1>').window.document), null, 'no JD yet: nothing to send');
   });
 
-  it('saved to the pipeline, nothing sent, signed in or not', async () => {
+  it('saves to the pipeline and sends it to /v1/jobs only when signed in with stats on, without emails or phones', async () => {
     await saveConnection(HOSTED);
+    await saveSettings({ ...DEFAULT_SETTINGS, shareAnonymousStats: false } as never);
     assert.deepEqual(await queueJob(job), { saved: true });
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 0, 'stats off: nothing sent');
+    await saveSettings({ ...DEFAULT_SETTINGS, shareAnonymousStats: true } as never);
+    await queueJob({ ...job, description: 'Build APIs. Mail jobs@acme.com or call +91 98765 43210' });
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /\/v1\/jobs$/);
+    const sent = JSON.parse(String(calls[0].init?.body));
+    assert.equal(sent.url, job.url);
+    assert.ok(!/@|98765/.test(sent.raw_description), sent.raw_description);
     const saved = (await getApplications()).find((a) => a.url === job.url);
     assert.equal(saved?.status, 'SAVED');
     assert.equal(saved?.atsProvider, 'linkedin');
