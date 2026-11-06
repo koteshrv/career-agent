@@ -66,12 +66,12 @@ export default defineContentScript({
       shadow.innerHTML = `<style>${CSS}</style>
 <div class="wrap">
   <div class="card" hidden role="dialog" aria-label="CareerAgent autofill">
-    <div class="head">${mark(28)}<span>Autofill this application</span><button class="x" aria-label="Close">×</button></div>
-    <p class="msg">Fills your details, picks dropdown and yes/no answers, and drafts the written questions from your profile and resume. You review everything before submitting.</p>
+    <div class="head">${mark(28)}<span>CareerAgent</span><button class="x" aria-label="Close">×</button></div>
+    <p class="msg">Autofill this application. Fills your details, picks dropdown and yes/no answers, and drafts the written questions from your profile and resume. You review everything before submitting.</p>
     <div class="cost"><span>Expected AI use</span><b>up to 0.5 credits</b></div>
     <button class="go">Autofill</button>
   </div>
-  <button class="pill" title="Autofill this application (Alt+Shift+F)">${mark(28)}<span>Autofill</span></button>
+  <button class="pill" title="Autofill this application (Alt+Shift+F)">${mark(28)}<span>CareerAgent</span></button>
 </div>`;
       const $ = <T extends Element>(q: string) => shadow.querySelector(q) as T;
       const card = $<HTMLElement>('.card'), pill = $<HTMLButtonElement>('.pill'), go = $<HTMLButtonElement>('.go');
