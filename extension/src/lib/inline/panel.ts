@@ -45,11 +45,13 @@ export function initPanel(getJob: () => JobDetails | null) {
       .fab { position:absolute; right:16px; bottom:16px; width:48px; height:48px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:50%; border:1px solid #d0d0d0; background:#fff; cursor:pointer; box-shadow:0 6px 18px -4px rgba(0,0,0,.35); }
       .fab:hover { background:#f4f4f4; }
       .fab svg { width:26px; height:26px; }
+      .fab::before { content:''; position:absolute; inset:0; border-radius:50%; box-shadow:0 0 0 0 rgba(23,23,23,.35); animation:ring 2.4s ease-out infinite; }
+      @keyframes ring { 70%,100% { box-shadow:0 0 0 12px rgba(23,23,23,0); } }
       .fab.busy::after { content:''; position:absolute; inset:-4px; border-radius:50%; border:3px solid transparent; border-top-color:#171717; animation:spin .8s linear infinite; }
       @keyframes spin { to { transform:rotate(360deg); } }
       .panel { position:absolute; bottom:76px; right:16px; width:330px; max-width:calc(100vw - 32px); max-height:calc(100vh - 92px); border-radius:14px; border:1px solid #e9e9e9; transform:translateX(calc(100% + 24px)); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; background:#fff; color:#171717; box-shadow:0 16px 40px -12px rgba(0,0,0,.4); overflow:auto; }
       .panel.open { transform:none; visibility:visible; transition:transform .2s ease; }
-      @media (prefers-reduced-motion: reduce) { .panel { transition:none; } .fab.busy::after { animation-duration:3s; } }
+      @media (prefers-reduced-motion: reduce) { .panel { transition:none; } .fab.busy::after { animation-duration:3s; } .fab::before { animation:none; } }
       .head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid #e9e9e9; }
       .title { font-size:13px; font-weight:500; line-height:1.3; }
       .sub { font-size:12px; color:#707070; margin-top:2px; }
@@ -88,7 +90,7 @@ export function initPanel(getJob: () => JobDetails | null) {
   // In an embedded form (a Greenhouse iframe on the employer's page) the frame can be page-tall: pin the host to the
   // part of the frame the visitor can see (cross-origin frames still get a clipped intersectionRect).
   if (window !== window.top) {
-    const t = Array.from({ length: 101 }, (_, i) => i / 100);
+    const t = Array.from({ length: 1001 }, (_, i) => i / 1000);
     new IntersectionObserver((es) => {
       const r = es[es.length - 1].intersectionRect;
       if (!r.height) return;
