@@ -55,9 +55,24 @@ export function answerForm(questions: FormQuestion[], job: DraftJob): Promise<Fo
     {
       type: 'AI_ANSWER_FORM',
       questions: questions.slice(0, 80),
-      job: { title: String(job?.title ?? '').slice(0, 200), company: String(job?.company ?? '').slice(0, 200), excerpt: String(job?.excerpt ?? '').slice(0, 1500) },
+      job: { title: String(job?.title ?? '').slice(0, 200), company: String(job?.company ?? '').slice(0, 200), excerpt: String(job?.excerpt ?? '').slice(0, 3000) },
     },
     90_000
+  );
+}
+
+/** The posting on the page, as read from it. */
+export interface PageToScore { url: string; title: string; company: string; location?: string; description: string }
+export interface PageScore {
+  found: boolean; cached?: boolean; credits: number;
+  result?: { score: number; verdict: 'PASS' | 'MARGINAL' | 'FAIL'; reason: string; matches: string[]; gaps: string[] };
+}
+
+/** `check`: look up a score the account already holds (free). Otherwise one evaluation of this page (0.5 credit). */
+export function scorePage(page: PageToScore, check: boolean): Promise<PageScore> {
+  return request<PageScore>(
+    { type: 'AI_SCORE_PAGE', check, page: { ...page, url: page.url.slice(0, 2000), title: page.title.slice(0, 300), company: page.company.slice(0, 200), description: page.description.slice(0, 12000) } },
+    check ? 15_000 : 90_000
   );
 }
 

@@ -14,7 +14,7 @@ import {
   addApplication,
   migrateLegacyData,
 } from '../src/lib/storage';
-import { autofillMap, answerForm, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
+import { autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { listen, request as _request, requestTab, formFrame, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
@@ -92,6 +92,7 @@ export default defineBackground(() => {
     // AI goes to the connected backend (src/lib/backend.ts).
     AI_AUTOFILL_MAP: ({ fields, platform }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 100) : [], typeof platform === 'string' ? platform : undefined)),
     AI_ANSWER_FORM: ({ questions, job }) => withKeepalive(answerForm(Array.isArray(questions) ? questions.slice(0, 80) : [], job)),
+    AI_SCORE_PAGE: ({ page, check }) => withKeepalive(scorePage(page, !!check)),
     AI_STATUS: () => aiStatus(),
     QUEUE_JOB: async ({ job }) => {
       if (!job?.url || !job.description) throw new BridgeError('BAD_PAYLOAD', 'No posting details on this page');

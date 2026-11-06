@@ -9,12 +9,12 @@ import { isAIMappableKey } from './autofill/canonical';
 import { normalizeQuestion } from './answers';
 import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications } from './storage';
 import type { Connection, StoredResume } from '../types';
-import type { BoardJob, DraftJob, FormQuestion, FormAnswer, FieldMapping, FormField, AiMode } from './ai-client';
+import type { BoardJob, DraftJob, PageToScore, PageScore, FormQuestion, FormAnswer, FieldMapping, FormField, AiMode } from './ai-client';
 
 /** The dashboard page that signs the user in if needed, mints an extension token and posts it to the extension. */
 export const HOSTED_CONNECT_URL = `${CAREERAGENT_WEB_URL}/extension/connect`;
 const HOSTED_TOKEN_PREFIX = 'cae_';
-type AiOp = 'autofill-map' | 'answer-form';
+type AiOp = 'autofill-map' | 'answer-form' | 'score-page';
 
 /** Signed in: a hosted token that has not expired. */
 export function isConnected(c: Connection, now = Date.now()): boolean {
@@ -55,14 +55,14 @@ const LIMIT_TEXT: Record<string, string> = {
 };
 
 /** Turns a non-2xx answer into a BridgeError with a message the UI shows as is. Records a 404 so AI buttons hide. */
-async function failure(c: Connection, res: Response): Promise<BridgeError> {
+async function failure(c: Connection, res: Response, flagMissing = true): Promise<BridgeError> {
   const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string; detail?: unknown; scope?: string; resets_at?: string; resetsAt?: string };
   const said = typeof body.error === 'string' ? body.error : typeof body.detail === 'string' ? body.detail : '';
   if (res.status === 401) {
     await saveConnection({ ...c, token: undefined, expiresAt: undefined });
     return unauthenticated();
   }
-  if (res.status === 404) {
+  if (res.status === 404 && flagMissing) {
     await saveConnection({ ...c, aiMissing: true, aiMissingAt: Date.now() });
     return new BridgeError('AI_UNAVAILABLE', AI_MISSING_TEXT);
   }
@@ -85,7 +85,7 @@ async function aiCall<T>(op: AiOp, body: unknown): Promise<T> {
   if (c.mode !== 'hosted') throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent (extension Settings → Sign in) to use AI.');
   if (!isConnected(c)) throw unauthenticated();
   const res = await send(`${HOSTED_API}/v1/ai/${op}`, authInit(c, { method: 'POST', body: JSON.stringify(body) }));
-  if (!res.ok) throw await failure(c, res);
+  if (!res.ok) throw await failure(c, res, op !== 'score-page'); // a missing score route must not switch off autofill's AI
   return (await res.json()) as T;
 }
 
@@ -107,6 +107,11 @@ export async function autofillMap(fields: FormField[], platform?: string): Promi
 export async function answerForm(questions: FormQuestion[], job: DraftJob): Promise<FormAnswer[]> {
   const out = await aiCall<{ answers?: FormAnswer[] }>('answer-form', { questions, job });
   return Array.isArray(out.answers) ? out.answers.filter((x) => Number.isInteger(x?.n) && typeof x?.a === 'string') : [];
+}
+
+export async function scorePage(page: PageToScore, check: boolean): Promise<PageScore> {
+  const body = { url: page.url, title: page.title, company: page.company, ...(page.location ? { location: page.location } : {}), description: page.description, ...(check ? { check: true } : {}) };
+  return aiCall<PageScore>('score-page', body);
 }
 
 export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {

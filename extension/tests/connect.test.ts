@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-import { autofillMap, answerForm, aiStatus, queueJob, queueState, isConnected, disconnect, freshConnection, hostedResume, sendFieldReports } from '../src/lib/backend';
+import { autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, isConnected, disconnect, freshConnection, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { handleExternal } from '../src/lib/bridge';
 import { getLabelKeys, getConnection, saveConnection, getSettings, saveSettings, exportAll, importAll, getApplications, DEFAULT_SETTINGS } from '../src/lib/storage';
 import { BridgeError } from '../src/lib/messages';
@@ -120,6 +120,18 @@ describe('ai-client routing', () => {
     reply = () => json({ code: 'ai_paused', error: 'paused' }, 503);
     await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'AI_PAUSED' && /paused/.test(e.message));
     assert.equal((await aiStatus()).ai, true, 'limits and pauses do not hide the buttons');
+  });
+
+  it('score-page: sends the posting, check omits cost, and a 404 does not switch autofill AI off', async () => {
+    await saveConnection(HOSTED);
+    const page = { url: 'https://x.test/j/1', title: 'SDE', company: 'Acme', description: 'd'.repeat(300) };
+    reply = () => json({ found: true, cached: true, credits: 0, result: { score: 81, verdict: 'PASS', reason: 'r', matches: [], gaps: [] } });
+    assert.equal((await scorePage(page, true)).result?.score, 81);
+    assert.equal(calls[0].url, 'https://api.careeragent.fyi/v1/ai/score-page');
+    assert.equal(JSON.parse(calls[0].init.body as string).check, true);
+    reply = () => new Response('Not Found', { status: 404 });
+    await assert.rejects(scorePage(page, false));
+    assert.equal((await aiStatus()).ai, true, 'a missing score route leaves autofill AI on');
   });
 
   it('404 (an older API) hides AI until the next connect and stops calling', async () => {

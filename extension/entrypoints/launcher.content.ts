@@ -1,5 +1,7 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { request, BridgeError } from '../src/lib/messages';
+import { scorePage, aiStatus, type PageScore } from '../src/lib/ai-client';
+import { extractJobDetails } from '../src/lib/extractors';
 import type { AutofillResult } from '../src/types';
 
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com)$/;
@@ -33,6 +35,14 @@ p { margin: 0; color: #525252; }
 .go:hover { background: #262626; }
 .go[disabled] { opacity: .5; cursor: progress; }
 .state { color: #171717; }
+[hidden] { display: none !important; }
+.fit { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid rgba(0,0,0,.1); padding-top: 10px; }
+.fit-row { display: flex; justify-content: space-between; align-items: baseline; color: #525252; }
+.fit-row b { color: #171717; font-weight: 600; font-size: 15px; }
+.fit-why { font-size: 12px; }
+.ghost { text-align: center; padding: 9px 14px; border: 1px solid rgba(0,0,0,.14); border-radius: 10px; background: #fff; }
+.ghost:hover { background: #fafafa; }
+.ghost[disabled] { opacity: .5; cursor: progress; }
 svg { flex: none; display: block; }
 @keyframes go { from { transform: translateX(-5px); opacity: 0; } 55% { opacity: 1; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
@@ -71,6 +81,8 @@ export default defineContentScript({
   <div class="card" hidden role="dialog" aria-label="CareerAgent autofill">
     <div class="head">${mark(28)}<span class="wm">career<b>agent</b><i>.fyi</i></span><button class="x" aria-label="Close">×</button></div>
     <p class="msg">Autofill this application. Fills your details, picks dropdown and yes/no answers, and drafts the written questions from your profile and resume. You review everything before submitting.</p>
+    <div class="fit" hidden><div class="fit-row"><span class="fit-label">Your fit</span><b class="fit-score"></b></div><p class="fit-why"></p></div>
+    <button class="ghost" hidden>Score this job · 0.5 credits</button>
     <div class="cost"><span>Expected AI use</span><b>up to 0.5 credits</b></div>
     <button class="go">Autofill</button>
   </div>
@@ -83,7 +95,42 @@ export default defineContentScript({
       let running = false;
 
       const busy = (on: boolean) => { headMark.classList.toggle('busy', on); pill.querySelector('.mark')!.classList.toggle('busy', on); };
-      pill.addEventListener('click', () => { card.hidden = !card.hidden; });
+      // Fit: a score the account already holds shows for free; otherwise the user may pay 0.5 credit to score this page.
+      const fit = $<HTMLElement>('.fit'), scoreBtn = $<HTMLButtonElement>('.ghost');
+      const LABEL = { PASS: 'good fit', MARGINAL: 'partial fit', FAIL: 'weak fit' } as const;
+      let page: { url: string; title: string; company: string; location?: string; description: string } | null = null;
+      const readPage = () => {
+        try {
+          const d = extractJobDetails(location.href, document);
+          if (d?.title && (d.description ?? '').length >= 200) page = { url: location.href, title: d.title, company: d.company || document.title, location: d.location || undefined, description: d.description! };
+        } catch {}
+        return page;
+      };
+      const showFit = (r: PageScore) => {
+        if (!r.found || !r.result) return;
+        const { score, verdict, reason, gaps } = r.result;
+        $<HTMLElement>('.fit-label').textContent = r.cached ? 'Your fit (already scored)' : 'Your fit';
+        $<HTMLElement>('.fit-score').textContent = `${score}% · ${LABEL[verdict]}`;
+        $<HTMLElement>('.fit-why').textContent = [reason, gaps.length ? `Missing: ${gaps.slice(0, 3).join(', ')}.` : ''].filter(Boolean).join(' ');
+        fit.hidden = false; scoreBtn.hidden = true;
+      };
+      let checked = false;
+      const checkFit = async () => {
+        checked = true;
+        try {
+          if (!(await aiStatus()).ai || !readPage()) return;
+          const r = await scorePage(page!, true);
+          if (r.found) showFit(r); else scoreBtn.hidden = false;
+        } catch {} // signed out or offline: the card still autofills
+      };
+      scoreBtn.addEventListener('click', async () => {
+        if (!page) return;
+        scoreBtn.disabled = true; scoreBtn.textContent = 'Scoring…'; busy(true);
+        try { showFit(await scorePage(page, false)); }
+        catch (e) { scoreBtn.textContent = 'Score this job · 0.5 credits'; msg.textContent = e instanceof BridgeError ? e.message : 'Could not score this job. Try again.'; }
+        busy(false); scoreBtn.disabled = false;
+      });
+      pill.addEventListener('click', () => { card.hidden = !card.hidden; if (!card.hidden && !checked) void checkFit(); });
       $<HTMLElement>('.x').addEventListener('click', () => { card.hidden = true; });
       go.addEventListener('click', async () => {
         if (running) return;
