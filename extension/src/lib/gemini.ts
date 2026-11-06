@@ -11,7 +11,8 @@
 import { BridgeError } from './messages';
 import { getProfile } from './storage';
 import { CANONICAL_KEYS, type DraftJob, type DraftResult, type FieldMapping, type FieldShape, type FormField } from './ai-client';
-import type { Byok } from '../types';
+import type { Byok, Provider } from '../types';
+import { PROVIDERS, completeOther, redactKeys } from './providers';
 
 export const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
@@ -29,15 +30,14 @@ const MAX_OUTPUT = { autofillPerField: 40, autofillMax: 4000, draftAnswer: 250, 
 const RESUME_CHARS = 12_000;
 
 /** Removes the key (and anything shaped like a Google API key) from text that may reach the UI or the console. */
-export function redact(text: string, key = ''): string {
-  let out = String(text ?? '');
-  if (key.length >= 8) out = out.split(key).join('[key]');
-  return out.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[key]');
+export const redact = redactKeys;
+
+export function modelOf(b: Pick<Byok, 'model'> & Partial<Pick<Byok, 'provider'>>): string {
+  return (b.model || PROVIDERS[b.provider ?? 'gemini'].defaultModel).replace(/^models\//, '').trim();
 }
 
-export function modelOf(b: Pick<Byok, 'model'>): string {
-  return (b.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '').trim();
-}
+/** One JSON answer from whichever provider the user chose. */
+const complete = (b: Byok, prompt: string, max: number) => (b.provider && b.provider !== 'gemini' ? completeOther(b.provider, b.geminiKey, modelOf(b), prompt, max) : generateJson(b.geminiKey, modelOf(b), prompt, max));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -134,13 +134,13 @@ function parseJson(text: string): any {
   try {
     return JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
   } catch {
-    throw new BridgeError('PROVIDER_ERROR', 'Gemini returned something that is not JSON. Try again or pick another model.');
+    throw new BridgeError('PROVIDER_ERROR', 'The model returned something that is not JSON. Try again or pick another model.');
   }
 }
 
 export function parseMappings(text: string, n: number): ({ key: string; shape?: FieldShape } | undefined)[] {
   const out = parseJson(text);
-  if (!Array.isArray(out?.mappings)) throw new BridgeError('PROVIDER_ERROR', 'Gemini returned no mappings. Try again.');
+  if (!Array.isArray(out?.mappings)) throw new BridgeError('PROVIDER_ERROR', 'The model returned no mappings. Try again.');
   const result: ({ key: string; shape?: FieldShape } | undefined)[] = new Array(n).fill(undefined);
   for (const m of out.mappings) {
     const i = Number(m?.i);
@@ -169,7 +169,7 @@ export async function autofillMap(b: Byok, fields: FormField[]): Promise<FieldMa
   });
   if (!ask.length) return mappings;
   const list = ask.map((i) => ({ label: fields[i].label.trim(), type: fields[i].type, options: fields[i].options }));
-  const text = await generateJson(b.geminiKey, modelOf(b), autofillPrompt(list), Math.min(MAX_OUTPUT.autofillMax, MAX_OUTPUT.autofillPerField * list.length + 100));
+  const text = await complete(b, autofillPrompt(list), Math.min(MAX_OUTPUT.autofillMax, MAX_OUTPUT.autofillPerField * list.length + 100));
   parseMappings(text, list.length).forEach((m, j) => {
     const i = ask[j];
     mappings[i] = { label: fields[i].label, key: (m?.key ?? 'unknown') as FieldMapping['key'], ...(m?.shape ? { shape: m.shape } : {}) };
@@ -195,16 +195,17 @@ export async function draftAnswer(b: Byok, question: string, job: DraftJob, maxW
     profile,
     resume,
   });
-  const out = parseJson(await generateJson(b.geminiKey, modelOf(b), prompt, MAX_OUTPUT.draftAnswer));
+  const out = parseJson(await complete(b, prompt, MAX_OUTPUT.draftAnswer));
   const answer = str(out?.answer, 2000);
-  if (!answer) throw new BridgeError('PROVIDER_ERROR', 'Gemini returned an empty answer. Try again.');
+  if (!answer) throw new BridgeError('PROVIDER_ERROR', 'The model returned an empty answer. Try again.');
   return { answer, grounded: out?.grounded === true, notes: str(out?.notes, 300) };
 }
 
 /** Settings → Test key: one tiny call. */
-export async function testKey(key: string, model: string): Promise<{ ok: true; model: string }> {
-  const m = modelOf({ model });
-  const text = await generateJson(key, m, 'Return JSON only: {"ok":true}', MAX_OUTPUT.test);
+export async function testKey(key: string, model: string, provider: Provider = 'gemini'): Promise<{ ok: true; model: string }> {
+  const m = modelOf({ model, provider });
+  const b = { provider, geminiKey: key, model: m };
+  const text = await complete(b, 'Return JSON only: {"ok":true}', MAX_OUTPUT.test);
   if (!/"ok"\s*:\s*true/.test(text)) throw new BridgeError('PROVIDER_ERROR', `${m} answered, but not as expected. It should still work; try another model if drafts fail.`);
   return { ok: true, model: m };
 }

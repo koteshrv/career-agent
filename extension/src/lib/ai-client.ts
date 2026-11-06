@@ -7,6 +7,7 @@
  * AI hidden), NOT_CONNECTED, UNAUTHENTICATED, UNREACHABLE, PROVIDER_ERROR.
  */
 import { request } from './messages';
+import type { Provider } from '../types';
 
 /**
  * Profile keys a mapping may name. Same list as the hosted API (career-agent-api src/saas/ai.ts PROFILE_KEYS). Besides
@@ -64,6 +65,6 @@ export function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiM
 }
 
 /** Settings → Test key: one tiny call to Google with the key as typed (not yet saved). */
-export function testOwnKey(key: string, model: string): Promise<{ ok: true; model: string }> {
-  return request({ type: 'AI_TEST_KEY', key, model }, 60_000);
+export function testOwnKey(key: string, model: string, provider: Provider): Promise<{ ok: true; model: string }> {
+  return request({ type: 'AI_TEST_KEY', key, model, provider }, 60_000);
 }

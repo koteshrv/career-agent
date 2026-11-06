@@ -6,6 +6,8 @@ const API_HOST = 'https://api.careeragent.fyi';
 // Bring your own key (Settings): Gemini called from the background worker with the user's key. Google answers the CORS
 // preflight for chrome-extension:// origins, so this needs no host permission, only a connect-src entry below.
 const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
+// Other providers for bring-your-own-key: reached by CORS from the extension pages, so connect-src only, no host permission.
+const OTHER_AI_HOSTS = ['https://api.openai.com', 'https://api.anthropic.com', 'https://api.x.ai'];
 const DESCRIPTION = 'Fill job applications in one click on Greenhouse, Lever, Ashby and Workday. AI drafts the tricky answers. Save and track every job.';
 
 // See https://wxt.dev/api/config.html
@@ -76,7 +78,7 @@ export default defineConfig({
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        `connect-src 'self' ${API_HOST} ${GEMINI_HOST}${mode === 'development' ? ' ws://localhost:3000' : ''}`,
+        `connect-src 'self' ${API_HOST} ${GEMINI_HOST} ${OTHER_AI_HOSTS.join(' ')}${mode === 'development' ? ' ws://localhost:3000' : ''}`,
       ].join('; '),
     },
     browser_specific_settings: {

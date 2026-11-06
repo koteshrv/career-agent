@@ -1,3 +1,4 @@
+import { isProvider } from './providers';
 import {
   CandidateProfile,
   TrackedApplication,
@@ -135,11 +136,11 @@ export async function saveConnection(c: Connection): Promise<void> {
 // Bring your own key: same rule as the connection, its own key so exports and the bridge never carry it.
 export async function getByok(): Promise<Byok> {
   const b = await getStorageItem<Partial<Byok>>(KEYS.byok, {});
-  return { geminiKey: typeof b?.geminiKey === 'string' ? b.geminiKey : '', model: typeof b?.model === 'string' ? b.model : '' };
+  return { provider: isProvider(b?.provider) ? b.provider : 'gemini', geminiKey: typeof b?.geminiKey === 'string' ? b.geminiKey : '', model: typeof b?.model === 'string' ? b.model : '' };
 }
 
 export async function saveByok(b: Byok): Promise<void> {
-  await setStorageItem(KEYS.byok, { geminiKey: b.geminiKey.trim(), model: b.model.trim() });
+  await setStorageItem(KEYS.byok, { provider: b.provider, geminiKey: b.geminiKey.trim(), model: b.model.trim() });
 }
 
 export interface ExportBundle {

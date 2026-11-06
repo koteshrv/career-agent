@@ -30,7 +30,7 @@ beforeEach(async () => {
     return reply(String(url), calls.length);
   }) as typeof fetch;
   await saveConnection({ mode: 'none' });
-  await saveByok({ geminiKey: '', model: '' });
+  await saveByok({ provider: 'gemini', geminiKey: '', model: '' });
   await saveProfile({ ...DEFAULT_PROFILE, firstName: 'Alex', lastName: 'Rivera', summary: 'Built ledgers.', gender: 'Female' });
 });
 afterEach(() => {
@@ -48,8 +48,8 @@ describe('bring your own key: routing', () => {
 
   it('a key: both operations go to Google, never to api.careeragent.fyi, even when signed in', async () => {
     await saveConnection(HOSTED);
-    await saveByok({ geminiKey: ` ${KEY} `, model: '' });
-    assert.deepEqual(await getByok(), { geminiKey: KEY, model: '' }, 'trimmed');
+    await saveByok({ provider: 'gemini', geminiKey: ` ${KEY} `, model: '' });
+    assert.deepEqual(await getByok(), { provider: 'gemini', geminiKey: KEY, model: '' }, 'trimmed');
     assert.deepEqual(await aiStatus(), { connected: true, ai: true, mode: 'byok' });
     reply = () => gemini('{"mappings":[{"i":0,"key":"firstName","shape":"text"},{"i":1,"key":"saved:why-us","shape":"text"}]}');
     const m = await autofillMap(FIELDS);
@@ -68,7 +68,7 @@ describe('bring your own key: routing', () => {
 
   it('signed out with a key: AI is on, and the AI_UNAVAILABLE 404 flag is ignored', async () => {
     await saveConnection({ mode: 'hosted', aiMissing: true });
-    await saveByok({ geminiKey: KEY, model: 'gemini-2.5-flash' });
+    await saveByok({ provider: 'gemini', geminiKey: KEY, model: 'gemini-2.5-flash' });
     reply = () => gemini('{"mappings":[{"i":0,"key":"firstName"}]}');
     await autofillMap([FIELDS[0]]);
     assert.ok(calls[0].url.includes('/models/gemini-2.5-flash:generateContent'), 'the chosen model');
@@ -77,7 +77,7 @@ describe('bring your own key: routing', () => {
 
   it('a failed Google call surfaces its error; no fallback to the account API', async () => {
     await saveConnection(HOSTED);
-    await saveByok({ geminiKey: KEY, model: '' });
+    await saveByok({ provider: 'gemini', geminiKey: KEY, model: '' });
     reply = () => json({ error: { message: `API key not valid: ${KEY}` } }, 400);
     await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'UNAUTHENTICATED' && /rejected the request \(400\)/.test(e.message) && !e.message.includes(KEY));
     assert.equal(calls.length, 1);
@@ -85,19 +85,19 @@ describe('bring your own key: routing', () => {
   });
 
   it('the key stays out of settings, exports and the bridge; ping only says it is set', async () => {
-    await saveByok({ geminiKey: KEY, model: '' });
+    await saveByok({ provider: 'gemini', geminiKey: KEY, model: '' });
     const bundle = await exportAll();
     assert.ok(!JSON.stringify(bundle).includes(KEY));
     const ping = (await handleExternal({ action: 'ping' })) as { byok: boolean };
     assert.equal(ping.byok, true);
     assert.ok(!JSON.stringify(ping).includes(KEY));
     assert.ok(!JSON.stringify(await handleExternal({ action: 'get_state' })).includes(KEY));
-    await saveByok({ geminiKey: '', model: '' });
+    await saveByok({ provider: 'gemini', geminiKey: '', model: '' });
     assert.equal(((await handleExternal({ action: 'ping' })) as { byok: boolean }).byok, false);
   });
 
   it('draft-answer with a key keeps demographic answers out of the prompt and needs a profile', async () => {
-    await saveByok({ geminiKey: KEY, model: '' });
+    await saveByok({ provider: 'gemini', geminiKey: KEY, model: '' });
     reply = () => gemini('{"answer":"Yes.","grounded":false,"notes":"n"}');
     await draftAnswer('Why?', JOB, 999);
     const body = JSON.parse(calls[0].init.body as string);
@@ -167,5 +167,38 @@ describe('CANONICAL_KEYS match the API', () => {
     const api = [...block.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]);
     assert.ok(api.length > 20, 'found the API list');
     assert.deepEqual([...CANONICAL_KEYS], api);
+  });
+});
+
+describe('bring your own key: other providers', () => {
+  const ANSWER = '{"mappings":[{"i":0,"key":"firstName","shape":"text"}]}';
+  const one = [{ label: 'First name', type: 'text' }];
+  it('OpenAI: bearer key to api.openai.com chat completions, never the CareerAgent API', async () => {
+    await saveByok({ provider: 'openai', geminiKey: 'sk-FAKEFAKEFAKEFAKEFAKEFAKE', model: '' });
+    reply = () => json({ choices: [{ message: { content: ANSWER } }] });
+    const m = await autofillMap(one);
+    assert.equal(m[0].key, 'firstName');
+    assert.equal(calls[0].url, 'https://api.openai.com/v1/chat/completions');
+    assert.equal(header(calls[0], 'Authorization'), 'Bearer sk-FAKEFAKEFAKEFAKEFAKEFAKE');
+    assert.equal(JSON.parse(String(calls[0].init.body)).model, 'gpt-5-mini');
+  });
+  it('Anthropic: x-api-key, browser-access header, text blocks joined', async () => {
+    await saveByok({ provider: 'anthropic', geminiKey: 'sk-ant-FAKEFAKEFAKEFAKEFAKE', model: 'claude-sonnet-5-5' });
+    reply = () => json({ content: [{ type: 'text', text: ANSWER }] });
+    await autofillMap(one);
+    assert.equal(calls[0].url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(header(calls[0], 'x-api-key'), 'sk-ant-FAKEFAKEFAKEFAKEFAKE');
+    assert.equal(header(calls[0], 'anthropic-dangerous-direct-browser-access'), 'true');
+  });
+  it('xAI: OpenAI-shaped call to api.x.ai', async () => {
+    await saveByok({ provider: 'xai', geminiKey: 'xai-FAKEFAKEFAKEFAKEFAKEFAKE', model: '' });
+    reply = () => json({ choices: [{ message: { content: ANSWER } }] });
+    await autofillMap(one);
+    assert.equal(calls[0].url, 'https://api.x.ai/v1/chat/completions');
+  });
+  it('a provider error is shown with the key masked', async () => {
+    await saveByok({ provider: 'openai', geminiKey: 'sk-FAKEFAKEFAKEFAKEFAKEFAKE', model: '' });
+    reply = () => json({ error: { message: 'bad key sk-FAKEFAKEFAKEFAKEFAKEFAKE' } }, 401);
+    await assert.rejects(autofillMap(one), (e: Error) => /OpenAI rejected/.test(e.message) && !e.message.includes('FAKEFAKE'));
   });
 });
