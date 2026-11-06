@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { Search, MousePointerClick, Bot, Check, X } from 'lucide-react';
+import { Search, MousePointerClick, Check, X } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
@@ -39,26 +39,6 @@ function LogoRow() {
   );
 }
 
-const BANNER_KEY = 'careeragent_mcp_banner_closed';
-
-/** A dismissible strip above the hero: the index is searchable from AI assistants, free and without an account. */
-function McpBanner() {
-  const [closed, setClosed] = useState(() => { try { return localStorage.getItem(BANNER_KEY) === '1'; } catch { return false; } });
-  if (closed) return null;
-  const close = () => { setClosed(true); try { localStorage.setItem(BANNER_KEY, '1'); } catch { /* storage blocked: it shows again next visit */ } };
-  return (
-    <div className="mx-auto mb-8 flex max-w-[820px] items-center gap-3 rounded-full border border-border bg-card py-1.5 pl-4 pr-1.5 text-sm shadow-sm">
-      <span className="hidden text-foreground sm:inline">Search jobs inside your AI assistant.</span>
-      <span aria-hidden="true" className="flex -space-x-1.5">
-        {['Anthropic', 'OpenAI', 'Cursor', 'Microsoft'].map((n) => <CompanyLogo key={n} name={n} size={22} className="size-[22px] rounded-full border border-card" />)}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">Connect over MCP: free, no account.</span>
-      <Button asChild variant="primary" size="sm"><Link to="/mcp">Connect</Link></Button>
-      <button type="button" onClick={close} aria-label="Dismiss" className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">×</button>
-    </div>
-  );
-}
-
 /** The hero: one search box, and the biggest categories and places as one-tap searches. */
 function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
@@ -71,7 +51,6 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
   const places = [...(countryData?.countries ?? [])].sort((x, y) => y.count - x.count).slice(0, 6);
   return (
     <div className="relative">
-    <McpBanner />
     <div className="relative mx-auto max-w-[760px] text-center">
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
@@ -264,10 +243,9 @@ export function Landing() {
             ))}
           </dl>
         </div>
-        <ul className="mt-10 grid divide-y divide-border rounded-xl border border-border bg-card sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        <ul className="mt-10 grid divide-y divide-border rounded-xl border border-border bg-card">
           {[
             { icon: MousePointerClick, title: 'Chrome extension', body: 'Autofills where you already are, and saves jobs from LinkedIn and other sites that block syncing.', to: EXTENSION_INSTALL_URL, cta: 'Add to Chrome', external: true },
-            { icon: Bot, title: 'Your AI assistant', body: 'Search jobs from Claude, ChatGPT or any MCP client in plain words. No account needed.', to: '/mcp', cta: 'Connect over MCP' },
           ].map(({ icon: Icon, title, body, to, cta, external }) => (
             <li key={title} className="flex items-start gap-3.5 p-5">
               <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileText, Gift, Mail, MessageSquareText, Plug, Receipt, Send, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
+import { Check, FileText, Gift, Mail, MessageSquareText, Receipt, Send, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
@@ -17,7 +17,7 @@ const a = 'text-foreground underline decoration-border-strong underline-offset-4
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is Free really free?',
-    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill and the MCP server for your AI tools are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Pro adds 400.',
+    a: 'Yes. Search, filters, the pipeline, follow-ups, your profile, extension autofill are free with no card and no time limit, kept in your account on every device. Free also gets a few AI credits each month to try the AI; Pro adds 400.',
   },
   {
     q: 'What does Pro include?',
@@ -50,7 +50,6 @@ const PRO_FEATURES: { icon: LucideIcon; tint: string; title: string; body: strin
   { icon: FileText, tint: 'bg-tint-lavender', title: 'Tailored resumes', body: 'A resume rewritten for each job you pick, from your own experience.' },
   { icon: Mail, tint: 'bg-tint-pink', title: 'Cover letters, answers and outreach', body: 'Drafts and extension answers grounded in your profile.' },
   { icon: Send, tint: 'bg-tint-blue', title: 'Instant Telegram alerts', body: 'A message when a new job matches your profile. Matches are checked every 15 minutes.' },
-  { icon: Plug, tint: 'bg-tint-yellow', title: 'Your AI tools, connected', body: 'Search, read and save jobs from Claude, ChatGPT or Cursor through the MCP server, with a token from Settings. Free has it too.' },
 ];
 
 /** Accent per action; an action the API adds later falls back to the sparkle. */
@@ -132,7 +131,6 @@ function PricingPlans() {
     ['Search and filter every indexed job', <Tick />, <Tick />],
     ['Pipeline and follow-up reminders on every device', <Tick />, <Tick />],
     ['Autofill in the browser extension', <Tick />, <Tick />],
-    ['Search jobs from Claude, ChatGPT and other AI tools (MCP server)', <Tick />, <Tick />],
     ['AI credits', `${n(planCredits.free)} a month`, `${n(total)} for ${days} days`],
     ['Match scores, tailored resumes, drafts and answers', 'Only what your credits cover', 'Across all your credits'],
     ['Instant Telegram alerts for new matches, checked every 15 minutes', <No />, <Tick />],

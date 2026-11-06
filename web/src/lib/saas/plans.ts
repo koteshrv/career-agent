@@ -38,7 +38,6 @@ export const PLANS: Plan[] = [
       'Application pipeline and follow-up reminders, on every device',
       'Profile and one-click autofill in the extension',
       `${PLAN_CREDITS.free} AI credits a month`,
-      'MCP server: search jobs from Claude, ChatGPT and other AI tools',
     ],
     prices: [],
   },
@@ -55,7 +54,6 @@ export const PLANS: Plan[] = [
       'Cover letters, answers, outreach drafts and tailored resumes',
       'Answers to application questions in the extension',
       'Fill your profile from your resume',
-      'MCP server: search jobs from Claude, ChatGPT and other AI tools',
     ],
     prices: [], // decided by the API (GET /v1/pricing, /v1/billing/plans): early-joiner price, then list; never hard-coded here
   },

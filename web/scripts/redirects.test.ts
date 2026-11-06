@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const rules = readFileSync(new URL('../public/_redirects', import.meta.url), 'utf8');
 // Built to real files by scripts/build-content.mjs, so they need no rule.
-const STATIC = new Set(['privacy', 'terms', 'refund', 'shipping', 'contact', 'help', 'blog', 'chatgpt', 'mcp']);
+const STATIC = new Set(['privacy', 'terms', 'refund', 'shipping', 'contact', 'help', 'blog']);
 
 test('every App.tsx route is served by a _redirects rule or a static page', () => {
   const missing = new Set<string>();

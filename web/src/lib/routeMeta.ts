@@ -15,8 +15,6 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/shipping': { title: 'Shipping and delivery | CareerAgent', description: 'CareerAgent Pro is delivered digitally to your account. Nothing physical is shipped.' },
   '/contact': { title: 'Contact | CareerAgent', description: 'Support, bug reports, privacy requests and the grievance officer.' },
   '/extension': { title: 'Install the extension | CareerAgent', description: 'Install the CareerAgent browser extension from the Chrome Web Store.' },
-  '/chatgpt': { title: 'Search jobs from ChatGPT | CareerAgent', description: 'Ask ChatGPT for jobs in plain words and it searches CareerAgent’s index, with a focus on India. No account needed, read-only.' },
-  '/mcp': { title: 'CareerAgent MCP server for Claude, Cursor and more | CareerAgent', description: 'Connect Claude, Cursor or any MCP client to CareerAgent’s job search. Copy-paste setup, the tools, privacy and limits.' },
   '/report': { title: 'Report a problem | CareerAgent' },
   '/signin': { title: 'Sign in | CareerAgent' },
   '/drafts': { title: 'Drafts | CareerAgent' },
