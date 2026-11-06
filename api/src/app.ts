@@ -223,10 +223,7 @@ app.register(helmet, {
 const REPORTS_TO_FLAG_JOB = 3;
 const MAX_FIELD_LENGTH = 512;
 const MAX_URL_LENGTH = 2048;
-const MAX_JD_LENGTH = 64 * 1024; // 64 KB
 const MAX_METADATA_LENGTH = 16 * 1024; // 16 KB
-const MAX_JOBS_PER_REQUEST = 1000;
-const MAX_JOBS_PER_DAY = 100_000; // submitted per client, per rolling day
 // The default feed (no filters): the newest posting of each company, the same 100 for everyone, public and not counted.
 const DEFAULT_FEED_SIZE = 100;
 const MAX_SEARCH_DEPTH = DEFAULT_FEED_SIZE; // offset + limit, unfiltered feed
@@ -387,7 +384,6 @@ const INDIA_PLACES = [
   'india', 'bengaluru', 'bangalore', 'hyderabad', 'pune', 'mumbai', 'chennai', 'delhi',
   'noida', 'gurgaon', 'gurugram', 'kolkata', 'ahmedabad',
 ].join('|');
-const INDIA_PLACE_RE = new RegExp(`\\b(${INDIA_PLACES})\\b`, 'i');
 export const INDIA_PLACE_SQL_RE = `\\y(${INDIA_PLACES})\\y`; // \y is Postgres's \b
 
 const VALID_REMOTE_POLICIES = new Set(['remote', 'hybrid', 'onsite']);
@@ -508,186 +504,6 @@ function validateStructuredMetadata(meta: unknown): Record<string, any> | null {
   if (jsonStr.length > MAX_METADATA_LENGTH) return null;
   return clean;
 }
-
-/**
- * POST /v1/jobs
- * Ingestion endpoint for community users, Chrome extension, and scouts.
- * Submissions are enqueued into the separate `job_submissions` staging table for verification.
- * Accepts either a single job object or a batch: { jobs: [...] }.
- */
-app.post('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (request, reply) => {
-  const body = request.body as any;
-  if (!body || typeof body !== 'object') {
-    return reply.status(400).send({ error: 'Invalid request body, expected JSON object' });
-  }
-
-  // Support both single job payload or { jobs: [...] } batch payload
-  const rawList: any[] = Array.isArray(body.jobs) ? body.jobs : [body];
-  if (rawList.length === 0) {
-    return reply.status(400).send({ error: 'Empty jobs payload provided' });
-  }
-  if (rawList.length > MAX_JOBS_PER_REQUEST) {
-    return reply.status(413).send({ error: 'Payload exceeds maximum limit of 1,000 jobs per request.' });
-  }
-  if (!(await withinBudget(request, { bucket: 'jobs-daily', max: MAX_JOBS_PER_DAY, windowSecs: 86_400 }, rawList.length))) {
-    return reply.status(429).send({ error: 'Daily job submission limit reached for this client.' });
-  }
-
-  const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
-  const submitterIpHash = hashClientIp(rawIp);
-  // submitter_node_id references client_nodes. A node that has not sent a
-  // heartbeat yet is recorded as anonymous instead of failing every insert
-  // in the request on the foreign key.
-  const rawNodeId = request.headers['x-node-id'];
-  const knownNode = isValidUuid(rawNodeId)
-    ? await DB.prepare('SELECT node_id FROM client_nodes WHERE node_id = ?').bind(rawNodeId.trim()).first<{ node_id: string }>()
-    : null;
-  const submitterNodeId = knownNode?.node_id ?? null;
-
-  const insertSubmissionStmt = DB.prepare(
-    `INSERT INTO job_submissions (
-      job_fingerprint, company, title, url, location, country_code, workplace_type, ats_provider,
-      raw_description, cleaned_description, structured_metadata, submitter_ip_hash, submitter_node_id, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, 'pending', CURRENT_TIMESTAMP)
-    ON CONFLICT (job_fingerprint) DO UPDATE SET
-      submission_count = job_submissions.submission_count + 1,
-      cleaned_description = COALESCE(job_submissions.cleaned_description, EXCLUDED.cleaned_description),
-      country_code = COALESCE(job_submissions.country_code, EXCLUDED.country_code),
-      last_submitted_at = CURRENT_TIMESTAMP`
-  );
-
-  // Keyed by fingerprint: the same job twice in one request is stored once.
-  const byFingerprint = new Map<string, ReturnType<typeof insertSubmissionStmt.bind>>();
-  let duplicates = 0;
-  let firstFingerprint: string | null = null;
-
-  for (const item of rawList) {
-    if (!item || typeof item !== 'object') continue;
-    const url = sanitizeText(item.url);
-    const title = sanitizeText(item.title);
-    const company = sanitizeText(item.company);
-
-    if (!url || !title || !company) continue;
-    if (url.length > MAX_URL_LENGTH || title.length > MAX_FIELD_LENGTH || company.length > MAX_FIELD_LENGTH) continue;
-
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(url);
-      if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') continue;
-    } catch {
-      continue;
-    }
-
-    const location = item.location ? sanitizeText(item.location).slice(0, MAX_FIELD_LENGTH) : null;
-    const rawCc = typeof item.country_code === 'string' ? item.country_code.trim().toUpperCase() : null;
-    let countryCode = rawCc && /^[A-Z]{2}$/.test(rawCc) ? rawCc : null;
-    if (!countryCode && location && INDIA_PLACE_RE.test(location)) {
-      countryCode = 'IN';
-    }
-
-    const rawDesc = typeof item.raw_description === 'string' ? sanitizeText(item.raw_description).slice(0, MAX_JD_LENGTH) : null;
-    const cleanedDesc = typeof item.cleaned_description === 'string'
-      ? sanitizeText(item.cleaned_description).slice(0, MAX_JD_LENGTH)
-      : (typeof item.ai_summary === 'string'
-        ? sanitizeText(item.ai_summary).slice(0, MAX_JD_LENGTH)
-        : (typeof item.summary === 'string'
-          ? sanitizeText(item.summary).slice(0, MAX_JD_LENGTH)
-          : null));
-
-    const validatedMeta = validateStructuredMetadata(item.structured_metadata) || {};
-    const workplaceType = typeof item.workplace_type === 'string' && VALID_WORKPLACE_TYPES.has(item.workplace_type.toLowerCase())
-      ? item.workplace_type.toLowerCase()
-      : 'onsite';
-
-    const fingerprint = typeof item.job_fingerprint === 'string' && FINGERPRINT_RE.test(item.job_fingerprint.trim())
-      ? item.job_fingerprint.trim().toLowerCase()
-      : computeJobFingerprint(url);
-
-    if (!firstFingerprint) firstFingerprint = fingerprint;
-    if (byFingerprint.has(fingerprint)) {
-      duplicates++;
-      continue;
-    }
-
-    let atsProvider = typeof item.ats_provider === 'string' ? sanitizeText(item.ats_provider).slice(0, 32).toLowerCase() : '';
-    if (!atsProvider) {
-      try {
-        atsProvider = detectAtsProvider(parsedUrl.hostname.toLowerCase());
-      } catch {
-        atsProvider = 'custom';
-      }
-    }
-
-    byFingerprint.set(
-      fingerprint,
-      insertSubmissionStmt.bind(
-        fingerprint,
-        company,
-        title,
-        url,
-        location,
-        countryCode,
-        workplaceType,
-        atsProvider,
-        rawDesc,
-        cleanedDesc,
-        JSON.stringify(validatedMeta),
-        submitterIpHash,
-        submitterNodeId
-      )
-    );
-  }
-
-  if (byFingerprint.size === 0) {
-    return reply.status(400).send({
-      error: 'No valid jobs in payload. Required: company, title, and supported ATS URL.',
-    });
-  }
-
-  // Sorted by fingerprint so that concurrent requests upserting the same jobs
-  // take their row locks in the same order and cannot deadlock each other.
-  const statements = [...byFingerprint.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, stmt]) => stmt);
-
-  const CHUNK_SIZE = 100;
-  let accepted = 0;
-  let failed = 0;
-  for (let i = 0; i < statements.length; i += CHUNK_SIZE) {
-    const chunk = statements.slice(i, i + CHUNK_SIZE);
-    try {
-      await DB.batch(chunk);
-      accepted += chunk.length;
-    } catch (err) {
-      // One failing row aborts its whole transaction. Retry the chunk row by
-      // row so that only the rows that really cannot be stored are lost.
-      request.log.warn({ err }, 'Batch insert into job_submissions failed, retrying rows individually');
-      for (const stmt of chunk) {
-        try {
-          await stmt.run();
-          accepted++;
-        } catch (rowErr) {
-          failed++;
-          request.log.error({ err: rowErr }, 'Failed to insert job submission');
-        }
-      }
-    }
-  }
-
-  // Nothing stored because of a server-side failure is not a success: say so,
-  // so the client keeps the jobs and retries.
-  if (accepted === 0 && failed > 0) {
-    return reply.status(500).send({ error: 'Could not store the submitted jobs. Please retry.', requestId: request.id });
-  }
-
-  return reply.status(202).send({
-    success: true,
-    message: `Received and queued ${accepted} job(s) in staging for verification.`,
-    jobs_queued: accepted,
-    invalid_skipped: rawList.length - byFingerprint.size - duplicates,
-    duplicates_skipped: duplicates,
-    failed,
-    job_fingerprint: rawList.length === 1 ? firstFingerprint : undefined,
-  });
-});
 
 /**
  * POST /v1/jobs/check
