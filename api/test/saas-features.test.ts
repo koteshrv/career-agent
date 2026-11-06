@@ -700,6 +700,31 @@ describe('POST /v1/ai/draft-answer', () => {
   });
 });
 
+describe('POST /v1/ai/answer-form', () => {
+  it('answers a whole form in one call and one charge, dropping unknown and duplicate numbers', async () => {
+    geminiReply = () => ({ answers: [{ n: 1, a: 'Yes' }, { n: 2, a: '30 days' }, { n: 2, a: 'dup' }, { n: 9, a: 'unasked' }] });
+    const u = await signIn('free');
+    await putProfile(u.cookie, { headline: 'Backend engineer at Zeta', skills: ['Go'] });
+    const res = await json('POST', '/v1/ai/answer-form', u.cookie, {
+      questions: [{ n: 1, q: 'Do you have 3 years of Azure?', options: ['Yes', 'No'] }, { n: 2, q: 'Notice period?' }],
+      job: { title: 'SDE', company: 'Gruve' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ answers: [{ n: 1, a: 'Yes' }, { n: 2, a: '30 days' }], credits: 0.25 });
+    expect(geminiBodies).toHaveLength(1);
+    expect(geminiBodies[0].contents[0].parts[0].text).toContain('Backend engineer at Zeta');
+    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0.25 });
+  });
+
+  it('without a profile or resume says so, without the model; rejects an empty list', async () => {
+    const u = await signIn('free');
+    const ask = (questions: object[]) => json('POST', '/v1/ai/answer-form', u.cookie, { questions, job: { title: 'T', company: 'C' } });
+    expect((await ask([{ n: 1, q: 'x' }])).json()).toMatchObject({ answers: [], credits: 0 });
+    expect(geminiBodies).toHaveLength(0);
+    expect((await ask([])).statusCode).toBe(400);
+  });
+});
+
 // ---------------------------------------------------------------- push
 
 describe('web push', () => {

@@ -43,7 +43,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
-  scorePerJob: 250, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400,
+  scorePerJob: 250, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
   tailor: 1500,
 } as const;
 
@@ -820,6 +820,40 @@ function parseAnswer(text: string) {
   return { answer, grounded: out.grounded === true, notes: str(out?.notes, 300) };
 }
 
+export type FormQuestion = { n: number; q: string; options?: string[] };
+
+/** A whole application form in one call: every question numbered, the profile and resume sent once. */
+export const answerFormPrompt = (q: { questions: FormQuestion[]; job: object; profile: unknown; resume: string }) =>
+  `Answer the questions of a job application form for the candidate, in the first person.
+${DATA_NOTE}
+Use only facts stated in the candidate's profile and resume below; the profile lists only what they filled in. Never invent experience, employers, titles, dates, numbers, skills, education, work authorisation, sponsorship, notice period or pay. If they do not contain what a question asks for, answer "?" for that question.
+Where a question lists options, "a" is exactly one of them, copied as written. Yes/no questions get "Yes" or "No". A question asking for one value (years, notice period, CTC, a city) gets that value only. A written question gets a direct answer of at most 120 words. Profile units: CTC in lakhs per annum (LPA), notice_days in days.
+Candidate profile:
+${data(q.profile)}
+Resume text:
+${data(q.resume)}
+Job:
+${data(q.job)}
+Questions:
+${data(q.questions)}
+Return JSON only: {"answers":[{"n":<question number>,"a":"..."}]}, one entry per question.`;
+
+function parseAnswerForm(text: string, asked: Set<number>) {
+  const out = parseJson(text);
+  if (!Array.isArray(out?.answers)) throw new BadOutput('no answers');
+  const seen = new Set<number>();
+  const answers: { n: number; a: string }[] = [];
+  for (const x of out.answers) {
+    const n = Number(x?.n);
+    const a = str(x?.a, 1500);
+    if (!asked.has(n) || seen.has(n) || !a) continue;
+    seen.add(n);
+    answers.push({ n, a });
+  }
+  if (!answers.length) throw new BadOutput('empty answers');
+  return answers;
+}
+
 const RESUME_CHARS = 12_000;
 
 // ---------------------------------------------------------------- tailored resume
@@ -1122,6 +1156,63 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer, 'answer', 'answer'), parseAnswer, undefined, reply.log));
     if (!out) return reply;
     return out.parsed;
+  });
+
+  // A whole application form (up to 80 numbered questions, with their options): one model call, one 0.25 credit.
+  app.post('/v1/ai/answer-form', {
+    bodyLimit: 64 * 1024,
+    attachValidation: true,
+    schema: {
+      body: {
+        type: 'object',
+        required: ['questions', 'job'],
+        properties: {
+          questions: {
+            type: 'array', minItems: 1, maxItems: 80,
+            items: {
+              type: 'object',
+              required: ['n', 'q'],
+              properties: {
+                n: { type: 'integer', minimum: 1, maximum: 1000 },
+                q: { type: 'string', minLength: 1, maxLength: 500 },
+                options: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 120 } },
+              },
+            },
+          },
+          job: {
+            type: 'object',
+            required: ['title', 'company'],
+            properties: {
+              title: { type: 'string', maxLength: 300 },
+              company: { type: 'string', maxLength: 200 },
+              excerpt: { type: 'string', maxLength: 1500 },
+            },
+          },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const g = await gate(request, reply, null);
+    if (!g) return reply;
+    const body = request.body as { questions: FormQuestion[]; job: { title: string; company: string; excerpt?: string } };
+    const [profile, resume] = await Promise.all([
+      getProfile(g.userId),
+      pool.query('SELECT text FROM resumes WHERE user_id = $1 AND text IS NOT NULL ORDER BY is_primary DESC, created_at DESC LIMIT 1', [g.userId])
+        .then((r) => clip(String(r.rows[0]?.text ?? '').trim(), ANSWER_RESUME_CHARS)),
+    ]);
+    if (!profile && !resume) return { answers: [], credits: 0, notes: 'Add your profile or upload a resume first, so answers come from your own experience.' };
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'autofill_map')) return reply;
+    const prompt = answerFormPrompt({
+      questions: body.questions,
+      job: { title: body.job.title, company: body.job.company, excerpt: trimJd(body.job.excerpt, 1500) },
+      profile: promptProfile(profile, { contact: true }),
+      resume,
+    });
+    const asked = new Set(body.questions.map((x) => x.n));
+    const out = await metered(reply, g,
+      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.answerForm, 'answer', 'answer'), (t) => parseAnswerForm(t, asked), undefined, reply.log));
+    if (!out) return reply;
+    return { answers: out.parsed, credits: 0.25 };
   });
 
   // A tailored copy of the user's resume: `base` (the structured resume; else one is built from the profile) or `tex`
