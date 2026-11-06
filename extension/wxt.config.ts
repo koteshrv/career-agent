@@ -35,6 +35,8 @@ export default defineConfig({
     // launcher.content.ts matches <all_urls> in the top frame only, to show the fixed Autofill button on company pages that embed an ATS form frame; it does nothing elsewhere.
     // LinkedIn job pages and Naukri job listings come from the Queue content script's matches, nothing wider.
     // No optional host permissions: every other site is reached through activeTab on the user's click.
+    // The launcher card's font (Google Sans, OFL) is served from the extension to the pages it shows on.
+    web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['<all_urls>'] }],
     commands: {
       autofill: {
         suggested_key: { default: 'Alt+Shift+F' },

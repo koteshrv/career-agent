@@ -5,29 +5,46 @@ import type { AutofillResult } from '../src/types';
 const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com)$/;
 const ATS_FRAME = 'iframe[src*="greenhouse.io"],iframe[src*="lever.co"],iframe[src*="ashbyhq.com"],iframe[src*="myworkdayjobs.com"]';
 const OWN = /(^|\.)careeragent\.fyi$/;
+const FONT = 'CareerAgent Google Sans';
 
+// Same palette as the dashboard: white surfaces, near-black ink, one hairline. Nothing else.
 const CSS = `
 :host { all: initial; }
-button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; cursor: pointer; background: #171717; color: #fff;
-  border-radius: 999px; padding: 8px 16px 8px 8px; font: 500 13px/1.2 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  box-shadow: 0 8px 24px -6px rgba(0,0,0,.45); max-width: 320px; }
-button:hover { background: #262626; }
-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-button[disabled] { cursor: progress; }
+* { box-sizing: border-box; font-family: '${FONT}', system-ui, sans-serif; }
+.wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; color: #171717; }
+button { all: unset; box-sizing: border-box; cursor: pointer; font: 500 13px/1.2 '${FONT}', system-ui, sans-serif; }
+button:focus-visible { outline: 2px solid #171717; outline-offset: 2px; }
+.pill { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid rgba(0,0,0,.14); border-radius: 999px;
+  padding: 6px 16px 6px 6px; box-shadow: 0 10px 28px -8px rgba(0,0,0,.35); }
+.pill:hover { background: #fafafa; }
+.pill span { white-space: nowrap; }
+.card { width: 300px; background: #fff; border: 1px solid rgba(0,0,0,.14); border-radius: 16px; padding: 16px;
+  box-shadow: 0 18px 44px -12px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.45; }
+.card[hidden] { display: none; }
+.head { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 14px; }
+.head .x { margin-left: auto; color: #737373; font-size: 18px; line-height: 1; padding: 2px 6px; }
+p { margin: 0; color: #525252; }
+.cost { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid rgba(0,0,0,.1); padding-top: 10px; color: #525252; }
+.cost b { color: #171717; font-weight: 500; font-size: 14px; }
+.go { background: #171717; color: #fff; text-align: center; padding: 10px 14px; border-radius: 10px; }
+.go:hover { background: #262626; }
+.go[disabled] { opacity: .5; cursor: progress; }
+.state { color: #171717; }
 svg { flex: none; display: block; }
-span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes go { from { transform: translateX(-5px); opacity: 0; } 55% { opacity: 1; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
   .busy path { transform-box: view-box; animation: go .9s cubic-bezier(.2,.7,.2,1) infinite; }
   .busy path:first-child { animation-delay: .12s; }
 }`;
-const MARK = `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#fff"/><path d="M7.5 12.5 12 8l4.5 4.5M7.5 17.5 12 13l4.5 4.5" fill="none" stroke="#171717" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** The website logo: two chevrons (first half-tone) on a white tile. */
+const mark = (size: number) => `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><rect x=".5" y=".5" width="23" height="23" rx="6.5" fill="#fff" stroke="#000" stroke-opacity=".16"/><g fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" stroke="#111"><path d="M6.4 6.6 11.8 12l-5.4 5.4" stroke-opacity=".5"/><path d="M12.4 6.6 17.8 12l-5.4 5.4"/></g></svg>`;
 
 /**
  * One fixed button at the bottom right of the top-level page, on its own shadow-DOM layer, so scrolling never moves it
  * (company career pages embed the form in a page-tall iframe, where nothing inside the frame can stay put).
- * It appears only where autofill applies: an ATS page, or a page that embeds an ATS form frame. It reads nothing
- * and sends nothing until clicked.
+ * Appears only where autofill applies: an ATS page, or a page that embeds an ATS form frame. Clicking it opens a card
+ * with the expected AI credits; nothing is read or sent until Autofill is pressed there.
  */
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -38,28 +55,50 @@ export default defineContentScript({
 
     const mount = () => {
       if (host) return;
+      // @font-face does not apply inside a shadow root: declare it on the page (under a private family name).
+      const font = document.createElement('style');
+      font.textContent = `@font-face{font-family:'${FONT}';font-weight:100 900;font-display:swap;src:url('${chrome.runtime.getURL('fonts/google-sans.woff2' as never)}') format('woff2');}`;
+      document.head.appendChild(font);
+
       host = document.createElement('div');
       host.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;';
       const shadow = host.attachShadow({ mode: 'open' });
-      shadow.innerHTML = `<style>${CSS}</style><button type="button" title="Autofill this application (Alt+Shift+F)">${MARK}<span>Autofill with CareerAgent</span></button>`;
-      const btn = shadow.querySelector('button')!;
-      const label = shadow.querySelector('span')!;
-      const set = (text: string, busy: boolean) => {
-        label.textContent = text;
-        btn.classList.toggle('busy', busy);
-        btn.disabled = busy;
-      };
-      btn.addEventListener('click', async () => {
-        set('Reading the form', true);
-        const t = setTimeout(() => set('Writing your answers', true), 4000);
+      shadow.innerHTML = `<style>${CSS}</style>
+<div class="wrap">
+  <div class="card" hidden role="dialog" aria-label="CareerAgent autofill">
+    <div class="head">${mark(28)}<span>Autofill this application</span><button class="x" aria-label="Close">×</button></div>
+    <p class="msg">Fills your details, picks dropdown and yes/no answers, and drafts the written questions from your profile and resume. You review everything before submitting.</p>
+    <div class="cost"><span>Expected AI use</span><b>up to 0.5 credits</b></div>
+    <button class="go">Autofill</button>
+  </div>
+  <button class="pill" title="Autofill this application (Alt+Shift+F)">${mark(28)}<span>Autofill</span></button>
+</div>`;
+      const $ = <T extends Element>(q: string) => shadow.querySelector(q) as T;
+      const card = $<HTMLElement>('.card'), pill = $<HTMLButtonElement>('.pill'), go = $<HTMLButtonElement>('.go');
+      const msg = $<HTMLElement>('.msg'), cost = $<HTMLElement>('.cost'), headMark = $<SVGElement>('.head .mark');
+      const idle = msg.textContent!;
+      let running = false;
+
+      const busy = (on: boolean) => { headMark.classList.toggle('busy', on); pill.querySelector('.mark')!.classList.toggle('busy', on); };
+      pill.addEventListener('click', () => { card.hidden = !card.hidden; });
+      $<HTMLElement>('.x').addEventListener('click', () => { card.hidden = true; });
+      go.addEventListener('click', async () => {
+        if (running) return;
+        running = true;
+        go.disabled = true; cost.hidden = true; busy(true);
+        msg.classList.add('state'); msg.textContent = 'Reading the form…';
+        const t = setTimeout(() => { msg.textContent = 'Writing your answers…'; }, 4000);
         try {
           const r = await request<AutofillResult>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 120_000);
-          set(r.message || (r.success ? 'Done' : 'Nothing to fill'), false);
+          const used = r.aiRequests ? ` Used ${r.aiRequests} AI request${r.aiRequests > 1 ? 's' : ''}, up to ${r.aiRequests * 0.25} credits.` : '';
+          msg.textContent = (r.message || (r.success ? 'Done.' : 'Nothing to fill on this page.')) + used;
         } catch (e) {
-          set(e instanceof BridgeError ? e.message : 'Autofill failed. Reload and try again.', false);
+          msg.textContent = e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.';
         }
-        clearTimeout(t);
-        setTimeout(() => set('Autofill with CareerAgent', false), 8000);
+        clearTimeout(t); busy(false);
+        go.textContent = 'Autofill again'; go.disabled = false; cost.hidden = false; running = false;
+        msg.classList.remove('state');
+        if (!msg.textContent) msg.textContent = idle;
       });
       document.documentElement.appendChild(host);
     };
