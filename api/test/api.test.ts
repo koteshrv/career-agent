@@ -59,10 +59,6 @@ const searchTitles = async (url: string): Promise<string[]> =>
 beforeEach(async () => {
   resetCompanyIndex();
   await pool.query('TRUNCATE TABLE job_submissions, job_reports, jobs, client_nodes, hiring_telemetry, company_intelligence, discovered_boards CASCADE');
-  // Seed default allowed domains if empty
-  await DB.prepare(
-    `INSERT INTO allowed_domains (domain) VALUES ('greenhouse.io'), ('lever.co'), ('myworkdayjobs.com'), ('ashbyhq.com') ON CONFLICT DO NOTHING`
-  ).run();
 });
 
 describe('Canonical Registry & Security Utilities', () => {
@@ -238,15 +234,11 @@ describe('POST /v1/jobs - Community & Scout Submissions (Staging Queue)', () => 
     expect(saved.submission_count).toBe(2);
   });
 
-  it('rejects submissions with invalid or unsupported domains', async () => {
+  it('rejects submissions whose url is not http(s)', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/v1/jobs',
-      payload: {
-        company: 'Malicious Corp',
-        title: 'Spam Post',
-        url: 'https://spammy-unsupported-domain.xyz/job/1',
-      },
+      payload: { company: 'Malicious Corp', title: 'Spam Post', url: 'javascript:alert(1)' },
     });
 
     expect(res.statusCode).toBe(400);
@@ -953,14 +945,13 @@ describe('Processed Intelligence & Telemetry Network', () => {
     expect(saved.status).toBe('PENDING_VERIFY');
   });
 
-  it('accepts only http(s) pages on an allowed ATS domain', async () => {
+  it('accepts only http(s) pages on a public host', async () => {
     const discover = (ats_url: string) =>
       app.inject({ method: 'POST', url: '/v1/boards/discover', payload: { ats_url, provider: 'custom' } });
     for (const bad of [
       'http://127.0.0.1/admin', 'http://localhost:3000/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/',
       'http://10.0.0.5/', 'http://metadata.google.internal/computeMetadata/v1/', 'file:///etc/passwd', 'gopher://lever.co/',
-      'https://evil.example/jobs', 'https://ashbyhq.com.evil.example/', 'https://user:pw@jobs.ashbyhq.com/x',
-      'https://jobs.ashbyhq.com:8443/x', 'https://notgreenhouse.io/x',
+      'https://user:pw@jobs.ashbyhq.com/x', 'https://jobs.ashbyhq.com:8443/x',
     ]) {
       expect((await discover(bad)).statusCode, bad).toBe(400);
     }
