@@ -55,6 +55,7 @@ jobs:
         run: |
           npx wxt zip
           ls -la .output/*.zip
+          (cd .output/chrome-mv3 && find . -type f | sed 's|^\./||' | sort | xargs sha256sum) > .output/SHA256SUMS
 
       - name: GitHub Release
         uses: softprops/action-gh-release@v2
@@ -62,9 +63,12 @@ jobs:
           tag_name: ${{ steps.tag.outputs.tag }}
           name: ${{ steps.tag.outputs.tag }}
           generate_release_notes: true
-          files: .output/*-chrome.zip
+          files: |
+            .output/*-chrome.zip
+            .output/SHA256SUMS
           body: |
             **Install (unpacked)**
             1. Download the zip below and extract it.
             2. Open `chrome://extensions`, turn on Developer mode, click *Load unpacked* and pick the extracted folder.
+            Check an install: `node scripts/verify.mjs <installed extension folder> SHA256SUMS` (the folder is under your browser profile's `Extensions/<id>/<version>`; the Web Store re-signs the package, so compare files, not the zip).
             3. The extension id is always `plkniphjimejobodnkckdjndalimcicp`, so careeragent.fyi pairs with it automatically.

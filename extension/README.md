@@ -97,3 +97,13 @@ Install warning: Chrome's "Read and change your data on a number of websites", w
 ## License
 
 MIT.
+
+## Verify what you installed
+
+Each GitHub release carries `SHA256SUMS`, the hash of every file in the built extension. The Chrome Web Store re-signs the package, so the zip itself never matches; the files inside do:
+
+```bash
+node scripts/verify.mjs "<browser profile>/Extensions/<extension id>/<version>" SHA256SUMS
+```
+
+It prints `OK` when every file matches, or lists the files that differ, are extra or are missing. To reproduce the build yourself: `npm ci && npx wxt build`, then hash `.output/chrome-mv3` the same way.
