@@ -45,7 +45,7 @@ export function initPanel(getJob: () => JobDetails | null) {
       .fab { position:absolute; right:0; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 7px; border-radius:10px 0 0 10px; border:1px solid #d0d0d0; border-right:0; background:#fff; color:#171717; font:500 12px/1 inherit; cursor:pointer; box-shadow:-4px 4px 16px -6px rgba(0,0,0,.3); }
       .fab span { writing-mode:vertical-rl; letter-spacing:.02em; }
       .fab:hover { background:#f4f4f4; }
-      .panel { position:absolute; top:12px; right:12px; bottom:12px; width:330px; max-width:calc(100vw - 24px); border-radius:14px; border:1px solid #e9e9e9; transform:translateX(calc(100% + 24px)); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; background:#fff; color:#171717; box-shadow:0 16px 40px -12px rgba(0,0,0,.4); overflow:auto; }
+      .panel { position:absolute; top:12px; right:12px; width:330px; max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); border-radius:14px; border:1px solid #e9e9e9; transform:translateX(calc(100% + 24px)); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; background:#fff; color:#171717; box-shadow:0 16px 40px -12px rgba(0,0,0,.4); overflow:auto; }
       .panel.open { transform:none; visibility:visible; transition:transform .2s ease; }
       .fab.shifted { display:none; }
       @media (prefers-reduced-motion: reduce) { .panel { transition:none; } }
@@ -59,7 +59,7 @@ export function initPanel(getJob: () => JobDetails | null) {
       .btn:disabled { opacity:.5; cursor:default; }
       .line { font-size:12px; color:#707070; }
       .line b { color:#171717; font-weight:500; }
-      .report { border:1px solid #e9e9e9; border-radius:8px; padding:8px 10px; font-size:12px; max-height:50vh; overflow:auto; }
+      .report { border:1px solid #e9e9e9; border-radius:8px; padding:8px 10px; font-size:12px; max-height:45vh; overflow:auto; }
       .report h4 { margin:0 0 4px; font-size:12px; font-weight:500; }
       .report ul { margin:0 0 6px; padding-left:16px; color:#444; }
       .report li { margin:1px 0; }
@@ -135,6 +135,7 @@ export function initPanel(getJob: () => JobDetails | null) {
       const li = (items: string[]) => items.map((t) => `<li></li>`).join('');
       report.innerHTML = `
         <h4><span class="ok">${rep.filled.length} filled</span>${rep.empty.length ? ` · <span class="warn">${rep.empty.length} required still empty</span>` : ''}${r.tracked ? ' · added to pipeline' : ''}</h4>
+        ${r.aiRequests ? `<div class="line">AI used: ${r.aiRequests} ${r.aiRequests === 1 ? 'request' : 'requests'}, up to ${r.aiRequests * 0.25} ${r.aiRequests * 0.25 === 1 ? 'credit' : 'credits'}.</div>` : ''}
         ${rep.empty.length ? `<ul class="empty">${li(rep.empty)}</ul>` : ''}
         ${rep.filled.length ? `<ul class="filled">${li(rep.filled.map((f) => f.label))}</ul>` : '<div>Nothing recognised on this page.</div>'}`;
       report.querySelectorAll('.empty li').forEach((el, i) => { el.textContent = rep.empty[i]; (el as HTMLElement).className = 'warn'; });

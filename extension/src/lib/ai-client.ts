@@ -32,7 +32,12 @@ export interface BoardJob { id: string; url: string; title: string; company: str
 
 const MAX_FIELDS = 100;
 
+/** AI requests this page context has sent; one autofill reads the difference. Each is 0.25 credit on the account (a label-cache hit on the server is free, so this is an upper bound). */
+let sent = 0;
+export const aiRequestsSent = () => sent;
+
 export function mapLabelsWithAI(fields: FormField[], platform?: string): Promise<FieldMapping[]> {
+  sent++;
   const clean = fields.slice(0, MAX_FIELDS).map((f) => ({
     label: String(f.label ?? '').slice(0, 300),
     type: String(f.type ?? '').slice(0, 40),
@@ -43,6 +48,7 @@ export function mapLabelsWithAI(fields: FormField[], platform?: string): Promise
 
 /** `maxWords` is clamped to 10–150. */
 export function draftAnswer(question: string, job: DraftJob, opts: { maxWords?: number } = {}): Promise<DraftResult> {
+  sent++;
   return request<DraftResult>(
     {
       type: 'AI_DRAFT_ANSWER',

@@ -14,7 +14,7 @@ import { applyAnswer, collectQuestions, isEmptyQuestion, type Question, type Ans
 import { isAIMappableKey, canonicalKey, isConsentOptions } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
-import { mapLabelsWithAI, draftAnswer, type DraftResult } from '../ai-client';
+import { mapLabelsWithAI, draftAnswer, aiRequestsSent, type DraftResult } from '../ai-client';
 import { buildFieldReports, describe, cleanPath } from './fieldreport';
 import { detectPlatform } from './platform';
 import { setNativeValue } from './helpers';
@@ -238,6 +238,7 @@ export async function executeAutofill(
   extras: AutofillExtras = {}
 ): Promise<AutofillResult> {
   clearMarks(doc);
+  const sentBefore = aiRequestsSent();
   const ctx: FillContext = { ...jobContext(url, doc, extras.job), answers: extras.answers };
   const base = isGreenhousePage(url, doc)
     ? autofillGreenhouse(profile, doc, ctx.jobCountry)
@@ -285,6 +286,7 @@ export async function executeAutofill(
     details,
     report,
     fieldReports,
+    aiRequests: aiRequestsSent() - sentBefore,
     ...(Object.keys(ai.learned).length ? { learnedLabelKeys: ai.learned } : {}),
     message:
       fieldsFilled > 0

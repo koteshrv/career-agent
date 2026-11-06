@@ -132,6 +132,8 @@ export interface AutofillResult {
   message: string;
   details?: Record<string, string>;
   report?: FillReport;
+  /** AI requests this autofill sent (0.25 credit each at most). */
+  aiRequests?: number;
   /** Canonical keys the AI mapping named on this form, by normalized label ("" = none fits), for the caller to cache. */
   learnedLabelKeys?: Record<string, string>;
   /** Required fields left empty, as a privacy-safe report (src/lib/autofill/fieldreport.ts). Sent only with the user's consent. */
