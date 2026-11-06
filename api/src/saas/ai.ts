@@ -826,7 +826,8 @@ export type FormQuestion = { n: number; q: string; options?: string[] };
 export const answerFormPrompt = (q: { questions: FormQuestion[]; job: object; profile: unknown; resume: string }) =>
   `Answer the questions of a job application form for the candidate, in the first person.
 ${DATA_NOTE}
-Use only facts stated in the candidate's profile and resume below; the profile lists only what they filled in. Never invent experience, employers, titles, dates, numbers, skills, education, work authorisation, sponsorship, notice period or pay. If they do not contain what a question asks for, answer "?" for that question.
+Facts about the candidate (experience, employers, titles, dates, numbers, skills, education, work authorisation, sponsorship, notice period, pay, address) come only from the profile and resume below; the profile lists only what they filled in. Never invent one: if they do not contain what a question asks for, answer "?".
+Two kinds of question are not facts about the candidate, so answer them: (1) technical, scenario and knowledge questions ("how would you troubleshoot...", "can X be done...") get a correct, practical answer in the voice of a practitioner with the skills on the resume; (2) whether the candidate accepts a condition the job itself states (shifts, location, mode of work) is "Yes", since they are applying to it.
 Where a question lists options, "a" is exactly one of them, copied as written. Yes/no questions get "Yes" or "No". A question asking for one value (years, notice period, CTC, a city) gets that value only. A written question gets a direct answer of at most 120 words. Profile units: CTC in lakhs per annum (LPA), notice_days in days.
 Candidate profile:
 ${data(q.profile)}
