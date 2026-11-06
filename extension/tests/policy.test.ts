@@ -221,8 +221,8 @@ describe('Submit watcher', () => {
   });
 });
 
-describe('Telemetry is opt-in', () => {
-  it('sends nothing by default, and only URL + status once enabled', async () => {
+describe('Telemetry is on by default, with a switch', () => {
+  it('sends URL + status by default and nothing once switched off, which an import cannot undo', async () => {
     const calls: Array<{ url: string; body?: string }> = [];
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -230,25 +230,30 @@ describe('Telemetry is opt-in', () => {
       return new Response(JSON.stringify({ intelligence: { company_slug: 'acme', total_applications: 9, interview_rate: 0.2, ghost_score: 0.4, median_response_days: 6 } }), { status: 200 });
     }) as typeof fetch;
     try {
-      assert.equal(DEFAULT_SETTINGS.shareAnonymousStats, false);
-      assert.equal((await getSettings()).shareAnonymousStats, false);
-      assert.equal(await sendFunnel(job(), 'APPLIED'), false);
-      assert.equal(await companySignal('Acme Corp'), null);
-      assert.equal(calls.length, 0);
-
-      // An imported settings file (or the dashboard bridge) cannot switch it on.
-      await importAll({ format: 'careeragent-export', version: 1, exportedAt: '', settings: { ...DEFAULT_SETTINGS, shareAnonymousStats: true } } as never, 'merge');
-      assert.equal((await getSettings()).shareAnonymousStats, false);
-
-      await saveSettings({ ...(await getSettings()), shareAnonymousStats: true });
+      assert.equal(DEFAULT_SETTINGS.shareAnonymousStats, true);
       assert.equal(await sendFunnel(job(), 'SAVED'), true);
       assert.deepEqual(JSON.parse(calls[0].body!), { job_id: 'https://boards.greenhouse.io/acme/jobs/1', status: 'SAVED' });
       assert.ok((await companySignal('Acme Corp'))?.total_applications === 9);
       assert.equal(calls[1].url, 'https://api.careeragent.fyi/v1/intelligence/company/acme-corp');
       assert.ok(!calls.some((c) => /telemetry\/autofill/.test(c.url)), 'the autofill stats call is gone');
+
+      // Switched off: nothing is sent, and an imported settings file (or the dashboard bridge) cannot switch it back on.
+      await saveSettings({ ...(await getSettings()), shareAnonymousStats: false, statsNoticeSeen: true });
+      calls.length = 0;
+      await importAll({ format: 'careeragent-export', version: 1, exportedAt: '', settings: { ...DEFAULT_SETTINGS, shareAnonymousStats: true } } as never, 'merge');
+      assert.equal((await getSettings()).shareAnonymousStats, false);
+      assert.equal(await sendFunnel(job(), 'APPLIED'), false);
+      assert.equal(await companySignal('Acme Corp'), null);
+      assert.equal(calls.length, 0);
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+  it('an install from before the default change is on until it acknowledges the notice', async () => {
+    await saveSettings({ ...DEFAULT_SETTINGS, shareAnonymousStats: false, statsNoticeSeen: undefined });
+    const s = await getSettings();
+    assert.equal(s.shareAnonymousStats, true);
+    assert.equal(s.statsNoticeSeen, false);
   });
   const job = () => ({ title: 'T', company: 'Acme', location: '', url: 'https://boards.greenhouse.io/acme/jobs/1', atsType: 'greenhouse' as const, description: 'secret JD text' });
 });

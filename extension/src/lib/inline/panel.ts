@@ -8,8 +8,13 @@ import type { AutofillResult, JobDetails } from '../../types';
 const HIDE_KEY = 'careeragent_panel_hidden';
 const MARK = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#171717"/><path d="M7.5 12.5 12 8l4.5 4.5M7.5 17.5 12 13l4.5 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-function looksLikeApplicationPage(doc: Document): boolean {
-  return Boolean(doc.querySelector('form input[type="file"], form input[type="email"], form textarea, input[type="file"]'));
+const RESUME = /resume|\bcv\b|curriculum/i;
+/** A job application form: a resume/CV upload, or an email form on an apply page that mentions a resume. A chat box or search form is not. */
+export function looksLikeApplicationPage(doc: Document): boolean {
+  const upload = Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="file"]')).some((f) =>
+    RESUME.test([f.name, f.id, f.getAttribute('aria-label'), f.closest('label, fieldset, section, div')?.textContent?.slice(0, 200)].join(' ')));
+  if (upload) return true;
+  return Boolean(doc.querySelector('form input[type="email"]')) && /apply|application|careers?|jobs?/i.test(doc.title + doc.location?.pathname) && RESUME.test(doc.body?.innerText?.slice(0, 20000) ?? '');
 }
 
 export function initPanel(getJob: () => JobDetails | null) {

@@ -166,8 +166,10 @@ export interface Byok {
 }
 
 export interface ExtensionSettings {
-  /** Opt-in, default off: share anonymous usage stats (see README "Data sent"). */
+  /** Share anonymous usage stats (see README "Data sent"). On by default, with a switch. */
   shareAnonymousStats: boolean;
+  /** False/absent = the on-by-default notice has not been acknowledged yet (older installs); getSettings then reports stats as on. */
+  statsNoticeSeen?: boolean;
   autoTrackOnAutofill: boolean;
   /** Add the job to the pipeline as Applied when an application form is submitted on a known ATS. */
   autoTrackOnSubmit: boolean;

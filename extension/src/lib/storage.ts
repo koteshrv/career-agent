@@ -34,7 +34,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   autoTrackOnSubmit: true,
   notificationsEnabled: true,
   followUpDays: 3,
-  shareAnonymousStats: false,
+  shareAnonymousStats: true,
+  statsNoticeSeen: true,
 };
 
 const KEYS = {
@@ -112,7 +113,10 @@ export async function getSettings(): Promise<ExtensionSettings> {
   // Pre-1.0 builds kept a BYOK provider key here; it is never read, exported or written back.
   const { aiProvider: _p, aiApiKey: _k, aiModel: _m, aiModels: _ms, ...rest } = stored;
   void [_p, _k, _m, _ms];
-  return { ...DEFAULT_SETTINGS, ...(rest as Partial<ExtensionSettings>) };
+  const merged = { ...DEFAULT_SETTINGS, ...(rest as Partial<ExtensionSettings>) };
+  // Installs from before stats were on by default: on until they acknowledge the notice in Settings (which saves their choice).
+  if (Object.keys(rest).length && rest.statsNoticeSeen !== true) return { ...merged, shareAnonymousStats: true, statsNoticeSeen: false };
+  return merged;
 }
 
 // ==========================================

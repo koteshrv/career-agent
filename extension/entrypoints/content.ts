@@ -3,7 +3,7 @@ import { extractJobDetails } from '../src/lib/extractors';
 import { executeAutofill, draftWithBackend } from '../src/lib/autofill';
 import { matchSkills } from '../src/lib/autofill/extras';
 import { initInlineAIHelper } from '../src/lib/inline';
-import { initPanel } from '../src/lib/inline/panel';
+import { initPanel, looksLikeApplicationPage } from '../src/lib/inline/panel';
 import { listen, request } from '../src/lib/messages';
 import { initSubmitWatch } from '../src/lib/submit-watch';
 import { answersToLearn } from '../src/lib/autofill/learn';
@@ -54,7 +54,14 @@ export default defineContentScript({
     const helpers = !isDashboard && (window === window.top || !!document.querySelector('form'));
     try {
       if (helpers) {
-        initInlineAIHelper(getJob).catch(() => {});
+        // The "Draft with AI" icons only where there is an application form (this script is also injected on demand into any page).
+        const startInline = () => initInlineAIHelper(getJob).catch(() => {});
+        if (looksLikeApplicationPage(document)) startInline();
+        else {
+          const obs = new MutationObserver(() => { if (looksLikeApplicationPage(document)) { obs.disconnect(); startInline(); } });
+          obs.observe(document.documentElement, { childList: true, subtree: true });
+          setTimeout(() => obs.disconnect(), 30_000);
+        }
         // The answer bank learns what the user entered, read at submit before the page moves on.
         initSubmitWatch(
           getJob,

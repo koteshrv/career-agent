@@ -183,11 +183,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         <Toggle label="Mark Applied when I autofill" hint="Treats a successful autofill as an application." checked={settings.autoTrackOnAutofill} onChange={(v) => toggle({ autoTrackOnAutofill: v }, v ? 'Auto-log on autofill enabled.' : 'Auto-log on autofill disabled.')} />
         <Toggle label="Follow-up badge reminder (3 days)" hint="Shows a count on the icon when a follow-up is due." checked={settings.notificationsEnabled} onChange={(v) => toggle({ notificationsEnabled: v }, v ? 'Follow-up badge reminders enabled.' : 'Badge reminders disabled.')} />
         <div className="border-t border-border/60 pt-2.5">
+          {settings.statsNoticeSeen === false && (
+            <p className="mb-2 rounded-md bg-muted p-2 text-[11px] text-foreground">
+              Anonymous stats sharing is now on by default. Turn it off below if you prefer.{' '}
+              <button type="button" className="text-primary hover:underline" onClick={() => toggle({ statsNoticeSeen: true }, 'Got it.')}>Got it</button>
+            </p>
+          )}
           <Toggle
             label="Share anonymous stats with CareerAgent"
-            hint="Off by default. When on, sends the URL of a posting when you save it or a submit is confirmed, and the company name when you open a job, to show community response times. Never your profile, resume or answers."
+            hint="On by default. When on, sends the URL of a posting when you save it or a submit is confirmed, and the company name when you open a job, to show community response times. Never your profile, resume or answers."
             checked={settings.shareAnonymousStats}
-            onChange={(v) => toggle({ shareAnonymousStats: v }, v ? 'Anonymous stats sharing on.' : 'Anonymous stats sharing off.')}
+            onChange={(v) => toggle({ shareAnonymousStats: v, statsNoticeSeen: true }, v ? 'Anonymous stats sharing on.' : 'Anonymous stats sharing off.')}
           />
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-primary hover:underline">
             What is sent where (privacy policy)

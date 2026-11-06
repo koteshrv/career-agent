@@ -35,7 +35,7 @@ With a key saved, nothing goes to `api.careeragent.fyi` for AI even while you ar
 
 Field values from your profile are never sent for mapping; only the form's labels and options are. No cookies are sent.
 
-**Settings → Share anonymous stats with CareerAgent** is off by default. Only when you turn it on, it sends to `api.careeragent.fyi`:
+**Settings → Share anonymous stats with CareerAgent** is on by default (turn it off any time). While it is on, it sends to `api.careeragent.fyi`:
 
 | When | Endpoint | Sent |
 |---|---|---|
@@ -64,7 +64,7 @@ src/
   lib/jobboards.ts     LinkedIn / Naukri job id, page reading for the Queue button
   lib/autofill/        field matching, saved answers, resume attachment
   lib/storage.ts       chrome.storage.local access, several resumes with one upload PDF
-  lib/telemetry.ts     the opt-in stats calls listed under Data sent
+  lib/telemetry.ts     the stats calls listed under Data sent
   lib/submit-watch.ts  marks Applied only after the ATS confirms the submission
 tests/                 node:test suites
 ```
@@ -87,7 +87,7 @@ Reload the extension at chrome://extensions after a build; Chrome caches the man
 Each one, with the feature that needs it, is justified in [store/LISTING.md](store/LISTING.md).
 
 - `storage`, `unlimitedStorage` (resume PDFs), `activeTab` + `scripting` (autofill on any other ATS, injected into the tab you click the toolbar button or press Alt+Shift+F on).
-- Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, opt-in stats).
+- Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
 - Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`, for the Queue button only.
 - No optional host permissions and no runtime permission prompts. Your own Gemini key needs none either: Google answers the CORS preflight for `chrome-extension://` origins, so the worker's fetch is allowed by the manifest's `connect-src` alone.
 - Content security policy: no WebAssembly; `connect-src` is `'self'`, the API host and `https://generativelanguage.googleapis.com`.
