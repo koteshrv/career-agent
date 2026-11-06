@@ -1763,12 +1763,10 @@ app.post('/v1/boards/discover', { config: { budget: BUDGETS.discover }, preValid
   } catch {
     return reply.status(400).send({ error: 'Malformed ats_url' });
   }
-  // Something fetches these boards later, so only a known ATS host, as for POST /v1/jobs. The allowlist is what
-  // keeps out IP literals, localhost, private and metadata addresses; credentials and odd ports never belong.
+  // Something fetches these boards later, so keep out IP literals, localhost and internal names; credentials and odd
+  // ports never belong.
   const hostname = parsed.hostname.toLowerCase();
-  const allowed = await DB.prepare(
-    `SELECT 1 FROM allowed_domains WHERE is_active = true AND (? = domain OR ? LIKE '%.' || domain) LIMIT 1`
-  ).bind(hostname, hostname).first();
+  const allowed = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(hostname) && !/^[\d.]+$/.test(hostname) && !/\.(local|internal|localhost|lan|home)$/.test(hostname);
   if (!allowed || parsed.username || parsed.password || parsed.port) {
     return reply.status(400).send({ error: 'ats_url must be a page on a supported ATS' });
   }
