@@ -9,12 +9,12 @@ import { isAIMappableKey } from './autofill/canonical';
 import { normalizeQuestion } from './answers';
 import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications } from './storage';
 import type { Connection, StoredResume } from '../types';
-import type { BoardJob, DraftJob, DraftResult, FieldMapping, FormField, AiMode } from './ai-client';
+import type { BoardJob, DraftJob, FormQuestion, FormAnswer, FieldMapping, FormField, AiMode } from './ai-client';
 
 /** The dashboard page that signs the user in if needed, mints an extension token and posts it to the extension. */
 export const HOSTED_CONNECT_URL = `${CAREERAGENT_WEB_URL}/extension/connect`;
 const HOSTED_TOKEN_PREFIX = 'cae_';
-type AiOp = 'autofill-map' | 'draft-answer';
+type AiOp = 'autofill-map' | 'answer-form';
 
 /** Signed in: a hosted token that has not expired. */
 export function isConnected(c: Connection, now = Date.now()): boolean {
@@ -104,9 +104,9 @@ export async function autofillMap(fields: FormField[], platform?: string): Promi
   return Array.isArray(out.mappings) ? out.mappings : [];
 }
 
-export async function draftAnswer(question: string, job: DraftJob, maxWords?: number): Promise<DraftResult> {
-  const out = await aiCall<Partial<DraftResult>>('draft-answer', { question, job, ...(maxWords ? { max_words: Math.min(Math.max(Math.round(maxWords), 10), 150) } : {}) });
-  return { answer: String(out.answer ?? ''), grounded: out.grounded === true, notes: String(out.notes ?? '') };
+export async function answerForm(questions: FormQuestion[], job: DraftJob): Promise<FormAnswer[]> {
+  const out = await aiCall<{ answers?: FormAnswer[] }>('answer-form', { questions, job });
+  return Array.isArray(out.answers) ? out.answers.filter((x) => Number.isInteger(x?.n) && typeof x?.a === 'string') : [];
 }
 
 export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {

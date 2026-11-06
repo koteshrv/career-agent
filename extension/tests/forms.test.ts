@@ -62,9 +62,14 @@ describe('Greenhouse (job-boards, SeatGeek-like)', () => {
     const asked: string[] = [];
     const r = await executeAutofill(profile, GH, doc, {
       resume: PDF, mapLabels: noAI,
-      draft: async (q) => { asked.push(q); return { answer: 'I like building ticketing systems.', grounded: true, notes: '' }; },
+      form: async (qs) => {
+        asked.push(...qs.map((x) => x.q));
+        const w = qs.find((x) => /Why are you interested/.test(x.q))!;
+        return [{ n: w.n, a: 'I like building ticketing systems.' }];
+      },
     });
-    assert.deepEqual(asked, ['Why are you interested in working at SeatGeek?']);
+    assert.ok(asked.some((q) => q === 'Why are you interested in working at SeatGeek?'));
+    assert.ok(!asked.some((q) => /True or False/i.test(q)), 'company trivia is never sent');
     assert.equal((doc.getElementById('question_6004') as HTMLTextAreaElement).value, 'I like building ticketing systems.');
     assert.match(r.message, /1 drafted by AI/);
     assert.equal(shown(doc, 'question_6005'), '');
@@ -72,7 +77,7 @@ describe('Greenhouse (job-boards, SeatGeek-like)', () => {
 
   it('a failing AI leaves the question empty and does not stop the rest', async () => {
     const { doc } = loadForm('greenhouse-seatgeek.html', GH);
-    const r = await executeAutofill(profile, GH, doc, { resume: PDF, mapLabels: noAI, draft: async () => { throw new Error('limit'); } });
+    const r = await executeAutofill(profile, GH, doc, { resume: PDF, mapLabels: noAI, form: async () => { throw new Error('limit'); } });
     assert.equal((doc.getElementById('question_6004') as HTMLTextAreaElement).value, '');
     assert.ok(r.success);
   });

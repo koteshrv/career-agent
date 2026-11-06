@@ -1,6 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { extractJobDetails } from '../src/lib/extractors';
-import { executeAutofill, draftWithBackend } from '../src/lib/autofill';
+import { executeAutofill, answerFormWithBackend } from '../src/lib/autofill';
 import { matchSkills } from '../src/lib/autofill/extras';
 import { listen, request } from '../src/lib/messages';
 import { initSubmitWatch } from '../src/lib/submit-watch';
@@ -78,7 +78,7 @@ export default defineContentScript({
         let job = null;
         try { job = getJob(); } catch {}
         labelKeys = { ...(keys ?? {}) };
-        const res = await executeAutofill(profile, window.location.href, document, { answers, resume, job, labelKeys, ...(draftAI ? { draft: draftWithBackend } : {}) });
+        const res = await executeAutofill(profile, window.location.href, document, { answers, resume, job, labelKeys, ...(draftAI ? { form: answerFormWithBackend } : {}) });
         Object.assign(labelKeys, res.learnedLabelKeys);
         return res;
       },

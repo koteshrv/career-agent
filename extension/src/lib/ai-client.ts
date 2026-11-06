@@ -26,7 +26,6 @@ export type FieldShape = 'text' | 'number' | 'yes_no' | 'date' | 'option' | 'fil
 export interface FormField { label: string; type: string; options?: string[] }
 export interface FieldMapping { label: string; key: CanonicalKey; shape?: FieldShape }
 export interface DraftJob { title: string; company: string; excerpt: string }
-export interface DraftResult { answer: string; grounded: boolean; notes: string }
 /** A LinkedIn / Naukri posting the Queue button saves to the pipeline. */
 export interface BoardJob { id: string; url: string; title: string; company: string; page_title: string; description: string }
 
@@ -46,15 +45,17 @@ export function mapLabelsWithAI(fields: FormField[], platform?: string): Promise
   return request<FieldMapping[]>({ type: 'AI_AUTOFILL_MAP', fields: clean, ...(platform ? { platform: String(platform).slice(0, 32) } : {}) }, 60_000);
 }
 
-/** `maxWords` is clamped to 10–150. */
-export function draftAnswer(question: string, job: DraftJob, opts: { maxWords?: number } = {}): Promise<DraftResult> {
+export interface FormQuestion { n: number; q: string; options?: string[] }
+export interface FormAnswer { n: number; a: string }
+
+/** The whole form's open questions in one request (one 0.25 credit). */
+export function answerForm(questions: FormQuestion[], job: DraftJob): Promise<FormAnswer[]> {
   sent++;
-  return request<DraftResult>(
+  return request<FormAnswer[]>(
     {
-      type: 'AI_DRAFT_ANSWER',
-      question: String(question ?? '').slice(0, 2000),
+      type: 'AI_ANSWER_FORM',
+      questions: questions.slice(0, 80),
       job: { title: String(job?.title ?? '').slice(0, 200), company: String(job?.company ?? '').slice(0, 200), excerpt: String(job?.excerpt ?? '').slice(0, 1500) },
-      ...(opts.maxWords ? { maxWords: opts.maxWords } : {}),
     },
     90_000
   );

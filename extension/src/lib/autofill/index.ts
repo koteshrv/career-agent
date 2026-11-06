@@ -14,7 +14,7 @@ import { applyAnswer, collectQuestions, isEmptyQuestion, type Question, type Ans
 import { isAIMappableKey, canonicalKey, isConsentOptions } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
-import { mapLabelsWithAI, draftAnswer, aiRequestsSent, type DraftResult } from '../ai-client';
+import { mapLabelsWithAI, answerForm, aiRequestsSent, type FormQuestion, type FormAnswer } from '../ai-client';
 import { buildFieldReports, describe, cleanPath } from './fieldreport';
 import { detectPlatform } from './platform';
 import { setNativeValue } from './helpers';
@@ -50,8 +50,8 @@ export interface AutofillExtras {
   job?: Pick<JobDetails, 'company' | 'location'> | null;
   /** Cached AI mappings, normalized label → canonical key ("" = none fits). */
   labelKeys?: Record<string, string>;
-  /** Drafts an answer to a required free-text question (/v1/ai/draft-answer); left out when AI is not available. */
-  draft?: (question: string, job: { title: string; company: string; excerpt: string }, opts?: { maxWords?: number }) => Promise<DraftResult>;
+  /** Answers the whole form's open questions in one request (/v1/ai/answer-form); left out when AI is not available. */
+  form?: (questions: FormQuestion[], job: { title: string; company: string; excerpt: string }) => Promise<FormAnswer[]>;
   /** The AI label mapper; tests pass their own. */
   mapLabels?: (fields: AIMapField[], platform?: string) => Promise<Array<string | null | undefined>>;
 }
@@ -135,97 +135,59 @@ async function fillByAIMapping(
 
 const MULTI_STEP = new Set(['workday', 'oracle', 'successfactors', 'icims', 'taleo', 'phenom', 'darwinbox', 'peoplestrong', 'smartrecruiters', 'csod', 'eightfold', 'avature']);
 
-/** How many required free-text questions one autofill drafts: each is an AI call on the user's allowance. */
-const MAX_DRAFTS = 8;
-/** Required dropdowns, radios and Yes/No rows the rules and the mapper left empty: one short AI answer each, picked from the options. */
-const MAX_CHOICES = 30;
+/** Most questions one autofill sends: the whole form goes in one request (the API takes 80). */
+const MAX_QUESTIONS = 60;
 const CHOICE_KINDS = new Set(['select', 'radio', 'buttons', 'combobox', 'dropdown']);
-
-/** The backend's drafter, for the content script. */
-export const draftWithBackend: NonNullable<AutofillExtras['draft']> = (question, job, opts) => draftAnswer(question, job, opts);
-
 const SKIP_CHOICE = /true or false|\bfounded\b|headquarter|\bCEO\b|phone|mobile|country code|dial/i;
-const OPT_CAP = 110;
+
+/** The backend's form answerer, for the content script. */
+export const answerFormWithBackend: NonNullable<AutofillExtras['form']> = (questions, job) => answerForm(questions, job);
 
 /**
- * Dropdowns, radios and Yes/No rows nothing else filled: ONE AI request for all of them (the account pays per request),
- * split only when the list outgrows the 2000-character question limit. The reply is one `n=answer` line per question.
+ * Everything the rules and the mapper left empty (dropdowns, radios, Yes/No rows and free-text questions) goes to
+ * /v1/ai/answer-form as ONE request: the account pays per request. Answers come from the profile and resume only;
+ * consent, EEO, personal data and company trivia are never sent. A "?" answer leaves the question empty.
  */
-async function fillChoices(doc: Document, url: string, draft: NonNullable<AutofillExtras['draft']>, out: Record<string, string>): Promise<number> {
+async function fillByForm(doc: Document, url: string, form: NonNullable<AutofillExtras['form']>): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
   const qs = collectQuestions(doc).filter((q) => {
-    if (!CHOICE_KINDS.has(q.kind) || !q.label || !isEmptyQuestion(q) || SENSITIVE.test(q.label) || isConsentOptions(q.options) || SKIP_CHOICE.test(q.label)) return false;
+    const choice = CHOICE_KINDS.has(q.kind);
+    if ((!choice && q.kind !== 'textarea') || !q.label || !isEmptyQuestion(q)) return false;
     const k = canonicalKey(q.label);
-    return !(k === 'consent' || k === 'user' || k?.startsWith('eeo:'));
-  }).slice(0, MAX_CHOICES);
-  if (!qs.length) return 0;
+    if (k === 'consent' || k === 'user' || k?.startsWith('eeo:')) return false;
+    if (choice) return !(SENSITIVE.test(q.label) || isConsentOptions(q.options) || SKIP_CHOICE.test(q.label));
+    return !/cover letter|additional (information|comments)|anything else/i.test(q.label);
+  }).slice(0, MAX_QUESTIONS);
+  if (!qs.length) return out;
   let d: Partial<JobDetails> | null = null;
   try { d = extractJobDetails(url, doc); } catch {}
   const job = { title: d?.title || 'Position', company: d?.company || doc.title || 'Company', excerpt: (d?.description || '').slice(0, 1500) };
-  const line = (q: Question, i: number) => {
-    const opts = q.options.length ? ` [${q.options.join(' | ').slice(0, OPT_CAP)}]` : ' [Yes/No or a short answer]';
-    return `${i + 1}. ${q.label.replace(/\s*\*\s*$/, '').slice(0, 150)}${opts}`;
-  };
-  const head = 'Answer each numbered question for me from my profile and resume. Reply with exactly one line per question, "<number>=<answer>". Where options are listed copy one option exactly; for yes/no use Yes or No; write ? when my profile does not say. No other text.\n';
-  const batches: Question[][] = [];
-  let cur: Question[] = [], len = head.length;
-  qs.forEach((q) => {
-    const n = line(q, cur.length).length + 1;
-    if (cur.length && len + n > 1950) { batches.push(cur); cur = []; len = head.length; }
-    cur.push(q); len += n;
-  });
-  if (cur.length) batches.push(cur);
-  let done = 0;
-  for (const batch of batches) {
-    let reply = '';
-    try { reply = (await draft(head + batch.map(line).join('\n'), job, { maxWords: 150 })).answer; } catch { break; }
-    const ans = new Map<number, string>();
-    for (const l of reply.split('\n')) { const m = /^\s*(\d+)\s*[=:.)-]\s*(.+?)\s*$/.exec(l); if (m) ans.set(+m[1], m[2].replace(/[*"]/g, '').trim()); }
-    for (let i = 0; i < batch.length; i++) {
-      const r = ans.get(i + 1);
-      if (!r || r === '?') continue;
-      const q = batch[i];
-      const a: Answer = /^yes\b/i.test(r) ? { text: 'Yes', yes: true } : /^no\b/i.test(r) ? { text: 'No', yes: false } : { text: r };
-      const set = applyAnswer(q, a);
-      const value = set instanceof Promise ? await set : set;
-      if (!value) continue;
-      const hit = q.controls.filter((c) => c.hasAttribute('data-careeragent-filled'));
-      (hit.length ? hit : [q.el]).forEach(markAIMapped);
-      out[q.label.slice(0, 60)] = value;
-      done++;
-    }
-  }
-  return done;
-}
-
-/**
- * Required free-text questions ("Why do you want to work here?") get a draft from the account's AI, from the profile and
- * resume only, marked "AI draft, review". Dropdowns and Yes/No questions (required or not) the rules could not answer get one short AI answer picked from the options (about the candidate only, never consent, EEO or personal data).
- */
-async function fillByDraft(doc: Document, url: string, draft: NonNullable<AutofillExtras['draft']>): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  let job: { title: string; company: string; excerpt: string } | null = null;
-  const choices = await fillChoices(doc, url, draft, out);
-  for (const q of collectQuestions(doc)) {
-    if (q.kind !== 'textarea' && CHOICE_KINDS.has(q.kind)) continue;
-    if (Object.keys(out).length >= MAX_DRAFTS + choices) break;
-    if (q.kind !== 'textarea' || !q.label || !isEmptyQuestion(q)) continue;
-    const key = canonicalKey(q.label);
-    if (key === 'consent' || key === 'user' || key?.startsWith('eeo:') || /cover letter|additional (information|comments)|anything else/i.test(q.label)) continue;
-    if (!job) {
-      let d: Partial<JobDetails> | null = null;
-      try { d = extractJobDetails(url, doc); } catch {}
-      job = { title: d?.title || 'Position', company: d?.company || doc.title || 'Company', excerpt: (d?.description || '').slice(0, 1500) };
-    }
-    try {
-      const r = await draft(q.label.replace(/\s*\*\s*$/, ''), job);
-      if (!r.answer.trim()) continue;
-      setNativeValue(q.el as HTMLTextAreaElement, r.answer.trim());
+  let answers: { n: number; a: string }[];
+  try {
+    answers = await form(qs.map((q, i) => ({
+      n: i + 1,
+      q: q.label.replace(/\s*\*\s*$/, '').slice(0, 300),
+      ...(q.options.length ? { options: q.options.slice(0, 40).map((o) => o.slice(0, 120)) } : {}),
+    })), job);
+  } catch { return out; } // out of allowance, signed out or offline: the questions stay empty
+  for (const { n, a } of answers) {
+    const q = qs[n - 1];
+    const r = a.replace(/[*"]/g, '').trim();
+    if (!q || !r || r === '?') continue;
+    if (q.kind === 'textarea') {
+      setNativeValue(q.el as HTMLTextAreaElement, a.trim());
       markAIMapped(q.el);
       q.el.setAttribute('title', 'Drafted by AI from your profile and resume. Read it and edit before you submit.');
-      out[q.label.slice(0, 60)] = r.answer.trim().slice(0, 60);
-    } catch {
-      break; // out of allowance, signed out or offline: the same answer for the next question
+      out[q.label.slice(0, 60)] = a.trim().slice(0, 60);
+      continue;
     }
+    const ans: Answer = /^yes\b/i.test(r) ? { text: 'Yes', yes: true } : /^no\b/i.test(r) ? { text: 'No', yes: false } : { text: r };
+    const set = applyAnswer(q, ans);
+    const value = set instanceof Promise ? await set : set;
+    if (!value) continue;
+    const hit = q.controls.filter((c) => c.hasAttribute('data-careeragent-filled'));
+    (hit.length ? hit : [q.el]).forEach(markAIMapped);
+    out[q.label.slice(0, 60)] = value;
   }
   return out;
 }
@@ -253,7 +215,7 @@ export async function executeAutofill(
   const ai = await fillByAIMapping(unmapped, profile, ctx, extras.mapLabels ?? mapWithBackend, extras.labelKeys, detectPlatform(url, doc));
   const aiMapped = ai.filled;
   const attached = await attachResume(doc, extras.resume);
-  const drafted = extras.draft ? await fillByDraft(doc, url, extras.draft) : {};
+  const drafted = extras.form ? await fillByForm(doc, url, extras.form) : {};
   const draftCount = Object.keys(drafted).length;
   const fromBank = filled.filter((f) => f.source === 'bank').length;
   const aiCount = Object.keys(aiMapped).length;
