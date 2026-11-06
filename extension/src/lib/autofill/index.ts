@@ -10,7 +10,7 @@ import { autofillLever } from './lever';
 import { autofillAshby } from './ashby';
 import { autofillGeneric } from './generic';
 import { fillQuestions, answerFor, type FillContext } from './profile-fields';
-import { applyAnswer, collectQuestions, isEmptyQuestion, type Question, type Answer } from './fields';
+import { applyAnswer, collectQuestions, comboboxOptions, isEmptyQuestion, type Question, type Answer } from './fields';
 import { isAIMappableKey, canonicalKey, isConsentOptions } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
@@ -156,13 +156,21 @@ async function fillByForm(doc: Document, url: string, form: NonNullable<Autofill
   formNote = '';
   const qs = collectQuestions(doc).filter((q) => {
     const choice = CHOICE_KINDS.has(q.kind);
-    if ((!choice && q.kind !== 'textarea') || !q.label || !isEmptyQuestion(q)) return false;
+    // A required short-text box worded as a question ("Do you have 4+ years of …") is as much a question as a textarea.
+    const asked = (q.kind === 'text' || q.kind === 'number') && q.required && q.label.length > 25 && /\?|\b(do you|have you|are you|years of|describe|why)\b/i.test(q.label);
+    if ((!choice && q.kind !== 'textarea' && !asked) || !q.label || !isEmptyQuestion(q)) return false;
     const k = canonicalKey(q.label);
     if (k === 'consent' || k === 'user' || k?.startsWith('eeo:')) return false;
     if (choice) return !(SENSITIVE.test(q.label) || isConsentOptions(q.options) || SKIP_CHOICE.test(q.label));
     return !/cover letter|additional (information|comments)|anything else/i.test(q.label);
   }).slice(0, MAX_QUESTIONS);
   if (!qs.length) return out;
+  // Comboboxes list their options only when opened: read them so the AI picks from the real choices.
+  for (const q of qs) {
+    if (q.kind !== 'combobox' || q.options.length) continue;
+    const opts = await comboboxOptions(q.el as HTMLInputElement).catch(() => []);
+    if (opts.length && opts.length <= 40) q.options = opts;
+  }
   let d: Partial<JobDetails> | null = null;
   try { d = extractJobDetails(url, doc); } catch {}
   const job = { title: d?.title || 'Position', company: d?.company || doc.title || 'Company', excerpt: (d?.description || '').slice(0, 1500) };

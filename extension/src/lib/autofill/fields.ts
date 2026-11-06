@@ -280,6 +280,28 @@ export function pickOption(options: string[], a: Answer): number {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** The options a combobox lists, read by opening its menu (react-select keeps them out of the DOM until then); closed again after. */
+export async function comboboxOptions(input: HTMLInputElement, waitMs = 300): Promise<string[]> {
+  const doc = input.ownerDocument;
+  const win = doc.defaultView as (Window & typeof globalThis) | null;
+  if (!win) return [];
+  input.focus();
+  if (input.getAttribute('aria-expanded') !== 'true') {
+    for (const type of ['mousedown', 'mouseup', 'click']) input.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+  }
+  let opts: string[] = [];
+  for (let t = 0; t < 3 && !opts.length; t++) {
+    await sleep(waitMs);
+    const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
+    const root = input.getRootNode() as Document | ShadowRoot;
+    const scope: ParentNode | null = (listId && (root.getElementById(listId) || doc.getElementById(listId))) || input.closest('.select-shell, [class*="fieldEntry"], .field-wrapper, [role="group"]');
+    opts = scope ? Array.from(scope.querySelectorAll<HTMLElement>('[role="option"]')).map((o) => optText(o.textContent)).filter(Boolean) : [];
+  }
+  input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  input.blur();
+  return opts;
+}
+
 /** react-select and similar comboboxes: open, type, then click the option the answer picks. */
 export async function pickCombobox(input: HTMLInputElement, typed: string, a: Answer, waitMs = 300): Promise<string | null> {
   const doc = input.ownerDocument;
@@ -300,7 +322,7 @@ export async function pickCombobox(input: HTMLInputElement, typed: string, a: An
   for (const attempt of a.alts?.length && typed ? [typed, ''] : [typed]) {
     setValue(attempt);
     // Location typeaheads answer from a server; give them a few more ticks.
-    for (let t = 0; t < (a.prefix ? 4 : 1) && !opts.length; t++) {
+    for (let t = 0; t < (a.prefix ? 4 : 3) && !opts.length; t++) {
       await sleep(t ? waitMs * 2 : waitMs);
       const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
       // Only this input's own listbox: pages keep other option lists in the DOM (Greenhouse's 245 phone countries).
