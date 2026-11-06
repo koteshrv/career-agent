@@ -533,10 +533,6 @@ app.post('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (requ
     return reply.status(429).send({ error: 'Daily job submission limit reached for this client.' });
   }
 
-  // Fetch allowed domains from database
-  const allowedDomainsRows = await DB.prepare('SELECT domain FROM allowed_domains WHERE is_active = true').all();
-  const allowedDomains = allowedDomainsRows.results.map((r: any) => r.domain);
-
   const rawIp = getTrustedClientIp(request) || request.socket?.remoteAddress || '127.0.0.1';
   const submitterIpHash = hashClientIp(rawIp);
   // submitter_node_id references client_nodes. A node that has not sent a
@@ -581,10 +577,6 @@ app.post('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (requ
     } catch {
       continue;
     }
-
-    const hostname = parsedUrl.hostname.toLowerCase();
-    const isAllowedDomain = allowedDomains.some((d: string) => hostname === d || hostname.endsWith('.' + d));
-    if (!isAllowedDomain) continue;
 
     const location = item.location ? sanitizeText(item.location).slice(0, MAX_FIELD_LENGTH) : null;
     const rawCc = typeof item.country_code === 'string' ? item.country_code.trim().toUpperCase() : null;
