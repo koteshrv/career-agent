@@ -1,4 +1,5 @@
 import { request } from '../messages';
+import { FONT, loadFont } from './font';
 import type { AutofillResult, JobDetails } from '../../types';
 
 /**
@@ -34,15 +35,20 @@ export function initPanel(getJob: () => JobDetails | null) {
 
   const host = document.createElement('div');
   host.id = 'careeragent-panel-host';
-  host.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483646;';
+  loadFont();
+  // Full-height strip on the right edge; only the tab and the open drawer take clicks.
+  host.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:0;z-index:2147483646;';
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>
-      * { box-sizing: border-box; font-family: 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-      .fab { display:flex; align-items:center; gap:8px; height:40px; padding:0 14px 0 10px; border-radius:999px; border:1px solid #d0d0d0; background:#fff; color:#171717; font:500 13px/1 inherit; cursor:pointer; box-shadow:0 8px 24px -8px rgba(0,0,0,.35); }
+      * { box-sizing: border-box; font-family: ${FONT}, 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+      .fab { position:absolute; right:0; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 7px; border-radius:10px 0 0 10px; border:1px solid #d0d0d0; border-right:0; background:#fff; color:#171717; font:500 12px/1 inherit; cursor:pointer; box-shadow:-4px 4px 16px -6px rgba(0,0,0,.3); }
+      .fab span { writing-mode:vertical-rl; letter-spacing:.02em; }
       .fab:hover { background:#f4f4f4; }
-      .panel { display:none; width:320px; margin-bottom:10px; border:1px solid #e9e9e9; border-radius:14px; background:#fff; color:#171717; box-shadow:0 16px 40px -12px rgba(0,0,0,.35); overflow:hidden; }
-      .panel.open { display:block; }
+      .panel { position:absolute; top:0; right:0; bottom:0; width:340px; max-width:100vw; transform:translateX(100%); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; border-left:1px solid #e9e9e9; background:#fff; color:#171717; box-shadow:-16px 0 40px -16px rgba(0,0,0,.35); overflow:auto; }
+      .panel.open { transform:none; visibility:visible; transition:transform .2s ease; }
+      .fab.shifted { right:340px; }
+      @media (prefers-reduced-motion: reduce) { .panel { transition:none; } }
       .head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid #e9e9e9; }
       .title { font-size:13px; font-weight:500; line-height:1.3; }
       .sub { font-size:12px; color:#707070; margin-top:2px; }
@@ -53,7 +59,7 @@ export function initPanel(getJob: () => JobDetails | null) {
       .btn:disabled { opacity:.5; cursor:default; }
       .line { font-size:12px; color:#707070; }
       .line b { color:#171717; font-weight:500; }
-      .report { border:1px solid #e9e9e9; border-radius:8px; padding:8px 10px; font-size:12px; max-height:180px; overflow:auto; }
+      .report { border:1px solid #e9e9e9; border-radius:8px; padding:8px 10px; font-size:12px; max-height:50vh; overflow:auto; }
       .report h4 { margin:0 0 4px; font-size:12px; font-weight:500; }
       .report ul { margin:0 0 6px; padding-left:16px; color:#444; }
       .report li { margin:1px 0; }
@@ -110,6 +116,7 @@ export function initPanel(getJob: () => JobDetails | null) {
     const open = !panel.classList.contains('open');
     panel.classList.toggle('open', open);
     fab.setAttribute('aria-expanded', String(open));
+    fab.classList.toggle('shifted', open);
     if (open) { refreshJob(); refreshResume(); }
   });
   $<HTMLButtonElement>('.x').addEventListener('click', () => {

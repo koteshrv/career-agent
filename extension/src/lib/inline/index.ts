@@ -4,6 +4,7 @@ import { request, BridgeError } from '../messages';
 import { draftAnswer, aiStatus } from '../ai-client';
 import { detectQuestionText } from '../autofill/questions';
 import type { SavedAnswer } from '../../types';
+import { loadFont } from './font';
 
 const MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="display:block; flex-shrink:0;"><rect width="24" height="24" rx="6.5" fill="#171717"/><path d="M7.5 12.5 12 8l4.5 4.5M7.5 17.5 12 13l4.5 4.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -88,6 +89,7 @@ function openAIModal(
   const existing = document.getElementById('careeragent-ai-modal-host');
   if (existing) existing.remove();
 
+  loadFont();
   const host = document.createElement('div');
   host.id = 'careeragent-ai-modal-host';
   host.style.cssText = `
@@ -108,7 +110,7 @@ function openAIModal(
 
   const style = document.createElement('style');
   style.textContent = `
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Google Sans Variable', 'Google Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'CareerAgent Sans', 'Google Sans Variable', 'Google Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     .card {
       width: 500px;
       max-width: 92vw;

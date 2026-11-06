@@ -53,6 +53,8 @@ export default defineConfig({
         128: 'icon-128.png',
       },
     },
+    // The on-page panel's font, readable only on the sites the content script runs on.
+    web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['*://*.greenhouse.io/*', '*://*.lever.co/*', '*://*.ashbyhq.com/*', '*://*.myworkdayjobs.com/*'] }],
     // Only the dashboard may message the extension (chrome.runtime.sendMessage(extensionId, ...)).
     ...(browser === 'chrome'
       ? {
