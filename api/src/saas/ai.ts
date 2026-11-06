@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
 import { redis } from '../redis';
-import { isValidUuid } from '../app';
+import { isValidUuid, computeJobFingerprint } from '../app';
 import { requireUserOrExtension, SaasError, sha256, type Feature } from './session';
 import { accountFor, entitlementsFor, getUsage, KIND_OF, leftQuarters, quarters, refund, reserve, type Account, type CreditKind } from './credits';
 import { getProfile, saveImportedProfile } from './profile';
@@ -1149,7 +1149,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const candidate = promptProfile(profile, { contact: true });
     const prompt = draftAnswerPrompt({
       question: body.question.trim(),
-      job: { title: body.job.title, company: body.job.company, excerpt: trimJd(body.job.excerpt, 1500) },
+      job: { title: body.job.title, company: body.job.company, excerpt: trimJd(body.job.excerpt, 3000) },
       maxWords: Math.min(Math.max(body.max_words ?? 120, 10), 150),
       profile: candidate,
       resume,
@@ -1187,7 +1187,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
             properties: {
               title: { type: 'string', maxLength: 300 },
               company: { type: 'string', maxLength: 200 },
-              excerpt: { type: 'string', maxLength: 1500 },
+              excerpt: { type: 'string', maxLength: 4000 },
             },
           },
         },
@@ -1206,7 +1206,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'autofill_map')) return reply;
     const prompt = answerFormPrompt({
       questions: body.questions,
-      job: { title: body.job.title, company: body.job.company, excerpt: trimJd(body.job.excerpt, 1500) },
+      job: { title: body.job.title, company: body.job.company, excerpt: trimJd(body.job.excerpt, 3000) },
       profile: promptProfile(profile, { contact: true }),
       resume,
     });
@@ -1215,6 +1215,58 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.answerForm, 'answer', 'answer'), (t) => parseAnswerForm(t, asked), undefined, reply.log));
     if (!out) return reply;
     return { answers: out.parsed, credits: 0.25 };
+  });
+
+  // The extension's fit check for the page the user is on. `check` only looks up a score the account already holds (free);
+  // otherwise one evaluation (the web app's own, 0.5 credit). A page that is a CareerAgent job is stored like any score; any
+  // other page is scored from the text sent and not stored.
+  app.post('/v1/ai/score-page', {
+    bodyLimit: 64 * 1024,
+    attachValidation: true,
+    schema: {
+      body: {
+        type: 'object',
+        required: ['url', 'title', 'company'],
+        properties: {
+          url: { type: 'string', minLength: 8, maxLength: 2000 },
+          title: { type: 'string', maxLength: 300 },
+          company: { type: 'string', maxLength: 200 },
+          location: { type: 'string', maxLength: 200 },
+          description: { type: 'string', maxLength: 20000 },
+          check: { type: 'boolean' },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const body = request.body as { url: string; title: string; company: string; location?: string; description?: string; check?: boolean };
+    const g = await gate(request, reply, body.check ? null : 'ai_evaluate');
+    if (!g) return reply;
+    const { rows: [known] } = await pool.query('SELECT id::text FROM jobs WHERE job_fingerprint = $1 LIMIT 1', [computeJobFingerprint(body.url)]);
+    if (known) {
+      const { rows: [had] } = await pool.query(
+        'SELECT score, verdict, reason, matches, gaps, scored_at FROM user_job_scores WHERE user_id = $1 AND job_id = $2', [g.userId, known.id]);
+      if (had) {
+        return { found: true, cached: true, credits: 0, result: { score: had.score, verdict: had.verdict, reason: had.reason ?? '', matches: had.matches ?? [], gaps: had.gaps ?? [], evaluatedAt: had.scored_at.toISOString() } };
+      }
+    }
+    if (body.check) return { found: false, credits: 0 };
+
+    const description = (body.description ?? '').trim();
+    if (description.length < 200) return fail(reply, 400, 'invalid_input', 'The posting text could not be read from this page.');
+    const profile = await getProfile(g.userId);
+    if (!profile || !profileHasSource(profile)) return fail(reply, 400, 'no_source', NO_SOURCE);
+    const need = quarters('evaluate', 1);
+    const leftQ = await leftQuarters(g.userId, g.account);
+    if (need > leftQ) return outOfCredits(reply, g.account, need, leftQ);
+    if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
+
+    const id = known?.id ?? 'page';
+    const job: Job = { id, title: body.title, company: body.company, location: body.location, description };
+    const out = await metered(reply, g, evaluateJobs(model, g, profile, [job], reply.log));
+    if (!out) return reply;
+    if (known) await storeScores(g.userId, out.parsed, 'evaluate').catch((err) => reply.log.error({ err }, 'Score not stored'));
+    const { id: _id, ...result } = out.parsed[0];
+    return { found: true, cached: false, credits: 0.5, creditsLeft: out.creditsLeft, result: { ...result, evaluatedAt: new Date().toISOString() } };
   });
 
   // A tailored copy of the user's resume: `base` (the structured resume; else one is built from the profile) or `tex`
