@@ -84,6 +84,19 @@ export function initPanel(getJob: () => JobDetails | null) {
     <button class="fab" aria-expanded="false">${MARK}<span>CareerAgent</span></button>
   `;
   document.body.appendChild(host);
+  // In an embedded form (a Greenhouse iframe on the employer's page) the frame can be page-tall: pin the host to the
+  // part of the frame the visitor can see (cross-origin frames still get a clipped intersectionRect).
+  if (window !== window.top) {
+    const t = Array.from({ length: 101 }, (_, i) => i / 100);
+    new IntersectionObserver((es) => {
+      const r = es[es.length - 1].intersectionRect;
+      if (!r.height) return;
+      host.style.top = `${r.top + window.scrollY}px`;
+      host.style.bottom = 'auto';
+      host.style.height = `${r.height}px`;
+      host.style.position = 'absolute';
+    }, { threshold: t }).observe(document.documentElement);
+  }
   // A React hydration fallback (seen on Greenhouse's job boards) re-renders the whole document and drops the host.
   let dismissed = false;
   new MutationObserver(() => {
