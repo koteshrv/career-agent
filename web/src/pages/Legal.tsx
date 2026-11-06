@@ -304,6 +304,12 @@ export function Privacy() {
           to your account, its AI requests run as you, on your AI credits, exactly as described above.
         </p>
         <p>
+          <strong>Anonymous stats.</strong> The extension's "Share anonymous stats" setting is on by default and you can turn it off
+          at any time in the extension's Settings. While it is on, it sends the web address of a job posting when you save it or
+          a submitted application is confirmed, and the company name when you open a job, so we can show how quickly companies
+          respond. It never sends your profile, resume, answers or what you typed in a form.
+        </p>
+        <p>
           <strong>Autofill reports.</strong> When you use the CareerAgent extension while signed in, it sends us a small report of application form fields it could not fill or had to map with AI: the website's address (host and path, without query parameters or identifiers), the form platform, the question text, the field's type, name, id and option labels, and, for AI-mapped fields, which profile key was chosen. It never sends what you typed or selected, your profile, resume, saved answers or email address. We use these reports only to improve autofill and keep them with counts, not linked to your account. You can turn this off at any time in the extension's popup or Settings (Help improve autofill).
         </p>
       </section>
