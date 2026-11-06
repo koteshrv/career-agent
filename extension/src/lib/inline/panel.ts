@@ -42,13 +42,14 @@ export function initPanel(getJob: () => JobDetails | null) {
   shadow.innerHTML = `
     <style>
       * { box-sizing: border-box; font-family: ${FONT}, 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-      .fab { position:absolute; right:0; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 7px; border-radius:10px 0 0 10px; border:1px solid #d0d0d0; border-right:0; background:#fff; color:#171717; font:500 12px/1 inherit; cursor:pointer; box-shadow:-4px 4px 16px -6px rgba(0,0,0,.3); }
-      .fab span { writing-mode:vertical-rl; letter-spacing:.02em; }
+      .fab { position:absolute; right:16px; bottom:16px; width:48px; height:48px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:50%; border:1px solid #d0d0d0; background:#fff; cursor:pointer; box-shadow:0 6px 18px -4px rgba(0,0,0,.35); }
       .fab:hover { background:#f4f4f4; }
-      .panel { position:absolute; top:12px; right:12px; width:330px; max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); border-radius:14px; border:1px solid #e9e9e9; transform:translateX(calc(100% + 24px)); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; background:#fff; color:#171717; box-shadow:0 16px 40px -12px rgba(0,0,0,.4); overflow:auto; }
+      .fab svg { width:26px; height:26px; }
+      .fab.busy::after { content:''; position:absolute; inset:-4px; border-radius:50%; border:3px solid transparent; border-top-color:#171717; animation:spin .8s linear infinite; }
+      @keyframes spin { to { transform:rotate(360deg); } }
+      .panel { position:absolute; bottom:76px; right:16px; width:330px; max-width:calc(100vw - 32px); max-height:calc(100vh - 92px); border-radius:14px; border:1px solid #e9e9e9; transform:translateX(calc(100% + 24px)); visibility:hidden; transition:transform .2s ease, visibility 0s .2s; background:#fff; color:#171717; box-shadow:0 16px 40px -12px rgba(0,0,0,.4); overflow:auto; }
       .panel.open { transform:none; visibility:visible; transition:transform .2s ease; }
-      .fab.shifted { display:none; }
-      @media (prefers-reduced-motion: reduce) { .panel { transition:none; } }
+      @media (prefers-reduced-motion: reduce) { .panel { transition:none; } .fab.busy::after { animation-duration:3s; } }
       .head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:12px 14px; border-bottom:1px solid #e9e9e9; }
       .title { font-size:13px; font-weight:500; line-height:1.3; }
       .sub { font-size:12px; color:#707070; margin-top:2px; }
@@ -81,7 +82,7 @@ export function initPanel(getJob: () => JobDetails | null) {
       </div>
       <div class="foot"><span><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> also fills</span><a href="https://careeragent.fyi" target="_blank" rel="noreferrer">Open dashboard</a></div>
     </div>
-    <button class="fab" aria-expanded="false">${MARK}<span>CareerAgent</span></button>
+    <button class="fab" aria-expanded="false" aria-label="CareerAgent" title="CareerAgent">${MARK}</button>
   `;
   document.body.appendChild(host);
   // In an embedded form (a Greenhouse iframe on the employer's page) the frame can be page-tall: pin the host to the
@@ -129,17 +130,16 @@ export function initPanel(getJob: () => JobDetails | null) {
     const open = !panel.classList.contains('open');
     panel.classList.toggle('open', open);
     fab.setAttribute('aria-expanded', String(open));
-    fab.classList.toggle('shifted', open);
     if (open) { refreshJob(); refreshResume(); }
   });
   $<HTMLButtonElement>('.x').addEventListener('click', () => {
     panel.classList.remove('open');
     fab.setAttribute('aria-expanded', 'false');
-    fab.classList.remove('shifted');
   });
 
   autofillBtn.addEventListener('click', async () => {
     autofillBtn.disabled = true;
+    fab.classList.add('busy');
     autofillBtn.textContent = 'Filling…';
     report.hidden = true;
     try {
@@ -159,6 +159,7 @@ export function initPanel(getJob: () => JobDetails | null) {
       report.hidden = false;
     } finally {
       autofillBtn.disabled = false;
+      fab.classList.remove('busy');
       autofillBtn.textContent = 'Autofill again';
     }
   });
