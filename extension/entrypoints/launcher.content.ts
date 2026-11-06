@@ -20,8 +20,9 @@ button:focus-visible { outline: 2px solid #171717; outline-offset: 2px; }
 .pill span { white-space: nowrap; }
 .card { width: 300px; background: #fff; border: 1px solid rgba(0,0,0,.14); border-radius: 16px; padding: 16px;
   box-shadow: 0 18px 44px -12px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.45; }
-.wm { font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
-.wm i { font-style: normal; color: #737373; }
+.wm { font-weight: 500; color: #707070; letter-spacing: -0.02em; white-space: nowrap; }
+.wm b { font-weight: 600; color: #171717; }
+.wm i { font-style: normal; }
 .card[hidden] { display: none; }
 .head { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 14px; }
 .head .x { margin-left: auto; color: #737373; font-size: 18px; line-height: 1; padding: 2px 6px; }
@@ -68,12 +69,12 @@ export default defineContentScript({
       shadow.innerHTML = `<style>${CSS}</style>
 <div class="wrap">
   <div class="card" hidden role="dialog" aria-label="CareerAgent autofill">
-    <div class="head">${mark(28)}<span class="wm">careeragent<i>.fyi</i></span><button class="x" aria-label="Close">×</button></div>
+    <div class="head">${mark(28)}<span class="wm">career<b>agent</b><i>.fyi</i></span><button class="x" aria-label="Close">×</button></div>
     <p class="msg">Autofill this application. Fills your details, picks dropdown and yes/no answers, and drafts the written questions from your profile and resume. You review everything before submitting.</p>
     <div class="cost"><span>Expected AI use</span><b>up to 0.5 credits</b></div>
     <button class="go">Autofill</button>
   </div>
-  <button class="pill" title="Autofill this application (Alt+Shift+F)">${mark(28)}<span class="wm">careeragent<i>.fyi</i></span></button>
+  <button class="pill" title="Autofill this application (Alt+Shift+F)">${mark(28)}<span class="wm">career<b>agent</b><i>.fyi</i></span></button>
 </div>`;
       const $ = <T extends Element>(q: string) => shadow.querySelector(q) as T;
       const card = $<HTMLElement>('.card'), pill = $<HTMLButtonElement>('.pill'), go = $<HTMLButtonElement>('.go');
