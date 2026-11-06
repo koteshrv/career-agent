@@ -1,6 +1,7 @@
 import React from 'react';
 import { RefreshCw, ExternalLink, Bookmark, Zap, Sparkles, Keyboard } from 'lucide-react';
 import { JobDetails, TrackedApplication, ApplicationStatus, CompanySignal, FillReport } from '../types';
+import { Mark } from './Logo';
 import { CompanyLogo } from './CompanyLogo';
 import { Button, Chip, Empty, IconButton } from './ui';
 import { STATUS_LABELS } from '../lib/status';
@@ -113,7 +114,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
 
       <section className="space-y-2">
         <Button variant="primary" full onClick={onAutofill} disabled={autofill.busy}>
-          <Zap className={autofill.busy ? 'animate-pulse' : ''} />
+          {autofill.busy ? <Mark size={16} busy /> : <Zap />}
           {autofill.busy ? 'Filling the form' : 'Autofill this application'}
         </Button>
         {autofill.message && (
@@ -171,7 +172,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
         <div className="flex items-start gap-2 px-0.5 pt-1 text-[11px] text-muted-foreground">
           <Keyboard className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            Alt+Shift+F autofills without opening this popup.{' '}
+            Alt+Shift+F autofills without opening this panel.{' '}
             {hasKey ? (
               <>
                 <Sparkles className="inline size-3 align-[-2px]" /> {signedInAs ? `Signed in as ${signedInAs}. ` : ''}The CareerAgent icon beside any question drafts an answer.

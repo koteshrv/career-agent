@@ -3,7 +3,7 @@ import { extractJobDetails } from '../src/lib/extractors';
 import { executeAutofill, draftWithBackend } from '../src/lib/autofill';
 import { matchSkills } from '../src/lib/autofill/extras';
 import { initInlineAIHelper } from '../src/lib/inline';
-import { initPanel, looksLikeApplicationPage } from '../src/lib/inline/panel';
+import { looksLikeApplicationPage } from '../src/lib/inline/appPage';
 import { listen, request } from '../src/lib/messages';
 import { initSubmitWatch } from '../src/lib/submit-watch';
 import { answersToLearn } from '../src/lib/autofill/learn';
@@ -76,7 +76,6 @@ export default defineContentScript({
             if (items.length) request({ type: 'SAVE_ANSWERS', items }, 5000).catch(() => {});
           },
         );
-        initPanel(getJob);
       }
     } catch (e) {
       console.warn('[CareerAgent] Failed to initialize page helpers:', e);

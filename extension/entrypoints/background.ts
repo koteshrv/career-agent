@@ -51,6 +51,8 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
 }
 
 export default defineBackground(() => {
+  // The toolbar button opens the side panel, which stays put while the page scrolls.
+  chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   // Badge: count of follow-ups due (respects the notifications setting)
   async function updateBadge() {
     try {
