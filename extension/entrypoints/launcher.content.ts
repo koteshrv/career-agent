@@ -118,7 +118,7 @@ export default defineContentScript({
         } catch {}
         return page;
       };
-      readPage(); // remembered now, so a separate application page can still be scored
+      try { readPage(); } catch {} // remembered now, so a separate application page can still be scored
       const showFit = (r: PageScore) => {
         if (!r.found || !r.result) return;
         const { score, verdict, reason, gaps } = r.result;
@@ -168,6 +168,11 @@ export default defineContentScript({
         if (!msg.textContent) msg.textContent = idle;
       });
       document.documentElement.appendChild(host);
+      // Pages that hydrate the whole document (Greenhouse's job boards) drop nodes they did not render: put the button back.
+      const keep = () => { if (host && !host.isConnected) document.documentElement.appendChild(host); };
+      new MutationObserver(keep).observe(document, { childList: true, subtree: true });
+      const iv = setInterval(keep, 1000);
+      setTimeout(() => clearInterval(iv), 30_000);
     };
 
     const applies = () => ATS_HOST.test(location.hostname) || !!document.querySelector(ATS_FRAME);
