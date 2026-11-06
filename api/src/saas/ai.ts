@@ -796,7 +796,7 @@ export function parseMappings(text: string, n: number): ({ key: string; shape?: 
 /** What the candidate is, for the tailor prompt: not the matcher and notification settings. */
 const SETTINGS_KEYS = ['min_score', 'digest_enabled', 'push_enabled', 'telegram_instant', 'open_to'];
 /** Resume text for an answer: the free tier's tokens-per-minute limit is per key, and every answer sends the resume. */
-const ANSWER_RESUME_CHARS = 8000;
+const ANSWER_RESUME_CHARS = 12000;
 
 export const draftAnswerPrompt = (q: { question: string; job: object; maxWords: number; profile: unknown; resume: string }) =>
   `Answer a job application question for the candidate, in the first person, in at most ${q.maxWords} words.
