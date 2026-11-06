@@ -30,7 +30,7 @@ export const DEFAULT_PROFILE: CandidateProfile = {
 };
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  autoTrackOnAutofill: false,
+  autoTrackOnAutofill: true,
   autoTrackOnSubmit: true,
   notificationsEnabled: true,
   followUpDays: 3,
