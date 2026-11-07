@@ -23,7 +23,8 @@ export function extractLinkedIn(url: string, doc: Document = document): JobDetai
     doc.querySelector('.top-card-layout__title') ||
     doc.querySelector('h1.t-24') ||
     doc.querySelector('h1');
-  const title = titleEl?.textContent?.trim() || 'LinkedIn Job';
+  if (!titleEl) return null; // the page has not drawn the posting yet: no placeholder job
+  const title = titleEl.textContent?.trim() || 'LinkedIn Job';
 
   // Company extraction
   const companyEl =

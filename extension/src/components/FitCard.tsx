@@ -38,12 +38,15 @@ export const FitCard: React.FC<{ job: JobDetails }> = ({ job }) => {
     return () => { live = false; };
   }, [page]);
 
+  const now = React.useRef('');
+  now.current = page ? keyOf(page) : '';
   const run = async () => {
     if (!page) return;
+    const k = keyOf(page);
     setBusy(true); setErr(null);
-    try { const r = await scorePage(page, false); if (r.found) { seen.set(keyOf(page), r); setScore(r); setCanScore(false); } }
-    catch (e) { setErr(e instanceof BridgeError ? e.message : 'Could not score this job. Try again.'); }
-    setBusy(false);
+    try { const r = await scorePage(page, false); if (r.found) { seen.set(k, r); if (now.current === k) { setScore(r); setCanScore(false); } } }
+    catch (e) { if (now.current === k) setErr(e instanceof BridgeError ? e.message : 'Could not score this job. Try again.'); }
+    if (now.current === k) setBusy(false);
   };
 
   if (score?.found && score.result) {

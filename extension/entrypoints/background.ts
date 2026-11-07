@@ -18,14 +18,15 @@ import { autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, hos
 import { listen, request as _request, requestTab, formFrame, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
-import type { AutofillResult, JobDetails } from '../src/types';
+import type { AutofillResult } from '../src/types';
+import { scanJob } from '../src/lib/jobscan';
 import type { FieldReport } from '../src/lib/autofill/fieldreport';
 
 void _request;
 
 /** Autofills the active tab with profile, saved answers and resume. Used by the side panel and the keyboard shortcut. */
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id) throw new BridgeError('BAD_PAYLOAD', 'No active tab');
   const [profile, answers, stored, settings, labelKeys, ai] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys(), aiStatus().catch(() => null)]);
   // The resume saved in the extension, else the primary PDF of the signed-in account (so there is nothing to set up twice).
@@ -41,7 +42,8 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
 
   let tracked = false;
   if (res.data.success && settings.autoTrackOnAutofill) {
-    const job = await requestTab<JobDetails | null>(tab.id, { type: 'EXTRACT_JOB_DETAILS' });
+    const found = tab.url ? await scanJob(tab.id, tab.url) : null; // every frame: the form may be an embedded iframe
+    const job = found ? { ok: true as const, data: found } : null;
     if (job?.ok && job.data) {
       await addApplication({ title: job.data.title, company: job.data.company, location: job.data.location, url: job.data.url, atsProvider: job.data.atsType, status: 'APPLIED', followUpDays: settings.followUpDays });
       tracked = true;

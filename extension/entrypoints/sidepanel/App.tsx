@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, ApplicationStatus, CandidateProfile, StoredResume, CompanySignal, AutofillResult, FillReport, Connection } from '../../src/types';
 import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
 import { request, requestTab, formFrame, BridgeError } from '../../src/lib/messages';
-import { jobKey } from '../../src/lib/jobboards';
 import { scanJob } from '../../src/lib/jobscan';
 import { dueFollowUps } from '../../src/lib/followups';
 import { isConnected, aiUnavailable } from '../../src/lib/backend';
@@ -20,6 +19,7 @@ const IDLE: Autofill = { busy: false, message: null, tone: 'idle' };
 export const App: React.FC = () => {
   // What the panel showed per tab, so switching tabs and back keeps the job, the score and the autofill result.
   const snaps = React.useRef(new Map<number, Snap>());
+  const scanSeq = React.useRef(0);
   const activeTab = React.useRef<number | null>(null);
   const [view, setView] = useState<ExtensionView>('job');
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
@@ -66,6 +66,7 @@ export const App: React.FC = () => {
 
   // Read the active tab once the profile is known (skills match needs it).
   const scan = useCallback(async (force = false) => {
+    const mine = ++scanSeq.current;
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id || !tab.url || /^(chrome|edge|about|chrome-extension):/.test(tab.url)) {
@@ -93,6 +94,7 @@ export const App: React.FC = () => {
         const m = await requestTab<{ matched: string[]; missing: string[] }>(id, { type: 'MATCH_SKILLS', skills: currentProfile.skills }, (await formFrame(id)) ?? undefined);
         sk = m?.ok ? m.data : null;
       }
+      if (mine !== scanSeq.current) return; // a newer read has started (another tab, or the same tab after a navigation)
       const next: Snap = { url: tab.url, job: detected, skills: sk, signal: null, autofill: snap && snap.url === tab.url ? snap.autofill : IDLE };
       snaps.current.set(id, next);
       if (activeTab.current !== id) return; // the user moved on while this tab was read; its result waits in the cache
@@ -103,7 +105,7 @@ export const App: React.FC = () => {
     } catch {
       setJob(null);
     } finally {
-      setScanning(false);
+      if (mine === scanSeq.current) setScanning(false);
     }
   }, []);
 
@@ -126,9 +128,6 @@ export const App: React.FC = () => {
 
   const save = async () => {
     if (!job) return;
-    // A LinkedIn or Naukri posting also goes to the account's queue (what the old on-page Save button did), best effort.
-    const key = job.description ? jobKey(job.url) : null;
-    if (key && job.description) request({ type: 'QUEUE_JOB', job: { ...key, title: job.title, company: job.company, page_title: job.title, description: job.description } }, 20_000).catch(() => {});
     await addApplication({ title: job.title, company: job.company, location: job.location, url: job.url, atsProvider: job.atsType, status: 'SAVED', followUpDays: settings.followUpDays });
     await refreshApps();
   };
