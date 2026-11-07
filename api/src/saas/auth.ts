@@ -442,6 +442,7 @@ export async function deleteAccount(user: { id: string; email: string }, log: Fa
     DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(user.email),
     DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
     DB.prepare('DELETE FROM telegram_links WHERE user_id = ?').bind(user.id),
+    DB.prepare('DELETE FROM user_page_scores WHERE user_id = ?').bind(user.id),
     DB.prepare(
       `UPDATE users SET deleted_at = NOW(), email = 'deleted+' || id || '@invalid', deleted_email = ?
        WHERE id = ? AND deleted_at IS NULL`

@@ -1,5 +1,5 @@
 import { PassThrough } from 'node:stream';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { pool } from '../db';
 import { redis } from '../redis';
@@ -1243,7 +1243,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const g = await gate(request, reply, body.check ? null : 'ai_evaluate');
     if (!g) return reply;
     // The dashboard's own page for a job (careeragent.fyi/jobs/<id>) names the job directly; any other URL is the posting's own.
-    const dashId = body.url.match(/^https:\/\/(?:jobs\.)?careeragent\.fyi\/jobs\/([0-9a-f-]{36})(?:[/?#]|$)/i)?.[1];
+    const dashId = body.url.match(/^https:\/\/(?:www\.|jobs\.)?careeragent\.fyi\/jobs\/([0-9a-f-]{36})(?:[/?#]|$)/i)?.[1];
     const { rows: [known] } = dashId && isValidUuid(dashId)
       ? await pool.query('SELECT id::text FROM jobs WHERE id = $1 LIMIT 1', [dashId.toLowerCase()])
       : await pool.query('SELECT id::text FROM jobs WHERE job_fingerprint = $1 LIMIT 1', [computeJobFingerprint(body.url)]);
@@ -1254,7 +1254,9 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
         return { found: true, cached: true, credits: 0, result: { score: had.score, verdict: had.verdict, reason: had.reason ?? '', matches: had.matches ?? [], gaps: had.gaps ?? [], evaluatedAt: had.scored_at.toISOString() } };
       }
     }
-    const fp = computeJobFingerprint(body.url);
+    // The URL alone can name many postings (a careers page that swaps the job without changing the address), so the title and company join it.
+    const fp = createHash('sha256').update(`${computeJobFingerprint(body.url)}|${body.title.trim().toLowerCase()}|${body.company.trim().toLowerCase()}`).digest('hex');
+    const nz = (s: string) => s.replace(/\u0000/g, ''); // Postgres text cannot hold a NUL
     if (!known) {
       const { rows: [pg] } = await pool.query(
         'SELECT score, verdict, reason, matches, gaps, scored_at FROM user_page_scores WHERE user_id = $1 AND fingerprint = $2', [g.userId, fp]);
@@ -1282,7 +1284,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        ON CONFLICT (user_id, fingerprint) DO UPDATE SET url = EXCLUDED.url, title = EXCLUDED.title, company = EXCLUDED.company, location = EXCLUDED.location,
          description = EXCLUDED.description, score = EXCLUDED.score, verdict = EXCLUDED.verdict, reason = EXCLUDED.reason, matches = EXCLUDED.matches, gaps = EXCLUDED.gaps, scored_at = now()`,
-      [g.userId, fp, body.url, body.title, body.company, body.location ?? null, description, result.score, result.verdict, result.reason, JSON.stringify(result.matches ?? []), JSON.stringify(result.gaps ?? [])],
+      [g.userId, fp, nz(body.url), nz(body.title), nz(body.company), body.location ? nz(body.location) : null, nz(description), result.score, result.verdict, result.reason, JSON.stringify(result.matches ?? []), JSON.stringify(result.gaps ?? [])],
     ).catch((err) => reply.log.error({ err }, 'Page score not stored'));
     return { found: true, cached: false, credits: 0.5, creditsLeft: out.creditsLeft, result: { ...result, evaluatedAt: new Date().toISOString() } };
   });
