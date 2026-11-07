@@ -196,7 +196,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
             Alt+Shift+F autofills without opening this panel.{' '}
             {hasKey ? (
               <>
-                <Sparkles className="inline size-3 align-[-2px]" /> {signedInAs ? `Signed in as ${signedInAs}. ` : ''}The CareerAgent icon beside any question drafts an answer.
+                <Sparkles className="inline size-3 align-[-2px]" /> {signedInAs ? `Signed in as ${signedInAs}. ` : ''}AI answers the questions your profile can't.
               </>
             ) : signedInAs ? (
               <>Signed in as {signedInAs}. CareerAgent AI is not available right now; autofill still works.</>
