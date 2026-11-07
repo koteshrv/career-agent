@@ -13,6 +13,15 @@ function required(name: string, devDefault: string): string {
   return devDefault;
 }
 
+// Public values (the dev default, the .env.example value) mean forgeable reader tokens. Refuse them in production.
+const KNOWN_JWT_SECRETS = ['super-secret-jwt-key', 'career-agent-dev-secret-super-long-string-123'];
+function checkSecrets(jwt: string, turnstile: string) {
+  if (!isProduction) return;
+  if (KNOWN_JWT_SECRETS.includes(jwt)) throw new Error('JWT_SECRET is a public example value; set a random one (openssl rand -hex 32)');
+  if (jwt.length < 32) console.warn('JWT_SECRET is shorter than 32 characters');
+  if (/^[123]x0000/.test(turnstile)) console.warn('TURNSTILE_SECRET is a Cloudflare test secret: every challenge passes');
+}
+
 function int(name: string, fallback: number): number {
   const parsed = parseInt(process.env[name] ?? '', 10);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -76,3 +85,5 @@ export const config = {
   // PRICE_INR_BASIC_MONTHLY is the old name, still read (prod .env sets it).
   priceInrProMonthly: int('PRICE_INR_PRO_MONTHLY', int('PRICE_INR_BASIC_MONTHLY', 199)),
 };
+
+checkSecrets(config.jwtSecret, process.env.TURNSTILE_SECRET || '');

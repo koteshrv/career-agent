@@ -70,6 +70,7 @@ export function latexProblem(tex: string): string | null {
   const env = DENIED_ENVS.exec(t);
   if (env) return `The ${env[1]} environment is not allowed (line ${lineOf(tex, env.index)}).`;
   for (const m of t.matchAll(/\\(?:usepackage|RequirePackage|documentclass)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)) {
+    if (/[%\n]/.test(m[1])) return `A comment or line break inside a package name is not allowed (line ${lineOf(tex, m.index)}).`;
     const bad = m[1].split(',').map((s) => s.trim()).find((p) => DENIED_PACKAGES.has(p) || /[/\\.]/.test(p));
     if (bad) return `The package "${bad}" is not allowed (line ${lineOf(tex, m.index)}).`;
   }
