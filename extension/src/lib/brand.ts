@@ -1,6 +1,17 @@
 /** CareerAgent look for the buttons we add to other sites (LinkedIn, Naukri): our font, mark and ink-on-white pill. */
 const FONT = 'CareerAgent Google Sans';
-export const MARK = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><rect x=".5" y=".5" width="23" height="23" rx="6.5" fill="#fff"/><g fill="none" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" stroke="#111"><path d="M6.4 6.6 11.8 12l-5.4 5.4" stroke-opacity=".5"/><path d="M12.4 6.6 17.8 12l-5.4 5.4"/></g></svg>`;
+const NS = 'http://www.w3.org/2000/svg';
+/** The mark, built node by node: LinkedIn enforces Trusted Types, so innerHTML would throw there. */
+function mark(): SVGElement {
+  const el = (n: string, a: Record<string, string>, parent?: Element) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); parent?.appendChild(e); return e; };
+  const svg = el('svg', { width: '16', height: '16', viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+  svg.style.flex = 'none';
+  el('rect', { x: '.5', y: '.5', width: '23', height: '23', rx: '6.5', fill: '#fff' }, svg);
+  const g = el('g', { fill: 'none', 'stroke-width': '2.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', stroke: '#111' }, svg);
+  el('path', { d: 'M6.4 6.6 11.8 12l-5.4 5.4', 'stroke-opacity': '.5' }, g);
+  el('path', { d: 'M12.4 6.6 17.8 12l-5.4 5.4' }, g);
+  return svg;
+}
 
 export function installBrand(): void {
   if (document.getElementById('ca-brand')) return;
@@ -14,4 +25,8 @@ export function installBrand(): void {
   (document.head ?? document.documentElement).appendChild(s);
 }
 
-export const label = (btn: HTMLElement, text: string) => { btn.innerHTML = `${MARK}<span>${text}</span>`; };
+export const label = (btn: HTMLElement, text: string) => {
+  const span = document.createElement('span');
+  span.textContent = text;
+  btn.replaceChildren(mark(), span);
+};
