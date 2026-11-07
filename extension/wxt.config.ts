@@ -32,10 +32,11 @@ export default defineConfig({
       '*://*.ashbyhq.com/*',
       '*://*.myworkdayjobs.com/*',
       `${API_HOST}/*`,
+      'https://*/*',
+      'http://*/*',
     ],
     // LinkedIn job pages and Naukri job listings come from the Queue content script's matches, nothing wider.
-    // Any other site is reached through activeTab on the toolbar click, or, after the user presses "Allow on all sites" in the side panel (one Chrome prompt), through this optional grant.
-    optional_host_permissions: ['https://*/*', 'http://*/*'],
+    // The side panel must read the open tab (its URL, the posting, an embedded application form) on any careers page, and the browser hides all of that without host access. Granted at install, so there is no prompt later.
     // The save buttons' font (Google Sans, OFL) is served from the extension to the job boards they show on.
     web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['https://www.linkedin.com/*', 'https://www.naukri.com/*'] }],
     commands: {

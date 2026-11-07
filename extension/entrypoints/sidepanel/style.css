@@ -154,3 +154,10 @@ option {
   .ca-fit { animation: ca-rise .3s cubic-bezier(.2,.7,.2,1); }
   .ca-result { animation: ca-rise .3s cubic-bezier(.2,.7,.2,1), ca-pop .4s ease .1s; }
 }
+
+/* Autofill progress list: the step in flight pulses, finished steps tick. */
+@keyframes ca-pulse { 50% { box-shadow: 0 0 0 4px hsl(var(--foreground) / 0.12); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ca-steps { animation: ca-rise .25s cubic-bezier(.2,.7,.2,1); }
+  .ca-now { animation: ca-pulse 1.2s ease-in-out infinite; }
+}

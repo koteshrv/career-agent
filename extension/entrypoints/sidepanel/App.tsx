@@ -11,8 +11,6 @@ import { JobView } from '../../src/components/JobView';
 import { PipelineView } from '../../src/components/PipelineView';
 import { SettingsView } from '../../src/components/SettingsView';
 
-const ALL_SITES = ['https://*/*', 'http://*/*'];
-
 export const App: React.FC = () => {
   const [view, setView] = useState<ExtensionView>('job');
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
@@ -23,8 +21,6 @@ export const App: React.FC = () => {
   const [job, setJob] = useState<JobDetails | null>(null);
   const [tabId, setTabId] = useState<number | null>(null);
   const [scanning, setScanning] = useState(true);
-  // The panel cannot read this tab (no site access yet): offer the one-time "Allow on all sites".
-  const [needsAccess, setNeedsAccess] = useState(false);
   const [skills, setSkills] = useState<{ matched: string[]; missing: string[] } | null>(null);
   const [signal, setSignal] = useState<CompanySignal | null>(null);
   // Required questions the last autofill left empty, kept only to answer the one-time "Help improve autofill?" question.
@@ -40,11 +36,6 @@ export const App: React.FC = () => {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
-
-  const allowSites = async () => {
-    // Must run straight from the click. Chrome asks once; the answer is kept.
-    if (await chrome.permissions.request({ origins: ALL_SITES }).catch(() => false)) scan();
-  };
 
   const refreshApps = useCallback(async () => setApps(await getApplications()), []);
 
@@ -71,21 +62,12 @@ export const App: React.FC = () => {
     setAutofill({ busy: false, message: null, tone: 'idle' });
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const granted = await chrome.permissions.contains({ origins: ALL_SITES }).catch(() => false);
-      setNeedsAccess(false);
-      // Without site access the browser hides the tab's URL, and activeTab ends when the page navigates.
-      if (!tab?.id || (!tab.url && !granted) ) {
-        setJob(null);
-        setNeedsAccess(!granted);
-        return;
-      }
-      if (!tab.url || /^(chrome|edge|about|chrome-extension):/.test(tab.url)) {
+      if (!tab?.id || !tab.url || /^(chrome|edge|about|chrome-extension):/.test(tab.url)) {
         setJob(null);
         return;
       }
       setTabId(tab.id);
       const res = await requestTab<JobDetails | null>(tab.id, { type: 'EXTRACT_JOB_DETAILS' });
-      if (!res && !granted) setNeedsAccess(true);
       // Any readable page can be autofilled: when no posting is recognised, the tab's own title and site stand in.
       const detected = res?.ok ? res.data ?? { title: tab.title || tab.url, company: new URL(tab.url).hostname.replace(/^www\./, ''), location: '', url: tab.url, atsType: 'generic' as const, unrecognised: true } : null;
       setJob(detected);
@@ -182,8 +164,6 @@ export const App: React.FC = () => {
           <JobView
             job={job}
             loading={scanning}
-            needsAccess={needsAccess}
-            onAllowSites={allowSites}
             onRescan={scan}
             tracked={tracked}
             onSave={save}

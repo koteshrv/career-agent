@@ -198,12 +198,12 @@ describe('Store manifest', () => {
   it('keeps the description under the store limit and the permissions to the listed set', () => {
     const d = /const DESCRIPTION = '([^']+)'/.exec(cfg)?.[1] ?? '';
     assert.ok(d.length > 0 && d.length <= 132, `${d.length} chars`);
-    assert.match(cfg, /optional_host_permissions: \['https:\/\/\*\/\*', 'http:\/\/\*\/\*'\]/, 'site access is optional, asked from the side panel');
+    assert.ok(!cfg.includes('optional_host_permissions'), 'site access is granted at install, not asked later');
     assert.ok(!/host_permissions:\s*\[[^\]]*<all_urls>/.test(cfg), 'no <all_urls> host permission');
     assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'sidePanel'\]/);
     assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
   });
-  it('no self-host routes, and permission requests only from the side panel button', () => {
+  it('no self-host routes and no runtime permission requests anywhere in the source', () => {
     const files = ['src', 'entrypoints'].flatMap((d) =>
       readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true, withFileTypes: true })
         .filter((f) => f.isFile() && /\.tsx?$/.test(f.name))
@@ -212,8 +212,7 @@ describe('Store manifest', () => {
     assert.ok(files.length > 20, `${files.length} files`);
     for (const f of files) {
       const src = readFileSync(f, 'utf8');
-      for (const bad of ['/api/login', '/api/jobs/extension', '/api/ai/', 'selfhost']) assert.ok(!src.includes(bad), `${f}: ${bad}`);
-      if (!f.endsWith('sidepanel/App.tsx')) assert.ok(!src.includes('permissions.request'), `${f}: permissions.request`);
+      for (const bad of ['/api/login', '/api/jobs/extension', '/api/ai/', 'permissions.request', 'selfhost']) assert.ok(!src.includes(bad), `${f}: ${bad}`);
     }
   });
 });

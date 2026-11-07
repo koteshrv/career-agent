@@ -299,6 +299,13 @@ export async function comboboxOptions(input: HTMLInputElement, waitMs = 300): Pr
   }
   input.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   input.blur();
+  // Some widgets ignore Escape and blur and stay open over the form: click outside, then toggle it shut.
+  await sleep(60);
+  if (input.getAttribute('aria-expanded') === 'true') {
+    doc.body.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    await sleep(60);
+    if (input.getAttribute('aria-expanded') === 'true') for (const type of ['mousedown', 'mouseup', 'click']) input.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
+  }
   return opts;
 }
 

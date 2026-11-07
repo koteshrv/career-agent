@@ -11,9 +11,6 @@ interface JobViewProps {
   job: JobDetails | null;
   loading: boolean;
   onRescan: () => void;
-  /** The panel cannot read this tab until the user allows site access once. */
-  needsAccess?: boolean;
-  onAllowSites?: () => void;
   tracked: TrackedApplication | null;
   onSave: () => Promise<void>;
   onStatusChange: (status: ApplicationStatus) => Promise<void>;
@@ -29,15 +26,22 @@ interface JobViewProps {
 }
 
 const STEPS = ['Reading the form', 'Filling your details', 'Attaching your resume', 'Reading each question', 'Drafting your answers', 'Picking the right options', 'Double-checking the fields'];
-const Steps: React.FC = () => {
+/** Which step the run is on; moves on every 2.2 s while busy. */
+const useStep = (busy: boolean) => {
   const [i, setI] = React.useState(0);
-  React.useEffect(() => { const t = setInterval(() => setI((n) => Math.min(n + 1, STEPS.length - 1)), 2200); return () => clearInterval(t); }, []);
-  return <span key={i} className="ca-step">{STEPS[i]}<span className="ca-dots" /></span>;
+  React.useEffect(() => {
+    setI(0);
+    if (!busy) return;
+    const t = setInterval(() => setI((n) => Math.min(n + 1, STEPS.length - 1)), 2200);
+    return () => clearInterval(t);
+  }, [busy]);
+  return i;
 };
 
-export const JobView: React.FC<JobViewProps> = ({ job, loading, needsAccess, onAllowSites, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
+export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
   const [saving, setSaving] = React.useState(false);
   const hasKey = aiReady;
+  const step = useStep(autofill.busy);
 
   if (loading) {
     return (
@@ -47,17 +51,6 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, needsAccess, onA
         <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
         <div className="mt-4 h-9 w-full animate-pulse rounded-sm bg-muted" />
       </div>
-    );
-  }
-
-  if (!job && needsAccess) {
-    return (
-      <Empty
-        icon={<Zap />}
-        title="Allow CareerAgent to read job pages"
-        body="Chrome hides the page from this panel until you allow it once. It reads a page only to find the posting and fill the form, and never clicks Submit."
-        action={<Button variant="primary" size="sm" onClick={onAllowSites}>Allow on all sites</Button>}
-      />
     );
   }
 
@@ -80,7 +73,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, needsAccess, onA
   const total = skills ? skills.matched.length + skills.missing.length : 0;
 
   return (
-    <div className="space-y-3">
+    <div className="flex min-h-full flex-col gap-3">
       <section className="rounded-lg border border-border bg-card p-3.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -137,45 +130,55 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, needsAccess, onA
 
       <FitCard job={job} />
 
-      <section className="space-y-2">
+      {autofill.busy && (
+        <ol aria-label="Autofill progress" className="ca-steps space-y-2.5 rounded-lg border border-border bg-card p-3.5">
+          {STEPS.map((label, n) => (
+            <li key={label} className={`flex items-center gap-2.5 text-[12.5px] ${n < step ? 'text-muted-foreground' : n === step ? 'font-medium text-foreground' : 'text-muted-foreground/50'}`}>
+              <span aria-hidden="true" className={`grid size-4 place-items-center rounded-full border text-[9px] ${n < step ? 'border-transparent bg-foreground text-background' : n === step ? 'ca-now border-foreground' : 'border-border'}`}>{n < step ? '✓' : ''}</span>
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
+      {autofill.message && (
+        <div role="status" className={`ca-result rounded-lg border px-3 py-2.5 text-xs ${autofill.tone === 'success' ? 'border-transparent bg-[#dff5e8] text-foreground dark:bg-[#163526]' : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
+          <p>{autofill.message}</p>
+          {autofill.aiRequests !== undefined && (
+            <p className="mt-1.5 flex justify-between border-t border-border/50 pt-1.5 text-[11px] text-muted-foreground">
+              <span>AI used this run</span>
+              <b className="font-medium text-foreground">{autofill.aiRequests ? `${autofill.aiRequests} request${autofill.aiRequests > 1 ? 's' : ''} · ${autofill.aiRequests * 0.25} credits` : 'none · 0 credits'}</b>
+            </p>
+          )}
+          <p className="mt-1.5 rounded-md bg-[#fff7e6] px-2 py-1.5 text-[11px] leading-snug text-[#92400e]">AI can make mistakes. Check every answer, including consent and declaration questions, before you submit.</p>
+          {autofill.report && autofill.report.empty.length > 0 && (
+            <ul className="mt-1.5 list-disc pl-4 text-[11px] text-amber-700 dark:text-amber-400">
+              {autofill.report.empty.slice(0, 8).map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          )}
+          {autofill.report && autofill.report.filled.length > 0 && (
+            <details className="mt-1.5 text-[11px] text-muted-foreground">
+              <summary className="cursor-pointer">What was filled</summary>
+              <ul className="mt-1 list-disc pl-4">
+                {autofill.report.filled.map((f, i) => (
+                  <li key={i}>{f.label}: {f.value}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+
+      <section className="sticky bottom-0 z-10 -mx-3.5 -mb-3.5 mt-auto space-y-2 border-t border-border bg-background px-3.5 pb-3.5 pt-3">
         <div className={`ca-dock ${autofill.busy ? 'ca-dock-busy' : ''}`}>
           <Button variant="primary" full onClick={onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
             {autofill.busy ? <Mark size={22} busy /> : <Zap />}
-            {autofill.busy ? <Steps /> : autofill.message ? 'Autofill again' : 'Autofill this application'}
+            {autofill.busy ? <span key={step} className="ca-step">{STEPS[step]}<span className="ca-dots" /></span> : autofill.message ? 'Autofill again' : 'Autofill this application'}
           </Button>
           <div aria-hidden="true" className="ca-bar" />
         </div>
         {!autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.</p>}
-        {autofill.message && (
-          <div role="status" className={`ca-result rounded-lg border px-3 py-2.5 text-xs ${autofill.tone === 'success' ? 'border-transparent bg-[#dff5e8] text-foreground dark:bg-[#163526]' : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
-            <p>{autofill.message}</p>
-            {autofill.aiRequests !== undefined && (
-              <p className="mt-1.5 flex justify-between border-t border-border/50 pt-1.5 text-[11px] text-muted-foreground">
-                <span>AI used this run</span>
-                <b className="font-medium text-foreground">{autofill.aiRequests ? `${autofill.aiRequests} request${autofill.aiRequests > 1 ? 's' : ''} · ${autofill.aiRequests * 0.25} credits` : 'none · 0 credits'}</b>
-              </p>
-            )}
-            <p className="mt-1.5 rounded-md bg-[#fff7e6] px-2 py-1.5 text-[11px] leading-snug text-[#92400e]">AI can make mistakes. Check every answer, including consent and declaration questions, before you submit.</p>
-            {autofill.report && autofill.report.empty.length > 0 && (
-              <ul className="mt-1.5 list-disc pl-4 text-[11px] text-amber-700 dark:text-amber-400">
-                {autofill.report.empty.slice(0, 8).map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            )}
-            {autofill.report && autofill.report.filled.length > 0 && (
-              <details className="mt-1.5 text-[11px] text-muted-foreground">
-                <summary className="cursor-pointer">What was filled</summary>
-                <ul className="mt-1 list-disc pl-4">
-                  {autofill.report.filled.map((f, i) => (
-                    <li key={i}>{f.label}: {f.value}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-        )}
-
         {tracked ? (
           <label className="flex h-9 items-center justify-between rounded-lg border border-border bg-card px-3.5 text-[13px]">
             <span className="text-muted-foreground">In your pipeline</span>
