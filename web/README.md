@@ -5,7 +5,7 @@
 <h1 align="center">CareerAgent</h1>
 
 <p align="center">
-  A privacy-first job search workspace: verified postings from company ATS boards, an application pipeline, and AI-tailored LaTeX resumes generated with your own API key.
+  A privacy-first job search workspace: verified postings from company ATS boards, an application pipeline, and AI-tailored LaTeX resumes.
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 
 ## Overview
 
-CareerAgent is the web client of a two-part system. This repository is the dashboard; the [browser extension](https://github.com/koteshrv/career-agent-extension) handles form autofill, application tracking, every AI call, and local LaTeX compilation. There are no accounts and no server-side user data: profile, pipeline, resumes and API keys stay in the browser and in the extension's storage.
+CareerAgent is the web client of a two-part system. This repository is the dashboard; the [browser extension](https://github.com/koteshrv/career-agent-extension) handles form autofill, application tracking, every AI call, and local LaTeX compilation. Browsing jobs needs no account; sign-in is required for AI features and Pro, and account data (profile, pipeline, drafts) syncs through the API (see docs/ARCHITECTURE.md).
 
 ## Features
 
@@ -43,7 +43,7 @@ The extension is optional for browsing and tracking and required for anything th
 
 ## Getting started
 
-Requirements: Node.js 22 and npm.
+Requirements: Node.js 24 (`.node-version`) and npm.
 
 ```bash
 git clone https://github.com/koteshrv/career-agent-web.git
@@ -61,6 +61,8 @@ The dev server proxies `/v1` and `/api` to the job index API. To pair an unpacke
 | `npm run dev` | Vite dev server with API proxy |
 | `npm run build` | Type-check and production build to `dist/` |
 | `npm run lint` | oxlint |
+| `npm test` | Unit tests in `scripts/*.test.ts` (Node 24) |
+| `npm run build:admin` | Admin app build to `dist-admin/` (served by career-agent-ops) |
 | `npm run preview` | Serve the production build locally |
 | `node scripts/check-overflow.mjs` | Walks the main routes at 390px and 1280px, signed out and in, and fails on horizontal overflow |
 
@@ -78,15 +80,15 @@ Copy `.env.example` to `.env` and fill in what you need; `.env` and `.env.local`
 
 ## Tech stack
 
-React 19 · TypeScript · Vite · Tailwind CSS v4 · react-router · SWR · self-hosted fonts · no analytics.
+React 19 · TypeScript · Vite · Tailwind CSS v4 · react-router · SWR · self-hosted fonts · cookie-free Cloudflare Web Analytics (optional).
 
 ## Deployment
 
-Production runs on Cloudflare Pages from `main`. Builds call `https://api.careeragent.fyi` directly; `functions/api/geo.ts` is the one Pages Function (the visitor's country for pricing), and `public/_headers` sets the content security policy, HSTS and asset caching. The extension accepts messages only from `careeragent.fyi` and its subdomains, so AI features require the production domain.
+Production runs on Cloudflare Pages from `main`; a push deploys live within about a minute, so push only after approval and deploy the API first when a change depends on it (see AGENTS.md). Builds call `https://api.careeragent.fyi` directly; `functions/api/geo.ts` is the one Pages Function (the visitor's country for pricing), and `public/_headers` sets the content security policy, HSTS and asset caching. The extension accepts messages only from `careeragent.fyi` and its subdomains, so AI features require the production domain.
 
 ## Privacy
 
-Postings come from a public index. Profile, pipeline, drafts and resumes live in `localStorage` and the extension's `chrome.storage.local`. AI requests go from the extension straight to the provider you configured, authenticated with your own key. Optional anonymous outcome sharing reports response times by company and never includes names, resumes or notes. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full data model and security notes.
+Postings come from a public index. Account data syncs through the API; display preferences stay in `localStorage`. AI requests go from the extension straight to the provider you configured, authenticated with your own key. Optional anonymous outcome sharing reports response times by company and never includes names, resumes or notes. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full data model and security notes.
 
 ## Contributing
 

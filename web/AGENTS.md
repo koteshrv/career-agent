@@ -1,0 +1,35 @@
+# AGENTS.md
+
+CareerAgent web: the React 19 / Vite / Tailwind v4 site at careeragent.fyi (static build on Cloudflare Pages) plus a separate admin build served by `career-agent-ops`. Talks to `career-agent-api` (`api.careeragent.fyi`, `/v1`) and the Chrome extension (`externally_connectable` bridge).
+
+## Layout
+- `src/` app: `pages/` routes (router in `App.tsx`), `components/`, `lib/` (`saas/` API client + types, `extensionBridge.ts`), `admin/` admin app, `ssr/` build-time prerender helpers.
+- `admin.html` + `vite.admin.config.ts`: admin build, base `/admin/`, output `dist-admin/`.
+- `functions/`: Pages Functions (`api/geo.ts`, `jobs/[id].ts` crawler HTML, `sitemap.xml.ts`, `sitemap-jobs/`).
+- `public/`: `_headers` (CSP, HSTS), `_redirects` (SPA rewrites; rules beat files, so never cover a built page), `sw.js`, `llms.txt`, sitemaps.
+- `content/` + `scripts/build-content.mjs`: static legal/help/blog pages written after the Vite build.
+- `scripts/*.test.ts`: pure unit tests. `openapi.yaml`: mirror of the API's spec (update when the API contract changes).
+- `docs/`: see `docs/README.md`.
+
+## Commands
+- `npm run dev` (port 5173, or `./scripts/run.sh` for 5174); proxies `/v1` to the API.
+- `npm run lint` (oxlint; warnings exist, errors must not), `npx tsc -b` (typecheck).
+- `npm test` = `node --test 'scripts/*.test.ts'`; needs Node 24 (`.node-version`) for native TypeScript. Node 22 fails every file at import.
+- `npm run build` = tsc + vite build + `build-content.mjs` into `dist/`.
+- `npm run build:admin`, then `rsync -a --delete dist-admin/ ../career-agent-ops/admin-web/` (ops serves it).
+- `node scripts/check-overflow.mjs`: responsive overflow check (needs Playwright).
+
+## Hard rules
+- Pushing `main` deploys live in about 60 s and costs a Pages build. Push main only after owner approval; batch releases.
+- Deploy order: API first when a web change depends on it (prod API can lag the web; an early web push has broken prod before). Admin changes also need the ops rsync above.
+- Never commit `.env`, tokens, `dist/`, `dist-admin/`. Only `.env.example` is tracked.
+- `src/lib/extensionBridge.ts` payload clamps must stay in sync with the extension's `sanitize.ts`.
+- Do not delete unmerged branches or `~/wt/*` worktrees without comparing diffs against `origin/main` (squash merges hide ancestry).
+
+## Conventions and gotchas
+- Plans/limits copy lives in `src/lib/saas/limits.ts` (single Pro plan); `scripts/limits.test.ts` and `plans.test.ts` guard it.
+- Add a `_redirects` rule for any new SPA route, and keep the SEO allow-list (SEOUpdater) in step for public routes.
+- `logo-options/` and `scripts/logo_geom.py`/`make-icons.py` are logo design tooling, not runtime.
+
+## Keeping docs current
+Any change to behavior, commands, env vars, deploy steps or architecture must update this file or the relevant `docs/` file in the same commit. Record status changes in `career-agent-infra/docs/STATUS.md` (owned by the coordinator).
