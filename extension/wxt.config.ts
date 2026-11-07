@@ -34,7 +34,8 @@ export default defineConfig({
       `${API_HOST}/*`,
     ],
     // LinkedIn job pages and Naukri job listings come from the Queue content script's matches, nothing wider.
-    // No optional host permissions: every other site is reached through activeTab on the user's click.
+    // Any other site is reached through activeTab on the toolbar click, or, after the user presses "Allow on all sites" in the side panel (one Chrome prompt), through this optional grant.
+    optional_host_permissions: ['https://*/*', 'http://*/*'],
     // The save buttons' font (Google Sans, OFL) is served from the extension to the job boards they show on.
     web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['https://www.linkedin.com/*', 'https://www.naukri.com/*'] }],
     commands: {

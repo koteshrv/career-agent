@@ -11,6 +11,9 @@ interface JobViewProps {
   job: JobDetails | null;
   loading: boolean;
   onRescan: () => void;
+  /** The panel cannot read this tab until the user allows site access once. */
+  needsAccess?: boolean;
+  onAllowSites?: () => void;
   tracked: TrackedApplication | null;
   onSave: () => Promise<void>;
   onStatusChange: (status: ApplicationStatus) => Promise<void>;
@@ -32,7 +35,7 @@ const Steps: React.FC = () => {
   return <span key={i} className="ca-step">{STEPS[i]}<span className="ca-dots" /></span>;
 };
 
-export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
+export const JobView: React.FC<JobViewProps> = ({ job, loading, needsAccess, onAllowSites, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
   const [saving, setSaving] = React.useState(false);
   const hasKey = aiReady;
 
@@ -44,6 +47,17 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
         <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
         <div className="mt-4 h-9 w-full animate-pulse rounded-sm bg-muted" />
       </div>
+    );
+  }
+
+  if (!job && needsAccess) {
+    return (
+      <Empty
+        icon={<Zap />}
+        title="Allow CareerAgent to read job pages"
+        body="Chrome hides the page from this panel until you allow it once. It reads a page only to find the posting and fill the form, and never clicks Submit."
+        action={<Button variant="primary" size="sm" onClick={onAllowSites}>Allow on all sites</Button>}
+      />
     );
   }
 
@@ -83,6 +97,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
             <RefreshCw />
           </IconButton>
         </div>
+        {job.unrecognised && <p className="mt-2 rounded-md bg-muted px-2 py-1.5 text-[11px] text-muted-foreground">No job posting recognised here, so autofill will read whatever form is on this page.</p>}
         <h2 className="mt-2.5 text-[15px] font-medium leading-snug text-foreground line-clamp-2">{job.title}</h2>
         {job.url && (
           <a href={job.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">

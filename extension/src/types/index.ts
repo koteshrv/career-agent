@@ -90,6 +90,8 @@ export interface JobDetails {
   salary?: string;
   description?: string;
   detectedAt?: string;
+  /** No posting was recognised on the page; title and company come from the tab. */
+  unrecognised?: boolean;
 }
 
 export type ApplicationStatus =

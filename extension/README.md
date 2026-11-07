@@ -90,7 +90,7 @@ Each one, with the feature that needs it, is justified in [store/LISTING.md](sto
 - `sidePanel`: the toolbar button opens the assistant in Chrome's side panel (no install warning).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
 - Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`, for the Queue button only.
-- No optional host permissions and no runtime permission prompts. Your own Gemini key needs none either: Google answers the CORS preflight for `chrome-extension://` origins, so the worker's fetch is allowed by the manifest's `connect-src` alone.
+- Optional host permissions (`https://*/*`, `http://*/*`): none at install. The side panel's "Allow on all sites" button asks Chrome once, so the panel can see which job is open on any careers page and autofill it; decline and the toolbar click (activeTab) still works one page at a time. Your own Gemini key needs none either: Google answers the CORS preflight for `chrome-extension://` origins, so the worker's fetch is allowed by the manifest's `connect-src` alone.
 - Content security policy: no WebAssembly; `connect-src` is `'self'`, the API host and `https://generativelanguage.googleapis.com`.
 
 Install warning: Chrome's "Read and change your data on a number of websites", whose details list greenhouse.io, lever.co, ashbyhq.com, myworkdayjobs.com, api.careeragent.fyi, www.linkedin.com and www.naukri.com.
