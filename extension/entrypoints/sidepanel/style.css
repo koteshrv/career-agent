@@ -163,3 +163,9 @@ option {
 }
 .ca-ring { stroke: var(--tone); transition: stroke-dasharray .6s cubic-bezier(.2,.7,.2,1); }
 @media (prefers-reduced-motion: reduce) { .ca-ring { transition: none; } }
+.ca-fit-card { background: color-mix(in srgb, var(--tint) 60%, hsl(var(--card))); }
+@keyframes ca-sweep-bg { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ca-shimmer { background-image: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.12), transparent); background-size: 200% 100%; animation: ca-sweep-bg 1.8s linear infinite; }
+  .ca-sweep-text { background: linear-gradient(90deg, hsl(var(--foreground)) 40%, hsl(var(--muted-foreground)) 50%, hsl(var(--foreground)) 60%) 100% 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ca-sweep-bg 2s linear infinite; }
+}
