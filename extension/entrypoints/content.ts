@@ -32,7 +32,9 @@ function showToast(text: string) {
 export default defineContentScript({
   // Static injection only on ATS hosts. Everything else (LinkedIn, company career sites)
   // is injected on demand from the popup via activeTab + chrome.scripting.
-  matches: ['*://*.greenhouse.io/*', '*://*.lever.co/*', '*://*.ashbyhq.com/*', '*://*.myworkdayjobs.com/*'],
+  // <all_urls> so the on-page card can autofill any career site (a click on the page grants no activeTab); the
+  // page helpers below still start only on ATS hosts, or once autofill is asked for.
+  matches: ['<all_urls>'],
   // Also inside frames on those hosts: company career sites embed the Greenhouse form in an iframe
   // (boards.greenhouse.io/embed/job_app). Frames on any other host never get this script.
   allFrames: true,
@@ -50,6 +52,10 @@ export default defineContentScript({
     const isDashboard = /(^|\.)careeragent\.fyi$/.test(location.hostname) || location.hostname === 'localhost';
     // In a frame, only an embedded application form gets the helpers (not the ATS's own widget frames).
     const helpers = !isDashboard && (window === window.top || !!document.querySelector('form'));
+    let started = false;
+    const startHelpers = () => {
+      if (started) return;
+      started = true;
     try {
       if (helpers) {
         // The answer bank learns what the user entered, read at submit before the page moves on.
@@ -70,11 +76,14 @@ export default defineContentScript({
     } catch (e) {
       console.warn('[CareerAgent] Failed to initialize page helpers:', e);
     }
+    };
+    if (/(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com)$/.test(location.hostname)) startHelpers();
 
     listen({
       PING: () => ({ message: 'PONG' }),
       EXTRACT_JOB_DETAILS: () => getJob(),
       AUTOFILL_APPLICATION: async ({ profile, answers, resume, labelKeys: keys, draftAI }) => {
+        startHelpers();
         let job = null;
         try { job = getJob(); } catch {}
         labelKeys = { ...(keys ?? {}) };
