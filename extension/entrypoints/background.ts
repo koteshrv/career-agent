@@ -23,7 +23,7 @@ import type { FieldReport } from '../src/lib/autofill/fieldreport';
 
 void _request;
 
-/** Autofills the active tab with profile, saved answers and resume. Used by the popup and the keyboard shortcut. */
+/** Autofills the active tab with profile, saved answers and resume. Used by the side panel and the keyboard shortcut. */
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) throw new BridgeError('BAD_PAYLOAD', 'No active tab');
@@ -36,7 +36,7 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
   if (!res.ok) throw new BridgeError(res.code, res.message);
   // Labels the AI mapping placed on this form, so the next form with the same question skips the AI call.
   if (res.data.learnedLabelKeys) await saveLabelKeys(res.data.learnedLabelKeys).catch(() => {});
-  // Fields left empty, to the owner's table, unless the user turned "Help improve autofill" off (default on, disclosed in the popup and Settings).
+  // Fields left empty, to the owner's table, unless the user turned "Help improve autofill" off (default on, disclosed in the side panel and Settings).
   if (settings.shareFieldReports !== false && res.data.fieldReports?.length) void sendFieldReports(res.data.fieldReports);
 
   let tracked = false;
@@ -51,6 +51,8 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
 }
 
 export default defineBackground(() => {
+  // The toolbar button opens the side panel, which stays put while the page scrolls.
+  chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   // Badge: count of follow-ups due (respects the notifications setting)
   async function updateBadge() {
     try {
@@ -87,7 +89,7 @@ export default defineBackground(() => {
     if (command === 'autofill') runAutofillOnActiveTab().catch((e) => console.warn('[CareerAgent] Shortcut autofill failed:', e));
   });
 
-  // Messages from our own popup and content scripts
+  // Messages from our own side panel and content scripts
   listen({
     // AI goes to the connected backend (src/lib/backend.ts).
     AI_AUTOFILL_MAP: ({ fields, platform }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 100) : [], typeof platform === 'string' ? platform : undefined)),
@@ -133,9 +135,9 @@ export default defineBackground(() => {
       return r ? { name: r.name } : null;
     },
     RUN_AUTOFILL_ON_ACTIVE_TAB: () => runAutofillOnActiveTab(),
-    // The popup's one-time "Help improve autofill?" answer: yes sends the reports of the autofill just run.
+    // The side panel's one-time "Help improve autofill?" answer: yes sends the reports of the autofill just run.
     SEND_FIELD_REPORTS: async ({ reports, enable }) => {
-      // enable=false is the popup's "Turn off".
+      // enable=false is the side panel's "Turn off".
       if (typeof enable === 'boolean') await saveSettings({ ...(await getSettings()), shareFieldReports: enable });
       return enable === false ? { sent: 0 } : sendFieldReports(Array.isArray(reports) ? (reports as FieldReport[]) : []);
     },

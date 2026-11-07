@@ -199,9 +199,8 @@ describe('Store manifest', () => {
     const d = /const DESCRIPTION = '([^']+)'/.exec(cfg)?.[1] ?? '';
     assert.ok(d.length > 0 && d.length <= 132, `${d.length} chars`);
     assert.ok(!cfg.includes('optional_host_permissions'), 'no optional host permissions');
-    // The launcher (top frame only) matches <all_urls> as a content script; the extension itself never gets host access beyond the listed ATS hosts and the API.
     assert.ok(!/host_permissions:\s*\[[^\]]*<all_urls>/.test(cfg), 'no <all_urls> host permission');
-    assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage'\]/);
+    assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'sidePanel'\]/);
     assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
   });
   it('no self-host routes and no runtime permission requests anywhere in the source', () => {

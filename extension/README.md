@@ -6,7 +6,7 @@ Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](http
 
 ## What it does
 
-- **Autofill** on Greenhouse (including the new job-boards UI and embedded Greenhouse iframes), Lever, Ashby and Workday from the stored profile, including the resume PDF; saved answers are reused and new questions can be drafted with AI. Indian forms get current/expected CTC, notice period, total experience and current company. Work-authorization questions are left alone until you set your status. `Alt+Shift+F` fills without opening the popup.
+- **Autofill** on Greenhouse (including the new job-boards UI and embedded Greenhouse iframes), Lever, Ashby and Workday from the stored profile, including the resume PDF; saved answers are reused and new questions can be drafted with AI. Indian forms get current/expected CTC, notice period, total experience and current company. Work-authorization questions are left alone until you set your status. `Alt+Shift+F` fills without opening the side panel.
 - **Tracking**: once the ATS confirms a submitted application (a thank-you page or message), it is added to the pipeline with a follow-up reminder; the toolbar badge counts follow-ups due.
 - **Sign in** (Settings → CareerAgent account): opens careeragent.fyi/extension/connect; the signed-in dashboard mints an extension token (`POST /v1/auth/extension-token`, `cae_…`, 7 days) and hands it over the bridge (`set_hosted_token`). The extension sends it as `Authorization: Bearer cae_…`; `ping` reports its expiry so the dashboard renews it. AI counts toward the account's allowance. Autofill and tracking work signed out.
 - **AI through your CareerAgent account**: form field mapping and answer drafts (`src/lib/ai-client.ts`). Running into the plan's AI limit (429), a pause (503) or a missing AI route (404, the AI buttons hide) shows a plain message; autofill keeps working.
@@ -40,20 +40,20 @@ Field values from your profile are never sent for mapping; only the form's label
 | When | Endpoint | Sent |
 |---|---|---|
 | You save a job, or the ATS confirms an application | `POST /v1/telemetry/funnel` | the posting's URL and `SAVED` or `APPLIED` |
-| You open a job in the popup | `GET /v1/intelligence/company/<slug>` | the company name as a URL slug |
+| You open a job in the side panel | `GET /v1/intelligence/company/<slug>` | the company name as a URL slug |
 
 Never sent with stats: your profile, resume, answers, pipeline, sign-in token, or job description text. Privacy policy: https://careeragent.fyi/privacy
 
-**Settings → Help improve autofill** is on by default (a popup line says so with a Turn off button; the switch is in Settings). While it is on and you are signed in, an autofill sends `POST /v1/extension/field-reports` with, for each required question it left empty and each question the AI mapper placed: the ATS name, the page's host, its path with query, fragment and id-like segments removed, the question text, the control's type, tag, role, autocomplete, name and id attributes, its option labels, whether it is required, the canonical key it mapped to (the key the AI chose, for AI-mapped fields), why it was not filled (or `ai_mapped`), and the extension version. Never what you typed or chose, your profile, resume, answers or email. The same call to `/v1/ai/autofill-map` carries the ATS name and only the questions no rule knew (never identity numbers, demographics, consent, relocation or "how did you hear"). See `src/lib/autofill/fieldreport.ts`.
+**Settings → Help improve autofill** is on by default (a side-panel line says so with a Turn off button; the switch is in Settings). While it is on and you are signed in, an autofill sends `POST /v1/extension/field-reports` with, for each required question it left empty and each question the AI mapper placed: the ATS name, the page's host, its path with query, fragment and id-like segments removed, the question text, the control's type, tag, role, autocomplete, name and id attributes, its option labels, whether it is required, the canonical key it mapped to (the key the AI chose, for AI-mapped fields), why it was not filled (or `ai_mapped`), and the extension version. Never what you typed or chose, your profile, resume, answers or email. The same call to `/v1/ai/autofill-map` carries the ATS name and only the questions no rule knew (never identity numbers, demographics, consent, relocation or "how did you hear"). See `src/lib/autofill/fieldreport.ts`.
 
 ## Layout
 
 ```text
 entrypoints/
-  background.ts        service worker: badge, autofill shortcut, popup/content messages, dashboard bridge, API calls
+  background.ts        service worker: badge, autofill shortcut, side panel/content messages, dashboard bridge, API calls
   content.ts           injected on ATS pages (and their frames): extraction, autofill, submit watch, inline AI helper
   jobboards.content.ts LinkedIn /jobs/* and Naukri job-listings pages: the Queue button
-  popup/               React popup: This job, Pipeline, Profile, Settings
+  sidepanel/           React side panel: This job, Pipeline, Profile, Settings
 src/
   lib/bridge.ts        actions the dashboard may call, with origin and payload checks
   lib/messages.ts      typed internal message bus
@@ -87,6 +87,7 @@ Reload the extension at chrome://extensions after a build; Chrome caches the man
 Each one, with the feature that needs it, is justified in [store/LISTING.md](store/LISTING.md).
 
 - `storage`, `unlimitedStorage` (resume PDFs), `activeTab` + `scripting` (autofill on any other ATS, injected into the tab you click the toolbar button or press Alt+Shift+F on).
+- `sidePanel`: the toolbar button opens the assistant in Chrome's side panel (no install warning).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
 - Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`, for the Queue button only.
 - No optional host permissions and no runtime permission prompts. Your own Gemini key needs none either: Google answers the CORS preflight for `chrome-extension://` origins, so the worker's fetch is allowed by the manifest's `connect-src` alone.

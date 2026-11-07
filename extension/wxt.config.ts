@@ -22,9 +22,10 @@ export default defineConfig({
     // Each permission and match, and the feature that needs it, is listed in store/LISTING.md.
     // activeTab + scripting: on-demand injection of the autofill script into the tab the user clicked the toolbar
     // button or pressed Alt+Shift+F on (any other ATS: Keka, Darwinbox, Zoho Recruit, ...); also the active tab's
-    // URL/title in the popup, so no `tabs`.
+    // URL/title in the side panel, so no `tabs`.
     // unlimitedStorage: stored resume PDFs can pass chrome.storage.local's 10 MB default.
-    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage'],
+    // sidePanel: the toolbar button opens the assistant in Chrome's side panel (no install warning).
+    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'sidePanel'],
     host_permissions: [
       '*://*.greenhouse.io/*',
       '*://*.lever.co/*',
@@ -32,11 +33,10 @@ export default defineConfig({
       '*://*.myworkdayjobs.com/*',
       `${API_HOST}/*`,
     ],
-    // launcher.content.ts matches <all_urls> in the top frame only, to show the fixed Autofill button on company pages that embed an ATS form frame; it does nothing elsewhere.
     // LinkedIn job pages and Naukri job listings come from the Queue content script's matches, nothing wider.
     // No optional host permissions: every other site is reached through activeTab on the user's click.
-    // The launcher card's font (Google Sans, OFL) is served from the extension to the pages it shows on.
-    web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['<all_urls>'] }],
+    // The save buttons' font (Google Sans, OFL) is served from the extension to the job boards they show on.
+    web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['https://www.linkedin.com/*', 'https://www.naukri.com/*'] }],
     commands: {
       autofill: {
         suggested_key: { default: 'Alt+Shift+F' },

@@ -55,8 +55,8 @@ pages with fictional employers and a fictional profile (Alex Rivera, alex@exampl
 1. `screenshot-1-one-click-autofill-1280x800.png`: Fill job applications in one click (Greenhouse-style form, filled, panel with "11 filled")
 2. `screenshot-2-india-fields-1280x800.png`: Fills the fields Indian employers ask for (profile CTC and notice beside the filled form fields)
 3. `screenshot-3-ai-draft-answers-1280x800.png`: Draft answers to open questions with AI (draft dialog, Draft with AI button)
-4. `screenshot-4-other-forms-1280x800.png`: Works on other application forms too (a careers page filled from the toolbar popup)
-5. `screenshot-5-track-applications-1280x800.png`: Track every job you save and apply to (careeragent.fyi pipeline and the popup)
+4. `screenshot-4-other-forms-1280x800.png`: Works on other application forms too (a careers page filled from the toolbar side panel)
+5. `screenshot-5-track-applications-1280x800.png`: Track every job you save and apply to (careeragent.fyi pipeline and the side panel)
 
 **Small promo tile** (440×280, no alpha): `promo-small-440x280.png`
 
@@ -83,7 +83,8 @@ so the MP4 is uploaded there first.
 |---|---|
 | `storage` | Keeps the user's profile, saved answers, resumes, job pipeline, settings, CareerAgent sign-in token and, if the user adds one, their own Gemini API key on the device in chrome.storage.local, so forms can be filled and applications tracked. |
 | `unlimitedStorage` | Resumes are stored as PDFs (up to 5 MB each, several allowed) so autofill can attach them to application forms; a few of them pass the default 10 MB local storage quota. |
-| `activeTab` | When the user clicks the toolbar button or presses Alt+Shift+F on an application form outside the four listed ATS hosts (another application form or a company's own careers page), it gives temporary access to that one tab so the extension can read the posting's title and company and fill the form. The popup also reads that tab's URL and title to show which job is open. No access to any other tab or site. |
+| `activeTab` | When the user clicks the toolbar button or presses Alt+Shift+F on an application form outside the four listed ATS hosts (another application form or a company's own careers page), it gives temporary access to that one tab so the extension can read the posting's title and company and fill the form. The side panel also reads that tab's URL and title to show which job is open. No access to any other tab or site. |
+| `sidePanel` | The toolbar button opens the extension's assistant (this job, pipeline, settings) in Chrome's side panel instead of a popup, so it stays open beside the page. It adds no site access. |
 | `scripting` | Injects the extension's own packaged autofill script (content-scripts/content.js) into the tab granted by activeTab, on that click only. No code is fetched or built at runtime. |
 | Host `*://*.greenhouse.io/*`, `*://*.lever.co/*`, `*://*.ashbyhq.com/*`, `*://*.myworkdayjobs.com/*` | The autofill content script runs on these applicant tracking systems' job pages (and in Greenhouse forms embedded as iframes on company career sites) to show the Autofill panel, fill the form, add the draft-answer button beside open questions, and mark the job Applied once the site confirms the submission. |
 | Host `https://api.careeragent.fyi/*` | The CareerAgent API, called only with the user's sign-in: AI matching of form questions to profile fields and AI answer drafts; and, only if the user turns on anonymous stats, the stats calls. |
@@ -114,7 +115,7 @@ What leaves the device, read from the code (`src/lib/backend.ts`, `src/lib/telem
 | Signed in and no own key, autofill meets questions it cannot match itself | `POST /v1/ai/autofill-map`: the form's field labels, field types and option texts, with the `cae_` bearer token. Never the user's profile values. |
 | Signed in and no own key, user clicks Draft beside a question | `POST /v1/ai/draft-answer`: the question text, the job title, company and up to 1,500 characters of the job description, with the token. The API returns the draft, which the user can insert into the field. |
 | Anonymous stats turned on (off by default), user saves a job or an ATS confirms an application | `POST /v1/telemetry/funnel`: the posting URL and SAVED or APPLIED. No token, no profile. |
-| Anonymous stats turned on, user opens a job in the popup | `GET /v1/intelligence/company/<slug>`: the company name as a URL slug. |
+| Anonymous stats turned on, user opens a job in the side panel | `GET /v1/intelligence/company/<slug>`: the company name as a URL slug. |
 
 | When | Sent to `generativelanguage.googleapis.com` (only after the user saves their own Gemini key; `src/lib/gemini.ts`) |
 |---|---|

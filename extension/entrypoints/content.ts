@@ -31,16 +31,14 @@ function showToast(text: string) {
 
 export default defineContentScript({
   // Static injection only on ATS hosts. Everything else (LinkedIn, company career sites)
-  // is injected on demand from the popup via activeTab + chrome.scripting.
-  // <all_urls> so the on-page card can autofill any career site (a click on the page grants no activeTab); the
-  // page helpers below still start only on ATS hosts, or once autofill is asked for.
-  matches: ['<all_urls>'],
+  // is injected on demand from the side panel via activeTab + chrome.scripting.
+  matches: ['*://*.greenhouse.io/*', '*://*.lever.co/*', '*://*.ashbyhq.com/*', '*://*.myworkdayjobs.com/*'],
   // Also inside frames on those hosts: company career sites embed the Greenhouse form in an iframe
   // (boards.greenhouse.io/embed/job_app). Frames on any other host never get this script.
   allFrames: true,
   runAt: 'document_idle',
   main() {
-    // The popup may inject this file on demand; never register listeners twice.
+    // The side panel may inject this file on demand; never register listeners twice.
     if (window.__careeragentContentLoaded) return;
     window.__careeragentContentLoaded = true;
 

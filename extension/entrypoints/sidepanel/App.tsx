@@ -90,6 +90,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     scan();
+    // The panel stays open across tabs and navigations: read the page again when either changes.
+    const again = (_id: number, info?: { status?: string }) => { if (!info || info.status === 'complete') scan(); };
+    chrome.tabs.onActivated.addListener(again as () => void);
+    chrome.tabs.onUpdated.addListener(again);
+    return () => { chrome.tabs.onActivated.removeListener(again as () => void); chrome.tabs.onUpdated.removeListener(again); };
   }, [scan]);
 
   const tracked = job ? apps.find((a) => (job.url && a.url === job.url) || (a.company.toLowerCase() === job.company.toLowerCase() && a.title.toLowerCase() === job.title.toLowerCase())) ?? null : null;
@@ -143,7 +148,7 @@ export const App: React.FC = () => {
   const dueCount = dueFollowUps(apps).length;
 
   return (
-    <div className="flex h-[560px] w-[380px] flex-col bg-background text-foreground">
+    <div className="flex h-screen w-full flex-col bg-background text-foreground">
       <Header connection={connection} onOpenSettings={() => setView('settings')} />
       <main className="flex-1 overflow-y-auto overscroll-contain p-3.5">
         {view === 'job' && pendingReports.length > 0 && settings.shareFieldReports !== false && isConnected(connection) && (
