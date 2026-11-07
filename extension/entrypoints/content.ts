@@ -42,7 +42,15 @@ export default defineContentScript({
     if (window.__careeragentContentLoaded) return;
     window.__careeragentContentLoaded = true;
 
-    const getJob = () => extractJobDetails(window.location.href, document);
+    // The posting text rides along (for the fit score) when the site's extractor gives none: the page's main text.
+    const getJob = () => {
+      const job = extractJobDetails(window.location.href, document);
+      if (job && !job.description) {
+        const text = ((document.querySelector('main, article, [role="main"]') as HTMLElement | null) ?? document.body)?.innerText?.replace(/\s+/g, ' ').trim() ?? '';
+        if (text.length >= 200) job.description = text.slice(0, 12000);
+      }
+      return job;
+    };
     // AI label mappings from the last autofill, so answers to those questions are learned under their key at submit.
     let labelKeys: Record<string, string> = {};
 

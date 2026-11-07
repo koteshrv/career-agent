@@ -9,17 +9,19 @@ const VERDICT = { PASS: { label: 'Good fit', tone: 'good' }, MARGINAL: { label: 
 export const FitCard: React.FC<{ job: JobDetails }> = ({ job }) => {
   const [score, setScore] = React.useState<PageScore | null>(null);
   const [canScore, setCanScore] = React.useState(false);
+  const [note, setNote] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const page = React.useMemo(() => (job.description && job.description.length >= 200 ? { url: job.url, title: job.title, company: job.company, location: job.location || undefined, description: job.description } : null), [job]);
 
   React.useEffect(() => {
-    setScore(null); setCanScore(false); setErr(null);
+    setScore(null); setCanScore(false); setErr(null); setNote(null);
     if (!page) return;
     let live = true;
     (async () => {
       try {
-        if (!(await aiStatus()).ai) return;
+        const st = await aiStatus();
+        if (!st.ai) { if (live) setNote(st.connected ? 'AI scoring is not available right now.' : 'Sign in to see how well you fit this job.'); return; }
         const r = await scorePage(page, true);
         if (!live) return;
         if (r.found) setScore(r); else setCanScore(true);
@@ -52,6 +54,7 @@ export const FitCard: React.FC<{ job: JobDetails }> = ({ job }) => {
       </section>
     );
   }
+  if (note) return <p className="px-0.5 text-[11px] text-muted-foreground">{note}</p>;
   if (!canScore) return null;
   return (
     <button type="button" onClick={run} disabled={busy} className="flex h-9 w-full cursor-pointer items-center justify-between rounded-lg border border-dashed border-input px-3.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-progress">

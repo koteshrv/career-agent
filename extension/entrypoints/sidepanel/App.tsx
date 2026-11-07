@@ -23,8 +23,6 @@ export const App: React.FC = () => {
   const [scanning, setScanning] = useState(true);
   const [skills, setSkills] = useState<{ matched: string[]; missing: string[] } | null>(null);
   const [signal, setSignal] = useState<CompanySignal | null>(null);
-  // Required questions the last autofill left empty, kept only to answer the one-time "Help improve autofill?" question.
-  const [pendingReports, setPendingReports] = useState<NonNullable<AutofillResult['fieldReports']>>([]);
   const [autofill, setAutofill] = useState<{ busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport; aiRequests?: number }>({ busy: false, message: null, tone: 'idle' });
 
   // Theme follows the stored preference, else the system, like the dashboard.
@@ -129,21 +127,10 @@ export const App: React.FC = () => {
     try {
       const r = await request<AutofillResult & { tracked?: boolean }>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 30_000);
       setAutofill({ busy: false, message: r.success ? `${r.message}${r.tracked ? ' Added to your pipeline as Applied.' : ''}` : r.message, tone: r.success ? 'success' : 'error', report: r.report, aiRequests: r.aiRequests ?? 0 });
-      setPendingReports(r.fieldReports ?? []);
       if (r.tracked) await refreshApps();
     } catch (e: unknown) {
       setAutofill({ busy: false, message: e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.', tone: 'error' });
     }
-  };
-
-  const answerReports = async (enable: boolean) => {
-    try {
-      await request({ type: 'SEND_FIELD_REPORTS', reports: enable ? pendingReports : [], enable }, 10_000);
-      setSettings((s) => ({ ...s, shareFieldReports: enable }));
-    } catch {
-      // not saved: asked again next time
-    }
-    setPendingReports([]);
   };
 
   const dueCount = dueFollowUps(apps).length;
@@ -152,14 +139,6 @@ export const App: React.FC = () => {
     <div className="flex h-screen w-full flex-col bg-background text-foreground">
       <Header connection={connection} onOpenSettings={() => setView('settings')} />
       <main className="flex-1 overflow-y-auto overscroll-contain p-3.5">
-        {view === 'job' && pendingReports.length > 0 && settings.shareFieldReports !== false && isConnected(connection) && (
-          <div role="region" aria-label="Help improve autofill" className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
-            <p className="text-[11px] text-muted-foreground">
-              Fields autofill missed are reported to CareerAgent (question text and field type, never your answers, profile or resume) to improve autofill.
-            </p>
-            <Button size="sm" onClick={() => answerReports(false)}>Turn off</Button>
-          </div>
-        )}
         {view === 'job' && (
           <JobView
             job={job}

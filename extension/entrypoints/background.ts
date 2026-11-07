@@ -36,7 +36,7 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
   if (!res.ok) throw new BridgeError(res.code, res.message);
   // Labels the AI mapping placed on this form, so the next form with the same question skips the AI call.
   if (res.data.learnedLabelKeys) await saveLabelKeys(res.data.learnedLabelKeys).catch(() => {});
-  // Fields left empty, to the owner's table, unless the user turned "Help improve autofill" off (default on, disclosed in the side panel and Settings).
+  // Fields left empty, to the owner's table, unless the user turned "Help improve autofill" off (default on, disclosed in the privacy policy and Settings).
   if (settings.shareFieldReports !== false && res.data.fieldReports?.length) void sendFieldReports(res.data.fieldReports);
 
   let tracked = false;
