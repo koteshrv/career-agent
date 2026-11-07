@@ -208,6 +208,8 @@ CREATE TABLE IF NOT EXISTS users (
     sign_in_method TEXT CHECK (sign_in_method IN ('email', 'google', 'github')),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP WITH TIME ZONE,
+    -- 0070: bumped on sign-out, which revokes the extension tokens signed with the old value.
+    ext_epoch INTEGER NOT NULL DEFAULT 0,
     -- 0028: set with deleted_at; the original address, encrypted (email itself becomes deleted+<id>@invalid).
     deleted_email BYTEA
 );

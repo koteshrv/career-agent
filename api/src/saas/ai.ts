@@ -738,8 +738,8 @@ export function autofillCacheKey(f: FormField, platform = ''): string {
  * is served to the extension as a rule (label -> key), so later fills use no AI. Defaults 5 and 3.
  */
 const promoteMin = () => ({
-  seen: Math.max(1, Number(process.env.AUTOFILL_PROMOTE_SEEN) || 5),
-  users: Math.max(1, Number(process.env.AUTOFILL_PROMOTE_USERS) || 3),
+  seen: Math.max(1, Number(process.env.AUTOFILL_PROMOTE_SEEN) || 10),
+  users: Math.max(1, Number(process.env.AUTOFILL_PROMOTE_USERS) || 8),
 });
 const PROMOTED_SQL = `SELECT c.label, c.field_key AS key, c.platform, c.ftype AS type, SUM(s.seen)::int AS seen, COUNT(*)::int AS users
   FROM autofill_label_cache c JOIN autofill_label_seen s USING (cache_key)

@@ -10,14 +10,13 @@ import { cronAuthorized } from './matching';
 import { deleteUserFiles, encrypt } from './storage';
 import {
   EXT_TOKEN_PREFIX,
-  EXT_TOKEN_SECS,
   SaasError,
   clearSessionCookie,
   createSession,
   endSession,
   extensionBearer,
   getSessionPayload,
-  mintToken,
+  mintExtensionToken,
   randomToken,
   readCookie,
   requireUser,
@@ -366,7 +365,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/v1/auth/extension-token', async (request, reply) => {
     const user = await requireUser(request);
     reply.header('Cache-Control', 'no-store');
-    const { token, expiresAt } = mintToken('ext', user.id, EXT_TOKEN_SECS);
+    const { token, expiresAt } = await mintExtensionToken(user.id);
     return { token: EXT_TOKEN_PREFIX + token, expiresAt };
   });
 
@@ -376,7 +375,7 @@ export async function authRoutes(app: FastifyInstance) {
     if (extensionBearer(request) === undefined) throw new SaasError(401, 'unauthenticated', 'Send the extension token.');
     const user = await requireUserOrExtension(request);
     reply.header('Cache-Control', 'no-store');
-    const { token, expiresAt } = mintToken('ext', user.id, EXT_TOKEN_SECS);
+    const { token, expiresAt } = await mintExtensionToken(user.id);
     return { token: EXT_TOKEN_PREFIX + token, expiresAt, email: user.email };
   });
 

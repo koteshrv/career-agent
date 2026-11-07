@@ -259,9 +259,18 @@ type Queryable = { query: typeof pool.query };
  * keyed on the payment id. Returns the user id when this call activated it.
  */
 async function grantOnce(db: Queryable, row: SubscriptionRow, payment: RazorpayPayment): Promise<string | null> {
-  const start = new Date();
+  const now = new Date();
+  // A second pass paid while one is live (an order created earlier) continues that pass: same period start, so the
+  // AI credit pool keyed on it does not reset. The end is a full period from now; the older pass is refunded for its unused part.
+  const live = await db.query<{ current_period_start: Date }>(
+    `SELECT current_period_start FROM subscriptions
+     WHERE user_id = $1 AND id <> $2 AND status IN ('active', 'past_due') AND current_period_end > now()
+     ORDER BY current_period_start LIMIT 1`,
+    [row.user_id, row.id]
+  );
+  const start = live.rows[0] ? new Date(live.rows[0].current_period_start) : now;
   // The monthly pass is sold and shown as 30 days (pricing page, terms), so it lasts exactly 30 days, not a calendar month.
-  const end = row.interval === 'quarter' ? addMonths(start, 3) : new Date(start.getTime() + PERIOD_DAYS.month * 86_400_000);
+  const end = row.interval === 'quarter' ? addMonths(now, 3) : new Date(now.getTime() + PERIOD_DAYS.month * 86_400_000);
   const { rows } = await db.query(
     `UPDATE subscriptions SET status = 'active', current_period_start = $2, current_period_end = $3,
        cancel_at_period_end = TRUE, updated_at = now()

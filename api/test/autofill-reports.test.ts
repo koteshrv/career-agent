@@ -135,4 +135,12 @@ describe('POST /v1/auth/extension-token/refresh', () => {
     expect((await call(u.cookie, 'POST', '/v1/auth/extension-token/refresh', {})).statusCode).toBe(401);
     expect((await call(null, 'POST', '/v1/auth/extension-token/refresh', {}, { authorization: 'Bearer cae_junk', origin: 'chrome-extension://abc' })).statusCode).toBe(401);
   });
+  it('stops working once the owner signs out', async () => {
+    const u = await user();
+    const minted = (await call(u.cookie, 'POST', '/v1/auth/extension-token')).json();
+    const bearer = { authorization: `Bearer ${minted.token}`, origin: 'chrome-extension://abc' };
+    expect((await call(null, 'POST', '/v1/auth/extension-token/refresh', {}, bearer)).statusCode).toBe(200);
+    await call(u.cookie, 'POST', '/v1/auth/signout', {});
+    expect((await call(null, 'POST', '/v1/auth/extension-token/refresh', {}, bearer)).statusCode).toBe(401);
+  });
 });

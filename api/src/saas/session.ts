@@ -132,6 +132,8 @@ export async function createSession(request: FastifyRequest, reply: FastifyReply
 
 /** Deletes the request's session row (if any) and clears the cookie. */
 export async function endSession(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const cookie = readCookie(request, SESSION_COOKIE);
+  if (cookie) await DB.prepare('UPDATE users SET ext_epoch = ext_epoch + 1 WHERE id = (SELECT user_id FROM sessions WHERE id = ?)').bind(sha256(cookie)).run();
   await deleteSessionRow(request);
   clearSessionCookie(request, reply);
 }
@@ -198,8 +200,17 @@ export function verifyToken(scope: string, token: unknown, now = Date.now()): st
 /**
  * The extension's credential: `Authorization: Bearer cae_<token>`, minted by POST /v1/auth/extension-token for the
  * signed-in web app, which hands it to the extension over the externally_connectable bridge. ponytail: stateless, so
- * signing out does not revoke it (deleting the account does); keep a revocation list if that matters.
+ * signing out bumps users.ext_epoch, which revokes it, as does deleting the account.
  */
+/** Epoch 0 keeps the original 'ext' scope so tokens already issued stay valid until the owner signs out. */
+export const extScope = (epoch: number) => (epoch ? `ext:${epoch}` : 'ext');
+
+/** A fresh extension token for the user, signed with their current epoch. */
+export async function mintExtensionToken(userId: string): Promise<{ token: string; expiresAt: string }> {
+  const row = await DB.prepare('SELECT ext_epoch FROM users WHERE id = ?').bind(userId).first<{ ext_epoch: number }>();
+  return mintToken(extScope(row?.ext_epoch ?? 0), userId, EXT_TOKEN_SECS);
+}
+
 export const EXT_TOKEN_PREFIX = 'cae_';
 export const EXT_TOKEN_SECS = 7 * DAY_SECS;
 
@@ -217,10 +228,11 @@ export async function requireUserOrExtension(request: FastifyRequest): Promise<{
   if (bearer === undefined) return requireUser(request);
   const cached = resolved.get(request);
   if (cached) return cached;
-  const userId = verifyToken('ext', bearer);
-  const row = userId
-    ? await DB.prepare('SELECT id, email FROM users WHERE id = ? AND deleted_at IS NULL').bind(userId).first<{ id: string; email: string }>()
+  const claimed = bearer.split('.')[0];
+  const found = isValidUuid(claimed)
+    ? await DB.prepare('SELECT id, email, ext_epoch FROM users WHERE id = ? AND deleted_at IS NULL').bind(claimed.toLowerCase()).first<{ id: string; email: string; ext_epoch: number }>()
     : null;
+  const row = found && verifyToken(extScope(found.ext_epoch), bearer) ? { id: found.id, email: found.email } : null;
   if (!row) throw new SaasError(401, 'unauthenticated', 'The extension is signed out. Open CareerAgent to reconnect it.');
   resolved.set(request, row);
   return row;

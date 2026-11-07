@@ -1582,7 +1582,8 @@ app.post('/v1/boards/discover', { config: { budget: BUDGETS.discover }, preValid
   // Something fetches these boards later, so keep out IP literals, localhost and internal names; credentials and odd
   // ports never belong.
   const hostname = parsed.hostname.toLowerCase();
-  const allowed = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(hostname) && !/^[\d.]+$/.test(hostname) && !/\.(local|internal|localhost|lan|home)$/.test(hostname);
+  const allowed = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(hostname) && !/^[\d.]+$/.test(hostname) && !/\.(local|internal|localhost|lan|home)$/.test(hostname)
+    && !/(^|\.)(nip\.io|sslip\.io|xip\.io|traefik\.me|localtest\.me|lvh\.me)$/.test(hostname) && parsed.protocol === 'https:'; // wildcard-DNS names resolve to any IP
   if (!allowed || parsed.username || parsed.password || parsed.port) {
     return reply.status(400).send({ error: 'ats_url must be a page on a supported ATS' });
   }
