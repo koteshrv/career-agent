@@ -109,10 +109,16 @@ export const App: React.FC = () => {
   useEffect(() => {
     scan();
     // The panel stays open across tabs and navigations: read the page again when either changes.
-    const again = (_id: number, info?: { status?: string }) => { if (!info) scan(); else if (info.status === 'complete') scan(); };
-    chrome.tabs.onActivated.addListener(again as () => void);
-    chrome.tabs.onUpdated.addListener(again);
-    return () => { chrome.tabs.onActivated.removeListener(again as () => void); chrome.tabs.onUpdated.removeListener(again); };
+    // Full loads, and single-page sites that change the address without loading (the dashboard, company career pages).
+    // A short wait lets the page draw the new posting before it is read.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = () => { clearTimeout(timer); timer = setTimeout(() => scan(), 500); };
+    const onUpdated = (_id: number, info: { status?: string; url?: string }, tab?: { active?: boolean }) => {
+      if (tab?.active !== false && (info.status === 'complete' || info.url)) later();
+    };
+    chrome.tabs.onActivated.addListener(later);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    return () => { clearTimeout(timer); chrome.tabs.onActivated.removeListener(later); chrome.tabs.onUpdated.removeListener(onUpdated); };
   }, [scan]);
 
   const tracked = job ? apps.find((a) => (job.url && a.url === job.url) || (a.company.toLowerCase() === job.company.toLowerCase() && a.title.toLowerCase() === job.title.toLowerCase())) ?? null : null;
