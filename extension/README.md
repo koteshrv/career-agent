@@ -53,6 +53,7 @@ entrypoints/
   background.ts        service worker: badge, autofill shortcut, popup/content messages, dashboard bridge, API calls
   content.ts           injected on ATS pages (and their frames): extraction, autofill, submit watch, inline AI helper
   jobboards.content.ts LinkedIn /jobs/* and Naukri job-listings pages: the Queue button
+  linkedin-posts.content.ts LinkedIn feed and /posts/*: the Save post button
   popup/               React popup: This job, Pipeline, Profile, Settings
 src/
   lib/bridge.ts        actions the dashboard may call, with origin and payload checks
@@ -88,7 +89,7 @@ Each one, with the feature that needs it, is justified in [store/LISTING.md](sto
 
 - `storage`, `unlimitedStorage` (resume PDFs), `activeTab` + `scripting` (autofill on any other ATS, injected into the tab you click the toolbar button or press Alt+Shift+F on).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
-- Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`, for the Queue button only.
+- Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*` for the Queue button, `https://www.linkedin.com/feed/*` and `/posts/*` for Save post.
 - No optional host permissions and no runtime permission prompts. Your own Gemini key needs none either: Google answers the CORS preflight for `chrome-extension://` origins, so the worker's fetch is allowed by the manifest's `connect-src` alone.
 - Content security policy: no WebAssembly; `connect-src` is `'self'`, the API host and `https://generativelanguage.googleapis.com`.
 
