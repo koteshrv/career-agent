@@ -129,3 +129,28 @@ option {
   .ca-dots::after { animation: ca-dots 1.2s steps(4) infinite; }
   [role=status] { animation: ca-rise .3s cubic-bezier(.2,.7,.2,1); }
 }
+
+/* Autofill dock: the button carries the working state (sliding mark, shine, sweep) and a finished run lands with a small pop. */
+.ca-dock { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.ca-dock .ca-bar { opacity: 0; transition: opacity .2s; margin: 0 4px; }
+.ca-dock-busy .ca-bar { opacity: 1; }
+@keyframes ca-shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes ca-pop { 40% { transform: scale(1.02); } }
+@keyframes ca-grow { from { width: 0; } to { width: var(--pct, 0%); } }
+.ca-go:disabled { opacity: 1; }
+.ca-meter { height: 4px; border-radius: 4px; background: hsl(var(--muted-foreground) / 0.18); overflow: hidden; }
+.ca-meter i { display: block; height: 100%; width: var(--pct, 0%); border-radius: 4px; background: var(--tone); }
+.ca-fit { --tone: hsl(var(--muted-foreground)); --tint: hsl(var(--muted)); }
+.ca-fit-good { --tone: #15803d; --tint: #ecfdf3; }
+.ca-fit-partial { --tone: #b45309; --tint: #fff7e6; }
+.ca-fit-weak { --tone: #b91c1c; --tint: #fef2f2; }
+.dark .ca-fit-good { --tone: #4ade80; --tint: #163526; }
+.dark .ca-fit-partial { --tone: #fbbf24; --tint: #3a2a0d; }
+.dark .ca-fit-weak { --tone: #f87171; --tint: #3b1616; }
+.ca-fit-chip { color: var(--tone); background: var(--tint); }
+@media (prefers-reduced-motion: no-preference) {
+  .ca-go:disabled { background: linear-gradient(110deg, hsl(var(--primary)) 35%, hsl(var(--primary) / 0.7) 50%, hsl(var(--primary)) 65%) 150% 0 / 250% 100%; animation: ca-shine 1.4s linear infinite; }
+  .ca-meter i { animation: ca-grow .7s cubic-bezier(.2,.7,.2,1); }
+  .ca-fit { animation: ca-rise .3s cubic-bezier(.2,.7,.2,1); }
+  .ca-result { animation: ca-rise .3s cubic-bezier(.2,.7,.2,1), ca-pop .4s ease .1s; }
+}

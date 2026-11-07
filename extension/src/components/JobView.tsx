@@ -3,6 +3,7 @@ import { RefreshCw, ExternalLink, Bookmark, Zap, Sparkles, Keyboard } from 'luci
 import { JobDetails, TrackedApplication, ApplicationStatus, CompanySignal, FillReport } from '../types';
 import { Mark } from './Logo';
 import { CompanyLogo } from './CompanyLogo';
+import { FitCard } from './FitCard';
 import { Button, Chip, Empty, IconButton } from './ui';
 import { STATUS_LABELS } from '../lib/status';
 
@@ -119,14 +120,19 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
         )}
       </section>
 
+      <FitCard job={job} />
+
       <section className="space-y-2">
-        <Button variant="primary" full onClick={onAutofill} disabled={autofill.busy}>
-          {autofill.busy ? <Mark size={16} busy /> : <Zap />}
-          {autofill.busy ? <Steps /> : 'Autofill this application'}
-        </Button>
-        {autofill.busy && <div aria-hidden="true" className="ca-bar" />}
+        <div className={`ca-dock ${autofill.busy ? 'ca-dock-busy' : ''}`}>
+          <Button variant="primary" full onClick={onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
+            {autofill.busy ? <Mark size={22} busy /> : <Zap />}
+            {autofill.busy ? <Steps /> : autofill.message ? 'Autofill again' : 'Autofill this application'}
+          </Button>
+          <div aria-hidden="true" className="ca-bar" />
+        </div>
+        {!autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.</p>}
         {autofill.message && (
-          <div role="status" className={`rounded-sm border px-2.5 py-2 text-xs ${autofill.tone === 'success' ? 'border-transparent bg-[#dff5e8] text-foreground dark:bg-[#163526]' : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
+          <div role="status" className={`ca-result rounded-lg border px-3 py-2.5 text-xs ${autofill.tone === 'success' ? 'border-transparent bg-[#dff5e8] text-foreground dark:bg-[#163526]' : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
             <p>{autofill.message}</p>
             {autofill.aiRequests !== undefined && (
               <p className="mt-1.5 flex justify-between border-t border-border/50 pt-1.5 text-[11px] text-muted-foreground">
