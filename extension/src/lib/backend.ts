@@ -110,7 +110,7 @@ export async function answerForm(questions: FormQuestion[], job: DraftJob): Prom
 }
 
 export async function scorePage(page: PageToScore, check: boolean): Promise<PageScore> {
-  const body = { url: page.url, title: page.title, company: page.company, ...(page.location ? { location: page.location } : {}), description: page.description, ...(check ? { check: true } : {}) };
+  const body = { url: page.url, title: page.title, company: page.company, ...(page.location ? { location: page.location } : {}), ...(check ? { check: true } : { description: page.description }) };
   return aiCall<PageScore>('score-page', body);
 }
 
