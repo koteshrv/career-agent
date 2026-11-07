@@ -11,12 +11,11 @@ interface SettingsViewProps {
   connection: Connection;
   onSettingsSaved: (settings: ExtensionSettings) => void;
   onConnectionChanged: (c: Connection) => void;
-  onBack: () => void;
 }
 
 type Feedback = { tone: 'success' | 'error'; message: string } | null;
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged, onBack }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged }) => {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const signOut = async () => {
     await disconnect();
@@ -105,10 +104,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         </div>
         <p className="text-[11px] text-muted-foreground">Keyboard: Alt+Shift+F autofills the current page. Change it at chrome://extensions/shortcuts.</p>
       </section>
-
-      <Button size="sm" onClick={onBack}>
-        Back
-      </Button>
     </div>
   );
 };

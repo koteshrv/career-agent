@@ -72,7 +72,7 @@ async function failure(c: Connection, res: Response, flagMissing = true): Promis
   }
   if (body.code === 'ai_paused') return new BridgeError('AI_PAUSED', 'CareerAgent AI is paused for a moment. Try again later; autofill still works.');
   if (res.status === 429) return new BridgeError('RATE_LIMITED', said || 'Too many AI requests. Wait a minute and try again.');
-  return new BridgeError('PROVIDER_ERROR', said || `CareerAgent answered ${res.status}. Try again in a minute.`);
+  return new BridgeError('PROVIDER_ERROR', said || (res.status >= 500 ? 'CareerAgent AI is busy or temporarily down on our side. You were not charged. Try again in a minute.' : `CareerAgent could not answer (error ${res.status}). Try again in a minute.`));
 }
 
 function unauthenticated(): BridgeError {

@@ -9,7 +9,7 @@ import { isConnected } from '../lib/backend';
 export const Header: React.FC<{ connection: Connection; onOpenSettings: () => void }> = ({ connection, onOpenSettings }) => {
   const signedIn = isConnected(connection);
   const hasKey = signedIn;
-  const label = signedIn ? 'CareerAgent' : 'Sign in';
+  const label = signedIn ? 'Connected' : 'Not connected';
   return (
     <header className="sticky top-0 z-40 flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3.5">
       <Logo />

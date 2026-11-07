@@ -14,8 +14,8 @@ export const Mark: React.FC<{ size?: number; className?: string; busy?: boolean 
 export const Logo: React.FC = () => (
   <span className="inline-flex items-center gap-2 text-foreground">
     <Mark />
-    <span className="text-[15px] font-medium tracking-[-0.02em] leading-none">
-      careeragent<span className="text-muted-foreground">.fyi</span>
+    <span className="text-[15px] font-medium tracking-[-0.02em] leading-none text-muted-foreground">
+      career<b className="font-semibold text-foreground">agent</b>.fyi
     </span>
   </span>
 );

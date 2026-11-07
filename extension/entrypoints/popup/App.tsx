@@ -172,7 +172,7 @@ export const App: React.FC = () => {
           />
         )}
         {view === 'pipeline' && <PipelineView apps={apps} profile={profile} onStatusChange={setStatus} onFollowedUp={followedUp} onDelete={remove} />}
-        {view === 'settings' && <SettingsView settings={settings} connection={connection} onSettingsSaved={setSettings} onConnectionChanged={setConnection} onBack={() => setView('job')} />}
+        {view === 'settings' && <SettingsView settings={settings} connection={connection} onSettingsSaved={setSettings} onConnectionChanged={setConnection} />}
       </main>
       <BottomTabs view={view} onChange={setView} pipelineCount={dueCount} />
     </div>
