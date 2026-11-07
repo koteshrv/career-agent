@@ -1240,7 +1240,7 @@ app.get('/v1/countries', { preValidation: [(app as any).authenticate] }, async (
  * Community quality control. Once REPORTS_TO_FLAG_JOB distinct clients have
  * reported a job it is hidden from search and the admins are alerted (see
  * notify.ts); a person then restores it or marks it expired (see
- * DATABASE_QUERIES.md). Reports alone never expire a job.
+ * docs/DATABASE_QUERIES.md). Reports alone never expire a job.
  */
 app.post('/v1/jobs/report', { config: { budget: BUDGETS.report }, preValidation: [(app as any).authenticate] }, async (request, reply) => {
   const body = request.body as any;

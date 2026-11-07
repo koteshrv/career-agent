@@ -1,5 +1,7 @@
 # CareerAgent Crowdsourced Network: Architecture & Technical Roadmap
 
+> **Stale (Nov 2026).** Written for the original free, crowdsourced design. The paid Pro plan, accounts and AI layer now exist and job ingestion goes through the seeder, not this API. Treat as history; the code and README are right.
+
 **Document Version:** 2.0 (Pure FOSS & Public Good Commons)  
 **Status:** Canonical Roadmap for `career-agent-api`  
 **Philosophy:** 100% Free for Job Seekers. Zero SaaS Paywalls. Ironclad Anti-Cloning Database Protection.

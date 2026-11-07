@@ -2,7 +2,7 @@
 
 > **The One-Stop Engineering Guide**: Architecture, Design Decisions, Schemas, Security Model, Trade-off Analysis, and Lifecycle Flows for `api.careeragent.fyi`.
 
-> **Status (October 2026).** This document records the design intent. Where it differs from the code, the code and [README.md](README.md) are right. Known differences:
+> **Status (October 2026).** This document records the design intent. Where it differs from the code, the code and [README.md](../README.md) are right. Known differences:
 > - **Client HMAC signatures** (sections 4C, 5, flow 1) are not implemented; requests are unsigned.
 > - **Trust score and node quarantine** (section 4B, flow 4): the score is computed, but nothing rejects submissions from a quarantined node.
 > - **Reports** hide a job and alert the admins; they no longer mark it `expired`.

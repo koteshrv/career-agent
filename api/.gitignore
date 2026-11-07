@@ -10,3 +10,11 @@ data.sql
 .vscode/
 .data/
 node_modules
+.env.*
+!.env.example
+*.bak
+*.old
+*.orig
+.worktrees/
+__pycache__/
+*.pyc

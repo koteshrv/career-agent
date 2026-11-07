@@ -24,55 +24,6 @@
       "response": []
     },
     {
-      "name": "Submit Jobs (Staging Queue)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json",
-            "type": "text"
-          },
-          {
-            "key": "x-node-id",
-            "value": "11111111-1111-4111-8111-111111111111",
-            "type": "text"
-          },
-          {
-            "key": "x-app-type",
-            "value": "docker",
-            "type": "text"
-          },
-          {
-            "key": "x-app-version",
-            "value": "1.4.2",
-            "type": "text"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n    \"jobs\": [\n        {\n            \"company\": \"Stripe\",\n            \"title\": \"Senior Backend Engineer\",\n            \"location\": \"Remote, US\",\n            \"url\": \"https://boards.greenhouse.io/stripe/jobs/12345\",\n            \"apply_url\": \"https://boards.greenhouse.io/stripe/jobs/12345#app\",\n            \"ats_provider\": \"greenhouse\",\n            \"external_job_id\": \"12345\",\n            \"workplace_type\": \"remote\",\n            \"country_code\": \"US\",\n            \"employment_type\": \"full_time\",\n            \"raw_description\": \"Join Stripe Payments team building high-availability financial infrastructure...\",\n            \"cleaned_description\": \"# Senior Backend Engineer\\n\\n## About the Role\\nBuild resilient financial infrastructure...\",\n            \"structured_metadata\": {\n                \"yoe_min\": 5,\n                \"seniority\": \"Senior\",\n                \"tech_stack\": [\"Ruby\", \"Go\", \"TypeScript\", \"PostgreSQL\"],\n                \"required_skills\": [\"Distributed Systems\", \"High Availability\"],\n                \"remote_policy\": \"remote\",\n                \"salary_min\": 170000,\n                \"salary_max\": 220000,\n                \"currency\": \"USD\"\n            }\n        }\n    ]\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "{{base_url}}/v1/jobs",
-          "host": [
-            "{{base_url}}"
-          ],
-          "path": [
-            "v1",
-            "jobs"
-          ]
-        },
-        "description": "Submit a single job or batch of jobs (up to 5,000) into the community staging queue for verification. Enqueued into job_submissions."
-      },
-      "response": []
-    },
-    {
       "name": "Check Job Fingerprints",
       "request": {
         "method": "POST",

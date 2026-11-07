@@ -1,0 +1,41 @@
+# AGENTS.md
+
+CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Redis, TypeScript, Node 24. Public job index (search, reports, telemetry), accounts, Razorpay billing (one paid plan, `pro`), and the AI layer (`/v1/ai/*`, matching, feed, resume/LaTeX, Telegram, digest, admin). Jobs are loaded by the seeder straight into Postgres (no ingest route here). Overview: [README.md](README.md). Other docs: [docs/README.md](docs/README.md).
+
+## Layout
+
+- `src/app.ts` public routes + policy constants; `src/index.ts` boot; `src/migrate.ts` boot-time migration runner; `src/config.ts` env.
+- `src/saas/*` accounts, billing, AI, feed, matching, embed, resume/latex, admin, status. `src/search/` search. `src/latex-worker.ts` second image entrypoint.
+- `schema.sql` (full schema for empty DBs) + `migrations/NNNN_*.sql` (applied at boot, in name order, one transaction each).
+- `test/` vitest; `openapi.yaml` + `postman/` API reference; `scripts/` one-off tools; `.github/workflows/` CI + image publish.
+
+## Commands
+
+- `npm run dev` (tsx, :3000), `npm run build`, `npm run typecheck`, `npm run migrate:cli`.
+- Fast checks, no DB: `npm run typecheck && npx vitest run -c vitest.pure.config.ts` (only `*.pure.test.ts`).
+- Full suite: `npm test`, only against throwaway containers (below).
+
+## Hard rules
+
+- **Never run the default vitest config against a real `DATABASE_URL`.** `test/setup.ts` does `DROP SCHEMA public CASCADE`; the default is localhost:5432, the live Postgres. Use throwaway containers:
+  `docker run -d --rm --name x-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55632:5432 pgvector/pgvector:pg16` and `redis:7-alpine` on 56579, then `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55632/postgres REDIS_URL=redis://127.0.0.1:56579 npx vitest run`. Plain `postgres:16-alpine` has no pgvector (some tests skip or fail). Known pre-existing failure: the cron-embed test in `test/saas-ranking.test.ts`.
+- **Schema change = two edits**: add to `schema.sql` (tests build from it) AND a new `migrations/NNNN_*.sql` (next number; header comment, idempotent, no BEGIN/COMMIT, `SET LOCAL lock_timeout`, no table rewrites on big tables). Migrations run at every boot, so a bad one takes prod down. Note `schema.sql` still creates `job_submissions`, which 0069 drops.
+- Pi is a logical replica: DDL does not replicate. Apply new DDL on the Pi first (see `docs/PI_DDL_ADDENDUM.sql`), then add tables to the publication. See `docs/TWO_HOST.md`.
+- New public read-only queries may use `DB.read`; anything touching sessions, billing, quotas or writes stays on the primary.
+- Endpoint changes update `openapi.yaml` and `postman/postman_collection.json` in the same commit.
+- Never commit `.env`, keys or DB dumps. Never log prompts, profiles, resumes or model output; client IPs are never stored (HMAC keyed by `IP_SALT`).
+- Policy constants live near the top of `src/app.ts`; do not hardcode tuning values elsewhere.
+
+## Deploy (do not run unasked)
+
+Push to `main` -> CI (`ci.yml`: typecheck + tests) -> `docker-publish.yml` on `workflow_run` publishes `ghcr.io/koteshrv/career-agent-api:<sha>` and `:latex-<sha>`. Then bump `API_TAG` in `career-agent-infra/hosts/laptop/.env` and in the Pi's `api/.env`, and recreate with `--no-deps`. Web deploys independently and can run ahead of the API: keep API changes backward compatible with older web builds.
+
+## Gotchas
+
+- Plan ids: `free` / `pro` only; legacy `basic` from old web builds is read as `pro` (billing.ts, admin.ts).
+- Rate limiting is skipped when Redis is down (`/health` then says `degraded`); locally nothing sets `TRUSTED_IP_HEADER`, so no limits.
+- `api` has no published port in compose by design; the proxy is the only way in.
+
+## Keeping docs current
+
+Any change to behavior, commands, schema, env vars, deploy steps or architecture MUST update this file and the relevant `docs/` file in the same commit. Record status changes in `career-agent-infra/docs/STATUS.md` (owned by the coordinator; propose lines rather than editing).

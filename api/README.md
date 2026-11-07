@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/github/license/koteshrv/career-agent-api)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-The public job registry behind the open-source [CareerAgent](https://github.com/koteshrv/career-agent) tools: a searchable index of job postings, plus the endpoints the community uses to contribute and curate them. Built with Node.js, Fastify, PostgreSQL, and Redis.
+The public job registry behind the open-source [CareerAgent](https://github.com/koteshrv/career-agent) tools: a searchable index of job postings, plus the endpoints the community uses to report and curate it (jobs are loaded by the seeder straight into Postgres). Built with Node.js, Fastify, PostgreSQL, and Redis.
 
 ## Contents
 
@@ -20,10 +20,9 @@ The public job registry behind the open-source [CareerAgent](https://github.com/
 
 ## Overview
 
-The index itself is public and anonymous — nobody signs up to search it, submit to it, or report a bad posting. The only thing an account buys is the paid AI layer on top (`/v1/ai/*`). Because every contribution is anonymous, abuse is contained by per-client rate limits, input limits, and human review rather than by identity:
+The index itself is public and anonymous — nobody signs up to search it or report a bad posting. The only thing an account buys is the paid AI layer on top (`/v1/ai/*`). Because every contribution is anonymous, abuse is contained by per-client rate limits, input limits, and human review rather than by identity:
 
 - **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
-- **Submissions** — community submissions go to a staging table (`job_submissions`), never straight into the searchable `jobs` table.
 - **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
 - **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, two plans: Free and Pro (one paid plan: a 30-day pass, ₹149 for early joiners then ₹199, no auto-renew), and one weighted pool of AI credits: Free 10 a calendar month, Pro 400 a billing month (`AI_CREDITS_*`), within the daily caps. Background matching, Telegram alerts and the digest are Pro-only. No GST is charged: the prices are the whole amount. `DELETE /v1/account` ends access at once and keeps the account's rows for 90 days (fraud and billing checks only), then `POST /v1/cron/purge-deleted` erases them; invoices stay as payment records with no user attached.
 - **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart. AI requests are logged as metadata only: never the prompt, profile, resume or model output.
@@ -68,7 +67,6 @@ curl -H "Authorization: Bearer $TOKEN" \
 | `GET /v1/jobs/:id` | One job with its full description |
 | `GET /v1/companies` | Companies in the index with their job counts, and index totals |
 | `GET /v1/countries` | Countries that currently have active jobs |
-| `POST /v1/jobs` | Submit one job or a batch (up to 1,000) to the staging table |
 | `POST /v1/jobs/check` | Which of these fingerprints are already indexed? |
 | `POST /v1/jobs/report` | Report a dead, closed, spam or mislabelled job |
 | `POST /v1/telemetry/heartbeat` | Liveness beacon for scraper nodes |
@@ -304,7 +302,7 @@ docker compose up -d api                     # the boot creates the vector exten
 `CREATE EXTENSION vector` needs a superuser or the database owner (the compose file's `careeragent` user owns the database). If the API's role cannot create it, run `CREATE EXTENSION vector;` once as a superuser; the next boot creates the tables. The first `POST /v1/cron/embed` runs then start the backfill.
 
 ### Admin alerts and moderation
-Set `DISCORD_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or all three. When a job reaches three distinct reporters it is hidden from search and one message is sent to each configured channel with the job, its id, and each report's reason. Use a private channel: the messages contain reporter-written text, and the webhook URL lets anyone who has it post. Restoring or expiring the job is a one-line SQL statement — see [DATABASE_QUERIES.md](DATABASE_QUERIES.md).
+Set `DISCORD_WEBHOOK_URL`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, or all three. When a job reaches three distinct reporters it is hidden from search and one message is sent to each configured channel with the job, its id, and each report's reason. Use a private channel: the messages contain reporter-written text, and the webhook URL lets anyone who has it post. Restoring or expiring the job is a one-line SQL statement — see [docs/DATABASE_QUERIES.md](docs/DATABASE_QUERIES.md).
 
 ## Local Development
 
@@ -330,7 +328,7 @@ The server applies the schema and starts via `tsx` on port `3000`.
 ```bash
 npm test
 ```
-The suite runs real requests against a real Postgres and Redis, and **drops and recreates the `public` schema of whatever `DATABASE_URL` points at** (default: the `postgres` database on localhost). Use a throwaway database.
+The suite runs real requests against a real Postgres and Redis, and **drops and recreates the `public` schema of whatever `DATABASE_URL` points at** (default: the `postgres` database on localhost). Use a throwaway database (see [AGENTS.md](AGENTS.md)); `npx vitest run -c vitest.pure.config.ts` needs none.
 
 ## Contributing
 
@@ -341,7 +339,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the PR 
 * **Network Isolation**: The API talks to Postgres and Redis over an isolated internal `db-network`.
 * **Exposing the API**: `api` has no published host port — the reverse proxy you add is meant to be the only path in. This is load-bearing: the app trusts the header named by `TRUSTED_IP_HEADER` for rate limiting and for telling reporters apart, which is only safe because nothing else can reach the container directly. Don't add a `ports:` mapping onto `api` without reconsidering it.
 * **Client identity**: an IPv4 address is one client; an IPv6 address counts as its /64, since one subscriber controls that whole range. Stored hashes are HMAC-SHA256 keyed by `IP_SALT`.
-* **Rate limits**: a blanket per-client limit on every route, tighter budgets on the write routes (for example 10 reports a minute), and 100,000 submitted jobs per client per day. If Redis is unreachable, rate limiting is skipped rather than failing requests; `/health` then reports `degraded`.
+* **Rate limits**: a blanket per-client limit on every route, tighter budgets on the write routes (for example 10 reports a minute). If Redis is unreachable, rate limiting is skipped rather than failing requests; `/health` then reports `degraded`.
 * **Cloning**: the search depth cap and page size slow bulk copying but do not prevent it — when a Turnstile challenge is all it takes to read, nothing can. The effective control is the per-client request rate at your proxy.
 * **Read-volume alerts**: when one client makes 2,000 job-detail or 3,000 search requests within 24 hours, the admin channels get one message with a hash of the client and a request id (the address is in the API's logs under that id). Nothing is blocked; the thresholds are `READ_ALERTS` in `src/app.ts`.
 * **Reporting a vulnerability**: please don't open a public issue — see [CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-security-issue).
