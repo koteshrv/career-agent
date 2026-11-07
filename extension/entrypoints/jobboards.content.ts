@@ -53,15 +53,19 @@ export default defineContentScript({
       let btn = document.querySelector<HTMLButtonElement>('.ca-queue-btn');
       if (!btn && jobKey(location.href)) {
         const native = findAnchor(document, site);
-        if (!native?.parentElement) return;
         btn = document.createElement('button');
         btn.type = 'button';
         btn.addEventListener('click', onClick);
-        if (site.name === 'naukri') {
+        if (site.name === 'naukri' && native?.parentElement) {
           // Naukri's own button classes so it matches; undo its fixed width.
           btn.className = `${native.className} ca-queue-btn`;
           btn.style.cssText = 'width:auto;min-width:max-content;white-space:nowrap;margin-left:12px;';
           native.parentElement.appendChild(btn);
+        } else if (!native?.parentElement) {
+          // LinkedIn changed its layout: float the button so it is always there.
+          btn.className = 'ca-queue-btn';
+          btn.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:2147483646;border:none;background:#0a66c2;border-radius:16px;height:36px;padding:0 18px;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 20px -6px rgba(0,0,0,.4);';
+          document.body.appendChild(btn);
         } else {
           btn.className = 'ca-queue-btn';
           btn.style.cssText = 'border:none;border-radius:16px;height:32px;padding:0 16px;margin-left:8px;color:#fff;font:600 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;';

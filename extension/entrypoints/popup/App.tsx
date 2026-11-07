@@ -25,7 +25,7 @@ export const App: React.FC = () => {
   const [signal, setSignal] = useState<CompanySignal | null>(null);
   // Required questions the last autofill left empty, kept only to answer the one-time "Help improve autofill?" question.
   const [pendingReports, setPendingReports] = useState<NonNullable<AutofillResult['fieldReports']>>([]);
-  const [autofill, setAutofill] = useState<{ busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport }>({ busy: false, message: null, tone: 'idle' });
+  const [autofill, setAutofill] = useState<{ busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport; aiRequests?: number }>({ busy: false, message: null, tone: 'idle' });
 
   // Theme follows the stored preference, else the system, like the dashboard.
   useEffect(() => {
@@ -122,7 +122,7 @@ export const App: React.FC = () => {
     setAutofill({ busy: true, message: null, tone: 'idle' });
     try {
       const r = await request<AutofillResult & { tracked?: boolean }>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 30_000);
-      setAutofill({ busy: false, message: r.success ? `${r.message}${r.tracked ? ' Added to your pipeline as Applied.' : ''}` : r.message, tone: r.success ? 'success' : 'error', report: r.report });
+      setAutofill({ busy: false, message: r.success ? `${r.message}${r.tracked ? ' Added to your pipeline as Applied.' : ''}` : r.message, tone: r.success ? 'success' : 'error', report: r.report, aiRequests: r.aiRequests ?? 0 });
       setPendingReports(r.fieldReports ?? []);
       if (r.tracked) await refreshApps();
     } catch (e: unknown) {

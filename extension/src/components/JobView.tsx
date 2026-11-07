@@ -14,7 +14,7 @@ interface JobViewProps {
   onSave: () => Promise<void>;
   onStatusChange: (status: ApplicationStatus) => Promise<void>;
   onAutofill: () => Promise<void>;
-  autofill: { busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport };
+  autofill: { busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport; aiRequests?: number };
   skills: { matched: string[]; missing: string[] } | null;
   signal: CompanySignal | null;
   /** Signed in to CareerAgent and AI is available (no 404). */
@@ -23,6 +23,13 @@ interface JobViewProps {
   signedInAs?: string | null;
   onOpenSettings: () => void;
 }
+
+const STEPS = ['Reading the form', 'Filling your details', 'Attaching your resume', 'Reading each question', 'Drafting your answers', 'Picking the right options', 'Double-checking the fields'];
+const Steps: React.FC = () => {
+  const [i, setI] = React.useState(0);
+  React.useEffect(() => { const t = setInterval(() => setI((n) => Math.min(n + 1, STEPS.length - 1)), 2200); return () => clearInterval(t); }, []);
+  return <span key={i} className="ca-step">{STEPS[i]}<span className="ca-dots" /></span>;
+};
 
 export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
   const [saving, setSaving] = React.useState(false);
@@ -115,11 +122,19 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
       <section className="space-y-2">
         <Button variant="primary" full onClick={onAutofill} disabled={autofill.busy}>
           {autofill.busy ? <Mark size={16} busy /> : <Zap />}
-          {autofill.busy ? 'Filling the form' : 'Autofill this application'}
+          {autofill.busy ? <Steps /> : 'Autofill this application'}
         </Button>
+        {autofill.busy && <div aria-hidden="true" className="ca-bar" />}
         {autofill.message && (
           <div role="status" className={`rounded-sm border px-2.5 py-2 text-xs ${autofill.tone === 'success' ? 'border-transparent bg-[#dff5e8] text-foreground dark:bg-[#163526]' : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
             <p>{autofill.message}</p>
+            {autofill.aiRequests !== undefined && (
+              <p className="mt-1.5 flex justify-between border-t border-border/50 pt-1.5 text-[11px] text-muted-foreground">
+                <span>AI used this run</span>
+                <b className="font-medium text-foreground">{autofill.aiRequests ? `${autofill.aiRequests} request${autofill.aiRequests > 1 ? 's' : ''} · ${autofill.aiRequests * 0.25} credits` : 'none · 0 credits'}</b>
+              </p>
+            )}
+            <p className="mt-1.5 rounded-md bg-[#fff7e6] px-2 py-1.5 text-[11px] leading-snug text-[#92400e]">AI can make mistakes. Check every answer, including consent and declaration questions, before you submit.</p>
             {autofill.report && autofill.report.empty.length > 0 && (
               <ul className="mt-1.5 list-disc pl-4 text-[11px] text-amber-700 dark:text-amber-400">
                 {autofill.report.empty.slice(0, 8).map((e) => (

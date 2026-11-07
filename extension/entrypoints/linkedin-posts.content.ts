@@ -10,13 +10,13 @@ export default defineContentScript({
   matches: ['https://www.linkedin.com/feed/*', 'https://www.linkedin.com/posts/*'],
   runAt: 'document_idle',
   main() {
-    const isAction = (el: HTMLElement) => /^(comment|send)$/.test((el.innerText || el.getAttribute('aria-label') || '').trim().toLowerCase());
+    const isAction = (el: HTMLElement) => /^(comment|send)\b/.test(`${el.innerText || ''} ${el.getAttribute('aria-label') || ''}`.trim().toLowerCase().replace(/^\s+/, ''));
 
     function inject() {
-      for (const native of document.querySelectorAll<HTMLElement>('button')) {
+      for (const native of document.querySelectorAll<HTMLElement>('button, [role="button"]')) {
         if (!isAction(native)) continue;
         let bar = native.parentElement;
-        if (bar && bar.children.length < 3 && bar.parentElement) bar = bar.parentElement;
+        for (let up = 0; bar && bar.children.length < 3 && bar.parentElement && up < 3; up++) bar = bar.parentElement;
         if (!bar || bar.children.length < 3 || bar.querySelector('.ca-save-btn')) continue;
         const btn = document.createElement('button');
         btn.type = 'button';

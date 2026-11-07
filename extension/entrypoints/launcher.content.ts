@@ -189,7 +189,7 @@ export default defineContentScript({
           msg.textContent = (r.message || (r.success ? 'Done.' : 'Nothing to fill on this page.')).replace(/ Used \d+ AI requests?, up to [\d.]+ credits?\./, '');
           const n = r.aiRequests ?? 0;
           costLabel.textContent = 'AI used this run';
-          costValue.textContent = n ? `${n} request${n > 1 ? 's' : ''} · up to ${n * 0.25} credits` : 'none · 0 credits';
+          costValue.textContent = n ? `${n} request${n > 1 ? 's' : ''} · ${n * 0.25} credits` : 'none · 0 credits';
         } catch (e) {
           costLabel.textContent = 'AI used this run'; costValue.textContent = 'unknown (the run failed)';
           msg.textContent = e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.';
@@ -207,7 +207,9 @@ export default defineContentScript({
       setTimeout(() => clearInterval(iv), 30_000);
     };
 
-    const applies = () => ATS_HOST.test(location.hostname) || !!document.querySelector(ATS_FRAME);
+    // ATS hosts, pages embedding an ATS frame, and any page that is itself an application form (a file upload plus a real set of fields).
+    const isForm = () => !!document.querySelector('input[type="file"]') && document.querySelectorAll('input:not([type=hidden]),select,textarea').length >= 8;
+    const applies = () => ATS_HOST.test(location.hostname) || !!document.querySelector(ATS_FRAME) || isForm();
     if (applies()) return mount();
     // Embedded forms often arrive late: watch for the frame for a while, then stop.
     const mo = new MutationObserver(() => { if (applies()) { mo.disconnect(); mount(); } });
