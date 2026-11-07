@@ -126,8 +126,8 @@ export const App: React.FC = () => {
 
   const save = async () => {
     if (!job) return;
-    // A LinkedIn posting also goes to the account's queue (what the old on-page Save button did), best effort.
-    const key = job.atsType === 'linkedin' && job.description ? jobKey(job.url) : null;
+    // A LinkedIn or Naukri posting also goes to the account's queue (what the old on-page Save button did), best effort.
+    const key = job.description ? jobKey(job.url) : null;
     if (key && job.description) request({ type: 'QUEUE_JOB', job: { ...key, title: job.title, company: job.company, page_title: job.title, description: job.description } }, 20_000).catch(() => {});
     await addApplication({ title: job.title, company: job.company, location: job.location, url: job.url, atsProvider: job.atsType, status: 'SAVED', followUpDays: settings.followUpDays });
     await refreshApps();
@@ -178,6 +178,7 @@ export const App: React.FC = () => {
             onRescan={() => scan(true)}
             tracked={tracked}
             onSave={save}
+            onRemove={() => (tracked ? remove(tracked.id) : Promise.resolve())}
             onStatusChange={(s) => (tracked ? setStatus(tracked.id, s) : Promise.resolve())}
             onAutofill={runAutofill}
             autofill={autofill}

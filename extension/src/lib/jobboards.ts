@@ -1,5 +1,5 @@
 /**
- * LinkedIn and Naukri job pages: the stable job id and what the Queue button reads off the page the user has open.
+ * LinkedIn and Naukri job pages: the stable job id and what the side panel reads off the page the user has open.
  * Ported from career-agent/chrome-extension (lib.js, content_script.js). Pure DOM reads, no chrome.* calls.
  */
 import type { BoardJob } from './ai-client';
@@ -28,10 +28,6 @@ export interface Site {
   title: string[];
   company: string[];
   description: string[];
-  /** Native action buttons the Queue button sits next to. */
-  anchor: (text: string) => boolean;
-  /** List and side-rail cards, never anchored to. */
-  skip: string;
 }
 
 export const SITES: Record<Site['name'], Site> = {
@@ -40,16 +36,12 @@ export const SITES: Record<Site['name'], Site> = {
     title: ['.job-details-jobs-unified-top-card__job-title h1', '.job-details-jobs-unified-top-card__job-title', '.jobs-unified-top-card__job-title', '.top-card-layout__title', 'h1'],
     company: ['.job-details-jobs-unified-top-card__company-name a', '.job-details-jobs-unified-top-card__company-name', '.jobs-unified-top-card__company-name a', '.jobs-unified-top-card__company-name', '.topcard__org-name-link'],
     description: ['.jobs-description__content', '.jobs-description-content__text', '#job-details', '.jobs-description', '.description__text'],
-    anchor: (t) => t === 'apply' || t.includes('easy apply') || t === 'save' || t === 'saved',
-    skip: '.job-card-container, .job-card-list, .discover-entity-type-card, .scaffold-layout__list',
   },
   naukri: {
     name: 'naukri',
     title: ['[class*="jd-header-title"]', 'h1'],
     company: ['[class*="jd-header-comp-name"] a', '[class*="jd-header-comp-name"]'],
     description: ['[class*="job-desc-container"]', '[class*="dang-inner-html"]', '.job-desc'],
-    anchor: (t) => t === 'apply' || t === 'save' || t.includes('apply on company site') || t.includes('apply on recruiter site'),
-    skip: '.jobTuple, .srp-jobtuple-wrapper, .cust-job-tuple',
   },
 };
 
@@ -85,50 +77,4 @@ export function readBoardJob(href: string, doc: Document): BoardJob | null {
   // LinkedIn's class names are hashed now: the tab title ("Job | Company | LinkedIn") is the stable source.
   const [tTitle, tCompany] = doc.title.split(' | ');
   return { ...key, title: (firstText(doc, site.title) || tTitle || '').slice(0, 300), company: (firstText(doc, site.company).split('\n')[0].trim() || (tCompany && tCompany !== 'LinkedIn' ? tCompany : '')).slice(0, 200), page_title: doc.title.slice(0, 300), description };
-}
-
-/** The native Apply/Save button to sit next to, outside list cards. */
-export function findAnchor(doc: Document, site: Site): HTMLElement | null {
-  return [...doc.querySelectorAll<HTMLElement>('button, a')].find((el) => site.anchor(text(el).toLowerCase()) && !el.closest(site.skip)) ?? null;
-}
-
-// ------------------------------------------------------------------ LinkedIn feed posts (manual single-post save)
-
-const POST_WRAPPER = '.feed-shared-update-v2, [data-urn], [data-id], [componentkey*="update-card"], div[role="listitem"]';
-const POST_TEXT = '.update-components-text, .feed-shared-update-v2__description-wrapper, .feed-shared-update-v2__commentary, .update-components-update-v2__commentary, [dir="ltr"]';
-
-/** The post card around an element (the feed lists many; a /posts/ or /feed/update/ page has one). */
-export const postWrapper = (el: Element, doc: Document): Element => {
-  const known = el.closest(POST_WRAPPER);
-  if (known) return known;
-  // Hashed class names: the post is the nearest ancestor that links to its own permalink.
-  for (let p = el.parentElement; p && p !== doc.body; p = p.parentElement) if (p.querySelector('a[href*="/feed/update/urn:li:"], a[href*="/posts/"]')) return p;
-  return doc.body;
-};
-
-function postUrl(wrapper: Element, href: string): string {
-  const u = new URL(href);
-  if ((u.pathname.startsWith('/posts/') || u.pathname.startsWith('/feed/update/')) && !u.pathname.includes('/company/')) return `${u.origin}${u.pathname}`;
-  const urn = `${wrapper.getAttribute('data-urn') ?? ''} ${wrapper.getAttribute('data-id') ?? ''}`.match(/urn:li:(?:activity|share|ugcPost):\d+/)?.[0];
-  if (urn) return `https://www.linkedin.com/feed/update/${urn}/`;
-  const a = wrapper.querySelector<HTMLAnchorElement>('a[href*="/feed/update/urn:li:"], a[href*="/posts/"]')?.href;
-  return a ? a.split('?')[0] : '';
-}
-
-/** What the user is looking at in one LinkedIn post, or null when it has no permalink or text. Reads only that card. */
-export function readPost(wrapper: Element, href: string): BoardJob | null {
-  const url = postUrl(wrapper, href);
-  const description = [...wrapper.querySelectorAll<HTMLElement>(POST_TEXT)]
-    .map((n) => n.innerText.trim())
-    .find((t) => t.length > 10 && !/Video Player is loading|Play Video/.test(t));
-  if (!url || !description) return null;
-  const actor = (wrapper.querySelector<HTMLElement>('.update-components-actor__name, .feed-shared-actor__name')?.innerText ?? '').split('\n')[0].trim();
-  return {
-    id: `linkedin-post:${url}`,
-    url,
-    title: `LinkedIn post: ${description.split('\n')[0].slice(0, 80)}`,
-    company: actor.slice(0, 200) || 'LinkedIn',
-    page_title: `LinkedIn post${actor ? ` by ${actor}` : ''}`,
-    description: description.slice(0, 20_000),
-  };
 }

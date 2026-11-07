@@ -11,6 +11,7 @@ interface JobViewProps {
   job: JobDetails | null;
   loading: boolean;
   onRescan: () => void;
+  onRemove: () => Promise<void> | void;
   tracked: TrackedApplication | null;
   onSave: () => Promise<void>;
   onStatusChange: (status: ApplicationStatus) => Promise<void>;
@@ -38,8 +39,12 @@ const useStep = (busy: boolean) => {
   return i;
 };
 
-export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
+const hostOf = (u: string) => { try { return new URL(u).hostname; } catch { return ''; } };
+
+export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemove, tracked, onSave, onStatusChange, onAutofill, autofill, skills, signal, aiReady, signedInAs, onOpenSettings }) => {
   const [saving, setSaving] = React.useState(false);
+  // The Naukri notice shows once the button is pressed, for that job only.
+  const [naukriNoteFor, setNaukriNoteFor] = React.useState('');
   const hasKey = aiReady;
   const step = useStep(autofill.busy);
 
@@ -70,6 +75,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
     );
   }
 
+  const naukri = /(^|\.)naukri\.com$/.test(hostOf(job.url));
   const total = skills ? skills.matched.length + skills.missing.length : 0;
 
   return (
@@ -172,16 +178,18 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, tracke
 
       <section className="sticky bottom-0 z-10 -mx-3.5 -mb-3.5 mt-auto space-y-2 border-t border-border bg-background px-3.5 pb-3.5 pt-3">
         <div className={`ca-dock ${autofill.busy ? 'ca-dock-busy' : ''}`}>
-          <Button variant="primary" full onClick={onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
+          <Button variant="primary" full onClick={naukri ? () => setNaukriNoteFor(job.url) : onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
             {autofill.busy ? <Mark size={22} busy /> : <Zap />}
             {autofill.busy ? <span key={step} className="ca-step">{STEPS[step]}<span className="ca-dots" /></span> : autofill.message ? 'Autofill again' : 'Autofill this application'}
           </Button>
           <div aria-hidden="true" className="ca-bar" />
         </div>
-        {!autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.</p>}
+        {naukri && naukriNoteFor === job.url && <p role="status" className="px-0.5 text-[11px] text-muted-foreground">Autofill isn't available on Naukri: it asks its questions in its own chat, which we can't fill. Use Save to pipeline instead.</p>}
+        {!(naukri && naukriNoteFor === job.url) && !autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.</p>}
         {tracked ? (
           <label className="flex h-9 items-center justify-between rounded-lg border border-border bg-card px-3.5 text-[13px]">
             <span className="text-muted-foreground">In your pipeline</span>
+            <button type="button" onClick={(e) => { e.preventDefault(); onRemove(); }} className="mr-auto ml-2 cursor-pointer text-[11px] text-muted-foreground underline hover:text-foreground">Remove</button>
             <select value={tracked.status} onChange={(e) => onStatusChange(e.target.value as ApplicationStatus)} aria-label="Stage" className="cursor-pointer bg-transparent font-medium text-foreground outline-none">
               {(Object.keys(STATUS_LABELS) as ApplicationStatus[]).map((s) => (
                 <option key={s} value={s}>

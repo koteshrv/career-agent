@@ -35,7 +35,7 @@ new install warning.
     • It never clicks Submit. You review the form and submit it yourself.
 
     SAVE AND TRACK
-    • A "Save to CareerAgent" button on LinkedIn and Naukri job pages adds the posting to your pipeline.
+    • "Save to pipeline" in the side panel on LinkedIn and Naukri job pages adds the posting to your pipeline.
     • When a supported application site confirms your application, the job is marked Applied, and the toolbar badge reminds you when a follow-up is due.
     • Your pipeline and profile sync with the careeragent.fyi dashboard open in the same browser.
 
@@ -89,7 +89,6 @@ so the MP4 is uploaded there first.
 | `scripting` | Injects the extension's own packaged autofill script (content-scripts/content.js) into the tab granted by activeTab, on that click only. No code is fetched or built at runtime. |
 | Host `*://*.greenhouse.io/*`, `*://*.lever.co/*`, `*://*.ashbyhq.com/*`, `*://*.myworkdayjobs.com/*` | The autofill content script runs on these applicant tracking systems' job pages (and in Greenhouse forms embedded as iframes on company career sites) to show the Autofill panel, fill the form, add the draft-answer button beside open questions, and mark the job Applied once the site confirms the submission. |
 | Host `https://api.careeragent.fyi/*` | The CareerAgent API, called only with the user's sign-in: AI matching of form questions to profile fields and AI answer drafts; and, only if the user turns on anonymous stats, the stats calls. |
-| Content script `https://www.linkedin.com/jobs/*`, `https://www.naukri.com/job-listings-*` | Adds the "Save to CareerAgent" button next to Apply/Save on a single job page and, when the user clicks it, reads that page's job title, company and description to save the job to the local pipeline. Nothing is clicked, scrolled or fetched on the user's behalf. |
 
 Not a permission, but reviewers ask: `externally_connectable` lets only `https://careeragent.fyi` and
 `https://jobs.careeragent.fyi` message the extension, so the user's dashboard can sign the extension in and sync the

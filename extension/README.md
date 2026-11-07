@@ -52,7 +52,6 @@ Never sent with stats: your profile, resume, answers, pipeline, sign-in token, o
 entrypoints/
   background.ts        service worker: badge, autofill shortcut, side panel/content messages, dashboard bridge, API calls
   content.ts           injected on ATS pages (and their frames): extraction, autofill, submit watch, inline AI helper
-  jobboards.content.ts LinkedIn /jobs/* and Naukri job-listings pages: the Queue button
   sidepanel/           React side panel: This job, Pipeline, Profile, Settings
 src/
   lib/bridge.ts        actions the dashboard may call, with origin and payload checks
@@ -89,7 +88,6 @@ Each one, with the feature that needs it, is justified in [store/LISTING.md](sto
 - `storage`, `unlimitedStorage` (resume PDFs), `activeTab` + `scripting` (autofill on any other ATS, injected into the tab you click the toolbar button or press Alt+Shift+F on).
 - `sidePanel`: the toolbar button opens the assistant in Chrome's side panel (no install warning).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
-- Content scripts (also host access): `https://www.linkedin.com/jobs/*` and `https://www.naukri.com/job-listings-*`, for the Queue button only.
 - Host access to every http(s) site (`https://*/*`, `http://*/*`), granted at install: the side panel has to read the open tab (its URL, the posting, an application form embedded from another site) on any company careers page, and Chrome hides all of that without it. Pages are read only for the tab you have open; nothing is read in the background, clicked or submitted.
 - Content security policy: no WebAssembly; `connect-src` is `'self'`, the API host and `https://generativelanguage.googleapis.com`.
 
