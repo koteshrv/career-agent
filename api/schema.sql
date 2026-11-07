@@ -946,3 +946,21 @@ ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS error_code TEXT;
 ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS credits_q INT;
 ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS input_chars INT;
 ALTER TABLE ai_requests ADD COLUMN IF NOT EXISTS output_chars INT;
+
+-- 0071_page_scores (see migrations/0071_page_scores.sql).
+CREATE TABLE IF NOT EXISTS user_page_scores (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    company TEXT NOT NULL,
+    location TEXT,
+    description TEXT,
+    score INT NOT NULL CHECK (score BETWEEN 0 AND 100),
+    verdict TEXT,
+    reason TEXT,
+    matches JSONB NOT NULL DEFAULT '[]',
+    gaps JSONB NOT NULL DEFAULT '[]',
+    scored_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, fingerprint)
+);

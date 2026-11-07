@@ -1220,7 +1220,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
 
   // The extension's fit check for the page the user is on. `check` only looks up a score the account already holds (free);
   // otherwise one evaluation (the web app's own, 0.5 credit). A page that is a CareerAgent job is stored like any score; any
-  // other page is scored from the text sent and not stored.
+  // other page is stored in user_page_scores (with the text read), keyed by the URL's fingerprint.
   app.post('/v1/ai/score-page', {
     bodyLimit: 64 * 1024,
     attachValidation: true,
@@ -1254,6 +1254,12 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
         return { found: true, cached: true, credits: 0, result: { score: had.score, verdict: had.verdict, reason: had.reason ?? '', matches: had.matches ?? [], gaps: had.gaps ?? [], evaluatedAt: had.scored_at.toISOString() } };
       }
     }
+    const fp = computeJobFingerprint(body.url);
+    if (!known) {
+      const { rows: [pg] } = await pool.query(
+        'SELECT score, verdict, reason, matches, gaps, scored_at FROM user_page_scores WHERE user_id = $1 AND fingerprint = $2', [g.userId, fp]);
+      if (pg) return { found: true, cached: true, credits: 0, result: { score: pg.score, verdict: pg.verdict, reason: pg.reason ?? '', matches: pg.matches ?? [], gaps: pg.gaps ?? [], evaluatedAt: pg.scored_at.toISOString() } };
+    }
     if (body.check) return { found: false, credits: 0 };
 
     const description = (body.description ?? '').trim();
@@ -1269,8 +1275,15 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const job: Job = { id, title: body.title, company: body.company, location: body.location, description };
     const out = await metered(reply, g, evaluateJobs(model, g, profile, [job], reply.log));
     if (!out) return reply;
-    if (known) await storeScores(g.userId, out.parsed, 'evaluate').catch((err) => reply.log.error({ err }, 'Score not stored'));
     const { id: _id, ...result } = out.parsed[0];
+    if (known) await storeScores(g.userId, out.parsed, 'evaluate').catch((err) => reply.log.error({ err }, 'Score not stored'));
+    else await pool.query(
+      `INSERT INTO user_page_scores (user_id, fingerprint, url, title, company, location, description, score, verdict, reason, matches, gaps)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT (user_id, fingerprint) DO UPDATE SET url = EXCLUDED.url, title = EXCLUDED.title, company = EXCLUDED.company, location = EXCLUDED.location,
+         description = EXCLUDED.description, score = EXCLUDED.score, verdict = EXCLUDED.verdict, reason = EXCLUDED.reason, matches = EXCLUDED.matches, gaps = EXCLUDED.gaps, scored_at = now()`,
+      [g.userId, fp, body.url, body.title, body.company, body.location ?? null, description, result.score, result.verdict, result.reason, JSON.stringify(result.matches ?? []), JSON.stringify(result.gaps ?? [])],
+    ).catch((err) => reply.log.error({ err }, 'Page score not stored'));
     return { found: true, cached: false, credits: 0.5, creditsLeft: out.creditsLeft, result: { ...result, evaluatedAt: new Date().toISOString() } };
   });
 

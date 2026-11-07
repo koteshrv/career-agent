@@ -727,7 +727,7 @@ describe('POST /v1/ai/answer-form', () => {
 
 describe('POST /v1/ai/score-page', () => {
   const page = { url: 'https://example.com/careers/123', title: 'SDE', company: 'Gruve', description: 'Build services in Go and Azure. '.repeat(20) };
-  it('scores a page we do not hold for 0.5 credit, then check finds nothing stored for it', async () => {
+  it('scores a page we do not hold for 0.5 credit, stores it, and check then finds it', async () => {
     geminiReply = () => ({ results: [{ id: 'page', score: 72, verdict: 'PASS', reason: 'Fits', matches: ['Go'], gaps: ['Kubernetes'] }] });
     const u = await signIn('pro');
     await putProfile(u.cookie, { headline: 'Backend engineer', skills: ['Go'] });
@@ -737,6 +737,9 @@ describe('POST /v1/ai/score-page', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ found: true, cached: false, credits: 0.5, result: { score: 72, verdict: 'MARGINAL', gaps: ['Kubernetes'] } });
     expect((await getUsage(u.id)).credits).toMatchObject({ used: 0.5 });
+    const { rows } = await pool.query('SELECT score, company, description FROM user_page_scores WHERE user_id = $1', [u.id]);
+    expect(rows).toEqual([{ score: 72, company: 'Gruve', description: page.description.trim() }]);
+    expect((await json('POST', '/v1/ai/score-page', u.cookie, { ...page, check: true })).json()).toMatchObject({ found: true, cached: true, credits: 0, result: { score: 72 } });
   });
 
   it('shows a score the account already holds without a model call', async () => {
