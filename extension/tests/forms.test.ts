@@ -57,7 +57,7 @@ describe('Greenhouse (job-boards, SeatGeek-like)', () => {
     assert.deepEqual(r.report!.empty.map((l) => l.replace(/ \*$/, '')), ['Why are you interested in working at SeatGeek?', 'Is the following statement True or False? SeatGeek was founded in 2008']);
   });
 
-  it('drafts the required free-text answer when AI is available, and never guesses the true/false question', async () => {
+  it('drafts the required free-text answer when AI is available, and sends the true/false question too', async () => {
     const { doc } = loadForm('greenhouse-seatgeek.html', GH);
     const asked: string[] = [];
     const r = await executeAutofill(profile, GH, doc, {
@@ -69,7 +69,7 @@ describe('Greenhouse (job-boards, SeatGeek-like)', () => {
       },
     });
     assert.ok(asked.some((q) => q === 'Why are you interested in working at SeatGeek?'));
-    assert.ok(!asked.some((q) => /True or False/i.test(q)), 'company trivia is never sent');
+    assert.ok(asked.some((q) => /True or False/i.test(q)), 'every choice goes to the AI');
     assert.equal((doc.getElementById('question_6004') as HTMLTextAreaElement).value, 'I like building ticketing systems.');
     assert.match(r.message, /1 drafted by AI/);
     assert.equal(shown(doc, 'question_6005'), '');

@@ -34,15 +34,16 @@ const MAX_FIELDS = 100;
 /** AI requests this page context has sent; one autofill reads the difference. Each is 0.25 credit on the account (a label-cache hit on the server is free, so this is an upper bound). */
 let sent = 0;
 export const aiRequestsSent = () => sent;
+/** Only a request the server answered counts: a failed one is refunded there and must not show as used. */
+const counted = <T>(r: T): T => { sent++; return r; };
 
 export function mapLabelsWithAI(fields: FormField[], platform?: string): Promise<FieldMapping[]> {
-  sent++;
   const clean = fields.slice(0, MAX_FIELDS).map((f) => ({
     label: String(f.label ?? '').slice(0, 300),
     type: String(f.type ?? '').slice(0, 40),
     ...(f.options?.length ? { options: f.options.slice(0, 50).map((o) => String(o).slice(0, 120)) } : {}),
   }));
-  return request<FieldMapping[]>({ type: 'AI_AUTOFILL_MAP', fields: clean, ...(platform ? { platform: String(platform).slice(0, 32) } : {}) }, 60_000);
+  return request<FieldMapping[]>({ type: 'AI_AUTOFILL_MAP', fields: clean, ...(platform ? { platform: String(platform).slice(0, 32) } : {}) }, 60_000).then(counted);
 }
 
 export interface FormQuestion { n: number; q: string; options?: string[] }
@@ -50,7 +51,6 @@ export interface FormAnswer { n: number; a: string }
 
 /** The whole form's open questions in one request (one 0.25 credit). */
 export function answerForm(questions: FormQuestion[], job: DraftJob): Promise<FormAnswer[]> {
-  sent++;
   return request<FormAnswer[]>(
     {
       type: 'AI_ANSWER_FORM',
@@ -58,7 +58,7 @@ export function answerForm(questions: FormQuestion[], job: DraftJob): Promise<Fo
       job: { title: String(job?.title ?? '').slice(0, 200), company: String(job?.company ?? '').slice(0, 200), excerpt: String(job?.excerpt ?? '').slice(0, 3000) },
     },
     90_000
-  );
+  ).then(counted);
 }
 
 /** The posting on the page, as read from it. */

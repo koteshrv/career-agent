@@ -49,7 +49,7 @@ p { margin: 0; color: #525252; }
 .bar { height: 2px; margin: -4px 0 -6px; border-radius: 2px; background: rgba(0,0,0,.08); overflow: hidden; opacity: 0; transition: opacity .2s; }
 .card.working .bar { opacity: 1; }
 .bar::after { content: ''; display: block; height: 100%; width: 38%; background: linear-gradient(90deg, transparent, #171717, transparent); }
-.done { color: #15803d; }
+.warn { font-size: 11.5px; line-height: 1.4; color: #92400e; background: #fff7e6; border-radius: 8px; padding: 7px 10px; }
 .ghost { text-align: center; padding: 9px 14px; border: 1px solid rgba(0,0,0,.14); border-radius: 10px; background: #fff; }
 .ghost:hover { background: #fafafa; }
 .ghost[disabled] { opacity: .5; cursor: progress; }
@@ -107,6 +107,7 @@ export default defineContentScript({
     <button class="ghost" hidden>Score this job · 0.5 credits</button>
     <div class="cost"><span>Expected AI use</span><b>up to 0.5 credits</b></div>
     <button class="go">Autofill</button>
+    <p class="warn">AI can make mistakes. Check every answer, including consent and declaration questions, before you submit.</p>
   </div>
   <button class="pill" title="Autofill this application (Alt+Shift+F)">${mark(28)}<span class="wm">career<b>agent</b><i>.fyi</i></span></button>
 </div>`;

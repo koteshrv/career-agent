@@ -138,7 +138,6 @@ const MULTI_STEP = new Set(['workday', 'oracle', 'successfactors', 'icims', 'tal
 /** Most questions one autofill sends: the whole form goes in one request (the API takes 80). */
 const MAX_QUESTIONS = 60;
 const CHOICE_KINDS = new Set(['select', 'radio', 'buttons', 'combobox', 'dropdown']);
-const SKIP_CHOICE = /true or false|\bfounded\b|headquarter|\bCEO\b|phone|mobile|country code|dial/i;
 
 /** The backend's form answerer, for the content script. */
 export const answerFormWithBackend: NonNullable<AutofillExtras['form']> = (questions, job) => answerForm(questions, job);
@@ -159,9 +158,8 @@ async function fillByForm(doc: Document, url: string, form: NonNullable<Autofill
     // A required short-text box worded as a question ("Do you have 4+ years of …") is as much a question as a textarea.
     const asked = (q.kind === 'text' || q.kind === 'number') && q.required && q.label.length > 25 && /\?|\b(do you|have you|are you|years of|describe|why)\b/i.test(q.label);
     if ((!choice && q.kind !== 'textarea' && !asked) || !q.label || !isEmptyQuestion(q)) return false;
-    const k = canonicalKey(q.label);
-    if (k === 'consent' || k === 'user' || k?.startsWith('eeo:')) return false;
-    if (choice) return !(SENSITIVE.test(q.label) || isConsentOptions(q.options) || SKIP_CHOICE.test(q.label));
+    // Every empty choice goes to the AI, consent and EEO included: the user reviews the form before submitting.
+    if (choice) return true;
     return !/cover letter|additional (information|comments)|anything else/i.test(q.label);
   }).slice(0, MAX_QUESTIONS);
   if (!qs.length) return out;
