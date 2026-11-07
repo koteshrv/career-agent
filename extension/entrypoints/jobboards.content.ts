@@ -1,6 +1,7 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { findAnchor, jobKey, readBoardJob, siteFor } from '../src/lib/jobboards';
 import { request } from '../src/lib/messages';
+import { installBrand, label } from '../src/lib/brand';
 
 /**
  * A Queue button on the LinkedIn / Naukri job page the user is viewing. It reads only that page when clicked: nothing
@@ -11,6 +12,7 @@ export default defineContentScript({
   runAt: 'document_idle',
   main() {
     const site = siteFor(location.hostname);
+    installBrand();
 
     function toast(message: string, error = false) {
       const t = document.createElement('div');
@@ -24,10 +26,9 @@ export default defineContentScript({
       const key = jobKey(location.href);
       if (!key) return;
       const s = await request<{ done: boolean }>({ type: 'QUEUE_STATE', url: key.url }, 3000).catch(() => null);
-      const label = s?.done ? 'Saved' : 'Save to CareerAgent';
-      if (btn.textContent !== label) btn.textContent = label;
+      const text = s?.done ? 'Saved' : 'Save to CareerAgent';
+      if (btn.textContent !== text) label(btn, text);
       btn.dataset.done = String(!!s?.done);
-      if (site.name === 'linkedin') btn.style.backgroundColor = s?.done ? '#057642' : '#0a66c2';
     }
 
     async function onClick(e: Event) {
@@ -64,12 +65,11 @@ export default defineContentScript({
         } else if (!native?.parentElement) {
           // LinkedIn changed its layout: float the button so it is always there.
           btn.className = 'ca-queue-btn';
-          btn.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:2147483646;border:none;background:#0a66c2;border-radius:16px;height:36px;padding:0 18px;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 20px -6px rgba(0,0,0,.4);';
+          btn.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:2147483646;box-shadow:0 6px 20px -6px rgba(0,0,0,.4);height:36px;';
           document.body.appendChild(btn);
         } else {
           btn.className = 'ca-queue-btn';
-          btn.style.cssText = 'border:none;border-radius:16px;height:32px;padding:0 16px;margin-left:8px;color:#fff;font:600 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;';
-          (native.parentElement.parentElement || native.parentElement).appendChild(btn);
+                    (native.parentElement.parentElement || native.parentElement).appendChild(btn);
         }
       }
       if (btn) refresh(btn);

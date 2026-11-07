@@ -1,6 +1,7 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { postWrapper, readPost } from '../src/lib/jobboards';
 import { request } from '../src/lib/messages';
+import { installBrand, label } from '../src/lib/brand';
 
 /**
  * A "Save post" button on LinkedIn feed posts. It reads only the post the user clicks it on: nothing is scrolled, paged
@@ -12,6 +13,7 @@ export default defineContentScript({
   main() {
     const isAction = (el: HTMLElement) => /^(comment|send)\b/.test(`${el.innerText || ''} ${el.getAttribute('aria-label') || ''}`.trim().toLowerCase().replace(/^\s+/, ''));
 
+    installBrand();
     function inject() {
       for (const native of document.querySelectorAll<HTMLElement>('button, [role="button"]')) {
         if (!isAction(native)) continue;
@@ -20,19 +22,20 @@ export default defineContentScript({
         if (!bar || bar.children.length < 3 || bar.querySelector('.ca-save-btn')) continue;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `${native.className} ca-save-btn`;
-        btn.textContent = 'Save post';
+        btn.className = 'ca-save-btn';
+        btn.style.marginLeft = '8px';
+        label(btn, 'Save post');
         btn.addEventListener('click', async (e) => {
           e.preventDefault();
           e.stopPropagation();
           const post = readPost(postWrapper(btn, document), location.href);
-          if (!post) return void (btn.textContent = 'No text found');
+          if (!post) return void (label(btn, 'No text found'));
           btn.disabled = true;
           try {
             await request({ type: 'QUEUE_JOB', job: post }, 20_000);
-            btn.textContent = 'Saved';
+            label(btn, 'Saved'); btn.dataset.done = 'true';
           } catch {
-            btn.textContent = 'Could not save';
+            label(btn, 'Could not save');
           } finally {
             btn.disabled = false;
           }

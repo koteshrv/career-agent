@@ -65,14 +65,26 @@ function firstText(doc: Document, selectors: string[]): string {
   return '';
 }
 
+/** The text under an "About the job" heading (LinkedIn): the nearest container around it that holds a real description. */
+function aboutTheJob(doc: Document): string {
+  const h = [...doc.querySelectorAll<HTMLElement>('h1,h2,h3,h4,p,span')].find((e) => /^about the job$/i.test(text(e)));
+  for (let el = h?.parentElement ?? null, i = 0; el && i < 5; el = el.parentElement, i++) {
+    const t = text(el).replace(/^about the job\s*/i, '');
+    if (t.length > 300) return t;
+  }
+  return '';
+}
+
 /** The posting on screen, or null without a job id or before its description has rendered. */
 export function readBoardJob(href: string, doc: Document): BoardJob | null {
   const key = jobKey(href);
   if (!key) return null;
   const site = siteFor(new URL(href).hostname);
-  const description = firstText(doc, site.description).slice(0, 20_000);
+  const description = (firstText(doc, site.description) || aboutTheJob(doc)).slice(0, 20_000);
   if (!description) return null;
-  return { ...key, title: firstText(doc, site.title).slice(0, 300), company: firstText(doc, site.company).split('\n')[0].trim().slice(0, 200), page_title: doc.title.slice(0, 300), description };
+  // LinkedIn's class names are hashed now: the tab title ("Job | Company | LinkedIn") is the stable source.
+  const [tTitle, tCompany] = doc.title.split(' | ');
+  return { ...key, title: (firstText(doc, site.title) || tTitle || '').slice(0, 300), company: (firstText(doc, site.company).split('\n')[0].trim() || (tCompany && tCompany !== 'LinkedIn' ? tCompany : '')).slice(0, 200), page_title: doc.title.slice(0, 300), description };
 }
 
 /** The native Apply/Save button to sit next to, outside list cards. */
@@ -86,13 +98,21 @@ const POST_WRAPPER = '.feed-shared-update-v2, [data-urn], [data-id], [componentk
 const POST_TEXT = '.update-components-text, .feed-shared-update-v2__description-wrapper, .feed-shared-update-v2__commentary, .update-components-update-v2__commentary, [dir="ltr"]';
 
 /** The post card around an element (the feed lists many; a /posts/ or /feed/update/ page has one). */
-export const postWrapper = (el: Element, doc: Document): Element => el.closest(POST_WRAPPER) ?? doc.body;
+export const postWrapper = (el: Element, doc: Document): Element => {
+  const known = el.closest(POST_WRAPPER);
+  if (known) return known;
+  // Hashed class names: the post is the nearest ancestor that links to its own permalink.
+  for (let p = el.parentElement; p && p !== doc.body; p = p.parentElement) if (p.querySelector('a[href*="/feed/update/urn:li:"], a[href*="/posts/"]')) return p;
+  return doc.body;
+};
 
 function postUrl(wrapper: Element, href: string): string {
   const u = new URL(href);
   if ((u.pathname.startsWith('/posts/') || u.pathname.startsWith('/feed/update/')) && !u.pathname.includes('/company/')) return `${u.origin}${u.pathname}`;
   const urn = `${wrapper.getAttribute('data-urn') ?? ''} ${wrapper.getAttribute('data-id') ?? ''}`.match(/urn:li:(?:activity|share|ugcPost):\d+/)?.[0];
-  return urn ? `https://www.linkedin.com/feed/update/${urn}/` : '';
+  if (urn) return `https://www.linkedin.com/feed/update/${urn}/`;
+  const a = wrapper.querySelector<HTMLAnchorElement>('a[href*="/feed/update/urn:li:"], a[href*="/posts/"]')?.href;
+  return a ? a.split('?')[0] : '';
 }
 
 /** What the user is looking at in one LinkedIn post, or null when it has no permalink or text. Reads only that card. */
