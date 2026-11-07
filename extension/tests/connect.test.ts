@@ -203,7 +203,7 @@ describe('Store manifest', () => {
     assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'sidePanel'\]/);
     assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
   });
-  it('no self-host routes, and permission requests only from the side panel's button', () => {
+  it('no self-host routes, and permission requests only from the side panel button', () => {
     const files = ['src', 'entrypoints'].flatMap((d) =>
       readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true, withFileTypes: true })
         .filter((f) => f.isFile() && /\.tsx?$/.test(f.name))
