@@ -49,6 +49,7 @@ p { margin: 0; color: #525252; }
 .bar { height: 2px; margin: -4px 0 -6px; border-radius: 2px; background: rgba(0,0,0,.08); overflow: hidden; opacity: 0; transition: opacity .2s; }
 .card.working .bar { opacity: 1; }
 .bar::after { content: ''; display: block; height: 100%; width: 38%; background: linear-gradient(90deg, transparent, #171717, transparent); }
+.state::after { content: ''; display: inline-block; width: 1.2em; text-align: left; }
 .warn { font-size: 11.5px; line-height: 1.4; color: #92400e; background: #fff7e6; border-radius: 8px; padding: 7px 10px; }
 .ghost { text-align: center; padding: 9px 14px; border: 1px solid rgba(0,0,0,.14); border-radius: 10px; background: #fff; }
 .ghost:hover { background: #fafafa; }
@@ -59,6 +60,7 @@ svg { flex: none; display: block; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes grow { from { width: 0; } to { width: var(--pct, 0%); } }
 @keyframes shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
 @keyframes pop { 40% { transform: scale(1.04); } }
 @media (prefers-reduced-motion: no-preference) {
   .card:not([hidden]) { animation: rise .22s cubic-bezier(.2,.7,.2,1); }
@@ -66,6 +68,8 @@ svg { flex: none; display: block; }
   .go[disabled] { background: linear-gradient(110deg, #171717 35%, #404040 50%, #171717 65%) 150% 0 / 250% 100%; animation: shine 1.4s linear infinite; opacity: 1; }
   .fit:not([hidden]) { animation: rise .3s cubic-bezier(.2,.7,.2,1); }
   .fit .meter i { animation: grow .7s cubic-bezier(.2,.7,.2,1); }
+  .state::after { animation: dots 1.2s steps(4) infinite; }
+  .state.tick { animation: rise .35s cubic-bezier(.2,.7,.2,1); }
   .card.finished .head { animation: pop .4s ease; }
   .busy path { transform-box: view-box; animation: go .9s cubic-bezier(.2,.7,.2,1) infinite; }
   .busy path:first-child { animation-delay: .12s; }
@@ -168,16 +172,18 @@ export default defineContentScript({
         catch (e) { scoreBtn.textContent = 'Score this job · 0.5 credits'; msg.textContent = e instanceof BridgeError ? e.message : 'Could not score this job. Try again.'; }
         busy(false); scoreBtn.disabled = false;
       });
-      pill.addEventListener('click', () => { card.hidden = !card.hidden; if (!card.hidden && !checked) void checkFit(); });
-      $<HTMLElement>('.x').addEventListener('click', () => { card.hidden = true; });
+      const show = (on: boolean) => { card.hidden = !on; pill.hidden = on; if (on && !checked) void checkFit(); };
+      pill.addEventListener('click', () => show(true));
+      $<HTMLElement>('.x').addEventListener('click', () => show(false));
       go.addEventListener('click', async () => {
         if (running) return;
         running = true;
         go.disabled = true; cost.hidden = true; busy(true); card.classList.remove('finished');
         costLabel.textContent = 'Expected AI use'; costValue.textContent = 'up to 0.5 credits';
         msg.classList.add('state'); msg.textContent = 'Reading the form…';
-        const t1 = setTimeout(() => { msg.textContent = 'Filling your details…'; }, 1500);
-        const t = setTimeout(() => { msg.textContent = 'Writing your answers…'; }, 4000);
+        const steps = ['Reading the form', 'Filling your details', 'Attaching your resume', 'Reading each question', 'Drafting your answers', 'Picking the right options', 'Double-checking the fields'];
+        let i = 0; msg.textContent = steps[0];
+        const t = setInterval(() => { i = Math.min(i + 1, steps.length - 1); msg.textContent = steps[i]; msg.classList.remove('tick'); void msg.offsetWidth; msg.classList.add('tick'); }, 2200);
         try {
           const r = await request<AutofillResult>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 120_000);
           msg.textContent = (r.message || (r.success ? 'Done.' : 'Nothing to fill on this page.')).replace(/ Used \d+ AI requests?, up to [\d.]+ credits?\./, '');
@@ -188,9 +194,9 @@ export default defineContentScript({
           costLabel.textContent = 'AI used this run'; costValue.textContent = 'unknown (the run failed)';
           msg.textContent = e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.';
         }
-        clearTimeout(t); clearTimeout(t1); busy(false); card.classList.add('finished');
+        clearInterval(t); busy(false); card.classList.add('finished');
         go.textContent = 'Autofill again'; go.disabled = false; cost.hidden = false; running = false;
-        msg.classList.remove('state');
+        msg.classList.remove('state', 'tick');
         if (!msg.textContent) msg.textContent = idle;
       });
       document.documentElement.appendChild(host);
