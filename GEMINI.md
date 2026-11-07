@@ -1,5 +1,7 @@
 # CareerAgent System Guidelines
 
+**Read `AGENTS.md` first** (layout, commands, hard rules, doc-update rule).
+
 When working on this repository, you must be aware of the custom documentation provided in the `docs/agents/` directory.
 
 Before making significant changes, reading the specific markdown files in `docs/agents/` will help you understand the codebase's existing conventions, patterns, and constraints.

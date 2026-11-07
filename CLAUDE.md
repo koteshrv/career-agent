@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+**Read `AGENTS.md` first** (layout, commands, hard rules, doc-update rule). The notes below are Claude-specific architecture detail and tooling.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview

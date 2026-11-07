@@ -59,3 +59,7 @@ backend/static/
 .env.*
 !.env.example
 vector_store/
+
+# Stray scratch / symlinks
+sources/node_modules
+batch-in-*.json

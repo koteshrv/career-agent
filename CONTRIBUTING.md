@@ -1,6 +1,6 @@
-# Contributing to Job Tracker Pro
+# Contributing to CareerAgent
 
-First off, thank you for considering contributing to Job Tracker Pro! It's people like you that make open source such a fantastic community.
+First off, thank you for considering contributing to CareerAgent! It's people like you that make open source such a fantastic community.
 
 ## Where to Start
 
