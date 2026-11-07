@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, ApplicationStatus, CandidateProfile, StoredResume, CompanySignal, AutofillResult, FillReport, Connection } from '../../src/types';
 import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
 import { request, requestTab, formFrame, BridgeError } from '../../src/lib/messages';
+import { jobKey } from '../../src/lib/jobboards';
 import { scanJob } from '../../src/lib/jobscan';
 import { dueFollowUps } from '../../src/lib/followups';
 import { isConnected, aiUnavailable } from '../../src/lib/backend';
@@ -125,6 +126,9 @@ export const App: React.FC = () => {
 
   const save = async () => {
     if (!job) return;
+    // A LinkedIn posting also goes to the account's queue (what the old on-page Save button did), best effort.
+    const key = job.atsType === 'linkedin' && job.description ? jobKey(job.url) : null;
+    if (key && job.description) request({ type: 'QUEUE_JOB', job: { ...key, title: job.title, company: job.company, page_title: job.title, description: job.description } }, 20_000).catch(() => {});
     await addApplication({ title: job.title, company: job.company, location: job.location, url: job.url, atsProvider: job.atsType, status: 'SAVED', followUpDays: settings.followUpDays });
     await refreshApps();
   };
