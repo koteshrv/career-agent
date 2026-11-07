@@ -1,3 +1,5 @@
+> STALE (Nov 2026): historical strategy draft. The shipped shape is FOSS self-host + hosted SaaS + crowdsourced sensors; "zero SaaS" below no longer holds. See career-agent-infra/docs/STATUS.md.
+
 # CareerAgent: Open Community Platform & Anti-Scrape Architecture
 
 **Document Version:** 3.0 (Pure Open-Source & Public Good)  

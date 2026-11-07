@@ -6,7 +6,7 @@ Autonomous, rate-limited, multi-worker job discovery and extraction engine for C
 
 ## 🌟 Key Features
 
-1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 307 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,138 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
+1. **Unfiltered Multi-ATS Discovery**: Two tiers of targets — 1,708 curated employer boards in `providers.json` (Lever, Greenhouse, SmartRecruiters, Workday, Jobsoid, Paylocity, Manatal, Dover, TCS, Infosys, Tech Mahindra, the Muse/Remotive/Jobicy/RemoteOK/Arbeitnow aggregators, etc.) plus 2,596 mechanically discovered public boards in `providers-enumerated.json`. `--tier curated|enumerated|all` picks which set a run uses.
 2. **3-Stage Quality-Gated Content Retriever** (`fetcher/jd_fetcher.py`):
    - **Stage 1 (Platform detail fetcher)**: Per-platform job-detail endpoints return the real JD without rendering a page. Each site is a rule file in `config/jd_rules/` (25 today: SuccessFactors, Phenom, Radancy, Eightfold, Oracle Cloud, Greenhouse, Lever, SmartRecruiters, Darwinbox, TCS, Infosys, Google, ...) run by `sources/detail/_rules.mjs` — see [JD rules](#-jd-rules-adding-or-fixing-a-site).
    - **Stage 2 (Fast HTTP)**: Fetches static job postings in < 150ms.
@@ -206,8 +206,8 @@ shows what the gate decides on a DB.
 
 ## 🌐 Enumerated boards (25k-company tier)
 
-Besides the curated `providers.json` (307 entries), the seeder loads
-`providers-enumerated.json` — 2,138 live public ATS boards (~244k open jobs) found
+Besides the curated `providers.json` (1,708 entries), the seeder loads
+`providers-enumerated.json` — 2,596 live public ATS boards (~244k open jobs) found
 mechanically; entries carry `tier: "enumerated"` and run once a day, spread across the
 24 hourly runs. Regenerate it:
 
@@ -360,10 +360,10 @@ The same rule is implemented in career-agent-api and career-agent;
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests/ -q                                    # 204 tests: fingerprint, closures, push
+python -m pytest tests/ -q                                    # ~500 tests: fingerprint, closures, push
                                                               # queue, tiering, fetcher, enricher,
                                                               # JD quality, config, canary, discovery scripts
-node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # 652 tests: provider + detail rules
+node --test tests/providers/*.test.mjs tests/detail/*.test.mjs tests/*.test.mjs  # ~725 tests: provider + detail rules
 # Postgres write path too (empty DB with career-agent-api's schema):
 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/db python tests/test_seeder.py
 ```
