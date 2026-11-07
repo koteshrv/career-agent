@@ -161,3 +161,5 @@ option {
   .ca-steps { animation: ca-rise .25s cubic-bezier(.2,.7,.2,1); }
   .ca-now { animation: ca-pulse 1.2s ease-in-out infinite; }
 }
+.ca-ring { stroke: var(--tone); transition: stroke-dasharray .6s cubic-bezier(.2,.7,.2,1); }
+@media (prefers-reduced-motion: reduce) { .ca-ring { transition: none; } }

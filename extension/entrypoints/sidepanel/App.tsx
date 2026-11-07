@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { JobDetails, TrackedApplication, ExtensionView, ExtensionSettings, ApplicationStatus, CandidateProfile, StoredResume, CompanySignal, AutofillResult, FillReport, Connection } from '../../src/types';
 import { getSettings, getProfile, getApplications, getResume, addApplication, updateApplicationStatus, deleteApplication, saveApplications, getTheme, getConnection, DEFAULT_SETTINGS, DEFAULT_PROFILE } from '../../src/lib/storage';
-import { request, requestTab, BridgeError } from '../../src/lib/messages';
+import { request, requestTab, formFrame, BridgeError } from '../../src/lib/messages';
+import { scanJob } from '../../src/lib/jobscan';
 import { dueFollowUps } from '../../src/lib/followups';
 import { isConnected, aiUnavailable } from '../../src/lib/backend';
 import { Button } from '../../src/components/ui';
@@ -11,7 +12,14 @@ import { JobView } from '../../src/components/JobView';
 import { PipelineView } from '../../src/components/PipelineView';
 import { SettingsView } from '../../src/components/SettingsView';
 
+type Autofill = { busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport; aiRequests?: number };
+type Snap = { url: string; job: JobDetails | null; skills: { matched: string[]; missing: string[] } | null; signal: CompanySignal | null; autofill: Autofill };
+const IDLE: Autofill = { busy: false, message: null, tone: 'idle' };
+
 export const App: React.FC = () => {
+  // What the panel showed per tab, so switching tabs and back keeps the job, the score and the autofill result.
+  const snaps = React.useRef(new Map<number, Snap>());
+  const activeTab = React.useRef<number | null>(null);
   const [view, setView] = useState<ExtensionView>('job');
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [connection, setConnection] = useState<Connection>({ mode: 'none' });
@@ -23,7 +31,8 @@ export const App: React.FC = () => {
   const [scanning, setScanning] = useState(true);
   const [skills, setSkills] = useState<{ matched: string[]; missing: string[] } | null>(null);
   const [signal, setSignal] = useState<CompanySignal | null>(null);
-  const [autofill, setAutofill] = useState<{ busy: boolean; message: string | null; tone: 'success' | 'error' | 'idle'; report?: FillReport; aiRequests?: number }>({ busy: false, message: null, tone: 'idle' });
+  const [autofill, setAutofill] = useState<Autofill>(IDLE);
+  const patchSnap = (id: number, p: Partial<Snap>) => { const s = snaps.current.get(id); if (s) snaps.current.set(id, { ...s, ...p }); };
 
   // Theme follows the stored preference, else the system, like the dashboard.
   useEffect(() => {
@@ -55,31 +64,41 @@ export const App: React.FC = () => {
   }, [refreshApps]);
 
   // Read the active tab once the profile is known (skills match needs it).
-  const scan = useCallback(async () => {
-    setScanning(true);
-    setAutofill({ busy: false, message: null, tone: 'idle' });
+  const scan = useCallback(async (force = false) => {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id || !tab.url || /^(chrome|edge|about|chrome-extension):/.test(tab.url)) {
-        setJob(null);
+        activeTab.current = null;
+        setJob(null); setSkills(null); setSignal(null); setAutofill(IDLE);
         return;
       }
-      setTabId(tab.id);
-      const res = await requestTab<JobDetails | null>(tab.id, { type: 'EXTRACT_JOB_DETAILS' });
-      // Any readable page can be autofilled: when no posting is recognised, the tab's own title and site stand in.
-      const detected = res?.ok ? res.data ?? { title: tab.title || tab.url, company: new URL(tab.url).hostname.replace(/^www\./, ''), location: '', url: tab.url, atsType: 'generic' as const, unrecognised: true } : null;
-      setJob(detected);
-      if (detected) {
-        const currentProfile = await getProfile();
-        if (currentProfile.skills?.length) {
-          const m = await requestTab<{ matched: string[]; missing: string[] }>(tab.id, { type: 'MATCH_SKILLS', skills: currentProfile.skills });
-          setSkills(m?.ok ? m.data : null);
-        } else setSkills(null);
-        request<CompanySignal | null>({ type: 'COMPANY_SIGNAL', company: detected.company }, 5000).then(setSignal).catch(() => setSignal(null));
-      } else {
-        setSkills(null);
-        setSignal(null);
+      const id = tab.id;
+      activeTab.current = id;
+      setTabId(id);
+      const snap = snaps.current.get(id);
+      if (snap && snap.url === tab.url && !force) {
+        setJob(snap.job); setSkills(snap.skills); setSignal(snap.signal); setAutofill(snap.autofill);
+        return;
       }
+      setScanning(true);
+      setAutofill(snap && snap.url === tab.url ? snap.autofill : IDLE);
+      // Every frame is asked (company pages embed the application form), so the same page always gives the same job.
+      const found = await scanJob(id, tab.url);
+      // Any readable page can be autofilled: when no posting is recognised, the tab's own title and site stand in.
+      const detected = found ?? { title: tab.title || tab.url, company: new URL(tab.url).hostname.replace(/^www\./, ''), location: '', url: tab.url, atsType: 'generic' as const, unrecognised: true };
+      let sk: Snap['skills'] = null;
+      const currentProfile = await getProfile();
+      if (currentProfile.skills?.length) {
+        const m = await requestTab<{ matched: string[]; missing: string[] }>(id, { type: 'MATCH_SKILLS', skills: currentProfile.skills }, (await formFrame(id)) ?? undefined);
+        sk = m?.ok ? m.data : null;
+      }
+      const next: Snap = { url: tab.url, job: detected, skills: sk, signal: null, autofill: snap && snap.url === tab.url ? snap.autofill : IDLE };
+      snaps.current.set(id, next);
+      if (activeTab.current !== id) return; // the user moved on while this tab was read; its result waits in the cache
+      setJob(detected); setSkills(sk); setSignal(null);
+      request<CompanySignal | null>({ type: 'COMPANY_SIGNAL', company: detected.company }, 5000)
+        .then((s) => { patchSnap(id, { signal: s }); if (activeTab.current === id) setSignal(s); })
+        .catch(() => {});
     } catch {
       setJob(null);
     } finally {
@@ -90,7 +109,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     scan();
     // The panel stays open across tabs and navigations: read the page again when either changes.
-    const again = (_id: number, info?: { status?: string }) => { if (!info || info.status === 'complete') scan(); };
+    const again = (_id: number, info?: { status?: string }) => { if (!info) scan(); else if (info.status === 'complete') scan(); };
     chrome.tabs.onActivated.addListener(again as () => void);
     chrome.tabs.onUpdated.addListener(again);
     return () => { chrome.tabs.onActivated.removeListener(again as () => void); chrome.tabs.onUpdated.removeListener(again); };
@@ -122,14 +141,17 @@ export const App: React.FC = () => {
   };
 
   const runAutofill = async () => {
-    if (!tabId) return;
-    setAutofill({ busy: true, message: null, tone: 'idle' });
+    const id = tabId;
+    if (!id) return;
+    // The result belongs to the tab that started the run, wherever the user is when it finishes.
+    const put = (a: Autofill) => { patchSnap(id, { autofill: a }); if (activeTab.current === id) setAutofill(a); };
+    put({ busy: true, message: null, tone: 'idle' });
     try {
       const r = await request<AutofillResult & { tracked?: boolean }>({ type: 'RUN_AUTOFILL_ON_ACTIVE_TAB' }, 30_000);
-      setAutofill({ busy: false, message: r.success ? `${r.message}${r.tracked ? ' Added to your pipeline as Applied.' : ''}` : r.message, tone: r.success ? 'success' : 'error', report: r.report, aiRequests: r.aiRequests ?? 0 });
+      put({ busy: false, message: r.success ? `${r.message}${r.tracked ? ' Added to your pipeline as Applied.' : ''}` : r.message, tone: r.success ? 'success' : 'error', report: r.report, aiRequests: r.aiRequests ?? 0 });
       if (r.tracked) await refreshApps();
     } catch (e: unknown) {
-      setAutofill({ busy: false, message: e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.', tone: 'error' });
+      put({ busy: false, message: e instanceof BridgeError ? e.message : 'Autofill failed. Reload the page and try again.', tone: 'error' });
     }
   };
 
@@ -143,7 +165,7 @@ export const App: React.FC = () => {
           <JobView
             job={job}
             loading={scanning}
-            onRescan={scan}
+            onRescan={() => scan(true)}
             tracked={tracked}
             onSave={save}
             onStatusChange={(s) => (tracked ? setStatus(tracked.id, s) : Promise.resolve())}

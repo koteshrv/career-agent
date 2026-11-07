@@ -32,7 +32,11 @@ export function extractGreenhouse(url: string, doc: Document = document): JobDet
     try {
       const parsed = new URL(url);
       const parts = parsed.pathname.split('/').filter(Boolean);
-      if (parts[0] && parts[0] !== 'embed') {
+      // Embedded form: job-boards.greenhouse.io/embed/job_app?for=<company>
+      const forParam = parsed.searchParams.get('for');
+      if (forParam) {
+        company = forParam.charAt(0).toUpperCase() + forParam.slice(1);
+      } else if (parts[0] && parts[0] !== 'embed') {
         company = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
       } else if (parts[1]) {
         company = parts[1].charAt(0).toUpperCase() + parts[1].slice(1);
