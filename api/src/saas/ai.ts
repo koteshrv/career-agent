@@ -1242,7 +1242,11 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const body = request.body as { url: string; title: string; company: string; location?: string; description?: string; check?: boolean };
     const g = await gate(request, reply, body.check ? null : 'ai_evaluate');
     if (!g) return reply;
-    const { rows: [known] } = await pool.query('SELECT id::text FROM jobs WHERE job_fingerprint = $1 LIMIT 1', [computeJobFingerprint(body.url)]);
+    // The dashboard's own page for a job (careeragent.fyi/jobs/<id>) names the job directly; any other URL is the posting's own.
+    const dashId = body.url.match(/^https:\/\/(?:jobs\.)?careeragent\.fyi\/jobs\/([0-9a-f-]{36})(?:[/?#]|$)/i)?.[1];
+    const { rows: [known] } = dashId && isValidUuid(dashId)
+      ? await pool.query('SELECT id::text FROM jobs WHERE id = $1 LIMIT 1', [dashId.toLowerCase()])
+      : await pool.query('SELECT id::text FROM jobs WHERE job_fingerprint = $1 LIMIT 1', [computeJobFingerprint(body.url)]);
     if (known) {
       const { rows: [had] } = await pool.query(
         'SELECT score, verdict, reason, matches, gaps, scored_at FROM user_job_scores WHERE user_id = $1 AND job_id = $2', [g.userId, known.id]);

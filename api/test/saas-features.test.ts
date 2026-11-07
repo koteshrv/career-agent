@@ -750,6 +750,15 @@ describe('POST /v1/ai/score-page', () => {
     expect(geminiBodies).toHaveLength(0);
   });
 
+  it('finds the score of a job opened from the dashboard by its job id', async () => {
+    const u = await signIn('pro');
+    const { rows: [j] } = await pool.query(
+      `INSERT INTO jobs (id, title, company, url, job_fingerprint) VALUES (gen_random_uuid(), 'SDE', 'Gruve', 'https://example.com/x', 'fp-dash') RETURNING id::text`);
+    await pool.query(`INSERT INTO user_job_scores (user_id, job_id, score, verdict, reason, matches, gaps, source) VALUES ($1, $2, 77, 'PASS', 'Ok', '[]', '[]', 'match')`, [u.id, j.id]);
+    const res = await json('POST', '/v1/ai/score-page', u.cookie, { ...page, url: `https://careeragent.fyi/jobs/${j.id}`, check: true });
+    expect(res.json()).toMatchObject({ found: true, cached: true, result: { score: 77 } });
+  });
+
   it('refuses a page whose text could not be read, before the model', async () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { headline: 'Backend engineer', skills: ['Go'] });
