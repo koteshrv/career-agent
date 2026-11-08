@@ -6,6 +6,10 @@ import { STATUS_LABELS, STATUS_DOT } from '../lib/status';
 import { dueFollowUps, daysUntilFollowUp, nudgeEmail } from '../lib/followups';
 import { openPlatformUrl } from '../lib/api';
 
+const LinkedInMark = () => (
+  <svg role="img" aria-label="LinkedIn" viewBox="0 0 16 16" className="size-4 shrink-0"><title>LinkedIn</title><path fill="#0A66C2" d="M15 2v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1M5 6H3v7h2zm.25-2A1.25 1.25 0 1 0 4 5.25 1.25 1.25 0 0 0 5.25 4M13 9.29c0-2.2-.73-3.49-2.86-3.49A2.71 2.71 0 0 0 7.89 7V6H6v7h2V9.73a1.73 1.73 0 0 1 1.54-1.92h.12C10.82 7.8 11 8.94 11 9.73V13h2z" /></svg>
+);
+
 interface PipelineViewProps {
   apps: TrackedApplication[];
   profile: CandidateProfile;
@@ -88,6 +92,7 @@ export const PipelineView: React.FC<PipelineViewProps> = ({ apps, profile, onSta
           {recent.map((app) => (
             <li key={app.id} className="flex items-center gap-2 p-2.5">
               <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${STATUS_DOT[app.status]}`} />
+              {app.atsProvider === 'linkedin' && <LinkedInMark />}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-medium text-foreground">{app.title}</p>
                 <p className="truncate text-[11px] text-muted-foreground">
