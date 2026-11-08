@@ -5,9 +5,9 @@ the disclosures below against what the extension actually does.
 
 ## Store listing
 
-**Name** (from the manifest, 44 of 75 chars)
+**Name** (from the manifest, 61 of 75 chars)
 
-    CareerAgent – Job Application Autofill & Tracker
+    CareerAgent: AI Job Application Autofill, Fit Score & Tracker
 
 **Summary** (the manifest description, 131 of 132 chars)
 

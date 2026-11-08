@@ -9,7 +9,7 @@ const DESCRIPTION = 'Fill job applications in one click on Greenhouse, Lever, As
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser, mode }) => ({
-    name: 'CareerAgent – Job Application Autofill & Tracker',
+    name: 'CareerAgent: AI Job Application Autofill, Fit Score & Tracker',
     // Store copy: what it does, no more. Chrome caps this at 132 characters (tests/connect.test.ts checks).
     description: DESCRIPTION,
     // The Web Store listing links its privacy policy field to PRIVACY_URL (src/lib/api.ts) as well.
@@ -44,6 +44,8 @@ export default defineConfig({
     },
     icons: {
       16: 'icon-16.png',
+      24: 'icon-24.png',
+      32: 'icon-32.png',
       48: 'icon-48.png',
       128: 'icon-128.png',
     },
@@ -51,6 +53,8 @@ export default defineConfig({
       default_title: 'CareerAgent Assistant',
       default_icon: {
         16: 'icon-16.png',
+        24: 'icon-24.png',
+        32: 'icon-32.png',
         48: 'icon-48.png',
         128: 'icon-128.png',
       },
