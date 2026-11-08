@@ -8,7 +8,7 @@ Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](http
 
 - **Autofill** on Greenhouse (including the new job-boards UI and embedded Greenhouse iframes), Lever, Ashby and Workday from the stored profile, including the resume PDF; saved answers are reused and new questions can be drafted with AI. Indian forms get current/expected CTC, notice period, total experience and current company. Work-authorization questions are left alone until you set your status. `Alt+Shift+F` fills without opening the side panel.
 - **Tracking**: once the ATS confirms a submitted application (a thank-you page or message), it is added to the pipeline with a follow-up reminder; the toolbar badge counts follow-ups due.
-- **Sign in** (Settings → CareerAgent account): opens careeragent.fyi/extension/connect; the signed-in dashboard mints an extension token (`POST /v1/auth/extension-token`, `cae_…`, 7 days) and hands it over the bridge (`set_hosted_token`). The extension sends it as `Authorization: Bearer cae_…`; `ping` reports its expiry so the dashboard renews it. AI counts toward the account's allowance. Autofill and tracking work signed out.
+- **Sign in** (Settings → CareerAgent account): opens careeragent.fyi/extension/connect; the signed-in dashboard mints an extension token (`POST /v1/auth/extension-token`, `cae_…`, 7 days) and hands it over the bridge (`set_hosted_token`). The extension sends it as `Authorization: Bearer cae_…`; `ping` reports its expiry so the dashboard renews it. AI counts toward the account's allowance.
 - **AI through your CareerAgent account**: form field mapping and answer drafts (`src/lib/ai-client.ts`). Running into the plan's AI limit (429), a pause (503) or a missing AI route (404, the AI buttons hide) shows a plain message; autofill keeps working.
 - **Bridge** to the dashboard over `externally_connectable`, restricted to the exact origins `https://careeragent.fyi` and `https://jobs.careeragent.fyi`, origin-checked again in code, rate-limited and payload-clamped.
 
@@ -45,7 +45,6 @@ Never sent with stats: your profile, resume, answers, pipeline, sign-in token, o
 entrypoints/
   background.ts        service worker: badge, autofill shortcut, side panel/content messages, dashboard bridge, API calls
   content.ts           injected on ATS pages (and their frames): extraction, autofill, submit watch, inline AI helper
-  linkedin-posts.content.ts LinkedIn feed and /posts/*: the Save post button
   sidepanel/           React side panel: This job, Pipeline, Profile, Settings
 src/
   lib/bridge.ts        actions the dashboard may call, with origin and payload checks

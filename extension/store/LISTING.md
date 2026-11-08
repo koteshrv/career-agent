@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Copy for the Developer Dashboard (rejected once on 2026-10-19 for "excessive keywords": a list of ATS names in the description; name only the four supported sites, once), version 1.3.0 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
+Copy for the Developer Dashboard (rejected once on 2026-10-19 for "excessive keywords": a list of ATS names in the description; name only the four supported sites, once), version 1.4.8 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
 the disclosures below against what the extension actually does.
 
 ## Store listing
@@ -22,7 +22,7 @@ the disclosures below against what the extension actually does.
     CareerAgent fills in job application forms from your profile, scores how well you fit a job before you apply, and tracks every application you send. It works in Chrome's side panel, beside the page you are on.
 
     AUTOFILL
-    • Open an application on Greenhouse, Lever, Ashby or Workday, then press Autofill in the side panel. Any other careers page works the same way from the toolbar button or Alt+Shift+F.
+    • Sign in to your CareerAgent account, open an application on Greenhouse, Lever, Ashby or Workday, then press Autofill in the side panel. Any other careers page works the same way from the toolbar button or Alt+Shift+F.
     • Fills your name, contact details, profile links, work authorization, current company and experience, and attaches your resume PDF.
     • Fills the fields Indian employers ask for: current and expected CTC in LPA and notice period in days.
     • AI drafts answers to open questions such as "Why do you want to work here?", and matches unusual questions to your profile.
@@ -33,17 +33,17 @@ the disclosures below against what the extension actually does.
     • "Evaluate with AI" scores the open job against your profile: a score out of 100, what you bring and what they also want. It costs 0.5 AI credits and only runs when you press it.
 
     SAVE AND TRACK
-    • "Save to pipeline" adds the job you are looking at, on any site.
+    • "Save to pipeline" adds the job you are looking at, on any site, including LinkedIn and Naukri job pages. The job text is kept in the notes.
     • Applications are marked Applied when you autofill or when a supported site confirms your submission. The toolbar badge reminds you when a follow-up is due.
     • Your pipeline and profile stay in sync with the careeragent.fyi dashboard open in the same browser.
 
     YOUR AI CREDITS
-    • Settings shows this month's AI credits and what they went on. Autofill and tracking work without signing in. AI features need a CareerAgent account, and free accounts include credits every month.
+    • Settings shows this month's AI credits and what they went on. Autofill, saving and AI features need a free CareerAgent account, and free accounts include credits every month.
 
     PRIVACY
     Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching: only the form's question labels and options are. Anonymous data sharing is on by default after a first-run notice and has one switch in Settings; turning it off stops it.
 
-**Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a capture of the 1.3.0 side panel running in a real
+**Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a capture of the side panel (images generated 2026-11-08) running in a real
 browser on a real public job posting (Gruve, Junior Network Engineer, via its Greenhouse application form), with a sample profile (Alex Rivera, alex.rivera@example.com) and a stand-in AI backend (the fit score and drafted answer are canned, no production API or real account is used), with
 a local stand-in for the API, so the AI results are sample data:
 
