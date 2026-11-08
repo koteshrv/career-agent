@@ -1,3 +1,4 @@
+import skillsData from "./skills.json";
 /**
  * An estimated match score, 0-100, with no AI call, for stage 1's candidates and the Jobs tab (POST /v1/matches/estimate).
  * Three parts, each 0-1, combined as a weighted mean of the parts that exist:
@@ -34,8 +35,20 @@ const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
 // Tuned on prod: dividing by the whole list put most AI-scored 60-90 jobs at 0-30.
 export const SKILL_CAP = 6;
 
-/** Spellings treated as one skill; the first is shown. Compared after key() normalisation. */
-const ALIASES = [['go', 'golang'], ['kubernetes', 'k8s'], ['google cloud', 'gcp', 'google cloud platform'], ['aws', 'amazon web services']];
+interface SkillEntry {
+  name: string;
+  aliases?: string[];
+  type?: string;
+}
+
+/** Existing hardcoded alias groups; merged with skills.json. */
+const DEFAULT_ALIASES: string[][] = [
+  ['go', 'golang'],
+  ['kubernetes', 'k8s'],
+  ['google cloud', 'gcp', 'google cloud platform'],
+  ['aws', 'amazon web services'],
+];
+
 /** Title words that mean the same, rewritten to the short form before comparing. */
 const SYNONYMS: [RegExp, string][] = [
   [/\bmachine learning\b/g, 'ml'], [/\bartificial intelligence\b/g, 'ai'], [/\bsite reliability\b/g, 'sre'],
@@ -49,7 +62,68 @@ const rawKey = (s: string) => {
   const k = s.toLowerCase().replace(/[\s._-]+/g, '');
   return k.length > 3 && k.endsWith('js') ? k.slice(0, -2) : k;
 };
-const ALIAS_KEY = new Map(ALIASES.flatMap((g) => g.map((s) => [rawKey(s), rawKey(g[0])] as const)));
+
+// Alias -> canonical map and canonical -> all lower-cased spellings group.
+const ALIAS_KEY = new Map<string, string>();
+const ALIAS_GROUP = new Map<string, string[]>();
+
+function registerAliasGroup(canonicalName: string, aliases: string[]) {
+  const canonical = rawKey(canonicalName);
+  if (!canonical) return;
+
+  const group = ALIAS_GROUP.get(canonical) ?? [];
+  const seen = new Set(group.map((g) => g.toLowerCase()));
+
+  const lowCanonical = canonicalName.trim().toLowerCase();
+  if (lowCanonical && !seen.has(lowCanonical)) {
+    seen.add(lowCanonical);
+    group.push(lowCanonical);
+  }
+
+  if (!ALIAS_KEY.has(canonical)) {
+    ALIAS_KEY.set(canonical, canonical);
+  }
+
+  for (const alias of aliases) {
+    const trimmed = alias.trim();
+    if (!trimmed) continue;
+    const low = trimmed.toLowerCase();
+
+    // Ambiguous short aliases (e.g. single character like 'c', 'r'):
+    // do not map an alias to a different canonical skill if it is a single character.
+    if (low.length <= 1 && rawKey(low) !== canonical) {
+      continue;
+    }
+
+    const rk = rawKey(low);
+    if (rk && !ALIAS_KEY.has(rk)) {
+      ALIAS_KEY.set(rk, canonical);
+    }
+
+    // Keep single-character aliases out of multi-character skill spellings
+    if (low.length > 1 || canonical.length <= 1) {
+      if (!seen.has(low)) {
+        seen.add(low);
+        group.push(low);
+      }
+    }
+  }
+
+  ALIAS_GROUP.set(canonical, group);
+}
+
+// 1. Merge default 4 ALIASES
+for (const g of DEFAULT_ALIASES) {
+  registerAliasGroup(g[0], g.slice(1));
+}
+
+// 2. Load skills.json
+for (const entry of (skillsData as SkillEntry[])) {
+  if (entry?.name) {
+    registerAliasGroup(entry.name, entry.aliases ?? []);
+  }
+}
+
 export const skillKey = (s: string) => ALIAS_KEY.get(rawKey(s)) ?? rawKey(s);
 
 const words = (s: string) => {
@@ -66,16 +140,17 @@ function hasWord(hay: string, needle: string): boolean {
   let re = WORD_RE.get(n);
   if (!re) {
     if (WORD_RE.size >= 5000) WORD_RE.clear(); // ponytail: wholesale clear; an LRU if real traffic churns it
-    re = new RegExp(`(?<![a-z0-9])${escapeRe(n)}(?![a-z0-9])`);
+    re = new RegExp(`(?<![a-z0-9+#])${escapeRe(n)}(?![a-z0-9+#])`);
     WORD_RE.set(n, re);
   }
   return re.test(hay);
 }
 /** The spellings of one skill to look for in free text. */
 function spellings(skill: string): string[] {
-  const g = ALIASES.find((a) => a.some((x) => skillKey(x) === skillKey(skill)));
   const s = skill.trim().toLowerCase();
-  return [...new Set([s, ...(g ?? []), s.replace(/[\s._-]*js$/, '')])].filter((x) => x.length > 1 || x === s);
+  if (s.length <= 1) return [s];
+  const g = ALIAS_GROUP.get(skillKey(skill)) ?? [];
+  return [...new Set([s, ...g, s.replace(/[\s._-]*js$/, '')])].filter((x) => x.length > 1 || x === s);
 }
 
 const dedupe = (list: string[], limit?: number) => {
@@ -99,19 +174,51 @@ export const skillParts = (skills: string[]) =>
  * ponytail: exact strings only, so matchScore's containment ("AWS" in "AWS Lambda") is not retrieved here; a job naming
  * only the longer form is still found by its title or its other skills.
  */
+/** Maximum spellings generated per skill to keep SQL query size bounded. */
+const MAX_SPELLINGS_PER_SKILL = 30;
+
 export function skillSpellings(parts: string[]): string[] {
   const out = new Set<string>();
   for (const part of parts) {
-    const group = ALIASES.find((g) => g.some((x) => skillKey(x) === skillKey(part))) ?? [];
-    for (const s of [part, ...group]) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const lowPart = trimmed.toLowerCase();
+    // Do not expand an alias that is a single character (e.g. 'c', 'r')
+    if (trimmed.length <= 1) {
+      out.add(lowPart);
+      continue;
+    }
+
+    const partSet = new Set<string>();
+    const group = ALIAS_GROUP.get(skillKey(trimmed)) ?? [trimmed];
+    for (const s of [trimmed, ...group]) {
       const low = s.trim().toLowerCase().replace(/\s+/g, ' ');
-      out.add(low);
+      if (low.length <= 1) continue;
+      partSet.add(low);
       const w = low.split(/[\s._-]+/).filter(Boolean);
-      if (w.length > 1) for (const sep of [' ', '-', '']) out.add(w.join(sep));
-      if (w.length === 1 || w[w.length - 1] === 'js') {
-        const stem = rawKey(low); // "node.js", "nodejs" -> "node"
-        for (const v of [stem, `${stem}.js`, `${stem}js`]) if (skillKey(v) === skillKey(low)) out.add(v);
+      if (w.length > 1) {
+        for (const sep of [' ', '-', '']) {
+          const joined = w.join(sep);
+          if (joined.length > 1) partSet.add(joined);
+        }
       }
+      if (w.length === 1 || w[w.length - 1] === 'js') {
+        const stem = rawKey(low);
+        if (stem.length > 1) {
+          for (const v of [stem, `${stem}.js`, `${stem}js`]) {
+            if (skillKey(v) === skillKey(low) && v.length > 1) {
+              partSet.add(v);
+            }
+          }
+        }
+      }
+      if (partSet.size >= MAX_SPELLINGS_PER_SKILL) break;
+    }
+
+    let count = 0;
+    for (const item of partSet) {
+      if (count++ >= MAX_SPELLINGS_PER_SKILL) break;
+      out.add(item);
     }
   }
   return [...out];
@@ -173,7 +280,13 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
     const mineKeys = new Set(mine.map(skillKey));
     // Same skill, or one names the other as a whole word ("AWS" and "AWS Lambda", "React" and "React Native").
     const mineLow = mine.map((m) => m.toLowerCase());
-    const has = (s: string) => mineKeys.has(skillKey(s)) || mineLow.some((m) => hasWord(s.toLowerCase(), m) || hasWord(m, s.toLowerCase()));
+    const has = (s: string) => {
+      if (mineKeys.has(skillKey(s))) return true;
+      const slow = s.toLowerCase();
+      // Single-character skills (e.g. 'c', 'r') must not match longer skills via word containment ('c' vs 'c++')
+      if (slow.length <= 1) return false;
+      return mineLow.some((m) => m.length > 1 && (hasWord(slow, m) || hasWord(m, slow)));
+    };
     const hit = theirs.filter(has);
     have = hit; missing = theirs.filter((s) => !has(s));
     matched = hit.length; total = theirs.length; skills = Math.min(matched / Math.min(total, SKILL_CAP), 1);

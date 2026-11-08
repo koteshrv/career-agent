@@ -16,6 +16,42 @@ describe('matchScore: skills', () => {
     expect(skillKey('C++')).not.toBe(skillKey('C'));
     expect(skillKey('Java')).not.toBe(skillKey('JavaScript'));
   });
+  it('canonicalizes skill aliases from skills.json and counts them as have-skills in matchScore', () => {
+    const pairs: [string, string][] = [
+      ['JS', 'JavaScript'],
+      ['Postgres', 'PostgreSQL'],
+      ['k8s', 'Kubernetes'],
+      ['reactjs', 'React'],
+    ];
+    for (const [alias, canonical] of pairs) {
+      expect(skillKey(alias), `${alias} = ${canonical}`).toBe(skillKey(canonical));
+      // candidate has alias, job has canonical
+      const r1 = matchScore({ skills: [alias] }, { skills: [canonical] }, null);
+      expect(r1.skills_matched).toBe(1);
+      expect(r1.skills_have).toEqual([canonical]);
+      expect(r1.skills_missing).toEqual([]);
+
+      // candidate has canonical, job has alias
+      const r2 = matchScore({ skills: [canonical] }, { skills: [alias] }, null);
+      expect(r2.skills_matched).toBe(1);
+      expect(r2.skills_have).toEqual([alias]);
+      expect(r2.skills_missing).toEqual([]);
+    }
+  });
+  it('prevents false match between c and c++', () => {
+    expect(skillKey('c')).not.toBe(skillKey('c++'));
+    expect(skillKey('C')).not.toBe(skillKey('C++'));
+
+    const r1 = matchScore({ skills: ['c'] }, { skills: ['c++'] }, null);
+    expect(r1.skills_matched).toBe(0);
+    expect(r1.skills_have).toEqual([]);
+    expect(r1.skills_missing).toEqual(['c++']);
+
+    const r2 = matchScore({ skills: ['c++'] }, { skills: ['c'] }, null);
+    expect(r2.skills_matched).toBe(0);
+    expect(r2.skills_have).toEqual([]);
+    expect(r2.skills_missing).toEqual(['c']);
+  });
   it('caps the lists at 8 and dedupes the job list', () => {
     const many = Array.from({ length: 12 }, (_, i) => `Tool${i}`);
     const r = matchScore({ skills: ['python'] }, { skills: ['Python', 'python', ...many] }, null);
@@ -128,6 +164,24 @@ describe('stage 1 skill spellings (for jobs.skills &&)', () => {
     expect(s.every((v) => v === v.toLowerCase().trim())).toBe(true);
     expect(s).not.toContain('c');
     expect(skillSpellings([])).toEqual([]);
+  });
+  it('expands aliases from skills.json into stage 1 spellings', () => {
+    const s = skillSpellings(['JS', 'Postgres', 'reactjs']);
+    expect(s).toContain('javascript');
+    expect(s).toContain('js');
+    expect(s).toContain('postgresql');
+    expect(s).toContain('postgres');
+    expect(s).toContain('react');
+    expect(s).toContain('reactjs');
+  });
+  it('does not expand single-character aliases and bounds spellings per skill', () => {
+    expect(skillSpellings(['c'])).toEqual(['c']);
+    expect(skillSpellings(['r'])).toEqual(['r']);
+    expect(skillSpellings(['C++'])).not.toContain('c');
+
+    // Bounded spellings per skill
+    const spellings = skillSpellings(['CAD']);
+    expect(spellings.length).toBeLessThanOrEqual(30);
   });
 });
 
