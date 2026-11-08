@@ -964,5 +964,3 @@ CREATE TABLE IF NOT EXISTS user_page_scores (
     scored_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, fingerprint)
 );
-
-CREATE INDEX IF NOT EXISTS idx_user_page_scores_scored_at ON user_page_scores(scored_at);
