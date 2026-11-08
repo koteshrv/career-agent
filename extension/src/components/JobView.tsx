@@ -1,3 +1,4 @@
+import { HOSTED_CONNECT_URL } from '../lib/backend';
 import React from 'react';
 import { RefreshCw, ExternalLink, Bookmark, Zap, Sparkles, Keyboard } from 'lucide-react';
 import { JobDetails, TrackedApplication, ApplicationStatus, CompanySignal, FillReport } from '../types';
@@ -178,14 +179,14 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
 
       <section className="sticky bottom-0 z-10 -mx-3.5 -mb-3.5 mt-auto space-y-2 border-t border-border bg-background px-3.5 pb-3.5 pt-3">
         <div className={`ca-dock ${autofill.busy ? 'ca-dock-busy' : ''}`}>
-          <Button variant="primary" full onClick={naukri ? () => setNaukriNoteFor(job.url) : onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
+          <Button variant="primary" full onClick={naukri ? () => setNaukriNoteFor(job.url) : !signedInAs ? () => chrome.tabs.create({ url: HOSTED_CONNECT_URL }) : onAutofill} disabled={autofill.busy} className="ca-go h-11 text-[14px]">
             {autofill.busy ? <Mark size={22} busy /> : <Zap />}
-            {autofill.busy ? <span key={step} className="ca-step">{STEPS[step]}<span className="ca-dots" /></span> : autofill.message ? 'Autofill again' : 'Autofill this application'}
+            {autofill.busy ? <span key={step} className="ca-step">{STEPS[step]}<span className="ca-dots" /></span> : !signedInAs ? 'Sign in to autofill' : autofill.message ? 'Autofill again' : 'Autofill this application'}
           </Button>
           <div aria-hidden="true" className="ca-bar" />
         </div>
         {naukri && naukriNoteFor === job.url && <p role="status" className="px-0.5 text-[11px] text-muted-foreground">Autofill isn't available on Naukri: it asks its questions in its own chat, which we can't fill. Use Save to pipeline instead.</p>}
-        {!(naukri && naukriNoteFor === job.url) && !autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.</p>}
+        {!(naukri && naukriNoteFor === job.url) && !autofill.busy && !autofill.message && <p className="px-0.5 text-[11px] text-muted-foreground">{signedInAs ? 'Uses up to 0.5 AI credits. Nothing is sent until you press Autofill.' : 'Autofill needs a free CareerAgent account: it fills your resume and answers from there.'}</p>}
         {tracked ? (
           <label className="flex h-9 items-center justify-between rounded-lg border border-border bg-card px-3.5 text-[13px]">
             <span className="text-muted-foreground">In your pipeline</span>
@@ -225,7 +226,7 @@ export const JobView: React.FC<JobViewProps> = ({ job, loading, onRescan, onRemo
                 <Sparkles className="inline size-3 align-[-2px]" /> {signedInAs ? `Signed in as ${signedInAs}. ` : ''}AI answers the questions your profile can't.
               </>
             ) : signedInAs ? (
-              <>Signed in as {signedInAs}. CareerAgent AI is not available right now; autofill still works.</>
+              <>Signed in as {signedInAs}. CareerAgent AI is not available right now.</>
             ) : (
               <button type="button" onClick={onOpenSettings} className="font-medium text-primary hover:underline cursor-pointer">
                 Sign in to CareerAgent to draft answers.

@@ -14,7 +14,7 @@ import {
   addApplication,
   migrateLegacyData,
 } from '../src/lib/storage';
-import { autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
+import { HOSTED_CONNECT_URL, isConnected, freshConnection, autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { listen, request as _request, requestTab, formFrame, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
@@ -28,6 +28,8 @@ void _request;
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id) throw new BridgeError('BAD_PAYLOAD', 'No active tab');
+  // Autofill is for signed-in users: the resume, saved answers and AI all come from the account.
+  if (!isConnected(await freshConnection())) throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent to use autofill. Open Settings and choose Sign in.');
   const [profile, answers, stored, settings, labelKeys, ai] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys(), aiStatus().catch(() => null)]);
   // The resume saved in the extension, else the primary PDF of the signed-in account (so there is nothing to set up twice).
   const resume = stored ?? (await hostedResume());
@@ -88,7 +90,7 @@ export default defineBackground(() => {
   });
 
   chrome.commands?.onCommand.addListener((command) => {
-    if (command === 'autofill') runAutofillOnActiveTab().catch((e) => console.warn('[CareerAgent] Shortcut autofill failed:', e));
+    if (command === 'autofill') runAutofillOnActiveTab().catch((e) => { console.warn('[CareerAgent] Shortcut autofill failed:', e); if (e instanceof BridgeError && e.code === 'NOT_CONNECTED') chrome.tabs.create({ url: HOSTED_CONNECT_URL }); });
   });
 
   // Messages from our own side panel and content scripts
