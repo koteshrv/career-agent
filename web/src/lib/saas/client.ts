@@ -168,10 +168,12 @@ export interface StoredDocument {
   resume_id?: string | null;
   job_id?: string | null;
 }
-/** Today's AI calls per feature and this month's tokens, with the plan's limits for each. */
+/** This month's AI use per feature (jobs scored, or one per call) and tokens. The API has no per-feature daily cap. */
 export interface AiUsage {
   plan: string;
-  today: Record<string, number>;
+  by_feature?: Record<string, number>;
+  /** An older API: today's calls per feature. */
+  today?: Record<string, number>;
   month_tokens: number;
   /** What each feature's daily cap counts: 'calls' or 'jobs'. Absent on an older API. */
   units?: Record<string, string>;

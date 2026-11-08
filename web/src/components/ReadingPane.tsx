@@ -362,6 +362,19 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                 <span className="text-sm font-medium text-foreground">{VERDICT_LABEL[evaluation.verdict]}</span>
                 <span className="text-xs text-muted-foreground">AI triage against your profile · {new Date(evaluation.evaluatedAt).toLocaleDateString()}</span>
               </div>
+              <div
+                role="meter"
+                aria-label={`${score100(evaluation)} out of 100`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={score100(evaluation)}
+                className="mt-2 h-1 overflow-hidden rounded-full bg-muted-foreground/20"
+              >
+                <div
+                  className={cn('h-full rounded-full', evaluation.verdict === 'PASS' ? 'bg-emerald-600 dark:bg-emerald-400' : evaluation.verdict === 'MARGINAL' ? 'bg-amber-600 dark:bg-amber-400' : 'bg-red-600 dark:bg-red-400')}
+                  style={{ width: `${Math.max(0, Math.min(100, score100(evaluation)))}%` }}
+                />
+              </div>
               <p className="mt-1.5 text-sm text-foreground">{evaluation.reason}</p>
               {(evaluation.matches.length > 0 || evaluation.gaps.length > 0) && (
                 <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 2xl:grid-cols-1">

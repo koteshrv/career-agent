@@ -6,6 +6,7 @@ const LABEL: Record<string, string> = {
   tailor: 'Tailored resumes', autofill_map: 'Autofill field mapping',
   draft: 'Drafts', ai_drafts: 'Drafts', drafts: 'Drafts',
   resume_import: 'Resume imports', ai_resume_import: 'Resume imports',
+  draft_answer: 'Answers to form questions', ai_tailor: 'Tailored resumes',
 };
 const label = (k: string) => LABEL[k] ?? k.replace(/^ai_/, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 /** "What costs credits": the response's weights when present, else the beta defaults. */
@@ -36,23 +37,18 @@ function Bar({ used, max, name }: { used: number; max: number; name: string }) {
 }
 
 /**
- * Today's AI calls per feature against the daily caps, and this month's token budget (GET /v1/ai/usage). Nothing on an
+ * This month's AI use per feature (GET /v1/ai/usage), and the token budget on an API without credits. Nothing on an
  * API without the route. An API with monthly credits (shown by <CreditMeter>) keeps the tokens as a safety cap
  * only, so they are not shown next to the credits.
  */
 export function AiUsageMeter({ className }: { className?: string }) {
   const { data } = useAiUsage();
   if (!data) return null;
-  // The API sends per-feature caps as limits.daily (score, draft, tailor, resume_import, autofill_map).
-  // The API sends units inside daily_limits ({ score: { limit, used, unit } }); older builds sent a flat `units` map.
-  const units = data.units ?? (data.daily_limits ? Object.fromEntries(Object.entries(data.daily_limits).map(([k, v]) => [k, v.unit ?? 'calls'])) : undefined);
-  const caps = data.limits?.daily ?? data.limits?.today ?? {};
-  // A feature the plan does not include (cap 0) and that was not used shows nothing, so Free shows no meter at all.
-  const features = [...new Set([...Object.keys(caps), ...Object.keys(data.today ?? {})])].filter((k) => (caps[k] ?? 0) > 0 || (data.today?.[k] ?? 0) > 0);
+  const features = Object.entries(data.by_feature ?? {}).filter(([, n]) => n > 0);
   const monthly = !!(data.usage?.credits || data.usage?.features);
   const budget = monthly ? 0 : data.limits?.month_tokens ?? 0;
   const tokens = data.month_tokens ?? 0;
-  if (budget <= 0 && features.length === 0 && !units && !data.weights) return null;
+  if (budget <= 0 && features.length === 0 && !data.weights && !data.usage?.weights) return null;
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       {budget > 0 && (
@@ -66,25 +62,18 @@ export function AiUsageMeter({ className }: { className?: string }) {
       )}
       {features.length > 0 && (
         <div>
-          <p className="text-sm font-medium text-foreground">{monthly ? 'Daily limits' : 'Today'}</p>
-          <dl className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-3">
-            {features.map((k) => {
-              const used = data.today?.[k] ?? 0;
-              const max = caps[k] ?? 0;
-              return (
-                <div key={k} className="flex flex-col gap-1">
-                  <div className="flex items-baseline justify-between gap-2 text-sm">
-                    <dt className="text-muted-foreground">{label(k)}{units?.[k] === 'jobs' ? ' (jobs)' : ''}</dt>
-                    <dd className="tabular-nums text-foreground">{max > 0 ? `${used} of ${max}${units ? ' a day' : ''}` : used}</dd>
-                  </div>
-                  {max > 0 && <Bar used={used} max={max} name={`${label(k)} today`} />}
-                </div>
-              );
-            })}
+          <p className="text-sm font-medium text-foreground">This month</p>
+          <dl className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+            {features.map(([k, n]) => (
+              <div key={k} className="flex justify-between gap-2">
+                <dt className="text-muted-foreground">{label(k)}</dt>
+                <dd className="tabular-nums text-foreground">{n}</dd>
+              </div>
+            ))}
           </dl>
         </div>
       )}
-      {(units || data.weights || data.usage?.weights) && (
+      {(data.weights || data.usage?.weights) && (
         <div>
           <p className="text-sm font-medium text-foreground">What costs credits</p>
           <ul className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
