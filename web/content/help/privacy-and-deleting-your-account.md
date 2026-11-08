@@ -30,7 +30,7 @@ The [browser extension](/help/browser-extension) still keeps its own copy of you
 
 ## AI features
 
-Match scores, drafts, AI answers and reading your resume send only what each feature needs: your profile, your resume's text, the job posting, and a form's field labels for autofill. A bounded excerpt (first ~2,000 characters) of the resume text is stored with the account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting the account. Don't put information in your profile or resume that you wouldn't want processed this way.
+Match scores, drafts, AI answers and reading your resume send only what each feature needs: your profile, your resume's text, the job posting, and a form's field labels for autofill. Up to 6,000 characters of the resume text are stored with the account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting the account. Don't put information in your profile or resume that you wouldn't want processed this way.
 
 - Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not. Cover letters, cold emails and tailored resumes never include your pay; the browser extension's answer drafts can use both, so an answer to "What is your expected CTC?" can fill it in.
 - Equal-opportunity answers and consent questions are never sent to the AI.

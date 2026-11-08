@@ -608,7 +608,7 @@ export function Profile() {
         title="Resumes"
         description={
           <>
-            The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. A bounded excerpt (first ~2,000 characters) of the resume text is stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
+            The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
             {accountResumes.data && (
               <>
                 {' '}Your account keeps PDFs too, in{' '}

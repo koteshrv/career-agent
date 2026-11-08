@@ -9,7 +9,7 @@ Your resumes and your saved documents live in two different places.
 
 ## On your Profile page
 
-The resumes on your [Profile](/profile) page are kept by the browser extension on your computer. A bounded excerpt (first ~2,000 characters) of the resume text is stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account. Add one PDF for application forms, plus any number of `.tex`, `.md` or `.txt` files to tailor from. Each file can be up to 5 MB. The PDF you mark for uploads is the one attached to application forms. Remove a resume there with its remove button.
+The resumes on your [Profile](/profile) page are kept by the browser extension on your computer. Up to 6,000 characters of the resume text are stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account. Add one PDF for application forms, plus any number of `.tex`, `.md` or `.txt` files to tailor from. Each file can be up to 5 MB. The PDF you mark for uploads is the one attached to application forms. Remove a resume there with its remove button.
 
 ## In your account: saved documents
 

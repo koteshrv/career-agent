@@ -2321,7 +2321,7 @@ paths:
       summary: Resume Text to a Structured Profile
       description: >
         One `resume_import`. Returns the profile shape the CareerAgent clients use, with empty strings for
-        anything the resume does not say. The raw resume text is not stored by this endpoint; a bounded excerpt (~2,000 chars) is saved with the profile for matching embeddings when the profile is saved.
+        anything the resume does not say. The raw resume text is not stored by this endpoint; up to 6,000 chars are saved with the profile for matching embeddings when the profile is saved.
       security:
         - sessionCookie: []
       requestBody:
