@@ -5,7 +5,7 @@ CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Re
 ## Layout
 
 - `src/app.ts` public routes + policy constants; `src/index.ts` boot; `src/migrate.ts` boot-time migration runner; `src/config.ts` env.
-- `src/saas/*` accounts, billing, AI, feed, matching, embed, resume/latex, admin, status. `src/search/` search. `src/latex-worker.ts` second image entrypoint.
+- `src/saas/*` accounts, billing, AI, feed, matching, embed, resume/latex, admin, status. `profile.ts` supports optional `resume_text` (max 6,000 chars, first 2,000 chars in profile embedding). `matching.ts` maintains exact feed snapshot ranking (top 3,000 jobs, 12h TTL in Redis, invalidated on profile change). `src/search/` search. `src/latex-worker.ts` second image entrypoint.
 - `schema.sql` (full schema for empty DBs) + `migrations/NNNN_*.sql` (applied at boot, in name order, one transaction each).
 - `test/` vitest; `openapi.yaml` + `postman/` API reference; `scripts/` one-off tools; `.github/workflows/` CI + image publish.
 

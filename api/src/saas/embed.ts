@@ -266,11 +266,14 @@ export const jobText = (j: { title: string; company: string; location: string | 
 
 /** The query side: what the user wants (roles, headline) and has (skills, summary). Empty when there is nothing. */
 export function profileText(p: Profile): string {
+  const resume = (p.resume_text || p.resumeText || '').replace(/\s+/g, ' ').trim();
+  const resumeExcerpt = resume ? `Resume: ${resume.slice(0, 2000)}` : '';
   const parts = [
     p.target_roles?.length ? `Roles: ${p.target_roles.join(', ')}` : '',
     p.headline ? `Headline: ${p.headline}` : '',
     p.skills?.length ? `Skills: ${p.skills.join(', ')}` : '',
     p.summary ? `Summary: ${p.summary}` : '',
+    resumeExcerpt,
   ].filter(Boolean);
   return parts.length ? `task: search result | query: ${parts.join('\n')}` : '';
 }
