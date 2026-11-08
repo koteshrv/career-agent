@@ -61,7 +61,7 @@ function stubFetch() {
 
 // ---------------------------------------------------------------- helpers
 
-async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: string }> {
+async function signIn(plan: 'free' | 'pro' | 'plus' = 'free'): Promise<{ id: string; cookie: string }> {
   const { rows } = await pool.query('INSERT INTO users (email, email_verified) VALUES ($1, TRUE) RETURNING id', [
     `u${randomBytes(6).toString('hex')}@example.com`,
   ]);
@@ -71,8 +71,8 @@ async function signIn(plan: 'free' | 'pro'): Promise<{ id: string; cookie: strin
   if (plan !== 'free') {
     await pool.query(
       `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount, current_period_end)
-       VALUES ($1, 'razorpay', $2, $3, 'active', 'month', 'INR', 299, NOW() + INTERVAL '20 days')`,
-      [id, `sub_${id}`, plan]
+       VALUES ($1, 'razorpay', $2, $3, 'active', 'month', 'INR', $4, NOW() + INTERVAL '20 days')`,
+      [id, `sub_${id}`, plan, plan === 'plus' ? 149 : 249]
     );
   }
   return { id, cookie: `ca_session=${token}` };
@@ -850,11 +850,12 @@ describe('Telegram alerts', () => {
 
   it('POST /v1/telegram/link is Pro-only and needs the bot configured', async () => {
     const free = await signIn('free');
+    const plus = await signIn('plus');
     const pro = await signIn('pro');
     expect((await json('POST', '/v1/telegram/link', null)).statusCode).toBe(401);
     expect((await json('POST', '/v1/telegram/link', pro.cookie)).statusCode).toBe(503);
     enable();
-    for (const u of [free]) {
+    for (const u of [free, plus]) {
       const res = await json('POST', '/v1/telegram/link', u.cookie);
       expect(res.statusCode).toBe(403);
       expect(res.json().code).toBe('upgrade_required');
@@ -911,7 +912,7 @@ describe('Telegram alerts', () => {
       return { results: jobs.map((j: any) => ({ id: j.id, score: hit(j.title), verdict: 'PASS', reason: `Fits <${j.title}> & more` })) };
     };
   };
-  const prep = async (plan: 'pro' | 'free' = 'pro', profile: object = {}) => {
+  const prep = async (plan: 'pro' | 'free' | 'plus' = 'pro', profile: object = {}) => {
     enable();
     const u = await signIn(plan);
     await putProfile(u.cookie, { target_roles: ['SDE', 'Backend', 'Engineer'], min_score: 75, ...profile });
@@ -998,7 +999,7 @@ describe('Telegram alerts', () => {
     expect(telegramSent[0].text).toContain('Razorpay');
   });
 
-  it('sends nothing to free users, users under their min_score or users who turned instant alerts off', async () => {
+  it('sends nothing to free or plus users, users under their min_score or users who turned instant alerts off', async () => {
     scoreBy({ 'SDE-2': 88 });
     enable();
     const off = await prep('pro', { telegram_instant: false });
@@ -1007,6 +1008,10 @@ describe('Telegram alerts', () => {
     const free = await signIn('free');
     await putProfile(free.cookie, { target_roles: ['SDE'], min_score: 75 });
     await pool.query('INSERT INTO telegram_links (user_id, chat_id) VALUES ($1, 777)', [free.id]);
+    // A plus account also gets nothing (instant alerts require pro entitlement)
+    const plus = await signIn('plus');
+    await putProfile(plus.cookie, { target_roles: ['SDE'], min_score: 75 });
+    await pool.query('INSERT INTO telegram_links (user_id, chat_id) VALUES ($1, 888)', [plus.id]);
     process.env.MATCH_ALL_USERS = 'true';
     try {
       await seedJob({ company: 'Razorpay', title: 'SDE-2' });
@@ -1045,6 +1050,8 @@ describe('Telegram alerts', () => {
     enable();
     const free = await signIn('free');
     expect((await json('POST', '/v1/telegram/test', free.cookie)).statusCode).toBe(403);
+    const plus = await signIn('plus');
+    expect((await json('POST', '/v1/telegram/test', plus.cookie)).statusCode).toBe(403);
     const pro = await signIn('pro');
     expect((await json('POST', '/v1/telegram/test', pro.cookie)).json().code).toBe('not_linked');
     await hook(update(`/start ${await link(pro.cookie)}`));
@@ -1137,3 +1144,84 @@ describe('profile open_to', () => {
     expect((await get('/v1/jobs?country=IN,USA', null, { authorization: `Bearer ${testJwt}` })).statusCode).toBe(400);
   });
 });
+
+describe('Cheap alert pass (POST /v1/cron/alerts)', () => {
+  const SECRET = 'hook-secret_123';
+  const enable = () => {
+    process.env.TELEGRAM_ALERTS_BOT_TOKEN = '123:bot-token';
+    process.env.TELEGRAM_ALERTS_BOT_USERNAME = '@CareerAgentAlertsBot';
+    process.env.TELEGRAM_WEBHOOK_SECRET = SECRET;
+  };
+  const update = (text: string, chatId = 4242) => ({
+    update_id: 1, message: { message_id: 1, text, chat: { id: chatId, type: 'private' }, from: { id: chatId, username: 'asha' } },
+  });
+  const hook = (body: object) =>
+    app.inject({
+      method: 'POST', url: `/v1/telegram/webhook/${SECRET}`, payload: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': SECRET },
+    });
+  const link = async (cookie: string) => {
+    const res = await json('POST', '/v1/telegram/link', cookie);
+    return new URL(res.json().url).searchParams.get('start')!;
+  };
+
+  it('cheap alert pass sends alerts to Pro users without LLM calls and updates last_alert_at; Plus users are skipped', async () => {
+    enable();
+    telegramSent = [];
+    geminiBodies = [];
+
+    // Missing cron token is rejected (404 like other cron routes)
+    const unauth = await app.inject({ method: 'POST', url: '/v1/cron/alerts' });
+    expect(unauth.statusCode).toBe(404);
+
+    // Create a Pro user with Telegram linked
+    const pro = await signIn('pro');
+    await putProfile(pro.cookie, {
+      target_roles: ['Staff Engineer', 'Architect'],
+      min_score: 50,
+      telegram_instant: true,
+    });
+    await hook(update(`/start ${await link(pro.cookie)}`, 4242));
+
+    // Create a Plus user with Telegram linked
+    const plus = await signIn('plus');
+    await putProfile(plus.cookie, {
+      target_roles: ['Staff Engineer', 'Architect'],
+      min_score: 50,
+      telegram_instant: true,
+    });
+    await pool.query('INSERT INTO telegram_links (user_id, chat_id) VALUES ($1, 9999)', [plus.id]);
+
+    // Seed jobs matching the roles
+    await seedJob({ company: 'Acme Corp', title: 'Staff Engineer', location: 'Bengaluru' });
+    await seedJob({ company: 'Beta Corp', title: 'Principal Architect', location: 'Remote' });
+
+    // Run the cheap alert pass
+    const res = await app.inject({ method: 'POST', url: '/v1/cron/alerts', headers: CRON });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.users).toBe(1); // Only pro user evaluated
+    expect(body.alerted).toBe(1);
+    expect(body.jobs).toBe(2);
+
+    // No LLM was called!
+    expect(geminiBodies).toHaveLength(0);
+
+    // Pro user received telegram alerts
+    expect(telegramSent.length).toBeGreaterThan(0);
+    expect(telegramSent.every((msg) => msg.chat_id === '4242')).toBe(true);
+
+    // Pro user's last_alert_at is now set
+    const { rows } = await pool.query('SELECT last_alert_at FROM user_profiles WHERE user_id = $1', [pro.id]);
+    expect(rows[0].last_alert_at).not.toBeNull();
+
+    // Running again without new jobs sends no new alerts
+    telegramSent = [];
+    const res2 = await app.inject({ method: 'POST', url: '/v1/cron/alerts', headers: CRON });
+    expect(res2.statusCode).toBe(200);
+    expect(res2.json().alerted).toBe(0);
+    expect(res2.json().jobs).toBe(0);
+    expect(telegramSent).toHaveLength(0);
+  });
+});
+

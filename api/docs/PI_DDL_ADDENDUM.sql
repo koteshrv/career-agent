@@ -14,3 +14,7 @@ CREATE TABLE IF NOT EXISTS autofill_label_seen (
 --   ALTER PUBLICATION <name> ADD TABLE autofill_label_seen;
 --   ALTER SUBSCRIPTION <name> REFRESH PUBLICATION;   -- on the Pi
 -- autofill_label_cache and autofill_reports already replicate; new columns on the cache need the Pi columns first (above).
+
+-- 0072_alerts_last_alert_at:
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS last_alert_at TIMESTAMP WITH TIME ZONE;
+

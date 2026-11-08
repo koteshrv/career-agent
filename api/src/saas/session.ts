@@ -7,12 +7,10 @@ import { getSubscription } from './billing';
 import { accountFor, entitlementsFor, getUsage, type CreditKind } from './credits';
 
 // Shapes the web client reads (career-agent-web src/lib/saas/types.ts).
-// One paid plan, Pro (migration 0067 renamed the old 'basic' rows). Web builds still send 'basic'; it is read as 'pro'.
-export type PlanId = 'free' | 'pro';
-// Only features with a route behind them: an entitlement the API cannot
-// serve is a promise to the client it has to break. ai_requests.feature is a
-// plain text column, so rows logged under a retired name stay readable.
-export type Feature = 'ai_evaluate' | 'ai_drafts' | 'ai_resume_import' | 'ai_tailor';
+// Two paid plans: plus and pro (legacy basic is read as pro).
+export type PlanId = 'free' | 'plus' | 'pro';
+// Features and entitlements: AI features shared by plus and pro; instant_alerts is pro only.
+export type Feature = 'ai_evaluate' | 'ai_drafts' | 'ai_resume_import' | 'ai_tailor' | 'instant_alerts';
 export interface User {
   id: string;
   email: string;

@@ -6,6 +6,7 @@ import { statusRoutes } from './status';
 
 import { adminExtraRoutes } from './adminExtras';
 import { aiRoutes } from './ai';
+import { alertsRoutes } from './alerts';
 import { autofillReportRoutes } from './autofillReports';
 import { authRoutes } from './auth';
 import { billingRoutes } from './billing';
@@ -114,6 +115,7 @@ export async function saasPlugin(app: FastifyInstance) {
   await app.register(pushRoutes);
   await app.register(resumeRoutes);
   await app.register(telegramRoutes);
+  await app.register(alertsRoutes);
 
   // Public, for the web app: where to get the extension and which id to message. EXTENSION_STORE_URL unset (not
   // published yet) leaves storeUrl out.

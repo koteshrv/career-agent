@@ -29,11 +29,14 @@ export function creditWeights(): Record<CreditKind, number> {
 }
 
 /** A plan's credits a month (an integer >= 0). */
-const CREDITS: Record<PlanId, [string[], number]> = {
-  free: [['AI_CREDITS_FREE'], 10], pro: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], 400],
+const CREDITS: Record<PlanId, [string[], number]> & { basic?: [string[], number] } = {
+  free: [['AI_CREDITS_FREE'], 10],
+  plus: [['AI_CREDITS_PLUS'], 200],
+  pro: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], 400],
+  basic: [['AI_CREDITS_PRO', 'AI_CREDITS_BASIC'], 400],
 };
-export function planCredits(plan: PlanId): number {
-  const [names, fallback] = CREDITS[plan];
+export function planCredits(plan: PlanId | 'basic'): number {
+  const [names, fallback] = CREDITS[plan] ?? CREDITS.pro;
   const raw = names.map((k) => process.env[k]).find((v) => v);
   const n = Number(raw);
   return raw && Number.isInteger(n) && n >= 0 ? n : fallback;
@@ -53,12 +56,14 @@ const PLAN_FEATURES: Feature[] = ['ai_evaluate', 'ai_drafts', 'ai_resume_import'
 /**
  * Contract section 7, the server's single definition. With `credits` (the account's monthly credits) every plan gets
  * the metered features while it has a pool, so AI_CREDITS_FREE=0 takes AI off Free (403 upgrade_required). Without,
- * the plan alone: background matching passes none, so it stays Pro-only.
+ * the plan alone: background matching passes none, so it stays paid-only. Pro additionally gets instant_alerts.
  */
-// ponytail: bonus credits do not count here, so with AI_CREDITS_FREE=0 a Free account cannot spend referral credits;
-// pass included + bonus if Free ever goes to 0.
-export const entitlementsFor = (plan: PlanId, credits?: number): Feature[] =>
-  (credits === undefined ? plan === 'pro' : credits > 0) ? [...PLAN_FEATURES] : [];
+export const entitlementsFor = (plan: PlanId | 'basic', credits?: number): Feature[] => {
+  const hasAi = credits === undefined ? plan !== 'free' : credits > 0;
+  const features: Feature[] = hasAi ? [...PLAN_FEATURES] : [];
+  if (plan === 'pro' || plan === 'basic') features.push('instant_alerts');
+  return features;
+};
 
 export function addMonths(d: Date, n: number): Date {
   const r = new Date(d);

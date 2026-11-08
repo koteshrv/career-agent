@@ -6,7 +6,7 @@ import { secretEquals } from '../app';
 import { config } from '../config';
 import { checkRateLimit, redis } from '../redis';
 import { cleanReason } from './ai';
-import { accountFor } from './credits';
+import { accountFor, entitlementsFor } from './credits';
 import { requireUser, SaasError } from './session';
 
 /**
@@ -110,21 +110,38 @@ const underLimits = async (userId: string) => {
  * Over the hourly/daily message limit the alert is skipped, not queued. Sent jobs are recorded after the send. One user at
  * a time (Telegram allows about 30 messages a second across all chats). Never throws; returns messages delivered.
  */
-export async function sendInstantAlerts(alerts: { userId: string; jobIds: string[] }[], log: FastifyBaseLogger): Promise<number> {
+export async function sendInstantAlerts(
+  alerts: { userId: string; jobIds?: string[]; jobs?: AlertJob[] }[],
+  log: FastifyBaseLogger
+): Promise<number> {
   if (!bot() || !alerts.length) return 0;
   let sent = 0;
-  for (const { userId, jobIds } of alerts) {
+  for (const { userId, jobIds, jobs: providedJobs } of alerts) {
     try {
+      if (!entitlementsFor((await accountFor(userId)).plan).includes('instant_alerts')) continue;
       const { rows: link } = await pool.query('SELECT chat_id::text FROM telegram_links WHERE user_id = $1 AND blocked_at IS NULL', [userId]);
       if (!link[0]) continue;
-      const { rows: jobs } = await pool.query<AlertJob>(
-        `SELECT s.job_id::text, j.title, j.company, j.location, s.score, COALESCE(s.reason, s.verdict) AS reason, j.apply_url
-         FROM user_job_scores s JOIN jobs j ON j.id = s.job_id
-         WHERE s.user_id = $1 AND s.job_id = ANY($2::uuid[]) AND j.status = 'active'
-           AND NOT EXISTS (SELECT 1 FROM telegram_alerts a WHERE a.user_id = s.user_id AND a.job_id = s.job_id)
-         ORDER BY s.score DESC, s.scored_at DESC`,
-        [userId, jobIds]
-      );
+      let jobs: AlertJob[];
+      if (providedJobs && providedJobs.length) {
+        const { rows: already } = await pool.query<{ job_id: string }>(
+          'SELECT job_id::text FROM telegram_alerts WHERE user_id = $1 AND job_id = ANY($2::uuid[])',
+          [userId, providedJobs.map((j) => j.job_id)]
+        );
+        const alreadySet = new Set(already.map((r) => r.job_id));
+        jobs = providedJobs.filter((j) => !alreadySet.has(j.job_id));
+      } else if (jobIds && jobIds.length) {
+        const { rows } = await pool.query<AlertJob>(
+          `SELECT s.job_id::text, j.title, j.company, j.location, s.score, COALESCE(s.reason, s.verdict) AS reason, j.apply_url
+           FROM user_job_scores s JOIN jobs j ON j.id = s.job_id
+           WHERE s.user_id = $1 AND s.job_id = ANY($2::uuid[]) AND j.status = 'active'
+             AND NOT EXISTS (SELECT 1 FROM telegram_alerts a WHERE a.user_id = s.user_id AND a.job_id = s.job_id)
+           ORDER BY s.score DESC, s.scored_at DESC`,
+          [userId, jobIds]
+        );
+        jobs = rows;
+      } else {
+        continue;
+      }
       for (const [text, covered] of instantAlertMessages(jobs)) {
         if (!(await underLimits(userId))) break;
         const result = await sendTo(userId, link[0].chat_id, text, log);
@@ -156,7 +173,9 @@ export async function telegramRoutes(app: FastifyInstance) {
 
   app.post('/v1/telegram/link', async (request) => {
     const user = await requireUser(request);
-    if ((await accountFor(user.id)).plan !== 'pro') throw new SaasError(403, 'upgrade_required', 'Telegram alerts need CareerAgent Pro.');
+    if (!entitlementsFor((await accountFor(user.id)).plan).includes('instant_alerts')) {
+      throw new SaasError(403, 'upgrade_required', 'Telegram alerts need CareerAgent Pro.');
+    }
     const b = bot();
     if (!b) throw new SaasError(503, 'unavailable', 'Telegram alerts are not available yet.');
     // 24 base64url characters: within the 64 a /start parameter may carry, all of them allowed there.
@@ -168,7 +187,9 @@ export async function telegramRoutes(app: FastifyInstance) {
   // "Send test alert": one message to the linked chat, not counted against the alert limits (5 an hour).
   app.post('/v1/telegram/test', async (request, reply) => {
     const user = await requireUser(request);
-    if ((await accountFor(user.id)).plan !== 'pro') throw new SaasError(403, 'upgrade_required', 'Telegram alerts need CareerAgent Pro.');
+    if (!entitlementsFor((await accountFor(user.id)).plan).includes('instant_alerts')) {
+      throw new SaasError(403, 'upgrade_required', 'Telegram alerts need CareerAgent Pro.');
+    }
     const { rows } = await pool.query('SELECT chat_id::text, blocked_at FROM telegram_links WHERE user_id = $1', [user.id]);
     if (!rows[0]) throw new SaasError(409, 'not_linked', 'Connect Telegram first.');
     if (rows[0].blocked_at) throw new SaasError(409, 'telegram_blocked', 'Telegram blocked the bot. Connect again to get alerts.');

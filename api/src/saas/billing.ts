@@ -27,12 +27,13 @@ const PERIOD_DAYS: Record<BillingInterval, number> = { month: 30, quarter: 91, y
 const TOTAL_COUNT: Record<BillingInterval, number> = { month: 120, quarter: 40, year: 10 };
 
 export type PaidPlan = Exclude<PlanId, 'free'>;
-// What is sold: Pro, monthly. Quarterly and yearly rows from before stay valid until their period ends.
-const SOLD: [PaidPlan, BillingInterval][] = [['pro', 'month']];
+// What is sold: Plus and Pro, monthly passes. Quarterly and yearly rows from before stay valid until their period ends.
+const SOLD: [PaidPlan, BillingInterval][] = [['plus', 'month'], ['pro', 'month']];
 
 /** The renewing subscription's price in rupees (the whole amount charged; no GST), or 0 when that interval is not sold. */
-export function priceOf(_plan: PaidPlan, interval: BillingInterval): number {
-  return interval === 'month' ? config.priceInrProMonthly : 0;
+export function priceOf(plan: PaidPlan, interval: BillingInterval): number {
+  if (interval !== 'month') return 0;
+  return plan === 'plus' ? config.priceInrPlusMonthly : config.priceInrProMonthly;
 }
 
 /** The passes on sale: INR only (USD waits for Stripe). Passes are one-time payments, so no Razorpay plan id is needed. */
@@ -80,7 +81,7 @@ async function currentRow(userId: string): Promise<SubscriptionRow | null> {
 }
 
 /**
- * Plan follows contract section 7: active → Pro; past_due
+ * Plan follows contract section 7: active → that plan (plus or pro); past_due
  * → that plan until period end + 3 days; canceled → until period end;
  * otherwise Free. A one-time payment is active with cancel_at_period_end. An active row
  * cancelled at cycle end waits for subscription.cancelled, but is over at
@@ -91,12 +92,12 @@ export async function getSubscription(userId: string): Promise<Subscription> {
   if (!row) return NO_SUBSCRIPTION;
   const end = row.current_period_end?.getTime() ?? 0;
   const now = Date.now();
-  const pro =
+  const active =
     (row.status === 'active' && !(row.cancel_at_period_end && now >= end)) ||
     (row.status === 'past_due' && now < end + PAST_DUE_GRACE_MS) ||
     (row.status === 'canceled' && now < end);
   return {
-    plan: pro ? 'pro' : 'free',
+    plan: active ? (row.plan === 'plus' ? 'plus' : 'pro') : 'free',
     status: row.status === 'created' ? 'none' : row.status,
     interval: row.interval,
     currency: row.currency,
@@ -105,7 +106,7 @@ export async function getSubscription(userId: string): Promise<Subscription> {
     provider: row.provider,
     pastDue: row.status === 'past_due',
     once: row.once,
-    nextPlan: pro ? row.next_plan : null,
+    nextPlan: active ? row.next_plan : null,
   };
 }
 
@@ -148,7 +149,7 @@ async function cancelOtherSubscriptions(userId: string, keepId: string, log?: Fa
     );
     if (!closed.rowCount) continue;
     log?.warn({ subscriptionId: row.provider_subscription_id, userId }, 'Cancelled a second live subscription');
-    if (row.status === 'active') await refundUnused(row, log);
+    if (row.status === 'active' && !row.once) await refundUnused(row, log);
   }
 }
 
@@ -260,15 +261,15 @@ type Queryable = { query: typeof pool.query };
  */
 async function grantOnce(db: Queryable, row: SubscriptionRow, payment: RazorpayPayment): Promise<string | null> {
   const now = new Date();
-  // A second pass paid while one is live (an order created earlier) continues that pass: same period start, so the
-  // AI credit pool keyed on it does not reset. The end is a full period from now; the older pass is refunded for its unused part.
-  const live = await db.query<{ current_period_start: Date }>(
-    `SELECT current_period_start FROM subscriptions
+  // An upgrade to a new plan starts fresh now. A second pass of the same plan keeps the existing start so credits don't reset early.
+  const live = await db.query<{ current_period_start: Date; plan: PaidPlan }>(
+    `SELECT current_period_start, plan FROM subscriptions
      WHERE user_id = $1 AND id <> $2 AND status IN ('active', 'past_due') AND current_period_end > now()
      ORDER BY current_period_start LIMIT 1`,
     [row.user_id, row.id]
   );
-  const start = live.rows[0] ? new Date(live.rows[0].current_period_start) : now;
+  const samePlan = live.rows[0] && live.rows[0].plan === row.plan;
+  const start = samePlan ? new Date(live.rows[0].current_period_start) : now;
   // The monthly pass is sold and shown as 30 days (pricing page, terms), so it lasts exactly 30 days, not a calendar month.
   const end = row.interval === 'quarter' ? addMonths(now, 3) : new Date(now.getTime() + PERIOD_DAYS.month * 86_400_000);
   const { rows } = await db.query(
@@ -302,20 +303,21 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply) {
   const body = (request.body ?? {}) as { plan?: unknown; interval?: unknown; currency?: unknown; mode?: unknown };
   const { interval, mode } = body;
   const asked = body.plan ?? 'pro';
-  const plan: PaidPlan = 'pro';
+  const plan: PaidPlan = asked === 'basic' ? 'pro' : (asked as PaidPlan);
   const currency = body.currency ?? 'INR';
-  if ((asked !== 'pro' && asked !== 'basic') || (interval !== 'month' && interval !== 'quarter') ||
+  if ((asked !== 'pro' && asked !== 'plus' && asked !== 'basic') || (interval !== 'month' && interval !== 'quarter') ||
       (currency !== 'INR' && currency !== 'USD') || (mode !== undefined && mode !== 'subscription' && mode !== 'once')) {
     return fail(reply, 400, 'invalid_input', 'Choose a plan, a billing interval and INR or USD.');
   }
-  // The web always asks for a one-time pass (mode 'once'); a renewing subscription needs Razorpay plan ids, which production does not have.
+  // The web always asks for a one-time pass (mode 'once'); Razorpay passes are one-time orders created at an amount by the API
+  // (pricing.ts decides it; no Razorpay plan ids are needed, as confirmed here). A renewing subscription needs Razorpay plan ids.
   const once = mode === 'once';
   if (currency === 'USD') {
     // ponytail: Stripe is not built yet; USD answers 501 until it ships.
     return fail(reply, 501, 'not_implemented', 'Payments in USD are not available yet. Please pay in INR.');
   }
-  // The one-time Pro pass is priced by src/saas/pricing.ts (early-joiner price, then list); never by the client.
-  const amount = interval === 'month' && once ? (await currentPrice()).rupees : priceOf(plan, interval);
+  // The one-time pass is priced by src/saas/pricing.ts (offer price from env/config, then list); never by the client.
+  const amount = interval === 'month' && once ? (await currentPrice(plan)).rupees : priceOf(plan, interval);
   const planEnv = PLAN_ENV(plan, interval, currency);
   const planId = once ? '' : env(planEnv);
   if (amount <= 0) return fail(reply, 400, 'invalid_input', 'That plan is not available.');
@@ -324,12 +326,16 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply) {
     return fail(reply, 503, 'internal', UNAVAILABLE);
   }
 
-  // Only Free buys: there is one paid plan.
+  // Free accounts buy Plus or Pro; active Plus users may upgrade to Pro (new pass replaces and unused days of Plus are not refunded).
   const current = await getSubscription(user.id);
-  if (current.plan !== 'free') {
-    return fail(reply, 409, 'already_subscribed', current.pastDue
-      ? 'Your subscription has a payment due. Update the payment method first.'
-      : 'You already have Pro.');
+  if (current.pastDue) {
+    return fail(reply, 409, 'already_subscribed', 'Your subscription has a payment due. Update the payment method first.');
+  }
+  if (current.plan === 'pro') {
+    return fail(reply, 409, 'already_subscribed', 'You already have Pro.');
+  }
+  if (current.plan === 'plus' && plan === 'plus') {
+    return fail(reply, 409, 'already_subscribed', 'You already have Plus.');
   }
 
   const allowed = await checkRateLimit(user.id, 5, 600, 'billing-checkout').catch(() => true);
@@ -353,12 +359,13 @@ async function beginCheckout(request: FastifyRequest, reply: FastifyReply) {
   }
   // Past the grace period a past_due subscription is Free but still live: the provider keeps retrying the charge.
   // One cancelled at cycle end whose period is over is not: Razorpay charges it no more.
-  const live = await pool.query(
-    `SELECT 1 FROM subscriptions WHERE user_id = $1 AND status IN ('active', 'past_due')
+  // Allow Plus -> Pro upgrade even when Plus is currently live.
+  const live = await pool.query<{ plan: PaidPlan }>(
+    `SELECT plan FROM subscriptions WHERE user_id = $1 AND status IN ('active', 'past_due')
        AND NOT (cancel_at_period_end AND current_period_end <= now())`,
     [user.id]
   );
-  if (live.rowCount) {
+  if (live.rows.some((r) => r.plan === 'pro' || (r.plan === 'plus' && plan === 'plus'))) {
     return fail(reply, 409, 'already_subscribed', 'Your subscription has a payment due. Update the payment method, or cancel it before starting a new one.');
   }
 
@@ -506,18 +513,20 @@ async function cancel(request: FastifyRequest, reply: FastifyReply) {
 async function invoices(request: FastifyRequest) {
   const user = await requireUser(request);
   const { rows } = await pool.query(
-    `SELECT i.id, i.issued_at, i.amount, i.currency, i.status, i.url, (s.plan = 'pro' AND s.once) AS pass
+    `SELECT i.id, i.issued_at, i.amount, i.currency, i.status, i.url, s.plan, s.once
      FROM invoices i LEFT JOIN subscriptions s ON s.id = i.subscription_id WHERE i.user_id = $1 ORDER BY i.issued_at DESC`,
     [user.id]
   );
-  // A Pro pass receipt shows the list price, the early-joiner discount and the amount paid (amount).
-  // ponytail: the list price is today's, not stored per invoice; store it if LIST_PRICE_PAISE ever changes.
-  const list = listPaise() / 100;
-  return rows.map((r) => ({
-    id: r.id, date: r.issued_at.toISOString(), amount: Number(r.amount), currency: r.currency, status: r.status, url: r.url,
-    // Not on an older pass bought above today's list price (the retired 249 tier).
-    ...(r.pass && r.currency === 'INR' && Number(r.amount) <= list ? { list_price: list, discount: Math.max(0, list - Number(r.amount)) } : {}),
-  }));
+  // A pass receipt shows the list price, the offer discount and the amount paid (amount).
+  return rows.map((r) => {
+    const isPass = r.once && (r.plan === 'pro' || r.plan === 'plus');
+    const plan: PaidPlan = r.plan === 'plus' ? 'plus' : 'pro';
+    const list = listPaise(plan) / 100;
+    return {
+      id: r.id, date: r.issued_at.toISOString(), amount: Number(r.amount), currency: r.currency, status: r.status, url: r.url,
+      ...(isPass && r.currency === 'INR' && Number(r.amount) <= list ? { list_price: list, discount: Math.max(0, list - Number(r.amount)) } : {}),
+    };
+  });
 }
 
 // subscription.authenticated is left out on purpose: the mandate is set up but
@@ -803,10 +812,13 @@ export async function reconcileSubscriptions(
   return { checked: rows.length, updated, failed };
 }
 
-/** planCatalogue() with the one-time Pro pass at today's price (early-joiner or list). */
+/** planCatalogue() with the one-time passes at today's price (offer or list). */
 async function currentCatalogue() {
-  const { rupees } = await currentPrice();
-  return planCatalogue().map((p) => (p.interval === 'month' ? { ...p, amount: rupees } : p));
+  const [plusPrice, proPrice] = await Promise.all([currentPrice('plus'), currentPrice('pro')]);
+  return planCatalogue().map((p) => {
+    if (p.interval !== 'month') return p;
+    return { ...p, amount: p.plan === 'plus' ? plusPrice.rupees : proPrice.rupees };
+  });
 }
 
 export async function billingRoutes(app: FastifyInstance) {
@@ -824,9 +836,10 @@ export async function billingRoutes(app: FastifyInstance) {
   // 'basic' entry or credits.basic; both mirror Pro (checkout reads 'basic' as 'pro'). Drop them once the web sends 'pro'.
   app.get('/v1/billing/plans', async () => {
     const plans = await currentCatalogue();
+    const proPlan = plans.find((p) => p.plan === 'pro') ?? plans[0];
     return {
-      plans: [...plans, ...plans.map((p) => ({ ...p, plan: 'basic' as const }))],
-      credits: { free: planCredits('free'), pro: planCredits('pro'), basic: planCredits('pro') },
+      plans: [...plans, { ...proPlan, plan: 'basic' as const }],
+      credits: { free: planCredits('free'), plus: planCredits('plus'), pro: planCredits('pro'), basic: planCredits('pro') },
       weights: creditWeights(),
       free_credits: planCredits('free'),
     };

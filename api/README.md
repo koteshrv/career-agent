@@ -24,7 +24,7 @@ The index itself is public and anonymous — nobody signs up to search it or rep
 
 - **Search** — full-text search over title, company, description and extracted skills, with country, workplace and recency filters.
 - **Community moderation** — three distinct clients reporting a job hide it from search and alert the admins (Discord and/or Telegram), who restore it or mark it expired.
-- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, two plans: Free and Pro (one paid plan: a 30-day pass, ₹149 for early joiners then ₹199, no auto-renew), and one weighted pool of AI credits: Free 10 a calendar month, Pro 400 a billing month (`AI_CREDITS_*`), within the daily caps. Background matching, Telegram alerts and the digest are Pro-only. No GST is charged: the prices are the whole amount. `DELETE /v1/account` ends access at once and keeps the account's rows for 90 days (fraud and billing checks only), then `POST /v1/cron/purge-deleted` erases them; invoices stay as payment records with no user attached.
+- **Accounts** — optional, and only for the AI layer: email code or Google/GitHub sign-in, plans: Free, Plus and Pro (two one-time 30-day passes: Plus ₹149 offer / ₹199 list, 200 credits; Pro ₹249 offer / ₹299 list, 400 credits, instant alerts; no auto-renew), and one weighted pool of AI credits: Free 10 a calendar month, Plus 200, Pro 400 a billing month (`AI_CREDITS_*`), within the daily caps. Background matching, Telegram alerts and the digest are Pro-only. No GST is charged: the prices are the whole amount. `DELETE /v1/account` ends access at once and keeps the account's rows for 90 days (fraud and billing checks only), then `POST /v1/cron/purge-deleted` erases them; invoices stay as payment records with no user attached.
 - **Privacy** — client IPs are never stored; only a keyed hash, used to tell reporters apart. AI requests are logged as metadata only: never the prompt, profile, resume or model output.
 
 ### How a request authenticates
@@ -34,7 +34,7 @@ The index itself is public and anonymous — nobody signs up to search it or rep
 | The index (`GET /v1/jobs`, `/v1/companies`, `/v1/countries`, every `POST` contribution route) | `Authorization: Bearer <reader JWT>`, issued by `POST /v1/auth/session` against a Cloudflare Turnstile token. Or `x-api-key: $NODE_API_KEY` for trusted server-to-server callers (the seeder), or `x-node-token: <token>` from `POST /v1/account/node-tokens` for self-hosted installs. |
 | Accounts, billing and AI (`/v1/auth/email/*`, `/v1/auth/oauth/*`, `/v1/account`, `/v1/account/node-tokens`, `/v1/billing/*` except the two below, `/v1/ai/*`, `/v1/profile`, `/v1/matches`, and the account sync routes below) | The `ca_session` cookie (`HttpOnly`, 30 days, sliding, capped at 90). State-changing calls also need an allowlisted `Origin` and a JSON body — see `ALLOWED_ORIGIN`. |
 | `POST /v1/billing/webhooks/razorpay` | `x-razorpay-signature` over the raw body. |
-| `POST /v1/billing/reconcile`, `POST /v1/cron/match`, `POST /v1/cron/digest`, `POST /v1/cron/purge-deleted` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
+| `POST /v1/billing/reconcile`, `POST /v1/cron/alerts`, `POST /v1/cron/match`, `POST /v1/cron/digest`, `POST /v1/cron/purge-deleted` | `x-cron-token: $CRON_TOKEN`. Without a match it answers `404`. |
 | `POST /v1/digest/unsubscribe?token=` | The signed token in the digest's `List-Unsubscribe` header (RFC 8058 one-click). No session. |
 | `POST /v1/telegram/webhook/:secret` | `TELEGRAM_WEBHOOK_SECRET`, both as the last path segment and in Telegram's `X-Telegram-Bot-Api-Secret-Token` header. Otherwise `404`. |
 | `GET /v1/config` | None (public, `Cache-Control: public, max-age=300`). |
@@ -81,18 +81,19 @@ Accounts, billing and the paid AI layer:
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /v1/auth/session` | The signed-in user, subscription (`plan` free/pro, `once`, `nextPlan`), AI credit usage and entitlements |
+| `GET /v1/auth/session` | The signed-in user, subscription (`plan` free/plus/pro, `once`, `nextPlan`), AI credit usage and entitlements |
 | `POST /v1/auth/email/start` | Email a six-digit sign-in code |
 | `POST /v1/auth/email/verify` | Exchange the code for a session cookie |
 | `GET /v1/auth/oauth/{google,github}` | Start an OAuth sign-in (PKCE) |
 | `GET /v1/auth/oauth/{provider}/callback` | Finish it and redirect back to the web app |
 | `POST /v1/auth/signout` | End this session |
-| `POST /v1/billing/checkout` | `{plan?: 'pro', interval: 'month', currency, mode?: 'subscription'\|'once'}`: buy Pro, with `mode:'once'` a Razorpay order for 30 days with no auto-renew. `plan` defaults to `pro`; `basic` (web builds before migration 0067) is read as `pro`. A paid account gets 409 `already_subscribed`. INR only so far |
-| `POST /v1/billing/change-plan` | Legacy (web builds before 0067): the same as checkout; there is one paid plan, so a paid account gets 409 |
-| `POST /v1/billing/confirm` | Confirm the payment Checkout.js returned: a subscription's `payment_id\|subscription_id` signature, or an order's `order_id\|payment_id`, after which the payment is fetched and must be captured, for the order, at the full price |
+| `POST /v1/billing/checkout` | `{plan?: 'plus'|'pro', interval: 'month', currency, mode?: 'subscription'|'once'}`: buy Plus or Pro, with `mode:'once'` a Razorpay order for 30 days with no auto-renew. `plan` defaults to `pro`; `basic` (web builds before migration 0067) is read as `pro`. Allows upgrading Plus -> Pro (replaces pass, unused days not refunded). Buying the same active plan gets 409 `already_subscribed`. INR only so far |
+| `POST /v1/billing/change-plan` | Legacy (web builds before 0067): the same as checkout |
+| `POST /v1/billing/confirm` | Confirm the payment Checkout.js returned: a subscription's `payment_id|subscription_id` signature, or an order's `order_id|payment_id`, after which the payment is fetched and must be captured, for the order, at the full price |
 | `POST /v1/billing/subscription/cancel` | Cancel at the end of the paid period (a `past_due` one ends now). Razorpay cannot undo a cancellation: to continue after the period, subscribe again |
 | `GET /v1/billing/invoices` | This account's invoices |
-| `GET /v1/billing/plans` | Public: the plans on sale (`{plan, interval, currency, amount}`: Pro `month` at today's pass price, listed again as `basic` for web builds before 0067), `credits: {free, pro, basic}` (`basic` mirrors `pro`), the `weights`, and `free_credits` (Free's credits, for older web builds) |
+| `GET /v1/pricing` | Public: two-tier pricing details (`{ currency: 'INR', validity_days: 30, tiers: [{ id, name, list, price, credits, instant_alerts, offer: { active } }], per_action: [...] }`), with legacy fields `price`, `list`, `credits`, `early` mirroring Pro for older web builds |
+| `GET /v1/billing/plans` | Public: the plans on sale (`{plan, interval, currency, amount}`: Pro and Plus `month` at current pass prices, Pro listed again as `basic` for web builds before 0067), `credits: {free, plus, pro, basic}` (`basic` mirrors `pro`), the `weights`, and `free_credits` (Free's credits, for older web builds) |
 | `POST /v1/billing/webhooks/razorpay` | Provider webhook (signature-verified); the events to register are under [Razorpay setup](#razorpay-setup). A full refund ends Pro at once and cancels the subscription. |
 | `POST /v1/billing/reconcile` | Cron: re-check subscriptions against the provider |
 | `POST /v1/ai/evaluate` | Score up to 20 jobs against a profile (1 credit each); scores for CareerAgent jobs are kept in the account (`GET /v1/scores`), replacing an earlier score of the same job |
@@ -109,6 +110,7 @@ Accounts, billing and the paid AI layer:
 | `GET /v1/matches/candidates` | Stage 1 alone, no AI: up to `limit` (default 50, max 200) likely matches, best first, `{ mode: 'vector' \| 'keyword', candidates: [{ job, similarity, score }] }`; `score` is set once stage 2 scored the job |
 | `POST /v1/cron/embed` | Cron: embed new or changed active jobs and changed profiles (pgvector only) |
 | `POST /v1/cron/match` | Cron: score new jobs for every Pro user with a profile (its own daily allowance, not the monthly ones) |
+| `POST /v1/cron/alerts` | Cron: cheap instant alerts pass for Pro users with Telegram or push enabled (stage 1 matching, no LLM calls) |
 | `POST /v1/cron/digest` | Cron: email each Pro user who turned the digest on their unemailed matches (daily, or weekly on their weekday) |
 | `POST /v1/cron/purge-deleted` | Cron: hard-delete accounts deleted more than 90 days ago, `{ purged }` |
 | `GET`/`POST /v1/digest/unsubscribe` | Unsubscribe page / one-click unsubscribe from the digest |
@@ -119,6 +121,44 @@ Accounts, billing and the paid AI layer:
 | `GET /v1/feed/jobs?cursor=&limit=&countries=&remote=&since=` | The self-hosted feed: `x-node-token` only. Active jobs changed since the cursor in `(updated_at, id)` order, plus `{id, status:'closed'}` tombstones once a cursor is given; `{jobs, next_cursor, has_more}`, at most 500 per page. Counted against the token owner's daily feed quota (`X-Quota-Limit`/`X-Quota-Remaining`, `429` + `Retry-After` when spent). See `src/saas/feed.ts` |
 
 Index errors are `{ "error": "..." }`, with a `requestId` on server-side failures. The account, billing and AI routes add a stable machine-readable code: `{ "error": "<text for the user>", "code": "unauthenticated" | "upgrade_required" | "out_of_credits" | ... }`. Every response carries an `x-request-id` header matching the server log line.
+
+### Pricing Contract (`GET /v1/pricing`)
+
+`GET /v1/pricing` returns both tiers in `tiers` while maintaining top-level fields for backward compatibility with older web clients:
+
+```json
+{
+  "currency": "INR",
+  "validity_days": 30,
+  "tiers": [
+    {
+      "id": "plus",
+      "name": "Plus",
+      "list": 199,
+      "price": 149,
+      "credits": 200,
+      "instant_alerts": false,
+      "offer": { "active": true }
+    },
+    {
+      "id": "pro",
+      "name": "Pro",
+      "list": 299,
+      "price": 249,
+      "credits": 400,
+      "instant_alerts": true,
+      "offer": { "active": true }
+    }
+  ],
+  "price": 249,
+  "list": 299,
+  "credits": 400,
+  "early": { "active": true, "limit": 200, "taken": 0, "left": 200 },
+  "per_action": [ ... ]
+}
+```
+
+Top-level `price`, `list`, `credits`, and `early` describe the 'pro' tier for older web builds.
 
 ## Production Deployment (Docker)
 
@@ -139,7 +179,7 @@ Index errors are `{ "error": "..." }`, with a `requestId` on server-side failure
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | Admin alerts to a Telegram chat. Not the alerts bot below. |
 | `JWT_SECRET` | yes | Signs the Turnstile-backed reader token. The container refuses to start without it. |
 | `NODE_API_KEY` | for the seeder | Shared secret trusted server-to-server callers send as `x-api-key` instead of a reader JWT. |
-| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/match`, `/v1/cron/digest`, `/v1/cron/purge-deleted`, see below). Unset leaves them at 404. |
+| `CRON_TOKEN` | with billing | Shared secret for the cron-only routes (`POST /v1/billing/reconcile`, `/v1/cron/embed`, `/v1/cron/alerts`, `/v1/cron/match`, `/v1/cron/digest`, `/v1/cron/purge-deleted`, see below). Unset leaves them at 404. |
 | `MATCH_MAX_PER_USER` | no | Jobs scored per user per `POST /v1/cron/match` run (default 50). |
 | `MATCH_DAILY_PER_USER` | no | Jobs scored per user per UTC day by background matching, separate from the monthly AI credits (default 40). |
 | `MATCH_STAGE1_K` | no | Stage 1: jobs ranked per user without AI, of which stage 2 takes the best (default 200, max 1,000). |
@@ -174,12 +214,12 @@ Accounts, billing and AI are off until they are configured; each group is indepe
 | `GOOGLE_CLIENT_ID`/`_SECRET`, `GITHUB_CLIENT_ID`/`_SECRET` | OAuth sign-in | Per provider; an unconfigured provider redirects back with `provider_unavailable` instead of failing. |
 | `COOKIE_SECURE`, `COOKIE_SAMESITE` | accounts | Session cookie flags. `Secure` defaults to on when `NODE_ENV=production`. |
 | `RAZORPAY_KEY_ID`/`_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PLAN_PRO_INR_MONTH`/`_QUARTER`, `RAZORPAY_PLAN_BASIC_INR_MONTH` | billing | Checkout answers `503` until the keys, the webhook secret and that plan's id are set; `GET /v1/billing/plans` lists only plans with an id. See [Razorpay setup](#razorpay-setup). The yearly plan is no longer sold; a subscription already on it keeps renewing until cancelled. |
-| `PRICE_INR_MONTHLY`, `PRICE_INR_QUARTERLY`, `PRICE_INR_BASIC_MONTHLY` | billing | Prices in rupees, the whole amount charged (defaults `299`, `799`, `149`; no GST: CareerAgent is not GST-registered). Razorpay charges the plan, so each plan's amount must be the price × 100 in paise (`29900`, `79900`, `14900`); checkout checks it once per plan id and answers `503` on a mismatch. A one-time order is created at the price × 100. |
+| `PRICE_INR_PRO_MONTHLY` (old `PRICE_INR_MONTHLY`), `PRICE_INR_PLUS_MONTHLY`, `PRICE_INR_QUARTERLY`, `LIST_PRICE_PLUS_PAISE`, `OFFER_PRICE_PLUS_PAISE`, `LIST_PRICE_PRO_PAISE`, `OFFER_PRICE_PRO_PAISE`, `OFFER_ACTIVE` | billing | Prices in rupees and paise, the whole amount charged (defaults: Plus list ₹199 / offer ₹149; Pro list ₹299 / offer ₹249; `OFFER_ACTIVE=true`; recurring `PRICE_INR_PRO_MONTHLY=299`, `PRICE_INR_PLUS_MONTHLY=199`; no GST: CareerAgent is not GST-registered). One-time pass orders are created at the current price from `pricing.ts`. |
 | `GEMINI_API_KEYS` (or `GEMINI_API_KEY`) | the AI layer | Comma list of Gemini API keys, server-side only. Every key x model is a slot: requests take the first model in the chain with a live slot, round-robin across keys. A 429 or 5xx cools a slot down for its `Retry-After` (default 20 s); a per-day quota 429 exhausts it until midnight Pacific (Gemini's RPD reset), 3 429s in a row for an hour, both kept in Redis; a rejected key (400 `API_KEY_INVALID`, 401, 403) or an unknown model (404) is retired. Every slot used up: `503 {code:'ai_unavailable'}`. Keys in one Google Cloud project share that project's quota, so extra keys only add capacity from other projects; Google's terms apply to how many projects you run. Keys never reach a log (last 4 characters at most). |
 | `GEMINI_MODELS` | the AI layer | The default chain (evaluate, drafts, tailoring, resume import), in preference order; default `gemini-3.5-flash-lite,gemini-3.1-flash-lite` (500 requests a day each on the free tier). `GEMINI_MODEL` and `GEMINI_MODEL_ANSWER` are no longer read. 2.5 Flash models run with thinking off; Gemini 3 models at their default (minimal) level. |
 | `GEMINI_MODELS_ANSWER`, `GEMINI_API_KEYS_ANSWER` (or `GEMINI_API_KEY_ANSWER`) | the AI layer | The answer chain (`/v1/ai/draft-answer`, `/v1/ai/autofill-map`), default `gemma-4-26b-a4b-it,gemma-4-31b-it` (14,400 requests a day each on the free tier), followed by the default chain. Its own keys are optional (default: the default keys). A `gemma-*` model is called without JSON mode or a thinking budget; the reply's JSON is found inside a code fence or prose. **Free tier and user data:** on the Gemini API free tier Google may use the content sent (profile, resume text, postings, form labels) to improve its products, and human reviewers may read it. Running on it is the owner's informed choice during the beta, stated in the web app's privacy policy; a billing-enabled key ends it. |
 | `AI_RPM_USER` | the AI layer | AI calls per user per minute (default 4). Over it: `429 {code:'ai_limit', scope:'minute', resets_at}`. Replaces `AI_RATE_LIMIT_PER_MIN`. |
-| `AI_CREDITS_FREE`, `AI_CREDITS_PRO` (old name `AI_CREDITS_BASIC`), `AI_CREDIT_WEIGHTS` | the AI layer | One weighted pool of AI credits a month: Free `10` per calendar month (UTC), Pro `400` per billing month; a 3-month period resets monthly. Each call spends its weight (JSON merged over `{"evaluate":0.5,"evaluate_bulk":2,"draft":0.5,"tailor":1,"resume_import":0.5,"answer":0.25}`; multiples of 0.25, stored in quarter-credits): `evaluate` one job scored, `evaluate_bulk` 2..20 jobs in one call (flat, per call), `draft` a cover letter or cold email, `tailor` a tailored resume, `answer` a `/v1/ai/draft-answer` call or an `/v1/ai/autofill-map` call that reaches the model (EEO and cached labels are free). Short: `402 out_of_credits` with `{needed, left, resetsAt}` and an upgrade hint below Pro. A plan at `0` is `403 upgrade_required`. The daily caps, token caps and budget pause still apply under it; background matching stays Pro-only with its own daily allowance. Replaces `AI_MONTHLY_FREE`/`_PAID` and `FREE_MONTHLY_CREDITS`, which are no longer read. |
+| `AI_CREDITS_FREE`, `AI_CREDITS_PLUS`, `AI_CREDITS_PRO` (old name `AI_CREDITS_BASIC`), `AI_CREDIT_WEIGHTS` | the AI layer | One weighted pool of AI credits a month: Free `10` per calendar month (UTC), Plus `200`, Pro `400` per billing month; a 3-month period resets monthly. Each call spends its weight (JSON merged over `{"evaluate":0.5,"evaluate_bulk":2,"draft":0.5,"tailor":1,"resume_import":0.5,"answer":0.25}`; multiples of 0.25, stored in quarter-credits): `evaluate` one job scored, `evaluate_bulk` 2..20 jobs in one call (flat, per call), `draft` a cover letter or cold email, `tailor` a tailored resume, `answer` a `/v1/ai/draft-answer` call or an `/v1/ai/autofill-map` call that reaches the model (EEO and cached labels are free). Short: `402 out_of_credits` with `{needed, left, resetsAt}` and an upgrade hint below Pro. A plan at `0` is `403 upgrade_required`. The daily caps, token caps and budget pause still apply under it; background matching stays Pro-only with its own daily allowance. Replaces `AI_MONTHLY_FREE`/`_PAID` and `FREE_MONTHLY_CREDITS`, which are no longer read. |
 | `REFERRAL_CREDITS`, `REFERRAL_BONUS_DAYS`, `REFERRAL_MONTHLY_CAP` | referrals | "Give 20, get 20" (`GET /v1/referrals`, `POST /v1/referrals/claim`): a friend who signs up through `https://careeragent.fyi/?ref=<code>` earns both sides `REFERRAL_CREDITS` (default `20`) bonus AI credits that do not reset monthly and expire after `REFERRAL_BONUS_DAYS` (default `60`). Spent after the monthly pool, earliest expiry first; refunds go back where they came from. Rewarded only when the referee's email is verified, the account is under 24 h old, it is not the referrer (user id, or email without `+tags` and Gmail dots), its sign-up IP hash is not one of the referrer's session IP hashes, and the referrer is under `REFERRAL_MONTHLY_CAP` (default `10`) rewarded referrals per UTC calendar month; otherwise recorded as `rejected` or `capped`. |
 | `AI_MONTHLY_TOKENS_FREE`, `AI_MONTHLY_TOKENS_PAID` | the AI layer | Tokens (in + out) per user per UTC month from the `ai_requests` log, background matching excluded (defaults 1,500,000 / 10,000,000). Over it: `429 ... scope:'month'`. |
 | `AI_DAILY_BUDGET_USD` | the AI layer | Global daily spend estimate (logged tokens x model prices, default 10). Past it, everything but Pro users' own requests (Free users, the match cron) answers `503 {code:'ai_paused'}`; past twice it, everything does. One admin alert per level per day. |
@@ -211,6 +251,7 @@ There is no database step. On every boot the API brings the schema up to date be
    | Pro monthly (renewing; optional, the web sells the one-time pass) | `monthly` | `1` | `PRICE_INR_PRO_MONTHLY` x 100 paise | `RAZORPAY_PLAN_PRO_INR_MONTH` |
 
    A plan cannot be edited: for a new price, create a new plan and change both its env and `PRICE_INR_*`.
+   Note: One-time 30-day passes (`mode: 'once'`) are created as one-time Razorpay orders with the dynamic amount decided by `pricing.ts` (Plus: ₹149 offer / ₹199 list; Pro: ₹249 offer / ₹299 list). No Razorpay plan IDs are needed for one-time passes.
 2. **Webhook** (Account & Settings → Webhooks) to `https://<api>/v1/billing/webhooks/razorpay`, its secret in `RAZORPAY_WEBHOOK_SECRET`, with these events: `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.paused`, `subscription.resumed`, `subscription.cancelled`, `subscription.completed`, `subscription.updated` (applies a plan changed at Razorpay), `payment.captured` and `order.paid` (one-time payments whose confirm never arrived), `payment.failed`, `refund.processed`, `invoice.paid`.
 3. **Cron**: `CRON_TOKEN` and the daily reconcile below.
 
@@ -232,6 +273,16 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/match
 # -> {"users":3,"scored":41,"skipped":1}
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/digest
 # -> {"users":2,"sent":2,"failed":0,"deferred":0}
+```
+
+### Instant alerts (cron)
+Pro users with Telegram alerts or web push enabled receive notifications when new matching jobs arrive. `POST /v1/cron/alerts` runs a cheap alert pass: for each Pro user with alerts enabled, it fetches stage 1 candidate matches created since the user's `last_alert_at`, filters to jobs with estimated score at or above `min_score`, and sends up to 10 alerts per user via Telegram and/or web push. No LLM calls are made in this pass. Run frequently (e.g. every minute or every 5 minutes):
+```bash
+curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/alerts
+# -> {"users":3,"alerts_sent":12,"skipped":0}
+```
+```crontab
+* * * * * curl -s -X POST -H "x-cron-token: $CRON_TOKEN" http://127.0.0.1:3000/v1/cron/alerts >/dev/null 2>&1
 ```
 
 ### Deleted accounts (cron)
