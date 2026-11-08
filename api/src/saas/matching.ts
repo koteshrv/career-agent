@@ -548,18 +548,43 @@ const CANDIDATES_KEEP_S = 12 * 60 * 60; // past the TTL, up to this: served at o
 const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
-// ponytail: experimental. Loads the whole filtered set into memory and holds a snapshot 12 h, so it is off until EXACT_RANKING=1
-// has been measured on the Pi; stream a top-K heap and key the snapshot to the embedding run before enabling it by default.
-const exactOn = () => process.env.EXACT_RANKING === '1';
 export const EXACT_SNAP_DEPTH = 3000;
-export const EXACT_SNAP_TTL_S = 12 * 60 * 60; // 12 hours
+export const EXACT_SNAP_TTL_S = 3600; // 1 hour freshness TTL
 const exactInflight = new Map<string, Promise<string[] | null>>();
 
 export const candVersionKey = (userId: string) => `cand:ver:${userId}`;
-export const exactRankKey = (profile: Profile, filters: CandidateFilters = {}) =>
-  `${profileHash(profile)}:${createHash('sha256').update(JSON.stringify(filters)).digest('hex').slice(0, 16)}`;
-export const exactSnapKey = (userId: string, ver: string, profile: Profile, filters: CandidateFilters = {}) =>
-  `exact:snap:${userId}:${ver}:${exactRankKey(profile, filters)}`;
+
+export async function getJobsChangedMarker(): Promise<string> {
+  const { rows } = await pool.query("SELECT max(created_at) AS m FROM jobs");
+  if (!rows[0]?.m) return new Date().toISOString().slice(0, 13);
+  return new Date(rows[0].m).toISOString().slice(0, 13);
+}
+
+export const exactRankKey = (profile: Profile, filters: CandidateFilters = {}, jobsMarker = "") =>
+  `${profileHash(profile)}:${jobsMarker}:${createHash("sha256").update(JSON.stringify(filters)).digest("hex").slice(0, 16)}`;
+export const exactSnapKey = (userId: string, ver: string, profile: Profile, filters: CandidateFilters = {}, jobsMarker = "") =>
+  `exact:snap:${userId}:${ver}:${exactRankKey(profile, filters, jobsMarker)}`;
+
+export type CandidateRankItem = {
+  id: string;
+  gk: string;
+  company: string;
+  similarity: number | null;
+  match: number;
+  score: number | null;
+  shownScore: number;
+  posted_at: number;
+};
+
+export function compareCandidates(a: CandidateRankItem, b: CandidateRankItem): number {
+  return (
+    b.shownScore - a.shownScore ||
+    b.match - a.match ||
+    (b.similarity ?? 0) - (a.similarity ?? 0) ||
+    b.posted_at - a.posted_at ||
+    a.id.localeCompare(b.id)
+  );
+}
 
 /**
  * Computes the full-set exact blended matchScore ranking across all jobs passing hard filters.
@@ -570,20 +595,22 @@ export async function buildExactSnapshot(
   userId: string,
   profile: Profile,
   filters: CandidateFilters = {},
+  jobsMarker = "",
   log?: FastifyBaseLogger
 ): Promise<string[] | null> {
-  const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
-  const key = exactSnapKey(userId, ver, profile, filters);
+  const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? "0";
+  const marker = jobsMarker || (await getJobsChangedMarker().catch(() => ""));
+  const key = exactSnapKey(userId, ver, profile, filters, marker);
   const lockKey = `${key}:lock`;
 
-  const acquired = await redis.set(lockKey, '1', 'EX', 300, 'NX').catch(() => 'OK');
-  if (acquired !== 'OK') return null;
+  const acquired = await redis.set(lockKey, "1", "EX", 300, "NX").catch(() => "OK");
+  if (acquired !== "OK") return null;
 
   return singleFlight(exactInflight, key, async () => {
     try {
       const vec = await profileVector(userId, profile);
       const params: unknown[] = [userId];
-      const next = (v: unknown) => `$${params.push(v)}`;
+      const next = (v: unknown) => `${params.push(v)}`;
       let where = hardFilters(profile, next);
       if (filters.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(filters.company)}%`)}`;
       if (filters.country) where += ` AND j.country_code = ${next(filters.country)}`;
@@ -592,70 +619,89 @@ export async function buildExactSnapshot(
       if (filters.posted_within_days) where += ` AND COALESCE(j.posted_at, j.created_at) >= now() - (INTERVAL '1 day' * ${next(filters.posted_within_days)}::int)`;
       if (filters.q?.trim()) {
         const q = filters.q.trim();
-        const { rows } = await pool.query(`SELECT numnode(websearch_to_tsquery('english', $1)) AS n`, [q]);
+        const { rows } = await pool.query("SELECT numnode(websearch_to_tsquery('english', $1)) AS n", [q]);
         if (rows[0]?.n > 0) where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`;
-        else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
+        else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE ${params.length})`;
       }
 
       const client = await pool.connect();
-      let rows: any[] = [];
+      const bestByGroup = new Map<string, CandidateRankItem>();
+      const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
+
       try {
-        await client.query('BEGIN');
-        await client.query(`SET LOCAL statement_timeout = '120s'`);
-        await client.query(`SET LOCAL max_parallel_workers_per_gather = 4`);
+        await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '120s'");
         const querySql = `
           SELECT j.id, j.company, j.title, COALESCE(j.group_id, j.id::text) AS gk,
                  j.skills, j.yoe_min, j.yoe_max, j.seniority, s.score, s.verdict,
-                 ${vec ? `1 - (e.embedding <=> $${params.length + 1}::vector)` : 'NULL::float'} AS similarity,
+                 ${vec ? `1 - (e.embedding <=> ${params.length + 1}::vector)` : "NULL::float"} AS similarity,
                  COALESCE(j.posted_at, j.created_at) AS posted_at
           FROM jobs j
           LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
-          ${vec ? 'LEFT JOIN job_embeddings e ON e.job_id = j.id' : ''}
+          ${vec ? "LEFT JOIN job_embeddings e ON e.job_id = j.id" : ""}
           WHERE ${where}
-          ORDER BY COALESCE(j.posted_at, j.created_at) DESC, j.id
         `;
         const queryParams = vec ? [...params, vec] : params;
-        const res = await client.query(querySql, queryParams);
-        await client.query('COMMIT');
-        rows = res.rows;
+        await client.query(`DECLARE exact_cur NO SCROLL CURSOR FOR ${querySql}`, queryParams);
+
+        while (true) {
+          const { rows } = await client.query("FETCH 5000 FROM exact_cur");
+          if (rows.length === 0) break;
+
+          for (const r of rows) {
+            const sim = r.similarity != null ? Number(r.similarity) : null;
+            const res = matchScore(
+              profile,
+              { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
+              sim
+            );
+            const score = r.score != null ? Number(r.score) : null;
+            const shownScore = score ?? res.match;
+
+            if (!((shownScore > 0 || (sim != null && sim > 0)) && shownScore >= minScore)) {
+              continue;
+            }
+
+            const cand: CandidateRankItem = {
+              id: r.id as string,
+              gk: r.gk as string,
+              company: r.company as string,
+              similarity: sim,
+              match: res.match,
+              score,
+              shownScore,
+              posted_at: r.posted_at ? new Date(r.posted_at).getTime() : 0,
+            };
+
+            const existing = bestByGroup.get(cand.gk);
+            if (!existing || compareCandidates(cand, existing) < 0) {
+              bestByGroup.set(cand.gk, cand);
+            }
+          }
+
+          if (bestByGroup.size > 10000) {
+            const sorted = Array.from(bestByGroup.values()).sort(compareCandidates);
+            const trimmed = diversify(sorted, EXACT_SNAP_DEPTH + 1000, 10);
+            bestByGroup.clear();
+            for (const c of trimmed) bestByGroup.set(c.gk, c);
+          }
+        }
+
+        await client.query("COMMIT");
       } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
-        log?.warn?.({ err, userId }, 'Exact snapshot query failed');
+        await client.query("ROLLBACK").catch(() => {});
+        log?.warn?.({ err, userId }, "Exact snapshot query failed");
         return null;
       } finally {
         client.release();
       }
 
-      const candidates = rows.map((r) => {
-        const res = matchScore(
-          profile,
-          { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
-          r.similarity != null ? Number(r.similarity) : null
-        );
-        const score = r.score != null ? Number(r.score) : null;
-        const shownScore = score ?? res.match;
-        return {
-          id: r.id as string,
-          gk: r.gk as string,
-          company: r.company as string,
-          similarity: r.similarity != null ? Number(r.similarity) : null,
-          match: res.match,
-          score,
-          shownScore,
-          posted_at: r.posted_at ? new Date(r.posted_at).getTime() : 0,
-        };
-      });
-
-      const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
-      candidates.sort((a, b) => b.shownScore - a.shownScore || b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0) || b.posted_at - a.posted_at || a.id.localeCompare(b.id));
-
-      const seenGroups = new Set<string>();
-      const deduped = candidates.filter((c) => !seenGroups.has(c.gk) && seenGroups.add(c.gk));
-      const aboveMin = deduped.filter((c) => (c.shownScore > 0 || (c.similarity != null && c.similarity > 0)) && c.shownScore >= minScore);
-      const diversified = diversify(aboveMin, EXACT_SNAP_DEPTH, maxPerCompany());
+      const allCandidates = Array.from(bestByGroup.values());
+      allCandidates.sort(compareCandidates);
+      const diversified = diversify(allCandidates, EXACT_SNAP_DEPTH, maxPerCompany());
       const rankedIds = diversified.map((c) => c.id);
 
-      await redis.set(key, JSON.stringify(rankedIds), 'EX', EXACT_SNAP_TTL_S).catch(() => undefined);
+      await redis.set(key, JSON.stringify(rankedIds), "EX", EXACT_SNAP_TTL_S).catch(() => undefined);
       return rankedIds;
     } finally {
       await redis.del(lockKey).catch(() => undefined);
@@ -680,11 +726,12 @@ export async function candidatesBody(
     const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
 
     // Check for cached exact snapshot
-    const snapKey = exactSnapKey(userId, ver, profile, opts.filters);
+    const jobsMarker = await getJobsChangedMarker().catch(() => "");
+    const snapKey = exactSnapKey(userId, ver, profile, opts.filters, jobsMarker);
     const snapData = await redis.get(snapKey).catch(() => null);
 
     // The below-minimum tail needs stage 1's counts; the exact snapshot only holds the shown list.
-    if (exactOn() && snapData && !opts.belowMin) {
+    if (snapData && !opts.belowMin) {
       try {
         const rankedIds = JSON.parse(snapData) as string[];
         const pageIds = rankedIds.slice(opts.offset, opts.offset + opts.limit);
@@ -737,8 +784,7 @@ export async function candidatesBody(
       }
     }
 
-    // No snapshot exists yet: fire-and-forget background exact build and fall back to fast-path stage 1
-    if (exactOn()) inBackground(`exact:build:${userId}`, () => buildExactSnapshot(userId, profile, opts.filters, log));
+
 
     const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters, minScore, belowMin: opts.belowMin }, log);
     out.jobs = await decorate(userId, profile, out.jobs);
@@ -779,7 +825,6 @@ export function warmCandidates(userId: string, log: FastifyBaseLogger): void {
   inBackground(`cand:warm:${userId}`, async () => {
     const profile = await getProfile(userId);
     if (profile) {
-      if (exactOn()) await buildExactSnapshot(userId, profile, {}, log);
       await candidatesBody(userId, profile, { limit: 50, offset: 0, filters: {} }, log);
     }
   });
@@ -825,6 +870,124 @@ export async function startMatchRun(model: ModelClient, log: FastifyBaseLogger):
 
 export async function matchingRoutes(app: FastifyInstance, opts: { model?: ModelClient } = {}) {
   const model = opts.model ?? geminiClient(undefined, app.log);
+
+  // On-demand full-set exact ranking (Paid Plus/Pro only)
+  app.post("/v1/matches/rank-all", async (request, reply) => {
+    const user = await requireUser(request);
+    const account = await accountFor(user.id);
+    if (account.plan === "free") {
+      throw new SaasError(403, "upgrade_required", "Rank everything needs CareerAgent Plus or Pro.");
+    }
+    const profile = await getProfile(user.id);
+    if (!profile) throw new SaasError(400, "invalid_input", "Profile not found.");
+
+    const body = (request.body as { filters?: CandidateFilters } | undefined) ?? {};
+    const filters: CandidateFilters = body.filters ?? {};
+
+    // 1. Per-user cooldown: default 3 builds per 24 hours (env: RANK_ALL_DAILY)
+    const dailyLimit = parseInt(process.env.RANK_ALL_DAILY || "3", 10) || 3;
+    const userDailyKey = `rank_all:daily:${user.id}`;
+    const now = Date.now();
+    const oneDayAgo = now - 24 * 60 * 60 * 1000;
+    await redis.zremrangebyscore(userDailyKey, "-inf", oneDayAgo).catch(() => undefined);
+    const count = await redis.zcard(userDailyKey).catch(() => 0);
+    if (count >= dailyLimit) {
+      throw new SaasError(429, "daily_limit", `Daily rank-all limit reached (${dailyLimit} builds per 24 hours).`, 86400);
+    }
+
+    // 2. One build at a time per user (User lock)
+    const userLockKey = `rank_all:user_lock:${user.id}`;
+    const acquiredUserLock = await redis.set(userLockKey, "1", "EX", 300, "NX").catch(() => null);
+    if (!acquiredUserLock) {
+      throw new SaasError(409, "conflict", "A ranking build is already in progress for your account.");
+    }
+
+    // 3. Global concurrency 1 (Global lock)
+    const globalLockKey = "rank_all:global_lock";
+    const acquiredGlobalLock = await redis.set(globalLockKey, user.id, "EX", 300, "NX").catch(() => null);
+    if (!acquiredGlobalLock) {
+      await redis.del(userLockKey).catch(() => undefined);
+      throw new SaasError(429, "rate_limited", "busy, try again in a minute", 60);
+    }
+
+    // Record usage
+    await redis.zadd(userDailyKey, now, `${now}`).catch(() => undefined);
+    await redis.expire(userDailyKey, 86400).catch(() => undefined);
+
+    const startedAt = new Date().toISOString();
+    const statusKey = `rank_all:status:${user.id}`;
+    const initialStatus = {
+      state: "running" as const,
+      started_at: startedAt,
+      finished_at: null,
+      ranked: null,
+      depth: EXACT_SNAP_DEPTH,
+    };
+    await redis.set(statusKey, JSON.stringify(initialStatus), "EX", 86400).catch(() => undefined);
+
+    inBackground(`rank_all:${user.id}`, async () => {
+      try {
+        const jobsMarker = await getJobsChangedMarker().catch(() => "");
+        const rankedIds = await buildExactSnapshot(user.id, profile, filters, jobsMarker, request.log);
+        const finishedAt = new Date().toISOString();
+        const readyStatus = {
+          state: "ready" as const,
+          started_at: startedAt,
+          finished_at: finishedAt,
+          ranked: rankedIds?.length ?? 0,
+          depth: EXACT_SNAP_DEPTH,
+        };
+        await redis.set(statusKey, JSON.stringify(readyStatus), "EX", 86400).catch(() => undefined);
+      } catch (err) {
+        request.log.error({ err, userId: user.id }, "Background rank-all build failed");
+        const idleStatus = {
+          state: "idle" as const,
+          started_at: startedAt,
+          finished_at: new Date().toISOString(),
+          ranked: null,
+          depth: EXACT_SNAP_DEPTH,
+        };
+        await redis.set(statusKey, JSON.stringify(idleStatus), "EX", 86400).catch(() => undefined);
+      } finally {
+        await redis.del(userLockKey).catch(() => undefined);
+        await redis.del(globalLockKey).catch(() => undefined);
+      }
+    });
+
+    reply.status(202);
+    reply.header("Cache-Control", "no-store");
+    return initialStatus;
+  });
+
+  // Status of on-demand exact ranking (Paid Plus/Pro only)
+  app.get("/v1/matches/rank-all/status", async (request, reply) => {
+    const user = await requireUser(request);
+    const account = await accountFor(user.id);
+    if (account.plan === "free") {
+      throw new SaasError(403, "upgrade_required", "Rank everything needs CareerAgent Plus or Pro.");
+    }
+    const statusKey = `rank_all:status:${user.id}`;
+    const raw = await redis.get(statusKey).catch(() => null);
+    reply.header("Cache-Control", "no-store");
+    if (!raw) {
+      return {
+        state: "idle" as const,
+        started_at: null,
+        finished_at: null,
+        ranked: null,
+        depth: EXACT_SNAP_DEPTH,
+      };
+    }
+    const status = JSON.parse(raw);
+    if (status.state === "running") {
+      const userLockKey = `rank_all:user_lock:${user.id}`;
+      const locked = await redis.get(userLockKey).catch(() => null);
+      if (!locked) {
+        status.state = "idle";
+      }
+    }
+    return status;
+  });
 
   app.get('/v1/matches', async (request, reply) => {
     const user = await requireUser(request);
