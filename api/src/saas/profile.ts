@@ -10,6 +10,8 @@ export interface Profile {
   headline?: string;
   /** From the resume (POST /v1/ai/resume-import); part of what the profile embedding is made from (src/saas/embed.ts). */
   summary?: string;
+  resume_text?: string;
+  resumeText?: string;
   skills: string[];
   target_roles: string[];
   locations: string[];
@@ -52,6 +54,7 @@ export interface OpenTo {
 const OPTIONAL = [
   'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
   'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'telegram_instant', 'digest_weekday', 'work_authorization',
+  'resume_text',
 ] as const;
 
 /**
@@ -60,7 +63,7 @@ const OPTIONAL = [
  */
 const WEB_ALIASES = {
   notice_period_days: 'notice_days', total_experience_years: 'total_yoe', relevant_experience_years: 'relevant_yoe',
-  is_fresher: 'fresher', graduation_year: 'grad_year',
+  is_fresher: 'fresher', graduation_year: 'grad_year', resumeText: 'resume_text',
 } as const;
 type WebAliases = { [K in keyof typeof WEB_ALIASES]?: unknown } & { current_ctc_fixed_lpa?: number; current_ctc_variable_lpa?: number };
 
@@ -75,6 +78,8 @@ const profileSchema = {
   properties: {
     headline: { type: 'string', maxLength: 300 },
     summary: { type: 'string', maxLength: 3000 },
+    resume_text: { type: 'string', maxLength: 50_000 },
+    resumeText: { type: 'string', maxLength: 50_000 },
     skills: list(100),
     target_roles: list(20),
     locations: list(20),
@@ -141,11 +146,13 @@ export function normalizeProfile(input: Profile & WebAliases): Profile {
   }
   const headline = p.headline?.trim();
   const summary = p.summary?.trim();
+  const resume = (p.resume_text ?? (p as any).resumeText)?.trim();
   const country = p.country?.trim().toUpperCase();
   const cities = clean(p.preferred_cities ?? []);
   return {
     ...(headline ? { headline } : {}),
     ...(summary ? { summary } : {}),
+    ...(resume ? { resume_text: resume } : {}),
     skills: clean(p.skills),
     target_roles: clean(p.target_roles),
     locations: clean(p.locations),
@@ -174,6 +181,8 @@ export async function saveProfile(userId: string, profile: Profile): Promise<Pro
      ON CONFLICT (user_id) DO UPDATE SET profile = EXCLUDED.profile, updated_at = now()`,
     [userId, p]
   );
+  // Mark existing embedding stale so the next /v1/cron/embed run re-embeds the profile
+  await pool.query('UPDATE profile_embeddings SET profile_hash = NULL WHERE user_id = $1', [userId]);
   return p;
 }
 

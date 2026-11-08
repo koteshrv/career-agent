@@ -266,16 +266,21 @@ export const jobText = (j: { title: string; company: string; location: string | 
 
 /** The query side: what the user wants (roles, headline) and has (skills, summary). Empty when there is nothing. */
 export function profileText(p: Profile): string {
+  const resume = (p.resume_text || p.resumeText || '').trim();
+  const resumeExcerpt = resume ? `Resume: ${resume.slice(0, 1500)}` : '';
   const parts = [
     p.target_roles?.length ? `Roles: ${p.target_roles.join(', ')}` : '',
     p.headline ? `Headline: ${p.headline}` : '',
     p.skills?.length ? `Skills: ${p.skills.join(', ')}` : '',
     p.summary ? `Summary: ${p.summary}` : '',
+    resumeExcerpt,
   ].filter(Boolean);
   return parts.length ? `task: search result | query: ${parts.join('\n')}` : '';
 }
 
 export const profileHash = (p: Profile) => createHash('sha256').update(`${embedModel()}\n${profileText(p)}`).digest('hex');
+
+
 
 // What a job's embedding is made from, as SQL over `jobs j`. content_hash stands in for the description so the
 // check never reads the description itself. ponytail: a cleaned_description that changes on its own is not re-embedded.
