@@ -114,6 +114,23 @@ export async function scorePage(page: PageToScore, check: boolean): Promise<Page
   return aiCall<PageScore>('score-page', body);
 }
 
+export interface AiUsage { plan: string; used: number; total: number; bonus: number; resetsAt?: string }
+
+/** This month's AI credits for the signed-in account (GET /v1/ai/usage); null when signed out or unreachable. */
+export async function aiUsage(): Promise<AiUsage | null> {
+  const c = await freshConnection();
+  if (!isConnected(c)) return null;
+  try {
+    const res = await fetch(`${HOSTED_API}/v1/ai/usage`, authInit(c));
+    if (!res.ok) return null;
+    const j = (await res.json()) as { plan?: string; monthly_credits?: { used?: number; total?: number; bonus?: number; resets_at?: string } };
+    const m = j.monthly_credits;
+    return m && typeof m.total === 'number' ? { plan: j.plan ?? 'free', used: m.used ?? 0, total: m.total, bonus: m.bonus ?? 0, resetsAt: m.resets_at } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {
   const c = await freshConnection();
   const connected = isConnected(c);

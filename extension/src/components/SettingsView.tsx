@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, AlertTriangle, ExternalLink } from 'lucide-react';
 import { ExtensionSettings, Connection } from '../types';
 import { saveSettings } from '../lib/storage';
 import { PRIVACY_URL } from '../lib/api';
-import { HOSTED_CONNECT_URL, isConnected, disconnect } from '../lib/backend';
+import { HOSTED_CONNECT_URL, isConnected, disconnect, aiUsage, type AiUsage } from '../lib/backend';
+import { CAREERAGENT_WEB_URL } from '../lib/api';
 import { Button, Toggle } from './ui';
 
 interface SettingsViewProps {
@@ -31,6 +32,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
   };
 
   const hostedConnected = isConnected(connection);
+  const [usage, setUsage] = useState<AiUsage | null>(null);
+  useEffect(() => {
+    if (hostedConnected) aiUsage().then(setUsage);
+    else setUsage(null);
+  }, [hostedConnected]);
+  const left = usage ? Math.max(0, usage.total - usage.used) + usage.bonus : 0;
+  const pct = usage && usage.total > 0 ? Math.min(100, (usage.used / usage.total) * 100) : 0;
 
   return (
     <div className="space-y-3">
@@ -67,6 +75,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
           )}
         </div>
       </section>
+
+      {usage && (
+        <section className="space-y-2 rounded-lg border border-border bg-card p-3.5" aria-labelledby="ai-usage">
+          <div className="flex items-baseline justify-between">
+            <h3 id="ai-usage" className="text-xs font-medium text-foreground">AI usage</h3>
+            <span className="text-[11px] capitalize text-muted-foreground">{usage.plan} plan</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={usage.total} aria-valuenow={usage.used}>
+            <div className={`h-full rounded-full ${left === 0 ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {usage.used} of {usage.total} credits used this month{usage.bonus > 0 ? `, plus ${usage.bonus} bonus` : ''}
+            {usage.resetsAt ? `. Resets ${new Date(usage.resetsAt).toLocaleDateString()}` : ''}.
+          </p>
+          {left === 0 && (
+            <a href={`${CAREERAGENT_WEB_URL}/pricing`} target="_blank" rel="noreferrer" className="inline-block text-[11px] text-primary hover:underline">
+              Out of credits. Upgrade for more
+            </a>
+          )}
+        </section>
+      )}
 
       <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5">
         <Toggle
