@@ -90,6 +90,10 @@ YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that U
 | Host `*://*.greenhouse.io/*`, `*://*.lever.co/*`, `*://*.ashbyhq.com/*`, `*://*.myworkdayjobs.com/*` | The autofill content script runs on these applicant tracking systems' job pages (and in Greenhouse forms embedded as iframes on company career sites) to show the Autofill panel, fill the form, add the draft-answer button beside open questions, and mark the job Applied once the site confirms the submission. |
 | Host `https://api.careeragent.fyi/*` | The CareerAgent API, called only with the user's sign-in: AI matching of form questions to profile fields and AI answer drafts; and, only if the user turns on anonymous stats, the stats calls. |
 
+**Dashboard host permission field** (one box for all hosts, ≤1,000 chars; the older text there mentioned a LinkedIn/Naukri Save button, which no longer exists):
+
+    The side panel reads the tab the user has open (its URL, the job posting, an application form embedded from another site) so it can show the job and autofill the form on any company careers page; without host access Chrome hides the tab URL and blocks the packaged script. Nothing is read in the background and the extension never clicks Submit. Posting text goes to CareerAgent only when the user clicks Evaluate with AI, Save or Autofill. On greenhouse.io, lever.co, ashbyhq.com and myworkdayjobs.com the autofill script shows the Autofill panel, fills the form, offers AI drafts beside open questions and marks the job Applied once the site confirms it. api.careeragent.fyi is CareerAgent's own API, called only when the user is signed in, for AI matching of form questions and answer drafts.
+
 Not a permission, but reviewers ask: `externally_connectable` lets only `https://careeragent.fyi` and
 `https://jobs.careeragent.fyi` message the extension, so the user's dashboard can sign the extension in and sync the
 profile and pipeline. The keyboard shortcut (`commands`) is Alt+Shift+F for autofill.
