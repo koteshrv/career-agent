@@ -1,4 +1,4 @@
-import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type ServerProfile, type StoredDocument, type StoredResume } from './client';
+import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type ServerProfile, type StoredDocument, type StoredResume, type RankAllStatus } from './client';
 import { hasInstantAlerts, planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Pricing, Session, Usage } from './types';
@@ -35,6 +35,10 @@ interface MockState {
   pipeline?: TrackedApplication[];
   scores?: ServerScore[];
   drafts?: SavedDraft[];
+  rankAll?: RankAllStatus & {
+    daily_count?: number;
+    last_day?: string;
+  };
 }
 
 /**
@@ -386,7 +390,69 @@ export const mockClient: SaasClient = {
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
   // ponytail: the mock has no server-side matcher, so For you always falls back to in-browser evaluation.
   listMatches: () => withState(() => ({ matches: [] })),
-  listCandidates: () => withState(() => ({ mode: 'keyword' as const, candidates: [] })),
+  listCandidates: () => withState((s) => ({ mode: s.rankAll?.state === 'ready' ? ('exact' as const) : ('keyword' as const), candidates: [] })),
+  rankAll: () =>
+    withState((s) => {
+      const plan = planOf(s);
+      if (plan === 'free') {
+        throw new ApiError(403, 'Rank everything needs CareerAgent Plus or Pro.', { code: 'upgrade_required' });
+      }
+      if (localStorage.getItem('careeragent-saas-mock-builder-busy') === '1') {
+        throw new ApiError(429, 'busy, try again in a minute', { code: 'builder_busy' });
+      }
+      const day = new Date().toISOString().slice(0, 10);
+      const count = s.rankAll?.last_day === day ? (s.rankAll.daily_count ?? 0) : 0;
+      if (count >= 3 || localStorage.getItem('careeragent-saas-mock-rank-all-daily') === '1') {
+        throw new ApiError(429, 'Daily rank-all limit reached (3 builds per 24 hours).', { code: 'daily_limit' });
+      }
+      if (s.rankAll?.state === 'running') {
+        throw new ApiError(409, 'A ranking build is already in progress for your account.', { code: 'conflict' });
+      }
+      const started_at = new Date().toISOString();
+      const status: RankAllStatus = {
+        state: 'running',
+        started_at,
+        finished_at: null,
+        ranked: null,
+        depth: 3000,
+        progress: { scanned: 450, total_estimate: 2400 },
+      };
+      s.rankAll = {
+        ...status,
+        daily_count: count + 1,
+        last_day: day,
+      };
+      setTimeout(() => {
+        try {
+          const cur = load();
+          if (cur.rankAll?.state === 'running') {
+            cur.rankAll.state = 'ready';
+            cur.rankAll.finished_at = new Date().toISOString();
+            cur.rankAll.ranked = 142;
+            cur.rankAll.progress = { scanned: 2400, total_estimate: 2400 };
+            save(cur);
+          }
+        } catch { /* storage or parse error */ }
+      }, 3000);
+      return status;
+    }),
+  rankAllStatus: () =>
+    withState((s) => {
+      const plan = planOf(s);
+      if (plan === 'free') {
+        throw new ApiError(403, 'Rank everything needs CareerAgent Plus or Pro.', { code: 'upgrade_required' });
+      }
+      return (
+        s.rankAll ?? {
+          state: 'idle',
+          started_at: null,
+          finished_at: null,
+          ranked: null,
+          depth: 3000,
+          progress: null,
+        }
+      );
+    }),
   estimateMatches: () => withState(() => ({ estimates: {} })),
   getProfileDetails: () => withState((s) => ({ details: s.details ?? null, updated_at: null })),
   putProfileDetails: (details) => withState((s) => { s.details = details; return { details }; }),

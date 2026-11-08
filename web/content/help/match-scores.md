@@ -20,6 +20,7 @@ A score is an opinion, not a guarantee. It can miss things a recruiter would not
 
 - **One job at a time.** Open a posting and press **Evaluate**. If the AI cannot score the posting, it is not counted.
 - **Many at once.** On [For you](/matches), choose **Evaluate with AI** and pick how many postings to score (20, 50, 100 or all). You can stop at any time.
+- **Rank all matching jobs.** On [Jobs](/jobs), paid members (Plus and Pro) can choose **Rank all matching jobs** to score and sort every job passing your filters. Exact ranking runs in the background, takes a few minutes, and is limited to 3 builds per day.
 - **Automatically.** Your account also scores new postings that look like a fit in the background. These appear in For you, marked "Scored by your account". Background scores are kept for 90 days.
 
 Every score is kept in your account, so it shows on every device you sign in on, and For you is the same list everywhere. Scores you ask for are kept until you delete your account.

@@ -1360,6 +1360,110 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  /v1/matches/rank-all:
+    post:
+      summary: Start On-Demand Full-Set Exact Ranking
+      description: >
+        Kicks off a background build of the exact matchScore ranking across all jobs passing hard filters for the
+        signed-in user. Paid only (Plus or Pro). Gated by global concurrency 1, a per-user single build lock, and
+        a per-user daily cooldown (default 3 per 24 hours).
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filters:
+                  type: object
+                  description: Optional search and filter criteria.
+      responses:
+        '202':
+          description: Build started in the background.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum: [running]
+                  started_at:
+                    type: string
+                    format: date-time
+                  finished_at:
+                    type: string
+                    nullable: true
+                  ranked:
+                    type: integer
+                    nullable: true
+                  depth:
+                    type: integer
+                  progress:
+                    type: object
+                    nullable: true
+                    properties:
+                      scanned:
+                        type: integer
+                      total_estimate:
+                        type: integer
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Free accounts must upgrade to Plus or Pro.
+        '409':
+          description: A build is already in progress for this user.
+        '429':
+          description: Global builder is busy or per-user daily cooldown reached.
+
+  /v1/matches/rank-all/status:
+    get:
+      summary: Status of On-Demand Exact Ranking
+      description: >
+        Returns the current state of the exact ranking build for the signed-in paid user.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current build status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum: [idle, running, ready]
+                  started_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+                  finished_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+                  ranked:
+                    type: integer
+                    nullable: true
+                  depth:
+                    type: integer
+                  progress:
+                    type: object
+                    nullable: true
+                    properties:
+                      scanned:
+                        type: integer
+                      total_estimate:
+                        type: integer
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Free accounts must upgrade to Plus or Pro.
+
   /v1/scores:
     get:
       summary: Every Score
