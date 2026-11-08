@@ -131,7 +131,8 @@ test('beta: credit and daily limits read as one plain message, no numbers or upg
   }
 });
 
-test('isPaidPlan: the 149 pass (basic) counts as paid, free and unknown do not', () => {
+test('isPaidPlan: plus, basic and pro count as paid, free and unknown do not', () => {
+  assert.equal(isPaidPlan('plus'), true);
   assert.equal(isPaidPlan('basic'), true);
   assert.equal(isPaidPlan('pro'), true);
   assert.equal(isPaidPlan('beta'), true);

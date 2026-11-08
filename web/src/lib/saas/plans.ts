@@ -1,4 +1,4 @@
-import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Subscription } from './types';
+import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Session, Subscription } from './types';
 import { PLAN_CREDITS } from './limits.ts';
 
 export interface PlanPrice { amount: number; currency: Currency; interval: BillingInterval }
@@ -23,7 +23,26 @@ export const planFeatures = (plan: Plan, credits?: number) =>
 
 const AI: Feature[] = ['ai_evaluate', 'ai_drafts', 'ai_resume_import'];
 
-// Plan copy. The Pro pass has no price here: the API decides it (GET /v1/pricing), so the page never shows a number
+/** Legacy web id 'basic' is read as pro. Normalizes a plan id to 'free', 'plus', or 'pro'. */
+export const normalizePlan = (plan?: PlanId | string | null): PlanId => {
+  if (plan === 'basic') return 'pro';
+  if (plan === 'plus' || plan === 'pro' || plan === 'free') return plan;
+  return 'free';
+};
+
+/** Whether a plan or session has the instant_alerts entitlement (Pro only). */
+export function hasInstantAlerts(target?: Session | PlanId | string | null): boolean {
+  if (!target) return false;
+  if (typeof target === 'object' && 'entitlements' in target) {
+    if (Array.isArray(target.entitlements)) {
+      return target.entitlements.includes('instant_alerts');
+    }
+    return normalizePlan(target.subscription?.plan) === 'pro';
+  }
+  return normalizePlan(target as PlanId) === 'pro';
+}
+
+// Plan copy. Paid passes have no price hard-coded here: the API decides it (GET /v1/pricing), so the page never shows a number
 // the server did not send. The price is the whole amount: no GST is charged.
 export const PLANS: Plan[] = [
   {
@@ -38,15 +57,50 @@ export const PLANS: Plan[] = [
       'Application pipeline and follow-up reminders, on every device',
       'Profile and one-click autofill in the extension',
       `${PLAN_CREDITS.free} AI credits a month`,
+      'No instant alerts',
     ],
     prices: [],
   },
   {
-    id: 'basic', // stored id; sold and shown as "Pro"
+    id: 'plus',
+    name: 'Plus',
+    tagline: 'The whole workflow: find, apply, track, tailor and autofill, with 200 AI credits.',
+    credits: PLAN_CREDITS.plus,
+    entitlements: AI,
+    features: [
+      'Everything in Free',
+      `${n(PLAN_CREDITS.plus)} AI credits a month`,
+      'Match score and fit summary for any job',
+      'Cover letters, answers, outreach drafts and tailored resumes',
+      'Answers to application questions in the extension',
+      'Fill your profile from your resume',
+      'No instant alerts',
+    ],
+    prices: [],
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    tagline: 'The whole workflow: find, apply, track, tailor and autofill, with 400 AI credits and instant alerts.',
+    credits: PLAN_CREDITS.pro,
+    entitlements: [...AI, 'instant_alerts'],
+    features: [
+      'Everything in Free',
+      `${n(PLAN_CREDITS.pro)} AI credits a month`,
+      'Match score and fit summary for any job',
+      'Cover letters, answers, outreach drafts and tailored resumes',
+      'Answers to application questions in the extension',
+      'Fill your profile from your resume',
+      'Instant alerts on new job matches',
+    ],
+    prices: [],
+  },
+  {
+    id: 'basic', // legacy stored id; mapped to Pro
     name: 'Pro',
     tagline: 'The whole workflow: find, apply, track, tailor and autofill, with AI on every step.',
     credits: PLAN_CREDITS.basic,
-    entitlements: AI,
+    entitlements: [...AI, 'instant_alerts'],
     features: [
       'Everything in Free',
       `${n(PLAN_CREDITS.basic)} AI credits a month`,
@@ -54,29 +108,13 @@ export const PLANS: Plan[] = [
       'Cover letters, answers, outreach drafts and tailored resumes',
       'Answers to application questions in the extension',
       'Fill your profile from your resume',
+      'Instant alerts on new job matches',
     ],
-    prices: [], // decided by the API (GET /v1/pricing, /v1/billing/plans): early-joiner price, then list; never hard-coded here
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    tagline: 'AI that reads every posting for you.',
-    credits: PLAN_CREDITS.pro,
-    entitlements: AI,
-    features: [
-      'Everything in Pro',
-      `${n(PLAN_CREDITS.pro)} AI credits a month`,
-      'Background matching: new jobs scored for you every few hours',
-      'Match alerts on your phone or browser (push)',
-    ],
-    prices: [
-      { amount: 249, currency: 'INR', interval: 'month' },
-      { amount: 499, currency: 'INR', interval: 'quarter' },
-    ],
+    prices: [],
   },
 ];
 
-export const planById = (id: PlanId) => PLANS.find((p) => p.id === id)!;
+export const planById = (id: PlanId) => PLANS.find((p) => p.id === id) ?? PLANS.find((p) => p.id === normalizePlan(id))!;
 export const planName = (id: PlanId | null | undefined) => planById(id ?? 'free').name;
 
 /**
@@ -94,10 +132,9 @@ export function priceFor(plan: Plan, currency: Currency, interval: BillingInterv
 }
 
 /**
- * The one paid plan on sale: the Pro pass, stored as 'basic' and shown as "Pro". The older 249/499 tier (id 'pro') is
- * never offered, whatever an API still lists.
+ * Default paid plan for upgrade links.
  */
-export const SOLD_PLAN: PaidPlan = 'basic';
+export const SOLD_PLAN: PaidPlan = 'pro';
 
 /** A plan the API sells, from GET /v1/billing/plans. `plan` is absent on an API from before the Pro pass: the old Pro. */
 export interface CataloguePlan { plan?: PaidPlan; interval: BillingInterval; currency: Currency; amount: number }
@@ -107,9 +144,13 @@ export interface CataloguePlan { plan?: PaidPlan; interval: BillingInterval; cur
  * Without one (the API failed), none: callers show no price of their own.
  */
 export function offeredPrices(catalogue: CataloguePlan[] | undefined, currency: Currency, plan: PaidPlan = SOLD_PLAN): PlanPrice[] {
-  const listed = catalogue?.filter((p) => p.currency === currency && (p.plan ?? 'pro') === plan)
-    .map(({ amount, currency: c, interval }) => ({ amount, currency: c, interval })) ?? [];
-  return listed; // a catalogue without the pass in it means it is not on sale
+  const exact = catalogue?.filter((p) => p.currency === currency && (p.plan ?? 'pro') === plan);
+  if (exact && exact.length > 0) {
+    return exact.map(({ amount, currency: c, interval }) => ({ amount, currency: c, interval }));
+  }
+  const normalized = normalizePlan(plan);
+  const fallback = catalogue?.filter((p) => p.currency === currency && normalizePlan(p.plan ?? 'pro') === normalized);
+  return fallback?.map(({ amount, currency: c, interval }) => ({ amount, currency: c, interval })) ?? [];
 }
 
 /** "a month", "every 3 months". 'year' only for subscriptions from before it was retired. */

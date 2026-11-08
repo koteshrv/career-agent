@@ -382,19 +382,19 @@ export function Terms() {
         <h2>What CareerAgent is</h2>
         <p>
           A job search tool. It indexes postings published on company career sites and applicant tracking systems,
-          helps you track applications, and — on the Pro plan — scores postings against your profile and drafts
+          helps you track applications, and — on paid plans (Plus or Pro) — scores postings against your profile and drafts
           application material with AI. We are not an employer, a recruiter or an agency. We do not submit applications
           for you, and we have no say in who gets hired.
         </p>
       </section>
 
       <section>
-        <h2>Free and Pro</h2>
+        <h2>Free, Plus and Pro</h2>
         <ul>
           <li><strong>Free.</strong> Search, filters, pipeline, follow-ups, profile and export. No account needed, no payment, no time limit. With an account, Free also includes a few AI credits each month.</li>
-          <li><strong>Pro.</strong> Everything in Free with more AI credits each month, for the AI features you run yourself: match scores, cover letters, cold emails, tailored resumes and answers to application questions in the extension. Pro is a 30-day pass.</li>
+          <li><strong>Plus and Pro.</strong> Everything in Free with more AI credits each month, for the AI features you run yourself: match scores, cover letters, cold emails, tailored resumes and answers to application questions in the extension. Pro also includes instant alerts on new job matches. Plus and Pro are 30-day passes.</li>
           <li>Every plan has one monthly pool of AI credits, and each AI action spends its share: one credit per job match evaluation, per cover letter or cold email and per resume import, two per tailored resume, and a quarter of a credit per application question the extension answers. The <Link to="/pricing" className={a}>Pricing</Link> page lists the current credits for each plan.</li>
-          <li>Credits reset at the start of each monthly period (the 1st of the month on Free, the billing date on Pro) and do not roll over. 3-month and one-time periods get the credits each month, not all at once.</li>
+          <li>Credits reset at the start of each monthly period (the 1st of the month on Free, the billing date on paid plans) and do not roll over. 3-month and one-time periods get the credits each month, not all at once.</li>
           <li>A failed AI request costs nothing: whatever it reserved is returned automatically.</li>
           <li>A paid plan is for one person. Do not share an account.</li>
         </ul>
@@ -512,7 +512,7 @@ export function Refund() {
       <section>
         <h2>Prices and tax</h2>
         <p>
-          The pass lasts 30 days; its price, including any early-joiner price, is shown on the Pricing page and at checkout. <F k="taxWording" />.
+          The pass lasts 30 days; its price, including any launch offer, is shown on the Pricing page and at checkout. <F k="taxWording" />.
           <If k={['entityName']}> Billed by <F k="entityName" />.</If>
         </p>
       </section>
@@ -529,7 +529,7 @@ export function Shipping() {
       <section>
         <h2>Digital delivery only</h2>
         <p>
-          CareerAgent Pro is an online prepaid pass. There are no physical goods and no shipping charges. Your
+          CareerAgent Plus and Pro are online prepaid passes. There are no physical goods and no shipping charges. Your
           plan is switched on for your account as soon as the payment is confirmed, usually within a minute, and a receipt is
           emailed to the address on your account.
         </p>
@@ -547,7 +547,7 @@ export function Shipping() {
       <section>
         <h2>Who delivers it</h2>
         <p>
-          Pro is sold and delivered by <Operator />. Questions go to <Email k="supportEmail" />.
+          Paid passes are sold and delivered by <Operator />. Questions go to <Email k="supportEmail" />.
         </p>
       </section>
     </Legal>

@@ -10,7 +10,7 @@ order: 4.5
 Every search and filter on [Jobs](/jobs) shows up to a set number of results:
 
 - **Without an account:** the first 20. After that you will see **Sign in to see all results**. A free account takes a few seconds with your Google account, GitHub or your email address.
-- **Free account:** the first 200. **Pro:** the first 400. After that, narrow your search.
+- **Free account:** the first 200. **Plus and Pro:** the first 400. After that, narrow your search.
 
 The count at the top still tells you how many postings match in all. Narrowing works better than scrolling: add a keyword, a city, a workplace type or a "posted in the last week" filter, and the postings you want come into the first page.
 
@@ -25,6 +25,7 @@ The count at the top still tells you how many postings match in all. Narrowing w
 To stop people copying the whole job index, there is also a daily limit, far above what a person reads in a day:
 
 - **Without an account:** 15 searches and 100 opened postings a day from one network.
-- **With an account:** 3,000 postings a day, counting search results and opened postings.
+- **Free account:** 3,000 postings a day, counting search results and opened postings.
+- **Plus and Pro:** 6,000 postings a day.
 
 If you reach it, you will see a message saying so. It resets at 5:30 AM India time (midnight UTC). There is also a short limit of 30 searches and 60 opened postings a minute, which a person rarely meets; wait a minute and carry on.

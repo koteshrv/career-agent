@@ -1768,7 +1768,7 @@ paths:
               properties:
                 plan:
                   type: string
-                  enum: [pro, basic]
+                  enum: [plus, pro, basic]
                   default: pro
                   description: "`basic` (web builds before migration 0067) is read as `pro`."
                 interval:
@@ -2000,11 +2000,27 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [currency, list, price, early, credits, validity_days, per_action]
                 properties:
                   currency: { type: string, enum: [INR] }
-                  list: { type: number, example: 199 }
-                  price: { type: number, description: What a checkout started now charges., example: 149 }
+                  validity_days: { type: integer, example: 30 }
+                  tiers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, list, price, credits, instant_alerts]
+                      properties:
+                        id: { type: string, enum: [plus, pro] }
+                        name: { type: string, example: Plus }
+                        list: { type: number, example: 199 }
+                        price: { type: number, example: 149 }
+                        credits: { type: integer, example: 200 }
+                        instant_alerts: { type: boolean, example: false }
+                        offer:
+                          type: object
+                          properties:
+                            active: { type: boolean }
+                  list: { type: number, example: 299 }
+                  price: { type: number, description: What a checkout started now charges., example: 249 }
                   early:
                     type: object
                     properties:
@@ -2013,7 +2029,6 @@ paths:
                       taken: { type: integer, description: Spots taken, at most `limit`., example: 37 }
                       left: { type: integer, example: 163 }
                   credits: { type: integer, description: AI credits one pass includes., example: 400 }
-                  validity_days: { type: integer, example: 30 }
                   per_action:
                     type: array
                     items:
@@ -2048,8 +2063,8 @@ paths:
                       properties:
                         plan:
                           type: string
-                          enum: [pro, basic]
-                          description: "Pro; each entry is listed again as `basic` for web builds before 0067."
+                          enum: [plus, pro, basic]
+                          description: "Plus or Pro; each entry is listed again as `basic` for web builds before 0067."
                         interval:
                           type: string
                           enum: [month]
@@ -2063,6 +2078,7 @@ paths:
                     type: object
                     properties:
                       free: { type: integer, example: 10 }
+                      plus: { type: integer, example: 200 }
                       pro: { type: integer, example: 400 }
                       basic: { type: integer, example: 400, description: Mirrors pro, for web builds before 0067. }
                   weights:

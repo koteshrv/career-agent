@@ -27,8 +27,8 @@ CareerAgent web: the React 19 / Vite / Tailwind v4 site at careeragent.fyi (stat
 - Do not delete unmerged branches or `~/wt/*` worktrees without comparing diffs against `origin/main` (squash merges hide ancestry).
 
 ## Conventions and gotchas
-- Plans/limits copy lives in `src/lib/saas/limits.ts` (single Pro plan); `scripts/limits.test.ts` and `plans.test.ts` guard it.
 - The server matching profile (`GET`/`PUT /v1/profile`, `src/lib/serverProfile.ts`) carries optional bounded `resume_text` (max 6000 chars) feeding the profile embedding for matching.
+- Plans/limits copy lives in `src/lib/saas/limits.ts` (Plus and Pro paid tiers); `scripts/limits.test.ts` and `plans.test.ts` guard it.
 - Add a `_redirects` rule for any new SPA route, and keep the SEO allow-list (SEOUpdater) in step for public routes.
 - `logo-options/` and `scripts/logo_geom.py`/`make-icons.py` are logo design tooling, not runtime.
 

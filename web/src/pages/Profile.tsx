@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, X, Upload, Sparkles } from 'lucide-react';
+import { Plus, Trash2, X, Upload, Sparkles, Lock } from 'lucide-react';
 import { UpgradeGate } from '../components/billing/UpgradeGate';
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
@@ -38,7 +38,8 @@ export function Profile() {
   const [newSkill, setNewSkill] = useState('');
   const [newAccomplishment, setNewAccomplishment] = useState('');
   const toast = useToast();
-  const signedIn = Boolean(useAuth().session);
+  const { session } = useAuth();
+  const signedIn = Boolean(session);
   const [minScore, setMinScore] = useState(MATCH_DEFAULTS.min_score);
 
   // Signed in: the account's copy wins where it has values (the SYNC_EVENT below reloads the form).
@@ -308,6 +309,12 @@ export function Profile() {
               />
             </Field>
           </div>
+          {session?.subscription?.plan === 'plus' && (
+            <p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Upgrade to Pro for instant alerts. <Link to="/checkout?plan=pro" className="text-foreground underline underline-offset-4">Upgrade to Pro</Link></span>
+            </p>
+          )}
         </Section>
       )}
 
