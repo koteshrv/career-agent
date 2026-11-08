@@ -30,7 +30,7 @@ const num = (name: string, fallback: number) => {
 export function limitsFor(plan: PlanId) {
   const tier = plan === 'free' ? 'free' : 'paid'; 
   return {
-    rpm: num('AI_RPM_USER', 10),
+    rpm: num('AI_RPM_USER', 4),
     month_tokens: num(tier === 'paid' ? 'AI_MONTHLY_TOKENS_PAID' : 'AI_MONTHLY_TOKENS_FREE', tier === 'paid' ? 10_000_000 : 1_500_000),
   };
 }
