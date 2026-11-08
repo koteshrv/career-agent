@@ -24,4 +24,4 @@ Free accounts get 10 AI credits a month to try the AI features. Paid 30-day pass
 
 ## Fair use
 
-There are daily fair-use limits on the AI features to keep them fast for everyone. If you reach one, you will see a message saying so; try again tomorrow.
+There are daily fair-use limits on the AI features to keep them fast for everyone. If you reach one, you will see a message saying so; try again tomorrow. Ranking all matching jobs also runs in the background, takes a few minutes, and is limited to 3 builds per day.

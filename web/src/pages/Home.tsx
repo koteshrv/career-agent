@@ -28,6 +28,7 @@ import { saas, type Candidate, type CandidatesResponse } from '../lib/saas/clien
 import { useEstimates } from '../lib/saas/estimates';
 import type { Estimate } from '../lib/matchEstimate';
 import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
+import { RankAllControl } from '../components/RankAllControl';
 
 const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
@@ -293,8 +294,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             ignored={data?.[0]?.parsed?.ignored}
             resultSummary={summary}
           />
-          {applied.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="Applied filters">
+          {(applied.length > 0 || (session && hasProfile)) && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="Applied filters and ranking">
               {applied.map((f) => (
                 <span
                   key={f.id}
@@ -322,6 +323,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   </button>
                 </span>
               ))}
+              {session && hasProfile && (
+                <RankAllControl
+                  filters={candFilters}
+                  mode={candPages?.[0]?.mode}
+                  onReady={() => { void candMutate(undefined, { revalidate: true }); }}
+                />
+              )}
             </div>
           )}
         </div>
@@ -343,6 +351,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
                 {rankingPreparing && (
                   <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Your ranking is still being prepared. It improves as jobs are indexed.</p>
+                )}
+
+                {candPages?.[0]?.mode === 'exact' && (
+                  <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Exact ranking: every job matching your filters is scored and ranked for your profile.</p>
                 )}
 
                 {failedEmpty && dailyLimit && <QuotaNotice className="px-5 py-6" />}

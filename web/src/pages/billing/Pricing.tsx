@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, FileText, Gift, Mail, MessageSquareText, Receipt, Send, ShieldCheck, Sparkles, Target, X, type LucideIcon } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Page, PageHeader, Section } from '../../components/ui/page';
 import { Button } from '../../components/ui/button';
 import { SegmentedControl } from '../../components/ui/segmented';
@@ -196,6 +196,8 @@ function TierCard({ tier, days, currency, sessionExists, isCurrent, canUpgrade, 
 
 /** Free, Plus and Pro tiers in INR. Browsable without signing in. */
 function PricingPlans() {
+  const [searchParams] = useSearchParams();
+  const reason = searchParams.get('reason');
   const { session } = useAuth();
   const pricing = usePricing();
   const p = pricing.data;
@@ -251,6 +253,12 @@ function PricingPlans() {
           Searching, tracking and autofill are free. AI is paid for by credits, and paid passes are one payment with no subscription.
         </p>
       </header>
+
+      {reason && (
+        <div role="status" className="rounded-md border border-border bg-card px-4 py-3 text-sm text-foreground">
+          {reason}
+        </div>
+      )}
 
       {hasTiers && plusTier && proTier ? (
         <div className="grid gap-6 lg:grid-cols-3" id="plans">
@@ -546,10 +554,17 @@ function PricingPlans() {
 
 /** During the beta the page says only that it is free (see BETA_FREE); the full plans page above returns when the flag is false. */
 export function Pricing() {
+  const [searchParams] = useSearchParams();
+  const reason = searchParams.get('reason');
   if (!BETA_FREE) return <PricingPlans />;
   return (
     <Page>
       <PageHeader title="Pricing" />
+      {reason && (
+        <div role="status" className="mb-4 rounded-md border border-border bg-card px-4 py-3 text-sm text-foreground">
+          {reason}
+        </div>
+      )}
       <div>
         <p className="text-base text-foreground">Free during the beta; paid plans will come later.</p>
         <p className="mt-3 text-base"><Link to="/report" className={a}>Tell us what you would pay for</Link></p>

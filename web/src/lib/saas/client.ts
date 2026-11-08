@@ -9,6 +9,8 @@ import type { TrackedApplication } from '../../types/tracker';
 import type { SavedDraft } from '../drafts';
 import type { SearchDefaults } from '../jobQuery';
 import { candidateParams, type Estimate, type ForYouFilters } from '../matchEstimate';
+import type { RankAllProgress, RankAllStatus } from '../rankAll';
+export type { RankAllProgress, RankAllStatus };
 
 /**
  * Talks to the account endpoints described in docs/SAAS_API_CONTRACT.md.
@@ -70,6 +72,10 @@ export interface SaasClient {
   saveSearch(name: string | undefined, params: Record<string, string>): Promise<SavedSearch>;
   deleteSearch(id: string): Promise<void>;
   listCandidates(input?: number | CandidateQuery): Promise<CandidatesResponse>;
+  /** Paid only (Plus or Pro). Starts on-demand full-set exact ranking across all jobs passing filters. 403 upgrade_required, 409 conflict, 429 daily_limit / builder_busy. */
+  rankAll(filters?: Record<string, unknown>): Promise<RankAllStatus>;
+  /** Current status of on-demand exact ranking (idle | running | ready). */
+  rankAllStatus(): Promise<RankAllStatus>;
   /** Signed in. Up to 100 ids; an API without it answers 404 and callers show no estimate. */
   estimateMatches(jobIds: string[]): Promise<{ estimates: Record<string, Estimate> }>;
   // Account sync (career-agent-api src/saas/sync.ts): what the browser used to keep.
@@ -222,7 +228,7 @@ export interface AccountImport {
 /** similarity is cosine 0..1 (a ranking signal, not a percent of fit); score is the LLM score 0–100 once that job was scored. */
 /** score is the AI score 0-100 once the job was scored; the rest is the no-AI estimate (absent on an API without it). */
 export interface Candidate extends Estimate { job: Job; similarity: number | null }
-export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword'; has_more?: boolean; candidates: Candidate[]; min_score?: number; hidden_below_min?: number; below_min?: Candidate[] }
+export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword' | 'exact'; has_more?: boolean; candidates: Candidate[]; min_score?: number; hidden_below_min?: number; below_min?: Candidate[] }
 /** POST /v1/searches: the query of GET /v1/jobs, kept to run later. 409 limit_reached at 21; 404 on an older API. */
 export interface SavedSearch { id: string; name: string | null; params: Record<string, string>; created_at: string }
 export interface CandidateQuery extends ForYouFilters { limit?: number; offset?: number }
@@ -382,6 +388,8 @@ const http: SaasClient = {
     const { limit = 50, offset = 0, ...f } = input;
     return call(`/v1/matches/candidates?${candidateParams(f, limit, offset)}`);
   },
+  rankAll: (filters) => call('/v1/matches/rank-all', { method: 'POST', body: JSON.stringify(filters ? { filters } : {}) }),
+  rankAllStatus: () => call('/v1/matches/rank-all/status'),
   estimateMatches: (job_ids) => call('/v1/matches/estimate', { method: 'POST', body: JSON.stringify({ job_ids }) }),
   getProfileDetails: () => call('/v1/profile/details'),
   putProfileDetails: (details) => call('/v1/profile/details', { method: 'PUT', body: JSON.stringify({ details }) }),

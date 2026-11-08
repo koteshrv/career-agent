@@ -67,3 +67,39 @@ test('putProfile sends resume_text in the JSON body', async () => {
   assert.equal(sentBody?.resume_text, trimmed);
   assert.equal((sentBody?.resume_text as string).length, 6000);
 });
+
+test('rankAll sends POST /v1/matches/rank-all with JSON body and rankAllStatus sends GET', async () => {
+  const seen: Array<{ method: string; path: string; body?: unknown; contentType?: string }> = [];
+  const statusBody = { state: 'running', depth: 3000, progress: { scanned: 10, total_estimate: 200 } };
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    seen.push({
+      method: init.method ?? 'GET',
+      path: new URL(url).pathname,
+      body: init.body ? JSON.parse(String(init.body)) : undefined,
+      contentType: (init.headers as Record<string, string>)?.['content-type'],
+    });
+    return Response.json(statusBody);
+  }) as typeof fetch;
+
+  const filters = { q: 'react', country: 'IN' };
+  const r1 = await saas().rankAll(filters);
+  assert.deepEqual(r1, statusBody);
+
+  const r2 = await saas().rankAllStatus();
+  assert.deepEqual(r2, statusBody);
+
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[0], {
+    method: 'POST',
+    path: '/v1/matches/rank-all',
+    body: { filters },
+    contentType: 'application/json',
+  });
+  assert.deepEqual(seen[1], {
+    method: 'GET',
+    path: '/v1/matches/rank-all/status',
+    body: undefined,
+    contentType: undefined,
+  });
+});
+
