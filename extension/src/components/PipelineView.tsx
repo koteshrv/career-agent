@@ -94,7 +94,7 @@ export const PipelineView: React.FC<PipelineViewProps> = ({ apps, profile, onSta
               <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${STATUS_DOT[app.status]}`} />
               {app.atsProvider === 'linkedin' && <LinkedInMark />}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-foreground">{app.title}</p>
+                <p className="truncate text-[13px] font-medium text-foreground" title={app.notes || undefined}>{app.title}</p>
                 <p className="truncate text-[11px] text-muted-foreground">
                   {app.company} · {fmt(app.appliedDate)}
                 </p>
