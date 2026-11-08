@@ -9,7 +9,7 @@ the disclosures below against what the extension actually does.
 
     CareerAgent: AI Job Application Autofill, Fit Score & Tracker
 
-**Summary** (the manifest description, 104 of 132 chars)
+**Summary** (the manifest description, 107 of 132 chars)
 
     Fill any job application in one click. AI drafts the tricky answers. Save and track every job you apply to.
 
