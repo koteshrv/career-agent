@@ -44,25 +44,25 @@ the disclosures below against what the extension actually does.
     Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching: only the form's question labels and options are. Anonymous data sharing is on by default after a first-run notice and has one switch in Settings; turning it off stops it.
 
 **Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a capture of the 1.3.0 side panel running in a real
-browser on a fixture job page (fictional employer Northwind Labs, fictional profile Alex Rivera, alex.rivera@example.com), with
+browser on a real public job posting (Gruve, Junior Network Engineer, via its Greenhouse application form), with a sample profile (Alex Rivera, alex.rivera@example.com) and a stand-in AI backend (the fit score and drafted answer are canned, no production API or real account is used), with
 a local stand-in for the API, so the AI results are sample data:
 
 1. `screenshot-1-read-the-job-1280x800.png`: Reads the job posting right in the side panel
-2. `screenshot-2-ai-fit-score-1280x800.png`: See how well you fit before you apply (84/100, you bring, they also want)
+2. `screenshot-2-ai-fit-score-1280x800.png`: See how well you fit before you apply (82/100, you bring, they also want)
 3. `screenshot-3-one-click-autofill-1280x800.png`: Fills the whole form, resume included
 4. `screenshot-4-ai-draft-answers-1280x800.png`: AI drafts the answers your profile cannot (purple dashed fields)
 5. `screenshot-5-track-applications-1280x800.png`: Every application tracked, with follow-up reminders
 
 Spare: `extra-ai-usage-and-privacy-1280x800.png` (Settings: AI credits and the single data-sharing switch).
 
-Regenerate: `store/capture/` is a fixture page, a mock API and a Playwright script (drives a copy of `.output/chrome-mv3` with the
+Regenerate: `store/capture/` is a mock API and a Playwright script that opens the live Gruve posting (drives a copy of `.output/chrome-mv3` with the
 API host pointed at localhost; run `bash prep.sh` then `bash run.sh <outdir> [video]`; Playwright is taken from the npx cache, see the paths at the top of capture.mjs). Nothing in it touches the production API.
 
 **Small promo tile** (440×280, no alpha): `promo-small-440x280.png`
 
 **Marquee promo tile** (1400×560, no alpha): `promo-marquee-1400x560.png`
 
-**Promo video:** `promo-video-1920x1080.mp4` (53 s, 1920×1080 H.264, captioned, sample data; not committed, 5.7 MB). The Web Store takes only a
+**Promo video:** `promo-video-1920x1080.mp4` (60 s, 1920×1080 H.264, captioned, sample data; not committed, 5.7 MB). The Web Store takes only a
 YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that URL.
 
 **Store icon** (128×128): `public/icon-128.png`, built to `.output/chrome-mv3/icon-128.png`
