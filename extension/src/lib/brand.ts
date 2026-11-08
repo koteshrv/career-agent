@@ -18,9 +18,9 @@ export function installBrand(): void {
   const s = document.createElement('style');
   s.id = 'ca-brand';
   s.textContent = `@font-face{font-family:'${FONT}';font-weight:100 900;font-display:swap;src:url('${chrome.runtime.getURL('fonts/google-sans.woff2')}') format('woff2');}
-.ca-queue-btn,.ca-save-btn{display:inline-flex!important;align-items:center;gap:8px;height:32px;padding:0 14px 0 8px!important;border:0!important;border-radius:999px!important;background:#171717!important;color:#fff!important;font:500 14px/1 '${FONT}',system-ui,sans-serif!important;letter-spacing:-.01em;cursor:pointer;white-space:nowrap;text-transform:none!important;transition:background .15s}
-.ca-queue-btn:hover,.ca-save-btn:hover{background:#404040!important}
-.ca-queue-btn[data-done="true"],.ca-save-btn[data-done="true"]{background:#15803d!important}
+.ca-queue-btn,.ca-save-btn{display:inline-flex!important;align-items:center;gap:8px;height:32px;padding:0 14px 0 8px!important;border:0!important;border-radius:999px!important;background:#fff!important;color:#0b0b0b!important;box-shadow:inset 0 0 0 1px #d4d4d4;font:500 14px/1 '${FONT}',system-ui,sans-serif!important;letter-spacing:-.01em;cursor:pointer;white-space:nowrap;text-transform:none!important;transition:background .15s}
+.ca-queue-btn:hover,.ca-save-btn:hover{background:#f4f4f5!important}
+.ca-queue-btn[data-done="true"],.ca-save-btn[data-done="true"]{background:#dcfce7!important;color:#14532d!important}
 .ca-queue-btn[disabled],.ca-save-btn[disabled]{opacity:.7;cursor:progress}`;
   (document.head ?? document.documentElement).appendChild(s);
 }

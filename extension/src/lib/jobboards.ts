@@ -95,7 +95,7 @@ export const postWrapper = (el: Element, doc: Document): Element => {
 function postUrl(wrapper: Element, href: string): string {
   const u = new URL(href);
   if ((u.pathname.startsWith('/posts/') || u.pathname.startsWith('/feed/update/')) && !u.pathname.includes('/company/')) return `${u.origin}${u.pathname}`;
-  const urn = wrapper.outerHTML.match(/urn:li:(?:activity|share|ugcPost):\d+/)?.[0];
+  const urn = wrapper.outerHTML.match(/urn(?::|%3A)li(?::|%3A)(?:activity|share|ugcPost)(?::|%3A)\d+/i)?.[0].replace(/%3A/gi, ':');
   if (urn) return `https://www.linkedin.com/feed/update/${urn}/`;
   const a = wrapper.querySelector<HTMLAnchorElement>(POST_LINK)?.href;
   return a ? a.split('?')[0] : '';
@@ -103,12 +103,15 @@ function postUrl(wrapper: Element, href: string): string {
 
 /** One LinkedIn post, or null when it has no permalink or text. Reads only that card, on the user's click. */
 export function readPost(wrapper: Element, href: string): BoardJob | null {
-  const url = postUrl(wrapper, href);
   const description = [...wrapper.querySelectorAll<HTMLElement>(POST_TEXT)]
     .map((n) => n.innerText.trim())
     .filter((t) => t.length > 10 && !/Video Player is loading|Play Video/.test(t))
     .sort((a, b) => b.length - a.length)[0];
-  if (!url || !description) return null;
+  if (!description) return null;
+  // No permalink in the card: a stable id from the text keeps the same post from being saved twice.
+  let h = 0;
+  for (const c of description) h = (h * 31 + c.charCodeAt(0)) | 0;
+  const url = postUrl(wrapper, href) || `https://www.linkedin.com/feed/#post-${(h >>> 0).toString(36)}`;
   const actor = (wrapper.querySelector('button[aria-label^="Open control menu for post by"]')?.getAttribute('aria-label')?.replace(/^.*post by /, '') ?? wrapper.querySelector<HTMLElement>('.update-components-actor__name, .feed-shared-actor__name, a[href*="/in/"], a[href*="/company/"]')?.innerText ?? '').split('\n')[0].trim();
   return {
     id: `linkedin-post:${url}`,

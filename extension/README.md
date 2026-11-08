@@ -82,7 +82,7 @@ Each one, with the feature that needs it, is justified in [store/LISTING.md](sto
 - `sidePanel`: the toolbar button opens the assistant in Chrome's side panel (no install warning).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
 - Host access to every http(s) site (`https://*/*`, `http://*/*`), granted at install: the side panel has to read the open tab (its URL, the posting, an application form embedded from another site) on any company careers page, and Chrome hides all of that without it. Pages are read only for the tab you have open; nothing is read in the background, clicked or submitted.
-- LinkedIn feed (`https://www.linkedin.com/feed/*`, `/posts/*`): a content script adds a Save post button to each post, for jobs shared as posts. It reads only the post you click it on and saves it to your pipeline; nothing is scrolled, paged or sent until you click. It needs no new permission (host access above already covers it) and loads the packaged Google Sans font (`web_accessible_resources`, LinkedIn pages only).
+- LinkedIn feed (`https://www.linkedin.com/feed/*`, `/posts/*`): a content script adds a Save button to each post, for jobs shared as posts. It reads only the post you click it on and saves it to your pipeline; nothing is scrolled, paged or sent until you click. It needs no new permission (host access above already covers it) and loads the packaged Google Sans font (`web_accessible_resources`, LinkedIn pages only).
 - Autofill and Save require a signed-in CareerAgent account: signed out, the buttons send you to sign in.
 - Content security policy: no WebAssembly; `connect-src` is `'self'` and the API host.
 
