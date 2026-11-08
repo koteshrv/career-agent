@@ -3,7 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
-import { Sparkles, Upload, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft, SearchX } from 'lucide-react';
+import { Sparkles, Upload, UserRound, Search, AlertCircle, RefreshCw, Square, ArrowLeft, SearchX, X } from 'lucide-react';
+import { appliedFilters, SOURCE_LABEL } from '../lib/appliedFilters';
+import { countryName } from '../lib/countries';
 import { isPaidPlan } from '../lib/saas/limits';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { usePins } from '../lib/foryou';
@@ -214,6 +216,18 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     fetch('/api/geo').then((r) => r.json()).catch(() => null).then((g) => { if (live) { setImplicitCountry(defaultCountry({ geo: g?.country })); setGeoDone(true); } });
     return () => { live = false; };
   }, [needsCountry]);
+
+  const impliedCountry = useMemo(() => {
+    if (searchParams.get('country')) return undefined;
+    const country = data?.[0]?.country || implicitCountry || 'IN';
+    const source = data?.[0]?.country ? data[0].country_source : (profile.country ? 'profile' : 'ip');
+    return {
+      country,
+      name: countryName(country),
+      source: (source ?? 'ip') as 'profile' | 'ip' | 'request',
+    };
+  }, [searchParams, data, implicitCountry, profile.country]);
+  const applied = useMemo(() => appliedFilters(searchParams, impliedCountry), [searchParams, impliedCountry]);
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
   // One estimate per job: from the candidates themselves, else POST /v1/matches/estimate for the loaded postings (signed in only).
@@ -464,8 +478,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       <div className="mx-auto flex w-full max-w-[1760px] flex-1 min-h-0 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6 xl:px-10 md:pb-8">
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
-            servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || undefined)}
-            servedSource={data?.[0]?.country ? data[0].country_source : implicitCountry ? 'ip' : undefined}
+            servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || 'IN')}
+            servedSource={data?.[0]?.country ? data[0].country_source : (profile.country ? 'profile' : implicitCountry ? 'ip' : 'ip')}
            
             ignored={data?.[0]?.parsed?.ignored}
             compact={matches}
@@ -486,6 +500,37 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               ) : null
             }
           />
+          {applied.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="Applied filters">
+              {applied.map((f) => (
+                <span
+                  key={f.id}
+                  className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-card pl-2.5 pr-1 text-xs text-foreground"
+                >
+                  <span className="font-medium">{f.label}</span>
+                  <span className="text-[11px] text-muted-foreground">{SOURCE_LABEL[f.source]}</span>
+                  <Link
+                    to="/profile#search-defaults"
+                    className="text-[11px] text-primary-text underline-offset-2 hover:underline"
+                  >
+                    Edit
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = f.without(searchParams);
+                      next.delete('job');
+                      setSearchParams(next);
+                    }}
+                    aria-label={`Remove ${f.label}`}
+                    className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
 
