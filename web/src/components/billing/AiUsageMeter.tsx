@@ -3,7 +3,7 @@ import { cn } from '../../lib/utils';
 
 const LABEL: Record<string, string> = {
   score: 'Evaluations', evaluate: 'Evaluations', ai_evaluate: 'Evaluations',
-  tailor: 'Tailored resumes', autofill_map: 'Autofill field mapping',
+  tailor: 'Tailored resumes', autofill_map: 'Autofill',
   draft: 'Drafts', ai_drafts: 'Drafts', drafts: 'Drafts',
   resume_import: 'Resume imports', ai_resume_import: 'Resume imports',
   draft_answer: 'Answers to form questions', ai_tailor: 'Tailored resumes',
