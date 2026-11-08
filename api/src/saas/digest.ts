@@ -128,6 +128,7 @@ export async function runDigest(log: FastifyBaseLogger, weekday = new Date().get
     [weekday]
   );
   const byUser = new Map<string, DigestRow[]>();
+  for (const r of rows) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
   // Pro only: the plan rules live in billing, so the SQL above only narrows it to accounts with a subscription.
   for (const userId of [...byUser.keys()]) {
     const account = await accountFor(userId);

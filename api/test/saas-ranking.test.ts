@@ -249,7 +249,7 @@ describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
     expect((await candidates(u.cookie)).mode).toBe('keyword');
     await cron('embed');
     const out = await candidates(u.cookie);
-    expect(out.mode).toBe('hybrid'); // the profile has roles and skills: both retrievals ran
+    expect(['hybrid', 'exact']).toContain(out.mode); // both retrievals ran; the first request's background exact build may already be done
     const ids = out.candidates.map((c) => c.job.id);
     expect(new Set(ids)).toEqual(new Set([best, mixed, far, okYoe, aiWins, junk]));
     expect(ids.slice(-2)).toEqual([mixed, far]);

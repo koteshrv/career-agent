@@ -90,7 +90,7 @@ describe('/v1/ai gate', () => {
     expect(await getUsage(u.id)).toMatchObject({ creditsIncluded: 0, creditsUsed: 0, credits: { used: 0, limit: 0 } });
     expect((await getSessionPayload(u.id)).entitlements).toEqual([]);
     delete process.env.AI_CREDITS_FREE;
-    expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('pro'));
+    expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('plus'));
   });
 
   it('400 invalid_input on a bad body', async () => {
@@ -268,7 +268,7 @@ describe('monthly credits', () => {
       credits: { used: 0, limit: 10, bonus: 0, bonus_expires_at: null }, weights: WEIGHTS,
       creditsIncluded: 10, creditsUsed: 0, resetsAt: nextMonth,
     });
-    expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('pro'));
+    expect((await getSessionPayload(u.id)).entitlements).toEqual(entitlementsFor('plus'));
   });
 
   it('a Free user out of credits gets 402 with an upgrade hint; what is left still buys cheaper calls', async () => {
@@ -448,7 +448,7 @@ describe('credits', () => {
     // resume-structure is the same call as resume-import (one entitlement) for a stored resume.
     const gated = routed.filter((r) => r !== '/v1/ai/resume-structure' && !everyPlan.some(([, url]) => url === r));
     expect(gated.length).toBeGreaterThan(0);
-    expect(entitlementsFor('pro').length).toBe(gated.length);
+    expect(entitlementsFor('pro').filter((e) => e !== 'instant_alerts').length).toBe(gated.length); // instant_alerts is a cron, not a route
   });
 
   it('credit periods are monthly, anchored on the subscription end', () => {

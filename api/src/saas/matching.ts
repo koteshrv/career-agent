@@ -548,6 +548,9 @@ const CANDIDATES_KEEP_S = 12 * 60 * 60; // past the TTL, up to this: served at o
 const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
+// ponytail: experimental. Loads the whole filtered set into memory and holds a snapshot 12 h, so it is off until EXACT_RANKING=1
+// has been measured on the Pi; stream a top-K heap and key the snapshot to the embedding run before enabling it by default.
+const exactOn = () => process.env.EXACT_RANKING === '1';
 export const EXACT_SNAP_DEPTH = 3000;
 export const EXACT_SNAP_TTL_S = 12 * 60 * 60; // 12 hours
 const exactInflight = new Map<string, Promise<string[] | null>>();
@@ -607,7 +610,7 @@ export async function buildExactSnapshot(
                  COALESCE(j.posted_at, j.created_at) AS posted_at
           FROM jobs j
           LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
-          ${vec ? 'JOIN job_embeddings e ON e.job_id = j.id' : ''}
+          ${vec ? 'LEFT JOIN job_embeddings e ON e.job_id = j.id' : ''}
           WHERE ${where}
           ORDER BY COALESCE(j.posted_at, j.created_at) DESC, j.id
         `;
@@ -680,7 +683,8 @@ export async function candidatesBody(
     const snapKey = exactSnapKey(userId, ver, profile, opts.filters);
     const snapData = await redis.get(snapKey).catch(() => null);
 
-    if (snapData) {
+    // The below-minimum tail needs stage 1's counts; the exact snapshot only holds the shown list.
+    if (exactOn() && snapData && !opts.belowMin) {
       try {
         const rankedIds = JSON.parse(snapData) as string[];
         const pageIds = rankedIds.slice(opts.offset, opts.offset + opts.limit);
@@ -734,7 +738,7 @@ export async function candidatesBody(
     }
 
     // No snapshot exists yet: fire-and-forget background exact build and fall back to fast-path stage 1
-    inBackground(`exact:build:${userId}`, () => buildExactSnapshot(userId, profile, opts.filters, log));
+    if (exactOn()) inBackground(`exact:build:${userId}`, () => buildExactSnapshot(userId, profile, opts.filters, log));
 
     const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters, minScore, belowMin: opts.belowMin }, log);
     out.jobs = await decorate(userId, profile, out.jobs);
@@ -759,8 +763,6 @@ export async function candidatesBody(
       const body = JSON.parse(hit);
       const stale = (cached?.[1]?.[1] as number) < CANDIDATES_KEEP_S - CANDIDATES_TTL_S;
       if (stale) {
-        const snapKey = exactSnapKey(userId, ver, profile, opts.filters);
-        await redis.del(snapKey).catch(() => undefined);
         inBackground(key, compute);
       }
       mark('cache', stale ? 'stale' : 'hit');
@@ -777,7 +779,7 @@ export function warmCandidates(userId: string, log: FastifyBaseLogger): void {
   inBackground(`cand:warm:${userId}`, async () => {
     const profile = await getProfile(userId);
     if (profile) {
-      await buildExactSnapshot(userId, profile, {}, log);
+      if (exactOn()) await buildExactSnapshot(userId, profile, {}, log);
       await candidatesBody(userId, profile, { limit: 50, offset: 0, filters: {} }, log);
     }
   });
