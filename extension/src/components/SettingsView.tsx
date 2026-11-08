@@ -100,11 +100,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
       <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5">
         <Toggle
           label="Add to pipeline when I submit an application"
-          hint="On Greenhouse, Lever, Ashby and Workday, once the site confirms your application, the job is marked Applied."
+          hint="When Greenhouse, Lever, Ashby or Workday confirms your application, the job is added to your pipeline as Applied."
           checked={settings.autoTrackOnSubmit}
           onChange={(v) => toggle({ autoTrackOnSubmit: v }, v ? 'Submitted applications will be added to your pipeline.' : 'Submitted applications are no longer tracked automatically.')}
         />
-        <Toggle label="Mark Applied when I autofill" hint="Treats a successful autofill as an application." checked={settings.autoTrackOnAutofill} onChange={(v) => toggle({ autoTrackOnAutofill: v }, v ? 'Auto-log on autofill enabled.' : 'Auto-log on autofill disabled.')} />
+        <Toggle label="Mark Applied when I autofill" hint="Any site: after a successful autofill, the job is added to your pipeline as Applied, even before you submit." checked={settings.autoTrackOnAutofill} onChange={(v) => toggle({ autoTrackOnAutofill: v }, v ? 'Auto-log on autofill enabled.' : 'Auto-log on autofill disabled.')} />
         <Toggle label="Follow-up badge reminder (3 days)" hint="Shows a count on the icon when a follow-up is due." checked={settings.notificationsEnabled} onChange={(v) => toggle({ notificationsEnabled: v }, v ? 'Follow-up badge reminders enabled.' : 'Badge reminders disabled.')} />
         <div className="border-t border-border/60 pt-2.5">
           {settings.statsNoticeSeen === false && (
@@ -114,22 +114,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
             </p>
           )}
           <Toggle
-            label="Share anonymous stats with CareerAgent"
-            hint="On by default. When on, sends the URL of a posting when you save it or a submit is confirmed, and the company name when you open a job, to show community response times. Never your profile, resume or answers."
+            label="Share anonymous data with CareerAgent"
+            hint="On by default. Sends the URL of a posting when you save it or a submit is confirmed, the company name when you open a job, and, when signed in, which required questions autofill missed (question text, field kind, the profile key the AI picked, the site address without ids or query). Never what you typed, your profile, resume, answers or email. Turn it off and you won't receive the crowdsourced insights built from this data (community response times and more) as they arrive."
             checked={settings.shareAnonymousStats}
-            onChange={(v) => toggle({ shareAnonymousStats: v, statsNoticeSeen: true }, v ? 'Anonymous stats sharing on.' : 'Anonymous stats sharing off.')}
+            onChange={(v) => toggle({ shareAnonymousStats: v, shareFieldReports: v, statsNoticeSeen: true }, v ? 'Anonymous data sharing on.' : "Anonymous data sharing off. You won't receive crowdsourced insights.")}
           />
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-primary hover:underline">
             What is sent where (privacy policy)
           </a>
-        </div>
-        <div className="border-t border-border/60 pt-2.5">
-          <Toggle
-            label="Help improve autofill"
-            hint="On by default. When on, and you are signed in, a form that autofill could not complete sends which required questions it missed: the question text, the kind of field (type, name, option labels), the answer the AI mapper picked for a field (the profile key, not your data) and the site address with ids, query and fragment removed. Never what you typed, your profile, resume, answers or email."
-            checked={settings.shareFieldReports !== false}
-            onChange={(v) => toggle({ shareFieldReports: v }, v ? 'Field reports on.' : 'Field reports off.')}
-          />
         </div>
         <p className="text-[11px] text-muted-foreground">Keyboard: Alt+Shift+F autofills the current page. Change it at chrome://extensions/shortcuts.</p>
       </section>
