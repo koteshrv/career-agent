@@ -42,7 +42,6 @@ export default defineConfig({
         description: 'Autofill the application form on this page',
       },
     },
-    web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['https://www.linkedin.com/*'] }],
     icons: {
       16: 'icon-16.png',
       24: 'icon-24.png',
