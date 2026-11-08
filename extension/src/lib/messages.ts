@@ -1,5 +1,5 @@
 import type { CandidateProfile, JobDetails, SavedAnswer, StoredResume, CompanySignal } from '../types';
-import type { FormField, DraftJob, BoardJob } from './ai-client';
+import type { FormField, FormQuestion, DraftJob, PageToScore, BoardJob } from './ai-client';
 
 /** Every message exchanged between popup, content scripts and the background worker. */
 export type Msg =
@@ -8,9 +8,9 @@ export type Msg =
   | { type: 'AUTOFILL_APPLICATION'; profile: CandidateProfile; answers?: Record<string, SavedAnswer>; resume?: StoredResume | null; labelKeys?: Record<string, string>; draftAI?: boolean }
   | { type: 'MATCH_SKILLS'; skills: string[] }
   | { type: 'AI_AUTOFILL_MAP'; fields: FormField[]; platform?: string }
-  | { type: 'AI_DRAFT_ANSWER'; question: string; job: DraftJob; maxWords?: number }
+  | { type: 'AI_ANSWER_FORM'; questions: FormQuestion[]; job: DraftJob }
+  | { type: 'AI_SCORE_PAGE'; page: PageToScore; check: boolean }
   | { type: 'AI_STATUS' }
-  | { type: 'AI_TEST_KEY'; key: string; model: string }
   | { type: 'QUEUE_JOB'; job: BoardJob }
   | { type: 'QUEUE_STATE'; url: string }
   | { type: 'GET_SAVED_ANSWER'; question: string }

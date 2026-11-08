@@ -10,11 +10,11 @@ import { autofillLever } from './lever';
 import { autofillAshby } from './ashby';
 import { autofillGeneric } from './generic';
 import { fillQuestions, answerFor, type FillContext } from './profile-fields';
-import { applyAnswer, collectQuestions, isEmptyQuestion, type Question } from './fields';
+import { applyAnswer, collectQuestions, comboboxOptions, isEmptyQuestion, type Question, type Answer } from './fields';
 import { isAIMappableKey, canonicalKey, isConsentOptions } from './canonical';
 import { countryOf } from './geo';
 import { normalizeQuestion } from '../answers';
-import { mapLabelsWithAI, draftAnswer, type DraftResult } from '../ai-client';
+import { mapLabelsWithAI, answerForm, aiRequestsSent, type FormQuestion, type FormAnswer } from '../ai-client';
 import { buildFieldReports, describe, cleanPath } from './fieldreport';
 import { detectPlatform } from './platform';
 import { setNativeValue } from './helpers';
@@ -50,8 +50,8 @@ export interface AutofillExtras {
   job?: Pick<JobDetails, 'company' | 'location'> | null;
   /** Cached AI mappings, normalized label → canonical key ("" = none fits). */
   labelKeys?: Record<string, string>;
-  /** Drafts an answer to a required free-text question (/v1/ai/draft-answer); left out when AI is not available. */
-  draft?: (question: string, job: { title: string; company: string; excerpt: string }) => Promise<DraftResult>;
+  /** Answers the whole form's open questions in one request (/v1/ai/answer-form); left out when AI is not available. */
+  form?: (questions: FormQuestion[], job: { title: string; company: string; excerpt: string }) => Promise<FormAnswer[]>;
   /** The AI label mapper; tests pass their own. */
   mapLabels?: (fields: AIMapField[], platform?: string) => Promise<Array<string | null | undefined>>;
 }
@@ -135,40 +135,74 @@ async function fillByAIMapping(
 
 const MULTI_STEP = new Set(['workday', 'oracle', 'successfactors', 'icims', 'taleo', 'phenom', 'darwinbox', 'peoplestrong', 'smartrecruiters', 'csod', 'eightfold', 'avature']);
 
-/** How many required free-text questions one autofill drafts: each is an AI call on the user's allowance. */
-const MAX_DRAFTS = 3;
+/** Most questions one autofill sends: the whole form goes in one request (the API takes 80). */
+const MAX_QUESTIONS = 60;
+const CHOICE_KINDS = new Set(['select', 'radio', 'buttons', 'combobox', 'dropdown']);
 
-/** The backend's drafter, for the content script. */
-export const draftWithBackend: NonNullable<AutofillExtras['draft']> = (question, job) => draftAnswer(question, job);
+/** The backend's form answerer, for the content script. */
+export const answerFormWithBackend: NonNullable<AutofillExtras['form']> = (questions, job) => answerForm(questions, job);
 
 /**
- * Required free-text questions ("Why do you want to work here?") get a draft from the account's AI, from the profile and
- * resume only, marked "AI draft, review". Yes/no or true/false questions about the company are never guessed.
+ * Everything the rules and the mapper left empty (dropdowns, radios, Yes/No rows and free-text questions) goes to
+ * /v1/ai/answer-form as ONE request: the account pays per request. Answers come from the profile and resume only;
+ * consent, EEO, personal data and company trivia are never sent. A "?" answer leaves the question empty.
  */
-async function fillByDraft(doc: Document, url: string, draft: NonNullable<AutofillExtras['draft']>): Promise<Record<string, string>> {
+/** Why the last fillByForm left its questions empty (shown after the result), '' when it did not. */
+let formNote = '';
+
+async function fillByForm(doc: Document, url: string, form: NonNullable<AutofillExtras['form']>): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  let job: { title: string; company: string; excerpt: string } | null = null;
-  for (const q of collectQuestions(doc)) {
-    if (Object.keys(out).length >= MAX_DRAFTS) break;
-    if (q.kind !== 'textarea' || !q.required || !q.label || !isEmptyQuestion(q)) continue;
-    const key = canonicalKey(q.label);
-    if (key === 'consent' || key === 'user' || key?.startsWith('eeo:') || /cover letter|additional (information|comments)|anything else/i.test(q.label)) continue;
-    if (!job) {
-      let d: Partial<JobDetails> | null = null;
-      try { d = extractJobDetails(url, doc); } catch {}
-      job = { title: d?.title || 'Position', company: d?.company || doc.title || 'Company', excerpt: (d?.description || '').slice(0, 1500) };
-    }
-    try {
-      const r = await draft(q.label.replace(/\s*\*\s*$/, ''), job);
-      if (!r.answer.trim()) continue;
-      setNativeValue(q.el as HTMLTextAreaElement, r.answer.trim());
+  formNote = '';
+  const qs = collectQuestions(doc).filter((q) => {
+    const choice = CHOICE_KINDS.has(q.kind);
+    // A required short-text box worded as a question ("Do you have 4+ years of …") is as much a question as a textarea.
+    const asked = (q.kind === 'text' || q.kind === 'number') && q.required && q.label.length > 25 && /\?|\b(do you|have you|are you|years of|describe|why)\b/i.test(q.label);
+    if ((!choice && q.kind !== 'textarea' && !asked) || !q.label || !isEmptyQuestion(q)) return false;
+    // Every empty choice goes to the AI, consent and EEO included: the user reviews the form before submitting.
+    if (choice) return true;
+    return !/cover letter|additional (information|comments)|anything else/i.test(q.label);
+  }).slice(0, MAX_QUESTIONS);
+  if (!qs.length) return out;
+  // Comboboxes list their options only when opened: read them so the AI picks from the real choices.
+  for (const q of qs) {
+    if (q.kind !== 'combobox' || q.options.length) continue;
+    const opts = await comboboxOptions(q.el as HTMLInputElement).catch(() => []);
+    if (opts.length && opts.length <= 40) q.options = opts;
+  }
+  let d: Partial<JobDetails> | null = null;
+  try { d = extractJobDetails(url, doc); } catch {}
+  const job = { title: d?.title || 'Position', company: d?.company || doc.title || 'Company', excerpt: (d?.description || '').slice(0, 1500) };
+  let answers: { n: number; a: string }[];
+  try {
+    answers = await form(qs.map((q, i) => ({
+      n: i + 1,
+      q: q.label.replace(/\s*\*\s*$/, '').slice(0, 300),
+      ...(q.options.length ? { options: q.options.slice(0, 40).map((o) => o.slice(0, 120)) } : {}),
+    })), job);
+  } catch (e) { // out of allowance, signed out or offline: the questions stay empty, and the user is told why
+    formNote = `AI answers skipped: ${e instanceof Error ? e.message : 'the request failed'}`;
+    return out;
+  }
+  for (const { n, a } of answers) {
+    const q = qs[n - 1];
+    const r = a.replace(/[*"]/g, '').trim();
+    if (!q || !r || r === '?') continue;
+    if (q.kind === 'textarea') {
+      setNativeValue(q.el as HTMLTextAreaElement, a.trim());
       markAIMapped(q.el);
       q.el.setAttribute('title', 'Drafted by AI from your profile and resume. Read it and edit before you submit.');
-      out[q.label.slice(0, 60)] = r.answer.trim().slice(0, 60);
-    } catch {
-      break; // out of allowance, signed out or offline: the same answer for the next question
+      out[q.label.slice(0, 60)] = a.trim().slice(0, 60);
+      continue;
     }
+    const ans: Answer = /^yes\b/i.test(r) ? { text: 'Yes', yes: true } : /^no\b/i.test(r) ? { text: 'No', yes: false } : { text: r };
+    const set = applyAnswer(q, ans);
+    const value = set instanceof Promise ? await set : set;
+    if (!value) continue;
+    const hit = q.controls.filter((c) => c.hasAttribute('data-careeragent-filled'));
+    (hit.length ? hit : [q.el]).forEach(markAIMapped);
+    out[q.label.slice(0, 60)] = value;
   }
+  if (!Object.keys(out).length) formNote = 'AI had no answer for the open questions from your profile and resume. Add details in your profile and try again.';
   return out;
 }
 
@@ -180,6 +214,7 @@ export async function executeAutofill(
   extras: AutofillExtras = {}
 ): Promise<AutofillResult> {
   clearMarks(doc);
+  const sentBefore = aiRequestsSent();
   const ctx: FillContext = { ...jobContext(url, doc, extras.job), answers: extras.answers };
   const base = isGreenhousePage(url, doc)
     ? autofillGreenhouse(profile, doc, ctx.jobCountry)
@@ -194,7 +229,8 @@ export async function executeAutofill(
   const ai = await fillByAIMapping(unmapped, profile, ctx, extras.mapLabels ?? mapWithBackend, extras.labelKeys, detectPlatform(url, doc));
   const aiMapped = ai.filled;
   const attached = await attachResume(doc, extras.resume);
-  const drafted = extras.draft ? await fillByDraft(doc, url, extras.draft) : {};
+  formNote = '';
+  const drafted = extras.form ? await fillByForm(doc, url, extras.form) : {};
   const draftCount = Object.keys(drafted).length;
   const fromBank = filled.filter((f) => f.source === 'bank').length;
   const aiCount = Object.keys(aiMapped).length;
@@ -227,10 +263,11 @@ export async function executeAutofill(
     details,
     report,
     fieldReports,
+    aiRequests: aiRequestsSent() - sentBefore,
     ...(Object.keys(ai.learned).length ? { learnedLabelKeys: ai.learned } : {}),
     message:
       fieldsFilled > 0
-        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}${steps}`
+        ? `Filled ${fieldsFilled} ${fieldsFilled === 1 ? 'field' : 'fields'}${fromBank ? `, ${fromBank} from saved answers` : ''}${aiCount ? `, ${aiCount} mapped by AI (check them)` : ''}${draftCount ? `, ${draftCount} drafted by AI (read them)` : ''}${attached ? ', resume attached' : ''}.${formNote ? ` ${formNote}` : ''}${report.empty.length ? ` ${report.empty.length} required ${report.empty.length === 1 ? 'field is' : 'fields are'} still empty.` : ''}${steps}`
         : base.message,
   };
 }

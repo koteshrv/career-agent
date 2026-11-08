@@ -9,6 +9,10 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
+      submit_to_store:
+        description: Also submit the zip to the Chrome Web Store for review
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -73,9 +77,10 @@ jobs:
             Check an install: `node scripts/verify.mjs <installed extension folder> SHA256SUMS` (the folder is under your browser profile's `Extensions/<id>/<version>`; the Web Store re-signs the package, so compare files, not the zip).
             3. The extension id is always `plkniphjimejobodnkckdjndalimcicp`, so careeragent.fyi pairs with it automatically.
 
-      # Uploads the zip to the Chrome Web Store and submits it for review. Skipped until the four secrets exist.
+      # Uploads the zip to the Chrome Web Store and submits it for review. Runs only when the workflow is dispatched by hand with submit_to_store ticked (never on a merge or a tag), and is skipped until the four secrets exist.
       # Listing text, screenshots and privacy answers are not part of the API: edit those in the dashboard.
       - name: Submit to Chrome Web Store
+        if: github.event_name == 'workflow_dispatch' && inputs.submit_to_store
         env:
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
           CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}

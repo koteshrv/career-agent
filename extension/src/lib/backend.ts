@@ -7,15 +7,14 @@ import { HOSTED_API, CAREERAGENT_WEB_URL } from './api';
 import { BridgeError } from './messages';
 import { isAIMappableKey } from './autofill/canonical';
 import { normalizeQuestion } from './answers';
-import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications, getByok } from './storage';
-import * as gemini from './gemini';
+import { saveLabelKeys, getConnection, saveConnection, addApplication, getSettings, getApplications } from './storage';
 import type { Connection, StoredResume } from '../types';
-import type { BoardJob, DraftJob, DraftResult, FieldMapping, FormField, AiMode } from './ai-client';
+import type { BoardJob, DraftJob, PageToScore, PageScore, FormQuestion, FormAnswer, FieldMapping, FormField, AiMode } from './ai-client';
 
 /** The dashboard page that signs the user in if needed, mints an extension token and posts it to the extension. */
 export const HOSTED_CONNECT_URL = `${CAREERAGENT_WEB_URL}/extension/connect`;
 const HOSTED_TOKEN_PREFIX = 'cae_';
-type AiOp = 'autofill-map' | 'draft-answer';
+type AiOp = 'autofill-map' | 'answer-form' | 'score-page';
 
 /** Signed in: a hosted token that has not expired. */
 export function isConnected(c: Connection, now = Date.now()): boolean {
@@ -56,14 +55,14 @@ const LIMIT_TEXT: Record<string, string> = {
 };
 
 /** Turns a non-2xx answer into a BridgeError with a message the UI shows as is. Records a 404 so AI buttons hide. */
-async function failure(c: Connection, res: Response): Promise<BridgeError> {
+async function failure(c: Connection, res: Response, flagMissing = true): Promise<BridgeError> {
   const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string; detail?: unknown; scope?: string; resets_at?: string; resetsAt?: string };
   const said = typeof body.error === 'string' ? body.error : typeof body.detail === 'string' ? body.detail : '';
   if (res.status === 401) {
     await saveConnection({ ...c, token: undefined, expiresAt: undefined });
     return unauthenticated();
   }
-  if (res.status === 404) {
+  if (res.status === 404 && flagMissing) {
     await saveConnection({ ...c, aiMissing: true, aiMissingAt: Date.now() });
     return new BridgeError('AI_UNAVAILABLE', AI_MISSING_TEXT);
   }
@@ -73,7 +72,7 @@ async function failure(c: Connection, res: Response): Promise<BridgeError> {
   }
   if (body.code === 'ai_paused') return new BridgeError('AI_PAUSED', 'CareerAgent AI is paused for a moment. Try again later; autofill still works.');
   if (res.status === 429) return new BridgeError('RATE_LIMITED', said || 'Too many AI requests. Wait a minute and try again.');
-  return new BridgeError('PROVIDER_ERROR', said || `CareerAgent answered ${res.status}. Try again in a minute.`);
+  return new BridgeError('PROVIDER_ERROR', said || (res.status >= 500 ? 'CareerAgent AI is busy or temporarily down on our side. You were not charged. Try again in a minute.' : `CareerAgent could not answer (error ${res.status}). Try again in a minute.`));
 }
 
 function unauthenticated(): BridgeError {
@@ -86,17 +85,13 @@ async function aiCall<T>(op: AiOp, body: unknown): Promise<T> {
   if (c.mode !== 'hosted') throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent (extension Settings → Sign in) to use AI.');
   if (!isConnected(c)) throw unauthenticated();
   const res = await send(`${HOSTED_API}/v1/ai/${op}`, authInit(c, { method: 'POST', body: JSON.stringify(body) }));
-  if (!res.ok) throw await failure(c, res);
+  if (!res.ok) throw await failure(c, res, op !== 'score-page'); // a missing score route must not switch off autofill's AI
   return (await res.json()) as T;
 }
 
-// Routing: a stored Gemini key (Settings → AI with your own key) sends both operations straight to Google
-// (src/lib/gemini.ts) and never to the CareerAgent API; a failure there is shown, never retried through our API.
-// With no key, the signed-in account's /v1/ai/* routes answer.
+// AI goes through the signed-in account's /v1/ai/* routes.
 
 export async function autofillMap(fields: FormField[], platform?: string): Promise<FieldMapping[]> {
-  const byok = await getByok();
-  if (byok.geminiKey) return gemini.autofillMap(byok, fields);
   const out = await aiCall<{ mappings?: FieldMapping[]; rules?: Array<{ label?: string; key?: string }> }>('autofill-map', { fields, ...(platform ? { platform } : {}) });
   // Rules the API promoted (many users, one answer): kept like AI-learned labels, so those fields cost no AI call.
   if (Array.isArray(out.rules) && out.rules.length) {
@@ -109,18 +104,44 @@ export async function autofillMap(fields: FormField[], platform?: string): Promi
   return Array.isArray(out.mappings) ? out.mappings : [];
 }
 
-export async function draftAnswer(question: string, job: DraftJob, maxWords?: number): Promise<DraftResult> {
-  const byok = await getByok();
-  if (byok.geminiKey) return gemini.draftAnswer(byok, question, job, maxWords);
-  const out = await aiCall<Partial<DraftResult>>('draft-answer', { question, job, ...(maxWords ? { max_words: Math.min(Math.max(Math.round(maxWords), 10), 150) } : {}) });
-  return { answer: String(out.answer ?? ''), grounded: out.grounded === true, notes: String(out.notes ?? '') };
+export async function answerForm(questions: FormQuestion[], job: DraftJob): Promise<FormAnswer[]> {
+  const out = await aiCall<{ answers?: FormAnswer[] }>('answer-form', { questions, job });
+  return Array.isArray(out.answers) ? out.answers.filter((x) => Number.isInteger(x?.n) && typeof x?.a === 'string') : [];
 }
 
-/** `mode` is where AI requests go: the user's own key wins over the account. */
+export async function scorePage(page: PageToScore, check: boolean): Promise<PageScore> {
+  const body = { url: page.url, title: page.title, company: page.company, ...(page.location ? { location: page.location } : {}), ...(check ? { check: true } : { description: page.description }) };
+  return aiCall<PageScore>('score-page', body);
+}
+
+export interface AiUsage { plan: string; used: number; total: number; bonus: number; resetsAt?: string; byFeature: Array<[string, number]> }
+
+const FEATURE_NAMES: Record<string, string> = { ai_evaluate: 'Job evaluations', ai_drafts: 'Cover letters', ai_tailor: 'Tailored resumes', ai_resume_import: 'Resume imports', autofill_map: 'Autofill', draft_answer: 'Answers to form questions' };
+/** Per-feature counts for this month, merged under one name where two features share it. */
+function feature(by: Record<string, number> = {}): Array<[string, number]> {
+  const out = new Map<string, number>();
+  for (const [k, n] of Object.entries(by)) if (FEATURE_NAMES[k] && n > 0) out.set(FEATURE_NAMES[k], (out.get(FEATURE_NAMES[k]) ?? 0) + n);
+  return [...out];
+}
+
+/** This month's AI credits for the signed-in account (GET /v1/ai/usage); null when signed out or unreachable. */
+export async function aiUsage(): Promise<AiUsage | null> {
+  const c = await freshConnection();
+  if (!isConnected(c)) return null;
+  try {
+    const res = await fetch(`${HOSTED_API}/v1/ai/usage`, authInit(c));
+    if (!res.ok) return null;
+    const j = (await res.json()) as { plan?: string; by_feature?: Record<string, number>; monthly_credits?: { used?: number; total?: number; bonus?: number; resets_at?: string } };
+    const m = j.monthly_credits;
+    return m && typeof m.total === 'number' ? { plan: j.plan ?? 'free', used: m.used ?? 0, total: m.total, bonus: m.bonus ?? 0, resetsAt: m.resets_at, byFeature: feature(j.by_feature) } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function aiStatus(): Promise<{ connected: boolean; ai: boolean; mode: AiMode }> {
-  const [c, byok] = await Promise.all([freshConnection(), getByok()]);
+  const c = await freshConnection();
   const connected = isConnected(c);
-  if (byok.geminiKey) return { connected, ai: true, mode: 'byok' };
   return { connected, ai: connected && !aiUnavailable(c), mode: c.mode };
 }
 
@@ -146,11 +167,6 @@ export async function clearHostedToken(): Promise<{ cleared: boolean }> {
 export async function hostedTokenState(): Promise<{ mode: Connection['mode']; expiresAt: string | null; manual?: boolean }> {
   const c = await freshConnection();
   return { mode: c.mode, expiresAt: c.mode === 'hosted' && isConnected(c) ? c.expiresAt! : null, ...(c.manual ? { manual: true } : {}) };
-}
-
-/** For bridge ping: whether the extension's AI runs on the user's own key (the key itself never crosses the bridge). */
-export async function byokState(): Promise<boolean> {
-  return !!(await getByok()).geminiKey;
 }
 
 export async function disconnect(): Promise<void> {

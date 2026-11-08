@@ -1,38 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, AlertTriangle, ExternalLink, Eye, EyeOff } from 'lucide-react';
-import { ExtensionSettings, Connection, Byok } from '../types';
-import { saveSettings, getByok, saveByok } from '../lib/storage';
+import { CheckCircle2, AlertTriangle, ExternalLink } from 'lucide-react';
+import { ExtensionSettings, Connection } from '../types';
+import { saveSettings } from '../lib/storage';
 import { PRIVACY_URL } from '../lib/api';
-import { HOSTED_CONNECT_URL, isConnected, disconnect } from '../lib/backend';
-import { testOwnKey } from '../lib/ai-client';
-import { DEFAULT_GEMINI_MODEL, GEMINI_MODELS, GEMINI_KEY_URL, redact } from '../lib/gemini';
-import { Button, Toggle, Field, inputClass } from './ui';
+import { HOSTED_CONNECT_URL, isConnected, disconnect, aiUsage, type AiUsage } from '../lib/backend';
+import { CAREERAGENT_WEB_URL } from '../lib/api';
+import { Button, Toggle } from './ui';
 
 interface SettingsViewProps {
   settings: ExtensionSettings;
   connection: Connection;
   onSettingsSaved: (settings: ExtensionSettings) => void;
   onConnectionChanged: (c: Connection) => void;
-  onBack: () => void;
 }
 
 type Feedback = { tone: 'success' | 'error'; message: string } | null;
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged, onBack }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection, onSettingsSaved, onConnectionChanged }) => {
   const [feedback, setFeedback] = useState<Feedback>(null);
-  // Bring your own key: lives in chrome.storage.local only (careeragent_byok), read and written here.
-  const [byok, setByok] = useState<Byok>({ geminiKey: '', model: '' });
-  const [stored, setStored] = useState<Byok>({ geminiKey: '', model: '' });
-  const [showKey, setShowKey] = useState(false);
-  const [busy, setBusy] = useState<'test' | 'save' | null>(null);
-
-  useEffect(() => {
-    getByok().then((b) => {
-      setByok(b);
-      setStored(b);
-    });
-  }, []);
-
   const signOut = async () => {
     await disconnect();
     onConnectionChanged({ mode: 'none' });
@@ -46,44 +31,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
     setFeedback({ tone: 'success', message });
   };
 
-  const fail = (e: unknown) => setFeedback({ tone: 'error', message: redact(e instanceof Error ? e.message : String(e), byok.geminiKey) });
-
-  const testKey = async () => {
-    if (!byok.geminiKey.trim()) return setFeedback({ tone: 'error', message: 'Paste a Gemini API key first.' });
-    setBusy('test');
-    try {
-      const r = await testOwnKey(byok.geminiKey.trim(), byok.model.trim());
-      setFeedback({ tone: 'success', message: `Key works with ${r.model}. Save it to use it.` });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const saveKey = async (next: Byok) => {
-    setBusy('save');
-    try {
-      await saveByok(next);
-      const b = await getByok();
-      setByok(b);
-      setStored(b);
-      setFeedback({ tone: 'success', message: b.geminiKey ? `Saved. AI requests now go from this browser to Google (${b.model || DEFAULT_GEMINI_MODEL}); CareerAgent credits are not used.` : 'Key removed. AI goes through your CareerAgent account again.' });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const hostedConnected = isConnected(connection);
-  const keyDirty = byok.geminiKey.trim() !== stored.geminiKey || byok.model.trim() !== stored.model;
+  const [usage, setUsage] = useState<AiUsage | null>(null);
+  useEffect(() => {
+    if (hostedConnected) aiUsage().then(setUsage);
+    else setUsage(null);
+  }, [hostedConnected]);
+  const left = usage ? Math.max(0, usage.total - usage.used) + usage.bonus : 0;
+  const pct = usage && usage.total > 0 ? Math.min(100, (usage.used / usage.total) * 100) : 0;
 
   return (
     <div className="space-y-3">
       <div className="pb-1">
         <h2 className="text-sm font-medium text-foreground">Settings</h2>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">Free with a CareerAgent account, or with your own Gemini key.</p>
       </div>
 
       {feedback && (
@@ -98,8 +58,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         <p className="text-[11px] text-muted-foreground">
           {hostedConnected
             ? `Signed in${connection.email ? ` as ${connection.email}` : ''} until ${new Date(connection.expiresAt!).toLocaleDateString()}; careeragent.fyi renews it while you use the dashboard. `
-            : 'Sign in opens careeragent.fyi, which connects the extension. Autofill and tracking work without it; AI field mapping and draft answers need it or your own key below. '}
-          {stored.geminiKey ? 'While your own key is saved, AI requests use it instead of your account.' : "AI requests count toward your account's AI allowance."}
+            : 'Sign in opens careeragent.fyi, which connects the extension. Autofill and tracking work without it; AI autofill and draft answers need it. '}
+          AI requests count toward your account's AI allowance.
         </p>
         <div className="flex gap-2">
           {!hostedConnected && (
@@ -115,72 +75,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         </div>
       </section>
 
-      <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5" aria-labelledby="byok">
-        <h3 id="byok" className="text-xs font-medium text-foreground">AI with your own key</h3>
-        <p className="text-[11px] text-muted-foreground">
-          Paste a Gemini API key and AI field mapping and draft answers run on it. The key stays in this browser; requests go directly from here to Google, count against your own Google quota under Google's terms, and nothing is sent to CareerAgent.{' '}
-          <a href={GEMINI_KEY_URL} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-            Get a free key at Google AI Studio
-          </a>
-          .
-        </p>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="gemini-key" className="text-xs font-medium text-foreground">
-            Gemini API key
-          </label>
-          <div className="relative">
-            <input
-              id="gemini-key"
-              className={`${inputClass} pr-9`}
-              type={showKey ? 'text' : 'password'}
-              value={byok.geminiKey}
-              onChange={(e) => setByok({ ...byok, geminiKey: e.target.value })}
-              placeholder="AIza…"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={200}
-            />
-            <button type="button" onClick={() => setShowKey((v) => !v)} aria-label={showKey ? 'Hide key' : 'Show key'} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer">
-              {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            </button>
+      {usage && (
+        <section className="space-y-2 rounded-lg border border-border bg-card p-3.5" aria-labelledby="ai-usage">
+          <div className="flex items-baseline justify-between">
+            <h3 id="ai-usage" className="text-xs font-medium text-foreground">AI usage</h3>
+            <span className="text-[11px] capitalize text-muted-foreground">{usage.plan} plan</span>
           </div>
-        </div>
-        <Field label="Model" hint={`Default ${DEFAULT_GEMINI_MODEL}. Any Gemini model id works.`}>
-          <input className={inputClass} list="gemini-models" value={byok.model} onChange={(e) => setByok({ ...byok, model: e.target.value })} placeholder={DEFAULT_GEMINI_MODEL} autoComplete="off" spellCheck={false} maxLength={128} />
-        </Field>
-        <datalist id="gemini-models">
-          {GEMINI_MODELS.map((m) => (
-            <option key={m} value={m} />
-          ))}
-        </datalist>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={testKey} disabled={busy !== null || !byok.geminiKey.trim()}>
-            {busy === 'test' ? 'Testing…' : 'Test key'}
-          </Button>
-          <Button size="sm" variant="primary" onClick={() => saveKey(byok)} disabled={busy !== null || !keyDirty || !byok.geminiKey.trim()}>
-            {busy === 'save' ? 'Saving…' : 'Save'}
-          </Button>
-          {stored.geminiKey && (
-            <Button size="sm" variant="ghost" onClick={() => saveKey({ geminiKey: '', model: '' })} disabled={busy !== null}>
-              Remove key
-            </Button>
-          )}
-        </div>
-        {stored.geminiKey && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={usage.total} aria-valuenow={usage.used}>
+            <div className={`h-full rounded-full ${left === 0 ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
+          </div>
           <p className="text-[11px] text-muted-foreground">
-            Using your key with {stored.model || DEFAULT_GEMINI_MODEL}. If a request to Google fails, you see the error; it is not retried through CareerAgent.
+            {usage.used} of {usage.total} credits used this month{usage.bonus > 0 ? `, plus ${usage.bonus} bonus` : ''}
+            {usage.resetsAt ? `. Resets ${new Date(usage.resetsAt).toLocaleDateString()}` : ''}.
           </p>
-        )}
-      </section>
+          {usage.byFeature.length > 0 && (
+            <dl className="space-y-0.5 border-t border-border/60 pt-2 text-[11px]">
+              {usage.byFeature.map(([name, n]) => (
+                <div key={name} className="flex justify-between">
+                  <dt className="text-muted-foreground">{name}</dt>
+                  <dd className="tabular-nums text-foreground">{n}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {left === 0 && (
+            <a href={`${CAREERAGENT_WEB_URL}/pricing`} target="_blank" rel="noreferrer" className="inline-block text-[11px] text-primary hover:underline">
+              Out of credits. Upgrade for more
+            </a>
+          )}
+        </section>
+      )}
 
       <section className="space-y-2.5 rounded-lg border border-border bg-card p-3.5">
         <Toggle
           label="Add to pipeline when I submit an application"
-          hint="On Greenhouse, Lever, Ashby and Workday, once the site confirms your application, the job is marked Applied."
+          hint="When Greenhouse, Lever, Ashby or Workday confirms your application, the job is added to your pipeline as Applied."
           checked={settings.autoTrackOnSubmit}
           onChange={(v) => toggle({ autoTrackOnSubmit: v }, v ? 'Submitted applications will be added to your pipeline.' : 'Submitted applications are no longer tracked automatically.')}
         />
-        <Toggle label="Mark Applied when I autofill" hint="Treats a successful autofill as an application." checked={settings.autoTrackOnAutofill} onChange={(v) => toggle({ autoTrackOnAutofill: v }, v ? 'Auto-log on autofill enabled.' : 'Auto-log on autofill disabled.')} />
+        <Toggle label="Mark Applied when I autofill" hint="Any site: after a successful autofill, the job is added to your pipeline as Applied, even before you submit." checked={settings.autoTrackOnAutofill} onChange={(v) => toggle({ autoTrackOnAutofill: v }, v ? 'Auto-log on autofill enabled.' : 'Auto-log on autofill disabled.')} />
         <Toggle label="Follow-up badge reminder (3 days)" hint="Shows a count on the icon when a follow-up is due." checked={settings.notificationsEnabled} onChange={(v) => toggle({ notificationsEnabled: v }, v ? 'Follow-up badge reminders enabled.' : 'Badge reminders disabled.')} />
         <div className="border-t border-border/60 pt-2.5">
           {settings.statsNoticeSeen === false && (
@@ -190,29 +123,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
             </p>
           )}
           <Toggle
-            label="Share anonymous stats with CareerAgent"
-            hint="On by default. When on, sends the URL of a posting when you save it or a submit is confirmed, and the company name when you open a job, to show community response times. Never your profile, resume or answers."
+            label="Share anonymous data with CareerAgent"
+            hint="On by default. Sends the URL of a posting when you save it or a submit is confirmed, the company name when you open a job, and, when signed in, which required questions autofill missed (question text, field kind, the profile key the AI picked, the site address without ids or query). Never what you typed, your profile, resume, answers or email. Turn it off and you won't receive the crowdsourced insights built from this data (community response times and more) as they arrive."
             checked={settings.shareAnonymousStats}
-            onChange={(v) => toggle({ shareAnonymousStats: v, statsNoticeSeen: true }, v ? 'Anonymous stats sharing on.' : 'Anonymous stats sharing off.')}
+            onChange={(v) => {
+              if (!v && !window.confirm("Turn off anonymous data sharing?\n\nYou won't receive the crowdsourced insights built from it (community response times and more) as they arrive.")) return;
+              void toggle({ shareAnonymousStats: v, shareFieldReports: v, statsNoticeSeen: true }, v ? 'Anonymous data sharing on.' : "Anonymous data sharing off. You won't receive crowdsourced insights.");
+            }}
           />
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-primary hover:underline">
             What is sent where (privacy policy)
           </a>
         </div>
-        <div className="border-t border-border/60 pt-2.5">
-          <Toggle
-            label="Help improve autofill"
-            hint="On by default. When on, and you are signed in, a form that autofill could not complete sends which required questions it missed: the question text, the kind of field (type, name, option labels), the answer the AI mapper picked for a field (the profile key, not your data) and the site address with ids, query and fragment removed. Never what you typed, your profile, resume, answers or email."
-            checked={settings.shareFieldReports !== false}
-            onChange={(v) => toggle({ shareFieldReports: v }, v ? 'Field reports on.' : 'Field reports off.')}
-          />
-        </div>
         <p className="text-[11px] text-muted-foreground">Keyboard: Alt+Shift+F autofills the current page. Change it at chrome://extensions/shortcuts.</p>
       </section>
-
-      <Button size="sm" onClick={onBack}>
-        Back
-      </Button>
     </div>
   );
 };

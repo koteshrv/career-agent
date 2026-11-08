@@ -78,7 +78,7 @@ describe('External bridge', () => {
 
 describe('Content scripts stay out of storage', () => {
   it('never import storage.ts or backend.ts (the backend login lives only in background/popup contexts)', () => {
-    for (const file of ['entrypoints/content.ts', 'entrypoints/jobboards.content.ts', 'src/lib/inline/index.ts', 'src/lib/autofill/index.ts', 'src/lib/extractors/index.ts', 'src/lib/ai-client.ts', 'src/lib/jobboards.ts']) {
+    for (const file of ['entrypoints/content.ts', 'src/lib/autofill/index.ts', 'src/lib/extractors/index.ts', 'src/lib/ai-client.ts', 'src/lib/jobboards.ts']) {
       const src = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
       assert.ok(!/from ['"][^'"]*(storage|backend)['"]/.test(src), `${file} imports storage or backend`);
     }

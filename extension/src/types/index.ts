@@ -90,6 +90,8 @@ export interface JobDetails {
   salary?: string;
   description?: string;
   detectedAt?: string;
+  /** No posting was recognised on the page; title and company come from the tab. */
+  unrecognised?: boolean;
 }
 
 export type ApplicationStatus =
@@ -132,6 +134,8 @@ export interface AutofillResult {
   message: string;
   details?: Record<string, string>;
   report?: FillReport;
+  /** AI requests this autofill sent (0.25 credit each at most). */
+  aiRequests?: number;
   /** Canonical keys the AI mapping named on this form, by normalized label ("" = none fits), for the caller to cache. */
   learnedLabelKeys?: Record<string, string>;
   /** Required fields left empty, as a privacy-safe report (src/lib/autofill/fieldreport.ts). Sent only with the user's consent. */
@@ -155,14 +159,6 @@ export interface Connection {
   aiMissingAt?: number;
   /** The user signed out in the extension: the dashboard does not reconnect it on its own. */
   manual?: boolean;
-}
-
-/** Bring your own key: stored in its own storage key, never in settings, exports or the bridge. */
-export interface Byok {
-  /** A Gemini API key the user pasted; empty means AI goes through the CareerAgent account. */
-  geminiKey: string;
-  /** Gemini model id; empty means the default. */
-  model: string;
 }
 
 export interface ExtensionSettings {

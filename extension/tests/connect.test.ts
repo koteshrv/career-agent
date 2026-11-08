@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, isConnected, disconnect, freshConnection, hostedResume, sendFieldReports } from '../src/lib/backend';
+import { autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, isConnected, disconnect, freshConnection, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { handleExternal } from '../src/lib/bridge';
 import { getLabelKeys, getConnection, saveConnection, getSettings, saveSettings, exportAll, importAll, getApplications, DEFAULT_SETTINGS } from '../src/lib/storage';
 import { BridgeError } from '../src/lib/messages';
@@ -91,13 +91,12 @@ describe('ai-client routing', () => {
     assert.deepEqual(await getLabelKeys(), { 'total experience yrs': 'totalYoe' });
     calls.pop();
 
-    reply = () => json({ answer: 'I built ledgers.', grounded: true, notes: '' });
+    reply = () => json({ answers: [{ n: 1, a: 'Yes' }, { n: 'x', a: 'bad' }], credits: 0.25 });
     const job = { title: 'SDE', company: 'Acme', excerpt: 'Payments' };
-    assert.deepEqual(await draftAnswer('Why us?', job), { answer: 'I built ledgers.', grounded: true, notes: '' });
-    assert.equal(calls[1].url, 'https://api.careeragent.fyi/v1/ai/draft-answer');
-    assert.deepEqual(JSON.parse(calls[1].init.body as string), { question: 'Why us?', job });
-    await draftAnswer('Why us?', job, 400);
-    assert.equal(JSON.parse(calls[2].init.body as string).max_words, 150, 'max_words clamped to 10-150');
+    const questions = [{ n: 1, q: 'Azure experience?', options: ['Yes', 'No'] }];
+    assert.deepEqual(await answerForm(questions, job), [{ n: 1, a: 'Yes' }]);
+    assert.equal(calls[1].url, 'https://api.careeragent.fyi/v1/ai/answer-form');
+    assert.deepEqual(JSON.parse(calls[1].init.body as string), { questions, job });
   });
 
   it('an expired hosted token: no request, asks to reconnect', async () => {
@@ -115,7 +114,7 @@ describe('ai-client routing', () => {
   it('429 ai_limit names the scope and when it resets; 503 ai_paused says AI is paused', async () => {
     await saveConnection(HOSTED);
     reply = () => json({ code: 'ai_limit', scope: 'day', error: 'limit', resets_at: '2026-10-19T00:00:00Z' }, 429);
-    await assert.rejects(draftAnswer('q', { title: 't', company: 'c', excerpt: '' }), (e: BridgeError) => e.code === 'AI_LIMIT' && /today's AI allowance/.test(e.message) && /resets/.test(e.message));
+    await assert.rejects(answerForm([{ n: 1, q: 'q' }], { title: 't', company: 'c', excerpt: '' }), (e: BridgeError) => e.code === 'AI_LIMIT' && /today's AI allowance/.test(e.message) && /resets/.test(e.message));
     reply = () => new Response(JSON.stringify({ code: 'ai_limit', scope: 'minute' }), { status: 429, headers: { 'Retry-After': '30' } });
     await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => /this minute.*resets/.test(e.message), 'Retry-After when there is no resets_at');
     reply = () => json({ code: 'ai_paused', error: 'paused' }, 503);
@@ -123,12 +122,24 @@ describe('ai-client routing', () => {
     assert.equal((await aiStatus()).ai, true, 'limits and pauses do not hide the buttons');
   });
 
+  it('score-page: sends the posting, check omits cost, and a 404 does not switch autofill AI off', async () => {
+    await saveConnection(HOSTED);
+    const page = { url: 'https://x.test/j/1', title: 'SDE', company: 'Acme', description: 'd'.repeat(300) };
+    reply = () => json({ found: true, cached: true, credits: 0, result: { score: 81, verdict: 'PASS', reason: 'r', matches: [], gaps: [] } });
+    assert.equal((await scorePage(page, true)).result?.score, 81);
+    assert.equal(calls[0].url, 'https://api.careeragent.fyi/v1/ai/score-page');
+    assert.equal(JSON.parse(calls[0].init.body as string).check, true);
+    reply = () => new Response('Not Found', { status: 404 });
+    await assert.rejects(scorePage(page, false));
+    assert.equal((await aiStatus()).ai, true, 'a missing score route leaves autofill AI on');
+  });
+
   it('404 (an older API) hides AI until the next connect and stops calling', async () => {
     await saveConnection(HOSTED);
     reply = () => new Response('Not Found', { status: 404 });
     await assert.rejects(autofillMap(FIELDS), (e: BridgeError) => e.code === 'AI_UNAVAILABLE');
     assert.deepEqual(await aiStatus(), { connected: true, ai: false, mode: 'hosted' });
-    await assert.rejects(draftAnswer('q', { title: 't', company: 'c', excerpt: '' }), (e: BridgeError) => e.code === 'AI_UNAVAILABLE');
+    await assert.rejects(answerForm([{ n: 1, q: 'q' }], { title: 't', company: 'c', excerpt: '' }), (e: BridgeError) => e.code === 'AI_UNAVAILABLE');
     assert.equal(calls.length, 1, 'no second request after the 404');
     await handleExternal({ action: 'set_hosted_token', payload: { token: 'cae_new', expiresAt: LATER } });
     assert.equal((await aiStatus()).ai, true, 'a new token clears it');
@@ -181,18 +192,16 @@ describe('Queue button', () => {
 
 describe('Store manifest', () => {
   const cfg = readFileSync(new URL('../wxt.config.ts', import.meta.url), 'utf8');
-  it('names no AI vendor host but Gemini, and that one only in connect-src (no host permission)', () => {
-    for (const host of ['api.openai.com', 'api.anthropic.com', 'api.groq.com']) assert.ok(!cfg.includes(host), host);
-    const hosts = /host_permissions: \[([^\]]*)\]/.exec(cfg)?.[1] ?? '';
-    assert.ok(hosts.includes('API_HOST') && !hosts.includes('GEMINI_HOST') && !hosts.includes('googleapis'), 'Gemini is reached by CORS, not a host permission');
+  it('names no AI vendor host: AI goes through the CareerAgent API only', () => {
+    for (const host of ['api.openai.com', 'api.anthropic.com', 'api.x.ai', 'googleapis.com']) assert.ok(!cfg.includes(host), host);
   });
   it('keeps the description under the store limit and the permissions to the listed set', () => {
     const d = /const DESCRIPTION = '([^']+)'/.exec(cfg)?.[1] ?? '';
     assert.ok(d.length > 0 && d.length <= 132, `${d.length} chars`);
-    assert.ok(!cfg.includes('optional_host_permissions'), 'no optional host permissions');
-    assert.ok(!cfg.includes('<all_urls>'));
-    assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage'\]/);
-    assert.match(cfg, /connect-src 'self' \$\{API_HOST\} \$\{GEMINI_HOST\}\$\{mode/, 'extension pages talk to the API host and Google only');
+    assert.ok(!cfg.includes('optional_host_permissions'), 'site access is granted at install, not asked later');
+    assert.ok(!/host_permissions:\s*\[[^\]]*<all_urls>/.test(cfg), 'no <all_urls> host permission');
+    assert.match(cfg, /permissions: \['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'sidePanel'\]/);
+    assert.match(cfg, /connect-src 'self' \$\{API_HOST\}\$\{mode/, 'extension pages talk to the API host only');
   });
   it('no self-host routes and no runtime permission requests anywhere in the source', () => {
     const files = ['src', 'entrypoints'].flatMap((d) =>

@@ -1,9 +1,7 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { extractJobDetails } from '../src/lib/extractors';
-import { executeAutofill, draftWithBackend } from '../src/lib/autofill';
+import { executeAutofill, answerFormWithBackend } from '../src/lib/autofill';
 import { matchSkills } from '../src/lib/autofill/extras';
-import { initInlineAIHelper } from '../src/lib/inline';
-import { initPanel, looksLikeApplicationPage } from '../src/lib/inline/panel';
 import { listen, request } from '../src/lib/messages';
 import { initSubmitWatch } from '../src/lib/submit-watch';
 import { answersToLearn } from '../src/lib/autofill/learn';
@@ -33,18 +31,26 @@ function showToast(text: string) {
 
 export default defineContentScript({
   // Static injection only on ATS hosts. Everything else (LinkedIn, company career sites)
-  // is injected on demand from the popup via activeTab + chrome.scripting.
+  // is injected on demand from the side panel via activeTab + chrome.scripting.
   matches: ['*://*.greenhouse.io/*', '*://*.lever.co/*', '*://*.ashbyhq.com/*', '*://*.myworkdayjobs.com/*'],
   // Also inside frames on those hosts: company career sites embed the Greenhouse form in an iframe
   // (boards.greenhouse.io/embed/job_app). Frames on any other host never get this script.
   allFrames: true,
   runAt: 'document_idle',
   main() {
-    // The popup may inject this file on demand; never register listeners twice.
+    // The side panel may inject this file on demand; never register listeners twice.
     if (window.__careeragentContentLoaded) return;
     window.__careeragentContentLoaded = true;
 
-    const getJob = () => extractJobDetails(window.location.href, document);
+    // The posting text rides along (for the fit score) when the site's extractor gives none: the page's main text.
+    const getJob = () => {
+      const job = extractJobDetails(window.location.href, document);
+      if (job && !job.description) {
+        const text = ((document.querySelector('main, article, [role="main"]') as HTMLElement | null) ?? document.body)?.innerText?.replace(/\s+/g, ' ').trim() ?? '';
+        if (text.length >= 200) job.description = text.slice(0, 12000);
+      }
+      return job;
+    };
     // AI label mappings from the last autofill, so answers to those questions are learned under their key at submit.
     let labelKeys: Record<string, string> = {};
 
@@ -52,16 +58,12 @@ export default defineContentScript({
     const isDashboard = /(^|\.)careeragent\.fyi$/.test(location.hostname) || location.hostname === 'localhost';
     // In a frame, only an embedded application form gets the helpers (not the ATS's own widget frames).
     const helpers = !isDashboard && (window === window.top || !!document.querySelector('form'));
+    let started = false;
+    const startHelpers = () => {
+      if (started) return;
+      started = true;
     try {
       if (helpers) {
-        // The "Draft with AI" icons only where there is an application form (this script is also injected on demand into any page).
-        const startInline = () => initInlineAIHelper(getJob).catch(() => {});
-        if (looksLikeApplicationPage(document)) startInline();
-        else {
-          const obs = new MutationObserver(() => { if (looksLikeApplicationPage(document)) { obs.disconnect(); startInline(); } });
-          obs.observe(document.documentElement, { childList: true, subtree: true });
-          setTimeout(() => obs.disconnect(), 30_000);
-        }
         // The answer bank learns what the user entered, read at submit before the page moves on.
         initSubmitWatch(
           getJob,
@@ -76,20 +78,22 @@ export default defineContentScript({
             if (items.length) request({ type: 'SAVE_ANSWERS', items }, 5000).catch(() => {});
           },
         );
-        initPanel(getJob);
       }
     } catch (e) {
       console.warn('[CareerAgent] Failed to initialize page helpers:', e);
     }
+    };
+    if (/(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com)$/.test(location.hostname)) startHelpers();
 
     listen({
       PING: () => ({ message: 'PONG' }),
       EXTRACT_JOB_DETAILS: () => getJob(),
       AUTOFILL_APPLICATION: async ({ profile, answers, resume, labelKeys: keys, draftAI }) => {
+        startHelpers();
         let job = null;
         try { job = getJob(); } catch {}
         labelKeys = { ...(keys ?? {}) };
-        const res = await executeAutofill(profile, window.location.href, document, { answers, resume, job, labelKeys, ...(draftAI ? { draft: draftWithBackend } : {}) });
+        const res = await executeAutofill(profile, window.location.href, document, { answers, resume, job, labelKeys, ...(draftAI ? { form: answerFormWithBackend } : {}) });
         Object.assign(labelKeys, res.learnedLabelKeys);
         return res;
       },

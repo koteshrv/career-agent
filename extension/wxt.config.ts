@@ -3,16 +3,13 @@ import pkg from './package.json';
 
 // The CareerAgent API: AI when signed in, and opt-in anonymous stats.
 const API_HOST = 'https://api.careeragent.fyi';
-// Bring your own key (Settings): Gemini called from the background worker with the user's key. Google answers the CORS
-// preflight for chrome-extension:// origins, so this needs no host permission, only a connect-src entry below.
-const GEMINI_HOST = 'https://generativelanguage.googleapis.com';
 const DESCRIPTION = 'Fill job applications in one click on Greenhouse, Lever, Ashby and Workday. AI drafts the tricky answers. Save and track every job.';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser, mode }) => ({
-    name: 'CareerAgent – Job Application Autofill & Tracker',
+    name: 'CareerAgent: AI Job Application Autofill, Fit Score & Tracker',
     // Store copy: what it does, no more. Chrome caps this at 132 characters (tests/connect.test.ts checks).
     description: DESCRIPTION,
     // The Web Store listing links its privacy policy field to PRIVACY_URL (src/lib/api.ts) as well.
@@ -25,26 +22,31 @@ export default defineConfig({
     // Each permission and match, and the feature that needs it, is listed in store/LISTING.md.
     // activeTab + scripting: on-demand injection of the autofill script into the tab the user clicked the toolbar
     // button or pressed Alt+Shift+F on (any other ATS: Keka, Darwinbox, Zoho Recruit, ...); also the active tab's
-    // URL/title in the popup, so no `tabs`.
+    // URL/title in the side panel, so no `tabs`.
     // unlimitedStorage: stored resume PDFs can pass chrome.storage.local's 10 MB default.
-    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage'],
+    // sidePanel: the toolbar button opens the assistant in Chrome's side panel (no install warning).
+    permissions: ['storage', 'activeTab', 'scripting', 'unlimitedStorage', 'sidePanel'],
     host_permissions: [
       '*://*.greenhouse.io/*',
       '*://*.lever.co/*',
       '*://*.ashbyhq.com/*',
       '*://*.myworkdayjobs.com/*',
       `${API_HOST}/*`,
+      'https://*/*',
+      'http://*/*',
     ],
-    // LinkedIn job pages and Naukri job listings come from the Queue content script's matches, nothing wider.
-    // No optional host permissions: every other site is reached through activeTab on the user's click.
+    // The side panel must read the open tab (its URL, the posting, an embedded application form) on any careers page, and the browser hides all of that without host access. Granted at install, so there is no prompt later.
     commands: {
       autofill: {
         suggested_key: { default: 'Alt+Shift+F' },
         description: 'Autofill the application form on this page',
       },
     },
+    web_accessible_resources: [{ resources: ['fonts/google-sans.woff2'], matches: ['https://www.linkedin.com/*'] }],
     icons: {
       16: 'icon-16.png',
+      24: 'icon-24.png',
+      32: 'icon-32.png',
       48: 'icon-48.png',
       128: 'icon-128.png',
     },
@@ -52,6 +54,8 @@ export default defineConfig({
       default_title: 'CareerAgent Assistant',
       default_icon: {
         16: 'icon-16.png',
+        24: 'icon-24.png',
+        32: 'icon-32.png',
         48: 'icon-48.png',
         128: 'icon-128.png',
       },
@@ -69,14 +73,14 @@ export default defineConfig({
           },
         }
       : {}),
-    // Extension pages and the worker talk to the API host and, on the user's own key, Google. Dev adds WXT's HMR origin.
+    // Extension pages and the worker talk to the API host only. Dev adds WXT's HMR origin.
     content_security_policy: {
       extension_pages: [
         `script-src 'self'${mode === 'development' ? ' http://localhost:3000' : ''}`,
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'none'",
-        `connect-src 'self' ${API_HOST} ${GEMINI_HOST}${mode === 'development' ? ' ws://localhost:3000' : ''}`,
+        `connect-src 'self' ${API_HOST}${mode === 'development' ? ' ws://localhost:3000' : ''}`,
       ].join('; '),
     },
     browser_specific_settings: {

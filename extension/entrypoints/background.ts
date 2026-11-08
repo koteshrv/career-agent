@@ -14,20 +14,22 @@ import {
   addApplication,
   migrateLegacyData,
 } from '../src/lib/storage';
-import { autofillMap, draftAnswer, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
-import { testKey } from '../src/lib/gemini';
+import { HOSTED_CONNECT_URL, isConnected, freshConnection, autofillMap, answerForm, scorePage, aiStatus, queueJob, queueState, hostedResume, sendFieldReports } from '../src/lib/backend';
 import { listen, request as _request, requestTab, formFrame, BridgeError } from '../src/lib/messages';
 import { listenExternal, withKeepalive } from '../src/lib/bridge';
 import { sendFunnel, companySignal } from '../src/lib/telemetry';
-import type { AutofillResult, JobDetails } from '../src/types';
+import type { AutofillResult } from '../src/types';
+import { scanJob } from '../src/lib/jobscan';
 import type { FieldReport } from '../src/lib/autofill/fieldreport';
 
 void _request;
 
-/** Autofills the active tab with profile, saved answers and resume. Used by the popup and the keyboard shortcut. */
+/** Autofills the active tab with profile, saved answers and resume. Used by the side panel and the keyboard shortcut. */
 async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: boolean }> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id) throw new BridgeError('BAD_PAYLOAD', 'No active tab');
+  // Autofill is for signed-in users: the resume, saved answers and AI all come from the account.
+  if (!isConnected(await freshConnection())) throw new BridgeError('NOT_CONNECTED', 'Sign in to CareerAgent to use autofill. Open Settings and choose Sign in.');
   const [profile, answers, stored, settings, labelKeys, ai] = await Promise.all([getProfile(), getAnswers(), getResume(), getSettings(), getLabelKeys(), aiStatus().catch(() => null)]);
   // The resume saved in the extension, else the primary PDF of the signed-in account (so there is nothing to set up twice).
   const resume = stored ?? (await hostedResume());
@@ -37,12 +39,13 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
   if (!res.ok) throw new BridgeError(res.code, res.message);
   // Labels the AI mapping placed on this form, so the next form with the same question skips the AI call.
   if (res.data.learnedLabelKeys) await saveLabelKeys(res.data.learnedLabelKeys).catch(() => {});
-  // Fields left empty, to the owner's table, unless the user turned "Help improve autofill" off (default on, disclosed in the popup and Settings).
+  // Fields left empty, to the owner's table, unless the user turned "Help improve autofill" off (default on, disclosed in the privacy policy and Settings).
   if (settings.shareFieldReports !== false && res.data.fieldReports?.length) void sendFieldReports(res.data.fieldReports);
 
   let tracked = false;
   if (res.data.success && settings.autoTrackOnAutofill) {
-    const job = await requestTab<JobDetails | null>(tab.id, { type: 'EXTRACT_JOB_DETAILS' });
+    const found = tab.url ? await scanJob(tab.id, tab.url) : null; // every frame: the form may be an embedded iframe
+    const job = found ? { ok: true as const, data: found } : null;
     if (job?.ok && job.data) {
       await addApplication({ title: job.data.title, company: job.data.company, location: job.data.location, url: job.data.url, atsProvider: job.data.atsType, status: 'APPLIED', followUpDays: settings.followUpDays });
       tracked = true;
@@ -52,6 +55,8 @@ async function runAutofillOnActiveTab(): Promise<AutofillResult & { tracked?: bo
 }
 
 export default defineBackground(() => {
+  // The toolbar button opens the side panel, which stays put while the page scrolls.
+  chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   // Badge: count of follow-ups due (respects the notifications setting)
   async function updateBadge() {
     try {
@@ -85,16 +90,16 @@ export default defineBackground(() => {
   });
 
   chrome.commands?.onCommand.addListener((command) => {
-    if (command === 'autofill') runAutofillOnActiveTab().catch((e) => console.warn('[CareerAgent] Shortcut autofill failed:', e));
+    if (command === 'autofill') runAutofillOnActiveTab().catch((e) => { console.warn('[CareerAgent] Shortcut autofill failed:', e); if (e instanceof BridgeError && e.code === 'NOT_CONNECTED') chrome.tabs.create({ url: HOSTED_CONNECT_URL }); });
   });
 
-  // Messages from our own popup and content scripts
+  // Messages from our own side panel and content scripts
   listen({
-    // AI goes to the connected backend, or straight to Google on the user's own key (src/lib/backend.ts routes).
+    // AI goes to the connected backend (src/lib/backend.ts).
     AI_AUTOFILL_MAP: ({ fields, platform }) => withKeepalive(autofillMap(Array.isArray(fields) ? fields.slice(0, 100) : [], typeof platform === 'string' ? platform : undefined)),
-    AI_DRAFT_ANSWER: ({ question, job, maxWords }) => withKeepalive(draftAnswer(String(question ?? '').slice(0, 2000), job, maxWords)),
+    AI_ANSWER_FORM: ({ questions, job }) => withKeepalive(answerForm(Array.isArray(questions) ? questions.slice(0, 80) : [], job)),
+    AI_SCORE_PAGE: ({ page, check }) => withKeepalive(scorePage(page, !!check)),
     AI_STATUS: () => aiStatus(),
-    AI_TEST_KEY: ({ key, model }) => withKeepalive(testKey(String(key ?? '').slice(0, 200), String(model ?? '').slice(0, 128))),
     QUEUE_JOB: async ({ job }) => {
       if (!job?.url || !job.description) throw new BridgeError('BAD_PAYLOAD', 'No posting details on this page');
       return queueJob(job);
@@ -134,9 +139,9 @@ export default defineBackground(() => {
       return r ? { name: r.name } : null;
     },
     RUN_AUTOFILL_ON_ACTIVE_TAB: () => runAutofillOnActiveTab(),
-    // The popup's one-time "Help improve autofill?" answer: yes sends the reports of the autofill just run.
+    // The side panel's one-time "Help improve autofill?" answer: yes sends the reports of the autofill just run.
     SEND_FIELD_REPORTS: async ({ reports, enable }) => {
-      // enable=false is the popup's "Turn off".
+      // enable=false is the side panel's "Turn off".
       if (typeof enable === 'boolean') await saveSettings({ ...(await getSettings()), shareFieldReports: enable });
       return enable === false ? { sent: 0 } : sendFieldReports(Array.isArray(reports) ? (reports as FieldReport[]) : []);
     },
