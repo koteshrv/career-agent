@@ -30,6 +30,7 @@ Manual only: Actions > Release > Run workflow with a bump (or push a `v*` tag). 
 
 ## Gotchas
 - Reload the extension at chrome://extensions after each build.
+- Web Store zip: build it with `npm run zip:store` (STORE_BUILD=1 drops `key`; the store item has its own key and rejects a mismatch: "key field value in the manifest doesn't match the current item"). Unpacked/dev builds keep the pinned `key` (id `plkniph…`), so point the web app at it with localStorage `careeragent_extension_id`; the store build's id is `flinemhgajjplodcfjnplecffnilcnoi`.
 - Dev builds have their own id unless the `key` is kept; dev also allows `http://localhost/*` bridge messages.
 - Branch `fix/autofill-telemetry` replaces the on-page launcher with the side panel and drops BYOK and the LinkedIn/Naukri job-page content scripts; a LinkedIn feed-post Save button was tried and removed (the new feed carries no post link, and the only ways to get one are the clipboard or LinkedIn's private API, both rejected); do not assume main has it until merged.
 

@@ -1,6 +1,6 @@
 {
   "name": "career-agent-extension",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "description": "Autofill Greenhouse, Lever, Ashby and Workday applications, save LinkedIn and Naukri jobs, track it all. Free; bring your own Gemini key if you like.",
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "build": "wxt build",
     "build:firefox": "wxt build -b firefox --mv3",
     "zip": "wxt zip",
+    "zip:store": "STORE_BUILD=1 wxt zip",
     "zip:firefox": "wxt zip -b firefox",
     "compile": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts"

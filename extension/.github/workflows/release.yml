@@ -57,7 +57,7 @@ jobs:
 
       - name: Build and zip
         run: |
-          npx wxt zip
+          STORE_BUILD=1 npx wxt zip
           ls -la .output/*.zip
           (cd .output/chrome-mv3 && find . -type f | sed 's|^\./||' | sort | xargs sha256sum) > .output/SHA256SUMS
 
