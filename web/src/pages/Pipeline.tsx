@@ -314,7 +314,7 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
           {app.salary && <p className="mt-1 text-xs font-medium text-foreground">{app.salary}</p>}
         </div>
         {app.url && (
-          <IconButton label={`Open ${app.company} posting`} size="sm" className="-mr-1.5 -mt-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => window.open(app.url, '_blank', 'noopener')}>
+          <IconButton label={`Open ${app.company} posting`} size="sm" className="-mr-1.5 -mt-1.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => window.open(app.url, '_blank', 'noopener')}>
             <ExternalLink />
           </IconButton>
         )}
@@ -329,7 +329,7 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
         <StatusMenu value={app.status} onChange={(s) => onStatus(app.id, s)} label={`Stage of ${app.title} at ${app.company}`} className="-ml-1" />
         <div className="flex items-center gap-0.5 text-xs text-muted-foreground">
           <span className="shrink-0 whitespace-nowrap">{fmtDay(app.appliedDate)}</span>
-          <IconButton label={`Remove ${app.title} from pipeline`} size="sm" tone="danger" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onDelete(app)}>
+          <IconButton label={`Remove ${app.title} from pipeline`} size="sm" tone="danger" className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onDelete(app)}>
             <Trash2 />
           </IconButton>
         </div>
