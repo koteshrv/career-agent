@@ -384,13 +384,6 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.status(204).send();
   });
 
-  app.delete('/v1/account', async (request, reply) => {
-    const user = await requireUser(request);
-    await deleteAccount(user, request.log);
-    clearSessionCookie(request, reply);
-    return reply.status(204).send();
-  });
-
   // Cron, not a browser: any content-type, no CSRF check (src/saas/index.ts).
   app.register(async (cron) => {
     cron.removeAllContentTypeParsers();
@@ -422,7 +415,7 @@ export async function purgeDeletedAccounts(log: FastifyBaseLogger): Promise<{ pu
 }
 
 /**
- * Deletes an account (DELETE /v1/account, and the admin area's delete): cancels its subscriptions, ends its access now,
+ * Deletes an account (the admin area's delete): cancels its subscriptions, ends its access now,
  * and moves the row to the grace period that purgeDeletedAccounts finishes.
  */
 export async function deleteAccount(user: { id: string; email: string }, log: FastifyBaseLogger): Promise<void> {

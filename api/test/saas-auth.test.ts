@@ -3,9 +3,16 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../src/app';
 import { config } from '../src/config';
 import { pool } from '../src/db';
+import { deleteAccount } from '../src/saas/auth';
 import { reconcileSubscriptions } from '../src/saas/billing';
 import { decrypt } from '../src/saas/storage';
 import { redis } from '../src/redis';
+
+/** Deletes the account a session cookie belongs to, as the admin area does (users have no self-serve delete). */
+const erase = async (cookie: string) => {
+  const { rows: [u] } = await pool.query('SELECT id, email FROM users WHERE id = (SELECT user_id FROM sessions WHERE id = $1)', [crypto.createHash('sha256').update(cookie.split('=')[1]).digest('hex')]);
+  await deleteAccount(u, app.log);
+};
 
 const ORIGIN = 'http://localhost:5173';
 const CODE = 123456;
@@ -281,7 +288,7 @@ describe('CSRF and CORS', () => {
   it('answers a credentialed preflight for an allowed origin', async () => {
     const res = await app.inject({
       method: 'OPTIONS',
-      url: '/v1/account',
+      url: '/v1/pipeline/x',
       headers: { origin: ORIGIN, 'access-control-request-method': 'DELETE', 'access-control-request-headers': 'content-type' },
     });
     expect(res.headers['access-control-allow-origin']).toBe(ORIGIN);
@@ -390,7 +397,7 @@ describe('OAuth', () => {
   });
 });
 
-describe('DELETE /v1/account', () => {
+describe('account deletion', () => {
   const purge = (headers: Record<string, string> = { 'x-cron-token': 'cron-secret' }) =>
     app.inject({ method: 'POST', url: '/v1/cron/purge-deleted', headers });
   const users = async () => (await pool.query('SELECT id, email, deleted_at, deleted_email FROM users ORDER BY created_at')).rows;
@@ -408,9 +415,7 @@ describe('DELETE /v1/account', () => {
     await pool.query(`INSERT INTO ai_credits_used (user_id, period_start, quarters) VALUES ($1, now(), 12)`, [userId]);
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
 
-    const res = await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } });
-    expect(res.statusCode).toBe(204);
-    expect(res.cookies.find((c) => c.name === 'ca_session')?.maxAge).toBe(0);
+    await erase(cookie);
     expect(String(fetchSpy.mock.calls[0][0])).toContain('/subscriptions/sub_1/cancel');
 
     // Marked, not erased: the row and its data stay for the 90-day window, under a placeholder address.
@@ -438,27 +443,26 @@ describe('DELETE /v1/account', () => {
     const cookie = await signIn(freshEmail());
     const userId = (await pool.query('SELECT id FROM users')).rows[0].id;
     const ext = (await post('/v1/auth/extension-token', {}, { cookie })).json().token as string;
-    expect((await app.inject({ method: 'GET', url: '/v1/account/export', headers: { cookie } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/v1/profile', headers: { cookie } })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/v1/resumes', headers: { authorization: `Bearer ${ext}` } })).statusCode).toBe(200);
 
-    expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } })).statusCode).toBe(204);
+    await erase(cookie);
     // Even a session row that survived (it should not) is refused: requireUser checks deleted_at.
     await pool.query(
       `INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 day')`,
       [crypto.createHash('sha256').update(cookie.split('=')[1]).digest('hex'), userId]
     );
     expect((await app.inject({ method: 'GET', url: '/v1/auth/session', headers: { cookie } })).json()).toEqual({ user: null });
-    for (const url of ['/v1/account/export', '/v1/profile', '/v1/pipeline']) {
+    for (const url of ['/v1/profile', '/v1/pipeline']) {
       expect((await app.inject({ method: 'GET', url, headers: { cookie } })).statusCode, url).toBe(401);
     }
-    expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/v1/resumes', headers: { authorization: `Bearer ${ext}` } })).statusCode).toBe(401);
   });
 
   it('POST /v1/cron/purge-deleted erases accounts deleted over 90 days ago, and only those', async () => {
     for (const email of [freshEmail(), freshEmail(), freshEmail()]) {
       const cookie = await signIn(email);
-      expect((await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } })).statusCode).toBe(204);
+      await erase(cookie);
     }
     await signIn(freshEmail()); // a live account
     const [old, recent, boundary] = (await users()).map((u) => u.id);
@@ -495,8 +499,7 @@ describe('DELETE /v1/account', () => {
     );
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('down', { status: 500 }));
 
-    const res = await app.inject({ method: 'DELETE', url: '/v1/account', headers: { ...json, cookie } });
-    expect(res.statusCode).toBe(204);
+    await erase(cookie);
     expect((await users())[0].deleted_at).not.toBeNull();
     expect((await pool.query('SELECT 1 FROM sessions')).rowCount).toBe(0);
     expect((await getSession(cookie)).json().user).toBeNull();
@@ -518,10 +521,5 @@ describe('DELETE /v1/account', () => {
     expect((await pool.query('SELECT 1 FROM users')).rowCount).toBe(0);
     expect((await pool.query('SELECT id, user_id FROM invoices')).rows).toEqual([{ id: 'inv_2', user_id: null }]);
     expect((await pool.query('SELECT user_id, status FROM subscriptions')).rows).toEqual([{ user_id: null, status: 'canceled' }]);
-  });
-
-  it('needs a session', async () => {
-    const res = await app.inject({ method: 'DELETE', url: '/v1/account', headers: json });
-    expect(res.statusCode).toBe(401);
   });
 });

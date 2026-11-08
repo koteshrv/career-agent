@@ -186,7 +186,7 @@ async function refundUnused(row: SubscriptionRow, log?: FastifyBaseLogger): Prom
 /**
  * Account deletion: cancels every live subscription immediately (no further
  * charges). Throws if the provider refuses a paid one — the deletion still
- * goes ahead (see DELETE /v1/account), and the row is left uncanceled with
+ * goes ahead (see deleteAccount), and the row is left uncanceled with
  * user_id NULL for reconcileSubscriptions() to retry. Unpaid checkouts are
  * best effort.
  */

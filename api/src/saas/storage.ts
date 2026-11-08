@@ -514,51 +514,6 @@ export async function storageRoutes(app: FastifyInstance) {
     await deleteObjects([rows[0].storage_key], request.log);
     return reply.status(204).send();
   });
-
-  // ---------------------------------------------------------------- export
-
-  // Everything stored for the account, files included (base64), as one JSON download.
-  app.get('/v1/account/export', async (request, reply) => {
-    const user = await requireUser(request);
-    if (!(await checkRateLimit(user.id, 5, 3600, 'account-export').catch(() => true))) {
-      throw new SaasError(429, 'rate_limited', 'You can export your data five times an hour. Please try again later.', 3600);
-    }
-    const q = async (sql: string) => (await pool.query(sql, [user.id])).rows;
-    const [[account], profile, details, pipeline, drafts, answers, matches, resumes, documents, aiRequests, push, telegram, pageScores] = await Promise.all([
-      q('SELECT id, email, name, email_verified, sign_in_method, created_at FROM users WHERE id = $1'),
-      getProfile(user.id),
-      getDetails(user.id),
-      listPipeline(user.id),
-      listDrafts(user.id),
-      listAnswers(user.id),
-      q(`SELECT s.job_id, j.company, j.title, s.score, s.verdict, s.reason, s.matches, s.gaps, s.source, s.scored_at FROM user_job_scores s
-         JOIN jobs j ON j.id = s.job_id WHERE s.user_id = $1 ORDER BY s.scored_at DESC`),
-      q('SELECT id, name, filename, content_type, size, sha256, is_primary, text, data, storage_key, created_at FROM resumes WHERE user_id = $1 ORDER BY created_at'),
-      q('SELECT id, kind, filename, size, sha256, job_id, resume_id, storage_key, created_at FROM documents WHERE user_id = $1 ORDER BY created_at'),
-      q('SELECT feature, model, credits, tokens_in, tokens_out, status, created_at FROM ai_requests WHERE user_id = $1 ORDER BY created_at'),
-      q('SELECT endpoint, created_at, last_ok_at FROM push_subscriptions WHERE user_id = $1'),
-      q('SELECT chat_id::text, username, linked_at FROM telegram_links WHERE user_id = $1'),
-      q('SELECT url, title, company, location, description, score, verdict, reason, matches, gaps, scored_at FROM user_page_scores WHERE user_id = $1 ORDER BY scored_at DESC'),
-    ]);
-    const withData = (rows: any[]) => Promise.all(rows.map(async ({ storage_key, ...row }) => ({
-      ...row, data_base64: (await readFileDecrypted(storage_key)).toString('base64'),
-    })));
-    reply
-      .header('Cache-Control', 'no-store')
-      .header('Content-Disposition', 'attachment; filename="careeragent-export.json"');
-    return {
-      exported_at: new Date().toISOString(),
-      account, profile,
-      profile_details: details.details, pipeline, drafts, saved_answers: answers,
-      matches,
-      page_scores: pageScores,
-      resumes: await withData(resumes),
-      documents: await withData(documents),
-      ai_requests: aiRequests,
-      push_subscriptions: push,
-      telegram_link: telegram[0] ?? null,
-    };
-  });
 }
 
 const withExpiry = (d: { created_at: Date }) => ({

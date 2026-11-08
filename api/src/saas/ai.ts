@@ -1273,20 +1273,27 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     if (need > leftQ) return outOfCredits(reply, g.account, need, leftQ);
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'score')) return reply;
 
-    const id = known?.id ?? 'page';
-    const job: Job = { id, title: body.title, company: body.company, location: body.location, description };
-    const out = await metered(reply, g, evaluateJobs(model, g, profile, [job], reply.log));
-    if (!out) return reply;
-    const { id: _id, ...result } = out.parsed[0];
-    if (known) await storeScores(g.userId, out.parsed, 'evaluate').catch((err) => reply.log.error({ err }, 'Score not stored'));
-    else await pool.query(
-      `INSERT INTO user_page_scores (user_id, fingerprint, url, title, company, location, description, score, verdict, reason, matches, gaps)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-       ON CONFLICT (user_id, fingerprint) DO UPDATE SET url = EXCLUDED.url, title = EXCLUDED.title, company = EXCLUDED.company, location = EXCLUDED.location,
-         description = EXCLUDED.description, score = EXCLUDED.score, verdict = EXCLUDED.verdict, reason = EXCLUDED.reason, matches = EXCLUDED.matches, gaps = EXCLUDED.gaps, scored_at = now()`,
-      [g.userId, fp, nz(body.url), nz(body.title), nz(body.company), body.location ? nz(body.location) : null, nz(description), result.score, result.verdict, result.reason, JSON.stringify(result.matches ?? []), JSON.stringify(result.gaps ?? [])],
-    ).catch((err) => reply.log.error({ err }, 'Page score not stored'));
-    return { found: true, cached: false, credits: 0.5, creditsLeft: out.creditsLeft, result: { ...result, evaluatedAt: new Date().toISOString() } };
+    // One evaluation per user and posting at a time: a double click or a second tab would otherwise be charged twice. Redis down: no lock.
+    const lockKey = `score-page:${g.userId}:${known?.id ?? fp}`;
+    if ((await redis.set(lockKey, '1', 'EX', 90, 'NX').catch(() => 'OK')) !== 'OK') return fail(reply, 409, 'in_progress', 'This job is already being evaluated.');
+    try {
+      const id = known?.id ?? 'page';
+      const job: Job = { id, title: body.title, company: body.company, location: body.location, description };
+      const out = await metered(reply, g, evaluateJobs(model, g, profile, [job], reply.log));
+      if (!out) return reply;
+      const { id: _id, ...result } = out.parsed[0];
+      if (known) await storeScores(g.userId, out.parsed, 'evaluate').catch((err) => reply.log.error({ err }, 'Score not stored'));
+      else await pool.query(
+        `INSERT INTO user_page_scores (user_id, fingerprint, url, title, company, location, description, score, verdict, reason, matches, gaps)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+         ON CONFLICT (user_id, fingerprint) DO UPDATE SET url = EXCLUDED.url, title = EXCLUDED.title, company = EXCLUDED.company, location = EXCLUDED.location,
+           description = EXCLUDED.description, score = EXCLUDED.score, verdict = EXCLUDED.verdict, reason = EXCLUDED.reason, matches = EXCLUDED.matches, gaps = EXCLUDED.gaps, scored_at = now()`,
+        [g.userId, fp, nz(body.url), nz(body.title), nz(body.company), body.location ? nz(body.location) : null, nz(description), result.score, result.verdict, result.reason, JSON.stringify(result.matches ?? []), JSON.stringify(result.gaps ?? [])],
+      ).catch((err) => reply.log.error({ err }, 'Page score not stored'));
+      return { found: true, cached: false, credits: 0.5, creditsLeft: out.creditsLeft, result: { ...result, evaluatedAt: new Date().toISOString() } };
+    } finally {
+      await redis.del(lockKey).catch(() => {});
+    }
   });
 
   // A tailored copy of the user's resume: `base` (the structured resume; else one is built from the profile) or `tex`

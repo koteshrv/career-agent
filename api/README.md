@@ -87,7 +87,6 @@ Accounts, billing and the paid AI layer:
 | `GET /v1/auth/oauth/{google,github}` | Start an OAuth sign-in (PKCE) |
 | `GET /v1/auth/oauth/{provider}/callback` | Finish it and redirect back to the web app |
 | `POST /v1/auth/signout` | End this session |
-| `DELETE /v1/account` | Delete the account: access ends now, the rows stay 90 days, then the purge cron erases them |
 | `POST /v1/billing/checkout` | `{plan?: 'pro', interval: 'month', currency, mode?: 'subscription'\|'once'}`: buy Pro, with `mode:'once'` a Razorpay order for 30 days with no auto-renew. `plan` defaults to `pro`; `basic` (web builds before migration 0067) is read as `pro`. A paid account gets 409 `already_subscribed`. INR only so far |
 | `POST /v1/billing/change-plan` | Legacy (web builds before 0067): the same as checkout; there is one paid plan, so a paid account gets 409 |
 | `POST /v1/billing/confirm` | Confirm the payment Checkout.js returned: a subscription's `payment_id\|subscription_id` signature, or an order's `order_id\|payment_id`, after which the payment is fetched and must be captured, for the order, at the full price |
@@ -116,7 +115,6 @@ Accounts, billing and the paid AI layer:
 | `GET`/`POST`/`DELETE /v1/telegram/link` | Telegram alerts (Pro): `GET` is `{available, linked, username, linked_at}`; `POST` returns `{url}`, a `https://t.me/<bot>?start=<code>` link whose one-time code lasts 15 minutes (`403 upgrade_required` below Pro, `503` without the bot); `DELETE` unlinks |
 | `POST /v1/telegram/webhook/:secret` | Telegram's webhook: `/start <code>` links the chat, `/stop` unlinks it |
 | `GET /v1/config` | Public: `{extension: {storeUrl?, id, version?}}` for the web app |
-| `GET /v1/account/export` | Everything stored for the account as one JSON file: account, matching and full profile, pipeline, drafts, saved answers, scores, resumes and documents (base64), AI request log, push and Telegram links. 5 an hour |
 | `POST`/`GET /v1/account/node-tokens`, `DELETE /v1/account/node-tokens/:id` | Tokens a self-hosted install sends as `x-node-token` |
 | `GET /v1/feed/jobs?cursor=&limit=&countries=&remote=&since=` | The self-hosted feed: `x-node-token` only. Active jobs changed since the cursor in `(updated_at, id)` order, plus `{id, status:'closed'}` tombstones once a cursor is given; `{jobs, next_cursor, has_more}`, at most 500 per page. Counted against the token owner's daily feed quota (`X-Quota-Limit`/`X-Quota-Remaining`, `429` + `Retry-After` when spent). See `src/saas/feed.ts` |
 
@@ -220,7 +218,7 @@ There is no database step. On every boot the API brings the schema up to date be
 An unpaid checkout expires at Razorpay after 30 minutes. A user who cancels keeps their plan to the end of the period and subscribes again after it; there is no resume, because Razorpay cannot undo a cancellation. A one-time payment (`mode: 'once'`) is a subscriptions row with `once = TRUE`, the order id as `provider_subscription_id` and `cancel_at_period_end = TRUE`: it is never renewed, cancelled at the provider or reconciled, and the user is Free again when its month (or 3 months) ends. A full refund ends it at once.
 
 ### Billing reconcile (cron)
-Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. It is also what cancels a deleted account's subscription when the provider was unreachable at the time (`DELETE /v1/account` marks the account deleted anyway rather than refusing), so with billing enabled this is not optional. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay (unpaid checkouts only in their first two days, after the paying ones) and re-applies its status, writing nothing when the two already agree:
+Razorpay webhooks are the source of truth for subscription state, but one can be missed or arrive out of order, which would leave a paying user on `past_due` or Free. It is also what cancels a deleted account's subscription when the provider was unreachable at the time (an account deletion marks it deleted anyway rather than refusing), so with billing enabled this is not optional. Run the reconcile once a day — it re-checks every subscription that is not canceled against Razorpay (unpaid checkouts only in their first two days, after the paying ones) and re-applies its status, writing nothing when the two already agree:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/billing/reconcile
 # -> {"checked":12,"updated":1,"failed":0}
@@ -238,7 +236,7 @@ curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/digest
 ```
 
 ### Deleted accounts (cron)
-`DELETE /v1/account` ends access immediately: every session goes, node and extension tokens, the OAuth identity and every signed-in route refuse the user (`users.deleted_at`), the crons above skip them, any subscription is cancelled, and the email column becomes `deleted+<id>@invalid` (the original is kept encrypted in `deleted_email`) so the same address can open a brand-new account. The rows themselves stay for 90 days, for fraud and billing checks only. `POST /v1/cron/purge-deleted` hard-deletes every account past that: stored files first, then the user row, and `ON DELETE CASCADE` takes the rest; invoices and subscriptions detach. Run it once a day:
+An account deletion (the admin area only; users have no self-serve delete) ends access immediately: every session goes, node and extension tokens, the OAuth identity and every signed-in route refuse the user (`users.deleted_at`), the crons above skip them, any subscription is cancelled, and the email column becomes `deleted+<id>@invalid` (the original is kept encrypted in `deleted_email`) so the same address can open a brand-new account. The rows themselves stay for 90 days, for fraud and billing checks only. `POST /v1/cron/purge-deleted` hard-deletes every account past that: stored files first, then the user row, and `ON DELETE CASCADE` takes the rest; invoices and subscriptions detach. Run it once a day:
 ```bash
 curl -fsS -X POST -H "x-cron-token: $CRON_TOKEN" https://<api>/v1/cron/purge-deleted
 # -> {"purged":1}

@@ -1160,29 +1160,6 @@ paths:
         '403':
           $ref: '#/components/responses/Csrf'
 
-  /v1/account:
-    delete:
-      summary: Delete the Account
-      description: >
-        The person loses access immediately: every session ends, node and extension tokens, the
-        OAuth identity and every signed-in route refuse the account, the crons skip it, and the
-        email is freed so the same address can open a brand-new account. The account's rows are
-        kept for 90 days, for fraud and billing checks only, and `POST /v1/cron/purge-deleted` then
-        erases them: the user row, its OAuth identities, all AI credit usage and request history,
-        its bonus credits and any referral it is part of (the other side keeps its own bonus
-        credits). Invoices are kept for tax records with no user attached. Any live subscription is
-        cancelled at the provider first; if the provider cannot be reached the deletion still goes
-        through and `POST /v1/billing/reconcile` cancels the subscription on a later run.
-      security:
-        - sessionCookie: []
-      responses:
-        '204':
-          description: Deleted.
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Csrf'
-
   /v1/telegram/link:
     get:
       summary: Telegram Alert Link State

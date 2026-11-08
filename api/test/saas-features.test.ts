@@ -12,6 +12,7 @@ import { lastMatchRun } from '../src/saas/matching';
 import { autofillCacheKey, forgetPromotedRules, normalizeLabel } from '../src/saas/ai';
 import { resetGeminiPool } from '../src/saas/gemini-pool';
 import { getUsage } from '../src/saas/credits';
+import { deleteAccount } from '../src/saas/auth';
 import { decrypt, encrypt, pruneDocuments, signV4 } from '../src/saas/storage';
 
 const ORIGIN = 'http://localhost:5173';
@@ -310,23 +311,12 @@ describe('/v1/resumes', () => {
     expect((await get(pathOnly.replace(resume.id, other.id))).statusCode).toBe(401);
   });
 
-  it('export carries the resumes, and account deletion removes their objects', async () => {
+  it('account deletion keeps the resume objects until the purge removes them', async () => {
     const u = await signIn('pro');
     await upload('/v1/resumes', u.cookie, PDF, { text: 'resume text' });
     await upload('/v1/documents', u.cookie, PDF, { kind: 'cover_letter' });
-    const exp = await get('/v1/account/export', u.cookie);
-    expect(exp.statusCode).toBe(200);
-    expect(exp.headers['content-disposition']).toContain('careeragent-export.json');
-    const body = exp.json();
-    expect(body.resumes).toHaveLength(1);
-    expect(body.resumes[0]).toMatchObject({ filename: 'My Resume.pdf', text: 'resume text', is_primary: true });
-    expect(Buffer.from(body.resumes[0].data_base64, 'base64')).toEqual(PDF);
-    expect(body.resumes[0].storage_key).toBeUndefined();
-    expect(body.documents[0]).toMatchObject({ kind: 'cover_letter' });
-    expect(body.account.id).toBe(u.id);
-
     expect(storedFiles()).toHaveLength(2);
-    expect((await json('DELETE', '/v1/account', u.cookie)).statusCode).toBe(204);
+    await deleteAccount((await pool.query('SELECT id, email FROM users WHERE id = $1', [u.id])).rows[0], app.log);
     expect(storedFiles()).toHaveLength(2);
     await pool.query(`UPDATE users SET deleted_at = NOW() - INTERVAL '91 days' WHERE id = $1`, [u.id]);
     expect((await json('POST', '/v1/cron/purge-deleted', null, undefined, CRON)).json()).toEqual({ purged: 1 });
@@ -760,6 +750,15 @@ describe('POST /v1/ai/score-page', () => {
     await pool.query(`INSERT INTO user_job_scores (user_id, job_id, score, verdict, reason, matches, gaps, source) VALUES ($1, $2, 77, 'PASS', 'Ok', '[]', '[]', 'match')`, [u.id, j.id]);
     const res = await json('POST', '/v1/ai/score-page', u.cookie, { ...page, url: `https://careeragent.fyi/jobs/${j.id}`, check: true });
     expect(res.json()).toMatchObject({ found: true, cached: true, result: { score: 77 } });
+  });
+
+  it('refuses a second evaluation of the same page while one is running, so it is charged once', async () => {
+    const u = await signIn('pro');
+    await putProfile(u.cookie, { headline: 'Backend engineer', skills: ['Go'] });
+    geminiReply = () => ({ results: [{ id: 'page', score: 60, verdict: 'MARGINAL', reason: 'Ok', matches: [], gaps: [] }] });
+    const [a, b] = await Promise.all([json('POST', '/v1/ai/score-page', u.cookie, page), json('POST', '/v1/ai/score-page', u.cookie, page)]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 409]);
+    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0.5 });
   });
 
   it('refuses a page whose text could not be read, before the model', async () => {

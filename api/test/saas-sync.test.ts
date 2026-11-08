@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import app from '../src/app';
 import { pool } from '../src/db';
 import { aiRoutes, type ModelClient } from '../src/saas/ai';
-import { purgeDeletedAccounts } from '../src/saas/auth';
+import { deleteAccount, purgeDeletedAccounts } from '../src/saas/auth';
 import { syncRoutes } from '../src/saas/sync';
 
 const ORIGIN = 'http://localhost:5173';
@@ -214,23 +214,11 @@ describe('account sync', () => {
     await pool.query("INSERT INTO user_job_scores (user_id, job_id, score, source) VALUES ($1, $2, 70, 'evaluate')", [u.id, jobId]);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
 
-    expect((await call('DELETE', '/v1/account', u.cookie)).statusCode).toBe(204);
+    await deleteAccount((await pool.query('SELECT id, email FROM users WHERE id = $1', [u.id])).rows[0], app.log);
     const tables = ['user_profile_details', 'user_pipeline', 'user_drafts', 'user_answers', 'user_job_scores'];
     for (const t of tables) expect((await pool.query(`SELECT 1 FROM ${t} WHERE user_id = $1`, [u.id])).rowCount, t).toBe(1);
     await pool.query(`UPDATE users SET deleted_at = NOW() - INTERVAL '91 days' WHERE id = $1`, [u.id]);
     expect(await purgeDeletedAccounts(app.log)).toEqual({ purged: 1 });
     for (const t of tables) expect((await pool.query(`SELECT 1 FROM ${t} WHERE user_id = $1`, [u.id])).rowCount, t).toBe(0);
-  });
-
-  it('the account export includes the synced data, decrypted', async () => {
-    const u = await signIn();
-    await call('PUT', '/v1/profile/details', u.cookie, { details: { profile } });
-    await call('PUT', '/v1/pipeline/app_9', u.cookie, { item: { company: 'Acme', title: 'T', status: 'SAVED', notes: 'mine' } });
-    await call('PUT', '/v1/answers', u.cookie, { question: 'Q?', answer: 'A' });
-    const body = (await call('GET', '/v1/account/export', u.cookie)).json();
-    expect(body.profile_details).toEqual({ profile });
-    expect(body.pipeline[0]).toMatchObject({ id: 'app_9', notes: 'mine', status: 'SAVED' });
-    expect(body.saved_answers[0]).toMatchObject({ question: 'Q?', answer: 'A' });
-    expect(body.drafts).toEqual([]);
   });
 });
