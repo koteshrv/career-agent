@@ -111,13 +111,10 @@ export function readPost(wrapper: Element, href: string): BoardJob | null {
     .filter((t) => t.length > 10 && !/Video Player is loading|Play Video/.test(t))
     .sort((a, b) => b.length - a.length)[0];
   if (!description) return null;
-  // No permalink in the card: a stable id from the text keeps the same post from being saved twice.
-  let h = 0;
-  for (const c of description) h = (h * 31 + c.charCodeAt(0)) | 0;
   const actor = (wrapper.querySelector('button[aria-label^="Open control menu for post by"]')?.getAttribute('aria-label')?.replace(/^.*post by /, '') ?? wrapper.querySelector<HTMLElement>('.update-components-actor__name, .feed-shared-actor__name, a[href*="/in/"], a[href*="/company/"]')?.innerText ?? '').split('\n')[0].trim();
-  // Still no permalink: open the author's activity page (a real page), with the text hash after # to keep posts distinct.
-  const by = [...wrapper.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"], a[href*="/company/"]')].find((a) => actor && (a.getAttribute('aria-label')?.includes(actor) || a.querySelector(`img[alt*="${CSS.escape(actor)}"], [aria-label*="${CSS.escape(actor)}"]`)));
-  const url = postUrl(wrapper, href) || (by ? `${by.href.split('?')[0].replace(/\/$/, '')}/recent-activity/all/#post-${(h >>> 0).toString(36)}` : `https://www.linkedin.com/feed/#post-${(h >>> 0).toString(36)}`);
+  // Still no permalink (the new feed carries none in the page): a LinkedIn search for the post's opening words finds it again.
+  const phrase = description.split('\n')[0].replace(/["“”]/g, '').split(/\s+/).slice(0, 12).join(' ');
+  const url = postUrl(wrapper, href) || `https://www.linkedin.com/search/results/content/?keywords=${encodeURIComponent(`"${phrase}"`)}`;
   return {
     id: `linkedin-post:${url}`,
     url,
