@@ -304,11 +304,7 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
       className="group rounded-md border border-border bg-card p-3.5 shadow-sm lg:cursor-grab lg:active:cursor-grabbing"
     >
       <div className="flex items-start gap-3">
-        {app.atsProvider === 'linkedin' && /\/feed\/update\/|recent-activity|\/feed\/#post-|\/posts\//.test(app.url ?? '') ? (
-          <svg role="img" aria-label="LinkedIn post" viewBox="0 0 16 16" className="mt-0.5 size-8 shrink-0"><title>LinkedIn post</title><path fill="#0A66C2" d="M15 2v12a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1M5 6H3v7h2zm.25-2A1.25 1.25 0 1 0 4 5.25 1.25 1.25 0 0 0 5.25 4M13 9.29c0-2.2-.73-3.49-2.86-3.49A2.71 2.71 0 0 0 7.89 7V6H6v7h2V9.73a1.73 1.73 0 0 1 1.54-1.92h.12C10.82 7.8 11 8.94 11 9.73V13h2z" /></svg>
-        ) : (
-          <CompanyLogo name={app.company} size={32} className="mt-0.5 shrink-0 rounded-xs" />
-        )}
+        <CompanyLogo name={app.company} size={32} className="mt-0.5 shrink-0 rounded-xs" />
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-medium leading-snug text-foreground">{app.title}</h3>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -316,7 +312,6 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
             {app.location && <> · {app.location}</>}
           </p>
           {app.salary && <p className="mt-1 text-xs font-medium text-foreground">{app.salary}</p>}
-          {app.atsProvider === 'linkedin' && app.notes && <p className="mt-1.5 line-clamp-3 whitespace-pre-line text-xs text-muted-foreground" title={app.notes}>{app.notes}</p>}
         </div>
         {app.url && (
           <IconButton label={`Open ${app.company} posting`} size="sm" className="-mr-1.5 -mt-1.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => window.open(app.url, '_blank', 'noopener')}>
