@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 // resume.ts imports the rate limiter: mock what it pulls in (no database or Redis in this file).
 const mockPool = { query: vi.fn(), on: vi.fn(), connect: vi.fn(), end: vi.fn() };
-vi.mock('../src/db', () => ({ pool: mockPool, readPool: mockPool }));
+vi.mock('../src/db', () => ({ pool: mockPool, readPool: mockPool, bgPool: mockPool }));
 vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready' }, checkRateLimit: vi.fn(async () => true) }));
 
 const { applyPlan, keyTerms } = await import('../src/saas/tailor');

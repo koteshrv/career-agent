@@ -303,10 +303,11 @@ export async function compileLatex(tex: string): Promise<Buffer> {
     throw new RenderUnavailable('LaTeX is not set up on this server');
   }
   const res = await fetch(`${url.replace(/\/$/, '')}/compile`, {
-    method: 'POST', body: tex, headers: { 'content-type': 'text/plain; charset=utf-8' }, signal: AbortSignal.timeout(TIMEOUT_MS + 5000),
+    method: 'POST', body: tex, headers: { 'content-type': 'text/plain; charset=utf-8' }, signal: AbortSignal.timeout(TIMEOUT_MS + 20_000),
   });
   if (res.ok) return Buffer.from(await res.arrayBuffer());
   const body = await res.json().catch(() => ({})) as { error?: string };
   if (res.status === 422 || res.status === 400) throw new LatexError(String(body.error ?? 'The LaTeX did not compile.').slice(0, 300));
+  if (res.status === 503) throw new RenderUnavailable('The LaTeX worker is busy');
   throw new Error(`latex worker ${res.status}`);
 }

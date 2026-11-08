@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 // parseEvaluations lives in src/saas/ai.ts, which imports the whole app: mock what it pulls in.
 import { vi } from 'vitest';
 const mockPool = { query: vi.fn(), on: vi.fn(), connect: vi.fn(), end: vi.fn() };
-vi.mock('../src/db', () => ({ pool: mockPool, readPool: mockPool }));
+vi.mock('../src/db', () => ({ pool: mockPool, readPool: mockPool, bgPool: mockPool }));
 vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready', get: vi.fn(), set: vi.fn(), mget: vi.fn() }, checkRateLimit: vi.fn(async () => true) }));
 
 describe('parseEvaluations accepts the shapes models return', async () => {

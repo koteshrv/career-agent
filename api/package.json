@@ -25,9 +25,9 @@
   "dependencies": {
     "@fastify/cors": "^11.3.0",
     "@fastify/helmet": "^13.1.1",
-    "@fastify/jwt": "^10.2.2",
+    "@fastify/jwt": "^10.2.7",
     "dotenv": "^17.4.2",
-    "fastify": "^5.12.3",
+    "fastify": "^5.12.8",
     "ioredis": "^6.0.0",
     "pg": "^8.23.0",
     "web-push": "^3.6.7"
@@ -39,5 +39,8 @@
     "tsx": "^4.7.1",
     "typescript": "^5.5.4",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "fast-uri": "^4.2.3"
   }
 }

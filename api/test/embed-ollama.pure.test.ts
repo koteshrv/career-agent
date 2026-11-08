@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Fully mocked: no database, no Redis, no network.
-vi.mock('../src/db', () => ({ pool: { query: vi.fn() } }));
+vi.mock('../src/db', () => ({ pool: { query: vi.fn() }, bgPool: { query: vi.fn(), connect: vi.fn() } }));
 vi.mock('../src/saas/caps', () => ({ aiPaused: vi.fn(), costUsd: vi.fn(), DAY_START: '', embedDailyMax: () => 0, embedBudgetExempt: () => false }));
 vi.mock('../src/redis', () => ({ redis: { mget: vi.fn(), set: vi.fn() } }));
 

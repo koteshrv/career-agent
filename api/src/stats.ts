@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { config } from './config';
-import { pool, readPool } from './db';
+import { pool, readPool, bgPool } from './db';
 import { cronAuthorized } from './saas/matching';
 import { redis } from './redis';
 
@@ -64,7 +64,7 @@ async function perEntity(c: Client, rel: string, ent: string, ents: string[], di
 
 /** Rebuilds every stats_snapshot key. Cron only: scans the whole visible table a few dozen times. */
 export async function rollupStats(): Promise<{ keys: number }> {
-  const client = await pool.connect();
+  const client = await bgPool.connect();
   const data = new Map<string, unknown>();
   try {
     await client.query('BEGIN');

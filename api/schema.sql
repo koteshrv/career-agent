@@ -57,14 +57,12 @@ CREATE TABLE IF NOT EXISTS jobs (
     search_tsv tsvector
 );
 
-CREATE INDEX IF NOT EXISTS idx_jobs_fingerprint ON jobs(job_fingerprint);
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
 -- GET /v1/jobs?company= (LOWER(company) LIKE '%term%').
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX IF NOT EXISTS idx_jobs_company_trgm ON jobs USING gin (LOWER(company) gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_jobs_provider ON jobs(ats_provider);
 CREATE INDEX IF NOT EXISTS idx_jobs_workplace_country ON jobs(workplace_type, country_code);
-CREATE INDEX IF NOT EXISTS idx_jobs_status_active ON jobs(status) WHERE status = 'active' AND is_flagged = FALSE;
 CREATE INDEX IF NOT EXISTS idx_jobs_search_tsv ON jobs USING GIN (search_tsv);
 
 -- 3. Community Reporting & Moderation

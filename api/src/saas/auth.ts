@@ -101,6 +101,7 @@ type Provider = {
 async function getJson(url: string, accessToken: string): Promise<any> {
   const res = await fetch(url, {
     headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json', 'user-agent': 'CareerAgent' },
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`${url} responded ${res.status}`);
   return res.json();

@@ -18,6 +18,9 @@ const poolOptions = {
 };
 
 const pool = new Pool(poolOptions);
+// Long cron scans (stats rollup, embedding) hold a connection for minutes: they get their own small pool so they
+// cannot take the 10 request connections away from live traffic.
+const bgPool = new Pool({ ...poolOptions, max: config.dbBgPoolMax });
 // Read-only anonymous routes use this one. Without READ_DATABASE_URL it IS the primary pool.
 const readPool = config.readDatabaseUrl
   ? new Pool({ ...poolOptions, connectionString: config.readDatabaseUrl, max: config.dbReadPoolMax })
@@ -98,7 +101,7 @@ export async function firstWithinBudget<T>(attempts: Array<() => Promise<T>>): P
 
 // Exported for lifecycle handling (error listener, shutdown) and tests —
 // queries should go through DB, not the pool directly.
-export { pool, readPool };
+export { pool, readPool, bgPool };
 
 export const DB = {
   prepare: (queryText: string) => new PgStatement(queryText),

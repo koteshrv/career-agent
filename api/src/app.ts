@@ -2,7 +2,7 @@ import Fastify, { FastifyRequest, FastifyError, FastifyReply } from 'fastify';
 import crypto from 'node:crypto';
 import net from 'node:net';
 import { config } from './config';
-import { DB, firstWithinBudget, pool, readPool } from './db';
+import { DB, firstWithinBudget, pool, readPool, bgPool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { statsRoutes } from './stats';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
@@ -1716,7 +1716,7 @@ app.setErrorHandler((error: FastifyError, request, reply) => {
 // An error on an idle pooled connection (Postgres restarting, a dropped
 // network link) is emitted on the pool itself. With no listener Node treats
 // it as an uncaught exception and the process exits.
-for (const p of new Set([pool, readPool])) p.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
+for (const p of new Set([pool, readPool, bgPool])) p.on('error', (err) => app.log.error({ err }, 'Postgres idle connection error'));
 redis.on('error', (err) => app.log.warn({ reason: err.message }, 'Redis connection error'));
 
 // The SEO page carries an excerpt and a link, never the whole posting: it is public, crawled and edge-cached.

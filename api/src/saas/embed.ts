@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
-import { pool } from '../db';
+import { pool, bgPool } from '../db';
 import { aiPaused, costUsd, DAY_START, embedBudgetExempt, embedDailyMax } from './caps';
 import { redis } from '../redis';
 import { geminiKeys, maskKey, redisKey, retiredKeys, retryAfterSeconds, secondsToPacificMidnight, slotId } from './gemini-pool';
@@ -324,7 +324,7 @@ async function embedProfiles(log: FastifyBaseLogger): Promise<number> {
 /** One query on its own connection with a longer statement_timeout (EMBED_SCAN_TIMEOUT_MS, default 120 s) than the pool's 10 s:
  * the missing-embedding anti-join reads past every already-embedded row before the cursor. */
 async function scanQuery(sql: string, params: unknown[]) {
-  const c = await pool.connect();
+  const c = await bgPool.connect();
   try {
     await c.query('BEGIN');
     await c.query(`SET LOCAL statement_timeout = ${Math.floor(num('EMBED_SCAN_TIMEOUT_MS', 120_000))}`);
@@ -375,7 +375,7 @@ async function embedJobs(log: FastifyBaseLogger): Promise<number> {
       const vectors = await embedLogged(batch.map(jobText), log);
       if (!vectors) return done;
       // 100 HNSW inserts into a large index take longer than the pool's 10 s statement_timeout when the disk is busy.
-      const c = await pool.connect();
+      const c = await bgPool.connect();
       try {
         await c.query('BEGIN');
         await c.query(`SET LOCAL statement_timeout = '120s'`);
@@ -408,7 +408,7 @@ export async function runEmbedding(log: FastifyBaseLogger) {
   const jobs = await embedJobs(log);
   const params: unknown[] = [];
   const scope = await countryScope((v) => `$${params.push(v)}`);
-  const client = await pool.connect();
+  const client = await bgPool.connect();
   let rowCount: number | null = 0;
   try { // Spans every embedding, so it needs more than the pool's 10 s statement_timeout.
     await client.query('BEGIN');

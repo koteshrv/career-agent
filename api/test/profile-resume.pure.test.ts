@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/db', () => {
   const m = { query: vi.fn(), on: vi.fn(), connect: vi.fn(), end: vi.fn() };
-  return { pool: m, readPool: m };
+  return { pool: m, readPool: m, bgPool: m };
 });
 vi.mock('../src/redis', () => ({ redis: { on: vi.fn(), status: 'ready', get: vi.fn(), set: vi.fn() } }));
 
