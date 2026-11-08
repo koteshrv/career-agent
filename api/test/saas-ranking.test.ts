@@ -237,8 +237,8 @@ describe.runIf(HAS_VECTOR)('stage 1 with pgvector', () => {
     await seedJob({ title: 'Rust Engineer', country_code: 'IN', workplace_type: 'hybrid', is_flagged: true });
     await seedJob({ title: 'Rust Engineer', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 7 } });
     // The seeder's rule-based years count when the AI gave none, and the AI's win over them.
-    await seedJob({ title: 'Rust Lead', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { rules: { yoe_min: 10 } } });
-    await seedJob({ title: 'Rust Intern', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { rules: { yoe_min: 0, yoe_max: 1 } } });
+    await seedJob({ title: 'Rust Lead', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 10, rules: { yoe_min: 10 } } });
+    await seedJob({ title: 'Rust Intern', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 0, yoe_max: 1, rules: { yoe_min: 0, yoe_max: 1 } } });
     const aiWins = await seedJob({
       title: 'Rust SRE', country_code: 'IN', workplace_type: 'hybrid', structured_metadata: { yoe_min: 3, rules: { yoe_min: 12 } },
     });
@@ -314,7 +314,7 @@ describe('fallback', () => {
     const kotlin = await seedJob({ title: 'Android Engineer', raw_description: 'Kotlin, Kotlin and more Kotlin.' });
     await seedJob({ title: 'Designer' });
     const old = await seedJob({ title: 'Engineer', created_at: new Date(Date.now() - 5 * 86_400_000) }); // no date lookback any more
-    await seedJob({ title: 'Staff Engineer', structured_metadata: { rules: { yoe_min: 8 } } }); // experience band
+    await seedJob({ title: 'Staff Engineer', structured_metadata: { yoe_min: 8, rules: { yoe_min: 8 } } }); // experience band
 
     if (!HAS_VECTOR) {
       expect((await cron('embed')).json()).toEqual({ vector: false, profiles: 0, jobs: 0, pruned: 0 });
@@ -344,5 +344,23 @@ describe('fallback', () => {
 
   it('needs a session', async () => {
     expect((await app.inject({ method: 'GET', url: '/v1/matches/candidates' })).statusCode).toBe(401);
+  });
+
+  it('full-set ranking retrieves an older strong match outside the 4000-newest keyword pool', async () => {
+    const u = await signIn();
+    await putProfile(u.cookie, { skills: ['Rust', 'Postgres', 'Redis', 'Docker', 'Kubernetes'], target_roles: [] });
+    const strong = await seedJob({
+      title: 'Systems Engineer',
+      structured_metadata: { required_skills: ['Rust', 'Postgres', 'Redis', 'Docker', 'Kubernetes'] },
+      created_at: new Date(Date.now() - 60 * 86_400_000),
+    });
+    await pool.query(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, status, is_flagged, structured_metadata, created_at)
+       SELECT gen_random_uuid(), 'fp_' || i, 'Seed Co', 'Junior Dev ' || i, 'https://example.com/' || i,
+              'active', false, '{"required_skills": ["Rust"]}'::jsonb, NOW() - INTERVAL '1 day' + (i * INTERVAL '1 second')
+       FROM generate_series(1, 4005) AS i`
+    );
+    const out = await candidates(u.cookie, 50);
+    expect(out.candidates[0].job.id).toBe(strong);
   });
 });
