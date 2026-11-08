@@ -201,6 +201,7 @@ describe('/v1/ai metering', () => {
   });
 
   it('malformed model JSON is a refunded 502', async () => {
+    process.env.AI_RPM_USER = '100'; // five calls in a row; the per-minute cap (4) is not under test
     const u = await signIn('pro');
     for (const reply of ['not json {', JSON.stringify({ text: 42 }), JSON.stringify({ results: 'nope' })]) {
       nextReply = async () => reply;
@@ -212,6 +213,7 @@ describe('/v1/ai metering', () => {
     nextReply = async () => JSON.stringify({ profile: 'nope' });
     expect((await post('/v1/ai/resume-import', u.cookie, { resumeText: resume })).statusCode).toBe(502);
     expect((await getUsage(u.id)).creditsUsed).toBe(0);
+    delete process.env.AI_RPM_USER;
   });
 
   it('resume import returns a sanitised profile and costs 0.5 credit', async () => {
