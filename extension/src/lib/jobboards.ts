@@ -82,10 +82,12 @@ export function readBoardJob(href: string, doc: Document): BoardJob | null {
 // ------------------------------------------------------------------ LinkedIn feed posts (manual single-post save)
 
 const POST_LINK = 'a[href*="/feed/update/urn:li:"], a[href*="/posts/"]';
-const POST_TEXT = '[data-view-name="feed-commentary"], .update-components-text, .feed-shared-update-v2__description-wrapper, [dir="ltr"], span[dir]';
+const POST_TEXT = '[data-testid="expandable-text-box"], [data-view-name="feed-commentary"], .update-components-text, .feed-shared-update-v2__description-wrapper, [dir="ltr"], span[dir]';
 
 /** The post card around an action button: the nearest ancestor that links to its own permalink (class names are hashed). */
 export const postWrapper = (el: Element, doc: Document): Element => {
+  const card = el.closest('[role="listitem"], [componentkey^="update-card"], .feed-shared-update-v2');
+  if (card) return card;
   for (let p = el.parentElement; p && p !== doc.body; p = p.parentElement) if (p.querySelector(POST_LINK)) return p;
   return doc.body;
 };
@@ -107,7 +109,7 @@ export function readPost(wrapper: Element, href: string): BoardJob | null {
     .filter((t) => t.length > 10 && !/Video Player is loading|Play Video/.test(t))
     .sort((a, b) => b.length - a.length)[0];
   if (!url || !description) return null;
-  const actor = (wrapper.querySelector<HTMLElement>('.update-components-actor__name, .feed-shared-actor__name, a[href*="/in/"], a[href*="/company/"]')?.innerText ?? '').split('\n')[0].trim();
+  const actor = (wrapper.querySelector('button[aria-label^="Open control menu for post by"]')?.getAttribute('aria-label')?.replace(/^.*post by /, '') ?? wrapper.querySelector<HTMLElement>('.update-components-actor__name, .feed-shared-actor__name, a[href*="/in/"], a[href*="/company/"]')?.innerText ?? '').split('\n')[0].trim();
   return {
     id: `linkedin-post:${url}`,
     url,
