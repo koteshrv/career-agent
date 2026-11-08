@@ -33,7 +33,7 @@ the disclosures below against what the extension actually does.
     • "Evaluate with AI" scores the open job against your profile: a score out of 100, what you bring and what they also want. It costs 0.5 AI credits and only runs when you press it.
 
     SAVE AND TRACK
-    • "Save to pipeline" adds the job you are looking at, on any site, and "Save post" under LinkedIn posts that share a job.
+    • "Save to pipeline" adds the job you are looking at, on any site.
     • Applications are marked Applied when you autofill or when a supported site confirms your submission. The toolbar badge reminds you when a follow-up is due.
     • Your pipeline and profile stay in sync with the careeragent.fyi dashboard open in the same browser.
 
@@ -88,7 +88,6 @@ YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that U
 | Hosts `https://*/*`, `http://*/*` | The side panel reads the open tab's URL and page to find the job posting and to autofill the application form on any company careers page, including forms embedded from another site (a Greenhouse or Lever form inside a company's own page). Without host access Chrome hides the tab's URL and blocks the packaged script. Only the tab the user has open is read, and only while the side panel is open; the posting text is sent to CareerAgent only when the user clicks Evaluate with AI, Save or Autofill. The extension never clicks Submit. |
 | `scripting` | Injects the extension's own packaged autofill script (content-scripts/content.js) into the tab granted by activeTab, on that click only. No code is fetched or built at runtime. |
 | Host `*://*.greenhouse.io/*`, `*://*.lever.co/*`, `*://*.ashbyhq.com/*`, `*://*.myworkdayjobs.com/*` | The autofill content script runs on these applicant tracking systems' job pages (and in Greenhouse forms embedded as iframes on company career sites) to show the Autofill panel, fill the form, add the draft-answer button beside open questions, and mark the job Applied once the site confirms the submission. |
-| Host `https://www.linkedin.com/feed/*`, `https://www.linkedin.com/posts/*` (content script) | Adds a "Save post" button under each LinkedIn post, for jobs shared as posts. It reads only the post the user clicks it on, saves it to the user's own pipeline and sends nothing otherwise; nothing is scrolled, paged or fetched. It adds no install warning (covered by the all-sites host access above) and uses one packaged font file as a web-accessible resource on LinkedIn only. |
 | Host `https://api.careeragent.fyi/*` | The CareerAgent API, called only with the user's sign-in: AI matching of form questions to profile fields and AI answer drafts; and, only if the user turns on anonymous stats, the stats calls. |
 
 Not a permission, but reviewers ask: `externally_connectable` lets only `https://careeragent.fyi` and

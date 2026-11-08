@@ -1,6 +1,6 @@
 # CareerAgent Extension
 
-The browser half of [CareerAgent](https://careeragent.fyi): autofills ATS application forms from your profile, saves jobs from any page and LinkedIn posts with a Save button, and tracks what you applied to. Free, with no payments: AI goes through your CareerAgent account (Pro is bought on the website). Autofill never clicks Submit. Manifest V3, built with [WXT](https://wxt.dev).
+The browser half of [CareerAgent](https://careeragent.fyi): autofills ATS application forms from your profile, saves jobs from any page (including LinkedIn and Naukri) from the side panel, and tracks what you applied to. Free, with no payments: AI goes through your CareerAgent account (Pro is bought on the website). Autofill never clicks Submit. Manifest V3, built with [WXT](https://wxt.dev).
 
 Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](https://github.com/koteshrv/career-agent-web/blob/main/docs/ARCHITECTURE.md).
 
@@ -10,7 +10,6 @@ Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](http
 - **Tracking**: once the ATS confirms a submitted application (a thank-you page or message), it is added to the pipeline with a follow-up reminder; the toolbar badge counts follow-ups due.
 - **Sign in** (Settings → CareerAgent account): opens careeragent.fyi/extension/connect; the signed-in dashboard mints an extension token (`POST /v1/auth/extension-token`, `cae_…`, 7 days) and hands it over the bridge (`set_hosted_token`). The extension sends it as `Authorization: Bearer cae_…`; `ping` reports its expiry so the dashboard renews it. AI counts toward the account's allowance. Autofill and tracking work signed out.
 - **AI through your CareerAgent account**: form field mapping and answer drafts (`src/lib/ai-client.ts`). Running into the plan's AI limit (429), a pause (503) or a missing AI route (404, the AI buttons hide) shows a plain message; autofill keeps working.
-- **Queue on LinkedIn and Naukri**: a button next to Apply/Save on a single job page (`/jobs/view/…`, `currentJobId=…`, Naukri `job-listings-…`). It reads the title, company and job description off the page you have open when you click it. It is saved to the pipeline as Saved, where the dashboard picks it up; nothing is sent. Nothing is clicked, scrolled, paged or fetched for you, and no logged-in session is automated.
 - **Bridge** to the dashboard over `externally_connectable`, restricted to the exact origins `https://careeragent.fyi` and `https://jobs.careeragent.fyi`, origin-checked again in code, rate-limited and payload-clamped.
 
 Profile, pipeline, resumes and the sign-in token live in `chrome.storage.local`; the token is kept apart from settings and is never exported or sent over the dashboard bridge. Nothing is fetched at install or run time to change the extension's behaviour.
@@ -53,7 +52,7 @@ src/
   lib/sanitize.ts      deep clamps for everything that crosses a boundary
   lib/ai-client.ts     mapLabelsWithAI / draftAnswer for content scripts (messages to the background)
   lib/backend.ts       sign-in token, AI routes and errors, Queue saves
-  lib/jobboards.ts     LinkedIn / Naukri job id, page reading for the Queue button
+  lib/jobboards.ts     LinkedIn / Naukri job id and page reading
   lib/autofill/        field matching, saved answers, resume attachment
   lib/storage.ts       chrome.storage.local access, several resumes with one upload PDF
   lib/telemetry.ts     the stats calls listed under Data sent
@@ -82,7 +81,6 @@ Each one, with the feature that needs it, is justified in [store/LISTING.md](sto
 - `sidePanel`: the toolbar button opens the assistant in Chrome's side panel (no install warning).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
 - Host access to every http(s) site (`https://*/*`, `http://*/*`), granted at install: the side panel has to read the open tab (its URL, the posting, an application form embedded from another site) on any company careers page, and Chrome hides all of that without it. Pages are read only for the tab you have open; nothing is read in the background, clicked or submitted.
-- LinkedIn feed (`https://www.linkedin.com/feed/*`, `/posts/*`): a content script adds a Save button to each post, for jobs shared as posts. It reads only the post you click it on and saves it to your pipeline; nothing is scrolled, paged or sent until you click. It needs no new permission (host access above already covers it) and loads the packaged Google Sans font (`web_accessible_resources`, LinkedIn pages only).
 - Autofill and Save require a signed-in CareerAgent account: signed out, the buttons send you to sign in.
 - Content security policy: no WebAssembly; `connect-src` is `'self'` and the API host.
 

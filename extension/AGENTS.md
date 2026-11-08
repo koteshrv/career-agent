@@ -4,7 +4,7 @@ CareerAgent browser extension (WXT, Chrome MV3, React side panel): reads the job
 
 ## Layout
 - `entrypoints/background.ts` service worker (API calls, shortcut, dashboard bridge); `content.ts` the autofill script (static on the four ATS hosts, injected on demand elsewhere); `sidepanel/` React UI (Fit card, Save, Autofill).
-- `src/lib/` bridge (dashboard messages, origin checked), `backend.ts` (token, AI routes), `ai-client.ts`, `jobscan.ts` (one job from every frame), `jobboards.ts` (job-board and LinkedIn post reader), `brand.ts` (on-page button look), `autofill/`, `extractors/`, `telemetry.ts`, `storage.ts`.
+- `src/lib/` bridge (dashboard messages, origin checked), `backend.ts` (token, AI routes), `ai-client.ts`, `jobscan.ts` (one job from every frame), `jobboards.ts` (LinkedIn/Naukri job reader), `autofill/`, `extractors/`, `telemetry.ts`, `storage.ts`.
 - `tests/` node:test suites + HTML fixtures. `store/LISTING.md` Chrome Web Store text, permission justifications, screenshots. `scripts/verify.mjs` checks an installed build against `SHA256SUMS`.
 
 ## Commands (all verified)
@@ -31,7 +31,7 @@ Manual only: Actions > Release > Run workflow with a bump (or push a `v*` tag). 
 ## Gotchas
 - Reload the extension at chrome://extensions after each build.
 - Dev builds have their own id unless the `key` is kept; dev also allows `http://localhost/*` bridge messages.
-- Branch `fix/autofill-telemetry` replaces the on-page launcher with the side panel and drops BYOK and the LinkedIn/Naukri job-page content scripts (a LinkedIn feed-posts Save button, `entrypoints/linkedin-posts.content.ts`, is kept: anchored on `data-view-name`, no innerHTML because of Trusted Types); do not assume main has it until merged.
+- Branch `fix/autofill-telemetry` replaces the on-page launcher with the side panel and drops BYOK and the LinkedIn/Naukri job-page content scripts; a LinkedIn feed-post Save button was tried and removed (the new feed carries no post link, and the only ways to get one are the clipboard or LinkedIn's private API, both rejected); do not assume main has it until merged.
 
 ## Keeping docs current
 Any change to behavior, commands, permissions, data sent, env/secrets or release steps must update AGENTS.md, README.md and (permissions/data) `store/LISTING.md` in the same commit. Record status changes in `career-agent-infra/docs/STATUS.md` (coordinator-owned; propose lines in your report).
