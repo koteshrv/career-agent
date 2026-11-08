@@ -12,7 +12,7 @@ import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './
 import { applyPlan, describeEdit, promptOutline, type Outline } from './tailor';
 import { getBaseResume, resumeSourceText } from './storage';
 import { AiUnavailable, generateOnPool, type CallInfo, type Chain, type ModelFeature } from './gemini-pool';
-import { blockedByCaps, CAP_FEATURES, CAP_UNITS, costUsd, limitsFor, monthTokens, nextUtcDay, nextUtcMonth, usageToday } from './caps';
+import { blockedByCaps, costUsd, limitsFor, monthByFeature, monthTokens, nextUtcDay, nextUtcMonth } from './caps';
 
 /**
  * /v1/ai/* (contract section 6). Every route: session, entitlement (403
@@ -1438,13 +1438,12 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
   app.get('/v1/ai/usage', async (request, reply) => {
     const user = await requireUserOrExtension(request);
     const account = await accountFor(user.id);
-    const [today, month_tokens, usage] = await Promise.all([usageToday(user.id), monthTokens(user.id), getUsage(user.id, account)]);
+    const [by_feature, month_tokens, usage] = await Promise.all([monthByFeature(user.id), monthTokens(user.id), getUsage(user.id, account)]);
     reply.header('Cache-Control', 'no-store');
     return {
-      plan: account.plan, usage, today, month_tokens, limits: limitsFor(account.plan),
-      // New: per-feature daily limit with its unit and today's count, the weights, the monthly credits. `limits`,
-      // `today`, `month_tokens` and `usage` above stay as they were for the live web.
-      daily_limits: Object.fromEntries(CAP_FEATURES.map((f) => [f, { limit: limitsFor(account.plan).daily[f], used: today[f], unit: CAP_UNITS[f] }])),
+      plan: account.plan, usage, month_tokens, limits: limitsFor(account.plan),
+      // This month's use per ai_requests.feature (jobs scored, or one per call). There is no per-feature daily cap.
+      by_feature,
       weights: usage.weights,
       monthly_credits: { used: usage.credits.used, total: usage.credits.limit, bonus: usage.credits.bonus, resets_at: usage.resets_at },
       resets_at: { day: nextUtcDay(), month: nextUtcMonth() },

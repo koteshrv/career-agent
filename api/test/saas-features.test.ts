@@ -384,20 +384,6 @@ describe('AI caps', () => {
     expect(geminiBodies).toHaveLength(2);
   });
 
-  it('per day, per feature: counted from successful requests', async () => {
-    process.env.AI_DAILY_FREE = JSON.stringify({ autofill_map: 1 });
-    const u = await signIn('free');
-    await putProfile(u.cookie, { headline: 'Backend engineer' });
-    await logRow(u.id, 'draft_answer', 10, 0, 'upstream_error'); // failures do not count
-    expect((await answer(u.cookie)).statusCode).toBe(200);
-    const res = await answer(u.cookie);
-    expect(res.statusCode).toBe(429);
-    expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'day' });
-    expect(new Date(res.json().resets_at).getUTCHours()).toBe(0);
-    // Draft-answer and autofill-map share one cheap-calls cap; the other features have their own.
-    expect((await autofill(u.cookie, [{ label: 'Favourite colour', type: 'text' }])).statusCode).toBe(429);
-  });
-
   it('per month: the token budget from ai_requests, excluding background matching', async () => {
     const u = await signIn('free');
     await putProfile(u.cookie, { headline: 'Backend engineer' });

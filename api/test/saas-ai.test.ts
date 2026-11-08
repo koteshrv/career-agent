@@ -168,20 +168,6 @@ describe('/v1/ai metering', () => {
     expect(await used(u.id)).toBe(0);
   });
 
-  it('the score cap counts calls: a 20-job bulk call is one', async () => {
-    process.env.AI_DAILY_FREE = JSON.stringify({ score: 2 });
-    process.env.AI_CREDITS_FREE = '150';
-    const u = await signIn('free');
-    nextReply = scoreAsked;
-    expect((await post('/v1/ai/evaluate', u.cookie, { jobs: evalJobs(20), profile })).statusCode).toBe(200);
-    expect((await post('/v1/ai/evaluate', u.cookie, { jobs: evalJobs(1), profile })).statusCode).toBe(200);
-    const res = await post('/v1/ai/evaluate', u.cookie, { jobs: evalJobs(1), profile });
-    expect(res.statusCode).toBe(429);
-    expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'day' });
-    delete process.env.AI_DAILY_FREE;
-    delete process.env.AI_CREDITS_FREE;
-  });
-
   it('402 out_of_credits { needed, left, resetsAt } when the pool cannot pay, without calling the model', async () => {
     const u = await signIn('pro');
     await setUsed(u.id, 399.75);
@@ -262,7 +248,7 @@ describe('/v1/ai metering', () => {
 
 describe('monthly credits', () => {
   afterEach(() => {
-    for (const k of ['AI_CREDITS_FREE', 'AI_CREDITS_PRO', 'AI_CREDITS_BASIC', 'AI_CREDIT_WEIGHTS', 'AI_DAILY_FREE']) delete process.env[k];
+    for (const k of ['AI_CREDITS_FREE', 'AI_CREDITS_PRO', 'AI_CREDITS_BASIC', 'AI_CREDIT_WEIGHTS']) delete process.env[k];
   });
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -328,15 +314,12 @@ describe('monthly credits', () => {
     expect(creditWeights()).toEqual(WEIGHTS);
   });
 
-  it('the free daily caps still apply under the monthly credits', async () => {
+  it('no per-feature daily cap: a user may spend their credits on one feature', async () => {
     process.env.AI_CREDITS_FREE = '50';
     process.env.AI_RPM_USER = '100';
     const u = await signIn('free');
-    for (let i = 0; i < 10; i++) expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(200);
-    const res = await post('/v1/ai/draft', u.cookie, draftBody);
-    expect(res.statusCode).toBe(429);
-    expect(res.json()).toMatchObject({ code: 'ai_limit', scope: 'day' });
-    expect(await used(u.id)).toBe(5);
+    for (let i = 0; i < 12; i++) expect((await post('/v1/ai/draft', u.cookie, draftBody)).statusCode).toBe(200);
+    expect(await used(u.id)).toBe(6);
     delete process.env.AI_RPM_USER;
   });
 
@@ -344,22 +327,20 @@ describe('monthly credits', () => {
     process.env.AI_CREDITS_FREE = '150';
     expect(planCredits('free')).toBe(150);
     const l = limitsFor('free');
-    expect(l.daily).toEqual({ score: 20, draft: 10, tailor: 5, resume_import: 5, autofill_map: 30 });
-    expect(limitsFor('pro').daily).toEqual({ score: 100, draft: 50, tailor: 25, resume_import: 15, autofill_map: 300 });
     // A month of a typical mix, ~20k tokens per bulk call, ~3k per single call, ~5k per draft or tailor, ~1k per answer.
     const month = 20 * 20_000 + 80 * 3_000 + 40 * 5_000 + 30 * 5_000 + 40 * 1_000;   // 40+40+20+30+10 = 140 credits, 1.03M
     expect(month).toBeLessThan(l.month_tokens);
     expect(l.month_tokens).toBe(1_500_000);
   });
 
-  it('/v1/ai/usage shows daily limits with units, weights and monthly credits', async () => {
+  it('/v1/ai/usage shows this month per feature, weights and monthly credits', async () => {
     const u = await signIn('free');
     const res = await app.inject({ method: 'GET', url: '/v1/ai/usage', headers: { cookie: u.cookie } });
     const j = res.json();
-    expect(j.daily_limits.score).toEqual({ limit: 20, used: 0, unit: 'calls' });
+    expect(j.by_feature).toEqual({});
     expect(j.weights).toEqual(WEIGHTS);
     expect(j.monthly_credits).toMatchObject({ used: 0, total: 10 });
-    expect(j.limits.daily.score).toBe(20);
+    expect(j.limits.daily).toBeUndefined();
     expect(j.usage.creditsIncluded).toBe(10);
   });
 

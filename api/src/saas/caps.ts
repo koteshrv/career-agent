@@ -11,11 +11,9 @@ import type { PlanId } from './session';
  *   1. global: today's estimated spend (ai_requests.cost_usd) against AI_DAILY_BUDGET_USD. Over it, only paid users'
  *      manual actions still run; over twice it, nothing does. 503 { code: 'ai_paused' }, and one admin alert per level per day.
  *   2. per user per minute: AI_RPM_USER (Redis window).
- *   3. per user per UTC day, per feature: AI_DAILY_FREE / AI_DAILY_PAID (JSON, merged over the defaults below),
- *      counted from ai_requests rows with status 'ok'.
- *   4. per user per UTC month: AI_MONTHLY_TOKENS_FREE / AI_MONTHLY_TOKENS_PAID, tokens in + out from ai_requests (free default 1.5M, paid 10M: sized for a full month of credits, see tests)
+ *   3. per user per UTC month: AI_MONTHLY_TOKENS_FREE / AI_MONTHLY_TOKENS_PAID, tokens in + out from ai_requests (free default 1.5M, paid 10M: sized for a full month of credits, see tests)
  *      (the background matcher has its own allowance and is not counted here, only in the global budget).
- * 2-4 answer 429 { code: 'ai_limit', scope: 'minute' | 'day' | 'month', resets_at }.
+ * 2-3 answer 429 { code: 'ai_limit', scope: 'minute' | 'month', resets_at }. There is no per-feature daily cap: a user may spend all their credits on one feature.
  * Embeddings (src/saas/embed.ts) are logged as feature 'embed' with no user: they count toward 1 only, and the
  * embedding cron has its own daily cap, embedDailyMax() jobs (EMBED_DAILY_MAX, default 50,000). With
  * EMBED_BUDGET_EXEMPT=true (free-tier keys) embedding is not checked against 1 and logs no cost, so a ~100k-job backfill
@@ -23,50 +21,16 @@ import type { PlanId } from './session';
  * Env is read at call time, like src/saas/ai.ts.
  */
 export type CapFeature = 'score' | 'draft' | 'tailor' | 'resume_import' | 'autofill_map';
-export const CAP_FEATURES: CapFeature[] = ['score', 'draft', 'tailor', 'resume_import', 'autofill_map'];
-
-/** ai_requests.feature -> the cap it counts against. background_match counts against none. */
-const LOGGED: Record<string, CapFeature> = {
-  ai_evaluate: 'score', ai_drafts: 'draft', draft_answer: 'autofill_map', ai_tailor: 'tailor',
-  ai_resume_import: 'resume_import', autofill_map: 'autofill_map',
-};
-const loggedAs = (f: CapFeature) => Object.keys(LOGGED).filter((k) => LOGGED[k] === f);
-
-const DAILY_DEFAULTS: Record<'free' | 'paid', Record<CapFeature, number>> = {
-  free: { score: 20, draft: 10, tailor: 5, resume_import: 5, autofill_map: 30 },
-  paid: { score: 100, draft: 50, tailor: 25, resume_import: 15, autofill_map: 300 },
-};
-/** What one count of a daily cap is. Every cap counts calls (ai_requests rows): a 20-job bulk evaluation is 1 'score'. */
-export const CAP_UNITS: Record<CapFeature, 'calls' | 'jobs'> = {
-  score: 'calls', draft: 'calls', tailor: 'calls', resume_import: 'calls', autofill_map: 'calls',
-};
 
 const num = (name: string, fallback: number) => {
   const n = Number(process.env[name]);
   return process.env[name] && Number.isFinite(n) && n >= 0 ? n : fallback;
 };
 
-/** `defaults`, with the integer >= 0 values of the JSON object in env `name` merged over them. Read at call time. */
-export function envLimits<K extends string>(name: string, defaults: Record<K, number>): Record<K, number> {
-  let override: Record<string, unknown> = {};
-  try {
-    override = JSON.parse(process.env[name] || '{}');
-  } catch { /* a malformed override keeps the defaults */ }
-  const out = { ...defaults };
-  for (const f of Object.keys(defaults) as K[]) {
-    const v = Number(override?.[f]);
-    if (override?.[f] !== undefined && Number.isInteger(v) && v >= 0) out[f] = v;
-  }
-  return out;
-}
-
-const daily = (tier: 'free' | 'paid') => envLimits(tier === 'free' ? 'AI_DAILY_FREE' : 'AI_DAILY_PAID', DAILY_DEFAULTS[tier]);
-
 export function limitsFor(plan: PlanId) {
   const tier = plan === 'free' ? 'free' : 'paid'; 
   return {
     rpm: num('AI_RPM_USER', 10),
-    daily: daily(tier),
     month_tokens: num(tier === 'paid' ? 'AI_MONTHLY_TOKENS_PAID' : 'AI_MONTHLY_TOKENS_FREE', tier === 'paid' ? 10_000_000 : 1_500_000),
   };
 }
@@ -133,16 +97,6 @@ export async function aiPaused(paidManual: boolean, log: FastifyBaseLogger): Pro
 
 // ---------------------------------------------------------------- per-user usage
 
-export async function usageToday(userId: string): Promise<Record<CapFeature, number>> {
-  const { rows } = await pool.query(
-    `SELECT feature, COUNT(*)::int AS n FROM ai_requests WHERE user_id = $1 AND status = 'ok' AND created_at >= ${DAY_START} GROUP BY feature`,
-    [userId]
-  );
-  const out = Object.fromEntries(CAP_FEATURES.map((f) => [f, 0])) as Record<CapFeature, number>;
-  for (const r of rows) if (LOGGED[r.feature]) out[LOGGED[r.feature]] += r.n;
-  return out;
-}
-
 export async function monthTokens(userId: string): Promise<number> {
   const { rows } = await pool.query(
     `SELECT COALESCE(SUM(COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0)), 0)::bigint AS n FROM ai_requests
@@ -169,7 +123,7 @@ export async function capBlock(
     return { status: 503, body: { error: 'AI features are paused for today. Please try again tomorrow.', code: 'ai_paused' } };
   }
   const limits = limitsFor(plan);
-  const limit = (scope: 'minute' | 'day' | 'month', resets_at: string, error: string): CapBlock => ({
+  const limit = (scope: 'minute' | 'month', resets_at: string, error: string): CapBlock => ({
     status: 429,
     body: { error, code: 'ai_limit', scope, resets_at },
     retryAfter: Math.max(1, Math.ceil((Date.parse(resets_at) - Date.now()) / 1000)),
@@ -180,13 +134,6 @@ export async function capBlock(
   if (inMinute > limits.rpm) {
     const ttl = await redis.pttl(minuteKey).catch(() => 60_000);
     return limit('minute', new Date(Date.now() + (ttl > 0 ? ttl : 60_000)).toISOString(), 'Too many AI requests. Wait a minute and try again.');
-  }
-  const { rows } = await pool.query(
-    `SELECT COUNT(*)::int AS n FROM ai_requests WHERE user_id = $1 AND status = 'ok' AND feature = ANY($2) AND created_at >= ${DAY_START}`,
-    [userId, loggedAs(feature)]
-  );
-  if (rows[0].n >= limits.daily[feature]) {
-    return limit('day', nextUtcDay(), "You have reached today's limit for this AI feature. It resets at midnight UTC.");
   }
   if ((await monthTokens(userId)) >= limits.month_tokens) {
     return limit('month', nextUtcMonth(), 'You have used this month\'s AI allowance. It resets on the 1st (UTC).');
@@ -203,4 +150,14 @@ export async function blockedByCaps(
   if (block.retryAfter) reply.header('Retry-After', String(block.retryAfter));
   reply.code(block.status).send(block.body);
   return true;
+}
+
+/** This month's AI use per feature for the user: units (jobs scored, or one per call) from ai_requests with status 'ok'. */
+export async function monthByFeature(userId: string): Promise<Record<string, number>> {
+  const { rows } = await pool.query(
+    `SELECT feature, COALESCE(SUM(GREATEST(credits, 1)), 0)::int AS n FROM ai_requests
+     WHERE user_id = $1 AND status = 'ok' AND feature <> 'background_match' AND created_at >= ${MONTH_START} GROUP BY feature`,
+    [userId]
+  );
+  return Object.fromEntries(rows.map((r) => [r.feature as string, r.n as number]));
 }
