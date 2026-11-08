@@ -1378,6 +1378,15 @@ paths:
                     nullable: true
                   depth:
                     type: integer
+                  progress:
+                    type: object
+                    nullable: true
+                    properties:
+                      scanned:
+                        type: integer
+                      total_estimate:
+                        type: integer
+                        nullable: true
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1418,6 +1427,15 @@ paths:
                     nullable: true
                   depth:
                     type: integer
+                  progress:
+                    type: object
+                    nullable: true
+                    properties:
+                      scanned:
+                        type: integer
+                      total_estimate:
+                        type: integer
+                        nullable: true
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':

@@ -113,7 +113,11 @@ describe('POST /v1/matches/rank-all and GET /v1/matches/rank-all/status', () => 
     // Trigger rank-all
     const rStart = await postRankAll(plusUser.cookie);
     expect(rStart.statusCode).toBe(202);
-    expect(rStart.json()).toMatchObject({ state: 'running', depth: 3000 });
+    expect(rStart.json()).toMatchObject({
+      state: 'running',
+      depth: 3000,
+      progress: { scanned: 0, total_estimate: null },
+    });
 
     // Wait for background worker to complete
     let ready = false;
@@ -124,6 +128,8 @@ describe('POST /v1/matches/rank-all and GET /v1/matches/rank-all/status', () => 
         ready = true;
         expect(s.ranked).toBeGreaterThanOrEqual(1);
         expect(s.finished_at).toBeTruthy();
+        expect(s.progress).toBeTruthy();
+        expect(s.progress.scanned).toBeGreaterThanOrEqual(1);
         break;
       }
     }
