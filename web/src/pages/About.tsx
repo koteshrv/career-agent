@@ -89,8 +89,9 @@ export function About() {
       <section id="privacy" aria-labelledby="privacy-title" className="mt-10 max-w-[68ch] scroll-mt-6">
         <h2 id="privacy-title" className="text-lg font-medium text-foreground">How your data is handled</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your resume PDF is stored, encrypted, only if you keep it in your account, and we never sell your data, show ads
-          or apply to jobs for you. The extension shares only anonymous job-board signals, never your name, email or resume. The{' '}
+          Your resume PDF is stored, encrypted, only if you keep it in your account, and a bounded excerpt (up to 6,000 characters; the first ~2,000 are used for matching)
+          of the resume text is stored with the account profile and used only to compute the matching embedding (also sent to the embedding model provider),
+          deletable by deleting the account. We never sell your data, show ads or apply to jobs for you. The extension shares only anonymous job-board signals, never your name, email or resume. The{' '}
           <Link to="/privacy" className={a}>privacy policy</Link> has the full detail, including what an account stores and how to delete it,
           and the <Link to="/terms" className={a}>terms of service</Link> cover the paid plans.
         </p>

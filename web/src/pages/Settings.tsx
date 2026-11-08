@@ -145,7 +145,7 @@ export function Settings() {
         title="Your data"
         description={
           <>
-            Your profile, search defaults, pipeline, match scores, drafts and saved answers are kept in your account, so every device you sign in on shows the same. Notes, drafts, saved answers and the profile are encrypted on our servers; we never sell any of it. The account also keeps your email{BETA_FREE ? '' : ', billing records'} and, where you add them, resume PDFs, saved documents, push subscriptions and your Telegram chat id; AI requests go to Google Gemini in the US. Deleting your account deletes all of it. The extension keeps its own copy on your computer until its next version.{' '}
+            Your profile, search defaults, pipeline, match scores, drafts and saved answers are kept in your account, so every device you sign in on shows the same. Notes, drafts, saved answers and the profile are encrypted on our servers; we never sell any of it. The account also keeps your email{BETA_FREE ? '' : ', billing records'} and, where you add them, resume PDFs, saved documents, push subscriptions and your Telegram chat id; AI requests go to our AI service provider in the US. Up to 6,000 characters of the resume text are stored with the account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting the account. Deleting your account deletes all of it. The extension keeps its own copy on your computer until its next version.{' '}
             <Link to="/privacy" className="text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">Privacy policy</Link>
           </>
         }

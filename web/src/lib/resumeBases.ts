@@ -4,6 +4,8 @@ import { ApiError } from './saas/client';
 import { readResumeText } from './resumeText';
 import { profileResume } from './tailoredResume';
 import { DEFAULT_PROFILE, type CandidateProfile } from '../types/profile';
+import { getStoredProfile, saveStoredProfile } from './profileStorage';
+import { pushServerProfile } from './serverProfile';
 
 /**
  * Base resumes kept in the account (GET /v1/resumes): what tailoring starts from and never changes. Each is a PDF, a
@@ -31,8 +33,15 @@ export async function uploadBase(file: File, name?: string) {
   if (file.size > MAX_BYTES) throw new Error('Keep the file under 2 MB.');
   const text = await readResumeText(file).catch(() => '');
   // A PDF this browser could not read is still stored: the server tries its own reader, and says so plainly if it is a scan.
-  if (text.length < 50 && !/\.pdf$/i.test(file.name)) throw new Error('No text could be read from that file.');
-  return saas().uploadResume({ file, text: text.slice(0, 50_000), name });
+  const res = await saas().uploadResume({ file, text: text.slice(0, 50_000), name });
+  if (text.trim()) {
+    const p = getStoredProfile();
+    if (!p.resumeText) {
+      saveStoredProfile({ ...p, resumeText: text });
+      void pushServerProfile({ resume_text: text.trim().slice(0, 6000) }).catch(() => {});
+    }
+  }
+  return res;
 }
 
 /** Fills a stored base's structured content: from the profile (free), or by reading its own text with AI (1 credit). */

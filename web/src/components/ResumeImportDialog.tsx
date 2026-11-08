@@ -111,7 +111,7 @@ export function ResumeImportDialog() {
       setStage('ai');
       const res = await importResumeText(text.slice(0, 50_000));
       read.current = { file, text };
-      setResult({ profile: { ...res.profile, resumeFileName: file.name }, filters: filtersFrom(res.profile) });
+      setResult({ profile: { ...res.profile, resumeFileName: file.name, resumeText: text }, filters: filtersFrom(res.profile) });
       addLog({
         endpoint: 'POST /v1/ai/resume-import',
         action: 'Resume import',

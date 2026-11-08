@@ -205,6 +205,8 @@ export interface ServerProfile {
   /** One Telegram message per new match (Pro, Telegram linked); on unless false. An older API drops it. */
   telegram_instant?: boolean;
   open_to?: OpenTo;
+  /** Optional resume text trimmed to max 6000 chars feeding profile embedding for job matching; an older API drops it. */
+  resume_text?: string;
 }
 /** The full profile document: the profile, the search defaults and the postings pinned to For you. */
 export interface AccountDetails { profile: CandidateProfile; filters: SearchDefaults; pins: string[] }
