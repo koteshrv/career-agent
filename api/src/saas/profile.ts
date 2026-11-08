@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db';
+import { redis } from '../redis';
 import { requireUser, SaasError } from './session';
 
 /**
@@ -10,6 +11,8 @@ export interface Profile {
   headline?: string;
   /** From the resume (POST /v1/ai/resume-import); part of what the profile embedding is made from (src/saas/embed.ts). */
   summary?: string;
+  resume_text?: string;
+  resumeText?: string;
   skills: string[];
   target_roles: string[];
   locations: string[];
@@ -52,6 +55,7 @@ export interface OpenTo {
 const OPTIONAL = [
   'current_ctc_lpa', 'expected_ctc_lpa', 'notice_days', 'serving_notice', 'last_working_day', 'work_mode',
   'total_yoe', 'relevant_yoe', 'fresher', 'grad_year', 'push_enabled', 'telegram_instant', 'digest_weekday', 'work_authorization',
+  'resume_text',
 ] as const;
 
 /**
@@ -60,7 +64,7 @@ const OPTIONAL = [
  */
 const WEB_ALIASES = {
   notice_period_days: 'notice_days', total_experience_years: 'total_yoe', relevant_experience_years: 'relevant_yoe',
-  is_fresher: 'fresher', graduation_year: 'grad_year',
+  is_fresher: 'fresher', graduation_year: 'grad_year', resumeText: 'resume_text',
 } as const;
 type WebAliases = { [K in keyof typeof WEB_ALIASES]?: unknown } & { current_ctc_fixed_lpa?: number; current_ctc_variable_lpa?: number };
 
@@ -75,6 +79,8 @@ const profileSchema = {
   properties: {
     headline: { type: 'string', maxLength: 300 },
     summary: { type: 'string', maxLength: 3000 },
+    resume_text: { type: 'string', maxLength: 6000 },
+    resumeText: { type: 'string', maxLength: 6000 },
     skills: list(100),
     target_roles: list(20),
     locations: list(20),
@@ -141,6 +147,7 @@ export function normalizeProfile(input: Profile & WebAliases): Profile {
   }
   const headline = p.headline?.trim();
   const summary = p.summary?.trim();
+  const resume = (p.resume_text ?? (p as any).resumeText)?.trim();
   const country = p.country?.trim().toUpperCase();
   const cities = clean(p.preferred_cities ?? []);
   return {
@@ -154,7 +161,8 @@ export function normalizeProfile(input: Profile & WebAliases): Profile {
     min_score: p.min_score,
     digest_enabled: p.digest_enabled,
     digest_frequency: p.digest_frequency ?? 'weekly',
-    ...Object.fromEntries(OPTIONAL.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])),
+    ...Object.fromEntries(OPTIONAL.filter((k) => k !== 'resume_text' && p[k] !== undefined).map((k) => [k, p[k]])),
+    ...(resume ? { resume_text: resume } : {}),
     ...(cities.length ? { preferred_cities: cities } : {}),
     ...(p.open_to
       ? { open_to: { ...p.open_to, relocate_countries: clean(p.open_to.relocate_countries.map((c) => c.toUpperCase())) } }
@@ -174,6 +182,7 @@ export async function saveProfile(userId: string, profile: Profile): Promise<Pro
      ON CONFLICT (user_id) DO UPDATE SET profile = EXCLUDED.profile, updated_at = now()`,
     [userId, p]
   );
+  await redis.incr(`cand:ver:${userId}`).catch(() => undefined);
   return p;
 }
 
