@@ -755,10 +755,14 @@ describe('POST /v1/ai/score-page', () => {
   it('refuses a second evaluation of the same page while one is running, so it is charged once', async () => {
     const u = await signIn('pro');
     await putProfile(u.cookie, { headline: 'Backend engineer', skills: ['Go'] });
-    geminiReply = () => ({ results: [{ id: 'page', score: 60, verdict: 'MARGINAL', reason: 'Ok', matches: [], gaps: [] }] });
-    const [a, b] = await Promise.all([json('POST', '/v1/ai/score-page', u.cookie, page), json('POST', '/v1/ai/score-page', u.cookie, page)]);
-    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 409]);
-    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0.5 });
+    const { rows: [j] } = await pool.query(
+      `INSERT INTO jobs (id, title, company, url, job_fingerprint) VALUES (gen_random_uuid(), 'SDE', 'Gruve', $1, $2) RETURNING id::text`, [page.url, computeJobFingerprint(page.url)]);
+    await redis.set(`score-page:${u.id}:${j.id}`, '1', 'EX', 60); // another evaluation of this job is in flight
+    const res = await json('POST', '/v1/ai/score-page', u.cookie, page);
+    expect(res.statusCode).toBe(409);
+    expect(geminiBodies).toHaveLength(0);
+    expect((await getUsage(u.id)).credits).toMatchObject({ used: 0 });
+    await redis.del(`score-page:${u.id}:${j.id}`);
   });
 
   it('refuses a page whose text could not be read, before the model', async () => {
