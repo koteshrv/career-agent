@@ -62,7 +62,7 @@ API host pointed at localhost; run `bash prep.sh` then `bash run.sh <outdir> [vi
 
 **Marquee promo tile** (1400×560, no alpha): `promo-marquee-1400x560.png`
 
-**Promo video:** `promo-video-1920x1080.mp4` (60 s, 1920×1080 H.264, captioned, sample data; not committed, 5.7 MB). The Web Store takes only a
+**Promo video:** `promo-video-1920x1080.mp4` (60 s, 1920×1080 H.264, captioned, sample data; not committed, ~15 MB). The Web Store takes only a
 YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that URL.
 
 **Store icon** (128×128): `public/icon-128.png`, built to `.output/chrome-mv3/icon-128.png`
