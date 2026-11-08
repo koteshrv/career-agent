@@ -19,7 +19,7 @@ export default defineContentScript({
         btn.type = 'button';
         btn.className = 'ca-save-btn';
         btn.style.marginLeft = '8px';
-        label(btn, 'Save post');
+        label(btn, 'Save');
         btn.addEventListener('click', async (e) => {
           e.preventDefault();
           e.stopPropagation();
