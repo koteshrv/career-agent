@@ -116,7 +116,7 @@ export async function scorePage(page: PageToScore, check: boolean): Promise<Page
 
 export interface AiUsage { plan: string; used: number; total: number; bonus: number; resetsAt?: string; byFeature: Array<[string, number]> }
 
-const FEATURE_NAMES: Record<string, string> = { ai_evaluate: 'Job evaluations', ai_drafts: 'Cover letters', ai_tailor: 'Tailored resumes', ai_resume_import: 'Resume imports', autofill_map: 'Autofill field mapping', draft_answer: 'Answers to form questions' };
+const FEATURE_NAMES: Record<string, string> = { ai_evaluate: 'Job evaluations', ai_drafts: 'Cover letters', ai_tailor: 'Tailored resumes', ai_resume_import: 'Resume imports', autofill_map: 'Autofill', draft_answer: 'Answers to form questions' };
 /** Per-feature counts for this month, merged under one name where two features share it. */
 function feature(by: Record<string, number> = {}): Array<[string, number]> {
   const out = new Map<string, number>();

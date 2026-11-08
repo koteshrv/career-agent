@@ -58,7 +58,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
         <p className="text-[11px] text-muted-foreground">
           {hostedConnected
             ? `Signed in${connection.email ? ` as ${connection.email}` : ''} until ${new Date(connection.expiresAt!).toLocaleDateString()}; careeragent.fyi renews it while you use the dashboard. `
-            : 'Sign in opens careeragent.fyi, which connects the extension. Autofill and tracking work without it; AI field mapping and draft answers need it. '}
+            : 'Sign in opens careeragent.fyi, which connects the extension. Autofill and tracking work without it; AI autofill and draft answers need it. '}
           AI requests count toward your account's AI allowance.
         </p>
         <div className="flex gap-2">

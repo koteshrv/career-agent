@@ -17,7 +17,7 @@ export const Header: React.FC<{ connection: Connection; onOpenSettings: () => vo
         <button
           type="button"
           onClick={onOpenSettings}
-          title={signedIn ? `Signed in${connection.email ? ` as ${connection.email}` : ''}` : 'Sign in to CareerAgent to use AI field mapping and draft answers'}
+          title={signedIn ? `Signed in${connection.email ? ` as ${connection.email}` : ''}` : 'Sign in to CareerAgent to use AI autofill and draft answers'}
           className={`inline-flex h-7 max-w-[150px] items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium cursor-pointer ${hasKey ? 'border-border bg-card text-foreground hover:bg-muted' : 'border-transparent bg-accent text-accent-foreground'}`}
         >
           <span aria-hidden="true" className={`size-1.5 rounded-full ${hasKey ? 'bg-status-interviewing' : 'bg-primary'}`} />
