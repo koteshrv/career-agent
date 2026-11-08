@@ -658,7 +658,10 @@ export function exactPruneCondition(
   const clean = (t: string) => t.replace(/["'()|&!<>:*\\-]/g, ' ').replace(/\bor\b/gi, ' ').replace(/\s+/g, ' ').trim();
   const titleQuery = Array.from(titleWords).map(clean).filter(Boolean).join(' | ');
 
-  const clauses: string[] = ['s.score IS NOT NULL'];
+  // Jobs without a skills list are scored from their text (matchScore's fallback), so they are never pruned.
+  // ponytail: a job naming only a longer skill form ("aws lambda" for "aws") counts in matchScore by containment but not here;
+  // it is pruned unless its title matches. Widen if recall on such jobs matters.
+  const clauses: string[] = ['s.score IS NOT NULL', 'cardinality(coalesce(j.skills, \'{}\')) = 0'];
   if (skillsArray.length) {
     clauses.push(`j.skills && ${next(skillsArray)}::text[]`);
   }
