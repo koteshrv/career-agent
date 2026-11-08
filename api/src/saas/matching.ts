@@ -112,7 +112,7 @@ const YOE_SLACK = 2;
  * band: a job is kept unless it asks for more than total_yoe + 2 years or tops out below total_yoe - 2. A job or a
  * profile without years passes.
  */
-function hardFilters(p: Profile, next: (v: unknown) => string): string {
+export function hardFilters(p: Profile, next: (v: unknown) => string): string {
   let where = `j.status = 'active' AND j.is_flagged = false`;
   if (p.excludes.length) {
     const ex = next(patterns(p.excludes));
@@ -178,7 +178,7 @@ async function profileVector(userId: string, p: Profile): Promise<string | null>
 }
 
 /** Cosine similarity of the profile vector to each of these jobs' embeddings (jobs without one are absent). */
-async function similarities(vec: string | null, ids: string[]): Promise<Map<string, number>> {
+export async function similarities(vec: string | null, ids: string[]): Promise<Map<string, number>> {
   if (!vec || !ids.length) return new Map();
   const { rows } = await pool.query(
     `SELECT job_id, 1 - (embedding <=> $1::vector) AS similarity FROM job_embeddings WHERE job_id = ANY($2::uuid[])`, [vec, ids]
@@ -548,12 +548,122 @@ const CANDIDATES_KEEP_S = 12 * 60 * 60; // past the TTL, up to this: served at o
 const CANDIDATES_VERSION = 3; // 3: group fields, seeder flags, hidden jobs left out
 // Concurrent identical requests in this process share one computation (single-flight); settled entries are deleted, so errors are never cached.
 const candidatesInflight = new Map<string, Promise<unknown>>();
-const candVersionKey = (userId: string) => `cand:ver:${userId}`;
+export const EXACT_SNAP_DEPTH = 3000;
+export const EXACT_SNAP_TTL_S = 12 * 60 * 60; // 12 hours
+const exactInflight = new Map<string, Promise<string[] | null>>();
+
+export const candVersionKey = (userId: string) => `cand:ver:${userId}`;
+export const exactRankKey = (profile: Profile, filters: CandidateFilters = {}) =>
+  `${profileHash(profile)}:${createHash('sha256').update(JSON.stringify(filters)).digest('hex').slice(0, 16)}`;
+export const exactSnapKey = (userId: string, ver: string, profile: Profile, filters: CandidateFilters = {}) =>
+  `exact:snap:${userId}:${ver}:${exactRankKey(profile, filters)}`;
+
 /**
- * The body of GET /v1/matches/candidates. Ranking is the slow part (about 1 s on prod), so each user's answer is kept in
- * Redis, keyed by the exact request and the profile; a stored AI score busts it (storeScores bumps the user's cand:ver counter), and the
- * matching cron and a signed-in page load warm the default view. Fresh for 15 minutes, then served stale for up to 12
- * hours while a background job recomputes it. Redis trouble is never an error: the list is just computed.
+ * Computes the full-set exact blended matchScore ranking across all jobs passing hard filters.
+ * Stores the top EXACT_SNAP_DEPTH ranked job IDs in Redis with an invalidation TTL.
+ * Guarded by a Redis NX lock to avoid redundant concurrent background builds.
+ */
+export async function buildExactSnapshot(
+  userId: string,
+  profile: Profile,
+  filters: CandidateFilters = {},
+  log?: FastifyBaseLogger
+): Promise<string[] | null> {
+  const ver = (await redis.get(candVersionKey(userId)).catch(() => null)) ?? '0';
+  const key = exactSnapKey(userId, ver, profile, filters);
+  const lockKey = `${key}:lock`;
+
+  const acquired = await redis.set(lockKey, '1', 'EX', 300, 'NX').catch(() => 'OK');
+  if (acquired !== 'OK') return null;
+
+  return singleFlight(exactInflight, key, async () => {
+    try {
+      const vec = await profileVector(userId, profile);
+      const params: unknown[] = [userId];
+      const next = (v: unknown) => `$${params.push(v)}`;
+      let where = hardFilters(profile, next);
+      if (filters.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(filters.company)}%`)}`;
+      if (filters.country) where += ` AND j.country_code = ${next(filters.country)}`;
+      if (filters.workplace_type) where += ` AND j.workplace_type = ${next(filters.workplace_type)}`;
+      if (!filters.include_hidden) where += ` AND j.hidden_reason IS NULL`;
+      if (filters.posted_within_days) where += ` AND COALESCE(j.posted_at, j.created_at) >= now() - (INTERVAL '1 day' * ${next(filters.posted_within_days)}::int)`;
+      if (filters.q?.trim()) {
+        const q = filters.q.trim();
+        const { rows } = await pool.query(`SELECT numnode(websearch_to_tsquery('english', $1)) AS n`, [q]);
+        if (rows[0]?.n > 0) where += ` AND j.search_tsv @@ websearch_to_tsquery('english', ${next(q)})`;
+        else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
+      }
+
+      const client = await pool.connect();
+      let rows: any[] = [];
+      try {
+        await client.query('BEGIN');
+        await client.query(`SET LOCAL statement_timeout = '120s'`);
+        await client.query(`SET LOCAL max_parallel_workers_per_gather = 4`);
+        const querySql = `
+          SELECT j.id, j.company, j.title, COALESCE(j.group_id, j.id::text) AS gk,
+                 j.skills, j.yoe_min, j.yoe_max, j.seniority, s.score, s.verdict,
+                 ${vec ? `1 - (e.embedding <=> $${params.length + 1}::vector)` : 'NULL::float'} AS similarity,
+                 COALESCE(j.posted_at, j.created_at) AS posted_at
+          FROM jobs j
+          LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
+          ${vec ? 'JOIN job_embeddings e ON e.job_id = j.id' : ''}
+          WHERE ${where}
+          ORDER BY COALESCE(j.posted_at, j.created_at) DESC, j.id
+        `;
+        const queryParams = vec ? [...params, vec] : params;
+        const res = await client.query(querySql, queryParams);
+        await client.query('COMMIT');
+        rows = res.rows;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        log?.warn?.({ err, userId }, 'Exact snapshot query failed');
+        return null;
+      } finally {
+        client.release();
+      }
+
+      const candidates = rows.map((r) => {
+        const res = matchScore(
+          profile,
+          { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
+          r.similarity != null ? Number(r.similarity) : null
+        );
+        const score = r.score != null ? Number(r.score) : null;
+        const shownScore = score ?? res.match;
+        return {
+          id: r.id as string,
+          gk: r.gk as string,
+          company: r.company as string,
+          similarity: r.similarity != null ? Number(r.similarity) : null,
+          match: res.match,
+          score,
+          shownScore,
+          posted_at: r.posted_at ? new Date(r.posted_at).getTime() : 0,
+        };
+      });
+
+      const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
+      candidates.sort((a, b) => b.shownScore - a.shownScore || b.match - a.match || (b.similarity ?? 0) - (a.similarity ?? 0) || b.posted_at - a.posted_at || a.id.localeCompare(b.id));
+
+      const seenGroups = new Set<string>();
+      const deduped = candidates.filter((c) => !seenGroups.has(c.gk) && seenGroups.add(c.gk));
+      const aboveMin = deduped.filter((c) => (c.shownScore > 0 || (c.similarity != null && c.similarity > 0)) && c.shownScore >= minScore);
+      const diversified = diversify(aboveMin, EXACT_SNAP_DEPTH, maxPerCompany());
+      const rankedIds = diversified.map((c) => c.id);
+
+      await redis.set(key, JSON.stringify(rankedIds), 'EX', EXACT_SNAP_TTL_S).catch(() => undefined);
+      return rankedIds;
+    } finally {
+      await redis.del(lockKey).catch(() => undefined);
+    }
+  });
+}
+
+/**
+ * The body of GET /v1/matches/candidates. If an exact ranking snapshot exists for this profile and filters,
+ * pages are served directly from it with 100% exact coverage. The first request before a snapshot exists
+ * falls back to the fast retrieval path (stage1) and kicks off a background build of the exact snapshot.
  */
 export async function candidatesBody(
   userId: string, profile: Profile | null, opts: { limit: number; offset: number; filters: CandidateFilters; belowMin?: number }, log: FastifyBaseLogger
@@ -564,30 +674,95 @@ export async function candidatesBody(
   const cached = await redis.pipeline().get(key).ttl(key).exec().catch(() => null);
   const hit = cached?.[0]?.[1] as string | null | undefined;
   const compute = () => singleFlight(candidatesInflight, key, () => timed('candidates_compute', async () => {
-  const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
-  const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters, minScore, belowMin: opts.belowMin }, log);
-  out.jobs = await decorate(userId, profile, out.jobs);
-  out.below_min = await decorate(userId, profile, out.below_min);
-  const shape = (c: Candidate) => ({
-    job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
-    skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
-  });
-  const body = {
-    mode: out.mode,
-    has_more: out.has_more,
-    min_score: minScore,
-    hidden_below_min: out.hidden_below_min,
-    ...(opts.belowMin ? { below_min: out.below_min.map(shape) } : {}),
-    candidates: out.jobs.map(shape),
-  };
-  await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_KEEP_S).catch(() => undefined);
-  return body;
+    const minScore = profile.min_score ?? DEFAULT_MIN_SCORE;
+
+    // Check for cached exact snapshot
+    const snapKey = exactSnapKey(userId, ver, profile, opts.filters);
+    const snapData = await redis.get(snapKey).catch(() => null);
+
+    if (snapData) {
+      try {
+        const rankedIds = JSON.parse(snapData) as string[];
+        const pageIds = rankedIds.slice(opts.offset, opts.offset + opts.limit);
+        const has_more = rankedIds.length > opts.offset + opts.limit;
+
+        if (pageIds.length > 0) {
+          const descCol = `left(coalesce(j.cleaned_description, j.raw_description, ''), 4000)`;
+          const metaCol = `jsonb_build_object(${LIST_META_KEYS.map((k) => `'${k}', j.structured_metadata->'${k}'`).join(', ')})`;
+          const { rows } = await pool.query(
+            `SELECT ${JOB_ITEM_COLUMNS}, j.group_id, ${GROUP_KEY('j.')} AS gk, s.score, s.verdict, ${metaCol} AS meta,
+                    j.seniority, j.yoe_min AS col_yoe_min, j.yoe_max AS col_yoe_max,
+                    CASE WHEN cardinality(j.skills) > 0 THEN '' ELSE ${descCol} END AS description
+             FROM jobs j
+             LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
+             WHERE j.id = ANY($2::uuid[])`,
+            [userId, pageIds]
+          );
+          const vec = await profileVector(userId, profile);
+          const sims = await similarities(vec, pageIds);
+          const byId = new Map(rows.map((r) => [r.id, { ...r, similarity: sims.get(r.id) ?? null }]));
+          const ordered = pageIds.map((id) => byId.get(id)).filter(Boolean);
+          let jobs = shape(profile, ordered);
+          jobs = await decorate(userId, profile, jobs);
+          const shapeCandidate = (c: Candidate) => ({
+            job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
+            skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
+          });
+          const body = {
+            mode: 'exact' as const,
+            has_more,
+            min_score: minScore,
+            hidden_below_min: 0,
+            candidates: jobs.map(shapeCandidate),
+          };
+          await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_KEEP_S).catch(() => undefined);
+          return body;
+        } else if (opts.offset >= rankedIds.length) {
+          const body = {
+            mode: 'exact' as const,
+            has_more: false,
+            min_score: minScore,
+            hidden_below_min: 0,
+            candidates: [],
+          };
+          await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_KEEP_S).catch(() => undefined);
+          return body;
+        }
+      } catch (err) {
+        log.warn({ err, userId }, 'Failed to serve candidates from exact snapshot; falling back to stage1');
+      }
+    }
+
+    // No snapshot exists yet: fire-and-forget background exact build and fall back to fast-path stage 1
+    inBackground(`exact:build:${userId}`, () => buildExactSnapshot(userId, profile, opts.filters, log));
+
+    const out = await stage1(userId, profile, { limit: opts.limit, offset: opts.offset, unscored: false, filters: opts.filters, minScore, belowMin: opts.belowMin }, log);
+    out.jobs = await decorate(userId, profile, out.jobs);
+    out.below_min = await decorate(userId, profile, out.below_min);
+    const shapeCandidate = (c: Candidate) => ({
+      job: c.item, similarity: c.similarity, score: c.score, verdict: c.verdict, match: c.match, match_label: c.match_label,
+      skills_have: c.skills_have, skills_missing: c.skills_missing, skills_matched: c.skills_matched, skills_total: c.skills_total,
+    });
+    const body = {
+      mode: out.mode,
+      has_more: out.has_more,
+      min_score: minScore,
+      hidden_below_min: out.hidden_below_min,
+      ...(opts.belowMin ? { below_min: out.below_min.map(shapeCandidate) } : {}),
+      candidates: out.jobs.map(shapeCandidate),
+    };
+    await redis.set(key, JSON.stringify(body), 'EX', CANDIDATES_KEEP_S).catch(() => undefined);
+    return body;
   }));
   if (hit) {
     try {
       const body = JSON.parse(hit);
       const stale = (cached?.[1]?.[1] as number) < CANDIDATES_KEEP_S - CANDIDATES_TTL_S;
-      if (stale) inBackground(key, compute);
+      if (stale) {
+        const snapKey = exactSnapKey(userId, ver, profile, opts.filters);
+        await redis.del(snapKey).catch(() => undefined);
+        inBackground(key, compute);
+      }
       mark('cache', stale ? 'stale' : 'hit');
       return body;
     } catch { /* recompute */ }
@@ -601,7 +776,10 @@ export function warmCandidates(userId: string, log: FastifyBaseLogger): void {
   if (!keepWarmStarted()) return;
   inBackground(`cand:warm:${userId}`, async () => {
     const profile = await getProfile(userId);
-    if (profile) await candidatesBody(userId, profile, { limit: 50, offset: 0, filters: {} }, log);
+    if (profile) {
+      await buildExactSnapshot(userId, profile, {}, log);
+      await candidatesBody(userId, profile, { limit: 50, offset: 0, filters: {} }, log);
+    }
   });
 }
 
