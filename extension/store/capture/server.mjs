@@ -29,7 +29,4 @@ http.createServer(async (req, res) => {
   }
 }).listen(8791, '127.0.0.1');
 
-// ---- the fixture job page, served for the Greenhouse-style host
-const PAGE = (await import('node:fs')).readFileSync(new URL('./job.html', import.meta.url), 'utf8');
-http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE); }).listen(8090, '127.0.0.1');
 console.log('up');
