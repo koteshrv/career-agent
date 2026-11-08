@@ -505,6 +505,8 @@ async function matchUser(
 async function pruneScores(log: FastifyBaseLogger): Promise<void> {
   const { rowCount } = await pool.query(`DELETE FROM user_job_scores WHERE source = 'match' AND scored_at < now() - INTERVAL '${SCORE_RETENTION}'`);
   if (rowCount) log.info({ pruned: rowCount }, 'Old match scores pruned');
+  // Scores of postings outside `jobs` (saved from the extension) go the same way: the text read is not kept forever.
+  await pool.query(`DELETE FROM user_page_scores WHERE scored_at < now() - INTERVAL '${SCORE_RETENTION}'`);
 }
 
 /** One pass over every paid user with a profile (every user with MATCH_ALL_USERS), CONCURRENCY users at a time. */
