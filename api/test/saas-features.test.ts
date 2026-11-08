@@ -428,7 +428,7 @@ describe('AI caps', () => {
     expect(alerts).toHaveLength(2);
   });
 
-  it('GET /v1/ai/usage reports today, the month and the limits', async () => {
+  it('GET /v1/ai/usage reports the month per feature and the limits', async () => {
     const u = await signIn('pro');
     await logRow(u.id, 'ai_evaluate', 300, 0);
     await logRow(u.id, 'draft_answer', 200, 0);
@@ -438,10 +438,9 @@ describe('AI caps', () => {
     expect(res.json()).toMatchObject({
       plan: 'pro',
       usage: { credits: { used: 0, limit: 400 }, resets_at: expect.any(String) },
-      today: { score: 1, draft: 1, tailor: 0, resume_import: 0, autofill_map: 1 },
+      by_feature: { ai_evaluate: 1, draft_answer: 1, ai_drafts: 1 },
       month_tokens: 600,
-      limits: { rpm: 10, daily: { score: 100, draft: 50, tailor: 25, resume_import: 15, autofill_map: 300 }, month_tokens: 10_000_000 },
-      daily_limits: { score: { limit: 100, used: 1, unit: 'calls' }, autofill_map: { limit: 300, used: 1, unit: 'calls' } },
+      limits: { rpm: 4, month_tokens: 10_000_000 },
       weights: { evaluate: 0.5, evaluate_bulk: 2 },
       monthly_credits: { used: 0, total: 400 },
     });
