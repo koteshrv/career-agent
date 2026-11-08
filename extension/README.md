@@ -1,6 +1,6 @@
 # CareerAgent Extension
 
-The browser half of [CareerAgent](https://careeragent.fyi): autofills ATS application forms from your profile, saves LinkedIn and Naukri jobs with a Queue button, and tracks what you applied to. Free, with no payments: AI goes through your CareerAgent account (Pro is bought on the website). Autofill never clicks Submit. Manifest V3, built with [WXT](https://wxt.dev).
+The browser half of [CareerAgent](https://careeragent.fyi): autofills ATS application forms from your profile, saves jobs from any page and LinkedIn posts with a Save button, and tracks what you applied to. Free, with no payments: AI goes through your CareerAgent account (Pro is bought on the website). Autofill never clicks Submit. Manifest V3, built with [WXT](https://wxt.dev).
 
 Architecture for the whole product: [career-agent-web/docs/ARCHITECTURE.md](https://github.com/koteshrv/career-agent-web/blob/main/docs/ARCHITECTURE.md).
 
@@ -82,6 +82,8 @@ Each one, with the feature that needs it, is justified in [store/LISTING.md](sto
 - `sidePanel`: the toolbar button opens the assistant in Chrome's side panel (no install warning).
 - Host permissions: the four ATS families (`*.greenhouse.io`, `*.lever.co`, `*.ashbyhq.com`, `*.myworkdayjobs.com`) and `https://api.careeragent.fyi` (AI, stats).
 - Host access to every http(s) site (`https://*/*`, `http://*/*`), granted at install: the side panel has to read the open tab (its URL, the posting, an application form embedded from another site) on any company careers page, and Chrome hides all of that without it. Pages are read only for the tab you have open; nothing is read in the background, clicked or submitted.
+- LinkedIn feed (`https://www.linkedin.com/feed/*`, `/posts/*`): a content script adds a Save post button to each post, for jobs shared as posts. It reads only the post you click it on and saves it to your pipeline; nothing is scrolled, paged or sent until you click. It needs no new permission (host access above already covers it) and loads the packaged Google Sans font (`web_accessible_resources`, LinkedIn pages only).
+- Autofill and Save require a signed-in CareerAgent account: signed out, the buttons send you to sign in.
 - Content security policy: no WebAssembly; `connect-src` is `'self'` and the API host.
 
 Install warning: Chrome's "Read and change all your data on all websites".

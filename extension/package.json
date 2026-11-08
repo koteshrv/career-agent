@@ -1,6 +1,6 @@
 {
   "name": "career-agent-extension",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Autofill Greenhouse, Lever, Ashby and Workday applications, save LinkedIn and Naukri jobs, track it all. Free; bring your own Gemini key if you like.",
   "type": "module",
   "scripts": {
