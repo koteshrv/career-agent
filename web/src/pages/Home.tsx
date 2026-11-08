@@ -64,6 +64,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const evaluateGate = useAiGate('ai_evaluate');
   // Signing in (or upgrading) comes first; the resume prompt is for someone who could run the evaluation now.
   const profileReady = useProfileReadyForAi();
+  const hasProfile = Boolean(profileReady || profile.skills?.length);
   const needsResume = !profileReady && evaluateGate === 'ok';
 
   // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else search everywhere (no country).
@@ -615,7 +616,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {jobs.length > 0 && !isLoadingInitialData && (
                   <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
                     {jobs.map((job) => (
-                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={(j) => setJob(j.id)} />
+                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={(j) => setJob(j.id)} />
                     ))}
                     {!isReachingEnd && !error && !fromCand && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>

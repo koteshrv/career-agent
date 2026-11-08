@@ -5,7 +5,7 @@ import { freshness, locationSummary, sourceCredit, hiddenReason } from '../lib/j
 import { cn } from '../lib/utils';
 import { SaveButton } from './SaveButton';
 import { ScoreBadge } from './MatchEstimate';
-import type { Estimate } from '../lib/matchEstimate';
+import { rowSkills, type Estimate } from '../lib/matchEstimate';
 import type { JobEvaluation } from '../lib/evaluations';
 
 export function primaryLocation(job: Job): string | null {
@@ -22,10 +22,12 @@ interface JobRowProps {
   evaluation?: JobEvaluation;
   /** The no-AI estimate. Its score is hidden once an AI score exists; its skills line stays. */
   estimate?: Estimate;
+  /** Whether the user has a profile with skills or experience. */
+  hasProfile?: boolean;
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
-export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: JobRowProps) {
+export function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile }: JobRowProps) {
   const meta = job.structured_metadata;
   const location = locationSummary(job) ?? primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
@@ -34,6 +36,10 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
   const credit = sourceCredit(job);
   const hidden = hiddenReason(job);
   const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter((x, i, a) => x && a.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(' · ');
+  const skillsLine = hasProfile && estimate ? rowSkills({
+    skills_have: estimate.skills_have?.slice(0, 3),
+    skills_missing: estimate.skills_missing?.slice(0, (estimate.skills_have?.length ?? 0) >= 3 ? 1 : 2),
+  }) : null;
 
   return (
     <li className={cn('group relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
@@ -56,6 +62,11 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate }: 
           <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2 pr-8">{job.title}</h3>
           <p className="mt-2 truncate text-sm text-foreground">{job.company}</p>
           {where && <p className="mt-2 truncate text-xs text-muted-foreground">{where}</p>}
+          {hasProfile && (
+            <p className="mt-1.5 h-4 truncate text-xs text-muted-foreground" aria-hidden={!skillsLine || undefined}>
+              {skillsLine || '\u00A0'}
+            </p>
+          )}
           <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             <ScoreBadge evaluation={evaluation} estimate={estimate} />
             <span>{fresh.posted ?? 'Recently'}</span>
