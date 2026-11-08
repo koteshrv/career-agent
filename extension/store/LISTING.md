@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Copy for the Developer Dashboard (rejected once on 2026-10-19 for "excessive keywords": a list of ATS names in the description; name only the four supported sites, once), version 1.1.0 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
+Copy for the Developer Dashboard (rejected once on 2026-10-19 for "excessive keywords": a list of ATS names in the description; name only the four supported sites, once), version 1.3.0 (store item ID flinemhgajjplodcfjnplecffnilcnoi). Keep it in step with `wxt.config.ts` and the code: the review checks
 the disclosures below against what the extension actually does.
 
 ## Store listing
@@ -19,46 +19,51 @@ the disclosures below against what the extension actually does.
 
 **Description**
 
-    CareerAgent fills in job application forms from a profile you keep in the extension, saves the jobs you find, and tracks the applications you send.
+    CareerAgent fills in job application forms from your profile, scores how well you fit a job before you apply, and tracks every application you send. It works in Chrome's side panel, beside the page you are on.
 
     AUTOFILL
-    • On Greenhouse, Lever, Ashby and Workday application pages, an Autofill panel fills the form in one click.
-    • On other application forms and company career pages, click the CareerAgent toolbar button or press Alt+Shift+F.
+    • Open an application on Greenhouse, Lever, Ashby or Workday, then press Autofill in the side panel. Any other careers page works the same way from the toolbar button or Alt+Shift+F.
     • Fills your name, contact details, profile links, work authorization, current company and experience, and attaches your resume PDF.
     • Fills the fields Indian employers ask for: current and expected CTC in LPA and notice period in days.
-    • Remembers the answers you type on one form and offers them for the same question on the next.
+    • AI drafts answers to open questions such as "Why do you want to work here?", and matches unusual questions to your profile.
     • Shows what it filled and which required fields are still empty, so you can check the form.
     • It never clicks Submit. You review the form and submit it yourself.
 
+    KNOW YOUR FIT
+    • "Evaluate with AI" scores the open job against your profile: a score out of 100, what you bring and what they also want. It costs 0.5 AI credits and only runs when you press it.
+
     SAVE AND TRACK
-    • "Save to pipeline" in the side panel on LinkedIn and Naukri job pages adds the posting to your pipeline.
-    • When a supported application site confirms your application, the job is marked Applied, and the toolbar badge reminds you when a follow-up is due.
-    • Your pipeline and profile sync with the careeragent.fyi dashboard open in the same browser.
+    • "Save to pipeline" adds the job you are looking at, on any site, including LinkedIn and Naukri.
+    • Applications are marked Applied when you autofill or when a supported site confirms your submission. The toolbar badge reminds you when a follow-up is due.
+    • Your pipeline and profile stay in sync with the careeragent.fyi dashboard open in the same browser.
 
-    AI HELP
-    • Sign in with your CareerAgent account to have unusual form questions matched to your profile and to draft answers to open questions such as "Why do you want to work here?". Each AI request uses a small part of your account's monthly AI credits, and free accounts include some every month.
-
-    FREE
-    The extension is free with a CareerAgent account and contains no payments. Autofill and tracking work without signing in. Paid plans with more AI credits are available on careeragent.fyi.
+    YOUR AI CREDITS
+    • Settings shows this month's AI credits and what they went on. Autofill and tracking work without signing in. AI features need a CareerAgent account, and free accounts include credits every month.
 
     PRIVACY
-    Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching: only the form's question labels and options are. Anonymous stats are on by default after a first-run notice, and you can turn them off in Settings.
+    Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching: only the form's question labels and options are. Anonymous data sharing is on by default after a first-run notice and has one switch in Settings; turning it off stops it.
 
-**Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a captured screen of the 1.0.2 build on fixture
-pages with fictional employers and a fictional profile (Alex Rivera, alex@example.com, +1 555 010 0142):
+**Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a capture of the 1.3.0 side panel running in a real
+browser on a fixture job page (fictional employer Northwind Labs, fictional profile Alex Rivera, alex.rivera@example.com), with
+a local stand-in for the API, so the AI results are sample data:
 
-1. `screenshot-1-one-click-autofill-1280x800.png`: Fill job applications in one click (Greenhouse-style form, filled, panel with "11 filled")
-2. `screenshot-2-india-fields-1280x800.png`: Fills the fields Indian employers ask for (profile CTC and notice beside the filled form fields)
-3. `screenshot-3-ai-draft-answers-1280x800.png`: Draft answers to open questions with AI (draft dialog, Draft with AI button)
-4. `screenshot-4-other-forms-1280x800.png`: Works on other application forms too (a careers page filled from the toolbar side panel)
-5. `screenshot-5-track-applications-1280x800.png`: Track every job you save and apply to (careeragent.fyi pipeline and the side panel)
+1. `screenshot-1-read-the-job-1280x800.png`: Reads the job posting right in the side panel
+2. `screenshot-2-ai-fit-score-1280x800.png`: See how well you fit before you apply (84/100, you bring, they also want)
+3. `screenshot-3-one-click-autofill-1280x800.png`: Fills the whole form, resume included
+4. `screenshot-4-ai-draft-answers-1280x800.png`: AI drafts the answers your profile cannot (purple dashed fields)
+5. `screenshot-5-track-applications-1280x800.png`: Every application tracked, with follow-up reminders
+
+Spare: `extra-ai-usage-and-privacy-1280x800.png` (Settings: AI credits and the single data-sharing switch).
+
+Regenerate: `store/capture/` is a fixture page, a mock API and a Playwright script (drives a copy of `.output/chrome-mv3` with the
+API host pointed at localhost; run `bash prep.sh` then `bash run.sh <outdir> [video]`; Playwright is taken from the npx cache, see the paths at the top of capture.mjs). Nothing in it touches the production API.
 
 **Small promo tile** (440×280, no alpha): `promo-small-440x280.png`
 
 **Marquee promo tile** (1400×560, no alpha): `promo-marquee-1400x560.png`
 
-**Promo video:** a YouTube URL of the autofill demo (29.5 s, 1920×1080 H.264). The Web Store takes only a YouTube link,
-so the MP4 is uploaded there first.
+**Promo video:** `promo-video-1920x1080.mp4` (53 s, 1920×1080 H.264, captioned, sample data; not committed, 5.7 MB). The Web Store takes only a
+YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that URL.
 
 **Store icon** (128×128): `public/icon-128.png`, built to `.output/chrome-mv3/icon-128.png`
 

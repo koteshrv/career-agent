@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><style>
+*{box-sizing:border-box;margin:0}body{background:#f3f4f1;font-family:Inter,system-ui,sans-serif;color:#111;overflow:hidden;position:relative}
+.p{position:absolute;border-radius:12px;box-shadow:0 18px 40px -12px rgba(16,24,40,.35),0 0 0 1px rgba(16,24,40,.08);width:400px}
+h1{position:absolute;font-weight:700;letter-spacing:-.02em;line-height:1.05}
+.s{position:absolute;color:#4b5563;line-height:1.35}
+.chip{display:inline-block;background:#fff;border:1px solid #d5d8dc;border-radius:99px;padding:6px 12px;margin:0 6px 6px 0;font-weight:600;color:#1f2937}
+.logo{position:absolute;display:flex;align-items:center;gap:8px;font-weight:600}
+.logo b{width:26px;height:26px;border-radius:7px;background:#171717;display:grid;place-items:center}
+</style><body id=b>
+<script>
+const q=new URLSearchParams(location.search),m=q.get('t')==='m';
+const mark='<b><svg width=15 height=15 viewBox="0 0 24 24"><path d="M7.5 12.5 12 8l4.5 4.5M7.5 17.5 12 13l4.5 4.5" fill=none stroke=#fff stroke-width=2.6 stroke-linecap=round stroke-linejoin=round /></svg></b>';
+if(m){document.body.style.cssText='width:1400px;height:560px';document.body.innerHTML=`
+<div class=logo style="left:80px;top:62px;font-size:22px">${mark}careeragent.fyi</div>
+<h1 style="left:80px;top:130px;font-size:68px;width:640px">Apply to jobs<br>in one click</h1>
+<p class=s style="left:80px;top:300px;font-size:24px;width:560px">Autofill the form, draft the tricky answers with AI, and keep every application in one pipeline.</p>
+<div style="position:absolute;left:80px;top:410px;width:620px;font-size:16px"><span class=chip>Greenhouse</span><span class=chip>Lever</span><span class=chip>Ashby</span><span class=chip>Workday</span><span class=chip>Any careers page</span></div>
+<img class=p src=tiles/p-03-score.png style="left:760px;top:56px;width:340px"><img class=p src=tiles/p-08-pipeline.png style="left:1130px;top:110px;width:340px">`}
+else{document.body.style.cssText='width:440px;height:280px';document.body.innerHTML=`
+<div class=logo style="left:28px;top:26px;font-size:14px">${mark}careeragent.fyi</div>
+<h1 style="left:28px;top:76px;font-size:36px;width:230px">Apply in one click</h1>
+<p class=s style="left:28px;top:170px;font-size:14px;width:200px">Autofill, AI answers and a pipeline for every job.</p>
+<img class=p src=tiles/p-03-score.png style="left:262px;top:34px;width:300px;border-radius:10px">`}
+</script>
