@@ -114,7 +114,15 @@ export async function scorePage(page: PageToScore, check: boolean): Promise<Page
   return aiCall<PageScore>('score-page', body);
 }
 
-export interface AiUsage { plan: string; used: number; total: number; bonus: number; resetsAt?: string }
+export interface AiUsage { plan: string; used: number; total: number; bonus: number; resetsAt?: string; byFeature: Array<[string, number]> }
+
+const FEATURE_NAMES: Record<string, string> = { ai_evaluate: 'Job evaluations', ai_drafts: 'Cover letters', ai_tailor: 'Tailored resumes', ai_resume_import: 'Resume imports', autofill_map: 'Autofill field mapping', draft_answer: 'Answers to form questions' };
+/** Per-feature counts for this month, merged under one name where two features share it. */
+function feature(by: Record<string, number> = {}): Array<[string, number]> {
+  const out = new Map<string, number>();
+  for (const [k, n] of Object.entries(by)) if (FEATURE_NAMES[k] && n > 0) out.set(FEATURE_NAMES[k], (out.get(FEATURE_NAMES[k]) ?? 0) + n);
+  return [...out];
+}
 
 /** This month's AI credits for the signed-in account (GET /v1/ai/usage); null when signed out or unreachable. */
 export async function aiUsage(): Promise<AiUsage | null> {
@@ -123,9 +131,9 @@ export async function aiUsage(): Promise<AiUsage | null> {
   try {
     const res = await fetch(`${HOSTED_API}/v1/ai/usage`, authInit(c));
     if (!res.ok) return null;
-    const j = (await res.json()) as { plan?: string; monthly_credits?: { used?: number; total?: number; bonus?: number; resets_at?: string } };
+    const j = (await res.json()) as { plan?: string; by_feature?: Record<string, number>; monthly_credits?: { used?: number; total?: number; bonus?: number; resets_at?: string } };
     const m = j.monthly_credits;
-    return m && typeof m.total === 'number' ? { plan: j.plan ?? 'free', used: m.used ?? 0, total: m.total, bonus: m.bonus ?? 0, resetsAt: m.resets_at } : null;
+    return m && typeof m.total === 'number' ? { plan: j.plan ?? 'free', used: m.used ?? 0, total: m.total, bonus: m.bonus ?? 0, resetsAt: m.resets_at, byFeature: feature(j.by_feature) } : null;
   } catch {
     return null;
   }

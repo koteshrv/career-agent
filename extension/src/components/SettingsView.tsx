@@ -44,7 +44,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
     <div className="space-y-3">
       <div className="pb-1">
         <h2 className="text-sm font-medium text-foreground">Settings</h2>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">Free with a CareerAgent account.</p>
       </div>
 
       {feedback && (
@@ -89,6 +88,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
             {usage.used} of {usage.total} credits used this month{usage.bonus > 0 ? `, plus ${usage.bonus} bonus` : ''}
             {usage.resetsAt ? `. Resets ${new Date(usage.resetsAt).toLocaleDateString()}` : ''}.
           </p>
+          {usage.byFeature.length > 0 && (
+            <dl className="space-y-0.5 border-t border-border/60 pt-2 text-[11px]">
+              {usage.byFeature.map(([name, n]) => (
+                <div key={name} className="flex justify-between">
+                  <dt className="text-muted-foreground">{name}</dt>
+                  <dd className="tabular-nums text-foreground">{n}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {left === 0 && (
             <a href={`${CAREERAGENT_WEB_URL}/pricing`} target="_blank" rel="noreferrer" className="inline-block text-[11px] text-primary hover:underline">
               Out of credits. Upgrade for more
@@ -117,7 +126,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, connection
             label="Share anonymous data with CareerAgent"
             hint="On by default. Sends the URL of a posting when you save it or a submit is confirmed, the company name when you open a job, and, when signed in, which required questions autofill missed (question text, field kind, the profile key the AI picked, the site address without ids or query). Never what you typed, your profile, resume, answers or email. Turn it off and you won't receive the crowdsourced insights built from this data (community response times and more) as they arrive."
             checked={settings.shareAnonymousStats}
-            onChange={(v) => toggle({ shareAnonymousStats: v, shareFieldReports: v, statsNoticeSeen: true }, v ? 'Anonymous data sharing on.' : "Anonymous data sharing off. You won't receive crowdsourced insights.")}
+            onChange={(v) => {
+              if (!v && !window.confirm("Turn off anonymous data sharing?\n\nYou won't receive the crowdsourced insights built from it (community response times and more) as they arrive.")) return;
+              void toggle({ shareAnonymousStats: v, shareFieldReports: v, statsNoticeSeen: true }, v ? 'Anonymous data sharing on.' : "Anonymous data sharing off. You won't receive crowdsourced insights.");
+            }}
           />
           <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-primary hover:underline">
             What is sent where (privacy policy)
