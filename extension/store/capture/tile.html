@@ -5,11 +5,11 @@ h1{position:absolute;font-weight:700;letter-spacing:-.02em;line-height:1.05}
 .s{position:absolute;color:#4b5563;line-height:1.35}
 .chip{display:inline-block;background:#fff;border:1px solid #d5d8dc;border-radius:99px;padding:6px 12px;margin:0 6px 6px 0;font-weight:600;color:#1f2937}
 .logo{position:absolute;display:flex;align-items:center;gap:8px;font-weight:600}
-.logo b{width:26px;height:26px;border-radius:7px;background:#171717;display:grid;place-items:center}
+
 </style><body id=b>
 <script>
 const q=new URLSearchParams(location.search),m=q.get('t')==='m';
-const mark='<b><svg width=15 height=15 viewBox="0 0 24 24"><path d="M7.5 12.5 12 8l4.5 4.5M7.5 17.5 12 13l4.5 4.5" fill=none stroke=#fff stroke-width=2.6 stroke-linecap=round stroke-linejoin=round /></svg></b>';
+const mark='<svg width=28 height=28 viewBox="0 0 24 24"><rect x=".5" y=".5" width="23" height="23" rx="6.5" fill="#fff" stroke="#000" stroke-opacity=".16"/><g fill=none stroke-width=2.7 stroke-linecap=round stroke-linejoin=round stroke=#111><path d="M6.4 6.6 11.8 12l-5.4 5.4" stroke-opacity=".5"/><path d="M12.4 6.6 17.8 12l-5.4 5.4"/></g></svg>';
 if(m){document.body.style.cssText='width:1400px;height:560px';document.body.innerHTML=`
 <div class=logo style="left:80px;top:62px;font-size:22px">${mark}careeragent.fyi</div>
 <h1 style="left:80px;top:130px;font-size:68px;width:640px">Apply to jobs<br>in one click</h1>
@@ -18,7 +18,7 @@ if(m){document.body.style.cssText='width:1400px;height:560px';document.body.inne
 <img class=p src=tiles/p-03-score.png style="left:760px;top:56px;width:340px"><img class=p src=tiles/p-08-pipeline.png style="left:1130px;top:110px;width:340px">`}
 else{document.body.style.cssText='width:440px;height:280px';document.body.innerHTML=`
 <div class=logo style="left:28px;top:26px;font-size:14px">${mark}careeragent.fyi</div>
-<h1 style="left:28px;top:76px;font-size:36px;width:230px">Apply in one click</h1>
+<h1 style="left:28px;top:76px;font-size:36px;width:230px">Apply in<br>one click</h1>
 <p class=s style="left:28px;top:170px;font-size:14px;width:200px">Autofill, AI answers and a pipeline for every job.</p>
 <img class=p src=tiles/p-03-score.png style="left:262px;top:34px;width:300px;border-radius:10px">`}
 </script>
