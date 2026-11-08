@@ -15,6 +15,7 @@ import { Chip } from '../ui/chip';
 import { useToast } from '../ui/toast';
 import { UpgradeDialog } from '../billing/UpgradeDialog';
 import { formatDate } from './format';
+import type { PlanId } from '../../lib/saas/types';
 
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -33,7 +34,7 @@ function saveBlob(blob: Blob, name: string) {
  */
 export function AccountResumes() {
   const { session } = useAuth();
-  const plan = session?.subscription.plan === 'free' || !session ? 'free' : 'basic';
+  const plan: PlanId = session?.subscription.plan ?? 'free';
   const { data, mutate } = useResumes();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -171,7 +172,7 @@ const KIND_LABEL: Record<string, string> = { tailored_resume: 'Tailored resume',
 /** Generated PDFs the account keeps for a while. Hidden on an API without /v1/documents. */
 export function AccountDocuments() {
   const { session } = useAuth();
-  const plan = session?.subscription.plan === 'free' || !session ? 'free' : 'basic';
+  const plan: PlanId = session?.subscription.plan ?? 'free';
   const { data, mutate } = useDocuments();
   const toast = useToast();
   if (!data) return null;

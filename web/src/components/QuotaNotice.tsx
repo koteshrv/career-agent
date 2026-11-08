@@ -2,7 +2,7 @@ import { BETA_FREE } from '../lib/beta';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useAuth } from '../context/AuthContext';
-import { capNotice, DAILY_LIMIT_NOTICE, DAILY_LIMITS, RESULT_LIMITS, resetPhrase } from '../lib/saas/limits';
+import { capNotice, DAILY_LIMIT_NOTICE, DAILY_LIMITS, RESULT_LIMITS, resetPhrase, isPaidPlan } from '../lib/saas/limits';
 import { cn } from '../lib/utils';
 
 const n = (v: number) => v.toLocaleString('en-US');
@@ -31,9 +31,9 @@ function Cta({ action }: { action: 'sign_in' | 'upgrade' }) {
  */
 export function QuotaNotice({ className }: { className?: string }) {
   const { session } = useAuth();
-  // The 149 pass ('basic') browses as Free does, and has no higher plan to offer.
-  const paidPass = session?.subscription.plan === 'basic' || session?.subscription.plan === 'pro';
-  const plan: 'free' | 'pro' | null = session ? (session.subscription.plan === 'pro' ? 'pro' : 'free') : null;
+  // Paid passes (basic, plus, pro) browse as Free does, and have no higher plan to offer.
+  const paidPass = isPaidPlan(session?.subscription.plan);
+  const plan: 'free' | 'pro' | null = session ? (paidPass ? 'pro' : 'free') : null;
 
   const title = BETA_FREE && plan ? DAILY_LIMIT_NOTICE : plan ? `You’ve browsed today’s ${n(DAILY_LIMITS[plan])} postings.` : 'You’ve reached today’s limit without an account.';
   const body =

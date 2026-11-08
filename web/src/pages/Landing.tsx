@@ -139,7 +139,7 @@ const FORMS = [
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
-    a: <>Searching jobs, the tracker and a few AI credits are free. For the whole workflow with AI there is Pro, a 30-day pass: a one-time payment, not a subscription, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
+    a: <>Searching jobs, the tracker and a few AI credits are free. For the whole workflow with AI there are Plus and Pro 30-day passes: one-time payments, not subscriptions, so nothing renews by itself. See <Link to="/pricing" className={a}>pricing</Link>.</>,
   },
   {
     q: 'Where do the jobs come from?',

@@ -16,7 +16,7 @@ import { ApiError, saas } from '../lib/saas/client';
 import { pushServerProfile } from '../lib/serverProfile';
 import { BETA_FREE } from '../lib/beta';
 import { useAuth } from '../context/AuthContext';
-import { isPaidPlan } from '../lib/saas/limits';
+import { hasInstantAlerts } from '../lib/saas/plans';
 
 export function Settings() {
   const { theme, setTheme } = useTheme();
@@ -161,19 +161,24 @@ function NotificationsSection() {
   const { session } = useAuth();
   // Self-hosted builds have no alerts.
   if (import.meta.env.VITE_APP_MODE === 'selfhosted' || !session) return null;
-  // The Telegram match cron runs for Pro only (src/saas/matching.ts in the API).
-  const pro = isPaidPlan(session.subscription?.plan);
+  // Instant alerts gate on the instant_alerts entitlement (Pro only).
+  const hasAlerts = hasInstantAlerts(session);
+  const isPlus = session.subscription?.plan === 'plus';
   return (
     <Section id="notifications" title="Notifications">
-      <TelegramRow pro={pro} />
+      <TelegramRow hasAlerts={hasAlerts} isPlus={isPlus} />
     </Section>
   );
 }
 
-const ProOnly = ({ what }: { what: string }) => (
+const ProOnly = ({ what, isPlus }: { what: string; isPlus?: boolean }) => (
   <span className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
     <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-    <span>{what} are part of Pro. <Link to="/pricing" className="text-foreground underline underline-offset-4">See Pro</Link></span>
+    {isPlus ? (
+      <span>Upgrade to Pro for instant alerts. <Link to="/checkout?plan=pro" className="text-foreground underline underline-offset-4">Upgrade to Pro</Link></span>
+    ) : (
+      <span>{what} are part of Pro. <Link to="/pricing" className="text-foreground underline underline-offset-4">See Pro</Link></span>
+    )}
   </span>
 );
 
@@ -181,7 +186,7 @@ const ProOnly = ({ what }: { what: string }) => (
  * Telegram alerts (POST /v1/telegram/link in the API): Connect opens the bot with a one-time code, the user taps
  * Start there, and this row polls until the API has the link. Hidden on an API without the routes or the bot.
  */
-function TelegramRow({ pro }: { pro: boolean }) {
+function TelegramRow({ hasAlerts, isPlus }: { hasAlerts: boolean; isPlus: boolean }) {
   const toast = useToast();
   const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -279,7 +284,7 @@ function TelegramRow({ pro }: { pro: boolean }) {
             </span>
           </label>
         )}
-        {!pro && <ProOnly what="Telegram alerts" />}
+        {!hasAlerts && <ProOnly what="Telegram alerts" isPlus={isPlus} />}
       </span>
       {linked && !blocked ? (
         <span className="flex flex-wrap gap-2">
@@ -287,10 +292,10 @@ function TelegramRow({ pro }: { pro: boolean }) {
           <Button size="sm" variant="danger" onClick={disconnect} disabled={busy}>Disconnect</Button>
         </span>
       ) : (
-        <Button size="sm" variant={pro ? 'primary' : 'secondary'} onClick={connect} disabled={!pro || busy}>
-          {pro ? null : <Lock aria-hidden="true" />}
+        <Button size="sm" variant={hasAlerts ? 'primary' : 'secondary'} onClick={connect} disabled={!hasAlerts || busy}>
+          {hasAlerts ? null : <Lock aria-hidden="true" />}
           {waiting ? 'Open Telegram again' : blocked ? 'Reconnect Telegram' : 'Connect'}
-          {pro && <ExternalLink />}
+          {hasAlerts && <ExternalLink />}
         </Button>
       )}
     </div>

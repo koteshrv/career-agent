@@ -7,7 +7,7 @@ import { CreditMeter } from '../../components/billing/CreditMeter';
 import { safeNext } from '../../components/auth/next';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError, saas, type CheckoutOrder } from '../../lib/saas/client';
-import { PERIOD, billableCurrency, formatPrice, offeredPrices, planName } from '../../lib/saas/plans';
+import { PERIOD, billableCurrency, formatPrice, normalizePlan, offeredPrices, planName } from '../../lib/saas/plans';
 import { usePlanCatalogue, usePlanCredits } from '../../lib/saas/hooks';
 import { cannotRecur } from '../../lib/saas/limits';
 import type { BillingInterval, Currency, PaidPlan, Session } from '../../lib/saas/types';
@@ -65,9 +65,9 @@ function periodEnd(interval: BillingInterval) {
 }
 
 /**
- * Order summary and payment for Pro (the 149 pass, stored as 'basic'): a subscription through Razorpay Checkout.js (subscription_id), or one
- * payment with no auto-renew (order_id) for cards and UPI apps that cannot hold a mandate. A Basic account buying Pro
- * is the upgrade; a Pro account choosing Basic schedules the switch for its renewal (POST /v1/billing/change-plan).
+ * Order summary and payment for Plus and Pro passes (legacy 'basic' = pro): a subscription through Razorpay Checkout.js (subscription_id), or one
+ * payment with no auto-renew (order_id) for cards and UPI apps that cannot hold a mandate. A Plus account buying Pro
+ * is the upgrade.
  */
 export function Checkout() {
   const { session, loading, setSession, refresh } = useAuth();
@@ -75,12 +75,13 @@ export function Checkout() {
   const location = useLocation();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const credits = usePlanCredits();
-  const plan: PaidPlan = params.get('plan') === 'pro' ? 'pro' : 'basic'; // 'basic' is the pass sold as Pro
+  const planParam = params.get('plan');
+  const plan: PaidPlan = planParam === 'plus' ? 'plus' : 'pro'; // legacy 'basic' maps to 'pro'
   const sub = session?.subscription;
   // Pro choosing Basic: a switch at renewal, not a purchase now.
   const downgrade = false; // ponytail: one paid plan now (API stores 'pro'); the Basic switch-at-renewal flow is gone, delete its branches when convenient
   const [once, setOnce] = useState(!downgrade) // passes only: one payment, no auto-renew;
-  const reached = (s: Session | null) => !!s && (downgrade ? s.subscription.nextPlan === plan : s.subscription.plan === plan || s.subscription.plan === 'pro');
+  const reached = (s: Session | null) => !!s && (downgrade ? s.subscription.nextPlan === plan : normalizePlan(s.subscription.plan) === plan);
   const isDone = reached(session);
 
   // While activating, re-read the session every 3 s for up to a minute. getSession, not refresh(): a failed
@@ -245,7 +246,9 @@ export function Checkout() {
 
   // Already on this plan, or above it without a switch to make, or the switch is already scheduled.
   const scheduled = downgrade && sub.nextPlan === plan;
-  if ((live(sub) && sub.plan === plan) || scheduled) {
+  const currentNorm = normalizePlan(sub.plan);
+  const alreadyOn = live(sub) && (currentNorm === plan || (currentNorm === 'pro' && plan === 'plus'));
+  if (alreadyOn || scheduled) {
     return (
       <Page>
         <PageHeader
@@ -271,7 +274,7 @@ export function Checkout() {
   }
 
   const busy = step.kind === 'working';
-  const upgrade = false; // one paid plan
+  const upgrade = currentNorm === 'plus' && plan === 'pro';
   const otherInterval: BillingInterval = interval === 'quarter' ? 'month' : 'quarter';
   const canSwitch = !downgrade && offered.some((p) => p.interval === otherInterval);
   const switchHref = `/checkout?${new URLSearchParams({ ...Object.fromEntries(params), interval: otherInterval, currency })}`;

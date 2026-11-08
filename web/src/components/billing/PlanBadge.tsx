@@ -1,7 +1,8 @@
 import { cn } from '../../lib/utils';
 import type { PlanId } from '../../lib/saas/types';
+import { planName } from '../../lib/saas/plans';
 
-/** Small "Free" / "Pro" label (the 149 pass is stored as 'basic'). Text, not color alone, carries the plan. */
+/** Small "Free" / "Plus" / "Pro" label. Text, not color alone, carries the plan. */
 export function PlanBadge({ plan, className }: { plan: PlanId; className?: string }) {
   return (
     <span
@@ -11,7 +12,7 @@ export function PlanBadge({ plan, className }: { plan: PlanId; className?: strin
         className
       )}
     >
-      {plan === 'free' ? 'Free' : 'Pro'}
+      {planName(plan)}
     </span>
   );
 }

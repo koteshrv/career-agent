@@ -78,7 +78,7 @@ export function AccountBilling() {
   const currency = sub.currency ?? 'INR';
   // A yearly subscription (no longer sold) has no display price: it reads "Every year".
   const current = sub.interval && sub.interval !== 'year' ? priceFor(planById(sub.plan), currency, sub.interval) : undefined;
-  const checkout = (interval: string, plan = sub.plan === 'free' ? 'basic' : sub.plan) =>
+  const checkout = (interval: string, plan = sub.plan === 'free' ? 'pro' : sub.plan) =>
     `/checkout?plan=${plan}&interval=${interval}&currency=${currency}&next=${encodeURIComponent('/account/billing')}`;
   // The API cancels a past_due subscription now (its period was not paid), so the user can pay for a new one.
   const pastDue = sub.status === 'past_due';
@@ -166,6 +166,11 @@ export function AccountBilling() {
             </Button>
           ) : pastDue || sub.status === 'canceled' ? null : (
             <>
+              {sub.plan === 'plus' && (
+                <Button asChild variant="primary">
+                  <Link to="/checkout?plan=pro">Upgrade to Pro</Link>
+                </Button>
+              )}
               {/* No resume: Razorpay cannot undo a cancellation. A one-time payment has nothing to cancel. */}
               {!sub.once && !sub.cancelAtPeriodEnd && (
                 <Button variant="danger" onClick={() => setConfirmCancel(true)} disabled={busy}>
@@ -201,7 +206,7 @@ export function AccountBilling() {
                   <tr key={inv.id}>
                     <td className="px-4 py-3 whitespace-nowrap text-foreground">{formatDate(inv.date)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-right tabular-nums text-foreground">{money(inv.amount, inv.currency)}
-                      {inv.discount ? <span className="block text-xs font-normal text-muted-foreground">List {money(inv.list_price ?? inv.amount + inv.discount, inv.currency)}, early-joiner discount {money(inv.discount, inv.currency)}</span> : null}
+                      {inv.discount ? <span className="block text-xs font-normal text-muted-foreground">List {money(inv.list_price ?? inv.amount + inv.discount, inv.currency)}, launch discount {money(inv.discount, inv.currency)}</span> : null}
                     </td>
                     <td className="px-4 py-3"><Chip size="sm" tone={invoiceStatus(inv.status).tone}>{invoiceStatus(inv.status).label}</Chip></td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">

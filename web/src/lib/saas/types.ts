@@ -11,7 +11,7 @@
 import type { Allowance } from './limits';
 export type { Allowance };
 
-export type PlanId = 'free' | 'basic' | 'pro';
+export type PlanId = 'free' | 'plus' | 'pro' | 'basic';
 export type PaidPlan = Exclude<PlanId, 'free'>;
 /** The plans on sale. 'quarter' is billed every 3 months; the API lists what it sells at GET /v1/billing/plans. */
 export type BillingInterval = 'month' | 'quarter';
@@ -19,9 +19,10 @@ export type Currency = 'INR' | 'USD';
 
 /** Features the client gates. Keep in sync with the server's entitlement table. */
 export type Feature =
-  | 'ai_evaluate'      // Evaluate with AI / match scores
-  | 'ai_drafts'        // Cover letters, answers, cold emails
-  | 'ai_resume_import'; // Fill profile from resume with AI
+  | 'ai_evaluate'       // Evaluate with AI / match scores
+  | 'ai_drafts'         // Cover letters, answers, cold emails
+  | 'ai_resume_import'  // Fill profile from resume with AI
+  | 'instant_alerts';   // Instant job match alerts (Pro only)
 
 export interface User {
   id: string;
@@ -55,14 +56,29 @@ export interface Subscription {
 /** What one call of each kind spends, in credits (GET /v1/billing/plans and the session's `weights`). */
 export type CreditWeights = Record<'evaluate' | 'draft' | 'tailor' | 'resume_import' | 'answer', number>;
 
-/** GET /v1/pricing (public): the price decided by the server, the early-joiner counter and the credit cost table. */
-export interface Pricing {
-  currency: 'INR';
+export interface PricingTierOffer {
+  active: boolean;
+}
+
+export interface PricingTier {
+  id: 'plus' | 'pro';
+  name: string;
   list: number;
   price: number;
-  early: { active: boolean; limit: number; taken: number; left: number };
   credits: number;
+  instant_alerts: boolean;
+  offer: PricingTierOffer;
+}
+
+/** GET /v1/pricing (public): the price decided by the server, tiers or legacy single Pro pass, and the credit cost table. */
+export interface Pricing {
+  currency: 'INR';
   validity_days: number;
+  tiers?: PricingTier[];
+  list?: number;
+  price?: number;
+  early?: { active: boolean; limit: number; taken: number; left: number };
+  credits?: number;
   per_action: { key: string; label: string; description: string; credits: number }[];
 }
 

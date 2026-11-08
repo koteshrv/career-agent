@@ -6,8 +6,8 @@ export interface LimitBody {
   code?: unknown; limit?: unknown; scope?: unknown; resets_at?: unknown; feature?: unknown; resetsAt?: unknown; needed?: unknown; left?: unknown;
 }
 /** 'beta' is the free-for-everyone build (BETA_FREE): every limit reads as the plain daily message, with no numbers or upgrade. */
-type Plan = 'free' | 'basic' | 'pro' | 'beta';
-/** True for any paid pass. The 149 pass is stored as 'basic' but sold as Pro, so never compare a plan to 'pro' to gate a feature. */
+type Plan = 'free' | 'plus' | 'basic' | 'pro' | 'beta';
+/** True for any paid pass. Basic and Plus are paid passes, so never compare a plan to 'pro' to gate a feature. */
 export const isPaidPlan = (plan?: string | null) => Boolean(plan) && plan !== 'free';
 export const DAILY_LIMIT_NOTICE = 'You\u2019ve reached today\u2019s limit for this. Try again tomorrow.';
 export interface LimitInfo { kind: 'resume_limit' | 'ai_limit' | 'ai_paused' | 'allowance'; message: string; upgrade: boolean }
@@ -82,19 +82,19 @@ export function resetDay(iso: unknown): string {
 }
 
 /** Resumes an account keeps, by plan. The server enforces it; this is for copy only. */
-export const RESUME_LIMITS = { free: 10, basic: 10, pro: 10 } as const;
-/** Generated documents kept, by plan, each for DOCUMENT_DAYS. Pro (stored as 'basic') keeps Free's. */
-export const DOCUMENT_LIMITS = { free: 5, basic: 5, pro: 30 } as const;
+export const RESUME_LIMITS = { free: 10, plus: 10, basic: 10, pro: 10 } as const;
+/** Generated documents kept, by plan, each for DOCUMENT_DAYS. Plus and Pro (stored as 'basic') keep Free's. */
+export const DOCUMENT_LIMITS = { free: 5, plus: 5, basic: 5, pro: 30 } as const;
 /** AI credits a month, by plan, when the API does not say (GET /v1/billing/plans `credits`). */
-export const PLAN_CREDITS = { free: 10, basic: 400, pro: 400 } as const;
+export const PLAN_CREDITS = { free: 10, plus: 200, basic: 400, pro: 400 } as const;
 export const DOCUMENT_DAYS = 90;
 /**
  * Results one search can show, by who is asking (career-agent-api src/quota.ts resultCaps). The server enforces it
  * and sends the caller's own `cap`; this is for copy only, such as the next plan's number.
  */
-export const RESULT_LIMITS = { anon: 20, free: 200, pro: 400 } as const;
+export const RESULT_LIMITS = { anon: 20, free: 200, plus: 400, pro: 400 } as const;
 /** Daily safety nets (src/quota.ts): searches a day without an account, postings a day signed in. Copy only. */
-export const DAILY_LIMITS = { anonSearches: 15, free: 3_000, pro: 6_000 } as const;
+export const DAILY_LIMITS = { anonSearches: 15, free: 3_000, plus: 6_000, pro: 6_000 } as const;
 
 export interface CapNotice { title: string; body: string; action: 'sign_in' | 'upgrade' | null }
 const count = (v: number) => v.toLocaleString('en-US');
@@ -137,7 +137,7 @@ export function limitInfo(status: number, body: LimitBody, plan: Plan = 'free', 
   if (plan === 'beta' && ((status === 402 && (body.code === 'out_of_credits' || body.code === 'allowance_exhausted')) || (status === 429 && body.code === 'ai_limit'))) {
     return { kind: status === 429 ? 'ai_limit' : 'allowance', upgrade: false, message: DAILY_LIMIT_NOTICE };
   }
-  if (plan === 'beta' || plan === 'basic') plan = 'pro'; // the 149 pass is sold as Pro and has no tier above it
+  if (plan === 'beta' || plan === 'basic' || plan === 'plus') plan = 'pro'; // paid passes count as paid for AI features and have no limit upgrade path
   if (status === 402 && body.code === 'out_of_credits') {
     const day = resetDay(body.resetsAt);
     const resets = day ? ` Credits reset on ${day}.` : '';

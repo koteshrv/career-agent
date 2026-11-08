@@ -1,5 +1,5 @@
 import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type ServerProfile, type StoredDocument, type StoredResume } from './client';
-import { planById, priceFor } from './plans';
+import { hasInstantAlerts, planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Pricing, Session, Usage } from './types';
 import { profileResume } from '../tailoredResume';
@@ -55,14 +55,14 @@ function freshUsage(plan: PlanId, resetsAt: string): Usage {
   };
 }
 const nextUtcMonth = () => new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString();
-const FEATURE_KEY: Record<Feature, keyof typeof AI_LIMITS.pro.today> = { ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_resume_import: 'resume_import' };
+const FEATURE_KEY: Record<Feature, keyof typeof AI_LIMITS.pro.today> = { ai_evaluate: 'evaluate', ai_drafts: 'draft', ai_resume_import: 'resume_import', instant_alerts: 'evaluate' };
 const files = new Map<string, Blob>();
 const STUB_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
 const fileOf = (fileId: string) => delay(files.get(fileId) ?? new Blob([STUB_PDF], { type: 'application/pdf' }), 150);
 const planOf = (s: MockState): PlanId => s.account?.subscription.plan ?? 'free';
-/** Basic pays, so it gets the paid AI caps, as on the API. */
+/** Basic and Plus pay, so they get the paid AI caps, as on the API. */
 const capsOf = (s: MockState) => AI_LIMITS[planOf(s) === 'free' ? 'free' : 'pro'];
-const RANK: Record<PlanId, number> = { free: 0, basic: 1, pro: 2 };
+const RANK: Record<PlanId, number> = { free: 0, plus: 1, basic: 2, pro: 2 };
 const nextUtcMidnight = () => new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString();
 // A real P-256 public key, so PushManager.subscribe accepts it; nothing holds the private half.
 const MOCK_VAPID = 'BFHpi0MfqNE0fcoXqSYths41qkD0yDDqjZMaQQIb0aQ25NfHSRfHWZbUDtGu8KByl3a3TO3KydovVZrYpUPhx4c';
@@ -217,7 +217,12 @@ export const mockClient: SaasClient = {
   },
 
   getPricing: () => delay<Pricing>({
-    currency: 'INR', list: 199, price: 149, early: { active: true, limit: 200, taken: 37, left: 163 }, credits: PLAN_CREDITS.basic, validity_days: 30,
+    currency: 'INR', validity_days: 30,
+    tiers: [
+      { id: 'plus', name: 'Plus', list: 199, price: 149, credits: 200, instant_alerts: false, offer: { active: true } },
+      { id: 'pro', name: 'Pro', list: 299, price: 249, credits: 400, instant_alerts: true, offer: { active: true } },
+    ],
+    list: 299, price: 249, early: { active: true, limit: 200, taken: 37, left: 163 }, credits: 400,
     per_action: [
       { key: 'score', label: 'Match score', description: 'How well one job fits your profile.', credits: CREDIT_WEIGHTS.evaluate },
       { key: 'tailor', label: 'Tailored resume', description: 'Your resume rewritten for one job.', credits: CREDIT_WEIGHTS.tailor },
@@ -226,10 +231,12 @@ export const mockClient: SaasClient = {
     ],
   }, 100),
 
-  // The mock plays the current API: the Pro pass (stored as 'basic', sold as Pro) in INR; prices are the whole amount.
+  // Plans on sale: pro, plus and legacy basic in INR; prices are the whole amount.
   listPlans: () => delay({
     plans: [
-      { plan: 'basic' as const, amount: 149, currency: 'INR' as const, interval: 'month' as const },
+      { plan: 'pro' as const, amount: 249, currency: 'INR' as const, interval: 'month' as const },
+      { plan: 'plus' as const, amount: 149, currency: 'INR' as const, interval: 'month' as const },
+      { plan: 'basic' as const, amount: 249, currency: 'INR' as const, interval: 'month' as const },
     ],
     credits: { ...PLAN_CREDITS },
     weights: CREDIT_WEIGHTS,
@@ -475,7 +482,7 @@ export const mockClient: SaasClient = {
   telegramStatus: () => withState((s) => ({ available: true, linked: Boolean(s.telegram), blocked: Boolean(s.telegram) && localStorage.getItem('careeragent-saas-mock-tg-blocked') === '1', username: s.telegram?.username ?? null, linked_at: s.telegram?.linked_at ?? null })),
   // ponytail: no bot to tap Start in, so the mock links at once and the link goes nowhere useful.
   telegramLink: () => withState((s) => {
-    if (planOf(s) !== 'pro') throw new ApiError(403, 'Telegram alerts need CareerAgent Pro.', { code: 'upgrade_required' });
+    if (!hasInstantAlerts(planOf(s))) throw new ApiError(403, 'Telegram alerts need CareerAgent Pro.', { code: 'upgrade_required' });
     s.telegram = { username: 'mock_user', linked_at: new Date().toISOString() };
     return { url: 'https://t.me/CareerAgentAlertsBot?start=mock' };
   }),
@@ -491,7 +498,8 @@ export const mockClient: SaasClient = {
 function mockCheckout({ plan = 'pro', interval, currency, mode }: Parameters<SaasClient['createCheckout']>[0], change: boolean): Promise<CheckoutOrder> {
   const s = load();
   if (!s.signedIn || !s.account) return Promise.reject(new ApiError(401, 'Sign in first.'));
-  const price = plan === 'basic' && interval === 'month' && currency === 'INR' ? { amount: 149, currency, interval } : priceFor(planById(plan), currency, interval);
+  const amount = plan === 'plus' ? 149 : 249;
+  const price = priceFor(planById(plan), currency, interval) ?? { amount, currency, interval };
   if (!price) return Promise.reject(new ApiError(400, 'That plan is not available.'));
   const sub = s.account.subscription;
   const down = RANK[plan] < RANK[sub.plan];

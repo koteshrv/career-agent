@@ -16,6 +16,12 @@ order: 4
 
 AI is only used when you ask for it. A request that fails is not counted.
 
+## Credits and plans
+
+Free accounts get 10 AI credits a month to try the AI features. Paid 30-day passes add more credits:
+- **Plus:** 200 AI credits a month.
+- **Pro:** 400 AI credits a month, plus instant Telegram alerts for new job matches.
+
 ## Fair use
 
 There are daily fair-use limits on the AI features to keep them fast for everyone. If you reach one, you will see a message saying so; try again tomorrow.

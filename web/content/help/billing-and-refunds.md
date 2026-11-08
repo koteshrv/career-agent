@@ -1,26 +1,26 @@
 ---
 title: Billing, refunds and cancelling
-description: How Pro is paid for, what happens when the 30 days end, how to cancel, why payments are not refunded, and what happens when a plan ends.
+description: How Plus and Pro passes are paid for, what happens when the 30 days end, how to cancel, why payments are not refunded, and what happens when a plan ends.
 date: 2026-10-19
-updated: 2026-10-19
+updated: 2026-11-08
 hidden: true
 order: 8
 ---
 
-Pro is a 30-day pass. The price is on the [Pricing](/pricing) page, and the price you see is the whole amount you pay. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
+Plus and Pro are 30-day passes. The prices are on the [Pricing](/pricing) page, and the price you see is the whole amount you pay. Payments are taken in Indian rupees through Razorpay, which handles your payment details.
 
-Pro starts as soon as Razorpay confirms the payment, and a receipt is emailed to you and listed in [Account › Billing](/account/billing).
+Your pass starts as soon as Razorpay confirms the payment, and a receipt is emailed to you and listed in [Account › Billing](/account/billing).
 
 ## No automatic renewal
 
-Pro does not renew by itself. When the 30 days end, your account moves to Free. To keep Pro, pay again from the [Pricing](/pricing) page; your credits reset at each payment.
+Passes do not renew by themselves. When the 30 days end, your account moves to Free. To keep your plan or upgrade, pay again from the [Pricing](/pricing) page; your credits reset at each payment.
 
 ## Cancelling
 
-There is nothing to cancel: Pro is not renewed. You will not be charged again after your 30 days end. Your plan keeps working until the end of the period you have paid for.
+There is nothing to cancel: passes are not renewed. You will not be charged again after your 30 days end. Your plan keeps working until the end of the period you have paid for.
 
 - Nothing is deleted when a plan ends. Your profile, pipeline, drafts and saved AI results stay, and so does extension autofill.
-- What stops when a plan ends: AI beyond Free's monthly credits.
+- What stops when a plan ends: AI beyond Free's monthly credits, and instant alerts (for Pro).
 
 ## Refunds
 
