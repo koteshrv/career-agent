@@ -185,7 +185,7 @@ export function Profile() {
             <Section
         id="search-defaults"
         title="Search defaults"
-        description={<>Used by the <strong>For you</strong> feed to automatically find and AI-evaluate roles that match your criteria. Filling from your resume sets these too.</>}
+        description="Used to filter and rank postings on the Jobs page to match your criteria. Filling from your resume sets these too."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Target roles" hint="Comma-separated.">
@@ -210,14 +210,14 @@ export function Profile() {
             <div>
               <p className="text-sm font-medium text-foreground">How it works</p>
               <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                Once these defaults are set, head over to the <strong>For you</strong> tab. The app will constantly search for these target roles, and you can use the <strong>Evaluate with AI</strong> button to score every new posting against your profile, one job match evaluation each.
+                Once these defaults are set, head over to the <strong>Jobs</strong> page. Postings are automatically ranked and scored against your profile and search defaults.
               </p>
             </div>
           </div>
         </div>
       </Section>
 
-      <Section id="open-to" title="Open to" description={<>Where you would take a job. <strong>For you</strong> searches these places, your preferred cities first.</>}>
+      <Section id="open-to" title="Open to" description={<>Where you would take a job. Searches prioritize these places, your preferred cities first.</>}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="flex items-start gap-3 rounded-md border border-border bg-card p-3.5 cursor-pointer">
             <input type="checkbox" checked={openTo.india} onChange={(e) => changeOpenTo({ india: e.target.checked })} className="mt-0.5 size-4 accent-primary" />
@@ -288,9 +288,9 @@ export function Profile() {
       </Section>
 
       {signedIn && (
-        <Section id="match-alerts" title="Match alerts" description="Your account scores new postings against these defaults in the background. For you and the alerts in Settings › Notifications (push, email digest, Telegram) show the ones that score at least this.">
+        <Section id="match-alerts" title="Match alerts" description="Your account scores new postings against these defaults in the background. Alerts in Settings › Notifications (push, email digest, Telegram) show the ones that score at least this.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Minimum score for match alerts" hint="0 to 100. Postings below it are left out of For you and every alert.">
+            <Field label="Minimum score for match alerts" hint="0 to 100. Postings below it are left out of match alerts.">
               <Input
                 type="number"
                 inputMode="numeric"
@@ -344,13 +344,13 @@ export function Profile() {
       <Section
         id="job-search"
         title="Job search details"
-        description="What application forms in India ask beyond the resume. Every field is optional; For you uses your cities, work mode and experience to look in the right places."
+        description="What application forms in India ask beyond the resume. Every field is optional; uses your cities, work mode and experience to look in the right places."
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Current city">
             <Input value={profile.currentCity ?? ''} onChange={(e) => change('currentCity', e.target.value)} placeholder="Pune" autoComplete="address-level2" />
           </Field>
-          <Field label="Preferred cities" hint="Comma-separated. For you lists postings here first.">
+          <Field label="Preferred cities" hint="Comma-separated. Jobs lists postings here first.">
             <Input
               value={citiesText}
               onChange={(e) => {
