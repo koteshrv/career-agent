@@ -97,6 +97,9 @@ function postUrl(wrapper: Element, href: string): string {
   if ((u.pathname.startsWith('/posts/') || u.pathname.startsWith('/feed/update/')) && !u.pathname.includes('/company/')) return `${u.origin}${u.pathname}`;
   const urn = wrapper.outerHTML.match(/urn(?::|%3A)li(?::|%3A)(?:activity|share|ugcPost)(?::|%3A)\d+/i)?.[0].replace(/%3A/gi, ':');
   if (urn) return `https://www.linkedin.com/feed/update/${urn}/`;
+  // The new feed hides the post id in other attributes (anchor ids, data): any 19-digit activity id is the permalink.
+  const id = wrapper.outerHTML.match(/(?:activity|share|ugcPost)[:\-_%A3]{0,4}(\d{18,19})/i)?.[1];
+  if (id) return `https://www.linkedin.com/feed/update/urn:li:activity:${id}/`;
   const a = wrapper.querySelector<HTMLAnchorElement>(POST_LINK)?.href;
   return a ? a.split('?')[0] : '';
 }
@@ -111,8 +114,10 @@ export function readPost(wrapper: Element, href: string): BoardJob | null {
   // No permalink in the card: a stable id from the text keeps the same post from being saved twice.
   let h = 0;
   for (const c of description) h = (h * 31 + c.charCodeAt(0)) | 0;
-  const url = postUrl(wrapper, href) || `https://www.linkedin.com/feed/#post-${(h >>> 0).toString(36)}`;
   const actor = (wrapper.querySelector('button[aria-label^="Open control menu for post by"]')?.getAttribute('aria-label')?.replace(/^.*post by /, '') ?? wrapper.querySelector<HTMLElement>('.update-components-actor__name, .feed-shared-actor__name, a[href*="/in/"], a[href*="/company/"]')?.innerText ?? '').split('\n')[0].trim();
+  // Still no permalink: open the author's activity page (a real page), with the text hash after # to keep posts distinct.
+  const by = [...wrapper.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"], a[href*="/company/"]')].find((a) => actor && (a.getAttribute('aria-label')?.includes(actor) || a.querySelector(`img[alt*="${CSS.escape(actor)}"], [aria-label*="${CSS.escape(actor)}"]`)));
+  const url = postUrl(wrapper, href) || (by ? `${by.href.split('?')[0].replace(/\/$/, '')}/recent-activity/all/#post-${(h >>> 0).toString(36)}` : `https://www.linkedin.com/feed/#post-${(h >>> 0).toString(36)}`);
   return {
     id: `linkedin-post:${url}`,
     url,
