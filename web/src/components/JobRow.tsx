@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { Job } from '../lib/api';
 import { CompanyLogo } from './CompanyLogo';
 import { formatFullDate } from '../lib/utils';
@@ -27,7 +28,7 @@ interface JobRowProps {
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
-export function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile }: JobRowProps) {
+export const JobRow = memo(function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile }: JobRowProps) {
   const meta = job.structured_metadata;
   const location = locationSummary(job) ?? primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
@@ -42,7 +43,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate, ha
   }) : null;
 
   return (
-    <li className={cn('group relative border-b border-border last:border-b-0', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
+    <li className={cn('group relative border-b border-border last:border-b-0 [content-visibility:auto] [contain-intrinsic-size:auto_140px]', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
       {selected && <span aria-hidden="true" className="absolute left-0 top-4 bottom-4 w-[3px] rounded-full bg-primary" />}
       <a
         href={href}
@@ -79,7 +80,7 @@ export function JobRow({ job, selected, onSelect, href, evaluation, estimate, ha
       <SaveButton job={job} className="absolute right-3 top-3" />
     </li>
   );
-}
+});
 
 export function JobRowSkeleton() {
   return (

@@ -155,7 +155,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const baseParams = jobsParams(mode, filters, defaults, place);
   const baseKey = baseParams.toString();
 
-  const setJob = (id: string | null) => {
+  const setJob = useCallback((id: string | null) => {
     // If we're using path routing, we navigate preserving search params (but deleting the legacy ?job=)
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('job'); // ensure clean URL
@@ -171,7 +171,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     } else {
       navigate(basePath + qs, { replace: true });
     }
-  };
+  }, [searchParams, selectedJobId, location.state, navigate, mode]);
+
+  const handleSelectJob = useCallback((job: Job) => {
+    setJob(job.id);
+  }, [setJob]);
 
   // Jobs with no filters is the default feed: one public, uncounted list, the same for everyone.
   const defaultFeed = !matches && !baseKey;
@@ -221,13 +225,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const impliedCountry = useMemo(() => {
     if (searchParams.get('country')) return undefined;
     const country = data?.[0]?.country || implicitCountry || 'IN';
-    const source = data?.[0]?.country ? data[0].country_source : (profile.country ? 'profile' : 'ip');
+    const source = data?.[0]?.country ? data[0].country_source : (place.country ? 'profile' : 'ip');
     return {
       country,
       name: countryName(country),
       source: (source ?? 'ip') as 'profile' | 'ip' | 'request',
     };
-  }, [searchParams, data, implicitCountry, profile.country]);
+  }, [searchParams, data, implicitCountry, place.country]);
   const applied = useMemo(() => appliedFilters(searchParams, impliedCountry), [searchParams, impliedCountry]);
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
@@ -480,7 +484,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || 'IN')}
-            servedSource={data?.[0]?.country ? data[0].country_source : (profile.country ? 'profile' : implicitCountry ? 'ip' : 'ip')}
+            servedSource={data?.[0]?.country ? data[0].country_source : (place.country ? 'profile' : implicitCountry ? 'ip' : 'ip')}
            
             ignored={data?.[0]?.parsed?.ignored}
             compact={matches}
@@ -616,7 +620,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {jobs.length > 0 && !isLoadingInitialData && (
                   <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
                     {jobs.map((job) => (
-                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={(j) => setJob(j.id)} />
+                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={(mode === 'matches' ? '/matches/' : '/jobs/') + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
                     ))}
                     {!isReachingEnd && !error && !fromCand && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>
