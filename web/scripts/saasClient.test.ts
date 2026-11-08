@@ -43,3 +43,27 @@ test('listCandidates asks for the vector ranking with a limit and returns the bo
   await saas().listCandidates();
   assert.deepEqual(seen, ['GET /v1/matches/candidates?limit=100', 'GET /v1/matches/candidates?limit=50']);
 });
+
+test('putProfile sends resume_text in the JSON body', async () => {
+  let sentBody: Record<string, unknown> | null = null;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    sentBody = JSON.parse(String(init.body));
+    return Response.json({ profile: sentBody });
+  }) as typeof fetch;
+
+  const longText = 'A'.repeat(7000);
+  const trimmed = longText.slice(0, 6000);
+  const profile = {
+    skills: ['TypeScript'],
+    target_roles: ['Engineer'],
+    locations: ['Remote'],
+    excludes: [],
+    min_score: 70,
+    digest_enabled: false,
+    resume_text: trimmed,
+  };
+  const res = await saas().putProfile(profile);
+  assert.equal(res.profile.resume_text, trimmed);
+  assert.equal(sentBody?.resume_text, trimmed);
+  assert.equal((sentBody?.resume_text as string).length, 6000);
+});

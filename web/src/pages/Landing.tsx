@@ -136,6 +136,21 @@ const FORMS = [
   ['Beyond software', 'Banking, consulting, sales, operations, HR and support roles sit beside engineering.'],
 ] as const;
 
+const RANKING = [
+  [
+    'Filters applied first across the full index',
+    'We first apply your filters (country, work mode, experience, exclusions) to the full job index. Only postings that meet your criteria move forward.',
+  ],
+  [
+    'Every surviving job ranked by fit',
+    'We then rank every job that survives against your profile and resume (skills, titles, seniority and semantic similarity), not just the newest few thousand.',
+  ],
+  [
+    'Transparent match signals on the Jobs page',
+    'The jobs page shows which filters were applied and which skills matched each role, so you can see why each posting fits.',
+  ],
+] as const;
+
 const FAQ: { q: string; a: React.ReactNode }[] = [
   {
     q: 'Is it free?',
@@ -163,7 +178,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What happens to my data and my resume?',
-    a: <>You can browse and search jobs without an account. Your profile, pipeline, scores and drafts are kept in your account so every device shows the same; what you write is encrypted, we never sell your data or show ads, and deleting your account deletes all of it. <Link to="/help/privacy-and-deleting-your-account" className={a}>Privacy and deleting your account</Link> sums it up; the <Link to="/privacy" className={a}>privacy policy</Link> lists every field and processor.</>,
+    a: <>You can browse and search jobs without an account. Your profile, pipeline, scores and drafts are kept in your account so every device shows the same; what you write is encrypted, we never sell your data or show ads, and deleting your account deletes all of it. A bounded excerpt (first ~2,000 characters) of the resume text is stored with the account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting the account. <Link to="/help/privacy-and-deleting-your-account" className={a}>Privacy and deleting your account</Link> sums it up; the <Link to="/privacy" className={a}>privacy policy</Link> lists every field and processor.</>,
   },
   {
     q: 'How do I report a problem or suggest something?',
@@ -204,6 +219,17 @@ export function Landing() {
 
       <Band id="what" title="One application for everything." intro="Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
         <Bento jobs={thousands(totals.active_jobs)} />
+      </Band>
+
+      <Band id="ranking" title="Every job that fits you, ranked" intro="We first apply your filters to the full job index, then rank every surviving job against your profile and resume.">
+        <div className="mx-auto grid max-w-[980px] gap-4 sm:grid-cols-3">
+          {RANKING.map(([t, body]) => (
+            <div key={t} className="rounded-xl border border-border bg-card p-5 shadow-xs">
+              <h3 className="text-base font-semibold text-foreground">{t}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
+            </div>
+          ))}
+        </div>
       </Band>
 
       <Band id="differ" title="How we differ from auto-apply bots">

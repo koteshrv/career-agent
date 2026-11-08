@@ -17,6 +17,7 @@ import { ApiError } from '../lib/saas/client';
 import { DEFAULT_OPEN_TO, terms, type OpenTo, type SearchDefaults } from '../lib/jobQuery';
 import { countries, countryName } from '../lib/countries';
 import { useResumes } from '../lib/saas/hooks';
+import { readResumeText } from '../lib/resumeText';
 import { Link } from 'react-router-dom';
 
 /** '' clears a number field; anything else is read as a number. */
@@ -138,7 +139,10 @@ export function Profile() {
       const payload = kind === 'pdf' ? { name: file.name, kind, data: await fileToBase64(file) } : { name: file.name, kind, text: await file.text() };
       const list = await sendExtensionMessage<ResumeMeta[]>({ action: 'add_resume', payload }, 15_000);
       setResumes(list);
-      if (kind === 'pdf') change('resumeFileName', file.name);
+      if (kind === 'pdf') {
+        change('resumeFileName', file.name);
+        void readResumeText(file).then((t) => { if (t) change('resumeText', t); }).catch(() => {});
+      }
       if (kind === 'txt' || kind === 'md') change('resumeText', payload.text ?? '');
       setResumeNote(null);
       toast(kind === 'pdf' ? 'Resume added' : 'Added as a drafting base', 'success');
@@ -604,7 +608,7 @@ export function Profile() {
         title="Resumes"
         description={
           <>
-            The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. Everything here stays in the extension.
+            The PDF marked for uploads is attached when a form asks for a resume. A .tex resume becomes the template the AI rewrites for each job; .md and .txt add facts. A bounded excerpt (first ~2,000 characters) of the resume text is stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.
             {accountResumes.data && (
               <>
                 {' '}Your account keeps PDFs too, in{' '}

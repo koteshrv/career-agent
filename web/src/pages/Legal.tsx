@@ -70,7 +70,7 @@ export function Privacy() {
           <li>You can browse and search jobs without an account. Your profile, pipeline, match scores, drafts and saved answers need one: they are kept in your account, so every device you sign in on shows the same.</li>
           <li>An account stores your email address, your profile, your pipeline, the match scores for you, your drafts and saved answers, any resumes or documents you choose to keep, and your billing records. What you write yourself (your profile, notes, drafts and answers) is encrypted on our servers.</li>
           <li>Signing in with Google gives us only your name, email address, profile picture and Google account ID, and we use them only for your account.</li>
-          <li>AI features read only what each feature needs (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account.</li>
+          <li>AI features read only what each feature needs (see <a className={a} href="#ai">AI features</a>). The AI gets your resume’s text, not the file; a resume PDF is stored, encrypted, only if you keep it in your account. A bounded excerpt (first ~2,000 characters) of the resume text is stored with your account profile and used only to compute the matching embedding (also sent to the embedding model provider), deletable by deleting your account.</li>
           <li>We never sell your data, show ads, or apply to jobs for you.</li>
           <li>You can see, correct and delete your data. Deleting your account removes your access immediately; we erase its data within 90 days (kept only for fraud and billing checks until then, never used otherwise), except invoices, which tax law makes us keep.</li>
         </ul>
@@ -143,8 +143,10 @@ export function Privacy() {
           match score and whether push alerts are on. The server scores new postings against it (on Pro) and keeps the
           resulting match scores for 90 days. Scores you ask for with Evaluate with AI are kept with them, with the
           reasons, until you delete your account, so they and For you are the same on every device. To rank postings it
-          also keeps an embedding (a list of numbers) of your headline, summary, target roles and skills, made by
-          an AI model. If you fill them in, the profile also holds your job-search details: current and
+          also keeps an embedding (a list of numbers) of your headline, summary, target roles and skills, plus a bounded
+          excerpt (first ~2,000 characters) of your resume text, made by an AI model. This bounded excerpt is stored with
+          your account profile and used only to compute the matching embedding (also sent to the embedding model provider),
+          deletable by deleting your account. If you fill them in, the profile also holds your job-search details: current and
           expected CTC, notice period, cities, work mode, experience, graduation year and where you are open to working.
           Your expected CTC is used in match scoring, compared with a posting's stated pay; your current CTC is not.
           Cover letters, cold emails and tailored resumes never include your pay. The browser extension's answer drafts

@@ -69,6 +69,7 @@ export async function pullServerProfile(): Promise<ServerProfile | null> {
     const mine = p[field];
     if (v !== undefined && v !== null && (mine === undefined || mine === null || mine === '')) (fromServer as Record<string, unknown>)[field] = v;
   }
+  if (profile.resume_text && !p.resumeText) fromServer.resumeText = profile.resume_text;
   if ((profile.headline && profile.headline !== p.headline) || (profile.skills?.length && profile.skills.join() !== p.skills.join()) || Object.keys(fromServer).length) {
     saveStoredProfile({ ...p, ...fromServer, headline: profile.headline || p.headline, skills: profile.skills?.length ? profile.skills : p.skills });
   }
@@ -82,6 +83,8 @@ export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Pro
   const p = getStoredProfile();
   const d = readSearchDefaults();
   const place = profilePlace(p, d);
+  const rawResume = extra.resume_text !== undefined ? extra.resume_text : (p.resumeText || current?.resume_text);
+  const resume_text = rawResume?.trim() ? rawResume.trim().slice(0, 6000) : undefined;
   const body: ServerProfile & Extras = {
     ...MATCH_DEFAULTS,
     // Off unless the user turned it on (Settings › Notifications); the API's default is off too.
@@ -94,8 +97,10 @@ export async function pushServerProfile(extra: Partial<ServerProfile> = {}): Pro
     locations: terms(d.location).length ? terms(d.location) : place.cities,
     excludes: terms(d.excludes),
     ...(place.country ? { country: place.country } : {}),
+    ...(resume_text ? { resume_text } : {}),
     ...extrasOf(p),
     ...extra,
+    ...(resume_text ? { resume_text } : {}),
   };
   return (await saas().putProfile(body)).profile;
 }

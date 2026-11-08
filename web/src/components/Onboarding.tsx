@@ -62,7 +62,7 @@ export function Onboarding() {
       const text = await readResumeText(file);
       if (text.length < 50) throw new Error('No text could be read from that file. If it is a scan, export a text-based PDF and try again.');
       const res = await importResumeText(text.slice(0, 50_000));
-      const merged = mergeProfile(getStoredProfile(), { ...res.profile, resumeFileName: file.name }, false);
+      const merged = mergeProfile(getStoredProfile(), { ...res.profile, resumeFileName: file.name, resumeText: text }, false);
       imported.current = merged;
       setDraft(draftFrom(merged));
       setStep(2);

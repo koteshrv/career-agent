@@ -151,6 +151,7 @@ Response `204`. Cancels any subscription immediately (no further charges; no aut
 What the browser used to keep (career-agent-api `src/saas/sync.ts`, migration 0027):
 
 - `GET`/`PUT /v1/profile/details` — `{ details: { profile: CandidateProfile, filters: SearchDefaults, pins: string[] } }`.
+- `GET`/`PUT /v1/profile` — matching profile summary (`headline?`, `skills`, `target_roles`, `locations`, `excludes`, `country?`, `min_score`, `digest_enabled`, `digest_frequency?`, `push_enabled?`, `telegram_instant?`, `open_to?`, `resume_text?` max 6000 chars for matching embedding).
 - `GET /v1/pipeline` → `{ items: TrackedApplication[] }`; `PUT /v1/pipeline/:id` `{ item }`; `DELETE /v1/pipeline/:id` (idempotent).
 - `GET /v1/scores` → `{ scores: [{ id, score /* 0–100 */, verdict, reason, matches, gaps, scoredAt }] }`. `POST /v1/ai/evaluate` stores its results here.
 - `GET /v1/drafts` → `{ drafts: SavedDraft[] }`; `PUT /v1/drafts` `{ draft }` (the latest 24 are kept).
