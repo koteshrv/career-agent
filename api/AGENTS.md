@@ -1,6 +1,6 @@
 # AGENTS.md
 
-CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Redis, TypeScript, Node 24. Public job index (search, reports, telemetry), accounts, Razorpay billing (one paid plan, `pro`), and the AI layer (`/v1/ai/*`, matching, feed, resume/LaTeX, Telegram, digest, admin). Jobs are loaded by the seeder straight into Postgres (no ingest route here). Overview: [README.md](README.md). Other docs: [docs/README.md](docs/README.md).
+CareerAgent API (`api.careeragent.fyi`): Fastify 5 + Postgres 16 (pgvector) + Redis, TypeScript, Node 24. Public job index (search, reports, telemetry), accounts, Razorpay billing (two paid tiers, `plus` and `pro`, one-time passes), and the AI layer (`/v1/ai/*`, matching, feed, resume/LaTeX, Telegram, digest, admin). Jobs are loaded by the seeder straight into Postgres (no ingest route here). Overview: [README.md](README.md). Other docs: [docs/README.md](docs/README.md).
 
 ## Layout
 
@@ -32,7 +32,7 @@ Push to `main` -> CI (`ci.yml`: typecheck + tests) -> `docker-publish.yml` on `w
 
 ## Gotchas
 
-- Plan ids: `free` / `pro` only; legacy `basic` from old web builds is read as `pro` (billing.ts, admin.ts).
+- Plan ids: `free` / `plus` / `pro`; legacy `basic` from old web builds is read as `pro` (billing.ts, admin.ts, credits.ts).
 - Rate limiting is skipped when Redis is down (`/health` then says `degraded`); locally nothing sets `TRUSTED_IP_HEADER`, so no limits.
 - `api` has no published port in compose by design; the proxy is the only way in.
 

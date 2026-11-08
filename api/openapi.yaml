@@ -1745,9 +1745,9 @@ paths:
               properties:
                 plan:
                   type: string
-                  enum: [pro, basic]
+                  enum: [plus, pro, basic]
                   default: pro
-                  description: "`basic` (web builds before migration 0067) is read as `pro`."
+                  description: "Paid plan: `plus` or `pro`. `basic` (web builds before migration 0067) is read as `pro`."
                 interval:
                   type: string
                   enum: [month, quarter]
@@ -1977,11 +1977,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [currency, list, price, early, credits, validity_days, per_action]
+                required: [currency, list, price, early, credits, validity_days, per_action, tiers]
                 properties:
                   currency: { type: string, enum: [INR] }
-                  list: { type: number, example: 199 }
-                  price: { type: number, description: What a checkout started now charges., example: 149 }
+                  list: { type: number, example: 299 }
+                  price: { type: number, description: What a checkout started now charges for Pro., example: 249 }
                   early:
                     type: object
                     properties:
@@ -1991,6 +1991,23 @@ paths:
                       left: { type: integer, example: 163 }
                   credits: { type: integer, description: AI credits one pass includes., example: 400 }
                   validity_days: { type: integer, example: 30 }
+                  tiers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, list, price, credits, instant_alerts, offer]
+                      properties:
+                        id: { type: string, enum: [plus, pro] }
+                        name: { type: string, example: Plus }
+                        list: { type: number, example: 199 }
+                        price: { type: number, example: 149 }
+                        credits: { type: integer, example: 200 }
+                        instant_alerts: { type: boolean, example: false }
+                        offer:
+                          type: object
+                          required: [active]
+                          properties:
+                            active: { type: boolean }
                   per_action:
                     type: array
                     items:
@@ -2006,7 +2023,7 @@ paths:
       summary: Plans On Sale
       description: >
         Public. The plans checkout accepts, at the current price (major units; the whole amount, no
-        GST is charged; the Pro pass at its early-joiner price while spots remain, see /v1/pricing), Pro first. Only plans with a Razorpay plan id are listed. `credits` is each
+        GST is charged; Plus and Pro passes at current prices, see /v1/pricing), Pro first. Only plans with a Razorpay plan id are listed. `credits` is each
         plan's AI credits a month and `weights` what one call of each kind spends; an older API omits
         them. `free_credits` is Free's credits again, for older web builds.
       security: []
@@ -2025,8 +2042,8 @@ paths:
                       properties:
                         plan:
                           type: string
-                          enum: [pro, basic]
-                          description: "Pro; each entry is listed again as `basic` for web builds before 0067."
+                          enum: [pro, plus, basic]
+                          description: "Pro or Plus; each Pro entry is listed again as `basic` for web builds before 0067."
                         interval:
                           type: string
                           enum: [month]
@@ -2035,11 +2052,12 @@ paths:
                           enum: [INR]
                         amount:
                           type: integer
-                          example: 799
+                          example: 249
                   credits:
                     type: object
                     properties:
                       free: { type: integer, example: 10 }
+                      plus: { type: integer, example: 200 }
                       pro: { type: integer, example: 400 }
                       basic: { type: integer, example: 400, description: Mirrors pro, for web builds before 0067. }
                   weights:
@@ -2088,6 +2106,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SaasError'
+
+  /v1/cron/alerts:
+    post:
+      summary: Send Instant Job Alerts (cron)
+      description: >
+        Runs a cheap instant alert pass for Pro users with Telegram alerts or web push enabled.
+        Fetches Stage 1 job matches created since the user's last alert, filters by minimum score,
+        and sends via Telegram and web push (at most 10 per user per run). No LLM calls.
+        Answers `404` unless `x-cron-token` matches `CRON_TOKEN`.
+      security:
+        - cronToken: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users: { type: integer, example: 3 }
+                  alerts_sent: { type: integer, example: 12 }
+                  skipped: { type: integer, example: 1 }
+        '404':
+          description: No or wrong `x-cron-token`.
 
   /v1/cron/purge-deleted:
     post:

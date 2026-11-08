@@ -6,7 +6,7 @@ import { pool } from '../db';
 import { isValidUuid, secretEquals } from '../app';
 import { checkRateLimit } from '../redis';
 import { cleanReason } from './ai';
-import { accountFor } from './credits';
+import { accountFor, entitlementsFor } from './credits';
 import { sendEmail } from './email';
 import { cronAuthorized, minScoreSql, withRunLock } from './matching';
 
@@ -128,9 +128,11 @@ export async function runDigest(log: FastifyBaseLogger, weekday = new Date().get
     [weekday]
   );
   const byUser = new Map<string, DigestRow[]>();
-  for (const r of rows) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
   // Pro only: the plan rules live in billing, so the SQL above only narrows it to accounts with a subscription.
-  for (const userId of [...byUser.keys()]) if ((await accountFor(userId)).plan !== 'pro') byUser.delete(userId);
+  for (const userId of [...byUser.keys()]) {
+    const account = await accountFor(userId);
+    if (!entitlementsFor(account.plan).includes('instant_alerts')) byUser.delete(userId);
+  }
 
   let sent = 0, failed = 0, deferred = 0;
   for (const [userId, list] of byUser) {

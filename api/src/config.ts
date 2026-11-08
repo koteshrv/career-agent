@@ -79,11 +79,10 @@ export const config = {
   emailReplyTo: process.env.EMAIL_REPLY_TO ?? 'support@careeragent.fyi',
   // Circuit breaker on the mail provider's quota (Resend free tier: 100/day).
   emailDailyLimit: int('EMAIL_DAILY_LIMIT', 100),
-  // Pro, the one paid plan, monthly: the renewing subscription's price in rupees (the one-time pass is priced by
-  // src/saas/pricing.ts). The whole amount charged: no GST (CareerAgent is not GST-registered). Razorpay's plan
-  // (RAZORPAY_PLAN_PRO_INR_MONTH) must charge price x 100 paise; checkout answers 503 when it does not.
-  // PRICE_INR_BASIC_MONTHLY is the old name, still read (prod .env sets it).
-  priceInrProMonthly: int('PRICE_INR_PRO_MONTHLY', int('PRICE_INR_BASIC_MONTHLY', 199)),
+  // Two paid plans: plus and pro. The renewing subscription's price in rupees (the one-time pass is priced by
+  // src/saas/pricing.ts). The whole amount charged: no GST (CareerAgent is not GST-registered).
+  priceInrPlusMonthly: int('PRICE_INR_PLUS_MONTHLY', 199),
+  priceInrProMonthly: int('PRICE_INR_PRO_MONTHLY', int('PRICE_INR_BASIC_MONTHLY', 299)),
 };
 
 checkSecrets(config.jwtSecret, process.env.TURNSTILE_SECRET || '');

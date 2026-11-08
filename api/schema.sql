@@ -412,7 +412,8 @@ CREATE INDEX IF NOT EXISTS idx_ai_requests_user ON ai_requests(user_id, created_
 CREATE TABLE IF NOT EXISTS user_profiles (
     user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     profile JSONB NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_alert_at TIMESTAMP WITH TIME ZONE
 );
 
 -- One score per user per job: the primary key is what keeps a re-run of

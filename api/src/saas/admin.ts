@@ -7,7 +7,7 @@ import { deleteAccount } from './auth';
 import { geminiClient } from './ai';
 import { DAY_START } from './caps';
 import { accountFor, getUsage } from './credits';
-import { getSubscription } from './billing';
+import { getSubscription, type PaidPlan } from './billing';
 import { runDigestLocked } from './digest';
 import { countryScope, vectorReady } from './embed';
 import { runEmbeddingLocked, startMatchRun } from './matching';
@@ -32,23 +32,23 @@ export const audit = (admin: { email: string }, action: string, target: string |
 
 type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
 /** Extends the user's live admin pass of the same plan, else starts one (stacking after any live paid period). Shared with referral redemption. */
-export async function grantAdminPass(q: Q, userId: string, days: number, idPrefix = 'admin'): Promise<{ extended: boolean; subscriptionId: string }> {
+export async function grantAdminPass(q: Q, userId: string, days: number, idPrefix = 'admin', plan: PaidPlan = 'pro'): Promise<{ extended: boolean; subscriptionId: string }> {
   const extended = await q.query(
     `UPDATE subscriptions SET current_period_end = current_period_end + make_interval(days => $2::int), updated_at = now()
-     WHERE id = (SELECT id FROM subscriptions WHERE user_id = $1 AND provider = 'admin' AND plan = 'pro' AND status = 'active'
+     WHERE id = (SELECT id FROM subscriptions WHERE user_id = $1 AND provider = 'admin' AND plan = $3 AND status = 'active'
                  AND current_period_end > now() ORDER BY current_period_end DESC LIMIT 1)
      RETURNING id`,
-    [userId, days]
+    [userId, days, plan]
   );
   if (extended.rowCount) return { extended: true, subscriptionId: extended.rows[0].id };
   const ins = await q.query(
     `INSERT INTO subscriptions (user_id, provider, provider_subscription_id, plan, status, interval, currency, amount,
        current_period_start, current_period_end, cancel_at_period_end, once)
-     VALUES ($1, 'admin', $2, 'pro', 'active', 'month', 'INR', 0, now(),
+     VALUES ($1, 'admin', $2, $4, 'active', 'month', 'INR', 0, now(),
        -- Stacks after a live paid period, so a short grant never shortens what the user already paid for.
        GREATEST(now(), COALESCE((SELECT MAX(current_period_end) FROM subscriptions WHERE user_id = $1 AND status = 'active'), now()))
          + make_interval(days => $3::int), TRUE, TRUE) RETURNING id`,
-    [userId, `${idPrefix}_${randomUUID()}`, days]
+    [userId, `${idPrefix}_${randomUUID()}`, days, plan]
   );
   return { extended: false, subscriptionId: ins.rows[0].id };
 }
@@ -293,18 +293,19 @@ export async function adminRoutes(app: FastifyInstance) {
     schema: {
       body: {
         type: 'object', required: ['days'],
-        // plan: optional, always Pro; 'basic' is accepted from admin web builds before 0067.
-        properties: { plan: { type: 'string', enum: ['basic', 'pro'] }, days: { type: 'integer', minimum: 1, maximum: 3650 } },
+        // plan: optional, 'pro' default, 'plus' supported, 'basic' read as 'pro'.
+        properties: { plan: { type: 'string', enum: ['basic', 'pro', 'plus'] }, days: { type: 'integer', minimum: 1, maximum: 3650 } },
       },
     },
   }, async (request) => {
     const admin = await requireAdmin(request);
     const id = userId(request);
-    const b = request.body as { days: number };
+    const b = request.body as { days: number; plan?: string };
+    const plan: PaidPlan = b.plan === 'plus' ? 'plus' : 'pro';
     const { rows: u } = await pool.query('SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL', [id]);
     if (!u[0]) throw new SaasError(404, 'not_found', 'No such user.');
-    const { extended } = await grantAdminPass(pool, id, b.days);
-    await audit(admin, 'grant_pass', id, { plan: 'pro', days: b.days, extended });
+    const { extended } = await grantAdminPass(pool, id, b.days, 'admin', plan);
+    await audit(admin, 'grant_pass', id, { plan, days: b.days, extended });
     return { ok: true, subscription: await getSubscription(id) };
   });
 
