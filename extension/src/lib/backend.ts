@@ -230,7 +230,7 @@ export async function hostedResume(): Promise<StoredResume | null> {
 /** Saves the posting or post to the extension pipeline as Saved, which the dashboard reads over the bridge. Nothing is sent. */
 export async function queueJob(job: BoardJob): Promise<{ saved: true }> {
   const site = new URL(job.url).hostname.includes('naukri') ? 'naukri' : 'linkedin';
-  await addApplication({ title: job.title || job.page_title, company: job.company, url: job.url, atsProvider: site, status: 'SAVED', followUpDays: (await getSettings()).followUpDays });
+  await addApplication({ title: job.title || job.page_title, company: job.company, url: job.url, atsProvider: site, status: 'SAVED', notes: job.description.slice(0, 5000), followUpDays: (await getSettings()).followUpDays });
   return { saved: true };
 }
 
