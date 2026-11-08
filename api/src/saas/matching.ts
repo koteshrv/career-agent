@@ -56,7 +56,8 @@ const maxPerCompany = () => Math.max(envInt('MATCH_MAX_PER_COMPANY', 5), 1); // 
 const SCORE_RETENTION = '90 days';
 const LOOKBACK = '3 days';
 const BATCH = 20; // POST /v1/ai/evaluate's per-call maximum
-const KEYWORD_POOL = 4000; // stage 1's keyword path ranks only this many of the newest matches (see keyword())
+const KEYWORD_POOL = 4000; // text search (f.q) ranks ts_rank_cd on this many newest matches (see keyword())
+const VECTOR_FETCH = 1000; // vector retrieval candidate fetch limit (maximum ef_search)
 const CONCURRENCY = 3;
 const MATCH_LOCK = 727275; // migrate.ts holds 727274
 const EMBED_LOCK = 727276;
@@ -281,9 +282,9 @@ export async function stage1(
     const overlap = `(SELECT count(*) FROM unnest(j.skills) x WHERE x = ANY(${sk}::text[]))`;
     const pools: string[] = [];
     if (spellings.length) {
-      pools.push(`(SELECT id FROM (SELECT j.id, j.created_at, ${overlap} AS overlap ${from}
-          WHERE ${where} AND j.skills && ${sk}::text[] ORDER BY j.created_at DESC LIMIT ${nextK(KEYWORD_POOL)}) pool
-        ORDER BY overlap DESC, created_at DESC LIMIT ${nextK(fetch)})`);
+      pools.push(`(SELECT j.id ${from}
+          WHERE ${where} AND j.skills && ${sk}::text[]
+          ORDER BY ${overlap} DESC, j.created_at DESC LIMIT ${nextK(fetch)})`);
     }
     if (titleQuery) {
       pools.push(`(SELECT j.id ${from}
@@ -298,7 +299,8 @@ export async function stage1(
   };
   const vector = async (): Promise<any[] | null> => {
     if (!vec || search) return null; // a typed query is a literal filter: the keyword path answers it, the vector only scores its rows
-    const vp = [...params, vec, fetch];
+    const vFetch = Math.min(Math.max(fetch, VECTOR_FETCH), 1000);
+    const vp = [...params, vec, vFetch];
     const qv = `$${vp.length - 1}`;
     // A transaction of its own for the SET LOCALs; any error (an old pgvector without iterative scans) leaves the keyword path alone.
     const client = await pool.connect();
@@ -306,7 +308,7 @@ export async function stage1(
     try {
       await client.query('BEGIN');
       await client.query(`SET LOCAL hnsw.iterative_scan = relaxed_order`);
-      await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(fetch, 200), 1000)}`);
+      await client.query(`SET LOCAL hnsw.ef_search = ${Math.min(Math.max(vFetch, 200), 1000)}`);
       const res = await client.query(
         `${select}, 1 - (e.embedding <=> ${qv}::vector) AS similarity
          ${from} JOIN job_embeddings e ON e.job_id = j.id
