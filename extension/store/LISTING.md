@@ -5,9 +5,9 @@ the disclosures below against what the extension actually does.
 
 ## Store listing
 
-**Name** (from the manifest, 61 of 75 chars)
+**Name** (from the manifest, 54 of 75 chars)
 
-    CareerAgent: AI Job Application Autofill, Fit Score & Tracker
+    careeragent.fyi: AI Job Application Autofill & Tracker
 
 **Summary** (the manifest description, 107 of 132 chars)
 
@@ -19,29 +19,29 @@ the disclosures below against what the extension actually does.
 
 **Description**
 
-    CareerAgent fills in job application forms from your profile, scores how well you fit a job before you apply, and tracks every application you send. It works in Chrome's side panel, beside the page you are on.
+    careeragent.fyi fills in job applications for you, tells you how well you fit a role before you apply, and keeps track of every application you send. It runs in Chrome's side panel, right beside the page you are on.
 
     AUTOFILL
-    • Sign in to your CareerAgent account, open an application on Greenhouse, Lever, Ashby or Workday, then press Autofill in the side panel. Any other careers page works the same way from the toolbar button or Alt+Shift+F.
-    • Fills your name, contact details, profile links, work authorization, current company and experience, and attaches your resume PDF.
-    • Fills the fields Indian employers ask for: current and expected CTC in LPA and notice period in days.
-    • AI drafts answers to open questions such as "Why do you want to work here?", and matches unusual questions to your profile.
-    • Shows what it filled and which required fields are still empty, so you can check the form.
+    • Sign in, open an application, and press Autofill. It works on Greenhouse, Lever, Ashby and Workday, and on any other careers page from the toolbar button or Alt+Shift+F.
+    • Fills your name, contact details, links, work authorization, current company and experience, and attaches your resume PDF.
+    • Handles the questions Indian employers ask: current and expected CTC in LPA, and notice period in days.
+    • AI drafts answers to open questions like "Why do you want to work here?" and matches unusual questions to your profile.
+    • Shows what it filled and which required fields are still empty.
     • It never clicks Submit. You review the form and submit it yourself.
 
     KNOW YOUR FIT
-    • "Evaluate with AI" scores the open job against your profile: a score out of 100, what you bring and what they also want. It costs 0.5 AI credits and only runs when you press it.
+    • "Evaluate with AI" scores the open job against your profile out of 100, with what you bring and what they also want. It costs 0.5 AI credits and runs only when you press it.
 
     SAVE AND TRACK
-    • "Save to pipeline" adds the job you are looking at, on any site, including LinkedIn and Naukri job pages. The job text is kept in the notes.
-    • Applications are marked Applied when you autofill or when a supported site confirms your submission. The toolbar badge reminds you when a follow-up is due.
-    • Your pipeline and profile stay in sync with the careeragent.fyi dashboard open in the same browser.
+    • "Save to pipeline" adds the job you are looking at from any site, including LinkedIn and Naukri job pages.
+    • Jobs are marked Applied when you autofill or when a supported site confirms your submission. The toolbar badge tells you when a follow-up is due.
+    • Your pipeline and profile stay in sync with the careeragent.fyi dashboard in the same browser.
 
-    YOUR AI CREDITS
-    • Settings shows this month's AI credits and what they went on. Autofill, saving and AI features need a free CareerAgent account, and free accounts include credits every month.
+    AI CREDITS
+    • Settings shows this month's AI credits and what they were spent on. A free careeragent.fyi account is required, and free accounts get credits every month.
 
     PRIVACY
-    Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching: only the form's question labels and options are. Anonymous data sharing is on by default after a first-run notice and has one switch in Settings; turning it off stops it.
+    Your profile, resumes, saved answers and pipeline are stored in your browser. Your profile values are never sent for AI matching, only the form's question labels and options. Anonymous data sharing is on by default after a first-run notice and has one switch in Settings.
 
 **Screenshots** (1280×800, 24-bit PNG, no alpha), in this order. Each is a capture of the side panel (images generated 2026-11-08) running in a real
 browser on a real public job posting (Gruve, Junior Network Engineer, via its Greenhouse application form), with a sample profile (Alex Rivera, alex.rivera@example.com) and a stand-in AI backend (the fit score and drafted answer are canned, no production API or real account is used), with

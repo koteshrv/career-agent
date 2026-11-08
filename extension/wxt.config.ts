@@ -9,7 +9,7 @@ const DESCRIPTION = 'Fill any job application in one click. AI drafts the tricky
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: ({ browser, mode }) => ({
-    name: 'CareerAgent: AI Job Application Autofill, Fit Score & Tracker',
+    name: 'careeragent.fyi: AI Job Application Autofill & Tracker',
     // Store copy: what it does, no more. Chrome caps this at 132 characters (tests/connect.test.ts checks).
     description: DESCRIPTION,
     // The Web Store listing links its privacy policy field to PRIVACY_URL (src/lib/api.ts) as well.
