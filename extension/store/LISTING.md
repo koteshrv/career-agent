@@ -75,7 +75,7 @@ YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that U
 
 ### Single purpose
 
-    CareerAgent helps you apply for jobs: it fills in job application forms from your saved profile and keeps track of the jobs you save and apply to.
+    Help people apply for jobs: fill in job application forms from the user's saved profile, and keep track of the jobs they save and apply to.
 
 ### Permission justifications
 
@@ -83,7 +83,7 @@ YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that U
 |---|---|
 | `storage` | Keeps the user's profile, saved answers, resumes, job pipeline, settings, CareerAgent sign-in token and, on the device in chrome.storage.local, so forms can be filled and applications tracked. |
 | `unlimitedStorage` | Resumes are stored as PDFs (up to 5 MB each, several allowed) so autofill can attach them to application forms; a few of them pass the default 10 MB local storage quota. |
-| `activeTab` | When the user clicks the toolbar button or presses Alt+Shift+F on an application form outside the four listed ATS hosts (another application form or a company's own careers page), it gives temporary access to that one tab so the extension can read the posting's title and company and fill the form. The side panel also reads that tab's URL and title to show which job is open. No access to any other tab or site. |
+| `activeTab` | When the user clicks the toolbar button or presses Alt+Shift+F on a job application page, it gives temporary access to that one tab so the extension can read the posting's title and company and fill the form. The side panel also reads that tab's URL and title to show which job is open. No access to any other tab or site. |
 | `sidePanel` | The toolbar button opens the extension's assistant (this job, pipeline, settings) in Chrome's side panel instead of a popup, so it stays open beside the page. It adds no site access. |
 | Hosts `https://*/*`, `http://*/*` | The side panel reads the open tab's URL and page to find the job posting and to autofill the application form on any company careers page, including forms embedded from another site (a Greenhouse or Lever form inside a company's own page). Without host access Chrome hides the tab's URL and blocks the packaged script. Only the tab the user has open is read, and only while the side panel is open; the posting text is sent to CareerAgent only when the user clicks Evaluate with AI, Save or Autofill. The extension never clicks Submit. |
 | `scripting` | Injects the extension's own packaged autofill script (content-scripts/content.js) into the tab granted by activeTab, on that click only. No code is fetched or built at runtime. |
@@ -92,7 +92,7 @@ YouTube link, so upload the MP4 to YouTube (public or unlisted) and paste that U
 
 **Dashboard host permission field** (one box for all hosts, ≤1,000 chars; the older text there mentioned a LinkedIn/Naukri Save button, which no longer exists):
 
-    The side panel reads the tab the user has open (its URL, the job posting, an application form embedded from another site) so it can show the job and autofill the form on any company careers page; without host access Chrome hides the tab URL and blocks the packaged script. Nothing is read in the background and the extension never clicks Submit. Posting text goes to CareerAgent only when the user clicks Evaluate with AI, Save or Autofill. On greenhouse.io, lever.co, ashbyhq.com and myworkdayjobs.com the autofill script shows the Autofill panel, fills the form, offers AI drafts beside open questions and marks the job Applied once the site confirms it. api.careeragent.fyi is CareerAgent's own API, called only when the user is signed in, for AI matching of form questions and answer drafts.
+    The extension works on any job application page, so it needs access to the sites the user visits. When the user opens the side panel, it reads the open tab (its URL, the job posting, and any application form embedded from another site) to show the job and to autofill the form. Without host access Chrome hides the tab's URL and blocks the packaged autofill script. It reads only the tab the user has open, nothing in the background, and never clicks Submit. Posting text goes to CareerAgent only when the user clicks Evaluate with AI, Save or Autofill. api.careeragent.fyi is CareerAgent's own API, called only when the user is signed in, for AI matching of form questions and answer drafts.
 
 Not a permission, but reviewers ask: `externally_connectable` lets only `https://careeragent.fyi` and
 `https://jobs.careeragent.fyi` message the extension, so the user's dashboard can sign the extension in and sync the
