@@ -3,7 +3,7 @@ import pkg from './package.json';
 
 // The CareerAgent API: AI when signed in, and opt-in anonymous stats.
 const API_HOST = 'https://api.careeragent.fyi';
-const DESCRIPTION = 'Fill job applications in one click on Greenhouse, Lever, Ashby and Workday. AI drafts the tricky answers. Save and track every job.';
+const DESCRIPTION = 'Fill any job application in one click. AI drafts the tricky answers. Save and track every job you apply to.';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
