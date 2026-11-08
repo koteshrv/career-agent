@@ -103,11 +103,6 @@ export function cronAuthorized(request: FastifyRequest, reply: FastifyReply): bo
 
 const patterns = (terms: string[]) => terms.map((t) => `%${escapeLike(t)}%`);
 
-/** A JSONB number at `path`, else NULL (the seeder writes metadata straight to Postgres, unvalidated). */
-const jsonNum = (path: string) => `CASE WHEN jsonb_typeof(${path}) = 'number' THEN (${path})::text::numeric END`;
-/** Years of experience a job asks for: the AI's field, else the seeder's rule-based one (structured_metadata.rules). */
-const yoeSql = (k: 'yoe_min' | 'yoe_max') =>
-  `COALESCE(${jsonNum(`j.structured_metadata->'${k}'`)}, ${jsonNum(`j.structured_metadata->'rules'->'${k}'`)})`;
 const YOE_SLACK = 2;
 
 /**
@@ -142,8 +137,8 @@ function hardFilters(p: Profile, next: (v: unknown) => string): string {
   const yoe = p.total_yoe ?? (p.fresher ? 0 : undefined);
   if (yoe !== undefined) {
     const y = next(yoe);
-    where += ` AND (${yoeSql('yoe_min')} IS NULL OR ${yoeSql('yoe_min')} <= ${y}::numeric + ${YOE_SLACK})
-      AND (${yoeSql('yoe_max')} IS NULL OR ${yoeSql('yoe_max')} >= ${y}::numeric - ${YOE_SLACK})`;
+    where += ` AND (j.yoe_min IS NULL OR j.yoe_min <= ${y}::numeric + ${YOE_SLACK})
+      AND (j.yoe_max IS NULL OR j.yoe_max >= ${y}::numeric - ${YOE_SLACK})`;
   }
   return where;
 }
