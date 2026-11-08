@@ -15,6 +15,15 @@ describe('merging what each frame reports', () => {
     assert.equal(m.url, 'https://gruve.ai/careers/?gh_jid=1');
     assert.equal(m.description!.length, 900);
   });
+  it('prefers the ATS frame over the company page that also reads as Greenhouse (gh_jid in its URL)', () => {
+    const top = job({ title: 'Shape the future with Gruve', company: 'Static', atsType: 'greenhouse', url: 'https://gruve.ai/careers/?gh_jid=1' });
+    const frame = job({ title: 'L2 Cloud Engineer', company: 'Gruve', atsType: 'greenhouse', url: 'https://job-boards.greenhouse.io/embed/job_app?for=gruve&token=1' });
+    for (const jobs of [[top, frame], [frame, top]]) {
+      const m = mergeJobs(jobs, 'https://gruve.ai/careers/?gh_jid=1')!;
+      assert.equal(m.title, 'L2 Cloud Engineer');
+      assert.equal(m.company, 'Gruve');
+    }
+  });
   it('is the same job whichever frame answers first', () => {
     const a = job({ title: 'A', atsType: 'greenhouse', url: 'https://gruve.ai/p' }), b = job({ title: 'Careers', url: 'https://gruve.ai/p' });
     assert.deepEqual(mergeJobs([a, b], 'https://gruve.ai/p'), mergeJobs([b, a], 'https://gruve.ai/p'));

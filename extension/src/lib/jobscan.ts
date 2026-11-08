@@ -3,6 +3,8 @@ import { requestTab } from './messages';
 
 const JUNK_COMPANY = /^(job_?app|careers?|jobs?|company|greenhouse employer|lever|ashby)$/i;
 const JUNK_TITLE = /^(job opportunity|position|careers?)$/i;
+const ATS_HOST = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com)$/;
+const onAts = (j: JobDetails) => { try { return ATS_HOST.test(new URL(j.url).hostname); } catch { return false; } };
 const good = (j: JobDetails) => j.atsType !== 'generic' && !JUNK_TITLE.test(j.title.trim());
 
 /**
@@ -13,7 +15,8 @@ const good = (j: JobDetails) => j.atsType !== 'generic' && !JUNK_TITLE.test(j.ti
  */
 export function mergeJobs(jobs: JobDetails[], tabUrl: string): JobDetails | null {
   if (!jobs.length) return null;
-  const best = { ...(jobs.find(good) ?? jobs[0]) };
+  // A company page that embeds the form also matches (gh_jid in its URL) and reads its own heading and a stray .company element; the frame on the ATS host knows the real posting.
+  const best = { ...(jobs.find((j) => good(j) && onAts(j)) ?? jobs.find(good) ?? jobs[0]) };
   const description = jobs.map((j) => j.description ?? '').sort((a, b) => b.length - a.length)[0];
   if (description) best.description = description;
   if (!best.company || JUNK_COMPANY.test(best.company.trim())) best.company = jobs.map((j) => j.company).find((c) => c && !JUNK_COMPANY.test(c.trim())) ?? best.company;

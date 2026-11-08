@@ -8,8 +8,8 @@ export default defineContentScript({
   matches: ['https://www.linkedin.com/feed/*', 'https://www.linkedin.com/posts/*'],
   runAt: 'document_idle',
   main() {
-    // Stable anchors: LinkedIn's class names are hashed, its data-view-name attributes are not.
-    const ANCHOR = '[data-view-name="feed-comment-button"], [data-view-name="feed-share-button"], [data-view-name="feed-send-as-message-button"]';
+    // Class names are hashed; aria-labels (and older data-view-name) are not.
+    const ANCHOR = 'button[aria-label="Comment"], button[aria-label="Repost"], a[aria-label="Send"], [data-view-name="feed-comment-button"], [data-view-name="feed-share-button"], [data-view-name="feed-send-as-message-button"]';
     installBrand();
     function inject() {
       for (const native of document.querySelectorAll<HTMLElement>(ANCHOR)) {
