@@ -569,6 +569,29 @@ export const exactRankKey = (profile: Profile, filters: CandidateFilters = {}, j
 export const exactSnapKey = (userId: string, ver: string, profile: Profile, filters: CandidateFilters = {}, jobsMarker = "") =>
   `exact:snap:${userId}:${ver}:${exactRankKey(profile, filters, jobsMarker)}`;
 
+// Shared by the feed (query string) and rank-all (JSON body) so both hash to the same snapshot key.
+export function parseCandidateFilters(raw: Record<string, unknown>): CandidateFilters {
+  const q = Object.fromEntries(Object.entries(raw ?? {}).map(([k, v]) => [k, v == null ? undefined : String(v)])) as Record<string, string | undefined>;
+  const filters: CandidateFilters = {};
+  if (q.q?.trim()) filters.q = q.q.trim().slice(0, 200);
+  if (q.company?.trim()) filters.company = q.company.trim().slice(0, 100);
+  if (q.country) {
+    if (!/^[A-Za-z]{2}$/.test(q.country)) throw new SaasError(400, 'invalid_input', '`country` must be a two-letter code.');
+    filters.country = q.country.toUpperCase();
+  }
+  if (q.workplace_type) {
+    if (!['onsite', 'hybrid', 'remote'].includes(q.workplace_type)) throw new SaasError(400, 'invalid_input', '`workplace_type` must be onsite, hybrid or remote.');
+    filters.workplace_type = q.workplace_type;
+  }
+  if (q.posted_within_days) {
+    const d = parseInt(q.posted_within_days, 10);
+    if (!(d >= 1) || d > 3650) throw new SaasError(400, 'invalid_input', '`posted_within_days` must be a positive integer.');
+    filters.posted_within_days = d;
+  }
+  if (q.include_hidden === '1' || q.include_hidden === 'true') filters.include_hidden = true;
+  return filters;
+}
+
 export type CandidateRankItem = {
   id: string;
   gk: string;
@@ -961,7 +984,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     if (!profile) throw new SaasError(400, "invalid_input", "Profile not found.");
 
     const body = (request.body as { filters?: CandidateFilters } | undefined) ?? {};
-    const filters: CandidateFilters = body.filters ?? {};
+    const filters = parseCandidateFilters((body.filters ?? {}) as Record<string, unknown>);
 
     // 1. Per-user cooldown: default 3 builds per 24 hours (env: RANK_ALL_DAILY)
     const dailyLimit = parseInt(process.env.RANK_ALL_DAILY || "3", 10) || 3;
@@ -1130,23 +1153,7 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
     const user = await requireUser(request);
     const q = request.query as Record<string, string | undefined>;
     const int = (v: string | undefined, def: number, min: number, max: number) => Math.min(Math.max(parseInt(v ?? '', 10) || def, min), max);
-    const filters: CandidateFilters = {};
-    if (q.q?.trim()) filters.q = q.q.trim().slice(0, 200);
-    if (q.company?.trim()) filters.company = q.company.trim().slice(0, 100);
-    if (q.country) {
-      if (!/^[A-Za-z]{2}$/.test(q.country)) throw new SaasError(400, 'invalid_input', '`country` must be a two-letter code.');
-      filters.country = q.country.toUpperCase();
-    }
-    if (q.workplace_type) {
-      if (!['onsite', 'hybrid', 'remote'].includes(q.workplace_type)) throw new SaasError(400, 'invalid_input', '`workplace_type` must be onsite, hybrid or remote.');
-      filters.workplace_type = q.workplace_type;
-    }
-    if (q.posted_within_days) {
-      const d = parseInt(q.posted_within_days, 10);
-      if (!(d >= 1) || d > 3650) throw new SaasError(400, 'invalid_input', '`posted_within_days` must be a positive integer.');
-      filters.posted_within_days = d;
-    }
-    if (q.include_hidden === '1' || q.include_hidden === 'true') filters.include_hidden = true;
+    const filters = parseCandidateFilters(q);
     const limit = int(q.limit, 50, 1, 200), offset = int(q.offset, 0, 0, 1000);
     // below_min=N: also return up to N of the best candidates under the profile's min_score, as `below_min` (first page only).
     const belowMin = q.below_min ? int(q.below_min, 0, 0, 20) : 0;
