@@ -1674,6 +1674,208 @@ paths:
         '404':
           description: No such saved search on this account.
 
+  /v1/follows:
+    get:
+      summary: Followed Companies
+      description: >
+        Every plan. Newest first, with `new_count` (jobs created since `last_seen_at`, at most 30 days back, capped at
+        99 with `new_count_capped`). `push_enabled` is false with `push_reason` when the Telegram push will not
+        happen: `upgrade_required` (Pro only) or `telegram_not_linked`. `Cache-Control: no-store`.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The follows and the cap.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  follows:
+                    type: array
+                    items: { $ref: '#/components/schemas/Follow' }
+                  max: { type: integer, example: 10 }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      summary: Follow a Company
+      description: >
+        Idempotent per company (case-insensitive): following again answers `200` with the existing follow and applies
+        `push` if sent. At most 10 follows per account on every plan (`409 limit_reached`). `push` (default true) is
+        stored for everyone but delivered to Telegram for Pro only, with the same 30 a day / 10 an hour message caps
+        as match alerts, batched at 10 jobs per message.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company]
+              additionalProperties: false
+              properties:
+                company: { type: string, minLength: 1, maxLength: 120 }
+                push: { type: boolean }
+      responses:
+        '201':
+          description: Followed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Follow' }
+        '200':
+          description: Already followed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Follow' }
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: "`code: limit_reached`: 10 companies are followed already."
+
+  /v1/follows/{id}:
+    delete:
+      summary: Unfollow a Company
+      security:
+        - sessionCookie: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Unfollowed. }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404': { description: No such follow on this account. }
+
+  /v1/follows/{id}/seen:
+    post:
+      summary: Mark a Follow as Looked At
+      description: Sets `last_seen_at` to now, so `new_count` restarts at 0.
+      security:
+        - sessionCookie: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404': { description: No such follow on this account. }
+
+  /v1/search-alerts:
+    get:
+      summary: Saved-Search Alerts
+      description: "Every plan. Newest first; `new_count` and `push_*` as for `GET /v1/follows`. `Cache-Control: no-store`."
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: The alerts and the cap.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerts:
+                    type: array
+                    items: { $ref: '#/components/schemas/SearchAlert' }
+                  max: { type: integer, example: 5 }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      summary: Create a Saved-Search Alert
+      description: >
+        Like `POST /v1/searches` (same `params`, which must contain at least one filter that narrows jobs: `q`, `nl`,
+        `company`, `country`, `workplace_type`, ...), plus `push`. At most 5 per account on every plan
+        (`409 limit_reached`). Telegram push is Pro only. Alerts look at jobs created after creation, never the backlog.
+        Applied to alerts: q, match, nl, company, exclude, country (code only), workplace_type, location, cities, skills,
+        job_category, seniority, employment_type, ats_provider, yoe_min/yoe_max; other keys are stored but do not narrow.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [params]
+              additionalProperties: false
+              properties:
+                name: { type: string, maxLength: 80 }
+                params: { $ref: '#/components/schemas/SavedSearchParams' }
+                push: { type: boolean }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchAlert' }
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          description: "`code: limit_reached`: 5 alerts exist already."
+
+  /v1/search-alerts/{id}:
+    patch:
+      summary: Update a Saved-Search Alert
+      description: >
+        Any of `name` (null clears it), `params`, `push`. New `params` restart the alert: `last_seen_at` and the
+        delivery watermark move to now.
+      security:
+        - sessionCookie: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, nullable: true, maxLength: 80 }
+                params: { $ref: '#/components/schemas/SavedSearchParams' }
+                push: { type: boolean }
+      responses:
+        '200':
+          description: The updated alert.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchAlert' }
+        '400':
+          $ref: '#/components/responses/SaasBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404': { description: No such alert on this account. }
+    delete:
+      summary: Delete a Saved-Search Alert
+      security:
+        - sessionCookie: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Deleted. }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404': { description: No such alert on this account. }
+
+  /v1/search-alerts/{id}/seen:
+    post:
+      summary: Mark a Saved-Search Alert as Looked At
+      description: Sets `last_seen_at` to now, so `new_count` restarts at 0.
+      security:
+        - sessionCookie: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done. }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404': { description: No such alert on this account. }
+
   /v1/feedback:
     post:
       summary: Send a report (bug, bad job, idea)
@@ -2217,7 +2419,10 @@ paths:
       description: >
         Runs a cheap instant alert pass for Pro users with Telegram alerts or web push enabled.
         Fetches Stage 1 job matches created since the user's last alert, filters by minimum score,
-        and sends via Telegram and web push (at most 10 per user per run). No LLM calls.
+        and sends via Telegram and web push (at most 10 per user per run). No LLM calls. Then a follow pass for Pro
+        users with Telegram linked: new jobs (created after each row's watermark) of followed companies and
+        saved-search alerts with push on, grouped per company/search in messages of at most 10 jobs, under the same
+        Telegram caps and the same already-alerted dedupe; the result carries `follow: {users, groups, jobs}`.
         Answers `404` unless `x-cron-token` matches `CRON_TOKEN`.
       security:
         - cronToken: []
@@ -3233,6 +3438,42 @@ components:
         employment_type: { type: string }
         include_hidden: { type: boolean }
         anywhere: { type: boolean }
+
+    PushState:
+      type: object
+      properties:
+        push: { type: boolean, description: The stored wish. }
+        push_enabled: { type: boolean, description: Whether a cron tick will deliver it (Pro, Telegram linked, push on). }
+        push_reason:
+          type: string
+          nullable: true
+          enum: [upgrade_required, telegram_not_linked]
+    NewCount:
+      type: object
+      properties:
+        new_count: { type: integer, maximum: 99 }
+        new_count_capped: { type: boolean }
+        last_seen_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+
+    Follow:
+      allOf:
+        - { $ref: '#/components/schemas/PushState' }
+        - { $ref: '#/components/schemas/NewCount' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            company: { type: string }
+
+    SearchAlert:
+      allOf:
+        - { $ref: '#/components/schemas/PushState' }
+        - { $ref: '#/components/schemas/NewCount' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string, nullable: true }
+            params: { $ref: '#/components/schemas/SavedSearchParams' }
 
     Company:
       type: object

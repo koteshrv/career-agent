@@ -18,3 +18,30 @@ CREATE TABLE IF NOT EXISTS autofill_label_seen (
 -- 0072_alerts_last_alert_at:
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS last_alert_at TIMESTAMP WITH TIME ZONE;
 
+
+-- 0074_follow_alerts: user-private tables, read and written on the primary only. Create them on the Pi only if the
+-- publication is FOR ALL TABLES (then the subscriber needs them to exist); otherwise skip. Same statements as the migration.
+CREATE TABLE IF NOT EXISTS followed_companies (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    company_key VARCHAR(120) NOT NULL,          -- lower(trim(company)): what idx_jobs_active_company is keyed on
+    company_name VARCHAR(120) NOT NULL,
+    push BOOLEAN NOT NULL DEFAULT TRUE,
+    last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_checked_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, company_key)
+);
+CREATE INDEX IF NOT EXISTS idx_followed_companies_push ON followed_companies (user_id) WHERE push;
+CREATE TABLE IF NOT EXISTS search_alerts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(80),
+    params JSONB NOT NULL,                      -- same keys as saved_searches.params
+    push BOOLEAN NOT NULL DEFAULT TRUE,
+    last_seen_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_checked_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_search_alerts_user ON search_alerts (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_search_alerts_push ON search_alerts (user_id) WHERE push;

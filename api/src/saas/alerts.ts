@@ -4,7 +4,9 @@ import { accountFor, entitlementsFor } from './credits';
 import { DEFAULT_MIN_SCORE, type Profile } from './profile';
 import { stage1, cronAuthorized, withRunLock, type Candidate } from './matching';
 import { matchesUrl, matchPushText, pushToUser, type NewMatch } from './push';
-import { sendInstantAlerts, type AlertJob } from './telegram';
+import { sendFollowAlerts, sendInstantAlerts, type AlertJob } from './telegram';
+import { type AlertGroup, sinceFor, TICK_JOB_LIMIT } from './followAlerts';
+import { newJobsSince, type Source } from './follows';
 
 export const ALERTS_LOCK = 727278; // matching.ts holds 727275, 727276; digest.ts holds 727277
 
@@ -110,7 +112,64 @@ export async function runAlerts(log: FastifyBaseLogger): Promise<{ users: number
   return { users, alerted, jobs: totalJobs };
 }
 
-export const runAlertsLocked = (log: FastifyBaseLogger) => withRunLock(ALERTS_LOCK, () => runAlerts(log));
+interface FollowRow { user_id: string; id: string; kind: 'company' | 'search'; label: string; key: string | null; params: Record<string, unknown> | null; last_checked_at: Date }
+const MAX_FOLLOW_ROWS = 5000; // ponytail: 10 follows + 5 searches per Pro user; page this if Pro outgrows a few hundred users
+
+/**
+ * Follow / saved-search push (Pro, Telegram). Reads only rows with push on whose user has an unblocked Telegram link,
+ * then per row only the jobs created after its last_checked_at watermark (minus a short overlap, see sinceFor), through
+ * the created_at / company indexes: never the whole table. Per user the groups share the Telegram caps and the
+ * telegram_alerts dedupe (sendFollowAlerts). A watermark moves to the time this pass started only for groups that were
+ * fully delivered (or had nothing), so a capped or failed send is retried next tick without re-alerting what went out.
+ * Runs inside the same lock and cron route as runAlerts.
+ */
+export async function runFollowAlerts(log: FastifyBaseLogger): Promise<{ users: number; groups: number; jobs: number }> {
+  const startedAt = new Date();
+  const { rows } = await pool.query<FollowRow>(
+    `SELECT * FROM (
+       SELECT f.user_id, f.id::text, 'company' AS kind, f.company_name AS label, f.company_key AS key, NULL::jsonb AS params, f.last_checked_at
+       FROM followed_companies f WHERE f.push
+       UNION ALL
+       SELECT a.user_id, a.id::text, 'search', COALESCE(a.name, 'Saved search'), NULL, a.params, a.last_checked_at
+       FROM search_alerts a WHERE a.push
+     ) r
+     WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = r.user_id AND u.deleted_at IS NULL)
+       AND EXISTS (SELECT 1 FROM telegram_links t WHERE t.user_id = r.user_id AND t.blocked_at IS NULL)
+     ORDER BY user_id, kind, last_checked_at LIMIT ${MAX_FOLLOW_ROWS}`
+  );
+  const byUser = new Map<string, FollowRow[]>();
+  for (const r of rows) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
+
+  let users = 0, groups = 0, jobs = 0;
+  for (const [userId, sources] of byUser) {
+    try {
+      if (!entitlementsFor((await accountFor(userId)).plan).includes('instant_alerts')) continue;
+      users++;
+      const built: AlertGroup[] = [];
+      for (const r of sources) {
+        const src: Source = r.kind === 'company' ? { kind: 'company', key: r.key! } : { kind: 'search', params: r.params ?? {} };
+        try {
+          built.push({ id: r.id, kind: r.kind, label: r.label, jobs: await newJobsSince(src, sinceFor(new Date(r.last_checked_at), startedAt), TICK_JOB_LIMIT) });
+        } catch (err) {
+          log.warn({ err, userId, kind: r.kind }, 'Follow alert lookup failed'); // this source keeps its watermark
+        }
+      }
+      const done = await sendFollowAlerts(userId, built, log);
+      for (const g of built) if (g.jobs.length && done.has(g.id)) { groups++; jobs += g.jobs.length; }
+      for (const [kind, table] of [['company', 'followed_companies'], ['search', 'search_alerts']] as const) {
+        const ids = built.filter((g) => g.kind === kind && done.has(g.id)).map((g) => g.id);
+        if (ids.length) await pool.query(`UPDATE ${table} SET last_checked_at = $2 WHERE user_id = $1 AND id = ANY($3::uuid[])`, [userId, startedAt, ids]);
+      }
+    } catch (err) {
+      log.error({ err, userId }, 'Follow alerts pass failed for a user');
+    }
+  }
+  log.info({ users, groups, jobs }, 'Follow alerts run finished');
+  return { users, groups, jobs };
+}
+
+export const runAlertsLocked = (log: FastifyBaseLogger) =>
+  withRunLock(ALERTS_LOCK, async () => ({ ...(await runAlerts(log)), follow: await runFollowAlerts(log).catch((err) => { log.error({ err }, 'Follow alerts failed'); return null; }) }));
 
 export async function alertsRoutes(app: FastifyInstance) {
   await app.register(async (cron) => {

@@ -20,6 +20,7 @@ import { profileRoutes } from './profile';
 import { pushRoutes } from './push';
 import { referralLinkRoutes } from './referralLinks';
 import { SaasError, applySessionRefresh, extensionBearer, proxyAdmin } from './session';
+import { followRoutes } from './follows';
 import { searchRoutes } from './searches';
 import { storageRoutes } from './storage';
 import { syncRoutes } from './sync';
@@ -134,6 +135,7 @@ export async function saasPlugin(app: FastifyInstance) {
 
   await app.register(adminExtraRoutes);
   await app.register(searchRoutes);
+  await app.register(followRoutes);
   await app.register(referralLinkRoutes);
   await app.register(syncRoutes);
   await app.register(autofillReportRoutes);

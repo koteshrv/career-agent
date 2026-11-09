@@ -7,6 +7,7 @@ import { config } from '../config';
 import { checkRateLimit, redis } from '../redis';
 import { cleanReason } from './ai';
 import { accountFor, entitlementsFor } from './credits';
+import { type AlertGroup, dedupeGroups, groupMessages } from './followAlerts';
 import { requireUser, SaasError } from './session';
 
 /**
@@ -161,6 +162,48 @@ export async function sendInstantAlerts(
     }
   }
   return sent;
+}
+
+/**
+ * Follow / saved-search alerts for one Pro user (src/saas/alerts.ts runFollowAlerts): jobs already in telegram_alerts
+ * (match alerts too) or in an earlier group of this call are dropped, then each group goes out in messages of at most
+ * ALERT_BATCH jobs, under the same hourly/daily message caps as sendInstantAlerts. Returns the ids of the groups
+ * that are finished (all sent, or nothing new): the caller moves only those watermarks, so a group cut short by a cap
+ * or a failed send is looked at again next tick. Never throws.
+ */
+export async function sendFollowAlerts(userId: string, groups: AlertGroup[], log: FastifyBaseLogger): Promise<Set<string>> {
+  const done = new Set<string>();
+  try {
+    if (!bot()) return done;
+    if (!entitlementsFor((await accountFor(userId)).plan).includes('instant_alerts')) return done;
+    const { rows: link } = await pool.query('SELECT chat_id::text FROM telegram_links WHERE user_id = $1 AND blocked_at IS NULL', [userId]);
+    if (!link[0]) return done;
+    const ids = groups.flatMap((g) => g.jobs.map((j) => j.job_id));
+    const { rows: already } = ids.length
+      ? await pool.query<{ job_id: string }>('SELECT job_id::text FROM telegram_alerts WHERE user_id = $1 AND job_id = ANY($2::uuid[])', [userId, ids])
+      : { rows: [] as { job_id: string }[] };
+    let stopped = false;
+    for (const g of dedupeGroups(groups, new Set(already.map((r) => r.job_id)))) {
+      let complete: boolean = !stopped;
+      if (!stopped) {
+        for (const [text, covered] of groupMessages(g, config.webAppUrl)) {
+          if (!(await underLimits(userId))) { stopped = complete = false; break; }
+          const result = await sendTo(userId, link[0].chat_id, text, log);
+          if (result !== 'ok') { stopped = complete = false; break; }
+          await pool.query(
+            'INSERT INTO telegram_alerts (user_id, job_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING',
+            [userId, covered.map((j) => j.job_id)]
+          );
+          log.info({ userId, jobs: covered.length, kind: g.kind }, 'Telegram follow alert sent');
+          await sleep(40);
+        }
+      }
+      if (complete) done.add(g.id);
+    }
+  } catch (err: any) {
+    log.warn({ reason: String(err?.message ?? err), userId }, 'Telegram follow alert failed');
+  }
+  return done;
 }
 
 export async function telegramRoutes(app: FastifyInstance) {
