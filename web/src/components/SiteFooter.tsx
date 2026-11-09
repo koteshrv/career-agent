@@ -15,6 +15,7 @@ function FooterLinks() {
     <>
       <Wordmark />
       <Link to="/about" className={item}>About</Link>
+      <Link to="/methodology" className={item}>Methodology</Link>
       <Link to="/pricing" className={item}>Pricing</Link>
       {hosted && <Link to="/help/getting-started" className={item}>Help</Link>}
       {hosted && <Link to="/blog" className={item}>Blog</Link>}
