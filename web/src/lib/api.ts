@@ -140,6 +140,8 @@ export interface Job {
   source_url?: string | null;
   /** staffing | scam | ghost, on a job returned only because include_hidden=1 was sent. */
   hidden_reason?: string | null;
+  /** Badge-only listing quality hints from the API (closed, old, wide pay range, reposted). Never used to hide or rank. */
+  signals?: { code: string; text: string }[];
 }
 
 export interface CountryFacet {

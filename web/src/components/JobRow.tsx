@@ -75,6 +75,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
             {credit && <span>{credit.text}</span>}
           </p>
           {hidden && <p className="mt-3 text-xs text-muted-foreground">{hidden}</p>}
+          {job.signals?.length ? <p className="mt-2 truncate text-xs text-muted-foreground" title="Hints only. We never hide or rank down a listing for these.">{job.signals.map((s) => s.text).join(' · ')}</p> : null}
         </div>
       </div>
       <SaveButton job={job} className="absolute right-3 top-3" />
