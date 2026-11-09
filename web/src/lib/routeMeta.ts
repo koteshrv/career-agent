@@ -8,6 +8,7 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/analytics': { title: 'Job market explorer | CareerAgent', description: 'Open roles by city, skill, category, seniority and work mode, with live counts you can filter.' },
   '/status': { title: 'Status | CareerAgent', description: 'Live status of CareerAgent: website, API, job feed freshness, search, AI features and sign-in, with 24-hour uptime and incident notes.' },
   '/about': { title: 'About | CareerAgent', description: 'Who builds CareerAgent, how the job index is made, and how your data is handled.' },
+  '/methodology': { title: 'Ranking methodology | CareerAgent', description: 'How CareerAgent filters, ranks, and evaluates jobs against your profile and resume.' },
   '/pricing': { title: 'Pricing | CareerAgent', description: 'Free to browse. One Pro pass for 30 days adds AI match scores, tailored resumes and drafts. One-time payment, no auto-renew.' },
   '/privacy': { title: 'Privacy | CareerAgent', description: 'What the hosted CareerAgent stores, who processes it and where, how long it is kept, and your rights under India’s DPDP Act.' },
   '/terms': { title: 'Terms of service | CareerAgent', description: 'The agreement between you and CareerAgent, in plain words.' },

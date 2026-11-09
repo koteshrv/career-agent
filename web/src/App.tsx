@@ -36,6 +36,7 @@ const Logs = lazy(() => import('./pages/Logs').then((m) => ({ default: m.Logs })
 const Analytics = lazy(() => import('./pages/data/Analytics').then((m) => ({ default: m.Analytics })));
 const Status = lazy(() => import('./pages/data/Status').then((m) => ({ default: m.Status })));
 const About = lazy(() => import('./pages/About').then((m) => ({ default: m.About })));
+const Methodology = lazy(() => import('./pages/Methodology').then((m) => ({ default: m.Methodology })));
 const Privacy = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Privacy })));
 const Terms = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Terms })));
 const Contact = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Contact })));
@@ -107,6 +108,7 @@ function App() {
                         <Route path="/home" element={<Navigate to="/jobs" replace />} />
                         <Route path="/portals" element={<Navigate to="/companies" replace />} />
                         <Route path="/about" element={<About />} />
+                        <Route path="/methodology" element={<Methodology />} />
                         <Route path="/privacy" element={<Privacy />} />
                         <Route path="/terms" element={<Terms />} />
                         <Route path="/contact" element={<Contact />} />

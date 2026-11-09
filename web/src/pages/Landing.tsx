@@ -138,16 +138,16 @@ const FORMS = [
 
 const RANKING = [
   [
-    'Filters applied first across the full index',
-    'We first apply your filters (country, work mode, experience, exclusions) to the full job index. Only postings that meet your criteria move forward.',
+    'Deterministic scoring across the whole index',
+    'Scores every surviving job with the same formula as our feed estimates: skills 50%, target title 30%, experience 20%, similarity bonus, and seniority penalties. It is not an LLM reading each job.',
   ],
   [
-    'Every surviving job ranked by fit',
-    'We then rank every job that survives against your profile and resume (skills, titles, seniority and semantic similarity), not just the newest few thousand.',
+    'Honest build times',
+    'Scoring tens or hundreds of thousands of jobs takes from under a minute to several minutes depending on your filters. You can keep browsing while it builds in the background.',
   ],
   [
-    'Transparent match signals on the Jobs page',
-    'The jobs page shows which filters were applied and which skills matched each role, so you can see why each posting fits.',
+    '3 builds a day, kept for an hour',
+    'Plus and Pro members can run up to 3 ranking builds per day. Once completed, your ranked feed is kept ready for about an hour.',
   ],
 ] as const;
 
@@ -166,7 +166,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: 'Each job gets an estimate from your skills, target roles and experience, with the skills you have and the ones the job still wants. When you ask for an AI evaluation, the AI reads the whole posting against your profile and gives a score, the reasons and the gaps.',
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Paid members can run Rank everything to score all filtered jobs across the whole index. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -187,10 +187,11 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
 ];
 
 /** A section with its heading in a left column and the content beside it on wide screens. */
-function Band({ id, title, intro, panel, children }: { id: string; title: string; intro?: React.ReactNode; panel?: boolean; children: React.ReactNode }) {
+function Band({ id, tag, title, intro, panel, children }: { id: string; tag?: React.ReactNode; title: React.ReactNode; intro?: React.ReactNode; panel?: boolean; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id} className={cn('mx-auto mt-20 max-w-[1100px]', panel && 'rounded-2xl border border-border bg-muted/50 px-5 py-10 sm:px-12 sm:py-14')}>
       <div className="mx-auto max-w-[60ch] text-center">
+        {tag && <div className="mb-3">{tag}</div>}
         <h2 id={id} className="text-balance text-3xl font-semibold tracking-tight text-foreground">{title}</h2>
         {intro && <p className="mt-3 text-lg leading-relaxed text-muted-foreground">{intro}</p>}
       </div>
@@ -221,7 +222,12 @@ export function Landing() {
         <Bento jobs={thousands(totals.active_jobs)} />
       </Band>
 
-      <Band id="ranking" title="Every job that fits you, ranked" intro="We first apply your filters to the full job index, then rank every surviving job against your profile and resume.">
+      <Band
+        id="ranking"
+        tag={<span className="rounded-full bg-tint-lavender px-2.5 py-0.5 text-xs font-medium text-foreground">Plus and Pro</span>}
+        title="Don't just see the closest 1,000 jobs. See where all of them rank for you."
+        intro="The default feed shows the closest ~1,000 jobs by search. Rank everything scores every job that passes your filters (often 100k to 300k roles) with the same deterministic score the feed estimates use, and shows the best."
+      >
         <div className="mx-auto grid max-w-[980px] gap-4 sm:grid-cols-3">
           {RANKING.map(([t, body]) => (
             <div key={t} className="rounded-xl border border-border bg-card p-5 shadow-xs">
@@ -230,6 +236,9 @@ export function Landing() {
             </div>
           ))}
         </div>
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          See the scoring formula and test results in our <Link to="/methodology" className={a}>ranking methodology</Link>.
+        </p>
       </Band>
 
       <Band id="differ" title="How we differ from auto-apply bots">
@@ -250,6 +259,28 @@ export function Landing() {
                 </div>
               ))}
             </dl>
+          </div>
+        </div>
+
+        <div className="mx-auto mt-6 max-w-[980px] rounded-xl border border-border bg-card p-6 sm:p-8">
+          <h3 className="text-lg font-semibold text-foreground">What we never do</h3>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">No auto-submitting applications without you</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">The extension fills the form and stops there. You review every field and press submit yourself.</p>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">No invented experience in resumes</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Tailored resumes only reorder and reword your actual profile. Nothing is fabricated or added from outside your real background.</p>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">No selling your data</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">We never sell your resume or personal details to recruiters, third parties, or data brokers. Deleting your account deletes your data.</p>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-foreground">No subscription auto-renew</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Paid passes are one-time payments for 30 days with no automatic renewal. There is nothing to cancel.</p>
+            </div>
           </div>
         </div>
       </Band>

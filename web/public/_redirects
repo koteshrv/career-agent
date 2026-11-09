@@ -20,6 +20,7 @@
 /matches/:id / 200
 /portals /companies 301
 /about / 200
+/methodology / 200
 /pipeline / 200
 /pipeline/* / 200
 /drafts / 200

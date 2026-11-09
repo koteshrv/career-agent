@@ -57,7 +57,8 @@ export function About() {
             You tell it who you are once. It reads company career sites around the clock, drops what has closed, and
             shows you what fits first. Open a job and see where you match and where you do not. Tailor your resume, draft
             the letter, let the extension fill the form, and track it all in your pipeline. You stay in charge of every
-            application. CareerAgent never applies on your behalf.
+            application. CareerAgent never applies on your behalf. See our{' '}
+            <Link to="/methodology" className={a}>ranking methodology</Link> for how filters, estimate ranking, and AI reviews work.
           </p>
         </section>
 

@@ -21,7 +21,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What do Plus and Pro include?',
-    a: 'Plus is a 30-day pass with 200 AI credits, on top of everything in Free (search, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile. Pro gives 400 AI credits plus instant Telegram alerts for new job matches, checked every 15 minutes. Credits reset when your next pass starts; they do not roll over.',
+    a: 'Plus is a 30-day pass with 200 AI credits, on top of everything in Free (search, the pipeline and extension autofill): Rank everything across all filtered jobs, match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile. Pro gives 400 AI credits, Rank everything, plus instant Telegram alerts for new job matches, checked every 15 minutes. Credits reset when your next pass starts; they do not roll over.',
   },
   {
     q: 'Does it renew? Can I get a refund?',
@@ -46,6 +46,7 @@ const inr = (amount: number) => formatPrice({ amount, currency: 'INR', interval:
 
 /** What Pro adds, each with its own accent so the list scans by colour as well as by word. */
 const PRO_FEATURES: { icon: LucideIcon; tint: string; title: string; body: string }[] = [
+  { icon: Sparkles, tint: 'bg-tint-yellow', title: 'Rank everything', body: 'Scores every job passing your filters across the index, up to 3 builds a day.' },
   { icon: Target, tint: 'bg-tint-green', title: 'Match scores and fit summaries', body: 'See how a posting fits your resume before you spend time on it.' },
   { icon: FileText, tint: 'bg-tint-lavender', title: 'Tailored resumes', body: 'A resume rewritten for each job you pick, from your own experience.' },
   { icon: Mail, tint: 'bg-tint-pink', title: 'Cover letters, answers and outreach', body: 'Drafts and extension answers grounded in your profile.' },
@@ -164,6 +165,9 @@ function TierCard({ tier, days, currency, sessionExists, isCurrent, canUpgrade, 
           <Tick /> {tier.credits.toLocaleString('en-IN')} AI credits a month
         </li>
         <li className="flex items-center gap-2 text-foreground">
+          <Tick /> Rank everything (up to 3 builds a day)
+        </li>
+        <li className="flex items-center gap-2 text-foreground">
           <Tick /> Match scores and fit summaries
         </li>
         <li className="flex items-center gap-2 text-foreground">
@@ -238,6 +242,7 @@ function PricingPlans() {
     ['Search and filter every indexed job', <Tick key="f-search" />, <Tick key="p-search" />, <Tick key="pr-search" />],
     ['Pipeline and follow-up reminders on every device', <Tick key="f-pipe" />, <Tick key="p-pipe" />, <Tick key="pr-pipe" />],
     ['Autofill in the browser extension', <Tick key="f-auto" />, <Tick key="p-auto" />, <Tick key="pr-auto" />],
+    ['Rank everything across all jobs passing filters (3 builds a day)', <No key="f-rank" />, <Tick key="p-rank" />, <Tick key="pr-rank" />],
     ['AI credits', `${n(planCredits.free)} a month`, `${n(plusTier ? plusTier.credits : planCredits.plus)} for ${days} days`, `${n(total)} for ${days} days`],
     ['Match scores, tailored resumes, drafts and answers', 'Only what your credits cover', 'Across all your credits', 'Across all your credits'],
     ['Instant Telegram alerts for new matches, checked every 15 minutes', <No key="f-alert" />, <No key="p-alert" />, <Tick key="pr-alert" />],
@@ -304,6 +309,9 @@ function PricingPlans() {
               </li>
               <li className="flex items-center gap-2 text-foreground">
                 <Tick /> {n(planCredits.free)} AI credits a month
+              </li>
+              <li className="flex items-center gap-2 text-muted-foreground">
+                <No /> No full-index Rank everything
               </li>
               <li className="flex items-center gap-2 text-muted-foreground">
                 <No /> No instant alerts

@@ -1,0 +1,149 @@
+import { Link } from 'react-router-dom';
+import { Page, PageHeader } from '../components/ui/page';
+
+const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
+
+/**
+ * How CareerAgent filters, ranks, and evaluates jobs against candidate profiles.
+ * Explains the three stages: filters, deterministic estimate ranking, and optional AI review.
+ */
+export function Methodology() {
+  return (
+    <Page>
+      <PageHeader
+        title="Ranking methodology"
+        description="How CareerAgent finds, filters, ranks, and evaluates jobs from company career sites."
+      />
+
+      <div className="max-w-[68ch] space-y-10 text-sm leading-relaxed text-muted-foreground">
+        <section aria-labelledby="overview-title">
+          <h2 id="overview-title" className="text-lg font-medium text-foreground">Overview</h2>
+          <p className="mt-2">
+            CareerAgent indexes about 375,000 live jobs scraped directly from employers' career sites.
+            Instead of treating job matching as a black box, every candidate view runs through three distinct,
+            transparent steps: hard filters, deterministic estimate ranking, and optional deep AI review.
+          </p>
+        </section>
+
+        <section aria-labelledby="step-1-title" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-foreground">Step 1</span>
+            <h2 id="step-1-title" className="text-lg font-medium text-foreground">Candidate filters</h2>
+          </div>
+          <p>
+            Matching begins by filtering out jobs that do not fit your basic requirements. Filters are applied
+            first across the entire live index before any ranking or scoring takes place.
+          </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li><span className="text-foreground">Location and workplace:</span> Country, preferred cities, and workplace types (remote, hybrid, or on-site).</li>
+            <li><span className="text-foreground">Experience level:</span> Roles filtered to match your career stage and years of experience.</li>
+            <li><span className="text-foreground">Exclusions:</span> Specific job titles, keywords, or employers you choose to omit.</li>
+            <li><span className="text-foreground">Target roles:</span> Titles and functional categories relevant to your search.</li>
+          </ul>
+          <p>
+            Only postings that satisfy all your active filters move forward to the ranking stage.
+          </p>
+        </section>
+
+        <section aria-labelledby="step-2-title" className="space-y-4">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-foreground">Step 2</span>
+            <h2 id="step-2-title" className="text-lg font-medium text-foreground">Estimate ranking</h2>
+          </div>
+          <p>
+            Once filters are applied, surviving postings receive a deterministic match estimate.
+            This is not an LLM reading each job posting. It is a fast, reproducible scoring calculation
+            built on five weighted signals:
+          </p>
+
+          <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+            <h3 className="text-base font-medium text-foreground">Deterministic scoring formula</h3>
+            <ul className="space-y-2 text-sm">
+              <li className="flex justify-between border-b border-border pb-1.5">
+                <span className="font-medium text-foreground">Skills match</span>
+                <span className="font-mono text-foreground">50%</span>
+              </li>
+              <li className="flex justify-between border-b border-border pb-1.5">
+                <span className="font-medium text-foreground">Target title match</span>
+                <span className="font-mono text-foreground">30%</span>
+              </li>
+              <li className="flex justify-between border-b border-border pb-1.5">
+                <span className="font-medium text-foreground">Experience level</span>
+                <span className="font-mono text-foreground">20%</span>
+              </li>
+              <li className="flex justify-between border-b border-border pb-1.5">
+                <span className="text-muted-foreground">Similarity bonus</span>
+                <span className="text-muted-foreground">Small positive adjustment</span>
+              </li>
+              <li className="flex justify-between">
+                <span className="text-muted-foreground">Seniority penalty</span>
+                <span className="text-muted-foreground">Deduction for seniority mismatch</span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-3">
+            <h3 className="text-base font-medium text-foreground">Default feed vs. Rank everything</h3>
+            <p>
+              <span className="text-foreground font-medium">Default feed:</span> By default, the search feed evaluates
+              the closest ~1,000 jobs identified through search queries and profile embeddings. This provides an instant,
+              responsive list for everyday browsing.
+            </p>
+            <p>
+              <span className="text-foreground font-medium">Rank everything (Plus and Pro):</span> Instead of stopping
+              at the nearest 1,000 search results, Rank everything runs the deterministic formula across every single
+              job that passes your filters (often 100,000 to 300,000 postings from our live index).
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-5 space-y-2">
+            <h4 className="text-sm font-semibold text-foreground">Wait times and build limits</h4>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              <li>Scoring tens or hundreds of thousands of jobs takes from under a minute to several minutes, depending on how many postings pass your filters.</li>
+              <li>Builds run in the background on the server, so you can keep browsing jobs while your build processes.</li>
+              <li>Members can run up to 3 builds per day.</li>
+              <li>Each completed ranking is saved and kept for about an hour.</li>
+            </ul>
+          </div>
+
+          <div className="rounded-xl border border-border bg-card p-5 space-y-2">
+            <h4 className="text-sm font-semibold text-foreground">In our test on sample profiles</h4>
+            <p className="text-sm">
+              In our own test on three sample profiles, the default view's top 50 averaged ~84 and ~94 on two broad
+              profiles versus ~99.6 and 100 for the full ranking.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Because broad search feeds cap candidates at the first 1,000 vector neighbors, some postings that match
+              all skills and experience are left unranked. Scoring the full filtered pool surfaces those top matches.
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="step-3-title" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-foreground">Step 3</span>
+            <h2 id="step-3-title" className="text-lg font-medium text-foreground">Optional AI review</h2>
+          </div>
+          <p>
+            AI review is separate from estimate ranking and Rank everything. While estimate ranking uses a deterministic
+            formula across thousands of jobs, AI review performs an in-depth reading of an individual posting.
+          </p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li><span className="text-foreground">Full description analysis:</span> A large language model reads the entire posting text alongside your profile and resume.</li>
+            <li><span className="text-foreground">Specific feedback:</span> It returns a 0 to 100 match score, a verdict (Apply, Maybe, or Skip), a list of qualifications you bring, and specific gaps the employer asks for.</li>
+            <li><span className="text-foreground">Credit-based:</span> Each review costs 1 AI credit. Free accounts include credits each month; Plus and Pro passes include 200 and 400 credits respectively.</li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="summary-title" className="border-t border-border pt-6">
+          <h2 id="summary-title" className="text-lg font-medium text-foreground">Questions and details</h2>
+          <p className="mt-2">
+            Read our <Link to="/help/match-scores" className={a}>guide on match scores</Link> for everyday usage,
+            check <Link to="/pricing" className={a}>pricing</Link> for plan allowances, or read our{' '}
+            <Link to="/about" className={a}>About page</Link> to learn how our index is maintained.
+          </p>
+        </section>
+      </div>
+    </Page>
+  );
+}
