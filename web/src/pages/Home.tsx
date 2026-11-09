@@ -48,6 +48,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const place = useMemo(() => profilePlace(profile, defaults), [profile, defaults]);
   const evaluations = useEvaluations();
   const [isRetrying, setIsRetrying] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const { session } = useAuth();
   const profileReady = useProfileReadyForAi();
   const hasProfile = Boolean(profileReady || profile.skills?.length);
@@ -293,34 +294,51 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             servedSource={data?.[0]?.country ? data[0].country_source : (place.country ? 'profile' : implicitCountry ? 'ip' : 'ip')}
             ignored={data?.[0]?.parsed?.ignored}
             resultSummary={summary}
+            filtersOpen={filtersOpen}
+            onFiltersOpenChange={setFiltersOpen}
           />
           {(applied.length > 0 || (session && hasProfile)) && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="Applied filters and ranking">
+            <div className="mt-3 flex flex-wrap items-center gap-2.5" aria-label="Applied filters and ranking">
               {applied.map((f) => (
                 <span
                   key={f.id}
-                  className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-card pl-2.5 pr-1 text-xs text-foreground"
+                  className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-2 rounded-full border border-border bg-card pl-3.5 pr-1.5 py-1 text-sm shadow-xs transition-colors hover:border-border-strong"
                 >
-                  <span className="font-medium">{f.label}</span>
-                  <span className="text-[11px] text-muted-foreground">{SOURCE_LABEL[f.source]}</span>
-                  <Link
-                    to="/profile#search-defaults"
-                    className="text-[11px] text-primary-text underline-offset-2 hover:underline"
-                  >
-                    Edit
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = f.without(searchParams);
-                      next.delete('job');
-                      setSearchParams(next);
-                    }}
-                    aria-label={`Remove ${f.label}`}
-                    className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                  >
-                    <X className="size-3" />
-                  </button>
+                  <span className="font-medium text-foreground">{f.label}</span>
+                  <span className="text-xs text-muted-foreground">{SOURCE_LABEL[f.source]}</span>
+                  <span className="h-3.5 w-px bg-border/80 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center gap-0.5">
+                    {f.source === 'profile' ? (
+                      <Link
+                        to="/profile#search-defaults"
+                        aria-label={`Edit ${f.label} in profile search defaults`}
+                        className="inline-flex min-h-[44px] sm:min-h-7 items-center justify-center px-2 text-xs font-medium text-primary-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs"
+                      >
+                        Edit
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setFiltersOpen(true)}
+                        aria-label={`Edit ${f.label} filter`}
+                        className="inline-flex min-h-[44px] sm:min-h-7 items-center justify-center px-2 text-xs font-medium text-primary-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = f.without(searchParams);
+                        next.delete('job');
+                        setSearchParams(next);
+                      }}
+                      aria-label={`Remove ${f.label} filter`}
+                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </span>
               ))}
               {session && hasProfile && (

@@ -30,17 +30,26 @@ interface JobsToolbarProps {
   servedSource?: 'request' | 'profile' | 'ip' | null;
   /** Filters the API accepted but does not apply yet (response `parsed.ignored`). */
   ignored?: string[];
+  /** Whether the filters dialog is open (controlled). */
+  filtersOpen?: boolean;
+  /** Callback when the filters dialog open state changes. */
+  onFiltersOpenChange?: (open: boolean) => void;
 }
 
 /** Search with keyword chips plus three filters, owned by the Jobs page. */
-export function JobsToolbar({ action, note, compact, servedCountry, servedSource }: JobsToolbarProps) {
+export function JobsToolbar({ action, note, compact, servedCountry, servedSource, filtersOpen: controlledFiltersOpen, onFiltersOpenChange }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryParam = searchParams.get('q') || '';
   const keywords = useMemo(() => queryParam.split(',').map((k) => k.trim()).filter(Boolean), [queryParam]);
 
   const { session } = useAuth();
   const toast = useToast();
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [internalFiltersOpen, setInternalFiltersOpen] = useState(false);
+  const isFiltersOpen = controlledFiltersOpen !== undefined ? controlledFiltersOpen : internalFiltersOpen;
+  const setFiltersOpen = (open: boolean) => {
+    if (onFiltersOpenChange) onFiltersOpenChange(open);
+    else setInternalFiltersOpen(open);
+  };
   const { mutate: mutateAlerts } = useSearchAlerts();
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
   // Applied filters (detected country included) are only counted on the Filters button and listed in its dialog.
@@ -226,7 +235,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
 
       {action && <div className="flex items-center justify-end gap-3 text-xs text-muted-foreground">{action}</div>}
       <AllFiltersDialog
-        open={filtersOpen}
+        open={isFiltersOpen}
         onClose={() => setFiltersOpen(false)}
         params={searchParams}
         onApply={setSearchParams}

@@ -218,7 +218,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
             {onBack && (
-              <Button variant="ghost" size="sm" onClick={onBack} className="lg:hidden -ml-2">
+              <Button variant="ghost" size="sm" onClick={onBack} className="lg:hidden -ml-2 min-h-[44px] px-3">
                 <ArrowLeft />
                 Jobs
               </Button>
@@ -249,11 +249,12 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             <CompanyLogo name={current.company} className="size-12 shrink-0 rounded-md border border-border" />
             <div className="min-w-0 flex-1">
               <h2 className="text-[19px] font-medium leading-snug tracking-tight text-foreground">{current.title}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
                 <span className="font-medium text-foreground">{current.company}</span>
-                <span className="ml-2 align-middle"><FollowButton company={current.company} /></span>
-                {location && <> · {location}</>}
-                {current.country_code && <> · {current.country_code}</>}
+                {location && <span>· {location}</span>}
+                {current.country_code && (!location || !location.toUpperCase().includes(current.country_code.toUpperCase())) && (
+                  <span>· {current.country_code}</span>
+                )}
               </p>
               {credit && (
                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -281,6 +282,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </a>
             </Button>
             <SaveButton job={current} variant="labelled" />
+            <FollowButton company={current.company} size="lg" />
           </div>
           </div>
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}

@@ -39,6 +39,7 @@ interface MockState {
     daily_count?: number;
     last_day?: string;
   };
+  candidates?: Candidate[];
 }
 
 /**
@@ -427,7 +428,7 @@ export const mockClient: SaasClient = {
   putProfile: (profile) => withState((s) => { s.profile = profile; return { profile }; }),
   // ponytail: the mock has no server-side matcher, so For you always falls back to in-browser evaluation.
   listMatches: () => withState(() => ({ matches: [] })),
-  listCandidates: () => withState((s) => ({ mode: s.rankAll?.state === 'ready' ? ('exact' as const) : ('keyword' as const), candidates: [] })),
+  listCandidates: () => withState((s) => ({ mode: s.rankAll?.state === 'ready' ? ('exact' as const) : ('keyword' as const), candidates: s.candidates ?? [] })),
   rankAll: () =>
     withState((s) => {
       const plan = planOf(s);
