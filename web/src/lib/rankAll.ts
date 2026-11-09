@@ -86,7 +86,7 @@ export function rankAllErrorMessage(error: unknown): string {
   }
 
   if (status === 403 || code === 'upgrade_required') {
-    return 'Scores every job that passes your filters, not just the closest 1,000. Plus and Pro.';
+    return 'Scores every job that passes your filters, not just the closest 1,000. Pro only.';
   }
 
   if (message && !/^request failed/i.test(message)) {

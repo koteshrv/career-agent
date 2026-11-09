@@ -13,7 +13,7 @@ import {
   rankAllErrorMessage,
 } from '../lib/rankAll';
 
-const UPGRADE_REASON = 'Scores every job that passes your filters, not just the closest 1,000. Plus and Pro.';
+const UPGRADE_REASON = 'Scores every job that passes your filters, not just the closest 1,000. Pro only.';
 
 interface RankAllControlProps {
   filters: RankAllFilterInput;

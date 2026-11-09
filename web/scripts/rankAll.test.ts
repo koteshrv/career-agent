@@ -89,7 +89,7 @@ test('rankAllErrorMessage maps error codes and statuses to plain words', () => {
   // 403 upgrade_required
   assert.equal(
     rankAllErrorMessage({ status: 403, code: 'upgrade_required' }),
-    'Scores every job that passes your filters, not just the closest 1,000. Plus and Pro.'
+    'Scores every job that passes your filters, not just the closest 1,000. Pro only.'
   );
 
   // Generic fallback

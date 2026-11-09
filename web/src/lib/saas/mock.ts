@@ -394,8 +394,8 @@ export const mockClient: SaasClient = {
   rankAll: () =>
     withState((s) => {
       const plan = planOf(s);
-      if (plan === 'free') {
-        throw new ApiError(403, 'Rank everything needs CareerAgent Plus or Pro.', { code: 'upgrade_required' });
+      if (plan !== 'pro') {
+        throw new ApiError(403, 'Rank everything needs CareerAgent Pro.', { code: 'upgrade_required' });
       }
       if (localStorage.getItem('careeragent-saas-mock-builder-busy') === '1') {
         throw new ApiError(429, 'busy, try again in a minute', { code: 'builder_busy' });
@@ -439,8 +439,8 @@ export const mockClient: SaasClient = {
   rankAllStatus: () =>
     withState((s) => {
       const plan = planOf(s);
-      if (plan === 'free') {
-        throw new ApiError(403, 'Rank everything needs CareerAgent Plus or Pro.', { code: 'upgrade_required' });
+      if (plan !== 'pro') {
+        throw new ApiError(403, 'Rank everything needs CareerAgent Pro.', { code: 'upgrade_required' });
       }
       return (
         s.rankAll ?? {

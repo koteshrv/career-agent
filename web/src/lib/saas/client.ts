@@ -72,7 +72,7 @@ export interface SaasClient {
   saveSearch(name: string | undefined, params: Record<string, string>): Promise<SavedSearch>;
   deleteSearch(id: string): Promise<void>;
   listCandidates(input?: number | CandidateQuery): Promise<CandidatesResponse>;
-  /** Paid only (Plus or Pro). Starts on-demand full-set exact ranking across all jobs passing filters. 403 upgrade_required, 409 conflict, 429 daily_limit / builder_busy. */
+  /** Pro only. Starts on-demand full-set exact ranking across all jobs passing filters. 403 upgrade_required, 409 conflict, 429 daily_limit / builder_busy. */
   rankAll(filters?: Record<string, unknown>): Promise<RankAllStatus>;
   /** Current status of on-demand exact ranking (idle | running | ready). */
   rankAllStatus(): Promise<RankAllStatus>;

@@ -90,7 +90,7 @@ export function Methodology() {
               responsive list for everyday browsing.
             </p>
             <p>
-              <span className="text-foreground font-medium">Rank everything (Plus and Pro):</span> Instead of stopping
+              <span className="text-foreground font-medium">Rank everything (Pro):</span> Instead of stopping
               at the nearest 1,000 search results, Rank everything runs the deterministic formula across every single
               job that passes your filters (often 100,000 to 300,000 postings from our live index).
             </p>

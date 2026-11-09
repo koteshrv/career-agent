@@ -147,7 +147,7 @@ const RANKING = [
   ],
   [
     '3 builds a day, kept for an hour',
-    'Plus and Pro members can run up to 3 ranking builds per day. Once completed, your ranked feed is kept ready for about an hour.',
+    'Pro members can run up to 3 ranking builds per day. Once completed, your ranked feed is kept ready for about an hour.',
   ],
 ] as const;
 
@@ -166,7 +166,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Paid members can run Rank everything to score all filtered jobs across the whole index. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Pro members can run Rank everything to score all filtered jobs across the whole index. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -224,7 +224,7 @@ export function Landing() {
 
       <Band
         id="ranking"
-        tag={<span className="rounded-full bg-tint-lavender px-2.5 py-0.5 text-xs font-medium text-foreground">Plus and Pro</span>}
+        tag={<span className="rounded-full bg-tint-lavender px-2.5 py-0.5 text-xs font-medium text-foreground">Pro</span>}
         title="Don't just see the closest 1,000 jobs. See where all of them rank for you."
         intro="The default feed shows the closest ~1,000 jobs by search. Rank everything scores every job that passes your filters (often 100k to 300k roles) with the same deterministic score the feed estimates use, and shows the best."
       >

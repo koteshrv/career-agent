@@ -24,7 +24,7 @@ The estimate uses five weighted signals:
 
 The default feed retrieves the closest ~1,000 jobs by search. For everyday searching, this gives an instant, relevant list.
 
-**Rank everything (Plus and Pro)** evaluates every job that passes your filters (often 100,000 to 300,000 roles from our index of about 375,000 live jobs) with the same deterministic formula, and brings the best matches to the top.
+**Rank everything (Pro)** evaluates every job that passes your filters (often 100,000 to 300,000 roles from our index of about 375,000 live jobs) with the same deterministic formula, and brings the best matches to the top.
 
 - **It is not an LLM read of each job:** It uses the deterministic formula above, run across all surviving jobs in parallel.
 - **Build times:** Takes from under a minute to several minutes depending on how many postings pass your filters.
