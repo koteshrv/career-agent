@@ -1,5 +1,5 @@
 import { Sparkles } from 'lucide-react';
-import { AI_REVIEWED_LABEL, AI_REVIEWED_TITLE, VERDICT_PILL, score100, type JobEvaluation } from '../lib/evaluations';
+import { AI_REVIEWED_LABEL, AI_REVIEWED_TITLE, VERDICT_LABEL, VERDICT_PILL, score100, type JobEvaluation } from '../lib/evaluations';
 import { estimateText, labelOf, mutedEstimateText, ESTIMATED_TITLE, TINT, type Estimate } from '../lib/matchEstimate';
 import { cn } from '../lib/utils';
 
@@ -24,6 +24,7 @@ export function ScoreBadge({ evaluation, estimate }: { evaluation?: JobEvaluatio
           <Sparkles className="size-3 shrink-0" aria-hidden="true" />
           <span className="font-normal">{AI_REVIEWED_LABEL}</span>
           <span className="font-medium tabular-nums">{aiScore}</span>
+          <span className="font-normal">{VERDICT_LABEL[evaluation.verdict]}</span>
         </span>
         {estText && (
           <span className="font-normal text-muted-foreground" title={ESTIMATED_TITLE}>
