@@ -38,3 +38,7 @@ export function fromServerMatch(m: { job: { id: string }; score: number; reason:
 
 export const VERDICT_LABEL: Record<JobEvaluation['verdict'], string> = { PASS: 'Apply', MARGINAL: 'Maybe', FAIL: 'Skip' };
 export const VERDICT_PILL: Record<JobEvaluation['verdict'], string> = { PASS: 'bg-tint-green', MARGINAL: 'bg-tint-yellow', FAIL: 'bg-muted text-muted-foreground' };
+
+export const AI_REVIEWED_LABEL = 'AI reviewed';
+export const AI_REVIEWED_TITLE = 'AI reviewed: read against the full job description and your resume, uses a credit';
+

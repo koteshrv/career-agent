@@ -21,10 +21,10 @@ import { jobMeta, useDocumentMeta } from '../lib/docMeta';
 import { allowJobPostingLd, applyTarget, freshness, hiddenReason, jobChips, locationSummary, requirementsLine, salaryLpa, sourceCredit } from '../lib/jobFacts';
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { ScoreBadge } from './MatchEstimate';
-import { haveLine, missingLine, hasSkill, type Estimate } from '../lib/matchEstimate';
+import { clamp, haveLine, missingLine, hasSkill, ESTIMATED_TITLE, type Estimate } from '../lib/matchEstimate';
 import { Skeleton } from './ui/skeleton';
 import { AiWorking } from './AiWorking';
-import { VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
+import { AI_REVIEWED_LABEL, AI_REVIEWED_TITLE, VERDICT_LABEL, saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { BETA_FREE } from '../lib/beta';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
@@ -348,19 +348,34 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </div>
           </section>
           {!evaluation && estimate && typeof estimate.match === 'number' && (
-            <section aria-label="Match estimate" className="mt-8 rounded-md border border-border bg-muted/50 p-5">
+            <section aria-label="Estimated match" className="mt-8 rounded-md border border-border bg-muted/50 p-5">
               <p className="flex text-sm"><ScoreBadge estimate={estimate} /></p>
               {haveLine(estimate.skills_have) && <p className="mt-2 text-sm text-foreground">{haveLine(estimate.skills_have)}</p>}
               {missingLine(estimate.skills_missing) && <p className="mt-1 text-sm text-foreground">{missingLine(estimate.skills_missing)}</p>}
-              <p className="mt-2 text-xs text-muted-foreground">Estimate from your skills, target roles and experience. Run an AI evaluation for a full read.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Estimated from skills, target roles and experience, not read by AI. Run an AI evaluation for a full read.</p>
             </section>
           )}
           {evaluation && (
             <section aria-label="AI evaluation" className={cn('mt-8 rounded-md border border-border p-5', evaluation.verdict === 'PASS' ? 'bg-tint-green/60' : evaluation.verdict === 'MARGINAL' ? 'bg-tint-yellow/60' : 'bg-muted')}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-medium tabular-nums text-foreground">{score100(evaluation)}<span className="text-sm text-muted-foreground">/100</span></span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-background/60 px-2 py-0.5 text-xs font-normal text-foreground"
+                  title={AI_REVIEWED_TITLE}
+                >
+                  <Sparkles className="size-3 shrink-0" aria-hidden="true" />
+                  <span>{AI_REVIEWED_LABEL}</span>
+                </span>
+                <span className="text-lg font-medium tabular-nums text-foreground">{score100(evaluation)}<span className="text-sm font-normal text-muted-foreground">/100</span></span>
+                {typeof estimate?.match === 'number' && (
+                  <span
+                    className="text-sm font-normal text-muted-foreground"
+                    title={ESTIMATED_TITLE}
+                  >
+                    · est. {clamp(estimate.match)}
+                  </span>
+                )}
                 <span className="text-sm font-medium text-foreground">{VERDICT_LABEL[evaluation.verdict]}</span>
-                <span className="text-xs text-muted-foreground">AI triage against your profile · {new Date(evaluation.evaluatedAt).toLocaleDateString()}</span>
+                <span className="text-xs text-muted-foreground">Read against the full job description and your resume, uses a credit · {new Date(evaluation.evaluatedAt).toLocaleDateString()}</span>
               </div>
               <div
                 role="meter"

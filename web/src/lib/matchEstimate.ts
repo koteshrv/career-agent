@@ -11,8 +11,11 @@ export interface Estimate {
   verdict?: 'PASS' | 'MARGINAL' | 'FAIL' | null;
 }
 
+export const ESTIMATED_MATCH_LABEL = 'Estimated match';
+export const ESTIMATED_TITLE = 'Estimated: computed from skills, target roles and experience for every job, not read by AI';
+
 const WORD: Record<MatchLabel, string> = { strong: 'Strong match', good: 'Good match', fair: 'Fair match', low: 'Low match' };
-const clamp = (n: number) => Math.round(Math.min(100, Math.max(0, n)));
+export const clamp = (n: number) => Math.round(Math.min(100, Math.max(0, n)));
 
 /** The server's label, else one derived from the number (an API that sends only `match`). */
 export function labelOf(match: number, label?: MatchLabel): MatchLabel {
@@ -20,10 +23,16 @@ export function labelOf(match: number, label?: MatchLabel): MatchLabel {
   return match >= 75 ? 'strong' : match >= 55 ? 'good' : match >= 35 ? 'fair' : 'low';
 }
 
-/** "Good match · 68", or null when the API sent no number. */
+/** "Estimated match · 68", or null when the API sent no number. */
 export function estimateText(e: Pick<Estimate, 'match' | 'match_label'>): string | null {
-  return typeof e.match === 'number' ? `${WORD[labelOf(e.match, e.match_label)]} · ${clamp(e.match)}` : null;
+  return typeof e.match === 'number' ? `${ESTIMATED_MATCH_LABEL} · ${clamp(e.match)}` : null;
 }
+
+/** "est. 74", or null when the API sent no number. */
+export function mutedEstimateText(e?: Pick<Estimate, 'match'> | null): string | null {
+  return typeof e?.match === 'number' ? `est. ${clamp(e.match)}` : null;
+}
+
 
 export const TINT = { strong: 'bg-tint-green', good: 'bg-tint-green', fair: 'bg-tint-yellow', low: 'bg-muted' } as const;
 

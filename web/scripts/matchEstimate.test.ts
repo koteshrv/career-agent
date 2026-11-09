@@ -1,13 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateText, labelOf, haveLine, missingLine, rowSkills, hasSkill, candidateParams } from '../src/lib/matchEstimate.ts';
+import { estimateText, labelOf, mutedEstimateText, ESTIMATED_MATCH_LABEL, ESTIMATED_TITLE, haveLine, missingLine, rowSkills, hasSkill, candidateParams } from '../src/lib/matchEstimate.ts';
 
 test('label mapping and text', () => {
-  assert.equal(estimateText({ match: 68, match_label: 'good' }), 'Good match · 68');
-  assert.equal(estimateText({ match: 90, match_label: 'strong' }), 'Strong match · 90');
-  assert.equal(estimateText({ match: 20.4, match_label: 'low' }), 'Low match · 20');
-  assert.equal(estimateText({ match: 140 }), 'Strong match · 100');
+  assert.equal(estimateText({ match: 68, match_label: 'good' }), 'Estimated match · 68');
+  assert.equal(estimateText({ match: 90, match_label: 'strong' }), 'Estimated match · 90');
+  assert.equal(estimateText({ match: 20.4, match_label: 'low' }), 'Estimated match · 20');
+  assert.equal(estimateText({ match: 140 }), 'Estimated match · 100');
   assert.equal(estimateText({}), null);
+  assert.equal(mutedEstimateText({ match: 74 }), 'est. 74');
+  assert.equal(mutedEstimateText(undefined), null);
+  assert.equal(ESTIMATED_MATCH_LABEL, 'Estimated match');
+  assert.match(ESTIMATED_TITLE, /skills, target roles and experience/);
+  assert.match(ESTIMATED_TITLE, /not read by AI/);
   assert.deepEqual([75, 55, 35, 34].map((n) => labelOf(n)), ['strong', 'good', 'fair', 'low']);
 });
 test('have and missing lines', () => {
