@@ -157,6 +157,7 @@ function checkContactInfo(resume: TailoredResume): AtsCheck {
   if (hasEmail && hasPhone && hasLocationOrLink) {
     return {
       id: 'contact_info',
+      explanation: ATS_EXPLANATIONS.contact_info,
       label: 'Contact information',
       status: 'pass',
       detail: 'Email, phone number, and location or professional profile link are present.',
@@ -172,6 +173,7 @@ function checkContactInfo(resume: TailoredResume): AtsCheck {
   if (!hasEmail) {
     return {
       id: 'contact_info',
+      explanation: ATS_EXPLANATIONS.contact_info,
       label: 'Contact information',
       status: 'fail',
       detail: `Missing critical contact details: ${missing.join(', ')}.`,
@@ -181,6 +183,7 @@ function checkContactInfo(resume: TailoredResume): AtsCheck {
 
   return {
     id: 'contact_info',
+    explanation: ATS_EXPLANATIONS.contact_info,
     label: 'Contact information',
     status: 'warn',
     detail: `Missing recommended contact details: ${missing.join(', ')}.`,
@@ -206,6 +209,7 @@ function checkSectionHeadings(resume: TailoredResume): AtsCheck {
   if (missing.length === 0) {
     return {
       id: 'section_headings',
+      explanation: ATS_EXPLANATIONS.section_headings,
       label: 'Standard section headings',
       status: 'pass',
       detail: 'All standard sections (Summary, Experience, Education, Skills) are present and populated.',
@@ -216,6 +220,7 @@ function checkSectionHeadings(resume: TailoredResume): AtsCheck {
   if (!hasExperience || missing.length >= 2) {
     return {
       id: 'section_headings',
+      explanation: ATS_EXPLANATIONS.section_headings,
       label: 'Standard section headings',
       status: 'fail',
       detail: `Missing key section(s): ${missing.join(', ')}.`,
@@ -225,6 +230,7 @@ function checkSectionHeadings(resume: TailoredResume): AtsCheck {
 
   return {
     id: 'section_headings',
+    explanation: ATS_EXPLANATIONS.section_headings,
     label: 'Standard section headings',
     status: 'warn',
     detail: `Missing optional standard section: ${missing.join(', ')}.`,
@@ -238,6 +244,7 @@ function checkRolesAndDates(resume: TailoredResume): AtsCheck {
   if (experience.length === 0) {
     return {
       id: 'roles_and_dates',
+      explanation: ATS_EXPLANATIONS.roles_and_dates,
       label: 'Role details, dates, and timeline',
       status: 'fail',
       detail: 'No work experience entries found.',
@@ -277,6 +284,7 @@ function checkRolesAndDates(resume: TailoredResume): AtsCheck {
   if (missingTitleOrCompany.length > 0) {
     return {
       id: 'roles_and_dates',
+      explanation: ATS_EXPLANATIONS.roles_and_dates,
       label: 'Role details, dates, and timeline',
       status: 'fail',
       detail: `Missing title or company in: ${missingTitleOrCompany.join(', ')}.`,
@@ -287,6 +295,7 @@ function checkRolesAndDates(resume: TailoredResume): AtsCheck {
   if (unparseableDates.length > 0) {
     return {
       id: 'roles_and_dates',
+      explanation: ATS_EXPLANATIONS.roles_and_dates,
       label: 'Role details, dates, and timeline',
       status: 'fail',
       detail: `Unparseable date format in: ${unparseableDates.join('; ')}.`,
@@ -297,6 +306,7 @@ function checkRolesAndDates(resume: TailoredResume): AtsCheck {
   if (dateFormats.size > 1) {
     return {
       id: 'roles_and_dates',
+      explanation: ATS_EXPLANATIONS.roles_and_dates,
       label: 'Role details, dates, and timeline',
       status: 'warn',
       detail: `Dates use mixed formatting styles across roles (${Array.from(dateFormats).join(', ')}).`,
@@ -328,6 +338,7 @@ function checkRolesAndDates(resume: TailoredResume): AtsCheck {
   if (gaps.length > 0) {
     return {
       id: 'roles_and_dates',
+      explanation: ATS_EXPLANATIONS.roles_and_dates,
       label: 'Role details, dates, and timeline',
       status: 'warn',
       detail: `Timeline gap over 12 months detected: ${gaps.join('; ')}.`,
@@ -337,6 +348,7 @@ function checkRolesAndDates(resume: TailoredResume): AtsCheck {
 
   return {
     id: 'roles_and_dates',
+    explanation: ATS_EXPLANATIONS.roles_and_dates,
     label: 'Role details, dates, and timeline',
     status: 'pass',
     detail: 'All roles have titles, employers, consistent dates, and a continuous timeline.',
@@ -350,6 +362,7 @@ function checkBulletQuality(resume: TailoredResume): AtsCheck {
   if (experience.length === 0) {
     return {
       id: 'bullet_quality',
+      explanation: ATS_EXPLANATIONS.bullet_quality,
       label: 'Bullet point quality',
       status: 'fail',
       detail: 'No experience bullets found.',
@@ -389,6 +402,7 @@ function checkBulletQuality(resume: TailoredResume): AtsCheck {
   if (emptyBullets > 0) {
     return {
       id: 'bullet_quality',
+      explanation: ATS_EXPLANATIONS.bullet_quality,
       label: 'Bullet point quality',
       status: 'fail',
       detail: `Contains ${emptyBullets} blank bullet point(s).`,
@@ -399,6 +413,7 @@ function checkBulletQuality(resume: TailoredResume): AtsCheck {
   if (rolesUnderTwoBullets > 0) {
     return {
       id: 'bullet_quality',
+      explanation: ATS_EXPLANATIONS.bullet_quality,
       label: 'Bullet point quality',
       status: 'warn',
       detail: `${rolesUnderTwoBullets} role(s) have fewer than 2 bullets.`,
@@ -409,6 +424,7 @@ function checkBulletQuality(resume: TailoredResume): AtsCheck {
   if (bulletsOver35Words > 0) {
     return {
       id: 'bullet_quality',
+      explanation: ATS_EXPLANATIONS.bullet_quality,
       label: 'Bullet point quality',
       status: 'warn',
       detail: `${bulletsOver35Words} bullet(s) exceed 35 words.`,
@@ -419,6 +435,7 @@ function checkBulletQuality(resume: TailoredResume): AtsCheck {
   if (bulletsNotStartingWithVerb > 0) {
     return {
       id: 'bullet_quality',
+      explanation: ATS_EXPLANATIONS.bullet_quality,
       label: 'Bullet point quality',
       status: 'warn',
       detail: `${bulletsNotStartingWithVerb} of ${totalBullets} bullet(s) do not start with a recognized action verb.`,
@@ -428,6 +445,7 @@ function checkBulletQuality(resume: TailoredResume): AtsCheck {
 
   return {
     id: 'bullet_quality',
+    explanation: ATS_EXPLANATIONS.bullet_quality,
     label: 'Bullet point quality',
     status: 'pass',
     detail: `All ${totalBullets} bullets across ${experience.length} role(s) start with action verbs and stay under 35 words.`,
@@ -444,6 +462,7 @@ function checkLength(resume: TailoredResume): AtsCheck {
   if (totalWords < 80) {
     return {
       id: 'resume_length',
+      explanation: ATS_EXPLANATIONS.resume_length,
       label: 'Resume length',
       status: 'fail',
       detail: `Resume is too short (${totalWords} words). A standard resume is 250–900 words (1–2 pages).`,
@@ -454,6 +473,7 @@ function checkLength(resume: TailoredResume): AtsCheck {
   if (summaryWords > 80) {
     return {
       id: 'resume_length',
+      explanation: ATS_EXPLANATIONS.resume_length,
       label: 'Resume length',
       status: 'warn',
       detail: `Summary is ${summaryWords} words (recommended: under 80 words).`,
@@ -464,6 +484,7 @@ function checkLength(resume: TailoredResume): AtsCheck {
   if (totalWords < 150) {
     return {
       id: 'resume_length',
+      explanation: ATS_EXPLANATIONS.resume_length,
       label: 'Resume length',
       status: 'warn',
       detail: `Resume is brief (~${totalWords} words, under 1 page).`,
@@ -474,6 +495,7 @@ function checkLength(resume: TailoredResume): AtsCheck {
   if (totalWords > 1000) {
     return {
       id: 'resume_length',
+      explanation: ATS_EXPLANATIONS.resume_length,
       label: 'Resume length',
       status: totalWords > 1400 ? 'fail' : 'warn',
       detail: `Resume is ~${totalWords} words (likely exceeds standard 2-page length).`,
@@ -483,6 +505,7 @@ function checkLength(resume: TailoredResume): AtsCheck {
 
   return {
     id: 'resume_length',
+    explanation: ATS_EXPLANATIONS.resume_length,
     label: 'Resume length',
     status: 'pass',
     detail: `Total length is ~${totalWords} words (1–2 pages) with a concise summary (${summaryWords} words).`,
@@ -509,6 +532,7 @@ function checkParserSafety(resume: TailoredResume): AtsCheck {
   if (foundIssues.length > 0) {
     return {
       id: 'parser_safety',
+      explanation: ATS_EXPLANATIONS.parser_safety,
       label: 'Parser safety and characters',
       status: 'fail',
       detail: `Found parser-breaking characters: ${foundIssues.join(', ')}.`,
@@ -518,6 +542,7 @@ function checkParserSafety(resume: TailoredResume): AtsCheck {
 
   return {
     id: 'parser_safety',
+    explanation: ATS_EXPLANATIONS.parser_safety,
     label: 'Parser safety and characters',
     status: 'pass',
     detail: 'Clean plain text: no tables, columns, emojis, or parser-breaking symbols found.',
@@ -638,8 +663,8 @@ function checkKeywordCoverage(
   if (!jobDescription || !jobDescription.trim()) {
     return {
       id: 'keyword_coverage',
-      label: 'Target keyword coverage',
       explanation: ATS_EXPLANATIONS.keyword_coverage,
+      label: 'Target keyword coverage',
       status: 'pass',
       detail: 'No target job description provided; general ATS checks evaluated.',
       fix: 'Paste a target job description to verify keyword alignment.',
@@ -694,8 +719,8 @@ function checkKeywordCoverage(
   if (targetTerms.length < 4) {
     return {
       id: 'keyword_coverage',
-      label: 'Target keyword coverage',
       explanation: ATS_EXPLANATIONS.keyword_coverage,
+      label: 'Target keyword coverage',
       status: 'pass',
       detail: targetTerms.length === 0
         ? 'Fewer than 4 specific skills or technologies identified in the job description; check skipped rather than scoring noise.'
@@ -746,8 +771,8 @@ function checkKeywordCoverage(
   if (coverageRatio >= 0.7) {
     return {
       id: 'keyword_coverage',
-      label: 'Target keyword coverage',
       explanation: ATS_EXPLANATIONS.keyword_coverage,
+      label: 'Target keyword coverage',
       status: 'pass',
       detail: `${matched.length} of ${targetTerms.length} target keywords matched (${coveragePercent}%).${missing.length > 0 ? ` Missing: ${missing.slice(0, 4).join(', ')}.` : ''}`,
       fix: missing.length > 0 ? `Consider incorporating missing skills where applicable: ${missing.slice(0, 3).join(', ')}.` : '',
@@ -757,8 +782,8 @@ function checkKeywordCoverage(
   if (coverageRatio >= 0.4) {
     return {
       id: 'keyword_coverage',
-      label: 'Target keyword coverage',
       explanation: ATS_EXPLANATIONS.keyword_coverage,
+      label: 'Target keyword coverage',
       status: 'warn',
       detail: `${matched.length} of ${targetTerms.length} target keywords matched (${coveragePercent}%). Missing: ${missing.slice(0, 6).join(', ')}.`,
       fix: `Incorporate missing keywords relevant to the target role: ${missing.slice(0, 4).join(', ')}.`,
@@ -767,8 +792,8 @@ function checkKeywordCoverage(
 
   return {
     id: 'keyword_coverage',
-    label: 'Target keyword coverage',
     explanation: ATS_EXPLANATIONS.keyword_coverage,
+    label: 'Target keyword coverage',
     status: 'fail',
     detail: `Low target keyword coverage: ${matched.length} of ${targetTerms.length} matched (${coveragePercent}%). Missing: ${missing.slice(0, 6).join(', ')}.`,
     fix: `Tailor your resume to include key required skills: ${missing.slice(0, 5).join(', ')}.`,
