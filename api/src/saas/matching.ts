@@ -16,6 +16,7 @@ import { accountFor, entitlementsFor, type Account } from './credits';
 import { aiPaused } from './caps';
 import { diversify } from './diversify';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, withGroupInfo } from '../groups';
+import { listingSignals } from './listing-signals';
 import { jobSkills, jobYears, matchScore, skillParts, skillSpellings, type MatchResult } from './matchscore';
 import { profileHash, runEmbedding, vectorReady } from './embed';
 import { DEFAULT_MIN_SCORE, getProfile, type Profile } from './profile';
@@ -192,11 +193,15 @@ export async function similarities(vec: string | null, ids: string[]): Promise<M
 
 /** Rows of `jobs j` (JOB_ITEM_COLUMNS, description, meta, score, verdict, similarity) -> Candidate, with the estimated match. */
 function shape(p: Profile, rows: any[]): Candidate[] {
-  return rows.map(({ description, meta, score, verdict, similarity, gk, group_id, seniority, col_yoe_min, col_yoe_max, ...item }) => ({
-    gk, group_id, id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description, pay_lpa: payLpa(meta),
-    similarity: similarity ?? null, score: score ?? null, verdict: verdict ?? null, item,
-    ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...columnYears(col_yoe_min, col_yoe_max, meta), seniority }, similarity ?? null),
-  }));
+  return rows.map(({ description, meta, score, verdict, similarity, gk, group_id, seniority, col_yoe_min, col_yoe_max, ...item }) => {
+    const signals = listingSignals({ ...item, structured_metadata: meta });
+    return {
+      gk, group_id, id: item.id, title: item.title, company: item.company, location: item.location ?? undefined, description, pay_lpa: payLpa(meta),
+      similarity: similarity ?? null, score: score ?? null, verdict: verdict ?? null,
+      item: { ...item, ...(signals.length > 0 ? { signals } : {}) },
+      ...matchScore(p, { title: item.title, description, skills: jobSkills(meta), ...columnYears(col_yoe_min, col_yoe_max, meta), seniority }, similarity ?? null),
+    };
+  });
 }
 
 /**
@@ -946,9 +951,16 @@ export async function listMatches(userId: string, limit: number, before: Date | 
      LIMIT $3`,
     [userId, before, limit]
   );
-  return rows.map(({ score, verdict, reason, matches, gaps, scored_at, ...job }) => ({
-    job, score, reason, scored_at, ...(verdict ? { verdict, matches: matches ?? [], gaps: gaps ?? [] } : {}),
-  }));
+  return rows.map(({ score, verdict, reason, matches, gaps, scored_at, ...job }) => {
+    const signals = listingSignals(job);
+    return {
+      job: { ...job, ...(signals.length > 0 ? { signals } : {}) },
+      score,
+      reason,
+      scored_at,
+      ...(verdict ? { verdict, matches: matches ?? [], gaps: gaps ?? [] } : {}),
+    };
+  });
 }
 
 /** One embedding run at a time (the cron route and the admin Tasks tab); null when another is running. */

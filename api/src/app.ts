@@ -4,6 +4,7 @@ import net from 'node:net';
 import { config } from './config';
 import { DB, firstWithinBudget, pool, readPool, bgPool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
+import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -1131,12 +1132,15 @@ app.get('/v1/jobs/:id', { preValidation: [(app as any).authenticate] }, async (r
     ? (await readPool.query(`SELECT count(*)::int AS n FROM jobs WHERE group_id = $1 AND status = 'active' AND is_flagged = false`, [groupId])).rows[0].n
     : 1;
 
+  const signals = listingSignals(card);
+  const cardWithSignals = signals.length > 0 ? { ...card, signals } : card;
+
   // Only a found job is cacheable. A job hidden by reports can therefore
   // still be served from a browser or edge cache for up to five minutes.
   reply.header('Cache-Control', cacheControlFor(principal));
   return reply.send({
     success: true,
-    job: { ...card, group_size: groupSize, group: members },
+    job: { ...cardWithSignals, group_size: groupSize, group: members },
   });
 });
 

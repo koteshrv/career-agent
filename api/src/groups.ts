@@ -1,30 +1,44 @@
-import type { Pool } from 'pg';
-import { readPool } from './db';
+import type { Pool } from "pg";
+import { readPool } from "./db";
+import { listingSignals, type ListingSignal } from "./saas/listing-signals";
 
 /**
  * The seeder's flags and aggregator credit (migration 0035's generated columns) on every job object the web shows.
  * company_type has no data yet: always null, so clients can read the key.
  */
-export const JOB_FLAG_COLUMNS = (alias = '') =>
+export const JOB_FLAG_COLUMNS = (alias = "") =>
   `${alias}source, ${alias}source_url, ${alias}apply_process, ${alias}hidden_reason, NULL::text AS company_type`;
 
 /** Job groups (migration 0032): a posting without group_id is a group of one, keyed by its own id. */
-export const GROUP_KEY = (alias = '') => `COALESCE(${alias}group_id, ${alias}id::text)`;
+export const GROUP_KEY = (alias = "") => `COALESCE(${alias}group_id, ${alias}id::text)`;
 
 export const MAX_GROUP_LOCATIONS = 5;
 export const MAX_GROUP_MEMBERS = 200;
 
 /** What the user asked for, to list matching locations first: a city regex (locationPattern) and/or country codes. */
-export interface LocationPref { locRe?: string | null; countries?: string[] | null }
+export interface LocationPref {
+  locRe?: string | null;
+  countries?: string[] | null;
+}
 
 /**
  * Adds group_size (active members) and group_locations (up to 5 distinct member locations, ones matching `pref`
  * first, then the most postings) to rows carrying group_id. One query over the member index for the groups on the page.
  * `group_id` is removed from the rows; a row without one gets group_size 1 and its own location.
  */
-export async function withGroupInfo<T extends { group_id?: string | null; location?: string | null }>(
-  rows: T[], pref: LocationPref = {}, db: Pool = readPool
-): Promise<(Omit<T, 'group_id'> & { group_size: number; group_locations: string[] })[]> {
+export async function withGroupInfo<
+  T extends { group_id?: string | null; location?: string | null }
+>(
+  rows: T[],
+  pref: LocationPref = {},
+  db: Pool = readPool
+): Promise<
+  (Omit<T, "group_id"> & {
+    group_size: number;
+    group_locations: string[];
+    signals?: ListingSignal[];
+  })[]
+> {
   const ids = [...new Set(rows.map((r) => r.group_id).filter((g): g is string => !!g))];
   const info = new Map<string, { n: number; locs: string[] }>();
   if (ids.length) {
@@ -47,6 +61,13 @@ export async function withGroupInfo<T extends { group_id?: string | null; locati
   }
   return rows.map(({ group_id, ...r }) => {
     const i = group_id ? info.get(group_id) : undefined;
-    return { ...r, group_size: i ? Math.max(i.n, 1) : 1, group_locations: i ? i.locs : r.location ? [r.location] : [] } as any;
+    const signals = (r as any).signals ?? listingSignals(r);
+    const base = {
+      ...r,
+      group_size: i ? Math.max(i.n, 1) : 1,
+      group_locations: i ? i.locs : r.location ? [r.location] : [],
+      ...(signals.length > 0 ? { signals } : {}),
+    };
+    return base as any;
   });
 }

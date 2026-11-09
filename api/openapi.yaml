@@ -3072,6 +3072,21 @@ components:
           type: string
           nullable: true
           description: Reserved (gcc, product, startup, mnc, service); always null until there is data.
+        signals:
+          type: array
+          description: Quality, staleness, and anomaly signals/badges (omitted when empty). Badges only; does not affect ranking.
+          items:
+            type: object
+            required:
+              - code
+              - text
+            properties:
+              code:
+                type: string
+                description: Signal code (e.g. old, wide_pay_range, closed, reposted).
+              text:
+                type: string
+                description: Human-readable badge text.
 
     JobDetail:
       type: object
@@ -3154,6 +3169,21 @@ components:
           type: string
           nullable: true
           description: Reserved (gcc, product, startup, mnc, service); always null until there is data.
+        signals:
+          type: array
+          description: Quality, staleness, and anomaly signals/badges (omitted when empty). Badges only; does not affect ranking.
+          items:
+            type: object
+            required:
+              - code
+              - text
+            properties:
+              code:
+                type: string
+                description: Signal code (e.g. old, wide_pay_range, closed, reposted).
+              text:
+                type: string
+                description: Human-readable badge text.
 
     SavedSearch:
       type: object
