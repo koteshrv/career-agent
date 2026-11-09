@@ -437,7 +437,7 @@ synapse: synapse
 adf: azure data factory|adf
 `;
 
-const SKILLS = new Map<string, string>(); // alias -> canonical
+export const SKILLS = new Map<string, string>(); // alias -> canonical
 for (const line of SKILL_LINES.trim().split('\n')) {
   const i = line.indexOf(': ');
   for (const a of line.slice(i + 2).split('|')) SKILLS.set(a, line.slice(0, i));

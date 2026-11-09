@@ -21,7 +21,7 @@ import { aiError, draftWithAi, tailorResume } from '../lib/saas/ai';
 import { ApiError, saas } from '../lib/saas/client';
 import { parseResumeDraft, personalDetails, profileResume, resumeText, TEMPLATES, type ResumeTemplate, type TailoredResume, type TailorEdit } from '../lib/tailoredResume';
 import { BASE_ACCEPT, baseName, baseReady, isTexBase, structureBase, supportsBases, typeLabel, uploadBase } from '../lib/resumeBases';
-import { ResumeEditor, ResumePreview, TailorChanges } from '../components/ResumeEditor';
+import { ResumeEditor, ResumePreview, TailorChanges, AtsCheckPanel } from '../components/ResumeEditor';
 import { useCreditWeights, useDocuments, useResumes } from '../lib/saas/hooks';
 import { credits as fmtCredits } from '../lib/saas/limits';
 
@@ -545,17 +545,27 @@ export function Drafts() {
           )}
           {isResume && hasResult && !busy && (
             <div className="space-y-2 border-b border-border px-4 py-2">
-              <SegmentedControl
-                size="sm"
-                ariaLabel="Resume view"
-                value={view}
-                onChange={setView}
-                options={[
-                  { value: 'changes', label: 'What changed' },
-                  { value: 'edit', label: 'Edit' },
-                  { value: 'preview', label: 'Preview' },
-                ]}
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SegmentedControl
+                  size="sm"
+                  ariaLabel="Resume view"
+                  value={view}
+                  onChange={setView}
+                  options={[
+                    { value: 'changes', label: 'What changed' },
+                    { value: 'edit', label: 'Edit' },
+                    { value: 'preview', label: 'Preview' },
+                  ]}
+                />
+                {resume && (
+                  <AtsCheckPanel
+                    resume={resume}
+                    jobDescription={description}
+                    company={company}
+                    jobTitle={jobTitle}
+                  />
+                )}
+              </div>
               {resume && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
                   <label className="flex items-center gap-2">
