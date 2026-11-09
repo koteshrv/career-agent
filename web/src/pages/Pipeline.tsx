@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
-import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore, Upload, Download, ChevronDown, MessageSquareReply } from 'lucide-react';
+import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore, Upload, Download, ChevronDown, MessageSquareReply, Pencil } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Dialog } from '../components/ui/dialog';
@@ -12,6 +12,7 @@ import { SegmentedControl } from '../components/ui/segmented';
 import { StatusBadge, StatusDot } from '../components/ui/status-badge';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { StatusMenu } from '../components/ui/status-menu';
+import { Chip } from '../components/ui/chip';
 import { useToast } from '../components/ui/toast';
 import { Page, PageHeader } from '../components/ui/page';
 import { useStoredApplications } from '../lib/useStoredApplications';
@@ -26,10 +27,12 @@ import {
   deleteTrackedApplication,
   addTrackedApplication,
   logApplicationReply,
+  updateApplicationReply,
+  deleteApplicationReply,
   getStoredProfile,
 } from '../lib/profileStorage';
-import { REPLY_TYPES, replyLabel, latestReply } from '../lib/replies';
-import { STATUS_ORDER, STATUS_CONFIG, type TrackedApplication, type ApplicationStatus, type ReplyType } from '../types/tracker';
+import { REPLY_TYPES, replyLabel, latestReply, sortRepliesNewestFirst, replyChipTone } from '../lib/replies';
+import { STATUS_ORDER, STATUS_CONFIG, type TrackedApplication, type ApplicationStatus, type ReplyType, type ReplyEntry } from '../types/tracker';
 import { cn } from '../lib/utils';
 
 type Tab = 'board' | 'followups' | 'stats';
@@ -51,10 +54,26 @@ export function Pipeline({ tab }: { tab: Tab }) {
   const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const exportAnchorRef = useRef<HTMLButtonElement>(null);
   const [nudgeApp, setNudgeApp] = useState<TrackedApplication | null>(null);
-  const [replyApp, setReplyApp] = useState<TrackedApplication | null>(null);
+  const [detailsAppId, setDetailsAppId] = useState<string | null>(null);
+  const [focusReplyForm, setFocusReplyForm] = useState(false);
   const [deleteApp, setDeleteApp] = useState<TrackedApplication | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [layout, setLayout] = useState<'board' | 'list'>('board');
   const toast = useToast();
+
+  const detailsApp = useMemo(
+    () => (detailsAppId ? apps.find((a) => a.id === detailsAppId) ?? null : null),
+    [apps, detailsAppId]
+  );
+
+  const openReply = (a: TrackedApplication) => {
+    setDetailsAppId(a.id);
+    setFocusReplyForm(true);
+  };
+  const openDetails = (a: TrackedApplication) => {
+    setDetailsAppId(a.id);
+    setFocusReplyForm(false);
+  };
 
   const downloadFile = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -185,6 +204,19 @@ export function Pipeline({ tab }: { tab: Tab }) {
               </div>
             )}
             {tab === 'board' && (
+              <div className="hidden sm:inline-flex">
+                <SegmentedControl<'board' | 'list'>
+                  ariaLabel="Pipeline layout"
+                  value={layout}
+                  onChange={setLayout}
+                  options={[
+                    { value: 'board', label: 'Board' },
+                    { value: 'list', label: 'List' },
+                  ]}
+                />
+              </div>
+            )}
+            {tab === 'board' && (
               <Button onClick={() => setArchiveOpen(true)}>
                 <Archive />
                 Archived ({apps.filter((a) => a.status === 'ARCHIVED').length})
@@ -246,7 +278,19 @@ export function Pipeline({ tab }: { tab: Tab }) {
       {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <ExtensionCounter />}
 
       {tab === 'board' && (
-        <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onReply={setReplyApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} onImport={() => setIsImportOpen(true)} />
+        <Board
+          apps={filtered}
+          total={apps.length}
+          query={query}
+          layout={layout}
+          onStatus={setStatus}
+          onNudge={setNudgeApp}
+          onReply={openReply}
+          onDetails={openDetails}
+          onDelete={setDeleteApp}
+          onAdd={() => setIsAddOpen(true)}
+          onImport={() => setIsImportOpen(true)}
+        />
       )}
       {tab === 'followups' && <FollowUps apps={apps} refresh={refresh} onNudge={setNudgeApp} />}
       {tab === 'stats' && <Stats apps={apps} />}
@@ -259,7 +303,14 @@ export function Pipeline({ tab }: { tab: Tab }) {
             {apps.filter((a) => a.status === 'ARCHIVED').map((a) => (
               <li key={a.id} className="flex items-center gap-3 rounded-md border border-border bg-card p-3">
                 <CompanyLogo name={a.company} size={28} className="shrink-0 rounded-xs" />
-                <span className="min-w-0 flex-1 text-sm"><span className="block truncate font-medium text-foreground">{a.title}</span><span className="block truncate text-muted-foreground">{a.company}</span></span>
+                <button
+                  type="button"
+                  onClick={() => openDetails(a)}
+                  className="min-w-0 flex-1 text-left cursor-pointer hover:underline text-sm"
+                >
+                  <span className="block truncate font-medium text-foreground">{a.title}</span>
+                  <span className="block truncate text-muted-foreground">{a.company}</span>
+                </button>
                 <Button size="sm" onClick={() => setStatus(a.id, 'SAVED')}><ArchiveRestore />Restore</Button>
                 <IconButton label={`Remove ${a.title} from pipeline`} size="sm" tone="danger" onClick={() => { setArchiveOpen(false); setDeleteApp(a); }}><Trash2 /></IconButton>
               </li>
@@ -277,7 +328,17 @@ export function Pipeline({ tab }: { tab: Tab }) {
         }}
       />
 
-      <ReplyDialog key={replyApp?.id} app={replyApp} onClose={() => setReplyApp(null)} onSaved={refresh} />
+      <ApplicationDetailsDialog
+        key={detailsApp?.id}
+        app={detailsApp}
+        onClose={() => {
+          setDetailsAppId(null);
+          setFocusReplyForm(false);
+        }}
+        onStatusChange={setStatus}
+        onRefresh={refresh}
+        initialFocusLog={focusReplyForm}
+      />
 
       <NudgeDialog
         app={nudgeApp}
@@ -315,13 +376,27 @@ export function Pipeline({ tab }: { tab: Tab }) {
 
 /* ---------- Board ---------- */
 
-function Board({ apps, total, query, onStatus, onNudge, onReply, onDelete, onAdd, onImport }: {
+function Board({
+  apps,
+  total,
+  query,
+  layout = 'board',
+  onStatus,
+  onNudge,
+  onReply,
+  onDetails,
+  onDelete,
+  onAdd,
+  onImport,
+}: {
   apps: TrackedApplication[];
   total: number;
   query: string;
+  layout?: 'board' | 'list';
   onStatus: (id: string, s: ApplicationStatus) => void;
   onNudge: (a: TrackedApplication) => void;
   onReply: (a: TrackedApplication) => void;
+  onDetails: (a: TrackedApplication) => void;
   onDelete: (a: TrackedApplication) => void;
   onAdd: () => void;
   onImport?: () => void;
@@ -359,39 +434,98 @@ function Board({ apps, total, query, onStatus, onNudge, onReply, onDelete, onAdd
 
   return (
     <>
-      {/* Board on wide screens */}
-      <div className="hidden lg:grid flex-1 min-h-0 grid-cols-4 gap-4 pb-2">
-        {BOARD_STAGES.map((status) => {
-          const col = apps.filter((a) => a.status === status);
-          return (
-            <section
-              key={status}
-              aria-labelledby={`col-${status}`}
-              onDragOver={(e) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(status); } }}
-              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(null);
-                const id = e.dataTransfer.getData(DRAG_TYPE);
-                const dragged = apps.find((a) => a.id === id);
-                if (dragged && dragged.status !== status) onStatus(id, status);
-              }}
-              className={cn('flex min-w-0 flex-col rounded-md bg-muted/50 transition-shadow', over === status && 'ring-2 ring-ring')}
-            >
-              <h2 id={`col-${status}`} className="flex items-center gap-2 px-4 pt-3.5 pb-2 text-sm font-medium text-foreground">
-                <StatusDot status={status} />
-                {STATUS_CONFIG[status].label}
-                <span className="tabular-nums text-muted-foreground">{col.length}</span>
-              </h2>
-              <ul className="flex-1 space-y-2.5 overflow-y-auto px-2.5 pb-2.5">
-                {col.map((app) => (
-                  <PipelineCard key={app.id} app={app} onStatus={onStatus} onNudge={onNudge} onReply={onReply} onDelete={onDelete} />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+      {/* Board on wide screens (when layout === 'board') */}
+      {layout === 'board' ? (
+        <div className="hidden lg:grid flex-1 min-h-0 grid-cols-4 gap-4 pb-2">
+          {BOARD_STAGES.map((status) => {
+            const col = apps.filter((a) => a.status === status);
+            return (
+              <section
+                key={status}
+                aria-labelledby={`col-${status}`}
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes(DRAG_TYPE)) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    setOver(status);
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(null);
+                  const id = e.dataTransfer.getData(DRAG_TYPE);
+                  const dragged = apps.find((a) => a.id === id);
+                  if (dragged && dragged.status !== status) onStatus(id, status);
+                }}
+                className={cn('flex min-w-0 flex-col rounded-md bg-muted/50 transition-shadow', over === status && 'ring-2 ring-ring')}
+              >
+                <h2 id={`col-${status}`} className="flex items-center gap-2 px-4 pt-3.5 pb-2 text-sm font-medium text-foreground">
+                  <StatusDot status={status} />
+                  {STATUS_CONFIG[status].label}
+                  <span className="tabular-nums text-muted-foreground">{col.length}</span>
+                </h2>
+                <ul className="flex-1 space-y-2.5 overflow-y-auto px-2.5 pb-2.5">
+                  {col.length === 0 ? (
+                    <li className="flex flex-col items-center justify-center rounded-xs border border-dashed border-border/70 py-8 px-4 text-center">
+                      <p className="text-xs text-muted-foreground font-light">No {STATUS_CONFIG[status].label.toLowerCase()} jobs</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground/60">Drag cards here</p>
+                    </li>
+                  ) : (
+                    col.map((app) => (
+                      <PipelineCard
+                        key={app.id}
+                        app={app}
+                        onStatus={onStatus}
+                        onNudge={onNudge}
+                        onReply={onReply}
+                        onDelete={onDelete}
+                        onDetails={onDetails}
+                        isList={false}
+                      />
+                    ))
+                  )}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        /* Wide list view when layout === 'list' */
+        <div className="hidden lg:block space-y-6 max-w-4xl pb-4">
+          {BOARD_STAGES.map((status) => {
+            const col = apps.filter((a) => a.status === status);
+            return (
+              <section key={status} aria-labelledby={`wide-list-${status}`}>
+                <h2 id={`wide-list-${status}`} className="mb-2.5 flex items-center gap-2 text-sm font-medium">
+                  <StatusBadge status={status} className="text-foreground" />
+                  <span className="tabular-nums text-muted-foreground">{col.length}</span>
+                </h2>
+                {col.length === 0 ? (
+                  <p className="text-xs text-muted-foreground/70 italic pl-1 mb-4">No jobs in this stage</p>
+                ) : (
+                  <ul className="space-y-2.5 mb-6">
+                    {col.map((app) => (
+                      <PipelineCard
+                        key={app.id}
+                        app={app}
+                        onStatus={onStatus}
+                        onNudge={onNudge}
+                        onReply={onReply}
+                        onDelete={onDelete}
+                        onDetails={onDetails}
+                        isList={true}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
 
       {/* Grouped list below lg */}
       <div className="lg:hidden space-y-6">
@@ -406,7 +540,16 @@ function Board({ apps, total, query, onStatus, onNudge, onReply, onDelete, onAdd
               </h2>
               <ul className="space-y-2">
                 {col.map((app) => (
-                  <PipelineCard key={app.id} app={app} onStatus={onStatus} onNudge={onNudge} onReply={onReply} onDelete={onDelete} />
+                  <PipelineCard
+                    key={app.id}
+                    app={app}
+                    onStatus={onStatus}
+                    onNudge={onNudge}
+                    onReply={onReply}
+                    onDelete={onDelete}
+                    onDetails={onDetails}
+                    isList={true}
+                  />
                 ))}
               </ul>
             </section>
@@ -417,20 +560,59 @@ function Board({ apps, total, query, onStatus, onNudge, onReply, onDelete, onAdd
   );
 }
 
-function PipelineCard({ app, onStatus, onNudge, onReply, onDelete }: {
+function PipelineCard({
+  app,
+  onStatus,
+  onNudge,
+  onReply,
+  onDelete,
+  onDetails,
+  isList = false,
+}: {
   app: TrackedApplication;
   onStatus: (id: string, s: ApplicationStatus) => void;
   onNudge: (a: TrackedApplication) => void;
   onReply: (a: TrackedApplication) => void;
   onDelete: (a: TrackedApplication) => void;
+  onDetails: (a: TrackedApplication) => void;
+  isList?: boolean;
 }) {
+  const isDragging = useRef(false);
   const needsNudge = (app.status === 'APPLIED' || app.status === 'INTERVIEWING') && !app.followedUp && daysUntilFollowUp(app) <= 2;
-  const latest = latestReply(app.replies);
+  const replies = app.replies ?? [];
+  const latest = latestReply(replies);
+
   return (
     <li
-      draggable
-      onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, app.id); e.dataTransfer.effectAllowed = 'move'; }}
-      className="group rounded-md border border-border bg-card p-3.5 shadow-sm lg:cursor-grab lg:active:cursor-grabbing"
+      draggable={!isList}
+      tabIndex={0}
+      onDragStart={(e) => {
+        if (isList) return;
+        isDragging.current = true;
+        e.dataTransfer.setData(DRAG_TYPE, app.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onDragEnd={() => {
+        setTimeout(() => {
+          isDragging.current = false;
+        }, 100);
+      }}
+      onClick={() => {
+        if (isDragging.current) return;
+        onDetails(app);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (e.target === e.currentTarget) {
+            e.preventDefault();
+            onDetails(app);
+          }
+        }
+      }}
+      className={cn(
+        'group rounded-md border border-border bg-card p-3.5 shadow-sm transition-all hover:border-foreground/20 hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
+        !isList && 'lg:cursor-grab lg:active:cursor-grabbing'
+      )}
     >
       <div className="flex items-start gap-3">
         <CompanyLogo name={app.company} size={32} className="mt-0.5 shrink-0 rounded-xs" />
@@ -443,31 +625,114 @@ function PipelineCard({ app, onStatus, onNudge, onReply, onDelete }: {
           {app.salary && <p className="mt-1 text-xs font-medium text-foreground">{app.salary}</p>}
         </div>
         {app.url && (
-          <IconButton label={`Open ${app.company} posting`} size="sm" className="-mr-1.5 -mt-1.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => window.open(app.url, '_blank', 'noopener')}>
+          <IconButton
+            label={`Open ${app.company} posting`}
+            size="sm"
+            className="-mr-1.5 -mt-1.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.open(app.url, '_blank', 'noopener');
+            }}
+          >
             <ExternalLink />
           </IconButton>
         )}
       </div>
+
       {needsNudge && (
-        <button type="button" onClick={() => onNudge(app)} className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-tint-yellow px-2.5 py-1 text-xs font-medium text-foreground hover:underline underline-offset-2 cursor-pointer">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onNudge(app);
+          }}
+          className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-tint-yellow px-2.5 py-1 text-xs font-medium text-foreground hover:underline underline-offset-2 cursor-pointer"
+        >
           <Mail className="size-3.5" />
           Follow-up due
         </button>
       )}
-      {latest && (
-        <p className="mt-2 text-xs font-light text-muted-foreground">
-          {replyLabel(latest.type)} · {fmtDay(latest.date)}
-          {latest.notes && <> · <span className="line-clamp-1">{latest.notes}</span></>}
-        </p>
+
+      {replies.length > 0 && (
+        <div className="mt-2.5 flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDetails(app);
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-muted hover:bg-muted/80 px-2 py-0.5 text-xs font-medium text-foreground transition-colors cursor-pointer"
+              title="View reply history"
+            >
+              <MessageSquareReply className="size-3 text-muted-foreground" />
+              <span>{replies.length === 1 ? '1 reply' : `${replies.length} replies`}</span>
+            </button>
+            {latest && (
+              <span className="text-xs text-muted-foreground font-light">
+                {replyLabel(latest.type)} · {fmtDay(latest.date)}
+              </span>
+            )}
+          </div>
+          {latest?.notes && (
+            <p
+              className="text-xs font-light text-muted-foreground line-clamp-1 italic cursor-help"
+              title={latest.notes}
+            >
+              “{latest.notes}”
+            </p>
+          )}
+        </div>
       )}
+
       <div className="mt-3 flex items-center justify-between gap-2">
-        <StatusMenu value={app.status} onChange={(s) => onStatus(app.id, s)} label={`Stage of ${app.title} at ${app.company}`} className="-ml-1" />
-        <div className="flex items-center gap-0.5 text-xs text-muted-foreground">
-          <span className="shrink-0 whitespace-nowrap">{fmtDay(app.appliedDate)}</span>
-          <IconButton label={`Log reply for ${app.title} at ${app.company}`} size="sm" onClick={() => onReply(app)}>
-            <MessageSquareReply />
-          </IconButton>
-          <IconButton label={`Remove ${app.title} from pipeline`} size="sm" tone="danger" className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onDelete(app)}>
+        <div onClick={(e) => e.stopPropagation()}>
+          <StatusMenu
+            value={app.status}
+            onChange={(s) => onStatus(app.id, s)}
+            label={`Stage of ${app.title} at ${app.company}`}
+            className="-ml-1"
+          />
+        </div>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <span className="shrink-0 whitespace-nowrap text-muted-foreground/80">{fmtDay(app.appliedDate)}</span>
+          {isList ? (
+            <Button
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReply(app);
+              }}
+              title="Log reply"
+              className="cursor-pointer"
+            >
+              <MessageSquareReply className="size-3.5" />
+              <span>Log reply</span>
+            </Button>
+          ) : (
+            <IconButton
+              label="Log reply"
+              aria-label={`Log reply for ${app.title} at ${app.company}`}
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReply(app);
+              }}
+              className="cursor-pointer hover:text-foreground hover:bg-muted"
+            >
+              <MessageSquareReply />
+            </IconButton>
+          )}
+          <IconButton
+            label={`Remove ${app.title} from pipeline`}
+            size="sm"
+            tone="danger"
+            className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(app);
+            }}
+          >
             <Trash2 />
           </IconButton>
         </div>
@@ -718,67 +983,319 @@ function AddJobDialog({ open, onClose, onAdded }: { open: boolean; onClose: () =
   );
 }
 
-function ReplyDialog({ app, onClose, onSaved }: { app: TrackedApplication | null; onClose: () => void; onSaved: () => void }) {
-  const [type, setType] = useState<ReplyType>('INTERVIEW');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState('');
+function ApplicationDetailsDialog({
+  app,
+  onClose,
+  onStatusChange,
+  onRefresh,
+  initialFocusLog = false,
+}: {
+  app: TrackedApplication | null;
+  onClose: () => void;
+  onStatusChange: (id: string, s: ApplicationStatus) => void;
+  onRefresh: () => void;
+  initialFocusLog?: boolean;
+}) {
+  const [replyType, setReplyType] = useState<ReplyType>('INTERVIEW');
+  const [replyDate, setReplyDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [replyNotes, setReplyNotes] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editType, setEditType] = useState<ReplyType>('INTERVIEW');
+  const [editDate, setEditDate] = useState('');
+  const [editNotes, setEditNotes] = useState('');
   const toast = useToast();
-  if (!app) return null;
-  const formId = 'log-reply-form';
-  const log = [...(app.replies ?? [])].reverse();
 
-  const submit = (e: React.FormEvent) => {
+  if (!app) return null;
+
+  const sortedReplies = sortRepliesNewestFirst(app.replies);
+
+  const handleAddReply = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!date) return;
+    if (!replyDate) return;
     try {
-      logApplicationReply(app.id, { type, date, notes: notes.trim() || undefined });
+      logApplicationReply(app.id, {
+        type: replyType,
+        date: replyDate,
+        notes: replyNotes.trim() || undefined,
+      });
       toast('Reply logged', 'success');
+      setReplyNotes('');
+      setReplyDate(new Date().toISOString().slice(0, 10));
+      onRefresh();
     } catch (err) {
       toast(`Could not log the reply: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
-    onSaved();
-    onClose();
+  };
+
+  const startEdit = (entry: ReplyEntry) => {
+    setEditingId(entry.id);
+    setEditType(entry.type);
+    setEditDate(entry.date);
+    setEditNotes(entry.notes ?? '');
+  };
+
+  const handleSaveEdit = (e: React.FormEvent, entryId: string) => {
+    e.preventDefault();
+    if (!editDate) return;
+    try {
+      updateApplicationReply(app.id, entryId, {
+        type: editType,
+        date: editDate,
+        notes: editNotes.trim() || undefined,
+      });
+      setEditingId(null);
+      toast('Reply updated', 'success');
+      onRefresh();
+    } catch (err) {
+      toast(`Could not update reply: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const handleDeleteReply = (entryId: string) => {
+    try {
+      deleteApplicationReply(app.id, entryId);
+      if (editingId === entryId) setEditingId(null);
+      toast('Reply deleted');
+      onRefresh();
+    } catch (err) {
+      toast(`Could not delete reply: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
   };
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title="Log reply"
-      description={`${app.title} at ${app.company}. Interview, assessment, offer and rejection replies move the stage forward.`}
+      size="lg"
+      title={
+        <div className="flex items-center gap-3">
+          <CompanyLogo name={app.company} size={36} className="shrink-0 rounded-xs" />
+          <div className="min-w-0">
+            <span className="block truncate text-base font-semibold text-foreground">{app.title}</span>
+            <span className="block truncate text-xs font-normal text-muted-foreground">
+              {app.company}
+              {app.location && <> · {app.location}</>}
+              {app.salary && <> · {app.salary}</>}
+            </span>
+          </div>
+        </div>
+      }
+      description={
+        <span>
+          Full application timeline and replies. Logging an interview, assessment, offer, or rejection moves the stage forward.
+        </span>
+      }
       footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form={formId}>Save reply</Button>
-        </>
+        <Button onClick={onClose}>
+          Done
+        </Button>
       }
     >
-      <form id={formId} onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Reply">
-          <Select value={type} onChange={(e) => setType(e.target.value as ReplyType)} autoFocus>
-            {REPLY_TYPES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </Select>
-        </Field>
-        <Field label="Date">
-          <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-        <Field label="Notes" hint="Optional" className="sm:col-span-2">
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
-        </Field>
-      </form>
-      {log.length > 0 && (
-        <section aria-label="Reply log" className="mt-5 border-t border-border pt-4">
-          <h3 className="mb-2 text-sm font-medium text-foreground">Logged replies</h3>
-          <ul className="space-y-1.5 text-sm font-light text-muted-foreground">
-            {log.map((r) => (
-              <li key={r.id}>
-                <span className="text-foreground">{replyLabel(r.type)}</span> · {fmtDay(r.date)}
-                {r.notes && <> · {r.notes}</>}
-              </li>
-            ))}
-          </ul>
+      <div className="space-y-6 pt-1">
+        {/* Stage & Meta bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-muted-foreground">Current stage:</span>
+            <StatusMenu
+              value={app.status}
+              onChange={(s) => {
+                onStatusChange(app.id, s);
+                onRefresh();
+              }}
+              label={`Stage of ${app.title}`}
+            />
+          </div>
+          <div className="flex items-center gap-3 text-muted-foreground">
+            <span>Applied {fmtDay(app.appliedDate)}</span>
+            {app.url && (
+              <a
+                href={app.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-foreground hover:underline"
+              >
+                <span>View posting</span>
+                <ExternalLink className="size-3" />
+              </a>
+            )}
+          </div>
+        </div>
+
+        {/* Log Reply Form */}
+        <section aria-labelledby="dialog-log-reply-heading" className="rounded-md border border-border bg-card p-4">
+          <h3 id="dialog-log-reply-heading" className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <MessageSquareReply className="size-4" />
+            Log reply
+          </h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Record a response from the employer. Stage moves forward automatically.
+          </p>
+          <form onSubmit={handleAddReply} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Reply type">
+              <Select
+                value={replyType}
+                onChange={(e) => setReplyType(e.target.value as ReplyType)}
+                autoFocus={initialFocusLog}
+              >
+                {REPLY_TYPES.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Date">
+              <Input
+                type="date"
+                required
+                value={replyDate}
+                onChange={(e) => setReplyDate(e.target.value)}
+              />
+            </Field>
+            <Field label="Notes" hint="Optional" className="sm:col-span-2">
+              <Textarea
+                value={replyNotes}
+                onChange={(e) => setReplyNotes(e.target.value)}
+                placeholder="e.g. Recruiter phone screen scheduled for Thursday, asked about salary expectations and notice period..."
+                maxLength={500}
+                rows={2}
+              />
+            </Field>
+            <div className="sm:col-span-2 flex justify-end">
+              <Button variant="primary" size="sm" type="submit">
+                <Plus className="size-3.5" />
+                Save reply
+              </Button>
+            </div>
+          </form>
         </section>
-      )}
+
+        {/* Timeline */}
+        <section aria-labelledby="dialog-timeline-heading" className="space-y-4">
+          <div className="flex items-center justify-between border-b border-border pb-2">
+            <h3 id="dialog-timeline-heading" className="text-sm font-semibold text-foreground">
+              Activity timeline
+            </h3>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {sortedReplies.length} {sortedReplies.length === 1 ? 'reply' : 'replies'}
+            </span>
+          </div>
+
+          {sortedReplies.length === 0 ? (
+            <div className="rounded-md border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
+              No replies logged yet. Use the form above to add interview calls, assessments, or updates.
+            </div>
+          ) : (
+            <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
+              {sortedReplies.map((r) => (
+                <div key={r.id} className="relative group">
+                  {/* Timeline dot */}
+                  <div className="absolute -left-6 top-2 size-3.5 rounded-full border-2 border-card bg-foreground/70" />
+
+                  {editingId === r.id ? (
+                    <form
+                      onSubmit={(e) => handleSaveEdit(e, r.id)}
+                      className="rounded-md border border-border bg-muted/40 p-3 space-y-3"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Field label="Reply type">
+                          <Select
+                            value={editType}
+                            onChange={(e) => setEditType(e.target.value as ReplyType)}
+                          >
+                            {REPLY_TYPES.map((t) => (
+                              <option key={t.value} value={t.value}>{t.label}</option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="Date">
+                          <Input
+                            type="date"
+                            required
+                            value={editDate}
+                            onChange={(e) => setEditDate(e.target.value)}
+                          />
+                        </Field>
+                      </div>
+                      <Field label="Notes" hint="Optional">
+                        <Textarea
+                          value={editNotes}
+                          onChange={(e) => setEditNotes(e.target.value)}
+                          maxLength={500}
+                          rows={2}
+                        />
+                      </Field>
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" type="button" onClick={() => setEditingId(null)}>
+                          Cancel
+                        </Button>
+                        <Button size="sm" variant="primary" type="submit">
+                          Save changes
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="rounded-md border border-border bg-card p-3 shadow-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Chip tone={replyChipTone(r.type)} size="sm">
+                            {replyLabel(r.type)}
+                          </Chip>
+                          <span className="text-xs text-muted-foreground font-light">
+                            {fmtDay(r.date)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
+                          <IconButton
+                            label="Edit reply"
+                            size="sm"
+                            onClick={() => startEdit(r)}
+                            className="hover:text-foreground hover:bg-muted"
+                          >
+                            <Pencil />
+                          </IconButton>
+                          <IconButton
+                            label="Delete reply"
+                            size="sm"
+                            tone="danger"
+                            onClick={() => handleDeleteReply(r.id)}
+                          >
+                            <Trash2 />
+                          </IconButton>
+                        </div>
+                      </div>
+                      {r.notes ? (
+                        <p className="mt-2 whitespace-pre-wrap text-sm text-foreground/90 font-normal leading-relaxed rounded-xs bg-muted/30 p-2.5 border border-border/40">
+                          {r.notes}
+                        </p>
+                      ) : (
+                        <p className="mt-1.5 text-xs text-muted-foreground/70 italic">
+                          No notes recorded
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Initial timeline event at bottom */}
+          <div className="relative pl-6 pt-1 before:absolute before:left-2 before:top-0 before:bottom-3 before:w-0.5 before:bg-border">
+            <div className="absolute -left-6 top-2.5 size-3.5 rounded-full border-2 border-card bg-dot-blue" />
+            <div className="rounded-md border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-foreground">Application added</span>
+                <span>{fmtDay(app.appliedDate)}</span>
+              </div>
+              <p className="mt-0.5">Stage set to {STATUS_CONFIG[app.status]?.label ?? app.status}</p>
+              {app.notes && (
+                <p className="mt-2 whitespace-pre-wrap text-foreground/80 font-normal italic border-t border-border/40 pt-2">
+                  Note: {app.notes}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
     </Dialog>
   );
 }
