@@ -171,12 +171,19 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
           </div>
         </div>
       ) : isExact ? (
-        <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs text-foreground font-normal">
-          <span className="size-1.5 rounded-full bg-success shrink-0" aria-hidden="true" />
+        <span
+          role="status"
+          className="inline-flex items-center gap-2 py-1 px-1.5 text-sm text-muted-foreground"
+        >
+          <span className="size-2 rounded-full bg-success shrink-0" aria-hidden="true" />
           <span>
-            {typeof rankedCount === 'number' && rankedCount > 0
-              ? `All ${rankedCount.toLocaleString()} matching jobs ranked`
-              : 'All matching jobs ranked'}
+            {typeof rankedCount === 'number' && rankedCount > 0 ? (
+              <>
+                All <strong className="font-medium text-foreground">{rankedCount.toLocaleString()}</strong> matching jobs ranked
+              </>
+            ) : (
+              'All matching jobs ranked'
+            )}
           </span>
         </span>
       ) : (
@@ -184,7 +191,7 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
           type="button"
           onClick={handleClick}
           disabled={isStarting}
-          className="inline-flex h-6 items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground hover:border-border transition-colors cursor-pointer select-none disabled:pointer-events-none disabled:opacity-50"
+          className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground hover:border-border transition-colors cursor-pointer select-none disabled:pointer-events-none disabled:opacity-50"
           title="Score and order every job matching your filters"
         >
           {isStarting ? 'Starting ranking...' : 'Rank all matching jobs'}
@@ -192,15 +199,15 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
       )}
 
       {error && (
-        <span role="alert" className="inline-flex h-6 items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/5 px-2.5 text-xs text-destructive">
+        <span role="alert" className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-2 rounded-full border border-destructive/40 bg-destructive/5 px-3 py-1 text-xs text-destructive">
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="p-0.5 hover:text-destructive/80 cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-6 sm:min-w-6 items-center justify-center rounded-full hover:text-destructive/80 cursor-pointer"
             aria-label="Dismiss error"
           >
-            <X className="size-3" />
+            <X className="size-3.5" />
           </button>
         </span>
       )}

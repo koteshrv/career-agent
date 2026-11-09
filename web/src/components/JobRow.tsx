@@ -55,7 +55,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
         }}
         aria-current={selected ? 'true' : undefined}
         aria-label={`${job.title} at ${job.company}${location ? `, ${location}` : ''}`}
-        className="absolute inset-0 w-full cursor-pointer focus-visible:outline-offset-[-2px]"
+        className="absolute inset-0 w-full cursor-pointer rounded-xs focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foreground"
       />
       <div className="pointer-events-none relative flex gap-4 px-5 py-5 sm:px-6">
         <CompanyLogo name={job.company} size={40} className="mt-0.5 shrink-0 rounded-xs" />
