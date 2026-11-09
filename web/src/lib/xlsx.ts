@@ -1,10 +1,10 @@
-import type { TrackedApplication } from '../types/tracker';
-import { STATUS_CONFIG } from '../types/tracker';
+import type { TrackedApplication } from '../types/tracker.ts';
+import { STATUS_CONFIG } from '../types/tracker.ts';
 import {
   EXPORT_COLUMNS,
   neutralizeFormula,
   unneutralizeFormula,
-} from './trackerIo';
+} from './trackerIo.ts';
 
 // ---------------------------------------------------------------- CRC32 & Zip Writer
 

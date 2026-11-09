@@ -1,5 +1,5 @@
-import type { ApplicationStatus, TrackedApplication } from '../types/tracker';
-import { STATUS_CONFIG } from '../types/tracker';
+import type { ApplicationStatus, TrackedApplication } from '../types/tracker.ts';
+import { STATUS_CONFIG } from '../types/tracker.ts';
 
 export type TrackerSource = 'careeragent' | 'teal' | 'huntr' | 'simplify' | 'generic';
 
