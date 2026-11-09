@@ -6,6 +6,7 @@ import { DB, firstWithinBudget, pool, readPool, bgPool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
+import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
 import { timed, timingHeader, timingStore } from './timing';
@@ -1882,6 +1883,7 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 app.register(saasPlugin);
 app.register(statsRoutes);
 app.register(feedSnapshotRoutes);
+app.register(logoRoutes);
 
 /** What src/warm.ts loads at boot, one at a time, so the first visitors after a deploy do not pay either. */
 export const bootWarm = {

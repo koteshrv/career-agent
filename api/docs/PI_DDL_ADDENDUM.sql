@@ -45,3 +45,12 @@ CREATE TABLE IF NOT EXISTS search_alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_search_alerts_user ON search_alerts (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_search_alerts_push ON search_alerts (user_id) WHERE push;
+
+-- 0075_company_logos: public logo cache. Additive and idempotent.
+CREATE TABLE IF NOT EXISTS company_logos (
+    company_key VARCHAR(120) PRIMARY KEY,
+    content_type VARCHAR(64),
+    bytes BYTEA,
+    fetched_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    not_found BOOLEAN NOT NULL DEFAULT FALSE
+);
