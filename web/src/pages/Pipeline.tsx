@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
-import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore } from 'lucide-react';
+import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore, Upload, Download, ChevronDown } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Dialog } from '../components/ui/dialog';
+import { Popover } from '../components/ui/popover';
 import { Field, Input, Select } from '../components/ui/field';
 import { ExtensionCounter } from '../components/ExtensionCounter';
 import { EmptyState } from '../components/ui/empty-state';
@@ -14,6 +15,9 @@ import { StatusMenu } from '../components/ui/status-menu';
 import { useToast } from '../components/ui/toast';
 import { Page, PageHeader } from '../components/ui/page';
 import { useStoredApplications } from '../lib/useStoredApplications';
+import { useEvaluations } from '../lib/evaluations';
+import { applicationsToCsv } from '../lib/trackerIo';
+import { TrackerImportDialog } from '../components/TrackerImportDialog';
 import { groupFollowUps, nudgeEmail, daysUntilFollowUp } from '../lib/followups';
 import {
   updateApplicationStatus,
@@ -38,11 +42,69 @@ export function Pipeline({ tab }: { tab: Tab }) {
   const [apps, refresh] = useStoredApplications();
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') || '';
+  const evaluations = useEvaluations();
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [isExportingXlsx, setIsExportingXlsx] = useState(false);
+  const exportAnchorRef = useRef<HTMLButtonElement>(null);
   const [nudgeApp, setNudgeApp] = useState<TrackedApplication | null>(null);
   const [deleteApp, setDeleteApp] = useState<TrackedApplication | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const toast = useToast();
+
+  const downloadFile = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportCsv = () => {
+    setExportOpen(false);
+    try {
+      const csv = applicationsToCsv(apps, evaluations);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const today = new Date().toISOString().slice(0, 10);
+      downloadFile(blob, `careeragent-pipeline-${today}.csv`);
+      toast('Exported pipeline as CSV', 'success');
+    } catch (e) {
+      toast(`Export failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
+  const exportXlsx = async () => {
+    setExportOpen(false);
+    setIsExportingXlsx(true);
+    try {
+      const { exportApplicationsToXlsx } = await import('../lib/xlsx');
+      const blob = await exportApplicationsToXlsx(apps, evaluations);
+      const today = new Date().toISOString().slice(0, 10);
+      downloadFile(blob, `careeragent-pipeline-${today}.xlsx`);
+      toast('Exported pipeline as Excel (.xlsx)', 'success');
+    } catch (e) {
+      toast(`Export failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setIsExportingXlsx(false);
+    }
+  };
+
+  const exportJson = () => {
+    setExportOpen(false);
+    try {
+      const json = JSON.stringify(apps, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const today = new Date().toISOString().slice(0, 10);
+      downloadFile(blob, `careeragent-pipeline-${today}.json`);
+      toast('Exported pipeline as JSON', 'success');
+    } catch (e) {
+      toast(`Export failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
 
   const groups = useMemo(() => groupFollowUps(apps), [apps]);
   const filtered = useMemo(() => {
@@ -125,6 +187,51 @@ export function Pipeline({ tab }: { tab: Tab }) {
                 Archived ({apps.filter((a) => a.status === 'ARCHIVED').length})
               </Button>
             )}
+            <Button onClick={() => setIsImportOpen(true)}>
+              <Upload />
+              Import
+            </Button>
+            <div className="relative inline-block">
+              <Button ref={exportAnchorRef} onClick={() => setExportOpen((o) => !o)} disabled={isExportingXlsx}>
+                <Download />
+                Export
+                <ChevronDown className="size-3.5 text-muted-foreground" />
+              </Button>
+              <Popover open={exportOpen} onClose={() => setExportOpen(false)} anchorRef={exportAnchorRef} align="end" className="w-40 p-1">
+                <ul role="menu" aria-label="Export options">
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={exportCsv}
+                      className="flex w-full items-center px-3 py-2 text-left text-sm font-normal text-foreground hover:bg-muted rounded-xs cursor-pointer"
+                    >
+                      CSV
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={exportXlsx}
+                      className="flex w-full items-center px-3 py-2 text-left text-sm font-normal text-foreground hover:bg-muted rounded-xs cursor-pointer"
+                    >
+                      Excel (.xlsx)
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={exportJson}
+                      className="flex w-full items-center px-3 py-2 text-left text-sm font-normal text-foreground hover:bg-muted rounded-xs cursor-pointer"
+                    >
+                      JSON
+                    </button>
+                  </li>
+                </ul>
+              </Popover>
+            </div>
             <Button variant="primary" onClick={() => setIsAddOpen(true)}>
               <Plus />
               Add job
@@ -136,7 +243,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
       {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <ExtensionCounter />}
 
       {tab === 'board' && (
-        <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} />
+        <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} onImport={() => setIsImportOpen(true)} />
       )}
       {tab === 'followups' && <FollowUps apps={apps} refresh={refresh} onNudge={setNudgeApp} />}
       {tab === 'stats' && <Stats apps={apps} />}
@@ -190,13 +297,20 @@ export function Pipeline({ tab }: { tab: Tab }) {
       >
         <span className="sr-only">Confirm removal</span>
       </Dialog>
+
+      <TrackerImportDialog
+        open={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        existingApps={apps}
+        onImportComplete={refresh}
+      />
     </Page>
   );
 }
 
 /* ---------- Board ---------- */
 
-function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
+function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd, onImport }: {
   apps: TrackedApplication[];
   total: number;
   query: string;
@@ -204,6 +318,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
   onNudge: (a: TrackedApplication) => void;
   onDelete: (a: TrackedApplication) => void;
   onAdd: () => void;
+  onImport?: () => void;
 }) {
   const [over, setOver] = useState<ApplicationStatus | null>(null);
   if (total === 0) {
@@ -218,6 +333,12 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd }: {
               <Plus />
               Add a job
             </Button>
+            {onImport && (
+              <Button onClick={onImport}>
+                <Upload />
+                Import
+              </Button>
+            )}
             <Button asChild>
               <NavLink to="/">Browse jobs</NavLink>
             </Button>

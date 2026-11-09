@@ -11,7 +11,7 @@ interface DialogProps {
   onClose: () => void;
   title: React.ReactNode;
   description?: React.ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Hide the close button, for flows that must finish (defaults to showing it). */
   dismissible?: boolean;
   children?: React.ReactNode;
@@ -78,7 +78,8 @@ export function Dialog({ open, onClose, title, description, size = 'md', dismiss
           'relative w-full bg-card border border-border-strong rounded-t-sm sm:rounded-sm shadow-md max-h-[92dvh] flex flex-col focus:outline-none',
           size === 'sm' && 'sm:max-w-sm',
           size === 'md' && 'sm:max-w-lg',
-          size === 'lg' && 'sm:max-w-2xl'
+          size === 'lg' && 'sm:max-w-2xl',
+          size === 'xl' && 'sm:max-w-4xl'
         )}
       >
         <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4">
