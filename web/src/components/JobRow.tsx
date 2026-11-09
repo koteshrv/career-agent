@@ -1,10 +1,14 @@
 import { memo } from 'react';
 import type { Job } from '../lib/api';
+import { EyeOff } from 'lucide-react';
 import { CompanyLogo } from './CompanyLogo';
 import { formatFullDate } from '../lib/utils';
 import { freshness, locationSummary, sourceCredit, hiddenReason } from '../lib/jobFacts';
 import { cn } from '../lib/utils';
 import { SaveButton } from './SaveButton';
+import { IconButton } from './ui/icon-button';
+import { useToast } from './ui/toast';
+import { addBlockedCompany } from '../lib/blockedCompanies';
 import { ScoreBadge } from './MatchEstimate';
 import { rowSkills, type Estimate } from '../lib/matchEstimate';
 import type { JobEvaluation } from '../lib/evaluations';
@@ -29,6 +33,7 @@ interface JobRowProps {
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
 export const JobRow = memo(function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile }: JobRowProps) {
+  const toast = useToast();
   const meta = job.structured_metadata;
   const location = locationSummary(job) ?? primaryLocation(job);
   const workplace = (job.workplace_type || meta?.remote_policy || '').toLowerCase();
@@ -78,7 +83,22 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
           {job.signals?.length ? <p className="mt-2 truncate text-xs text-muted-foreground" title="Hints only. We never hide or rank down a listing for these.">{job.signals.map((s) => s.text).join(' · ')}</p> : null}
         </div>
       </div>
-      <SaveButton job={job} className="absolute right-3 top-3" />
+      <div className="absolute right-3 top-3 z-10 flex items-center gap-0.5 pointer-events-auto">
+        <IconButton
+          label={`Hide postings from ${job.company}`}
+          size="sm"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            addBlockedCompany(job.company);
+            toast(`Hidden postings from ${job.company}`, 'info');
+          }}
+          className="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground"
+        >
+          <EyeOff className="size-4" />
+        </IconButton>
+        <SaveButton job={job} />
+      </div>
     </li>
   );
 });

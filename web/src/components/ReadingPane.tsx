@@ -4,9 +4,10 @@ import { lazy, Suspense, useState, useMemo } from 'react';
 const Markdown = lazy(() => import('./Markdown'));
 import { useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
-import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine } from 'lucide-react';
+import { ExternalLink, Copy, Check, Flag, ArrowLeft, FileText, Sparkles, PenLine, EyeOff } from 'lucide-react';
 import type { Job, JobDetailResponse } from '../lib/api';
 import { ApiError, fetcher } from '../lib/api';
+import { addBlockedCompany } from '../lib/blockedCompanies';
 import { CompanyLogo } from './CompanyLogo';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
@@ -233,6 +234,16 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             <IconButton label={copied ? 'Link copied' : 'Copy link to this job'} size="sm" onClick={handleCopyLink}>
               {copied ? <Check className="text-success" /> : <Copy />}
             </IconButton>
+            <IconButton
+              label={`Hide postings from ${current.company}`}
+              size="sm"
+              onClick={() => {
+                addBlockedCompany(current.company);
+                toast(`Hidden postings from ${current.company}`, 'info');
+              }}
+            >
+              <EyeOff />
+            </IconButton>
             <IconButton label={reported ? 'You reported this posting' : 'Report this posting'} size="sm" tone="danger" disabled={reported} onClick={() => setShowReportModal(true)}>
               <Flag className={reported ? 'fill-current text-success' : ''} />
             </IconButton>
@@ -284,8 +295,21 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </Button>
             <SaveButton job={current} variant="labelled" />
             <FollowButton company={current.company} size="lg" />
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={() => {
+                addBlockedCompany(current.company);
+                toast(`Hidden postings from ${current.company}`, 'info');
+              }}
+              title={`Hide postings from ${current.company}`}
+            >
+              <EyeOff />
+              <span>Hide company</span>
+            </Button>
           </div>
           </div>
+
           {/* At 2xl the AI box and the evaluation sit in a sticky right column beside the posting; below that, in the flow. */}
           <div className="2xl:col-start-2 2xl:row-start-1 2xl:row-span-5 2xl:sticky 2xl:top-0 2xl:self-start 2xl:[&>*:first-child]:mt-0">
           <section aria-labelledby="draft-title" className="mt-8 rounded-md border border-border bg-muted/50 p-5">

@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import { Search, X, SlidersHorizontal } from 'lucide-react';
 import { AllFiltersDialog } from './AllFiltersDialog';
 import { appliedFilters } from '../lib/appliedFilters';
+import { useBlockedCompanies } from '../lib/blockedCompanies';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
@@ -52,9 +53,10 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   };
   const { mutate: mutateAlerts } = useSearchAlerts();
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
+  const [blockedCompanies] = useBlockedCompanies();
   // Applied filters (detected country included) are only counted on the Filters button and listed in its dialog.
   const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
-  const applied = appliedFilters(searchParams, implied);
+  const applied = appliedFilters(searchParams, implied, { blockedCompanies });
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setInput(''), [queryParam]);
