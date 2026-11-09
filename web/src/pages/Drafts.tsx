@@ -595,7 +595,7 @@ export function Drafts() {
                 <TailorChanges edits={edits} changes={changes} rejected={rejected} notes={notes} />
               ) : view === 'edit' ? (
                 resume ? (
-                  <ResumeEditor key={resumeVersion} resume={resume} onChange={editResume} />
+                  <ResumeEditor key={resumeVersion} resume={resume} onChange={editResume} jobDescription={description} />
                 ) : (
                   <Textarea aria-label="LaTeX source" value={tex ?? ''} onChange={(e) => editTex(e.target.value)} spellCheck={false} className="min-h-[480px] flex-1 rounded-none border-0 font-mono text-xs leading-relaxed focus:ring-0" />
                 )
