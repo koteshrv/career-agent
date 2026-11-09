@@ -23,6 +23,7 @@
 /methodology / 200
 /pipeline / 200
 /pipeline/* / 200
+/following / 200
 /drafts / 200
 /profile / 200
 /settings / 200

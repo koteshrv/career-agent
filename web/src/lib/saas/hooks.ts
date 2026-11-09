@@ -38,6 +38,8 @@ export const useDocuments = () => useAccount('v1/documents', () => saas().listDo
 export const useAiUsage = () => useAccount('v1/ai/usage', () => saas().aiUsage());
 export const usePushKey = () => useAccount('v1/push/key', () => saas().pushKey());
 export const useServerProfile = () => useAccount('v1/profile', () => saas().getProfile());
+export const useFollows = () => useAccount('v1/follows', () => saas().listFollows());
+export const useSearchAlerts = () => useAccount('v1/search-alerts', () => saas().listSearchAlerts());
 /** `poll`: while waiting for the user to tap Start in Telegram; it stops once the chat is linked. */
 export const useTelegramStatus = (poll = false) =>
   useSWR(useAuth().session ? 'v1/telegram/link' : null, () => saas().telegramStatus(), {

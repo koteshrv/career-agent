@@ -21,7 +21,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'What do Plus and Pro include?',
-    a: 'Plus is a 30-day pass with 200 AI credits, on top of everything in Free (search, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile. Pro gives 400 AI credits, Rank everything (scores every job that passes your filters, up to 3 builds a day), plus instant Telegram alerts for new job matches, checked every couple of minutes. Credits reset when your next pass starts; they do not roll over.',
+    a: 'Plus is a 30-day pass with 200 AI credits, on top of everything in Free (search, the pipeline and extension autofill): match scores and fit summaries, cover letters, answers, outreach drafts, tailored resumes and reading your resume into your profile. Pro gives 400 AI credits, Rank everything (scores every job that passes your filters, up to 3 builds a day), plus instant Telegram alerts for new job matches, followed companies and saved-search alerts, checked every couple of minutes. Following up to 10 companies and 5 search alerts, with a count of new jobs, is free on every plan. Credits reset when your next pass starts; they do not roll over.',
   },
   {
     q: 'Does it renew? Can I get a refund?',

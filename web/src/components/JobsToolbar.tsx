@@ -8,30 +8,13 @@ import { appliedFilters } from '../lib/appliedFilters';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { parseQuery } from '../lib/nlquery';
-import { FILTER_KEYS, chipsFromParams, filtersToParams } from '../lib/searchFilters';
+import { FILTER_KEYS, filtersToParams } from '../lib/searchFilters';
+import { paramsFromSaved, savedParamsFromUrl } from '../lib/savedSearch';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
+import { useSearchAlerts } from '../lib/saas/hooks';
+import { LIMIT_MESSAGES } from '../lib/alerts';
 import { useToast } from './ui/toast';
-
-const DAYS_TO_DATE: Record<string, string> = { '1': '24h', '7': 'week', '30': 'month' };
-/** A saved search's API params back into this page's URL params. Filters are stored as their own params; a search saved
- * before that carries them as `nl` text, which is parsed again. */
-function paramsFromSaved(p: Record<string, string>): URLSearchParams {
-  const n = new URLSearchParams();
-  if (p.q) n.set('q', p.q);
-  if (p.company) n.set('company', p.company);
-  if (p.country) n.set('country', p.country);
-  if (p.workplace_type) n.set('workplace_type', p.workplace_type);
-  if (DAYS_TO_DATE[p.posted_within_days]) n.set('date', DAYS_TO_DATE[p.posted_within_days]);
-  for (const k of FILTER_KEYS) if (p[k] != null && p[k] !== '') n.set(k, String(p[k]));
-  if (String(p.anywhere) === '1' || String(p.anywhere) === 'true') n.set('anywhere', '1');
-  if (p.nl) {
-    const parsed = parseQuery(p.nl);
-    for (const [k, v] of Object.entries(filtersToParams(parsed.filters))) n.set(k, v);
-    if (parsed.text) n.set('q', [n.get('q'), parsed.text].filter(Boolean).join(', '));
-  }
-  return n;
-}
 
 interface JobsToolbarProps {
   resultSummary: React.ReactNode;
@@ -58,6 +41,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   const { session } = useAuth();
   const toast = useToast();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const { mutate: mutateAlerts } = useSearchAlerts();
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
   // Applied filters (detected country included) are only counted on the Filters button and listed in its dialog.
   const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
@@ -103,17 +87,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
 
   const savable = Boolean(session) && !compact && !savedError;
   const saveSearch = async (sp: URLSearchParams) => {
-    const kw = (sp.get('q') || '').split(',').map((k) => k.trim()).filter(Boolean);
-    const company = sp.get('company'), country = sp.get('country'), workplace = sp.get('workplace_type');
-    const days = ({ '24h': '1', week: '7', month: '30' } as Record<string, string>)[sp.get('date') || ''];
-    const label = chipsFromParams(sp).map((c) => c.label).join(' ');
-    const base: Record<string, string> = {
-      ...(kw.length ? { q: kw.join(', ') } : {}), ...(company ? { company } : {}), ...(country ? { country } : {}),
-      ...(workplace ? { workplace_type: workplace } : {}), ...(days ? { posted_within_days: days } : {}),
-    };
-    const filters: Record<string, string> = Object.fromEntries(FILTER_KEYS.flatMap((k) => (sp.get(k) ? [[k, sp.get(k)!]] : [])));
-    if (sp.get('anywhere') === '1') filters.anywhere = '1';
-    const name = kw.join(', ') || label || undefined;
+    const { name, base, filters, label } = savedParamsFromUrl(sp);
     try {
       // An API that does not take the filter params yet (400) gets them as the older, lossy `nl` text.
       await saas().saveSearch(name, { ...base, ...filters }).catch((e) => {
@@ -124,6 +98,16 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
       toast('Search saved', 'success');
     } catch (e) {
       toast(e instanceof ApiError && e.status === 409 ? 'You can save up to 20 searches. Delete one first.' : 'Could not save this search.', 'error');
+    }
+  };
+  const createAlert = async (sp: URLSearchParams) => {
+    const { name, base, filters } = savedParamsFromUrl(sp);
+    try {
+      await saas().createSearchAlert(name, { ...base, ...filters });
+      await mutateAlerts();
+      toast('Alert created. See it under Following.', 'success');
+    } catch (e) {
+      toast(e instanceof ApiError && e.code === 'limit_reached' ? LIMIT_MESSAGES.alert : 'Could not create the alert.', 'error');
     }
   };
   const deleteSaved = async (id: string) => { await saas().deleteSearch(id).catch(() => toast('Could not delete it.', 'error')); void mutateSaved(); };
@@ -252,6 +236,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
         saved={saved?.searches}
         canSave={savable}
         onSave={saveSearch}
+        onAlert={createAlert}
         onDeleteSaved={deleteSaved}
         fromSaved={paramsFromSaved}
         signedIn={Boolean(session) && !compact}

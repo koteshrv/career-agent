@@ -19,6 +19,7 @@ export const routeConfig: Record<string, { title: string; description?: string }
   '/report': { title: 'Report a problem | CareerAgent' },
   '/signin': { title: 'Sign in | CareerAgent' },
   '/drafts': { title: 'Drafts | CareerAgent' },
+  '/following': { title: 'Following | CareerAgent' },
   '/pipeline': { title: 'Pipeline | CareerAgent' },
   '/profile': { title: 'Profile | CareerAgent' },
   '/settings': { title: 'Settings | CareerAgent' },

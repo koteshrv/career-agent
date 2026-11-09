@@ -12,6 +12,7 @@ import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { Chip } from './ui/chip';
 import { MapPin } from 'lucide-react';
+import { FollowButton } from './FollowButton';
 import { SaveButton } from './SaveButton';
 import { ReportModal } from './ReportModal';
 import { useToast } from './ui/toast';
@@ -250,6 +251,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               <h2 className="text-[19px] font-medium leading-snug tracking-tight text-foreground">{current.title}</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 <span className="font-medium text-foreground">{current.company}</span>
+                <span className="ml-2 align-middle"><FollowButton company={current.company} /></span>
                 {location && <> · {location}</>}
                 {current.country_code && <> · {current.country_code}</>}
               </p>

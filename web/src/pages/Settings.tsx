@@ -41,6 +41,9 @@ export function Settings() {
     return ok;
   };
 
+  // The SPA does not scroll to #notifications on its own (Following links there).
+  useEffect(() => { if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); }, []);
+
   useEffect(() => {
     let cancelled = false;
     const read = () => getHostedState().then((h) => {

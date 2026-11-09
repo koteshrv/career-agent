@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useSWR from 'swr';
-import { Bookmark, Sparkles, UserRound, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Bell, Bookmark, Sparkles, UserRound, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
@@ -45,6 +46,7 @@ interface Props {
   saved?: SavedSearch[];
   canSave: boolean;
   onSave: (draft: URLSearchParams) => Promise<void>;
+  onAlert: (draft: URLSearchParams) => Promise<void>;
   onDeleteSaved: (id: string) => void;
   fromSaved: (p: Record<string, string>) => URLSearchParams;
   signedIn: boolean;
@@ -81,7 +83,7 @@ function Section({ id, title, hint, children }: { id: string; title: string; hin
 }
 const Sub = ({ children }: { children: React.ReactNode }) => <p className="mb-2 text-sm font-medium text-muted-foreground">{children}</p>;
 
-export function AllFiltersDialog({ open, onClose, params, onApply, compact, servedCountry, servedSource, saved, canSave, onSave, onDeleteSaved, fromSaved, signedIn }: Props) {
+export function AllFiltersDialog({ open, onClose, params, onApply, compact, servedCountry, servedSource, saved, canSave, onSave, onAlert, onDeleteSaved, fromSaved, signedIn }: Props) {
   const [draft, setDraft] = useState(params);
   const [describe, setDescribe] = useState('');
   const [understood, setUnderstood] = useState<string[]>([]);
@@ -261,6 +263,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               {!signedIn && <p className="px-3 text-xs text-muted-foreground">Sign in to save searches.</p>}
               {signedIn && !saved?.length && <p className="px-3 text-xs text-muted-foreground">None yet.</p>}
               <SavedList saved={saved} fromSaved={fromSaved} onPick={setDraft} onDelete={onDeleteSaved} />
+              {signedIn && <Link to="/following" onClick={onClose} className="mt-1 block px-3 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">Following and alerts</Link>}
             </div>
           </nav>
 
@@ -341,6 +344,9 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           <Button variant="ghost" onClick={clear} disabled={!draft.toString()}>Clear{activeCount ? ` (${activeCount})` : ''}</Button>
           {canSave && signedIn && draft.toString() && (
             <Button variant="secondary" onClick={() => void onSave(draft)}><Bookmark aria-hidden="true" /><span className="hidden sm:inline">Save this search</span><span className="sm:hidden">Save</span></Button>
+          )}
+          {canSave && signedIn && draft.toString() && (
+            <Button variant="secondary" onClick={() => void onAlert(draft)}><Bell aria-hidden="true" /><span>Alert me</span></Button>
           )}
           <Button variant="primary" size="lg" className="ml-auto" onClick={apply} aria-live="polite">
             {countLabel ? `Show ${countLabel} jobs` : 'Show jobs'}

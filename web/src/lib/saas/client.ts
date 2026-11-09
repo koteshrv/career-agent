@@ -7,6 +7,7 @@ import type { CataloguePlan } from './plans';
 import type { TailoredResume, TailorEdit } from '../tailoredResume';
 import type { TrackedApplication } from '../../types/tracker';
 import type { SavedDraft } from '../drafts';
+import type { AlertState } from '../alerts';
 import type { SearchDefaults } from '../jobQuery';
 import { candidateParams, type Estimate, type ForYouFilters } from '../matchEstimate';
 import type { RankAllProgress, RankAllStatus } from '../rankAll';
@@ -71,6 +72,18 @@ export interface SaasClient {
   listSearches(): Promise<{ searches: SavedSearch[]; max: number }>;
   saveSearch(name: string | undefined, params: Record<string, string>): Promise<SavedSearch>;
   deleteSearch(id: string): Promise<void>;
+  /** Followed companies (max 10, 409 limit_reached). An older API answers 404 and the UI hides the feature. */
+  listFollows(): Promise<{ follows: Follow[]; max: number }>;
+  /** Idempotent per company; sending `push` on an existing follow changes it, so this is also the push toggle. */
+  followCompany(company: string, push?: boolean): Promise<Follow>;
+  unfollow(id: string): Promise<void>;
+  markFollowSeen(id: string): Promise<void>;
+  /** Saved-search alerts (max 5, 409 limit_reached). */
+  listSearchAlerts(): Promise<{ alerts: SearchAlert[]; max: number }>;
+  createSearchAlert(name: string | undefined, params: Record<string, string>, push?: boolean): Promise<SearchAlert>;
+  updateSearchAlert(id: string, patch: { name?: string | null; push?: boolean }): Promise<SearchAlert>;
+  deleteSearchAlert(id: string): Promise<void>;
+  markSearchAlertSeen(id: string): Promise<void>;
   listCandidates(input?: number | CandidateQuery): Promise<CandidatesResponse>;
   /** Pro only. Starts on-demand full-set exact ranking across all jobs passing filters. 403 upgrade_required, 409 conflict, 429 daily_limit / builder_busy. */
   rankAll(filters?: Record<string, unknown>): Promise<RankAllStatus>;
@@ -230,6 +243,8 @@ export interface AccountImport {
 export interface Candidate extends Estimate { job: Job; similarity: number | null }
 export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword' | 'exact'; has_more?: boolean; candidates: Candidate[]; min_score?: number; hidden_below_min?: number; below_min?: Candidate[] }
 /** POST /v1/searches: the query of GET /v1/jobs, kept to run later. 409 limit_reached at 21; 404 on an older API. */
+export interface Follow extends AlertState { id: string; company: string; last_seen_at: string; created_at: string }
+export interface SearchAlert extends AlertState { id: string; name: string | null; params: Record<string, string>; last_seen_at: string; created_at: string }
 export interface SavedSearch { id: string; name: string | null; params: Record<string, string>; created_at: string }
 export interface CandidateQuery extends ForYouFilters { limit?: number; offset?: number }
 export interface ServerMatch { job: Job; score: number; reason: string; scored_at: string; verdict?: JobEvaluation['verdict']; matches?: string[]; gaps?: string[] }
@@ -383,6 +398,16 @@ const http: SaasClient = {
   listSearches: () => call('/v1/searches'),
   saveSearch: (name, params) => call('/v1/searches', { method: 'POST', body: JSON.stringify({ ...(name ? { name } : {}), params }) }),
   deleteSearch: (id) => call(`/v1/searches/${enc(id)}`, { method: 'DELETE' }),
+  listFollows: () => call('/v1/follows'),
+  // POST is idempotent per company and applies `push` when sent, so it doubles as the push update.
+  followCompany: (company, push) => call('/v1/follows', { method: 'POST', body: JSON.stringify({ company, ...(push === undefined ? {} : { push }) }) }),
+  unfollow: (id) => call(`/v1/follows/${enc(id)}`, { method: 'DELETE' }),
+  markFollowSeen: (id) => call(`/v1/follows/${enc(id)}/seen`, { method: 'POST' }),
+  listSearchAlerts: () => call('/v1/search-alerts'),
+  createSearchAlert: (name, params, push) => call('/v1/search-alerts', { method: 'POST', body: JSON.stringify({ ...(name ? { name } : {}), params, ...(push === undefined ? {} : { push }) }) }),
+  updateSearchAlert: (id, patch) => call(`/v1/search-alerts/${enc(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteSearchAlert: (id) => call(`/v1/search-alerts/${enc(id)}`, { method: 'DELETE' }),
+  markSearchAlertSeen: (id) => call(`/v1/search-alerts/${enc(id)}/seen`, { method: 'POST' }),
   listCandidates: (input = 50) => {
     if (typeof input === 'number') return call(`/v1/matches/candidates?limit=${input}`);
     const { limit = 50, offset = 0, ...f } = input;

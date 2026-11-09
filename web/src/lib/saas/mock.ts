@@ -1,4 +1,4 @@
-import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type ServerProfile, type StoredDocument, type StoredResume, type RankAllStatus } from './client';
+import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type Follow, type SearchAlert, type ServerProfile, type StoredDocument, type StoredResume, type RankAllStatus } from './client';
 import { hasInstantAlerts, planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Pricing, Session, Usage } from './types';
@@ -179,6 +179,16 @@ const tryAsync = <T>(fn: () => T): Promise<T> => {
 };
 
 let searches: SavedSearch[] = [];
+let follows: Follow[] = [];
+let alerts: SearchAlert[] = [];
+
+/** Push state as the API reports it: Pro needs Telegram (never linked in the mock), everyone else needs Pro. */
+const pushState = (push: boolean) => ({
+  push, push_enabled: false,
+  push_reason: (planOf(load()) === 'pro' ? 'telegram_not_linked' : 'upgrade_required') as 'upgrade_required' | 'telegram_not_linked',
+});
+const fresh = () => { const t = new Date().toISOString(); return { last_seen_at: t, created_at: t, new_count: 3, new_count_capped: false }; };
+const limit409 = () => new ApiError(409, 'limit_reached', { code: 'limit_reached' });
 
 export const mockClient: SaasClient = {
   // In memory only: gone on reload.
@@ -192,6 +202,33 @@ export const mockClient: SaasClient = {
     searches = searches.filter((s) => s.id !== id);
     return delay(undefined);
   },
+  listFollows: () => delay({ follows: [...follows], max: 10 }),
+  followCompany: (company, push = true) => {
+    const old = follows.find((f) => f.company.toLowerCase() === company.toLowerCase());
+    if (old) { Object.assign(old, pushState(push)); return delay({ ...old }); }
+    if (follows.length >= 10) return Promise.reject(limit409());
+    const f: Follow = { id: crypto.randomUUID(), company, ...pushState(push), ...fresh() };
+    follows.unshift(f);
+    return delay({ ...f });
+  },
+  unfollow: (id) => { follows = follows.filter((f) => f.id !== id); return delay(undefined); },
+  markFollowSeen: (id) => { const f = follows.find((x) => x.id === id); if (f) Object.assign(f, { new_count: 0, new_count_capped: false, last_seen_at: new Date().toISOString() }); return delay(undefined); },
+  listSearchAlerts: () => delay({ alerts: [...alerts], max: 5 }),
+  createSearchAlert: (name, params, push = true) => {
+    if (alerts.length >= 5) return Promise.reject(limit409());
+    const a: SearchAlert = { id: crypto.randomUUID(), name: name ?? null, params, ...pushState(push), ...fresh(), new_count: 0 };
+    alerts.unshift(a);
+    return delay({ ...a });
+  },
+  updateSearchAlert: (id, patch) => {
+    const a = alerts.find((x) => x.id === id);
+    if (!a) return Promise.reject(new ApiError(404, 'Not found'));
+    if (patch.name !== undefined) a.name = patch.name;
+    if (patch.push !== undefined) Object.assign(a, pushState(patch.push));
+    return delay({ ...a });
+  },
+  deleteSearchAlert: (id) => { alerts = alerts.filter((a) => a.id !== id); return delay(undefined); },
+  markSearchAlertSeen: (id) => { const a = alerts.find((x) => x.id === id); if (a) Object.assign(a, { new_count: 0, new_count_capped: false, last_seen_at: new Date().toISOString() }); return delay(undefined); },
   getSession: () => {
     const s = load();
     return delay(s.signedIn ? s.account : null, 150);
