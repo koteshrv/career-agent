@@ -76,14 +76,14 @@ describe('GET /v1/logos/:company (DB integration)', () => {
     const jobId = crypto.randomUUID();
     await pool.query(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, apply_url, raw_description, status, is_flagged)
-       VALUES ($1, $2, 'Acme Direct', 'Engineer', 'https://boards.greenhouse.io/acme', 'https://acmedirect.test/apply', 'desc', 'active', false)`,
+       VALUES ($1, $2, 'Acme Direct', 'Engineer', 'https://boards.greenhouse.io/acme', 'https://example.com/apply', 'desc', 'active', false)`,
       [jobId, `fp-${jobId}`]
     );
 
     let fetchCount = 0;
     setLogoFetchOverride(async (url) => {
       fetchCount++;
-      if (String(url).startsWith('https://acmedirect.test/')) {
+      if (String(url).startsWith('https://example.com/')) {
         return new Response(samplePng, {
           status: 200,
           headers: { 'content-type': 'image/png' },
