@@ -473,6 +473,30 @@ export async function hydrateFromExtension(): Promise<boolean> {
 
 // ---------------------------------------------------------------- pipeline helpers
 
+export function addTrackedApplications(
+  apps: Array<
+    Omit<TrackedApplication, 'id' | 'appliedDate' | 'updatedAt' | 'followUpDate'> & {
+      appliedDate?: string;
+      followUpDate?: string;
+      id?: string;
+    }
+  >
+): TrackedApplication[] {
+  if (!apps.length) return [];
+  const now = new Date();
+  const newApps: TrackedApplication[] = apps.map((app, i) => ({
+    ...app,
+    id: app.id || `app_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`,
+    appliedDate: app.appliedDate || now.toISOString(),
+    // A follow-up reminder in three days.
+    followUpDate: app.followUpDate || new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+    followedUp: false,
+    updatedAt: now.toISOString(),
+  }));
+  saveStoredApplications([...newApps, ...data.applications]);
+  return newApps;
+}
+
 export function addTrackedApplication(
   app: Omit<TrackedApplication, 'id' | 'appliedDate' | 'updatedAt' | 'followUpDate'> & {
     appliedDate?: string;
@@ -481,18 +505,7 @@ export function addTrackedApplication(
     id?: string;
   }
 ): TrackedApplication {
-  const now = new Date();
-  const newApp: TrackedApplication = {
-    ...app,
-    id: app.id || `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    appliedDate: app.appliedDate || now.toISOString(),
-    // A follow-up reminder in three days.
-    followUpDate: app.followUpDate || new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-    followedUp: false,
-    updatedAt: now.toISOString(),
-  };
-  saveStoredApplications([newApp, ...data.applications]);
-  return newApp;
+  return addTrackedApplications([app])[0];
 }
 
 const updateApp = (id: string, patch: (a: TrackedApplication) => Partial<TrackedApplication>) =>

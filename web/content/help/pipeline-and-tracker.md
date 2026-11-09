@@ -32,3 +32,27 @@ Your pipeline is kept **in your CareerAgent account**, so you need to [sign in](
 If you used the pipeline before it moved into accounts, the first time you sign in CareerAgent moves what this browser held into your account and then deletes it from the browser. Where your account already has a posting, your account's version is kept.
 
 The [browser extension](/help/browser-extension) still keeps its own copy for now. Jobs you save with it go into your account the next time you open CareerAgent in the same browser, and changes made on the site go back to the extension. You can also press **Sync now** in [Settings](/settings).
+
+## Importing and exporting your pipeline
+
+You can export or import your applications at any time from the Pipeline page.
+
+### Exporting
+
+Press **Export** on the [Pipeline](/pipeline) page to download your applications in one of three formats:
+
+- **CSV**: RFC 4180 compliant with a UTF-8 BOM so Excel opens non-ASCII characters correctly, and formula injection neutralised.
+- **Excel (.xlsx)**: A native spreadsheet file with formatted headers and columns, generated on demand.
+- **JSON**: A full backup containing every field stored for each application, suitable for lossless re-import.
+
+Columns include company, job title, stage, applied date, posting URL, location, salary, notes, match score (if evaluated), and last updated date.
+
+### Importing
+
+Press **Import** to bring in applications from a CSV, Excel (.xlsx), or JSON file (up to 5 MB and 2,000 rows at a time).
+
+- **Automatic format detection**: CareerAgent recognizes exports from our own app, Teal, Huntr, Simplify, and generic spreadsheets.
+- **Column mapping preview**: Fields are guessed automatically and can be customized before importing.
+- **Duplicate prevention**: Rows are deduplicated on normalized company, title, and posting URL against existing applications so existing items are never overwritten.
+- **Stage mapping**: Stage names from other tools (such as Wishlist, Phone Screen, or Offer Received) are mapped to CareerAgent's stages.
+
