@@ -977,8 +977,8 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
   app.post("/v1/matches/rank-all", async (request, reply) => {
     const user = await requireUser(request);
     const account = await accountFor(user.id);
-    if (account.plan === "free") {
-      throw new SaasError(403, "upgrade_required", "Rank everything needs CareerAgent Plus or Pro.");
+    if (account.plan !== "pro") {
+      throw new SaasError(403, "upgrade_required", "Rank everything needs CareerAgent Pro.");
     }
     const profile = await getProfile(user.id);
     if (!profile) throw new SaasError(400, "invalid_input", "Profile not found.");
@@ -1110,8 +1110,8 @@ export async function matchingRoutes(app: FastifyInstance, opts: { model?: Model
   app.get("/v1/matches/rank-all/status", async (request, reply) => {
     const user = await requireUser(request);
     const account = await accountFor(user.id);
-    if (account.plan === "free") {
-      throw new SaasError(403, "upgrade_required", "Rank everything needs CareerAgent Plus or Pro.");
+    if (account.plan !== "pro") {
+      throw new SaasError(403, "upgrade_required", "Rank everything needs CareerAgent Pro.");
     }
     const statusKey = `rank_all:status:${user.id}`;
     const raw = await redis.get(statusKey).catch(() => null);

@@ -94,8 +94,15 @@ describe('POST /v1/matches/rank-all and GET /v1/matches/rank-all/status', () => 
     expect(rGet.json()).toMatchObject({ code: 'upgrade_required' });
   });
 
-  it('paid user (plus or pro) can trigger build and poll status', async () => {
-    const plusUser = await signIn('plus');
+  it('plus tier gets 403 upgrade_required', async () => {
+    const u = await signIn('plus');
+    const r = await postRankAll(u.cookie);
+    expect(r.statusCode).toBe(403);
+    expect(r.json()).toMatchObject({ code: 'upgrade_required' });
+  });
+
+  it('pro user can trigger build and poll status', async () => {
+    const plusUser = await signIn('pro');
     await putProfile(plusUser.cookie, { skills: ['Rust', 'Postgres'], target_roles: ['Backend Engineer'], min_score: 60 });
 
     // Seed matching jobs
