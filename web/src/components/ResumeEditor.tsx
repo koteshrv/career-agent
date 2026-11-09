@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { ChevronDown, ShieldCheck, AlertCircle, AlertTriangle, Check } from 'lucide-react';
+import { useState, useRef, useEffect, useId } from 'react';
+import { createPortal } from 'react-dom';
+import { ShieldCheck, AlertCircle, AlertTriangle, Check, X } from 'lucide-react';
 import { Field, Textarea } from './ui/field';
+import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
 import type { ResumeEntry, TailoredResume, TailorEdit } from '../lib/tailoredResume';
 import { computeAtsScore } from '../lib/atsScore.ts';
@@ -9,128 +11,238 @@ const dates = (e: ResumeEntry) => [e.start, e.end].filter(Boolean).join(' – ')
 const heading = (e: ResumeEntry) => [e.title, e.company].filter(Boolean).join(', ');
 const clean = (l: string[]) => l.map((s) => s.trim()).filter(Boolean);
 
+export interface AtsCheckPanelProps {
+  resume: TailoredResume;
+  jobDescription?: string;
+  company?: string;
+  jobTitle?: string;
+}
+
 /**
- * Compact, collapsible ATS parseability check panel.
- * Default collapsed: displays overall score (0-100) and count of fixes.
- * Expanded: lists all failing/warning checks with actionable fix recommendations.
+ * Compact ATS score chip and accessible detail sheet.
+ * Renders a color-coded chip ("ATS 83") in the toolbar that opens a side sheet
+ * with all checks, honest heuristic explanations, and actionable fixes.
  */
-function AtsCheckPanel({ resume, jobDescription }: { resume: TailoredResume; jobDescription?: string }) {
+export function AtsCheckPanel({ resume, jobDescription, company, jobTitle }: AtsCheckPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [showPassing, setShowPassing] = useState(false);
-  const { score, checks } = computeAtsScore(resume, jobDescription);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  const { score, checks } = computeAtsScore(resume, jobDescription, { company, jobTitle });
 
   const issues = checks.filter((c) => c.status !== 'pass');
   const passing = checks.filter((c) => c.status === 'pass');
   const fixCount = issues.length;
 
+  const chipColorClass =
+    score >= 80
+      ? 'bg-tint-green text-foreground border border-success/30 hover:bg-tint-green/80'
+      : score >= 60
+        ? 'bg-tint-yellow text-foreground border border-warning/30 hover:bg-tint-yellow/80'
+        : 'bg-tint-pink text-foreground border border-destructive/30 hover:bg-tint-pink/80';
+
   const scorePillClass =
-    score >= 80 ? 'bg-tint-green text-foreground' : score >= 60 ? 'bg-tint-yellow text-foreground' : 'bg-tint-pink text-foreground';
+    score >= 80
+      ? 'bg-tint-green text-foreground'
+      : score >= 60
+        ? 'bg-tint-yellow text-foreground'
+        : 'bg-tint-pink text-foreground';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    panelRef.current?.focus();
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      previouslyFocused?.focus?.();
+    };
+  }, [isOpen]);
 
   return (
-    <div className="rounded-xs border border-border bg-card transition-colors">
+    <>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="flex w-full cursor-pointer items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-label={`ATS check score ${score} out of 100. ${fixCount === 0 ? 'All checks pass' : `${fixCount} ${fixCount === 1 ? 'fix' : 'fixes'} suggested`}. Click to view details.`}
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors',
+          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          chipColorClass
+        )}
       >
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-            <ShieldCheck aria-hidden="true" className="size-3.5 text-foreground" />
-            <span>ATS check</span>
-          </div>
-          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium tabular-nums', scorePillClass)}>
-            {score}/100
-          </span>
-          <span className="text-xs font-normal text-muted-foreground">
-            {fixCount === 0 ? 'All checks pass' : `${fixCount} ${fixCount === 1 ? 'fix' : 'fixes'} suggested`}
-          </span>
-        </div>
-        <div className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
-          <span className="hidden sm:inline">{isOpen ? 'Hide' : 'Details'}</span>
-          <ChevronDown
-            aria-hidden="true"
-            className={cn('size-3.5 transition-transform duration-150', isOpen && 'rotate-180')}
-          />
-        </div>
+        <ShieldCheck className="size-3.5 text-foreground" aria-hidden="true" />
+        <span className="tabular-nums">ATS {score}</span>
       </button>
 
-      {isOpen && (
-        <div className="space-y-3 border-t border-border p-3 text-xs">
-          {issues.length === 0 ? (
-            <div className="flex items-start gap-2 rounded-xs bg-tint-green/40 p-2.5 text-foreground">
-              <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-foreground" />
-              <p className="font-normal leading-relaxed">
-                All 8 ATS checks are passing. Your resume structure, headings, dates, and bullets meet standard parseability criteria.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {issues.map((check) => {
-                const isFail = check.status === 'fail';
-                return (
-                  <div
-                    key={check.id}
-                    className="space-y-1.5 rounded-xs border border-border/80 bg-muted/20 p-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {isFail ? (
-                          <AlertCircle aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
-                        ) : (
-                          <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0 text-foreground" />
-                        )}
-                        <span className="font-normal text-foreground">{check.label}</span>
-                      </div>
-                      <span
-                        className={cn(
-                          'rounded-full px-2 py-0.5 text-[11px] font-normal',
-                          isFail ? 'bg-tint-pink text-foreground' : 'bg-tint-yellow text-foreground'
-                        )}
-                      >
-                        {isFail ? 'Fix needed' : 'Suggested'}
-                      </span>
+      {isOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div
+              className="fixed inset-0 bg-black/40 backdrop-blur-[1px] transition-opacity"
+              onClick={() => setIsOpen(false)}
+              aria-hidden="true"
+            />
+            <div
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={titleId}
+              tabIndex={-1}
+              className="relative z-10 flex h-full w-full flex-col bg-card border-l border-border shadow-2xl sm:max-w-md focus:outline-none"
+            >
+              <div className="flex items-center justify-between border-b border-border px-5 py-4">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="size-4 text-foreground" aria-hidden="true" />
+                  <h2 id={titleId} className="text-sm font-semibold text-foreground">
+                    ATS check
+                  </h2>
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium tabular-nums', scorePillClass)}>
+                    {score}/100
+                  </span>
+                </div>
+                <IconButton label="Close" size="sm" onClick={() => setIsOpen(false)} className="-mr-1 shrink-0">
+                  <X className="size-4" />
+                </IconButton>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+                <div className="rounded-xs border border-border/70 bg-muted/30 p-3 leading-relaxed">
+                  <p className="font-medium text-foreground">
+                    Checks formatting and keywords an applicant tracking system reads. Nothing is sent to AI.
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    A heuristic check based on standard ATS screening conventions.
+                  </p>
+                </div>
+
+                {fixCount === 0 ? (
+                  <div className="flex items-start gap-2 rounded-xs bg-tint-green/40 p-3 text-foreground">
+                    <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground" />
+                    <div>
+                      <p className="font-medium text-xs">All 8 ATS checks are passing.</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
+                        Your resume structure, headings, dates, and bullets meet standard parseability criteria.
+                      </p>
                     </div>
-                    <p className="font-normal text-muted-foreground leading-relaxed">{check.detail}</p>
-                    {check.fix && (
-                      <div className="rounded-xs border border-border/40 bg-card px-2.5 py-1.5 font-normal text-foreground">
-                        <span className="text-muted-foreground">Fix: </span>
-                        <span>{check.fix}</span>
-                      </div>
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground font-normal">
+                    {fixCount} {fixCount === 1 ? 'fix' : 'fixes'} suggested to improve automated screening.
+                  </p>
+                )}
+
+                {issues.length > 0 && (
+                  <div className="space-y-3">
+                    {issues.map((check) => {
+                      const isFail = check.status === 'fail';
+                      return (
+                        <div
+                          key={check.id}
+                          className="space-y-2 rounded-xs border border-border/80 bg-muted/20 p-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              {isFail ? (
+                                <AlertCircle aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
+                              ) : (
+                                <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0 text-foreground" />
+                              )}
+                              <span className="font-medium text-foreground">{check.label}</span>
+                            </div>
+                            <span
+                              className={cn(
+                                'rounded-full px-2 py-0.5 text-[11px] font-normal',
+                                isFail ? 'bg-tint-pink text-foreground' : 'bg-tint-yellow text-foreground'
+                              )}
+                            >
+                              {isFail ? 'Fix needed' : 'Suggested'}
+                            </span>
+                          </div>
+
+                          <p className="text-muted-foreground leading-relaxed">{check.explanation}</p>
+                          <p className="text-foreground leading-relaxed">{check.detail}</p>
+
+                          {check.fix && (
+                            <div className="rounded-xs border border-border/40 bg-card px-2.5 py-1.5 text-foreground">
+                              <span className="text-muted-foreground">Fix: </span>
+                              <span>{check.fix}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {passing.length > 0 && (
+                  <div className="pt-2 border-t border-border">
+                    <button
+                      type="button"
+                      onClick={() => setShowPassing((prev) => !prev)}
+                      className="cursor-pointer text-xs font-normal text-muted-foreground underline-offset-2 hover:underline"
+                    >
+                      {showPassing ? 'Hide passed checks' : `Show ${passing.length} passed checks`}
+                    </button>
+                    {showPassing && (
+                      <ul className="mt-2.5 space-y-2">
+                        {passing.map((check) => (
+                          <li
+                            key={check.id}
+                            className="space-y-1 rounded-xs border border-border/40 bg-card p-2.5"
+                          >
+                            <div className="flex items-center gap-1.5 font-medium text-foreground">
+                              <Check aria-hidden="true" className="size-3.5 shrink-0 text-success" />
+                              <span>{check.label}</span>
+                            </div>
+                            <p className="text-muted-foreground text-[11px] leading-relaxed pl-5">
+                              {check.explanation}
+                            </p>
+                            <p className="text-muted-foreground text-xs leading-relaxed pl-5">
+                              {check.detail}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
-                );
-              })}
+                )}
+              </div>
             </div>
-          )}
-
-          {passing.length > 0 && (
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => setShowPassing((prev) => !prev)}
-                className="cursor-pointer text-[11px] font-normal text-muted-foreground underline-offset-2 hover:underline"
-              >
-                {showPassing ? 'Hide passed checks' : `Show ${passing.length} passed checks`}
-              </button>
-              {showPassing && (
-                <ul className="mt-2 space-y-1.5 pl-1">
-                  {passing.map((check) => (
-                    <li key={check.id} className="flex items-start gap-1.5 text-muted-foreground">
-                      <Check aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-foreground" />
-                      <div>
-                        <span className="font-normal text-foreground">{check.label}: </span>
-                        <span className="font-normal">{check.detail}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
 
@@ -143,7 +255,6 @@ function AtsCheckPanel({ resume, jobDescription }: { resume: TailoredResume; job
 export function ResumeEditor({
   resume,
   onChange,
-  jobDescription,
 }: {
   resume: TailoredResume;
   onChange: (r: TailoredResume) => void;
@@ -156,7 +267,6 @@ export function ResumeEditor({
     onChange({ ...resume, sections: (resume.sections ?? []).map((x, j) => (j === i ? { ...x, items } : x)) });
   return (
     <div className="space-y-4 p-4">
-      <AtsCheckPanel resume={resume} jobDescription={jobDescription} />
       <Field label="Summary">
         <Textarea rows={4} value={resume.summary} onChange={(e) => onChange({ ...resume, summary: e.target.value })} />
       </Field>

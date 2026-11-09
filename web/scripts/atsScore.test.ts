@@ -312,7 +312,7 @@ test('skills_list check: pass, deduplication warn, few skills warn, empty fail',
 
 test('keyword_coverage check: without JD passes; with JD evaluates coverage and missing keywords', () => {
   const resume = makeValidResume({
-    skills: ['Go', 'Docker', 'PostgreSQL', 'Kubernetes'],
+    skills: ['Go', 'Docker', 'PostgreSQL', 'Kubernetes', 'Python'],
   });
 
   // Without JD: pass
@@ -321,7 +321,7 @@ test('keyword_coverage check: without JD passes; with JD evaluates coverage and 
   assert.equal(noJdCheck.status, 'pass');
 
   // With matching JD: pass (>= 70%)
-  const matchingJd = 'Looking for a Senior Backend Developer proficient in Docker, Kubernetes, and PostgreSQL.';
+  const matchingJd = 'Looking for a Senior Backend Developer proficient in Docker, Kubernetes, PostgreSQL, and Python.';
   const matchingRes = computeAtsScore(resume, matchingJd);
   const matchingCheck = matchingRes.checks.find((c) => c.id === 'keyword_coverage')!;
   assert.equal(matchingCheck.status, 'pass');
@@ -340,4 +340,33 @@ test('keyword_coverage check: without JD passes; with JD evaluates coverage and 
   const lowCheck = lowRes.checks.find((c) => c.id === 'keyword_coverage')!;
   assert.equal(lowCheck.status, 'fail');
   assert.match(lowCheck.detail, /Low target keyword coverage/);
+});
+
+test('keyword_coverage check: Cisco job post drops generic/company words and skips check when < 4 real skills', () => {
+  const resume = makeValidResume();
+  const ciscoJd = 'Cisco is hiring an engineer for network services. Build such test systems with team and work.';
+  const res = computeAtsScore(resume, ciscoJd, { company: 'Cisco', jobTitle: 'Test Engineer' });
+  const check = res.checks.find((c) => c.id === 'keyword_coverage')!;
+  assert.equal(check.status, 'pass');
+  assert.doesNotMatch(check.detail, /cisco|services|build|such|team|work/i);
+  assert.match(check.detail, /check skipped rather than scoring noise/i);
+});
+
+test('keyword_coverage check: Cisco job post with real technical skills matches correctly', () => {
+  const resume = makeValidResume({
+    skills: ['Python', 'Docker', 'Kubernetes', 'PostgreSQL', 'AWS'],
+  });
+  const ciscoTechJd = 'Cisco is hiring a Senior Software Engineer. Build test services with team. Required skills: Python, Docker, Kubernetes, PostgreSQL, and AWS.';
+  const res = computeAtsScore(resume, ciscoTechJd, { company: 'Cisco', jobTitle: 'Senior Software Engineer' });
+  const check = res.checks.find((c) => c.id === 'keyword_coverage')!;
+  assert.equal(check.status, 'pass');
+  assert.doesNotMatch(check.detail, /cisco|services|build|such|team|work/i);
+  assert.match(check.detail, /matched \(100%\)/);
+});
+
+test('every check includes a non-empty explanation', () => {
+  const res = computeAtsScore(makeValidResume());
+  for (const c of res.checks) {
+    assert.ok(c.explanation && c.explanation.length > 15, `Check ${c.id} should have explanation`);
+  }
 });

@@ -1,7 +1,7 @@
 import type { TailoredResume } from './tailoredResume.ts';
 import { resumeText } from './tailoredResume.ts';
 import { hasSkill } from './matchEstimate.ts';
-import { parseQuery } from './nlquery.ts';
+import { parseQuery, SKILLS } from './nlquery.ts';
 
 /**
  * Weights for each ATS parseability check. Sums to 100.
@@ -31,15 +31,33 @@ export type AtsCheckStatus = 'pass' | 'warn' | 'fail';
 export interface AtsCheck {
   id: AtsCheckId;
   label: string;
+  explanation: string;
   status: AtsCheckStatus;
   detail: string;
   fix: string;
+}
+
+export interface AtsScoreOptions {
+  jobDescription?: string;
+  company?: string;
+  jobTitle?: string;
 }
 
 export interface AtsScoreResult {
   score: number;
   checks: AtsCheck[];
 }
+
+export const ATS_EXPLANATIONS: Record<AtsCheckId, string> = {
+  contact_info: 'Recruiters and ATS parsers need an email, phone number, and location or profile link to contact you.',
+  section_headings: 'Standard headings (Summary, Experience, Education, Skills) help ATS software catalog your background.',
+  roles_and_dates: 'Specify clear titles, employers, and standard date formats (e.g. Jan 2022 – Present) so parsers can build your timeline.',
+  bullet_quality: 'Start bullets with strong action verbs and keep them under 35 words for fast human and automated scanning.',
+  resume_length: 'Keep your resume within standard 1–2 page length (150–950 words) with a concise summary under 80 words.',
+  parser_safety: 'Avoid emojis, control characters, and unsupported symbols that can break plain-text ATS extraction.',
+  skills_list: 'List at least 3 distinct technical and domain skills in a dedicated skills section without duplicate entries.',
+  keyword_coverage: 'Heuristic keyword match against key skills from the job description. Tailor terms naturally in your text.',
+};
 
 const ACTION_VERBS = new Set([
   // Leadership & Direction
@@ -563,62 +581,155 @@ function checkSkillsList(resume: TailoredResume): AtsCheck {
   };
 }
 
+const STOP_WORDS = new Set([
+  'a', 'about', 'above', 'after', 'again', 'against', 'all', 'am', 'an', 'and', 'any', 'are', 'aren',
+  'as', 'at', 'be', 'because', 'been', 'before', 'being', 'below', 'between', 'both', 'but', 'by',
+  'can', 'could', 'did', 'do', 'does', 'doing', 'down', 'during', 'each', 'few', 'for', 'from',
+  'further', 'had', 'has', 'have', 'having', 'he', 'her', 'here', 'hers', 'herself', 'him', 'himself',
+  'his', 'how', 'i', 'if', 'in', 'into', 'is', 'it', 'its', 'itself', 'just', 'me', 'more', 'most',
+  'my', 'myself', 'no', 'nor', 'not', 'now', 'of', 'off', 'on', 'once', 'only', 'or', 'other', 'our',
+  'ours', 'ourselves', 'out', 'over', 'own', 'same', 'she', 'should', 'so', 'some', 'than', 'that',
+  'the', 'their', 'theirs', 'them', 'themselves', 'then', 'there', 'these', 'they', 'this', 'those',
+  'through', 'to', 'too', 'under', 'until', 'up', 'very', 'was', 'we', 'were', 'what', 'when', 'where',
+  'which', 'while', 'who', 'whom', 'why', 'will', 'with', 'would', 'you', 'your', 'yours', 'yourself', 'yourselves'
+]);
+
+const GENERIC_JOB_WORDS = new Set([
+  'such', 'test', 'services', 'service', 'build', 'building', 'work', 'working',
+  'team', 'teams', 'role', 'roles', 'job', 'jobs', 'position', 'positions',
+  'experience', 'years', 'year', 'skill', 'skills', 'responsibilities', 'responsibility',
+  'requirements', 'requirement', 'qualifications', 'qualification', 'candidate', 'candidates',
+  'looking', 'hiring', 'opportunity', 'opportunities', 'company', 'client', 'clients',
+  'help', 'ensure', 'ensuring', 'support', 'supporting', 'deliver', 'delivering',
+  'maintain', 'maintaining', 'develop', 'developing', 'design', 'designing',
+  'provide', 'providing', 'collaborate', 'collaborating', 'create', 'creating',
+  'ability', 'strong', 'good', 'plus', 'preferred', 'required', 'must', 'have',
+  'including', 'across', 'using', 'used', 'related', 'similar', 'knowledge',
+  'proficient', 'proficiency', 'understanding', 'hands', 'hands-on', 'environment',
+  'solutions', 'solution', 'products', 'product', 'project', 'projects', 'business',
+  'stakeholders', 'stakeholder', 'communication', 'leadership', 'management',
+  'process', 'processes', 'standards', 'best', 'practices', 'practice', 'high', 'quality',
+  'degree', 'bachelor', 'master', 'education', 'apply', 'joining', 'immediate',
+  'location', 'salary', 'package', 'ctc', 'lpa', 'remote', 'hybrid', 'office',
+  'cisco'
+]);
+
+const CANONICAL_ALIASES = new Map<string, string[]>();
+for (const [alias, canon] of SKILLS.entries()) {
+  const list = CANONICAL_ALIASES.get(canon) ?? [canon];
+  if (!list.includes(alias)) list.push(alias);
+  CANONICAL_ALIASES.set(canon, list);
+}
+// Ensure 'go' is recognized as an alias of 'golang' for resume skill matching
+const goAliases = CANONICAL_ALIASES.get('golang') ?? ['golang'];
+if (!goAliases.includes('go')) goAliases.push('go');
+CANONICAL_ALIASES.set('golang', goAliases);
+
 /** Check keyword coverage against target job description (if provided). */
-function checkKeywordCoverage(resume: TailoredResume, jobDescription?: string): AtsCheck {
+function checkKeywordCoverage(
+  resume: TailoredResume,
+  jobDescription?: string,
+  context?: { company?: string; jobTitle?: string }
+): AtsCheck {
   if (!jobDescription || !jobDescription.trim()) {
     return {
       id: 'keyword_coverage',
       label: 'Target keyword coverage',
+      explanation: ATS_EXPLANATIONS.keyword_coverage,
       status: 'pass',
       detail: 'No target job description provided; general ATS checks evaluated.',
       fix: 'Paste a target job description to verify keyword alignment.',
     };
   }
 
-  // Extract skills from JD using nlquery parser
-  const parsedJd = parseQuery(jobDescription);
-  const jdSkills = parsedJd.filters.skills ?? [];
-
-  // If nlquery extracted skills, use them; otherwise extract distinctive terms
-  let targetTerms = jdSkills;
-  if (targetTerms.length === 0) {
-    // Extract words 4+ chars appearing in JD
-    const words = jobDescription.toLowerCase().match(/\b[a-z]{4,}\b/g) ?? [];
-    const stopWords = new Set(['with', 'have', 'from', 'this', 'that', 'will', 'your', 'team', 'work', 'role', 'more', 'about', 'must', 'plus', 'good', 'years', 'experience']);
-    const counts = new Map<string, number>();
+  // Words from company name and job title to drop
+  const dropWords = new Set<string>();
+  const addTokens = (str?: string) => {
+    if (!str) return;
+    const words = str.toLowerCase().match(/[a-z0-9+#.]+/g) ?? [];
     for (const w of words) {
-      if (!stopWords.has(w)) counts.set(w, (counts.get(w) ?? 0) + 1);
+      if (w.length >= 2) dropWords.add(w);
     }
-    targetTerms = Array.from(counts.entries())
-      .filter(([, count]) => count >= 2)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
-      .map(([word]) => word);
+  };
+  addTokens(context?.company);
+  addTokens(context?.jobTitle);
+
+  // Common company introduction patterns in the first lines (e.g., "At Cisco,", "About Cisco:")
+  const snippet = jobDescription.slice(0, 300);
+  const companyPatterns = snippet.match(/\b(?:at|about|join|with)\s+([A-Za-z0-9]+)\b|\b([A-Za-z0-9]+)\s+(?:is hiring|is looking|careers|systems|inc|llc|corp)\b/gi) ?? [];
+  for (const m of companyPatterns) {
+    const parts = m.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    for (const p of parts) {
+      if (p.length >= 3 && !['about', 'join', 'with', 'systems', 'careers'].includes(p)) {
+        dropWords.add(p);
+      }
+    }
   }
 
-  if (targetTerms.length === 0) {
+  // Extract skills from JD using nlquery parser
+  const parsedJd = parseQuery(jobDescription);
+  const rawSkills = parsedJd.filters.skills ?? [];
+
+  // Filter skills: drop stopwords, generic words, and company/title words
+  const targetTerms: string[] = [];
+  const seenTerms = new Set<string>();
+
+  for (const skill of rawSkills) {
+    const s = skill.toLowerCase().trim();
+    if (!s || seenTerms.has(s)) continue;
+    seenTerms.add(s);
+    if (STOP_WORDS.has(s)) continue;
+    if (GENERIC_JOB_WORDS.has(s)) continue;
+    if (dropWords.has(s)) continue;
+    const parts = s.split(/\s+/);
+    if (parts.some((p) => dropWords.has(p))) continue;
+    targetTerms.push(skill);
+  }
+
+  // If fewer than ~4 real keywords can be extracted, skip the check rather than score noise
+  if (targetTerms.length < 4) {
     return {
       id: 'keyword_coverage',
       label: 'Target keyword coverage',
+      explanation: ATS_EXPLANATIONS.keyword_coverage,
       status: 'pass',
-      detail: 'No specific keywords identified from the job description.',
+      detail: targetTerms.length === 0
+        ? 'Fewer than 4 specific skills or technologies identified in the job description; check skipped rather than scoring noise.'
+        : `Only ${targetTerms.length} technical keyword(s) (${targetTerms.join(', ')}) identified in the job description; check skipped rather than scoring noise.`,
       fix: '',
     };
   }
 
   const resumeSkills = resume.skills ?? [];
-  const fullText = resumeText(resume).toLowerCase();
+  const fullText = resumeText(resume);
+  const parsedResume = parseQuery(fullText);
+  const resumeExtractedSkills = new Set(parsedResume.filters.skills ?? []);
 
   const matched: string[] = [];
   const missing: string[] = [];
 
   for (const term of targetTerms) {
-    const isDirectSkill = hasSkill(resumeSkills, term);
-    // Regex boundary match in full resume text (escaping special chars)
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const inText = new RegExp(`\\b${escaped}\\b`, 'i').test(fullText);
+    const termLower = term.toLowerCase();
+    const aliases = CANONICAL_ALIASES.get(termLower) ?? [termLower];
 
-    if (isDirectSkill || inText) {
+    let isMatch = false;
+    for (const alias of aliases) {
+      if (hasSkill(resumeSkills, alias)) {
+        isMatch = true;
+        break;
+      }
+      const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(fullText)) {
+        isMatch = true;
+        break;
+      }
+    }
+
+    if (!isMatch && resumeExtractedSkills.has(termLower)) {
+      isMatch = true;
+    }
+
+    if (isMatch) {
       matched.push(term);
     } else {
       missing.push(term);
@@ -632,6 +743,7 @@ function checkKeywordCoverage(resume: TailoredResume, jobDescription?: string): 
     return {
       id: 'keyword_coverage',
       label: 'Target keyword coverage',
+      explanation: ATS_EXPLANATIONS.keyword_coverage,
       status: 'pass',
       detail: `${matched.length} of ${targetTerms.length} target keywords matched (${coveragePercent}%).${missing.length > 0 ? ` Missing: ${missing.slice(0, 4).join(', ')}.` : ''}`,
       fix: missing.length > 0 ? `Consider incorporating missing skills where applicable: ${missing.slice(0, 3).join(', ')}.` : '',
@@ -642,6 +754,7 @@ function checkKeywordCoverage(resume: TailoredResume, jobDescription?: string): 
     return {
       id: 'keyword_coverage',
       label: 'Target keyword coverage',
+      explanation: ATS_EXPLANATIONS.keyword_coverage,
       status: 'warn',
       detail: `${matched.length} of ${targetTerms.length} target keywords matched (${coveragePercent}%). Missing: ${missing.slice(0, 6).join(', ')}.`,
       fix: `Incorporate missing keywords relevant to the target role: ${missing.slice(0, 4).join(', ')}.`,
@@ -651,6 +764,7 @@ function checkKeywordCoverage(resume: TailoredResume, jobDescription?: string): 
   return {
     id: 'keyword_coverage',
     label: 'Target keyword coverage',
+    explanation: ATS_EXPLANATIONS.keyword_coverage,
     status: 'fail',
     detail: `Low target keyword coverage: ${matched.length} of ${targetTerms.length} matched (${coveragePercent}%). Missing: ${missing.slice(0, 6).join(', ')}.`,
     fix: `Tailor your resume to include key required skills: ${missing.slice(0, 5).join(', ')}.`,
@@ -662,11 +776,30 @@ function checkKeywordCoverage(resume: TailoredResume, jobDescription?: string): 
  * Pure function: no AI, no network, completely deterministic.
  *
  * @param resume Structured resume data
- * @param jobDescription Optional target job description plain text
+ * @param jobDescriptionOrOptions Optional target job description plain text or options object
+ * @param context Optional additional context like company and jobTitle
  * @returns Score (0-100) and detailed checks
  */
-export function computeAtsScore(resume: TailoredResume, jobDescription?: string): AtsScoreResult {
-  const checks: AtsCheck[] = [
+export function computeAtsScore(
+  resume: TailoredResume,
+  jobDescriptionOrOptions?: string | AtsScoreOptions,
+  context?: { company?: string; jobTitle?: string }
+): AtsScoreResult {
+  let jd: string | undefined;
+  let ctx: { company?: string; jobTitle?: string } | undefined;
+
+  if (typeof jobDescriptionOrOptions === 'string') {
+    jd = jobDescriptionOrOptions;
+    ctx = context;
+  } else if (jobDescriptionOrOptions && typeof jobDescriptionOrOptions === 'object') {
+    jd = jobDescriptionOrOptions.jobDescription;
+    ctx = {
+      company: jobDescriptionOrOptions.company ?? context?.company,
+      jobTitle: jobDescriptionOrOptions.jobTitle ?? context?.jobTitle,
+    };
+  }
+
+  const rawChecks = [
     checkContactInfo(resume),
     checkSectionHeadings(resume),
     checkRolesAndDates(resume),
@@ -674,8 +807,13 @@ export function computeAtsScore(resume: TailoredResume, jobDescription?: string)
     checkLength(resume),
     checkParserSafety(resume),
     checkSkillsList(resume),
-    checkKeywordCoverage(resume, jobDescription),
+    checkKeywordCoverage(resume, jd, ctx),
   ];
+
+  const checks: AtsCheck[] = rawChecks.map((c) => ({
+    ...c,
+    explanation: ATS_EXPLANATIONS[c.id],
+  }));
 
   let totalScore = 0;
   for (const check of checks) {
