@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { CandidateProfile } from '../types/profile';
 import { DEFAULT_PROFILE, profileReadyForAi } from '../types/profile';
-import type { TrackedApplication, ApplicationStatus } from '../types/tracker';
+import type { TrackedApplication, ApplicationStatus, ReplyEntry } from '../types/tracker';
+import { statusAfterReply } from './replies';
 import type { JobEvaluation } from './evaluations';
 import type { SavedDraft } from './drafts';
 import type { SearchDefaults } from './jobQuery';
@@ -513,6 +514,14 @@ const updateApp = (id: string, patch: (a: TrackedApplication) => Partial<Tracked
 
 export function updateApplicationStatus(id: string, status: ApplicationStatus): void {
   updateApp(id, () => ({ status }));
+}
+
+/** Appends a reply to the log and moves the stage forward when the reply implies it. */
+export function logApplicationReply(id: string, reply: Omit<ReplyEntry, 'id'>): void {
+  updateApp(id, (a) => ({
+    replies: [...(a.replies ?? []), { ...reply, id: crypto.randomUUID() }],
+    status: statusAfterReply(a.status, reply.type),
+  }));
 }
 
 export function updateApplicationFollowUp(id: string, followedUp: boolean): void {

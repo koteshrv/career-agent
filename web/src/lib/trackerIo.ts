@@ -1,5 +1,6 @@
 import type { ApplicationStatus, TrackedApplication } from '../types/tracker.ts';
 import { STATUS_CONFIG } from '../types/tracker.ts';
+import { parseReplies } from './replies.ts';
 
 export type TrackerSource = 'careeragent' | 'teal' | 'huntr' | 'simplify' | 'generic';
 
@@ -820,6 +821,7 @@ export function parseJsonImport(jsonText: string): TrackedApplication[] | null {
         contactName: typeof item.contactName === 'string' ? item.contactName : undefined,
         contactEmail: typeof item.contactEmail === 'string' ? item.contactEmail : undefined,
         atsProvider: typeof item.atsProvider === 'string' ? item.atsProvider : undefined,
+        replies: parseReplies(item.replies),
         updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
       }));
   } catch {

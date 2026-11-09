@@ -1,5 +1,15 @@
 export type ApplicationStatus = 'SAVED' | 'APPLIED' | 'INTERVIEWING' | 'OFFER' | 'ARCHIVED';
 
+export type ReplyType = 'INTERVIEW' | 'ASSESSMENT' | 'REJECTION' | 'OFFER' | 'OTHER';
+
+/** A reply logged by hand against an application. */
+export interface ReplyEntry {
+  id: string;
+  type: ReplyType;
+  date: string; // YYYY-MM-DD
+  notes?: string;
+}
+
 export interface TrackedApplication {
   id: string;
   company: string;
@@ -15,6 +25,7 @@ export interface TrackedApplication {
   contactName?: string;
   contactEmail?: string;
   atsProvider?: string;
+  replies?: ReplyEntry[]; // optional: older stored data has none
   updatedAt: string;
 }
 

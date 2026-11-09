@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
-import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore, Upload, Download, ChevronDown } from 'lucide-react';
+import { Plus, ExternalLink, Trash2, Mail, Copy, Check, Search, CalendarClock, KanbanSquare, Archive, ArchiveRestore, Upload, Download, ChevronDown, MessageSquareReply } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { IconButton } from '../components/ui/icon-button';
 import { Dialog } from '../components/ui/dialog';
 import { Popover } from '../components/ui/popover';
-import { Field, Input, Select } from '../components/ui/field';
+import { Field, Input, Select, Textarea } from '../components/ui/field';
 import { ExtensionCounter } from '../components/ExtensionCounter';
 import { EmptyState } from '../components/ui/empty-state';
 import { SegmentedControl } from '../components/ui/segmented';
@@ -25,9 +25,11 @@ import {
   snoozeApplicationFollowUp,
   deleteTrackedApplication,
   addTrackedApplication,
+  logApplicationReply,
   getStoredProfile,
 } from '../lib/profileStorage';
-import { STATUS_ORDER, STATUS_CONFIG, type TrackedApplication, type ApplicationStatus } from '../types/tracker';
+import { REPLY_TYPES, replyLabel, latestReply } from '../lib/replies';
+import { STATUS_ORDER, STATUS_CONFIG, type TrackedApplication, type ApplicationStatus, type ReplyType } from '../types/tracker';
 import { cn } from '../lib/utils';
 
 type Tab = 'board' | 'followups' | 'stats';
@@ -49,6 +51,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
   const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const exportAnchorRef = useRef<HTMLButtonElement>(null);
   const [nudgeApp, setNudgeApp] = useState<TrackedApplication | null>(null);
+  const [replyApp, setReplyApp] = useState<TrackedApplication | null>(null);
   const [deleteApp, setDeleteApp] = useState<TrackedApplication | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const toast = useToast();
@@ -243,7 +246,7 @@ export function Pipeline({ tab }: { tab: Tab }) {
       {import.meta.env.VITE_APP_MODE !== 'selfhosted' && <ExtensionCounter />}
 
       {tab === 'board' && (
-        <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} onImport={() => setIsImportOpen(true)} />
+        <Board apps={filtered} total={apps.length} query={query} onStatus={setStatus} onNudge={setNudgeApp} onReply={setReplyApp} onDelete={setDeleteApp} onAdd={() => setIsAddOpen(true)} onImport={() => setIsImportOpen(true)} />
       )}
       {tab === 'followups' && <FollowUps apps={apps} refresh={refresh} onNudge={setNudgeApp} />}
       {tab === 'stats' && <Stats apps={apps} />}
@@ -273,6 +276,8 @@ export function Pipeline({ tab }: { tab: Tab }) {
           toast('Added to pipeline', 'success');
         }}
       />
+
+      <ReplyDialog key={replyApp?.id} app={replyApp} onClose={() => setReplyApp(null)} onSaved={refresh} />
 
       <NudgeDialog
         app={nudgeApp}
@@ -310,12 +315,13 @@ export function Pipeline({ tab }: { tab: Tab }) {
 
 /* ---------- Board ---------- */
 
-function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd, onImport }: {
+function Board({ apps, total, query, onStatus, onNudge, onReply, onDelete, onAdd, onImport }: {
   apps: TrackedApplication[];
   total: number;
   query: string;
   onStatus: (id: string, s: ApplicationStatus) => void;
   onNudge: (a: TrackedApplication) => void;
+  onReply: (a: TrackedApplication) => void;
   onDelete: (a: TrackedApplication) => void;
   onAdd: () => void;
   onImport?: () => void;
@@ -379,7 +385,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd, onImpor
               </h2>
               <ul className="flex-1 space-y-2.5 overflow-y-auto px-2.5 pb-2.5">
                 {col.map((app) => (
-                  <PipelineCard key={app.id} app={app} onStatus={onStatus} onNudge={onNudge} onDelete={onDelete} />
+                  <PipelineCard key={app.id} app={app} onStatus={onStatus} onNudge={onNudge} onReply={onReply} onDelete={onDelete} />
                 ))}
               </ul>
             </section>
@@ -400,7 +406,7 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd, onImpor
               </h2>
               <ul className="space-y-2">
                 {col.map((app) => (
-                  <PipelineCard key={app.id} app={app} onStatus={onStatus} onNudge={onNudge} onDelete={onDelete} />
+                  <PipelineCard key={app.id} app={app} onStatus={onStatus} onNudge={onNudge} onReply={onReply} onDelete={onDelete} />
                 ))}
               </ul>
             </section>
@@ -411,13 +417,15 @@ function Board({ apps, total, query, onStatus, onNudge, onDelete, onAdd, onImpor
   );
 }
 
-function PipelineCard({ app, onStatus, onNudge, onDelete }: {
+function PipelineCard({ app, onStatus, onNudge, onReply, onDelete }: {
   app: TrackedApplication;
   onStatus: (id: string, s: ApplicationStatus) => void;
   onNudge: (a: TrackedApplication) => void;
+  onReply: (a: TrackedApplication) => void;
   onDelete: (a: TrackedApplication) => void;
 }) {
   const needsNudge = (app.status === 'APPLIED' || app.status === 'INTERVIEWING') && !app.followedUp && daysUntilFollowUp(app) <= 2;
+  const latest = latestReply(app.replies);
   return (
     <li
       draggable
@@ -446,10 +454,19 @@ function PipelineCard({ app, onStatus, onNudge, onDelete }: {
           Follow-up due
         </button>
       )}
+      {latest && (
+        <p className="mt-2 text-xs font-light text-muted-foreground">
+          {replyLabel(latest.type)} · {fmtDay(latest.date)}
+          {latest.notes && <> · <span className="line-clamp-1">{latest.notes}</span></>}
+        </p>
+      )}
       <div className="mt-3 flex items-center justify-between gap-2">
         <StatusMenu value={app.status} onChange={(s) => onStatus(app.id, s)} label={`Stage of ${app.title} at ${app.company}`} className="-ml-1" />
         <div className="flex items-center gap-0.5 text-xs text-muted-foreground">
           <span className="shrink-0 whitespace-nowrap">{fmtDay(app.appliedDate)}</span>
+          <IconButton label={`Log reply for ${app.title} at ${app.company}`} size="sm" onClick={() => onReply(app)}>
+            <MessageSquareReply />
+          </IconButton>
           <IconButton label={`Remove ${app.title} from pipeline`} size="sm" tone="danger" className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onDelete(app)}>
             <Trash2 />
           </IconButton>
@@ -697,6 +714,71 @@ function AddJobDialog({ open, onClose, onAdded }: { open: boolean; onClose: () =
           </Select>
         </Field>
       </form>
+    </Dialog>
+  );
+}
+
+function ReplyDialog({ app, onClose, onSaved }: { app: TrackedApplication | null; onClose: () => void; onSaved: () => void }) {
+  const [type, setType] = useState<ReplyType>('INTERVIEW');
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState('');
+  const toast = useToast();
+  if (!app) return null;
+  const formId = 'log-reply-form';
+  const log = [...(app.replies ?? [])].reverse();
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!date) return;
+    try {
+      logApplicationReply(app.id, { type, date, notes: notes.trim() || undefined });
+      toast('Reply logged', 'success');
+    } catch (err) {
+      toast(`Could not log the reply: ${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+    onSaved();
+    onClose();
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Log reply"
+      description={`${app.title} at ${app.company}. Interview, assessment, offer and rejection replies move the stage forward.`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" type="submit" form={formId}>Save reply</Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Reply">
+          <Select value={type} onChange={(e) => setType(e.target.value as ReplyType)} autoFocus>
+            {REPLY_TYPES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Date">
+          <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="Notes" hint="Optional" className="sm:col-span-2">
+          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
+        </Field>
+      </form>
+      {log.length > 0 && (
+        <section aria-label="Reply log" className="mt-5 border-t border-border pt-4">
+          <h3 className="mb-2 text-sm font-medium text-foreground">Logged replies</h3>
+          <ul className="space-y-1.5 text-sm font-light text-muted-foreground">
+            {log.map((r) => (
+              <li key={r.id}>
+                <span className="text-foreground">{replyLabel(r.type)}</span> · {fmtDay(r.date)}
+                {r.notes && <> · {r.notes}</>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Dialog>
   );
 }

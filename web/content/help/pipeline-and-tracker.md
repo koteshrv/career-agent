@@ -37,6 +37,12 @@ The [browser extension](/help/browser-extension) still keeps its own copy for no
 
 You can export or import your applications at any time from the Pipeline page.
 
+### Logging replies
+
+Press the reply icon on a card to log a response by hand: interview invite, online assessment, rejection, offer or other, with a date and optional notes. Nothing is sent anywhere and no credits are used. The latest reply shows under the card and every reply is kept in a log inside the dialog.
+
+Logging moves the stage forward only: interview invite or assessment goes to Interviewing, offer to Offer, rejection to Archived, and Other leaves it where it is. A card already in a later stage is never moved back. Replies are included in the JSON export (and restored on JSON import), not in CSV or Excel.
+
 ### Exporting
 
 Press **Export** on the [Pipeline](/pipeline) page to download your applications in one of three formats:
