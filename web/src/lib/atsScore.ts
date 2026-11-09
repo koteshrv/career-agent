@@ -533,6 +533,7 @@ function checkSkillsList(resume: TailoredResume): AtsCheck {
   if (cleanSkills.length === 0) {
     return {
       id: 'skills_list',
+      explanation: ATS_EXPLANATIONS.skills_list,
       label: 'Skills list and deduplication',
       status: 'fail',
       detail: 'No skills listed in the resume.',
@@ -555,6 +556,7 @@ function checkSkillsList(resume: TailoredResume): AtsCheck {
   if (duplicates.size > 0) {
     return {
       id: 'skills_list',
+      explanation: ATS_EXPLANATIONS.skills_list,
       label: 'Skills list and deduplication',
       status: 'warn',
       detail: `Duplicate skill(s) detected: ${Array.from(duplicates).join(', ')}.`,
@@ -565,6 +567,7 @@ function checkSkillsList(resume: TailoredResume): AtsCheck {
   if (cleanSkills.length < 3) {
     return {
       id: 'skills_list',
+      explanation: ATS_EXPLANATIONS.skills_list,
       label: 'Skills list and deduplication',
       status: 'warn',
       detail: `Only ${cleanSkills.length} skill(s) listed.`,
@@ -574,6 +577,7 @@ function checkSkillsList(resume: TailoredResume): AtsCheck {
 
   return {
     id: 'skills_list',
+    explanation: ATS_EXPLANATIONS.skills_list,
     label: 'Skills list and deduplication',
     status: 'pass',
     detail: `${cleanSkills.length} distinct skills listed with no duplicates.`,
