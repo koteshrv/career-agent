@@ -1,4 +1,4 @@
-import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type Follow, type SearchAlert, type ServerProfile, type StoredDocument, type StoredResume, type RankAllStatus } from './client';
+import { ApiError, type AccountDetails, type BaseResume, type ServerScore, type CheckoutOrder, type Invoice, type SaasClient, type SavedSearch, type Follow, type SearchAlert, type ServerProfile, type StoredDocument, type StoredResume, type RankAllStatus, type Candidate } from './client';
 import { hasInstantAlerts, planById, priceFor } from './plans';
 import { ALLOWANCE_OF, CREDIT_WEIGHTS, DOCUMENT_DAYS, DOCUMENT_LIMITS, KIND_OF, PLAN_CREDITS, RESUME_LIMITS } from './limits';
 import type { BillingInterval, Currency, Feature, PaidPlan, PlanId, Pricing, Session, Usage } from './types';
