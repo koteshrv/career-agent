@@ -325,3 +325,44 @@ def test_emit_dedupes_personio_com_when_de_exists():
     }
     urls = sorted(e["careers_url"] for e in emit(probed, []))
     assert urls == ["https://acme.jobs.personio.de", "https://only.jobs.personio.com"]
+
+
+def test_consecutive_block_threshold(tmp_path):
+    import asyncio
+    from scripts.probe_boards import BLOCK_AFTER, Prober
+
+    async def run():
+        probed_file = tmp_path / "probed.jsonl"
+        prober = Prober(probed_file, rps=0)
+        host = "boards-api.greenhouse.io"
+
+        async def mock_get_json_403(client, url, text=False):
+            return 403, None
+
+        # A single 403 must not block the host
+        prober.get_json = mock_get_json_403
+        await prober.probe_one(None, "greenhouse", "company-1")
+        assert host not in prober.blocked_hosts
+        assert prober.consec[host] == 1
+
+        # A subsequent 200 resets the counter
+        async def mock_get_json_200(client, url, text=False):
+            return 200, {"jobs": []}
+
+        prober.get_json = mock_get_json_200
+        await prober.probe_one(None, "greenhouse", "company-2")
+        assert host not in prober.blocked_hosts
+        assert prober.consec[host] == 0
+
+        # Consecutive blocks up to BLOCK_AFTER - 1 still keep host unblocked
+        prober.get_json = mock_get_json_403
+        for i in range(BLOCK_AFTER - 1):
+            await prober.probe_one(None, "greenhouse", f"company-403-{i}")
+            assert host not in prober.blocked_hosts
+            assert prober.consec[host] == i + 1
+
+        # The BLOCK_AFTER-th consecutive failure blocks the host
+        await prober.probe_one(None, "greenhouse", f"company-403-{BLOCK_AFTER}")
+        assert host in prober.blocked_hosts
+
+    asyncio.run(run())

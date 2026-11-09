@@ -194,4 +194,6 @@ test('a 403 on plain HTTP names the fix; a failure on a later page keeps the pag
 
   const jobs = await darwinbox.fetch(entry(), mockCtx([page(items(50), 900), Object.assign(new Error('HTTP 404'), { status: 404 })]));
   assert.equal(jobs.length, 50);
+  assert.equal(jobs.truncated, true);
+  assert.equal(jobs.total_reported, 900);
 });

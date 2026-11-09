@@ -31,8 +31,7 @@ export default {
         redirect: 'error'
       });
     } catch (err) {
-      console.error(`⚠️ tcs: CSRF initialization failed — ${err.message}`);
-      return [];
+      throw new Error(`tcs: CSRF initialization failed — ${err.message}`);
     }
     
     // Extract cookies robustly using getSetCookie
@@ -48,8 +47,7 @@ export default {
     const token = initRes.headers.get('X-NEXT-XSRF-TOKEN') || cookiesMap['XSRF-TOKEN'];
 
     if (!token) {
-      console.error("⚠️ tcs: Failed to retrieve XSRF token from session initialization.");
-      return [];
+      throw new Error("tcs: Failed to retrieve XSRF token from session initialization.");
     }
 
     const seen = new Set();
@@ -103,6 +101,7 @@ export default {
           if (err.name === 'ProbePageBudgetReached' || err.constructor.name === 'ProbePageBudgetReached') {
             throw err;
           }
+          if (page === 1) throw err;
           console.warn(`⚠️ tcs: Search pagination failed on page ${page} — ${err.message}`);
           break;
         }

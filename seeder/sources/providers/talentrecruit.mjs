@@ -72,7 +72,8 @@ export function resolveShortname(entry) {
 }
 
 export const tenantOrigin = shortname => `https://${shortname}.talentrecruit.com`;
-export const apiHeaders = shortname => ({ shortname: tenantOrigin(shortname), accept: 'application/json, text/plain, */*' });
+export const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+export const apiHeaders = shortname => ({ shortname: tenantOrigin(shortname), accept: 'application/json, text/plain, */*', 'user-agent': BROWSER_UA });
 
 const b64 = s => (typeof s === 'string' && s ? Uint8Array.from(Buffer.from(s, 'base64')) : null);
 
@@ -110,10 +111,10 @@ export function keyCandidates(js) {
 async function loadBundleKeys(ctx) {
   if (bundleKeysLoaded) return [];
   bundleKeysLoaded = true;
-  const html = await fetchTextWithRetry(ctx, `${CAREER_APP}/`, { headers: { accept: 'text/html' }, redirect: 'error' }, { retries: 1 });
+  const html = await fetchTextWithRetry(ctx, `${CAREER_APP}/`, { headers: { accept: 'text/html', 'user-agent': BROWSER_UA }, redirect: 'error' }, { retries: 1 });
   const main = /\bsrc="(main\.[a-f0-9]+\.js)"/.exec(html)?.[1];
   if (!main) throw new Error('talentrecruit: the career app index names no main bundle');
-  const js = await fetchTextWithRetry(ctx, `${CAREER_APP}/${main}`, { redirect: 'error', timeoutMs: 60_000 }, { retries: 1 });
+  const js = await fetchTextWithRetry(ctx, `${CAREER_APP}/${main}`, { headers: { 'user-agent': BROWSER_UA }, redirect: 'error', timeoutMs: 60_000 }, { retries: 1 });
   return keyCandidates(js);
 }
 

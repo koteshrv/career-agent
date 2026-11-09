@@ -150,8 +150,10 @@ async function fetchInContext(url, { timeoutMs = DEFAULT_TIMEOUT_MS, headers = {
       // parsing or displaying. The status code and its standard reason
       // phrase are what a log line needs; the raw body is still attached as
       // err.body for callers that want to inspect it.
-      const err = new Error(`HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`);
-      err.status = res.status;
+      const isCf = isCloudflareChallenge(responseText, res.headers);
+      const cfSuffix = isCf ? ' (cloudflare challenge)' : '';
+      const err = new Error(`HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}${cfSuffix}`);
+      err.status = isCf ? 403 : res.status;
       err.body = responseText;
       err.retryAfter = res.headers.get('retry-after');
       // Only ever populated under redirect:'manual', where the 3xx arrives as a
@@ -182,8 +184,44 @@ async function fetchInContext(url, { timeoutMs = DEFAULT_TIMEOUT_MS, headers = {
  * @returns {Promise<any>} Parsed JSON.
  * @throws {HttpError} On a non-2xx response.
  */
+/**
+ * Detect Cloudflare challenge interstitials or HTML bodies that signify a block.
+ *
+ * @param {string} text
+ * @param {Headers|{ get?: (name: string) => string|null, has?: (name: string) => boolean }} [headers]
+ * @returns {boolean}
+ */
+export function isCloudflareChallenge(text, headers) {
+  if (headers) {
+    if (typeof headers.has === 'function' && headers.has('cf-mitigated')) return true;
+    if (typeof headers.get === 'function' && headers.get('cf-mitigated')) return true;
+  }
+  if (typeof text !== 'string') return false;
+  return text.includes('Just a moment')
+    || /turnstile/i.test(text)
+    || /<title>\s*Just a moment\.\.\.\s*<\/title>/i.test(text)
+    || (/cloudflare/i.test(text) && /challenge/i.test(text));
+}
+
+function isHtmlBody(text) {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  return trimmed.startsWith('<') || /<!doctype\s+html/i.test(trimmed) || /<html[\s>]/i.test(trimmed);
+}
+
 export async function fetchJson(url, opts = {}) {
-  return fetchWithTimeout(url, opts, (res) => res.json());
+  return fetchWithTimeout(url, opts, async (res) => {
+    const text = await res.text();
+    if (isCloudflareChallenge(text, res.headers) || isHtmlBody(text)) {
+      /** @type {HttpError} */
+      const err = Object.assign(new Error('HTTP 403 (cloudflare challenge)'), {
+        status: 403,
+        body: text,
+      });
+      throw err;
+    }
+    return JSON.parse(text);
+  });
 }
 
 /**

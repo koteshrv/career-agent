@@ -29,6 +29,7 @@ import { fetchJsonWithRetry, fetchResponseWithRetry, sleep, BROWSER_LIKE_USER_AG
 import { safeEncodeURIComponent } from './_safe-url.mjs';
 import { htmlToText } from './_html-to-text.mjs';
 import { cookieHeaderFrom } from './csod.mjs';
+import { report } from './_slicing.mjs';
 
 const HOST_RE = /^[a-z0-9-]+\.darwinbox\.(?:in|com)$/;
 const COMPANY_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -165,6 +166,7 @@ export default {
     const seen = new Set();
     let rows = 0;
     let truncated = false;
+    let totalReported = null;
 
     for (let page = 1; page <= maxPages; page++) {
       if (page > 1) await sleep(INTER_PAGE_DELAY_MS, ctx);
@@ -184,10 +186,11 @@ export default {
           throw err;
         }
         console.warn(`⚠️ darwinbox: page ${page} failed — ${err.message} (keeping ${jobs.length} jobs)`);
-        return jobs;
+        return report(jobs, { total: totalReported, truncated: true });
       }
 
       const parsed = parseDarwinboxResponse(json, company, tenant);
+      if (totalReported === null && typeof parsed.total === 'number') totalReported = parsed.total;
       for (const job of parsed.jobs) {
         if (seen.has(job.url)) continue;
         seen.add(job.url);
@@ -201,6 +204,6 @@ export default {
     }
 
     if (truncated) console.warn(`⚠️ darwinbox: stopped at ${maxPages} pages — raise max_pages on this entry for the full board`);
-    return jobs;
+    return report(jobs, { total: totalReported, truncated });
   },
 };

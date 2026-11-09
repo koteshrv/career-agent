@@ -17,21 +17,14 @@ export default {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
     }
 
-    let res
-    try {
-      res = await fetchJsonWithRetry(ctx, url, {
-        method: 'GET',
-        headers,
-        redirect: 'error'
-      })
-    } catch (err) {
-      console.error(`⚠️ infosys: Search fetch failed — ${err.message}`)
-      return []
-    }
+    const res = await fetchJsonWithRetry(ctx, url, {
+      method: 'GET',
+      headers,
+      redirect: 'error'
+    })
 
     if (!Array.isArray(res)) {
-      console.error('⚠️ infosys: Expected JSON array in response')
-      return []
+      throw new Error(`infosys: Expected JSON array in response (${JSON.stringify(res)?.slice(0, 120)})`)
     }
 
     const seen = new Set()

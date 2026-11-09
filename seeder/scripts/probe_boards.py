@@ -16,6 +16,7 @@ Usage:
 """
 import argparse
 import asyncio
+from collections import Counter
 import html
 import itertools
 import json
@@ -46,6 +47,7 @@ SUBDOMAIN_PLATFORMS = {"recruitee", "teamtailor", "personio_de", "personio_com",
 TEXT_PLATFORMS = {"teamtailor", "personio_de", "personio_com", "softgarden"}
 
 PER_HOST_CONCURRENCY = 3  # default; --workers overrides
+BLOCK_AFTER = 12           # consecutive 403/429 before a host is blocked
 JITTER_RANGE = (0.1, 0.3)  # seconds before each request
 MAX_RETRIES = 3            # on 429/5xx, exponential backoff
 DEFAULT_TIMEOUT = 15.0
@@ -308,6 +310,7 @@ class Prober:
         self.rate_lock = asyncio.Lock()
         self.write_lock = asyncio.Lock()
         self.host_sems = {}
+        self.consec = Counter()
         self.blocked_hosts = set()
         self.stats = {"done": 0, "ok": 0, "dead": 0, "err": 0}
         self.started = time.monotonic()
@@ -377,6 +380,7 @@ class Prober:
                 status, data = await self.get_json(
                     client, url, text=platform in TEXT_PLATFORMS)
                 if status == 200 and data is not None:
+                    self.consec[host] = 0
                     try:
                         record.update(parse_response(platform, data, slug))
                         record["name"] = record["name"] or slug
@@ -386,14 +390,18 @@ class Prober:
                             and platform == "greenhouse"):
                         record["name"] = await self.greenhouse_name(client, slug)
                 elif status in (404, 410):
+                    self.consec[host] = 0
                     record["error"] = str(status)
                 elif status in (403, 429):
                     record["error"] = str(status)
-                    self.blocked_hosts.add(host)
-                    print(f"[blocked] {host} returned {status}; skipping "
-                          f"remaining probes for this host", file=sys.stderr)
+                    self.consec[host] += 1
+                    if self.consec[host] >= BLOCK_AFTER:
+                        self.blocked_hosts.add(host)
+                        print(f"[blocked] {host} kept answering {status}; skipping "
+                              f"remaining probes for this host", file=sys.stderr)
                     write = False  # rerun should retry, host may unblock
                 else:
+                    self.consec[host] = 0
                     record["error"] = f"http {status}"
         except httpx.HTTPError as e:
             record["error"] = f"{type(e).__name__}: {e}"
