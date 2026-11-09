@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { CandidateProfile } from '../types/profile';
 import { DEFAULT_PROFILE, profileReadyForAi } from '../types/profile';
 import type { TrackedApplication, ApplicationStatus, ReplyEntry } from '../types/tracker';
-import { statusAfterReply } from './replies';
+import { statusAfterReply, updateReplyEntry, deleteReplyEntry, parseReplies } from './replies';
 import type { JobEvaluation } from './evaluations';
 import type { SavedDraft } from './drafts';
 import type { SearchDefaults } from './jobQuery';
@@ -215,6 +215,7 @@ export function cleanPipeline(list: unknown[]): TrackedApplication[] {
       salary: cut(a.salary, 128), notes: cut(a.notes, 5000), contactName: cut(a.contactName, 300), contactEmail: cut(a.contactEmail, 300),
       atsProvider: cut(a.atsProvider, 32), appliedDate: cut(a.appliedDate, 40) ?? '', followUpDate: cut(a.followUpDate, 40), updatedAt: cut(a.updatedAt, 40) ?? '',
       followedUp: a.followedUp === true,
+      replies: parseReplies(a.replies),
     }));
 }
 
@@ -521,6 +522,21 @@ export function logApplicationReply(id: string, reply: Omit<ReplyEntry, 'id'>): 
   updateApp(id, (a) => ({
     replies: [...(a.replies ?? []), { ...reply, id: crypto.randomUUID() }],
     status: statusAfterReply(a.status, reply.type),
+  }));
+}
+
+/** Updates an existing reply entry. Moves stage forward if new reply type calls for it, never moves backward. */
+export function updateApplicationReply(appId: string, replyId: string, patch: Partial<Omit<ReplyEntry, 'id'>>): void {
+  updateApp(appId, (a) => ({
+    replies: updateReplyEntry(a.replies, replyId, patch),
+    status: patch.type ? statusAfterReply(a.status, patch.type) : a.status,
+  }));
+}
+
+/** Deletes a single reply entry. Deleting never changes stage. */
+export function deleteApplicationReply(appId: string, replyId: string): void {
+  updateApp(appId, (a) => ({
+    replies: deleteReplyEntry(a.replies, replyId),
   }));
 }
 
