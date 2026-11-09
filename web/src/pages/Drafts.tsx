@@ -10,6 +10,7 @@ import { Page, PageHeader } from '../components/ui/page';
 import { useToast } from '../components/ui/toast';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { ResumeFirst } from '../components/ResumeFirst';
+import { ResumeHint } from '../components/ResumeHint';
 import { sendExtensionMessage, type MaterialKind } from '../lib/extensionBridge';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { addLog } from '../lib/logger';
@@ -403,6 +404,7 @@ export function Drafts() {
           }}
           className="min-w-0 space-y-4"
         >
+          <ResumeHint to="/profile#resume" message="Browser extension not connected. Add your resume to start drafting with AI." actionLabel="Add resume" />
           <p className="max-w-prose text-sm text-muted-foreground">
             {isResume
             ? 'AI tailors a copy of the resume you pick: it moves your most relevant bullets and skills up and rewords a few in the posting’s terms. Your resume itself never changes, nothing is left out, and every edit is checked against what your resume says.' + (BETA_FREE ? '' : ` Tailoring uses ${fmtCredits(weights.tailor)} AI credit${weights.tailor === 1 ? '' : 's'}; the PDF is free.`)

@@ -18,6 +18,7 @@ import { DEFAULT_OPEN_TO, terms, type OpenTo, type SearchDefaults } from '../lib
 import { countries, countryName } from '../lib/countries';
 import { useResumes } from '../lib/saas/hooks';
 import { readResumeText } from '../lib/resumeText';
+import { ResumeHint } from '../components/ResumeHint';
 import { Link } from 'react-router-dom';
 
 /** '' clears a number field; anything else is read as a number. */
@@ -625,6 +626,7 @@ export function Profile() {
           </>
         }
       >
+        <ResumeHint className="mb-3" to="/account#resumes" message="Browser extension not connected. Add your resume to your account or profile." actionLabel="Add resume in Account" />
         <div className="rounded-md border border-border bg-card">
           {resumes === null ? (
             <p className="p-4 text-sm text-muted-foreground">{resumeNote || 'Connect the extension to store resumes.'}</p>

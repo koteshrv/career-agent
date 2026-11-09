@@ -22,6 +22,7 @@ import { jobMeta, useDocumentMeta } from '../lib/docMeta';
 import { allowJobPostingLd, applyTarget, freshness, hiddenReason, jobChips, locationSummary, requirementsLine, salaryLpa, sourceCredit } from '../lib/jobFacts';
 import { useReportedJobs } from '../lib/useReportedJobs';
 import { ScoreBadge } from './MatchEstimate';
+import { EvidenceTag } from './EvidenceTag';
 import { clamp, haveLine, missingLine, hasSkill, ESTIMATED_TITLE, type Estimate } from '../lib/matchEstimate';
 import { Skeleton } from './ui/skeleton';
 import { AiWorking } from './AiWorking';
@@ -379,6 +380,7 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
                   </span>
                 )}
                 <span className="text-sm font-medium text-foreground">{VERDICT_LABEL[evaluation.verdict]}</span>
+                <EvidenceTag evaluation={evaluation} estimate={estimate} />
                 <span className="text-xs text-muted-foreground">Read against the full job description and your resume, uses a credit · {new Date(evaluation.evaluatedAt).toLocaleDateString()}</span>
               </div>
               <div

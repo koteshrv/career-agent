@@ -14,6 +14,7 @@ import { IconButton } from '../ui/icon-button';
 import { Chip } from '../ui/chip';
 import { useToast } from '../ui/toast';
 import { UpgradeDialog } from '../billing/UpgradeDialog';
+import { ResumeHint } from '../ResumeHint';
 import { formatDate } from './format';
 import type { PlanId } from '../../lib/saas/types';
 
@@ -91,7 +92,10 @@ export function AccountResumes() {
       actions={BETA_FREE ? undefined : <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{resumes.length} of {cap}</span>}
     >
       {resumes.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No resumes yet. Add one up to 2 MB.</p>
+        <>
+          <ResumeHint className="mb-3" to="/profile#resume" message="Browser extension not connected. Add your resume to your account or profile." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
+          <p className="text-sm text-muted-foreground">No resumes yet. Add one up to 2 MB.</p>
+        </>
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border">
           {resumes.map((r) => (

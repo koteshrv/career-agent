@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Upload } from 'lucide-react';
 import { Button } from './ui/button';
 import { UpgradeGate } from './billing/UpgradeGate';
+import { ResumeHint } from './ResumeHint';
 import { cn } from '../lib/utils';
 
 /**
@@ -23,6 +24,7 @@ export function ResumeFirst({ size = 'md', why = 'We score jobs against it.', cl
           or fill in your profile
         </Link>
       </div>
+      <ResumeHint className="w-full mt-2" to="/profile#resume" message="Browser extension not connected. Add your resume to score jobs." actionLabel="Add resume" />
     </div>
   );
 }
