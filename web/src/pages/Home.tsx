@@ -184,7 +184,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     () => (fromCand ? Object.fromEntries(candidates.map((c) => [c.job.id, c])) : fetchedEstimates),
     [fromCand, candidates, fetchedEstimates]
   );
-  // An AI score the estimate sources carry counts as the job's evaluation.
+  // An AI score the estimate sources carry counts as the job's evaluation; estimateOf also keeps the estimate for side-by-side display.
   const estEvaluations = useMemo(
     () => Object.fromEntries(Object.entries(estimateOf).filter(([, e]) => typeof e.score === 'number').map(([id, e]) => [id, fromServerMatch({ job: { id }, score: e.score as number, reason: '', scored_at: '', verdict: e.verdict ?? undefined })])),
     [estimateOf]

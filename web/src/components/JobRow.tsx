@@ -21,7 +21,7 @@ interface JobRowProps {
   /** The posting's own URL, so open-in-new-tab and copy-link work. A plain click still calls onSelect. */
   href?: string;
   evaluation?: JobEvaluation;
-  /** The no-AI estimate. Its score is hidden once an AI score exists; its skills line stays. */
+  /** The estimate. Shown beside the AI score in muted text when evaluated, or as 'Estimated match' when not. */
   estimate?: Estimate;
   /** Whether the user has a profile with skills or experience. */
   hasProfile?: boolean;
@@ -68,7 +68,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
               {skillsLine || '\u00A0'}
             </p>
           )}
-          <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             <ScoreBadge evaluation={evaluation} estimate={estimate} />
             <span>{fresh.posted ?? 'Recently'}</span>
             {fresh.checked && <span className="text-success">{fresh.checked}</span>}
