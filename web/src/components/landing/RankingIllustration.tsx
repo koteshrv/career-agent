@@ -116,7 +116,7 @@ export function RankingIllustration() {
           <div>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="text-xs font-medium text-muted-foreground">Typical job board / Default feed</span>
+                <span className="text-xs font-medium text-muted-foreground">Default feed</span>
                 <h3 className="text-base font-semibold text-foreground">Closest ~1,000 search slice</h3>
               </div>
               <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground">
@@ -128,7 +128,7 @@ export function RankingIllustration() {
             </p>
 
             {/* Visual Pool Container */}
-            <div className="relative mt-4 h-[364px] rounded-lg border border-border/70 bg-card/60 p-2">
+            <div className="relative mt-4 h-[364px] overflow-hidden rounded-lg border border-border/70 bg-card/60 p-2">
               {/* Highlighted Top 1,000 Slice Box */}
               <div
                 className="absolute inset-x-2 top-2 rounded-md border border-border-strong bg-card p-1 shadow-2xs"
@@ -136,7 +136,7 @@ export function RankingIllustration() {
               >
                 <div className="flex items-center justify-between border-b border-border px-2 pb-1 text-[11px] font-medium text-muted-foreground">
                   <span className="text-foreground">Closest ~1,000 by similarity</span>
-                  <span className="tabular-nums">Top 50 avg: ~84</span>
+                  <span>Sorted by similarity</span>
                 </div>
                 <div className="pt-1 space-y-1">
                   {ILLUSTRATION_JOBS.slice(0, 4).map((job) => (
@@ -206,11 +206,11 @@ export function RankingIllustration() {
                       <div className="flex shrink-0 items-center gap-2">
                         {isHiddenGem ? (
                           <span className="inline-flex h-5 items-center gap-1 rounded-full border border-border bg-tint-yellow/40 px-2 text-[10px] font-medium text-foreground">
-                            <span>Unranked</span>
+                            <span>Not shown</span>
                             <span className="tabular-nums">({job.score})</span>
                           </span>
                         ) : (
-                          <span className="text-[10px] text-muted-foreground/60">Unranked</span>
+                          <span className="text-[10px] text-muted-foreground/60">Not shown</span>
                         )}
                       </div>
                     </div>
@@ -221,7 +221,7 @@ export function RankingIllustration() {
           </div>
 
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            Top-matching roles that sit outside the first 1,000 vector neighbors are never evaluated in standard feeds.
+            Top-matching roles that sit outside the first 1,000 vector neighbors are not shown in the default feed.
           </p>
         </div>
 
@@ -256,7 +256,7 @@ export function RankingIllustration() {
                 {isRanked ? (
                   <span className="inline-flex items-center gap-1 font-medium text-success text-[11px]">
                     <Check className="size-3" aria-hidden="true" />
-                    Top 50 avg: ~99.6
+                    Sorted by match
                   </span>
                 ) : (
                   <span className="text-muted-foreground animate-pulse text-[11px]">Scoring all jobs</span>
@@ -349,7 +349,7 @@ export function RankingIllustration() {
                           )
                         ) : (
                           <span className="text-[10px] text-muted-foreground tabular-nums">
-                            {job.initialIdx < 4 ? `est. ${job.score}` : 'Unranked'}
+                            {job.initialIdx < 4 ? `est. ${job.score}` : 'Not shown'}
                           </span>
                         )}
                       </div>
