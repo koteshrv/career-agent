@@ -592,6 +592,45 @@ paths:
         '404':
           description: Job not found or no longer active.
 
+  /v1/logos/{company}:
+    get:
+      summary: Company Logo / Favicon
+      description: >
+        Returns the company logo or favicon image (up to 64 KB). The company name is normalized
+        (lower and trimmed). The image is durably cached in Postgres and served with public 30-day
+        Cache-Control and ETag for Cloudflare edge caching. If the logo cannot be found or resolved,
+        returns 404 so the client can fall back to a letter avatar.
+      security: []
+      parameters:
+        - in: path
+          name: company
+          required: true
+          schema:
+            type: string
+            example: "razorpay"
+          description: Company name or domain (normalized lower and trimmed).
+      responses:
+        '200':
+          description: Company logo / favicon image.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: "public, max-age=2592000, immutable"
+            ETag:
+              schema:
+                type: string
+                example: "\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\""
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Not Modified (matching ETag provided in If-None-Match header).
+        '404':
+          description: Logo not found or could not be resolved.
+
   /v1/companies:
     get:
       summary: Indexed Companies

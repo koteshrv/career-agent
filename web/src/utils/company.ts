@@ -84,3 +84,16 @@ export function guessCompanyDomains(name: string): string[] {
 
   return [...new Set(candidates)];
 }
+
+/**
+ * Builds the URL for a company logo served by the API.
+ * GET {apiBase}/v1/logos/:company
+ * Company name is trimmed and URL-encoded.
+ */
+export function companyLogoUrl(name: string, apiBase = ''): string {
+  const trimmed = name.trim();
+  if (!trimmed) return '';
+  const base = apiBase.replace(/\/+$/, '');
+  return `${base}/v1/logos/${encodeURIComponent(trimmed)}`;
+}
+
