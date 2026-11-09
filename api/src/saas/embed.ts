@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { pool, bgPool } from '../db';
 import { aiPaused, costUsd, DAY_START, embedBudgetExempt, embedDailyMax } from './caps';
 import { redis } from '../redis';
+import { redactPii } from './pii-redact';
 import { geminiKeys, maskKey, redisKey, retiredKeys, retryAfterSeconds, secondsToPacificMidnight, slotId } from './gemini-pool';
 import type { Profile } from './profile';
 
@@ -183,7 +184,7 @@ async function embedGemini(
           headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({
             requests: part.map((text) => ({
-              model: `models/${model}`, content: { parts: [{ text }] }, outputDimensionality: EMBED_DIMS,
+              model: `models/${model}`, content: { parts: [{ text: redactPii(text).text }] }, outputDimensionality: EMBED_DIMS,
             })),
           }),
           signal: AbortSignal.timeout(60_000),

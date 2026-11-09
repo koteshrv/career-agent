@@ -11,6 +11,7 @@ import { isEmptyResume, normalizeResume, outlineOf, resumeFromProfile, resumeSch
 import { applyLatex, latexOutline, latexProblem, latexToText, MAX_TEX } from './latex';
 import { applyPlan, describeEdit, promptOutline, type Outline } from './tailor';
 import { getBaseResume, resumeSourceText } from './storage';
+import { namesOf, redactPii, restorePii } from './pii-redact';
 import { AiUnavailable, generateOnPool, type CallInfo, type Chain, type ModelFeature } from './gemini-pool';
 import { blockedByCaps, costUsd, limitsFor, monthByFeature, monthTokens, nextUtcDay, nextUtcMonth } from './caps';
 
@@ -34,11 +35,21 @@ import { blockedByCaps, costUsd, limitsFor, monthByFeature, monthTokens, nextUtc
 
 export interface ModelResult extends Partial<CallInfo> { text: string; model: string; tokensIn: number; tokensOut: number }
 /** One JSON-mode completion. Tests inject a fake. */
-export interface ModelClient { generateJson(prompt: string, maxOutputTokens: number, chain?: Chain, feature?: ModelFeature): Promise<ModelResult> }
+export interface ModelClient {
+  /** `names`: the candidate's full name(s), redacted from the prompt too (src/saas/pii-redact.ts). */
+  generateJson(prompt: string, maxOutputTokens: number, chain?: Chain, feature?: ModelFeature, names?: string[]): Promise<ModelResult>;
+}
 
 /** Model calls go through the key/model slot pool of src/saas/gemini-pool.ts; `chain` 'answer' is the Gemma chain. */
 export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetch(...a), log?: FastifyBaseLogger): ModelClient {
-  return { generateJson: (prompt, maxOutputTokens, chain = 'default', feature) => generateOnPool(prompt, maxOutputTokens, chain, fetchImpl, log, feature) };
+  // Every outbound prompt is redacted here, and placeholders are restored in the reply, so no call site can forget.
+  return {
+    generateJson: async (prompt, maxOutputTokens, chain = 'default', feature, names) => {
+      const { text: safe, map } = redactPii(prompt, { names });
+      const r = await generateOnPool(safe, maxOutputTokens, chain, fetchImpl, log, feature);
+      return { ...r, text: restorePii(r.text, map, { json: true }) };
+    },
+  };
 }
 
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
@@ -616,7 +627,7 @@ export const evaluateJobs = (
   bill = true
 ) =>
   meter(g, bill ? 'ai_evaluate' : 'background_match', bill ? 1 : 0,
-    () => model.generateJson(evaluatePrompt(profile, jobs), MAX_OUTPUT.scorePerJob * jobs.length + 200, 'default', 'evaluate'),
+    () => model.generateJson(evaluatePrompt(profile, jobs), MAX_OUTPUT.scorePerJob * jobs.length + 200, 'default', 'evaluate', namesOf(profile)),
     (text) => parseEvaluations(text, jobs.map((j) => j.id)),
     undefined, log, evaluateKind(jobs.length));
 
@@ -954,7 +965,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     const job = { title: body.job.title, company: body.job.company, description: body.job.description };
     if (await blockedByCaps(reply, g.userId, g.account.plan, 'draft')) return reply;
     const out = await metered(reply, g,
-      meter(g, 'ai_drafts', 1, () => model.generateJson(draftPrompt({ ...body, job }), MAX_OUTPUT.draft, 'default', 'draft'),
+      meter(g, 'ai_drafts', 1, () => model.generateJson(draftPrompt({ ...body, job }), MAX_OUTPUT.draft, 'default', 'draft', namesOf(body.profile)),
         (text) => (body.kind === 'answer' ? parseDraft(text) : parseDraft(text, promptProfile(body.profile, { drop: [...CURRENT_PAY, ...EXPECTED_PAY] }))),
         undefined, reply.log));
     if (!out) return reply;
@@ -1156,7 +1167,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
       resume,
     });
     const out = await metered(reply, g,
-      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer, 'answer', 'answer'), parseAnswer, undefined, reply.log));
+      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.draftAnswer, 'answer', 'answer', namesOf(profile)), parseAnswer, undefined, reply.log));
     if (!out) return reply;
     return out.parsed;
   });
@@ -1213,7 +1224,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
     });
     const asked = new Set(body.questions.map((x) => x.n));
     const out = await metered(reply, g,
-      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.answerForm, 'answer', 'answer'), (t) => parseAnswerForm(t, asked), undefined, reply.log));
+      meter(g, 'draft_answer', 1, () => model.generateJson(prompt, MAX_OUTPUT.answerForm, 'answer', 'answer', namesOf(profile)), (t) => parseAnswerForm(t, asked), undefined, reply.log));
     if (!out) return reply;
     return { answers: out.parsed, credits: 0.25 };
   });
@@ -1383,7 +1394,7 @@ export async function aiRoutes(app: FastifyInstance, opts: { model?: ModelClient
 
     const run = async () => {
       emit({ stage: 'planning', message: 'Choosing which parts of your resume to move up and reword' });
-      const r = await meter(g, 'ai_tailor', 1, () => model.generateJson(prompt, MAX_OUTPUT.tailor, 'default', 'tailor'), (text) => {
+      const r = await meter(g, 'ai_tailor', 1, () => model.generateJson(prompt, MAX_OUTPUT.tailor, 'default', 'tailor', namesOf(base, profile)), (text) => {
         emit({ stage: 'checking', message: 'Checking every change against your own resume' });
         const plan = parseJson(text);
         if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new BadOutput('no plan');
