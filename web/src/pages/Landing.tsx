@@ -6,6 +6,7 @@ import { Search, MousePointerClick, Check, X } from 'lucide-react';
 import { Page } from '../components/ui/page';
 import { Button } from '../components/ui/button';
 import { Bento } from '../components/landing/Bento';
+import { RankingIllustration } from '../components/landing/RankingIllustration';
 import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { useAuth } from '../context/AuthContext';
@@ -187,12 +188,12 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
 ];
 
 /** A section with its heading in a left column and the content beside it on wide screens. */
-function Band({ id, tag, title, intro, panel, children }: { id: string; tag?: React.ReactNode; title: React.ReactNode; intro?: React.ReactNode; panel?: boolean; children: React.ReactNode }) {
+function Band({ id, tag, title, intro, panel, titleClassName, children }: { id: string; tag?: React.ReactNode; title: React.ReactNode; intro?: React.ReactNode; panel?: boolean; titleClassName?: string; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id} className={cn('mx-auto mt-20 max-w-[1100px]', panel && 'rounded-2xl border border-border bg-muted/50 px-5 py-10 sm:px-12 sm:py-14')}>
-      <div className="mx-auto max-w-[60ch] text-center">
+      <div className="mx-auto max-w-[64ch] text-center">
         {tag && <div className="mb-3">{tag}</div>}
-        <h2 id={id} className="text-balance text-3xl font-semibold tracking-tight text-foreground">{title}</h2>
+        <h2 id={id} className={cn('text-balance text-3xl font-semibold tracking-tight text-foreground', titleClassName)}>{title}</h2>
         {intro && <p className="mt-3 text-lg leading-relaxed text-muted-foreground">{intro}</p>}
       </div>
       <div className="mt-10 min-w-0">{children}</div>
@@ -224,11 +225,23 @@ export function Landing() {
 
       <Band
         id="ranking"
-        tag={<span className="rounded-full bg-tint-lavender px-2.5 py-0.5 text-xs font-medium text-foreground">Pro</span>}
+        tag={
+          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground shadow-2xs">
+            <span className="rounded-full bg-tint-lavender px-2 py-0.5 text-xs font-semibold text-foreground">Pro</span>
+            <span className="text-muted-foreground">Rank everything</span>
+          </span>
+        }
         title="Don't just see the closest 1,000 jobs. See where all of them rank for you."
-        intro="The default feed shows the closest ~1,000 jobs by search. Rank everything scores every job that passes your filters (often 100k to 300k roles) with the same deterministic score the feed estimates use, and shows the best."
+        titleClassName="text-3xl sm:text-4xl lg:text-[40px] lg:leading-[1.14]"
+        intro={
+          <>
+            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything (Pro)</strong> scores every job that passes your filters (often 100k to 300k roles) with deterministic match estimates, surfacing top matches vector search misses. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
+          </>
+        }
       >
-        <div className="mx-auto grid max-w-[980px] gap-4 sm:grid-cols-3">
+        <RankingIllustration />
+
+        <div className="mx-auto mt-10 grid max-w-[980px] gap-4 sm:grid-cols-3">
           {RANKING.map(([t, body]) => (
             <div key={t} className="rounded-xl border border-border bg-card p-5 shadow-xs">
               <h3 className="text-base font-semibold text-foreground">{t}</h3>
@@ -237,7 +250,7 @@ export function Landing() {
           ))}
         </div>
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          See the scoring formula and test results in our <Link to="/methodology" className={a}>ranking methodology</Link>.
+          See the scoring formula, wait times, and sample profile tests in our <Link to="/methodology" className={a}>ranking methodology &rarr;</Link>.
         </p>
       </Band>
 
