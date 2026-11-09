@@ -15,6 +15,7 @@ import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
 import { passes, FILTER_KEYS } from '../lib/searchFilters';
+import { useBlockedCompanies, isCompanyBlocked } from '../lib/blockedCompanies';
 import { Onboarding } from '../components/Onboarding';
 import { AiWorking } from '../components/AiWorking';
 import { Skeleton } from '../components/ui/skeleton';
@@ -52,6 +53,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const { session } = useAuth();
   const profileReady = useProfileReadyForAi();
   const hasProfile = Boolean(profileReady || profile.skills?.length);
+  const [blockedCompanies, { removeBlockedCompany }] = useBlockedCompanies();
 
   // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else search everywhere (no country).
   const [implicitCountry, setImplicitCountry] = useState('');
@@ -175,7 +177,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
       source: (source ?? 'ip') as 'profile' | 'ip' | 'request',
     };
   }, [searchParams, data, implicitCountry, place.country]);
-  const applied = useMemo(() => appliedFilters(searchParams, impliedCountry), [searchParams, impliedCountry]);
+  const applied = useMemo(
+    () => appliedFilters(searchParams, impliedCountry, { blockedCompanies, onRemoveBlockedCompany: removeBlockedCompany }),
+    [searchParams, impliedCountry, blockedCompanies, removeBlockedCompany]
+  );
 
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
   // One estimate per job: from the candidates themselves, else POST /v1/matches/estimate for the loaded postings (signed in only).
@@ -194,11 +199,15 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const scoreOf = useCallback((job: Job) => shownScore(evaluationOf(job), estimateOf[job.id]), [evaluationOf, estimateOf]);
 
   const jobs = useMemo(() => {
-    if (fromCand) return candidates.map((c) => c.job);
-    const shown = extraParams.size ? rawJobs.filter((j) => passes(j, extraParams)) : rawJobs;
+    const base = fromCand ? candidates.map((c) => c.job) : rawJobs;
+    const shown = base.filter((j) => {
+      if (isCompanyBlocked(j.company, blockedCompanies)) return false;
+      if (extraParams.size && !passes(j, extraParams, blockedCompanies)) return false;
+      return true;
+    });
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
-    return sortByShownScore(shown, scoreOf);
-  }, [fromCand, candidates, rawJobs, extraParams, scoreOf]);
+    return fromCand ? shown : sortByShownScore(shown, scoreOf);
+  }, [fromCand, candidates, rawJobs, extraParams, scoreOf, blockedCompanies]);
 
   // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
   const haveRows = rawJobs.length > 0;
@@ -266,7 +275,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
   });
-  const selectedJob = selectedJobId ? listed || linkedData?.job || null : jobs[0] ?? null;
+  const candidateJob = selectedJobId ? listed || linkedData?.job || null : jobs[0] ?? null;
+  const selectedJob = candidateJob && isCompanyBlocked(candidateJob.company, blockedCompanies) ? jobs[0] ?? null : candidateJob;
   const linkGone = !selectedJob && linkedError instanceof ApiError && (linkedError.status === 404 || linkedError.status === 400);
   const detailOpen = Boolean(selectedJobId);
 
@@ -329,9 +339,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                     <button
                       type="button"
                       onClick={() => {
-                        const next = f.without(searchParams);
-                        next.delete('job');
-                        setSearchParams(next);
+                        if (f.onRemove) {
+                          f.onRemove();
+                        } else {
+                          const next = f.without(searchParams);
+                          next.delete('job');
+                          setSearchParams(next);
+                        }
                       }}
                       aria-label={`Remove ${f.label} filter`}
                       className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground"

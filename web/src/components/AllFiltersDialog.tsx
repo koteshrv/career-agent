@@ -16,6 +16,7 @@ import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
 import { appliedFilters, SOURCE_LABEL, WORKPLACE, DATES } from '../lib/appliedFilters';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
+import { useBlockedCompanies } from '../lib/blockedCompanies';
 import type { SavedSearch } from '../lib/saas/client';
 
 export const ANYWHERE = '__any';
@@ -94,10 +95,12 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const titleId = 'af-title';
   const profile = useStoredProfile();
   const defaults = useSearchDefaults();
+  const [blockedCompanies, { addBlockedCompany, removeBlockedCompany }] = useBlockedCompanies();
+  const [blockedInput, setBlockedInput] = useState('');
 
   // A fresh draft each time the modal opens.
   useEffect(() => {
-    if (open) { setDraft(new URLSearchParams(params)); setDescribe(''); setUnderstood([]); setSkillInput(''); }
+    if (open) { setDraft(new URLSearchParams(params)); setDescribe(''); setUnderstood([]); setSkillInput(''); setBlockedInput(''); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -166,7 +169,11 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const countLabel = compact || !draftKey ? null : countError ? null : !settled || (countData === undefined) ? '…' : total == null ? null : `${total.toLocaleString()}${countData?.total_capped ? '+' : ''}`;
 
   const kws = terms(g('q'));
-  const applied = appliedFilters(draft, servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined);
+  const applied = appliedFilters(
+    draft,
+    servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined,
+    { blockedCompanies, onRemoveBlockedCompany: removeBlockedCompany }
+  );
   const activeCount = applied.length + kws.length;
 
   const runDescribe = () => {
@@ -275,7 +282,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                   {applied.map((f) => (
                     <li key={f.id + f.label} className="inline-flex items-center gap-1 rounded-full bg-tint-blue py-1 pl-3 pr-1.5 text-sm font-medium text-foreground">
                       {f.label} <span className="text-xs font-normal text-muted-foreground">{SOURCE_LABEL[f.source]}</span>
-                      <button type="button" onClick={() => setDraft((d) => f.without(d))} aria-label={`Remove ${f.label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"><X className="size-3.5" /></button>
+                      <button type="button" onClick={() => (f.onRemove ? f.onRemove() : setDraft((d) => f.without(d)))} aria-label={`Remove ${f.label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"><X className="size-3.5" /></button>
                     </li>
                   ))}
                 </ul>
@@ -306,7 +313,40 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
             </Section>
 
             <Section id="pay" title="Pay & notice" hint="Postings that do not state pay or notice are kept.">
-              <div><Sub>Minimum pay</Sub><Chips label="Minimum pay" options={LPA} value={[g('salary_lpa_min')]} onPick={(v) => pickOne('salary_lpa_min', v)} /></div>
+              <div>
+                <Sub>Minimum pay</Sub>
+                <div className="space-y-2.5">
+                  <Chips label="Minimum pay" options={LPA} value={[g('salary_lpa_min')]} onPick={(v) => pickOne('salary_lpa_min', v)} />
+                  <div className="flex items-center gap-2 max-w-xs">
+                    <div className="relative flex-1">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-light text-muted-foreground">₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        aria-label="Minimum pay floor in LPA"
+                        placeholder="Custom floor (LPA)"
+                        value={g('salary_lpa_min')}
+                        onChange={(e) => {
+                          const val = e.target.value.trim();
+                          set({ salary_lpa_min: val ? String(Math.max(0, parseInt(val, 10) || 0)) : null });
+                        }}
+                        className="h-8.5 w-full rounded-xs border border-border-strong bg-card pl-7 pr-12 text-sm font-normal outline-none focus:border-foreground [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-light text-muted-foreground">LPA</span>
+                    </div>
+                    {g('salary_lpa_min') && (
+                      <button
+                        type="button"
+                        onClick={() => set({ salary_lpa_min: null })}
+                        className="px-1.5 py-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
               <div><Sub>Notice period</Sub><Chips label="Notice period" options={NOTICE} value={[g('notice_max_days')]} onPick={(v) => pickOne('notice_max_days', v)} /></div>
             </Section>
 
@@ -324,7 +364,50 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                 <input aria-label="Company name" value={g('company')} onChange={(e) => set({ company: e.target.value })} placeholder="Only postings from this employer" className={select + ' px-3 outline-none focus:border-foreground'} />
               </div>
               <div><Sub>Company type</Sub><Chips label="Company type" options={entries(COMPANY_TYPES)} value={[g('company_type')]} onPick={(v) => pickOne('company_type', v)} /></div>
+              <div>
+                <Sub>Hide companies</Sub>
+                <p className="mb-2 text-xs font-normal text-muted-foreground">Postings from blocked companies are hidden from your results. Saved in this browser only.</p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!blockedInput.trim()) return;
+                    addBlockedCompany(blockedInput.trim());
+                    setBlockedInput('');
+                  }}
+                  className="flex max-w-sm gap-2"
+                >
+                  <input
+                    aria-label="Add company to hide"
+                    value={blockedInput}
+                    onChange={(e) => setBlockedInput(e.target.value)}
+                    placeholder="e.g. Infosys, Wipro"
+                    className="h-9 min-w-0 flex-1 rounded-xs border border-border-strong bg-card px-3 text-sm font-normal outline-none focus:border-foreground"
+                  />
+                  <Button type="submit" disabled={!blockedInput.trim()} size="sm">Hide</Button>
+                </form>
+                {blockedCompanies.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Blocked companies">
+                    {blockedCompanies.map((c) => (
+                      <span
+                        key={c}
+                        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/60 pl-2.5 pr-1 text-xs font-normal text-foreground"
+                      >
+                        <span>{c}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeBlockedCompany(c)}
+                          aria-label={`Unblock ${c}`}
+                          className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </Section>
+
 
             <Section id="posted" title="Posted date">
               <Chips label="Posted date" options={DATES.slice(1)} value={[g('date')]} onPick={(v) => pickOne('date', v)} />
