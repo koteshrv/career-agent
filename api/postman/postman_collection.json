@@ -76,7 +76,13 @@
             {
               "key": "q",
               "value": "java, python",
-              "description": "Keywords matching title, company, description, or AI skills/tech stack. Supports comma-separated terms for multi-skill OR matching (up to 5)."
+              "description": "Free text, ranked best-first (title > skills > body, synonyms). Typed words are not required; when no job has all of them the response has search.mode=partial. Comma-separated terms (up to 5) are alternatives scored together."
+            },
+            {
+              "key": "must_skills",
+              "value": "python",
+              "description": "The only way to require skills: comma-separated, every one must be in the posting skills.",
+              "disabled": true
             },
             {
               "key": "workplace_type",

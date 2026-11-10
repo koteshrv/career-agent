@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import { buildPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, suggestions, textCond, type Cand } from '../src/search/rank';
+import { synonymsOf } from '../src/search/synonyms';
+
+const marks = (s: string) => (s.match(/\?/g) ?? []).length;
+const NOW = Date.parse('2026-06-01T00:00:00Z');
+const cand = (o: Partial<Cand> & { id: string }): Cand =>
+  ({ gk: o.id, company: `co-${o.id}`, pa: NOW, tm: 0, sm: 0, am: 0, pt: false, pb: false, ...o }) as Cand;
+/** The slot indexes of unit u as a bitmask. */
+const bits = (plan: ReturnType<typeof buildPlan>, ...us: number[]) => plan.slots.reduce((m, s, k) => (us.includes(s.unit) ? m | (1 << k) : m), 0);
+
+describe('buildPlan', () => {
+  it('keeps a known phrase as one unit and expands synonyms', () => {
+    const p = buildPlan(['azure apim python github actions']);
+    expect(p.units).toEqual(['azure apim', 'python', 'github actions']);
+    expect(p.expanded).toEqual(expect.arrayContaining([{ from: 'azure apim', to: 'apim' }, { from: 'github actions', to: 'gh actions' }]));
+    expect(p.free).toBe(true);
+    expect(p.phrase).toBe('azure apim python github actions');
+  });
+  it('turns a city into a column slot next to its word', () => {
+    const p = buildPlan(['react developer pune']);
+    expect(p.units).toEqual(['react', 'developer', 'pune']);
+    expect(p.slots.filter((s) => s.unit === 2).map((s) => s.kind)).toEqual(['and', 'city']);
+  });
+  it('treats comma terms as alternatives, each one unit', () => {
+    const p = buildPlan(['react', 'angular developer']);
+    expect(p.units).toEqual(['react', 'angular developer']);
+    expect(p.free).toBe(false);
+    expect(p.phrase).toBeNull();
+  });
+  it('drops filler words, dedupes, keeps node.js and c++, caps the units', () => {
+    expect(buildPlan(['the senior react and react jobs in node.js c++']).units).toEqual(['senior', 'react', 'node.js', 'c++']);
+    expect(buildPlan(['a b c d e f g h i j k']).units.length).toBeLessThanOrEqual(MAX_UNITS);
+  });
+  it('adds the extra words (parser skills) as plain units', () => {
+    expect(buildPlan(['developer'], ['python', 'django']).units).toEqual(['developer', 'python', 'django']);
+  });
+  it('never makes java a synonym of javascript', () => {
+    expect(synonymsOf('java')).toEqual([]);
+    expect(synonymsOf('javascript')).not.toContain('java');
+    expect(buildPlan(['java']).slots.map((s) => s.text)).toEqual(['java']);
+  });
+  it('is empty for only filler', () => {
+    expect(buildPlan(['the and of']).units).toEqual([]);
+  });
+});
+
+describe('text conditions', () => {
+  const plan = buildPlan(['azure apim python pune']);
+  const all = plan.units.map((_, i) => i);
+  it('has one placeholder per param, in every shape', () => {
+    for (const mode of ['all', 'any'] as const) for (const scope of ['body', 'title'] as const) {
+      const c = textCond(plan, all, mode, scope);
+      expect(marks(c.sql)).toBe(c.params.length);
+    }
+    const f = flagsSql(plan);
+    expect(marks(f.joins)).toBe(f.params.length);
+  });
+  it('ANDs units and ORs synonyms inside one unit', () => {
+    const c = textCond(buildPlan(['azure apim python']), [0, 1], 'all');
+    expect(c.sql).toMatch(/search_tsv @@ \(\(.*\|\|.*\) && \(.*\)\)/);
+    expect(c.params).toEqual(expect.arrayContaining(['azure apim', 'apim', 'azure api management', 'python']));
+  });
+  it('title scope uses the title index expression; a city also matches the cities column', () => {
+    const t = textCond(plan, all, 'all', 'title');
+    expect(t.sql).toContain(`to_tsvector('english', coalesce(title, ''))`);
+    expect(t.sql).toContain('cities && ?::text[]');
+    expect(textCond(plan, [2], 'any').sql).toContain('cities &&');
+  });
+  it('is `true` / `false` when empty', () => {
+    expect(textCond(plan, [], 'all').sql).toBe('true');
+    expect(textCond(plan, [], 'any').sql).toBe('false');
+  });
+});
+
+describe('scoring', () => {
+  const plan = buildPlan(['kubernetes python docker']);
+  const U0 = bits(plan, 0), U1 = bits(plan, 1), U2 = bits(plan, 2), ALL = U0 | U1 | U2;
+  const score = (c: Partial<Cand>) => scoreCand(plan, cand({ id: 'x', ...c }), NOW);
+  it('every word in the title > in title or skills > in the text', () => {
+    const title = score({ tm: ALL, am: ALL });
+    const skills = score({ tm: U0, sm: U1 | U2, am: ALL });
+    const body = score({ am: ALL });
+    expect(title).toBeGreaterThan(skills);
+    expect(skills).toBeGreaterThan(body);
+    expect(isFull(body)).toBe(true);
+  });
+  it('a title hit counts more than a skills hit, and a skills hit more than the text', () => {
+    expect(score({ tm: U0 | U1, am: U0 | U1 })).toBeGreaterThan(score({ sm: U0 | U1, am: U0 | U1 }));
+    expect(score({ sm: U0 | U1, am: U0 | U1 })).toBeGreaterThan(score({ am: U0 | U1 }));
+  });
+  it('more words hit beats where they hit; partial stays below full', () => {
+    const two = score({ tm: U0 | U1, am: U0 | U1 });
+    const one = score({ tm: U0, am: U0 });
+    expect(two).toBeGreaterThan(one);
+    expect(isFull(two)).toBe(false);
+    expect(score({ am: ALL })).toBeGreaterThan(two);
+  });
+  it('a synonym hit counts a little less than the typed word', () => {
+    const syn = plan.slots.findIndex((s) => s.unit === 0 && s.text === 'k8s');
+    const typed = plan.slots.findIndex((s) => s.unit === 0 && s.text === 'kubernetes');
+    const a = score({ tm: (1 << typed) | U1 | U2, am: ALL });
+    const b = score({ tm: (1 << syn) | U1 | U2, am: ALL });
+    expect(a).toBeGreaterThan(b);
+    expect(isFull(b)).toBe(true);
+  });
+  it('a whole-phrase hit and recency are tie-breaks', () => {
+    expect(score({ am: ALL, pt: true })).toBeGreaterThan(score({ am: ALL, pb: true }));
+    expect(score({ am: ALL, pb: true })).toBeGreaterThan(score({ am: ALL }));
+    expect(score({ am: ALL, pa: NOW })).toBeGreaterThan(score({ am: ALL, pa: NOW - 200 * 86_400_000 }));
+  });
+  it('rarity weighs a rare word above a common one only when partial', () => {
+    const p = buildPlan(['rust developer']);
+    const idf = rarity([40, 1001], 1001);
+    const rustSkill = cand({ id: 'a', sm: bits(p, 0), am: bits(p, 0) });
+    const devTitle = cand({ id: 'b', tm: bits(p, 1), am: bits(p, 1) });
+    expect(scoreCand(p, devTitle, NOW)).toBeGreaterThan(scoreCand(p, rustSkill, NOW));
+    expect(scoreCand(p, rustSkill, NOW, idf)).toBeGreaterThan(scoreCand(p, devTitle, NOW, idf));
+    const full = cand({ id: 'c', am: bits(p, 0, 1) });
+    expect(scoreCand(p, full, NOW, idf)).toBe(scoreCand(p, full, NOW));
+  });
+  it('rarity is 1..3', () => {
+    expect(rarity([0, 1000, 5000], 1000).map((x) => +x.toFixed(2))).toEqual([3, 1, 1]);
+  });
+});
+
+describe('rankRows', () => {
+  const plan = buildPlan(['python']);
+  it('keeps the best row of a job group and orders best-first', () => {
+    const rows = [
+      cand({ id: 'a1', gk: 'A', am: 1 }), cand({ id: 'a2', gk: 'A', tm: 1, am: 1 }),
+      cand({ id: 'b', gk: 'B', sm: 1, am: 1 }),
+    ];
+    expect(rankRows(plan, rows, NOW).map((r) => r.row.id)).toEqual(['a2', 'b']);
+  });
+  it('ranks a company\'s later jobs a little lower, never into the partial range', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => cand({ id: `s${i}`, company: 'Same', am: 1, pa: NOW - i }));
+    const out = rankRows(plan, [...rows, cand({ id: 'other', company: 'Other', am: 1, pa: NOW - 1e9 })], NOW);
+    expect(out[0].row.id).toBe('s0');
+    expect(out.slice(0, 5).map((r) => r.row.id)).toContain('other');
+    expect(out.every((r) => isFull(r.score))).toBe(true);
+  });
+  it('is stable for equal scores (newer first, then id)', () => {
+    const rows = [cand({ id: 'b', am: 1, pa: NOW }), cand({ id: 'a', am: 1, pa: NOW }), cand({ id: 'c', am: 1, pa: NOW + 1 })];
+    expect(rankRows(plan, rows, NOW).map((r) => r.row.id)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('suggestions', () => {
+  it('drops the rarest word, and tries a synonym for a word nothing has', () => {
+    expect(suggestions(buildPlan(['apim python']), [0, 400])).toEqual(['python', 'azure api management python', 'azure apim python']);
+    const s = suggestions(buildPlan(['k8s engineer']), [0, 900]);
+    expect(s).toContain('kubernetes engineer');
+    expect(s).toContain('engineer');
+  });
+  it('is empty for one word with results', () => {
+    expect(suggestions(buildPlan(['python']), [10])).toEqual([]);
+  });
+});

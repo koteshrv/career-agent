@@ -352,17 +352,29 @@ paths:
             type: string
             example: "java, python"
           description: >
-            Full-text search over job title, company, the full posting text, and AI skills/tech stack. Matches whole
-            words with English stemming (`engineers` finds `engineer`; `java` does not find `javascript`).
-            All words of a term must match, and so must every comma-separated term (e.g. `java, python`; up to 5
-            terms) unless `match=any`. Without an explicit `sort`, results are ordered by relevance.
+            Free-text, ranked search over job title, company, the full posting text, and AI skills/tech stack
+            (`src/search/rank.ts`). Matches whole words with English stemming (`engineers` finds `engineer`; `java` does
+            not find `javascript`). Typed words are never required: a job is ranked by how many of the words it has
+            (all in the title, then all in title + skills, then most words, then any), title above skills above body,
+            with synonyms (`apim` = `azure api management`, `k8s` = `kubernetes`) scored a little lower. When no job
+            has every word, the best partial matches are returned and `search.mode` is `partial`. Comma-separated terms
+            (up to 5) are alternatives scored together, not ANDed. Known phrases (`github actions`) stay together.
+            Without an explicit `sort`, results are ordered by relevance.
+        - in: query
+          name: must_skills
+          schema:
+            type: string
+            example: "python,aws"
+          description: >
+            The only way to require skills: comma-separated (up to 10), every one must be in the posting's skills.
+            The older `skills` parameter still works but is now scored like typed words rather than required.
         - in: query
           name: match
+          deprecated: true
           schema:
             type: string
             enum: [all, any]
-            default: all
-          description: "`any` makes the comma-separated terms of `q` alternatives instead of all required."
+          description: Ignored. Comma-separated terms of `q` are always alternatives now.
         - in: query
           name: sort
           schema:
@@ -487,6 +499,45 @@ paths:
                     type: string
                     enum: [sign_in, upgrade, narrow]
                     description: What lifts the cap. Signing in (20 -> 200), upgrading (200 -> 400), or a narrower search.
+                  total_capped:
+                    type: boolean
+                    description: First page only. `total` stopped at the count cap; show it as "1,000+".
+                  search:
+                    type: object
+                    description: With free-text `q` only. How the words matched.
+                    properties:
+                      mode:
+                        type: string
+                        enum: [all, partial, none]
+                        description: "`all`: some job has every word. `partial`: none does, the list is the best partial matches. `none`: no job has any."
+                      terms:
+                        type: array
+                        description: Per typed word or term, how many jobs contain it.
+                        items:
+                          type: object
+                          properties:
+                            term: {type: string}
+                            jobs: {type: integer}
+                      expanded:
+                        type: array
+                        description: Synonyms applied.
+                        items:
+                          type: object
+                          properties:
+                            from: {type: string}
+                            to: {type: string}
+                      suggestions:
+                        type: array
+                        items: {type: string}
+                        description: Queries to try (drop the least selective word, or a synonym).
+                      full_matches:
+                        type: integer
+                        description: With `mode` `partial` only. Jobs among the returned page that have every word.
+                      partial:
+                        type: boolean
+                        description: >
+                          True when the search hit its statement timeout and the list is the best partial result
+                          (title matches only). Never an error.
                   total:
                     type: integer
                     description: First page only. Every match, including those past the cap.

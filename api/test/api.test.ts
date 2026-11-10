@@ -215,7 +215,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(resIndia.json().jobs[0].company).toBe('Onsite Co');
   });
 
-  it('ANDs comma-separated keywords in q (match=any ORs them) across title, company, description, and AI metadata', async () => {
+  it('scores comma-separated keywords in q as alternatives (every job with any term, the jobs with all of them first), across title, company, description, and AI metadata', async () => {
     await DB.prepare(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, structured_metadata)
        VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
@@ -226,13 +226,19 @@ describe('GET /v1/jobs - Search & Facets', () => {
     ).run();
     await seedJob({ title: 'Java Data Engineer', structured_metadata: JSON.stringify({ tech_stack: ['Python'] }) });
 
-    // Two keyword chips, as the web sends them ("java, python"): both must match.
-    expect(await searchTitles('/v1/jobs?q=java,%20python')).toEqual(['Java Data Engineer']);
-    expect(await searchTitles('/v1/jobs?q=java,%20python,%20react')).toEqual([]);
-
-    // match=any: the terms are alternatives (the web's For you roles).
-    const titles = await searchTitles('/v1/jobs?q=java,%20python&match=any');
-    expect(titles.sort()).toEqual(['Data Scientist', 'Java Architect', 'Java Data Engineer']);
+    // Two keyword chips, as the web sends them ("java, python"): the job with both first, then the ones with one.
+    const both = await searchTitles('/v1/jobs?q=java,%20python');
+    expect(both[0]).toBe('Java Data Engineer');
+    expect(both.sort()).toEqual(['Data Scientist', 'Java Architect', 'Java Data Engineer']);
+    const three = await searchTitles('/v1/jobs?q=java,%20python,%20react');
+    expect(three[0]).toBe('Java Data Engineer');
+    expect(three).toHaveLength(4);
+    // match=any is the old switch for what is now the only behaviour.
+    expect((await searchTitles('/v1/jobs?q=java,%20python&match=any')).sort()).toEqual(['Data Scientist', 'Java Architect', 'Java Data Engineer']);
+    // must_skills is the one hard requirement (jobs.skills, or the text of a job without them).
+    await DB.prepare(`UPDATE jobs SET skills = ARRAY['python'] WHERE title = 'Java Data Engineer'`).run();
+    expect(await searchTitles('/v1/jobs?q=java&must_skills=python')).toEqual(['Java Data Engineer']);
+    expect(await searchTitles('/v1/jobs?q=java&must_skills=python,react')).toEqual([]);
   });
 
   it('retrieves full job details via GET /v1/jobs/:id by UUID and fingerprint', async () => {
@@ -339,10 +345,16 @@ describe('GET /v1/jobs - Search & Facets', () => {
     expect(await searchTitles('/v1/jobs?q=kubernetes')).toEqual(['Platform Engineer']);
     expect(await searchTitles('/v1/jobs?q=tableau')).toEqual(['Data Analyst']);
     expect(await searchTitles('/v1/jobs?q=engineers')).toEqual(['Platform Engineer']);
-    // Every word of one term must match, and so must every comma-separated term unless match=any.
-    expect(await searchTitles('/v1/jobs?q=platform%20architect')).toEqual([]);
-    expect(await searchTitles('/v1/jobs?q=platform,architect')).toEqual([]);
-    expect((await searchTitles('/v1/jobs?q=platform,architect&match=any')).sort()).toEqual(['Java Architect', 'Platform Engineer']);
+    // No job has both words: the jobs with one of them, and the response says so (search.mode, which words matched how many jobs).
+    for (const q of ['platform%20architect', 'platform,architect']) {
+      const res = await app.inject({ method: 'GET', url: `/v1/jobs?q=${q}` });
+      expect(res.json().jobs.map((j: any) => j.title).sort()).toEqual(['Java Architect', 'Platform Engineer']);
+      expect(res.json().search).toMatchObject({ mode: 'partial', terms: [{ term: 'platform', jobs: 1 }, { term: 'architect', jobs: 1 }] });
+      expect(res.json().search.suggestions.length).toBeGreaterThan(0);
+      expect(res.json().total).toBe(2); // the count follows the list
+    }
+    // Nothing has any word: mode none, not an error.
+    expect((await app.inject({ method: 'GET', url: '/v1/jobs?q=zzzqqq%20plorbx' })).json()).toMatchObject({ jobs: [], total: 0, search: { mode: 'none' } });
   });
 
   it('finds a word that appears in the raw posting but not in its AI summary', async () => {
@@ -1095,8 +1107,8 @@ describe('GET /v1/jobs - relevance, location and depth', () => {
     expect(await searchTitles('/v1/jobs?q=java')).toEqual(['Java Architect', 'Platform Engineer', 'Backend Engineer']);
     // An explicit sort still wins.
     expect(await searchTitles('/v1/jobs?q=java&sort=recent')).toEqual(['Platform Engineer', 'Backend Engineer', 'Java Architect']);
-    // Relevance also ranks under AND, with several placeholders in play.
-    expect(await searchTitles('/v1/jobs?q=java,engineer&company=Seed')).toEqual(['Platform Engineer', 'Backend Engineer']);
+    // Both words first (several placeholders in play), the job with only one after them.
+    expect(await searchTitles('/v1/jobs?q=java,engineer&company=Seed')).toEqual(['Platform Engineer', 'Backend Engineer', 'Java Architect']);
     // No keywords: no relevance, the usual newest-first feed.
     expect(await searchTitles('/v1/jobs?company=Seed')).toEqual(['Designer', 'Platform Engineer', 'Backend Engineer', 'Java Architect']);
   });
@@ -1210,7 +1222,7 @@ describe('GET /v1/jobs - result caps, daily quotas and per-account rate limits',
     const beyond = (await search(ip, '/v1/jobs?company=Seed&offset=20&limit=20')).json();
     expect(beyond).toMatchObject({ jobs: [], has_more: false, capped: true, cap: 20 });
     // Fewer matches than the cap: nothing to flag.
-    expect((await search(ip, '/v1/jobs?company=Seed&title=x&limit=50&q=extra%201')).json()).toMatchObject({ capped: false, cap: 20 });
+    expect((await search(ip, '/v1/jobs?company=Seed&title=x&limit=50&q=architect')).json()).toMatchObject({ capped: false, cap: 20 });
   });
 
   it('caps Free at 200 (reason upgrade) and Pro at 400 (reason narrow)', async () => {

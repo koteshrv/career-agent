@@ -20,6 +20,7 @@ import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { parseQuery, type NlFilters } from './search/nlquery';
+import { buildPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -670,7 +671,7 @@ app.get('/v1/jobs/default', async (request, reply) => {
 
 /** What GET /v1/jobs filters on. `countries`: the effective ones, already defaulted. */
 export interface JobSearch {
-  qTerms: string[]; matchAny?: boolean; company?: string; excludeTerms?: string[]; workplaceType?: string; countries: string[];
+  qTerms: string[]; softTerms?: string[]; mustSkills?: string[]; company?: string; excludeTerms?: string[]; workplaceType?: string; countries: string[];
   nlf?: NlFilters; city?: string; atsProvider?: string; postedWithinDays?: number;
   includeExcerpt?: boolean; includeHidden?: boolean; sort: 'relevance' | 'recent' | 'diverse'; limit: number; offset: number; pref?: LocationPref;
 }
@@ -708,7 +709,7 @@ function countMatches(sql: string, params: any[], textSearch: boolean): Promise<
 }
 
 /** Same searches repeat (popular queries, the same page): five minutes, shared by concurrent readers. */
-export const searchJobRows = (search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> =>
+export const searchJobRows = (search: JobSearch): Promise<SearchResult> =>
   warmCached(`search:${crypto.createHash('sha1').update(JSON.stringify(search)).digest('base64url')}`, SEARCH_CACHE_MS, () => searchJobRowsUncached(search));
 
 /** The ranking CTEs over a `matched` (id, gk, company, posted_at, created_at) set: one representative per group, then each company's rank. */
@@ -726,12 +727,32 @@ export const rankedCtes = (memberOrder: string) => `
 export const DIVERSE_MEMBER_ORDER = `COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
 export const DIVERSE_PAGE_ORDER = `(company_rank - 1) / ${PER_COMPANY_ROUND}, posted_at DESC NULLS LAST, created_at DESC, id`;
 
-async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; total: number | null; totalCapped?: boolean }> {
-  const {
-    qTerms, matchAny = false, company = '', excludeTerms = [], workplaceType = '', countries, nlf = {}, city = '', atsProvider = '',
-    postedWithinDays, includeExcerpt = false, includeHidden = false, sort, limit, offset, pref = {},
-  } = search;
+/** One search's text-ranking outcome, sent as `search` in the response (see openapi.yaml). */
+export interface SearchMeta {
+  mode: 'all' | 'partial' | 'none';
+  terms: { term: string; jobs: number; capped?: true }[];
+  expanded: { from: string; to: string }[];
+  suggestions: string[];
+  /** Jobs with every word, when the list also holds partial matches. */
+  full_matches?: number;
+  /** A time budget ran out: this is the best found so far, not everything. */
+  partial?: true;
+}
+type SearchResult = { rows: any[]; total: number | null; totalCapped?: boolean; search?: SearchMeta };
 
+/** Each retrieval statement may run this long (SQLSTATE 57014 after it); the search then answers with what it has. */
+export const SEARCH_BUDGET_MS = 3000;
+const NEWEST = `COALESCE(posted_at, created_at) + INTERVAL '0' DESC NULLS LAST`;
+
+/**
+ * The filters of a search as a WHERE, without its words: the one place the list, the count and every retrieval tier take
+ * them from, so they cannot disagree. Typed words are never here; only what the user set with a control.
+ */
+export function jobFilter(search: JobSearch, hasText: boolean): { where: string; params: any[] } {
+  const {
+    company = '', excludeTerms = [], workplaceType = '', countries, nlf = {}, city = '', atsProvider = '', mustSkills = [],
+    postedWithinDays, includeHidden = false,
+  } = search;
   let where = `is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}`;
   const params: any[] = [];
 
@@ -740,35 +761,21 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
     where += ` AND LOWER(company) LIKE ?`;
     params.push(`%${escapeLike(company.toLowerCase())}%`);
   }
-
-  // Full-text search over title, company, the AI summary, the raw posting and
-  // structured metadata (jobs.search_tsv, GIN-indexed). The words of one term must all match,
-  // and so must every comma-separated term (OR with match=any). Whole words with English
-  // stemming: "engineers" finds "engineer", "java" does not find "javascript".
-  const tsQuery = `(${qTerms.map(() => `plainto_tsquery('english', ?)`).join(matchAny ? ' || ' : ' && ')})`;
-  if (qTerms.length > 0) {
-    where += ` AND search_tsv @@ ${tsQuery}`;
-    params.push(...qTerms);
-  }
-
   if (excludeTerms.length > 0) {
     where += ` AND NOT (${excludeTerms.map(() => `title ILIKE ?`).join(' OR ')})`;
     params.push(...excludeTerms.map((t) => `%${escapeLike(t)}%`));
   }
-
   if (workplaceType) {
     where += ` AND workplace_type = ?`;
     params.push(workplaceType);
   }
-
   // See countryCondition. An explicit country, else the implied one.
   const cc = countryCondition(countries);
   if (cc) {
     where += ` AND (${cc.sql})`;
     params.push(...cc.params);
   }
-
-  // Filters from `nl=` that have columns (migration 0030).
+  // Filters from `nl=` that have columns (migration 0030). Its skills are scored words, not filters (see the route).
   const alsoRemote = nlf.remote && !nlf.workplace; // "remote ok": the city OR a remote job
   if (nlf.cities?.length) {
     // Jobs the enrichment has not reached (no cities yet) fall back to the location text, as ?location= does.
@@ -782,53 +789,156 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
   }
   if (nlf.fresher) where += ` AND (yoe_min IS NULL OR yoe_min <= 1 OR seniority IN ('intern', 'entry'))`;
   if (nlf.seniority) { where += ` AND seniority = ?`; params.push(nlf.seniority); }
-  // Same for skills: an unenriched job (skills NULL) must name one of them in its text.
-  if (nlf.skills?.length) {
-    where += ` AND (skills && ?::text[] OR (skills IS NULL AND search_tsv @@ (${nlf.skills.map(() => `plainto_tsquery('english', ?)`).join(' || ')})))`;
-    params.push(nlf.skills, ...nlf.skills);
+  // must_skills: every one required. An unenriched job (skills NULL) must name all of them in its text.
+  if (mustSkills.length) {
+    where += ` AND (skills @> ?::text[] OR (skills IS NULL AND search_tsv @@ (${mustSkills.map(() => `phraseto_tsquery('english', ?)`).join(' && ')})))`;
+    params.push(mustSkills, ...mustSkills);
   }
   // Unenriched jobs (category NULL) pass when keyword terms are left to match their text; with none they would all pass.
-  if (nlf.job_category) { where += ` AND (job_category = ?${qTerms.length ? ' OR job_category IS NULL' : ''})`; params.push(nlf.job_category); }
+  if (nlf.job_category) { where += ` AND (job_category = ?${hasText ? ' OR job_category IS NULL' : ''})`; params.push(nlf.job_category); }
   if (nlf.employment_type) { where += ` AND employment_type = ?`; params.push(nlf.employment_type); }
-
   // The city matches as whole words, so "IN" or "Indiana" never match inside "Indianapolis" or "Berlin".
   if (city) {
     where += ` AND (location ~* ? OR (workplace_type = 'remote' AND location IS NULL))`;
     params.push(locationPattern(city));
   }
-
   if (atsProvider) {
     where += ` AND ats_provider = ?`;
     params.push(atsProvider);
   }
-
   if (postedWithinDays) {
     where += ` AND COALESCE(posted_at, created_at) >= NOW() - (INTERVAL '1 day' * ?)`;
     params.push(postedWithinDays);
   }
+  return { where, params };
+}
 
-  // Excerpts let a client triage a page of matches without one detail request per posting. Read for the page's rows only.
+/** `COUNT_CAP`-capped count of the jobs a WHERE matches (distinct groups, and rows), within the time budgets of countMatches. */
+const countWhere = (where: string, params: any[]) =>
+  countMatches(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params, true);
+
+/** The whole ranked search is cached like any other (same words and filters repeat); each page is a slice of one ranked pool. */
+async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: string; params: any[] }): Promise<SearchResult> {
+  const { includeExcerpt = false, sort, limit, offset, pref = {} } = search;
+  const all = plan.units.map((_, i) => i);
+  const multi = all.length > 1;
+  const need = offset + limit + 1;
+  const K = Math.max(300, need * 5);
+  const Kp = Math.max(150, need * 2);
+  let timedOut = false;
+
+  // One statement: the newest `k` jobs of each condition (the conditions are tiers or branches), then each candidate's hit bitmasks.
+  const retrieve = async (conds: Frag[], k: number, gated: boolean): Promise<Cand[]> => {
+    const flags = flagsSql(plan);
+    const ctes = conds.map((c, i) => `t${i} AS (SELECT id FROM jobs WHERE ${filter.where} AND ${c.sql}${gated && i > 0 ? ` AND (SELECT count(*) FROM t${i - 1}) < ${k}` : ''} ORDER BY ${NEWEST} LIMIT ${k})`);
+    const sql = `WITH ${ctes.join(', ')}, c AS (${conds.map((_, i) => `SELECT id FROM t${i}`).join(' UNION ')})
+      SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.company, (EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at)) * 1000)::float8 AS pa, ${flags.select}
+      FROM c JOIN jobs j ON j.id = c.id ${flags.joins}`;
+    try {
+      const r = await DB.read(sql).bind(...conds.flatMap((c) => [...filter.params, ...c.params]), ...flags.params).allUsingIndex({ timeoutMs: SEARCH_BUDGET_MS });
+      return r.results.map((x: any) => ({ ...x, pa: Number(x.pa), tm: Number(x.tm), sm: Number(x.sm), am: Number(x.am) }));
+    } catch (e: any) {
+      if (e?.code !== '57014') throw e;
+      timedOut = true;
+      return [];
+    }
+  };
+
+  // Stage 1, every word: the jobs whose title has them all first (GIN on the title alone, fast), the rest by text only
+  // when the title tier is short. ponytail: past K title matches an older, better-scored one is missed; raise K if that shows.
+  const allCond = textCond(plan, all, 'all'), titleCond = textCond(plan, all, 'all', 'title');
+  const countFull = offset === 0 ? countWhere(`${filter.where} AND ${allCond.sql}`, [...filter.params, ...allCond.params]) : Promise.resolve(null);
+  const byId = new Map<string, Cand>();
+  let first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
+  // Over budget (the text tier of a very common word): the title tier alone is a quick GIN lookup, so answer with that (`partial`).
+  if (timedOut && !first.length && titleCond.sql !== allCond.sql) first = await retrieve([titleCond], K, false);
+  for (const c of first) byId.set(c.id, c);
+  let idf: number[] | undefined;
+  let ranked = rankRows(plan, [...byId.values()]);
+  let df: number[] | null = null;
+  let countAny: Promise<any> | null = null;
+
+  // Stage 2, only when the full matches do not fill the page: what the words match one by one, then the jobs missing
+  // one word, then jobs with any single word. The best of them go after the full matches (their scores are lower).
+  if (multi && ranked.length < need && !timedOut) {
+    df = await Promise.all(all.map(async (u) => {
+      const c = textCond(plan, [u], 'all');
+      const r = await countWhere(`${filter.where} AND ${c.sql}`, [...filter.params, ...c.params]);
+      return r ? Number(r.n) : COUNT_CAP + 1;
+    }));
+    idf = rarity(df, COUNT_CAP + 1);
+    const live = all.filter((u) => df![u] > 0);
+    const anyCond = textCond(plan, live, 'any');
+    if (offset === 0 && live.length) countAny = countWhere(`${filter.where} AND ${anyCond.sql}`, [...filter.params, ...anyCond.params]);
+    const grow = (cs: Cand[]) => { for (const c of cs) if (!byId.has(c.id)) byId.set(c.id, c); ranked = rankRows(plan, [...byId.values()], Date.now(), idf); };
+    const branches: Frag[] = [];
+    if (live.length && live.length < all.length) branches.push(textCond(plan, live, 'all'));
+    if (live.length >= 3) for (const u of live.slice(0, 8)) branches.push(textCond(plan, live.filter((x) => x !== u), 'all'));
+    if (branches.length) grow(await retrieve(branches, Kp, false));
+    if (live.length && ranked.length < need && !timedOut) grow(await retrieve(live.map((u) => textCond(plan, [u], 'all')), Kp, false));
+  }
+
+  const full = ranked.filter((r) => isFull(r.score)).length;
+  const mode = ranked.length === 0 ? 'none' : full < ranked.length ? 'partial' : 'all';
+  // Order modes other than relevance (sort=recent, sort=diverse) reorder the same pool.
+  let ordered = ranked.map((r) => r.row);
+  if (sort === 'recent') ordered = ordered.sort((a, b) => b.pa - a.pa);
+  else if (sort === 'diverse') {
+    const seen = new Map<string, number>();
+    const rank = new Map(ordered.sort((a, b) => b.pa - a.pa).map((c) => { const k = c.company.trim().toLowerCase(), n = seen.get(k) ?? 0; seen.set(k, n + 1); return [c.id, n] as const; }));
+    ordered = ordered.sort((a, b) => Math.floor(rank.get(a.id)! / PER_COMPANY_ROUND) - Math.floor(rank.get(b.id)! / PER_COMPANY_ROUND) || b.pa - a.pa);
+  } else ordered = ranked.map((r) => r.row);
+  const page = ordered.slice(offset, offset + limit + 1);
+
+  // The card columns, for the page's rows only.
   const excerptCols = includeExcerpt
     ? `LEFT(COALESCE(m.cleaned_description, m.raw_description), ${EXCERPT_CHARS}) AS excerpt, m.structured_metadata`
     : `${CARD_META} AS structured_metadata`;
-  // Relevance: a title hit first, then ts_rank_cd over the whole posting (normalization 1|32: damped by document
-  // length, scaled to 0..1, so it never outweighs a title hit). search_tsv has no weights to rank titles by itself.
-  const relevanceCol =
-    sort === 'relevance'
-      ? `, (to_tsvector('english', title) @@ ${tsQuery})::int + ts_rank_cd(search_tsv, ${tsQuery}, 33) AS relevance`
-      : '';
+  const cards = page.length ? (await DB.read(`
+    SELECT m.id, m.group_id, m.company, m.title, m.location, m.workplace_type, m.country_code, m.employment_type,
+           COALESCE(m.apply_url, m.url) AS url, COALESCE(m.posted_at, m.created_at) AS posted_at, ${JOB_FLAG_COLUMNS('m.')}, ${excerptCols}
+    FROM jobs m WHERE m.id = ANY(?::uuid[])`).bind(page.map((c) => c.id)).all()).results : [];
+  const cardById = new Map(cards.map((r: any) => [r.id, r]));
+  const rows = await withGroupInfo(page.map((c) => cardById.get(c.id)).filter(Boolean) as any[], pref);
+
+  // The count comes from the same WHERE as the list: every word while the list is the full matches, any word when it holds partial ones.
+  let counted: { total?: number; n?: number } | null = null;
+  if (offset === 0) counted = mode === 'partial' && countAny ? await countAny : mode === 'none' ? { total: 0, n: 0 } : await countFull;
+  const totalCapped = Boolean(counted && Number(counted.n) > COUNT_CAP);
+  const meta: SearchMeta = {
+    mode, expanded: plan.expanded, terms: df ? plan.units.map((term, i) => ({ term, jobs: Math.min(df![i], COUNT_CAP), ...(df![i] > COUNT_CAP ? { capped: true as const } : {}) })) : [],
+    suggestions: mode === 'none' || mode === 'partial' ? suggestions(plan, df ?? plan.units.map(() => 0)) : [],
+    ...(mode === 'partial' ? { full_matches: full } : {}), ...(timedOut ? { partial: true as const } : {}),
+  };
+  return { rows, total: counted ? (totalCapped ? COUNT_CAP : Number(counted.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}), search: meta };
+}
+
+async function searchJobRowsUncached(search: JobSearch): Promise<SearchResult> {
+  const { qTerms, softTerms = [], includeExcerpt = false, sort, limit, offset, pref = {}, countries } = search;
+  const plan = buildPlan(qTerms, softTerms);
+  const filter = jobFilter(search, plan.units.length > 0);
+  if (plan.units.length > 0) return rankedSearch(search, plan, filter);
+  const { where, params } = filter;
+
+  // No words: the feed order (newest, or employers interleaved), count and list from the same WHERE.
+  const excerptCols = includeExcerpt
+    ? `LEFT(COALESCE(m.cleaned_description, m.raw_description), ${EXCERPT_CHARS}) AS excerpt, m.structured_metadata`
+    : `${CARD_META} AS structured_metadata`;
   // "diverse" interleaves employers (PER_COMPANY_ROUND per company per round, newest first) so one large
   // employer's backlog cannot fill the first pages; within one company it is the same as "recent".
-  const order =
-    sort === 'relevance' ? 'relevance DESC, ' : sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : '';
-  // One result per group: the best-ranked matching member represents it (DISTINCT ON over the filtered set), then
+  const order = sort === 'diverse' ? `(company_rank - 1) / ${PER_COMPANY_ROUND}, ` : '';
+  // One result per group: the newest matching member represents it (DISTINCT ON over the filtered set), then
   // the employer interleaving ranks groups, not postings. A posting without group_id is its own group.
-  const memberOrder = `${sort === 'relevance' ? 'relevance DESC, ' : ''}COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
+  const memberOrder = `COALESCE(posted_at, created_at) DESC NULLS LAST, id`;
   // Only what ranking needs goes through the sort and the window, over every match; the columns a card shows are read
   // for the page's rows at the end.
   const pageOrder = `${order}posted_at DESC NULLS LAST, created_at DESC, id`;
-  const rankAndPage = `
-    ${rankedCtes(memberOrder)}, page AS (
+  const sql = `
+    WITH matched AS (
+      SELECT id, ${GROUP_KEY()} AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at
+      FROM jobs
+      WHERE ${where}
+    ), ${rankedCtes(memberOrder)}, page AS (
       SELECT * FROM ranked ORDER BY ${pageOrder} LIMIT ? OFFSET ?
     )
     SELECT m.id, m.group_id, m.company, m.title, m.location, m.workplace_type, m.country_code, m.employment_type,
@@ -836,34 +946,10 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
     FROM page JOIN jobs m ON m.id = page.id
     ORDER BY ${pageOrder.replace(/\b(posted_at|created_at|id|relevance|company_rank)\b/g, 'page.$1')}
   `;
-  // Relevance over a keyword search: ranking every match read each one's whole text (a stemmed "accountant" matches 160k
-  // jobs, 3.7 s). Candidates instead: the newest K whose TITLE matches (GIN, 35 ms) plus, only when those are fewer than
-  // K, the newest K body matches (skills and description). Only the candidates are ranked: title hit, then ts_rank_cd.
-  // ponytail: past K title matches, an older better-ranked one is missed; raise K if that shows.
-  const K = Math.max(300, (offset + limit) * 5);
-  const titleWhere = where.replace(`search_tsv @@ ${tsQuery}`, `to_tsvector('english', coalesce(title, '')) @@ ${tsQuery}`);
-  const tiered = sort === 'relevance' && qTerms.length > 0 && titleWhere !== where;
-  const sql = tiered ? `
-    WITH t1 AS (SELECT id FROM jobs WHERE ${titleWhere} ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${K}),
-    t2 AS (SELECT id FROM jobs WHERE ${where} AND (SELECT count(*) FROM t1) < ${K} ORDER BY COALESCE(posted_at, created_at) + INTERVAL '0' DESC NULLS LAST LIMIT ${K}),
-    matched AS (
-      SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.company, COALESCE(j.posted_at, j.created_at) AS posted_at, j.created_at${relevanceCol}
-      FROM (SELECT id FROM t1 UNION SELECT id FROM t2) c JOIN jobs j ON j.id = c.id
-    ), ${rankAndPage}` : `
-    WITH matched AS (
-      SELECT id, ${GROUP_KEY()} AS gk, company, COALESCE(posted_at, created_at) AS posted_at, created_at${relevanceCol}
-      FROM jobs
-      WHERE ${where}
-    ), ${rankAndPage}`;
-
-  const run = (text: string, values: any[]) => {
-    const statement = DB.read(text).bind(...values);
-    return qTerms.length > 0 ? statement.allUsingIndex() : statement.all();
-  };
 
   // A precomputed ranked list (feedSnapshots.ts) answers the broad default-order feeds with a 51-row key range; any other
   // search, a stale or missing snapshot, or an error runs the live query below.
-  const snapKey = snapKeyFor({ ...search, countries });
+  const snapKey = search.mustSkills?.length ? null : snapKeyFor({ ...search, countries });
   const fromSnapshot = async (): Promise<any[] | null> => {
     if (!snapKey || !(await snapshotFresh(snapKey))) return null;
     try {
@@ -878,12 +964,9 @@ async function searchJobRowsUncached(search: JobSearch): Promise<{ rows: any[]; 
   };
   // The total is group-exact up to COUNT_CAP rows, then a lower bound.
   const [found, counted] = await Promise.all([
-    fromSnapshot().then((rows) => rows ?? run(sql, tiered ? [...params, ...params, ...qTerms, ...qTerms, limit + 1, offset]
-      // The relevance column sits before WHERE in the text, so its placeholders come first.
-      : [...(relevanceCol ? [...qTerms, ...qTerms] : []), ...params, limit + 1, offset])
-      .then((r) => withGroupInfo(r.results as any[], pref))),
+    fromSnapshot().then((rows) => rows ?? DB.read(sql).bind(...params, limit + 1, offset).all().then((r) => withGroupInfo(r.results as any[], pref))),
     // Only computed for the first page; later pages reuse the client's copy.
-    offset === 0 ? countMatches(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params, qTerms.length > 0) : Promise.resolve(null),
+    offset === 0 ? countWhere(where, params) : Promise.resolve(null),
   ]);
   // No count within budget: the page is returned without a total rather than held (or failed) for it.
   const c = counted ?? undefined;
@@ -909,12 +992,14 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const nlText = typeof query.nl === 'string' ? query.nl.trim().slice(0, 300) : '';
   const nl = nlText ? parseQuery(nlText) : null;
   const nlf: NlFilters = nl?.filters ?? {};
-  const qTerms = [rawQ, nl?.text ?? '']
-    .join(',')
-    .split(',')
-    .map((term) => sanitizeText(term))
-    .filter((term) => term.length > 0)
-    .slice(0, 5); // cap at 5 terms to prevent query explosion
+  // Typed words are never filters: comma parts are alternatives scored together (rank.ts), and the words the parser
+  // pulled out of `nl=` (its leftover text, its skills) and the legacy `skills=` param are scored the same way.
+  const splitTerms = (v: string) => v.split(',').map((term) => sanitizeText(term)).filter((term) => term.length > 0);
+  const qTerms = splitTerms(rawQ).slice(0, 5); // cap at 5 terms to prevent query explosion
+  const softTerms = [...splitTerms(nl?.text ?? ''), ...(nlf.skills ?? []), ...splitTerms(typeof query.skills === 'string' ? query.skills : '')].slice(0, 8);
+  // must_skills=a,b: the only way to require skills (jobs.skills holds lower-cased names).
+  const mustSkills = splitTerms(typeof query.must_skills === 'string' ? query.must_skills : '').map((t) => t.toLowerCase()).slice(0, 10);
+  const hasText = qTerms.length + softTerms.length > 0;
   const company = sanitizeText(query.company);
   const workplaceType = (sanitizeText(query.workplace_type).toLowerCase() || nlf.workplace) ?? '';
   // country=IN,US or country=IN&country=US: any of them (at most 10).
@@ -938,14 +1023,12 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // include_hidden=1: also the jobs the seeder hid (hidden_reason). anywhere=1: no implied country (profile, IP).
   const includeHidden = flagParam(query.include_hidden);
   const anywhere = flagParam(query.anywhere);
-  // Comma-separated terms (the web's keyword chips) must all match; match=any makes them alternatives instead.
-  const matchAny = String(query.match ?? '') === 'any';
   // An explicit sort wins; a keyword search with none is ordered by relevance.
   const sortParam = String(query.sort ?? '');
-  const sort = sortParam === 'recent' || sortParam === 'diverse' ? sortParam : qTerms.length > 0 ? 'relevance' : 'diverse';
+  const sort = sortParam === 'recent' || sortParam === 'diverse' ? sortParam : hasText ? 'relevance' : 'diverse';
   // Signed in with a profile and no explicit sort (or sort=match): ordered by the score the UI shows, see rankByShownScore.
   // A keyword search keeps its relevance order unless sort=match asks for this one.
-  const wantsMatch = sortParam === 'match' || (sortParam === '' && qTerms.length === 0);
+  const wantsMatch = sortParam === 'match' || (sortParam === '' && !hasText);
 
   if (countries.length > 10 || countries.some((c) => !/^[A-Z]{2}$/.test(c))) {
     return reply.status(400).send({ error: 'Invalid country (expected two-letter ISO 3166-1 codes, e.g. IN or IN,US)' });
@@ -961,8 +1044,8 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
 
   // `exclude`, `include`, `match` and `sort` only shape results; they do not make a query "filtered".
   // A one- or two-letter company substring matches most employers, so it only counts as a broad filter.
-  const narrowed = qTerms.length > 0 || company.length >= 3 || hasCity;
-  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || country || rawLocation || atsProvider || hasPostedWithin || nl);
+  const narrowed = hasText || mustSkills.length > 0 || company.length >= 3 || hasCity;
+  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || mustSkills.length || country || rawLocation || atsProvider || hasPostedWithin || nl);
 
   // No country asked for (and no location, which says where): the user's saved country, else the visitor's (CF-IPCountry).
   // It narrows the results but is not a filter for quota and depth purposes, so the unfiltered feed stays unfiltered.
@@ -1028,16 +1111,16 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const searchLimit = poolMode ? MATCH_POOL : pageLimit;
   const pref = { locRe: hasCity ? locationPattern(city) : null, countries: countries.length ? countries : isIndia ? ['IN'] : null };
   const search = () => searchJobRows({
-    qTerms, matchAny, company, excludeTerms, workplaceType: hasWorkplaceType ? workplaceType : undefined, countries: effectiveCountries,
+    qTerms, softTerms, mustSkills, company, excludeTerms, workplaceType: hasWorkplaceType ? workplaceType : undefined, countries: effectiveCountries,
     nlf, city: hasCity ? city : undefined, atsProvider, postedWithinDays: hasPostedWithin ? postedWithinDays : undefined,
     includeExcerpt, includeHidden, sort: poolMode ? 'diverse' : sort, limit: searchLimit, offset: poolMode ? 0 : offset, pref,
   });
-  const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && qTerms.length === 0 && !company && !hasWorkplaceType &&
+  const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && !hasText && !mustSkills.length && !company && !hasWorkplaceType &&
     !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
   const found = countryOnly
     ? await warmCached(`country:${country}:${searchLimit}:${poolMode ? 'pool' : sort}:${includeExcerpt}:${includeHidden}`, FEED_CACHE_MS, search)
     : await search();
-  const { total: counted, totalCapped } = found;
+  const { total: counted, totalCapped, search: searchMeta } = found;
   const candidates = poolMode
     ? (await rankByShownScore(principal!.userId!, profile!, found.rows.slice(0, MATCH_POOL))).slice(offset, offset + pageLimit + 1)
     : found.rows;
@@ -1061,6 +1144,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     limit,
     offset,
     has_more: hasMore,
+    ...(searchMeta ? { search: searchMeta } : {}),
     ...capFields(capped),
     ...(total !== undefined ? { total, ...(totalCapped ? { total_capped: true } : {}), max_depth: cap === null ? depthMax : Math.min(depthMax, cap) } : {}),
   });

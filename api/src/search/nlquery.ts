@@ -473,7 +473,7 @@ const EXP_UNIT = '(?:yrs?|years?|yoe|exp(?:erience)?)';
 
 const CITY_RE = new RegExp(
   `(?<![a-z0-9])(${altRe([...Object.values(CITY_DEFS).flatMap((v) => v.split('|')), 'delhi ncr', 'delhi/ncr', 'ncr', 'delhi-ncr'])})(?![a-z0-9])`, 'g');
-const CITY_LOOKUP = new Map<string, string>();
+export const CITY_LOOKUP = new Map<string, string>();
 for (const [canon, v] of Object.entries(CITY_DEFS)) for (const a of v.split('|')) CITY_LOOKUP.set(a, canon);
 
 const SKILL_RE = new RegExp(`(?<![a-z0-9+#.])(${altRe(SKILLS.keys())})(?![a-z0-9+#]|\\.[a-z0-9])`, 'g');
