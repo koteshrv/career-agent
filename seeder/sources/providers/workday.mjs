@@ -107,10 +107,10 @@ function resolveEndpoint(entry) {
   // a non-Workday api: value doesn't shadow a valid careers_url.
   for (const url of [entry.api, entry.careers_url]) {
     if (typeof url !== 'string' || !url) continue;
-    const m = url.match(/^https:\/\/([\w-]+)\.(wd[\w-]*)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)/);
+    const m = url.match(/^https:\/\/([\w-]+)\.(?:(wd[\w-]*)\.)?myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)/);
     if (!m) continue;
     const [, tenant, instance, site] = m;
-    const origin = `https://${tenant}.${instance}.myworkdayjobs.com`;
+    const origin = `https://${tenant}.${instance ? `${instance}.` : ''}myworkdayjobs.com`; // instance is absent on migrated tenants (nxp.myworkdayjobs.com)
     return {
       api: `${origin}/wday/cxs/${tenant}/${site}/jobs`,
       // externalPath is relative to the site, not the host root — without the

@@ -113,19 +113,26 @@ export default {
     const jobs = [];
     let sequence;
     while (jobs.length < size) {
-      const json = await ctx.fetchJson(origin + ENDPOINT_PATH, {
-        method: 'POST',
-        timeoutMs: 60_000, // deep pages of a big board (Lightspeed: 1,500+ jobs) answer slower than the 10 s default
-        // redirect:'error' so a 3xx from the (config-driven) board host can't be
-        // followed to a private/metadata IP — the host guard above pins the first hop.
-        redirect: 'error',
-        headers,
-        body: JSON.stringify({
-          meta: { size: Math.min(size - jobs.length, PAGE_MAX), ...(sequence ? { sequence } : {}) },
-          board: { id: String(entry.consider_board), isParent: true },
-          query: { promoteFeatured: true },
-        }),
-      });
+      let json;
+      try {
+        json = await ctx.fetchJson(origin + ENDPOINT_PATH, {
+          method: 'POST',
+          timeoutMs: 60_000, // deep pages of a big board (Lightspeed: 1,500+ jobs) answer slower than the 10 s default
+          // redirect:'error' so a 3xx from the (config-driven) board host can't be
+          // followed to a private/metadata IP — the host guard above pins the first hop.
+          redirect: 'error',
+          headers,
+          body: JSON.stringify({
+            meta: { size: Math.min(size - jobs.length, PAGE_MAX), ...(sequence ? { sequence } : {}) },
+            board: { id: String(entry.consider_board), isParent: true },
+            query: { promoteFeatured: true },
+          }),
+        });
+      } catch (err) {
+        if (jobs.length === 0) throw err; // nothing collected: a real failure
+        console.warn(`⚠️ consider: ${entry.name} stopped at ${jobs.length} jobs — ${err.message}`);
+        break;
+      }
       const batch = Array.isArray(json?.jobs) ? json.jobs : [];
       jobs.push(...batch);
       sequence = json?.meta?.sequence;

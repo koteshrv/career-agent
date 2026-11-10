@@ -1,7 +1,7 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 import { decodeEntities } from './_html-entities.mjs';
-import { sleep } from './_http.mjs';
+import { sleep, fetchTextWithRetry } from './_http.mjs';
 
 // Avature provider — parses the public Avature career-site job list.
 // Auto-detects from a careers_url on `*.avature.net`; a branded custom domain
@@ -161,10 +161,11 @@ export default {
     const seen = new Set();
 
     const getPage = async (param, page) => {
-      const htmlText = await ctx.fetchText(`${cfg.searchUrl}?${param}=${page * PAGE_SIZE}`, {
+      const htmlText = await fetchTextWithRetry(ctx, `${cfg.searchUrl}?${param}=${page * PAGE_SIZE}`, {
         redirect: 'error',
+        timeoutMs: 30_000, // Siemens: ~150 pages at 6 per page; one slow page must not abort the board
         headers: { accept: 'text/html' },
-      });
+      }, { retries: 2 });
       return parseArticles(htmlText, cfg.origin);
     };
     // Absorb a page's articles, returning how many were not already seen.
