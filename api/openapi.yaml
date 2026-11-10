@@ -181,6 +181,39 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  name:
+                    type: string
+                  slug:
+                    type: string
+                  jobs:
+                    type: integer
+                  top_skills:
+                    type: array
+                    items:
+                      type: object
+                  top_cities:
+                    type: array
+                    items:
+                      type: object
+                  top_roles:
+                    type: array
+                    items:
+                      type: object
+                  by_category:
+                    type: array
+                    items:
+                      type: object
+                  by_seniority:
+                    type: array
+                    items:
+                      type: object
+                  about:
+                    type: string
+                    description: Factual deterministic summary paragraph of the company.
+                  about_source:
+                    type: string
+                    description: Source of the about text (e.g. computed, description).
         '404':
           description: Unknown or too few jobs.
 

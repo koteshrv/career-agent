@@ -4,6 +4,7 @@ import { config } from './config';
 import { pool, readPool, bgPool } from './db';
 import { cronAuthorized } from './saas/matching';
 import { redis } from './redis';
+import { buildCompanyAbout, toCompanySlug } from './companyAbout';
 
 /**
  * Public aggregate stats. Everything heavy happens in rollupStats() (cron, one transaction, into stats_snapshot);
@@ -102,7 +103,28 @@ export async function rollupStats(): Promise<{ keys: number }> {
     });
     for (const c of comps) {
       const d = cd.get(c.slug) ?? {};
-      data.set(`company:${c.slug}`, { name: c.name, slug: c.slug, jobs: c.jobs, top_skills: d.top_skills ?? [], top_cities: d.top_cities ?? [], top_roles: d.top_roles ?? [], by_category: d.by_category ?? [], by_seniority: d.by_seniority ?? [] });
+      const about = buildCompanyAbout({
+        name: c.name,
+        slug: c.slug,
+        jobs: c.jobs,
+        top_skills: d.top_skills ?? [],
+        top_cities: d.top_cities ?? [],
+        roles: d.top_roles ?? [],
+        categories: d.by_category ?? [],
+        seniorities: d.by_seniority ?? [],
+      });
+      data.set(`company:${c.slug}`, {
+        name: c.name,
+        slug: c.slug,
+        jobs: c.jobs,
+        top_skills: d.top_skills ?? [],
+        top_cities: d.top_cities ?? [],
+        top_roles: d.top_roles ?? [],
+        by_category: d.by_category ?? [],
+        by_seniority: d.by_seniority ?? [],
+        about: about.about,
+        about_source: about.source,
+      });
     }
 
     // Skills: top 200, detail for those with 5+ jobs.
@@ -190,6 +212,271 @@ async function liveExplore(filters: Record<string, string[]>) {
   }
 }
 
+async function loadCompanyFacts(companyName: string) {
+  let realDesc: { about: string; source: string } | null = null;
+  try {
+    const { rows } = await readPool.query('SELECT about, source FROM company_about WHERE company_key = $1 LIMIT 1', [toCompanySlug(companyName)]);
+    if (rows.length && rows[0].about) {
+      realDesc = { about: rows[0].about, source: rows[0].source || 'company_about' };
+    }
+  } catch {
+    // company_about table may not exist
+  }
+
+  const { rows } = await readPool.query(
+    `SELECT 
+       count(*) FILTER (WHERE posted_at >= now() - interval '30 days' OR (posted_at IS NULL AND created_at >= now() - interval '30 days'))::int AS recent_30d,
+       jsonb_object_agg(COALESCE(workplace_type, 'unspecified'), wp_count) AS workplace_mix,
+       array_agg(DISTINCT ats_provider) FILTER (WHERE ats_provider IS NOT NULL) AS boards,
+       array_agg(DISTINCT location) FILTER (WHERE location IS NOT NULL) AS locations,
+       mode() WITHIN GROUP (ORDER BY country_code) AS country_code,
+       min((structured_metadata->>'salary_min')::numeric) AS salary_min,
+       max((structured_metadata->>'salary_max')::numeric) AS salary_max,
+       mode() WITHIN GROUP (ORDER BY structured_metadata->>'currency') AS currency,
+       mode() WITHIN GROUP (ORDER BY structured_metadata->>'salary_period') AS salary_period
+     FROM (
+       SELECT workplace_type, ats_provider, location, country_code, posted_at, created_at, structured_metadata,
+              count(*) OVER (PARTITION BY workplace_type) AS wp_count
+       FROM jobs
+       WHERE lower(trim(company)) = lower(trim($1))
+         AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL
+     ) t`,
+    [companyName]
+  );
+  const r = rows[0] || {};
+  return {
+    locations: Array.isArray(r.locations) ? r.locations.slice(0, 3) : [],
+    country_code: r.country_code || undefined,
+    workplace_mix: r.workplace_mix || {},
+    boards: Array.isArray(r.boards) ? r.boards : [],
+    salary_min: r.salary_min != null ? Number(r.salary_min) : null,
+    salary_max: r.salary_max != null ? Number(r.salary_max) : null,
+    currency: r.currency || null,
+    salary_period: r.salary_period || null,
+    recent_30d: r.recent_30d || 0,
+    real_description: realDesc?.about ?? null,
+    real_source: realDesc?.source ?? null,
+  };
+}
+
+async function loadCompanyFromJobs(slug: string): Promise<Record<string, any> | null> {
+  const nameCandidate = slug.replace(/-/g, ' ');
+  let { rows: nameRows } = await readPool.query(
+    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, count(*)::int AS count
+     FROM jobs
+     WHERE lower(trim(company)) = lower(trim($1))
+       AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL`,
+    [nameCandidate]
+  );
+
+  let canonicalName = (nameRows[0]?.count > 0 && nameRows[0]?.name) ? nameRows[0].name : '';
+
+  if (!canonicalName) {
+    const pattern = `%${slug.replace(/-/g, '%')}%`;
+    const trigram = await readPool.query(
+      `SELECT DISTINCT company
+       FROM jobs
+       WHERE lower(company) LIKE $1
+         AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL
+       LIMIT 20`,
+      [pattern]
+    );
+    const matched = trigram.rows.find((r: any) => toCompanySlug(r.company) === slug);
+    if (matched) {
+      canonicalName = matched.company;
+    }
+  }
+
+  if (!canonicalName) return null;
+
+  const { rows: jobRows } = await readPool.query(
+    `SELECT id, title, workplace_type, location, country_code, cities, skills, seniority, job_category,
+            ats_provider, posted_at, created_at,
+            structured_metadata->>'salary_min' AS sal_min,
+            structured_metadata->>'salary_max' AS sal_max,
+            structured_metadata->>'currency' AS currency,
+            structured_metadata->>'salary_period' AS salary_period
+     FROM jobs
+     WHERE lower(trim(company)) = lower(trim($1))
+       AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL
+     ORDER BY posted_at DESC NULLS LAST, created_at DESC
+     LIMIT 200`,
+    [canonicalName]
+  );
+
+  if (!jobRows.length) return null;
+
+  const skillCounts = new Map<string, number>();
+  const cityCounts = new Map<string, number>();
+  const roleCounts = new Map<string, number>();
+  const catCounts = new Map<string, number>();
+  const senCounts = new Map<string, number>();
+  const wpCounts: Record<string, number> = {};
+  const boardSet = new Set<string>();
+  const locationSet = new Set<string>();
+  let recent30d = 0;
+  let salMin: number | null = null;
+  let salMax: number | null = null;
+  let salCurr: string | null = null;
+  let salPeriod: string | null = null;
+
+  const thirtyDaysAgo = Date.now() - 30 * 86400000;
+
+  for (const j of jobRows) {
+    if (j.title) {
+      const t = j.title.trim().toLowerCase();
+      roleCounts.set(t, (roleCounts.get(t) || 0) + 1);
+    }
+    if (Array.isArray(j.cities)) {
+      for (const c of j.cities) {
+        if (c && typeof c === 'string') {
+          cityCounts.set(c, (cityCounts.get(c) || 0) + 1);
+        }
+      }
+    }
+    if (j.location) {
+      locationSet.add(j.location.trim());
+    }
+    if (Array.isArray(j.skills)) {
+      for (const s of j.skills) {
+        if (s && typeof s === 'string') {
+          skillCounts.set(s, (skillCounts.get(s) || 0) + 1);
+        }
+      }
+    }
+    if (j.job_category) {
+      catCounts.set(j.job_category, (catCounts.get(j.job_category) || 0) + 1);
+    }
+    if (j.seniority) {
+      senCounts.set(j.seniority, (senCounts.get(j.seniority) || 0) + 1);
+    }
+    if (j.workplace_type) {
+      wpCounts[j.workplace_type] = (wpCounts[j.workplace_type] || 0) + 1;
+    }
+    if (j.ats_provider) {
+      boardSet.add(j.ats_provider);
+    }
+    const postTime = j.posted_at ? new Date(j.posted_at).getTime() : j.created_at ? new Date(j.created_at).getTime() : 0;
+    if (postTime >= thirtyDaysAgo) {
+      recent30d++;
+    }
+    if (j.sal_min != null && !isNaN(Number(j.sal_min))) {
+      const val = Number(j.sal_min);
+      salMin = salMin == null ? val : Math.min(salMin, val);
+    }
+    if (j.sal_max != null && !isNaN(Number(j.sal_max))) {
+      const val = Number(j.sal_max);
+      salMax = salMax == null ? val : Math.max(salMax, val);
+    }
+    if (j.currency && !salCurr) salCurr = j.currency;
+    if (j.salary_period && !salPeriod) salPeriod = j.salary_period;
+  }
+
+  const mapToSortedKC = (m: Map<string, number>, max = 10) =>
+    [...m.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, max)
+      .map(([key, count]) => ({ key, count }));
+
+  const topSkills = mapToSortedKC(skillCounts, 10);
+  const topCities = mapToSortedKC(cityCounts, 10);
+  const topRoles = mapToSortedKC(roleCounts, 10);
+  const byCategory = mapToSortedKC(catCounts, 30);
+  const bySeniority = mapToSortedKC(senCounts, 30);
+
+  let realDesc: { about: string; source: string } | null = null;
+  try {
+    const { rows } = await readPool.query('SELECT about, source FROM company_about WHERE company_key = $1 LIMIT 1', [slug]);
+    if (rows.length && rows[0].about) {
+      realDesc = { about: rows[0].about, source: rows[0].source || 'company_about' };
+    }
+  } catch {}
+
+  const about = buildCompanyAbout({
+    name: canonicalName,
+    slug,
+    jobs: jobRows.length,
+    cities: topCities,
+    locations: [...locationSet],
+    roles: topRoles,
+    categories: byCategory,
+    skills: topSkills,
+    seniorities: bySeniority,
+    workplace_mix: wpCounts,
+    boards: [...boardSet],
+    salary_min: salMin,
+    salary_max: salMax,
+    currency: salCurr,
+    salary_period: salPeriod,
+    recent_30d: recent30d,
+    real_description: realDesc?.about ?? null,
+    real_source: realDesc?.source ?? null,
+  });
+
+  return {
+    name: canonicalName,
+    slug,
+    jobs: jobRows.length,
+    top_skills: topSkills,
+    top_cities: topCities,
+    top_roles: topRoles,
+    by_category: byCategory,
+    by_seniority: bySeniority,
+    about: about.about,
+    about_source: about.source,
+  };
+}
+
+export async function getCompanyDetail(slug: string): Promise<Record<string, any> | null> {
+  const normSlug = slug.trim().toLowerCase();
+  if (!normSlug) return null;
+
+  const cacheKey = `stats:company:detail:${normSlug}`;
+  try {
+    const cached = await redis.get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch {}
+
+  const s = await snap<Record<string, any>>(`company:${normSlug}`);
+  let companyData: Record<string, any> | null = s?.data ? { ...s.data } : null;
+
+  if (!companyData) {
+    companyData = await loadCompanyFromJobs(normSlug);
+    if (!companyData || companyData.jobs < 1) return null;
+  } else if (!companyData.about) {
+    const facts = await loadCompanyFacts(companyData.name);
+    const about = buildCompanyAbout({
+      name: companyData.name,
+      slug: normSlug,
+      jobs: companyData.jobs,
+      cities: companyData.top_cities,
+      locations: facts.locations,
+      country_code: facts.country_code,
+      roles: companyData.top_roles,
+      categories: companyData.by_category,
+      skills: companyData.top_skills,
+      seniorities: companyData.by_seniority,
+      workplace_mix: facts.workplace_mix,
+      boards: facts.boards,
+      salary_min: facts.salary_min,
+      salary_max: facts.salary_max,
+      currency: facts.currency,
+      salary_period: facts.salary_period,
+      recent_30d: facts.recent_30d,
+      real_description: facts.real_description,
+      real_source: facts.real_source,
+    });
+    companyData.about = about.about;
+    companyData.about_source = about.source;
+  }
+
+  try {
+    await redis.set(cacheKey, JSON.stringify(companyData), 'EX', 3600);
+  } catch {}
+
+  return companyData;
+}
+
 const PUBLIC = 'public, s-maxage=3600';
 const EXPLORE_BUDGET = { bucket: 'stats-explore', max: 30, windowSecs: 60 };
 
@@ -249,7 +536,13 @@ export async function statsRoutes(app: FastifyInstance) {
     const s = await snap<any[]>('companies');
     return s ? send(reply, s.data.slice(0, limit)) : notReady(reply);
   });
-  app.get('/v1/stats/companies/:slug', async (request, reply) => lookup(reply, `company:${param((request.params as any).slug)}`));
+  app.get('/v1/stats/companies/:slug', async (request, reply) => {
+    const slug = param((request.params as any).slug);
+    if (!slug) return notFound(reply);
+    const data = await getCompanyDetail(slug);
+    if (!data || data.jobs < 1) return notFound(reply);
+    return send(reply, data);
+  });
 
   app.get('/v1/stats/skills', async (_req, reply) => {
     const s = await snap('skills');
