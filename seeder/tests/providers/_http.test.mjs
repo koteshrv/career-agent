@@ -10,6 +10,7 @@ test('isCloudflareChallenge detects challenge indicators', () => {
   assert.equal(isCloudflareChallenge('Cloudflare Ray ID ... challenge-running'), true);
   assert.equal(isCloudflareChallenge('plain text', new Headers({ 'cf-mitigated': 'challenge' })), true);
   assert.equal(isCloudflareChallenge('{"jobs": []}'), false);
+  assert.equal(isCloudflareChallenge('{"jobs": [{"content": "solve a cloudflare challenge"}]}'), false);
 });
 
 test('fetchJson throws HttpError (status 403, cloudflare challenge) on Just a moment challenge', async () => {

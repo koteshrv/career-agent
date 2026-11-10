@@ -197,6 +197,8 @@ export function isCloudflareChallenge(text, headers) {
     if (typeof headers.get === 'function' && headers.get('cf-mitigated')) return true;
   }
   if (typeof text !== 'string') return false;
+  // A JSON body is data, never a challenge page: job descriptions mention "cloudflare" and "challenge" (false 403s on Coinbase, Cloudflare, Lever boards).
+  if (/^\s*[\[{]/.test(text)) return false;
   return text.includes('Just a moment')
     || /turnstile/i.test(text)
     || /<title>\s*Just a moment\.\.\.\s*<\/title>/i.test(text)
