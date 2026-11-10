@@ -671,7 +671,7 @@ export async function main() {
   console.log(`  - not_image:     ${stats.failures.not_image.toString().padStart(5)} (${pctOfFailures(stats.failures.not_image).padStart(5)}% of failures, ${pctOfTotal(stats.failures.not_image).padStart(5)}% of total)`);
   console.log('------------------------------------------------------------');
   console.log('Sampled (Company, Domain, Source) Pairs:');
-  sampledPairs.slice(0, 20).forEach((p, idx) => {
+  sampledPairs.slice(0, 25).forEach((p, idx) => {
     console.log(`  ${(idx + 1).toString().padStart(2)}. ${p.company.padEnd(25)} -> ${p.domain.padEnd(25)} [${p.source}]`);
   });
   console.log('============================================================');
