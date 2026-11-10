@@ -241,7 +241,7 @@ export interface AccountImport {
 /** similarity is cosine 0..1 (a ranking signal, not a percent of fit); score is the LLM score 0–100 once that job was scored. */
 /** score is the AI score 0-100 once the job was scored; the rest is the no-AI estimate (absent on an API without it). */
 export interface Candidate extends Estimate { job: Job; similarity: number | null }
-export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword' | 'exact'; has_more?: boolean; candidates: Candidate[]; min_score?: number; hidden_below_min?: number; below_min?: Candidate[] }
+export interface CandidatesResponse { mode: 'vector' | 'hybrid' | 'keyword' | 'exact' | 'skill_overlap'; has_more?: boolean; candidates: Candidate[]; min_score?: number; hidden_below_min?: number; below_min?: Candidate[] }
 /** POST /v1/searches: the query of GET /v1/jobs, kept to run later. 409 limit_reached at 21; 404 on an older API. */
 export interface Follow extends AlertState { id: string; company: string; last_seen_at: string; created_at: string }
 export interface SearchAlert extends AlertState { id: string; name: string | null; params: Record<string, string>; last_seen_at: string; created_at: string }

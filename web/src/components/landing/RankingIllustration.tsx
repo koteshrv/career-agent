@@ -225,15 +225,12 @@ export function RankingIllustration() {
           </p>
         </div>
 
-        {/* Right Column: CareerAgent Rank everything (Pro) */}
+        {/* Right Column: CareerAgent Rank everything */}
         <div className="relative flex flex-col justify-between rounded-xl border border-border-strong bg-card p-4 sm:p-5 shadow-xs">
           <div>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="rounded-full bg-tint-lavender px-2 py-0.5 text-[11px] font-semibold text-foreground">
-                    Pro
-                  </span>
                   <span className="text-xs font-medium text-foreground">Rank everything</span>
                 </div>
                 <h3 className="text-base font-semibold text-foreground mt-0.5">Full filtered pool ranked</h3>

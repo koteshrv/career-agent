@@ -90,8 +90,8 @@ export function Methodology() {
               responsive list for everyday browsing.
             </p>
             <p>
-              <span className="text-foreground font-medium">Rank everything (Pro):</span> Instead of stopping
-              at the nearest 1,000 search results, Rank everything runs the deterministic formula across every single
+              <span className="text-foreground font-medium">Rank everything:</span> Instead of stopping
+              at the nearest 1,000 search results, Rank everything runs skill-overlap match scoring across every single
               job that passes your filters (often 100,000 to 300,000 postings from our live index).
             </p>
           </div>
@@ -99,9 +99,9 @@ export function Methodology() {
           <div className="rounded-xl border border-border bg-card p-5 space-y-2">
             <h4 className="text-sm font-semibold text-foreground">Wait times and build limits</h4>
             <ul className="list-disc space-y-1 pl-5 text-sm">
-              <li>Scoring tens or hundreds of thousands of jobs takes from under a minute to several minutes, depending on how many postings pass your filters.</li>
+              <li>Scoring matching jobs takes from a few seconds to under a minute, depending on how many postings pass your filters.</li>
               <li>Builds run in the background on the server, so you can keep browsing jobs while your build processes.</li>
-              <li>Members can run up to 3 builds per day.</li>
+              <li>Signed-in members can run ranking builds each day, with higher daily limits for Pro.</li>
               <li>Each completed ranking is saved and kept for about an hour.</li>
             </ul>
           </div>
