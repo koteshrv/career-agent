@@ -76,7 +76,7 @@
             {
               "key": "q",
               "value": "java, python",
-              "description": "Free text, ranked best-first (title > skills > body, synonyms). Typed words are not required; when no job has all of them the response has search.mode=partial. Comma-separated terms (up to 5) are alternatives scored together."
+              "description": "Free text, ranked best-first (title > skills > body, synonyms). Typed words are not required; when no job has all of them the response has search.mode=partial. Comma-separated terms (up to 5) are alternatives scored together. A title that only matches by stemming (Development for developer) ranks below the exact word. total_capped=true means total is a lower bound (show 1,000+)."
             },
             {
               "key": "must_skills",

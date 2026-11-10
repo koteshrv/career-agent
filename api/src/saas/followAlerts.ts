@@ -1,4 +1,5 @@
 import { parseQuery } from '../search/nlquery';
+import { buildPlan, textCond } from '../search/rank';
 
 /**
  * Pure logic for followed-company and saved-search alerts (no DB, no network): limits, the push state shown to the
@@ -79,6 +80,8 @@ export function groupMessages(g: AlertGroup, webAppUrl: string): [string, Follow
 // ---------------------------------------------------------------- saved search -> SQL on jobs
 
 const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
+/** Comma-separated words of a saved value (a string or a list), cleaned as GET /v1/jobs cleans them. */
+const words = (v: unknown) => (Array.isArray(v) ? v.join(',') : str(v)).split(',').map((t) => t.replace(/\0/g, '').toWellFormed().trim()).filter(Boolean);
 const list = (v: unknown) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map(str).filter(Boolean);
 const escapeLike = (s: string) => s.replace(/[%_\\]/g, '\\$&');
 const locationRe = (t: string) => `(^|\\W)${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\W|$)`;
@@ -88,7 +91,11 @@ const locationRe = (t: string) => `(^|\\W)${t.replace(/[.*+?^${}()|[\]\\]/g, '\\
  * to be combined with a created_at window by the caller. null when the search has nothing that narrows jobs (it would
  * alert on every new job). Same meaning as GET /v1/jobs for q (+ match=any), nl, company, exclude, country, workplace_type,
  * location (city), job_category, seniority, employment_type, ats_provider, yoe_min/yoe_max, cities, skills.
- * ponytail: country has no India location-text fallback, cities/skills have no unenriched-job fallback, salary/notice/
+ * The words (q, the nl leftovers and skills, as in the search route) go through the SAME where-builder as the search (search/rank.ts
+ * buildPlan + textCond): every word must be hit (by itself, a synonym or its city) in the job's text, so an alert matches the jobs a
+ * search lists first. Only the legacy `match=any` ORs them. Partial matches (some of the words), which a thin search appends below
+ * the full ones, are not alerted. `skills` is a search word, not a filter.
+ * ponytail: country has no India location-text fallback, cities has no unenriched-job fallback, salary/notice/
  * company_type/posted_within_days are ignored; a search leaning on those alerts a little late or loose. Port them if it matters.
  */
 export function searchWhere(params: Record<string, unknown>, start = 1): { sql: string; args: unknown[] } | null {
@@ -98,8 +105,12 @@ export function searchWhere(params: Record<string, unknown>, start = 1): { sql: 
   const nl = str(params.nl) ? parseQuery(str(params.nl).slice(0, 300)) : null;
   const f = nl?.filters ?? {};
 
-  const terms = [str(params.q), nl?.text ?? ''].join(',').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 5);
-  if (terms.length) conds.push(`search_tsv @@ (${terms.map((t) => `plainto_tsquery('english', ${p(t)})`).join(str(params.match) === 'any' ? ' || ' : ' && ')})`);
+  const plan = buildPlan(words(params.q).slice(0, 5), [...words(nl?.text), ...(f.skills ?? []), ...words(params.skills)].slice(0, 8));
+  if (plan.units.length) {
+    const c = textCond(plan, plan.units.map((_, i) => i), str(params.match) === 'any' ? 'any' : 'all');
+    let i = 0;
+    conds.push(c.sql.replace(/\?/g, () => p(c.params[i++]))); // rank.ts binds with `?`
+  }
   if (str(params.company)) conds.push(`LOWER(company) LIKE ${p(`%${escapeLike(str(params.company).toLowerCase())}%`)}`);
   const exclude = list(params.exclude).filter((t) => t.length >= 2).slice(0, 10);
   if (exclude.length) conds.push(`NOT (${exclude.map((t) => `title ILIKE ${p(`%${escapeLike(t)}%`)}`).join(' OR ')})`);
@@ -113,8 +124,6 @@ export function searchWhere(params: Record<string, unknown>, start = 1): { sql: 
   if (city && !/^(india|in)$/i.test(city)) conds.push(`location ~* ${p(locationRe(city))}`);
   const cities = list(params.cities).length ? list(params.cities) : f.cities ?? [];
   if (cities.length) conds.push(`cities && ${p(cities.slice(0, 20))}::text[]`);
-  const skills = list(params.skills).length ? list(params.skills).map((s) => s.toLowerCase()) : f.skills ?? [];
-  if (skills.length) conds.push(`skills && ${p(skills.slice(0, 20))}::text[]`);
 
   const category = str(params.job_category).toLowerCase().replace(/[ -]/g, '_') || f.job_category || '';
   if (category) conds.push(`job_category = ${p(category)}`);

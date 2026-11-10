@@ -3,6 +3,7 @@ import {
   ALERT_BATCH, type AlertGroup, chunk, companyKey, dedupeGroups, groupMessages, MAX_FOLLOWS, MAX_LOOKBACK_MS, MAX_SEARCH_ALERTS,
   OVERLAP_MS, pushState, searchWhere, sinceFor,
 } from '../src/saas/followAlerts';
+import { buildPlan, textCond } from '../src/search/rank';
 
 const job = (n: number, extra: Partial<{ title: string; company: string; location: string | null }> = {}) =>
   ({ job_id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Job ${n}`, company: 'Acme', location: 'Pune', ...extra });
@@ -101,15 +102,33 @@ describe('searchWhere', () => {
   });
   it('numbers placeholders from `start` and keeps args in order', () => {
     const w = searchWhere({ q: 'rust, go', company: 'Acme', workplace_type: 'remote', country: 'in,us' }, 3)!;
-    expect(w.sql).toContain("search_tsv @@ (plainto_tsquery('english', $3) && plainto_tsquery('english', $4))");
+    expect(w.sql).toContain("search_tsv @@ ((plainto_tsquery('english', $3)) && (plainto_tsquery('english', $4)))");
     expect(w.sql).toContain('LOWER(company) LIKE $5');
     expect(w.sql).toContain('workplace_type = $6');
     expect(w.sql).toContain('country_code = ANY($7::text[])');
     expect(w.args).toEqual(['rust', 'go', '%acme%', 'remote', ['IN', 'US']]);
     expect(w.sql.match(/\$\d+/g)!.length).toBe(w.args.length);
   });
-  it('match=any ORs the terms', () => {
-    expect(searchWhere({ q: 'rust,go', match: 'any' })!.sql).toContain('|| plainto_tsquery');
+  it('is the search where-builder (rank.ts) with `?` turned into `$n`: synonyms OR-ed inside a word, words ANDed', () => {
+    const c = textCond(buildPlan(['k8s python']), [0, 1], 'all');
+    let i = 0;
+    const w = searchWhere({ q: 'k8s python' })!;
+    expect(w.sql).toBe(c.sql.replace(/\?/g, () => `$${++i}`));
+    expect(w.args).toEqual(c.params);
+    expect(w.args).toContain('kubernetes');
+  });
+  it('free text is words; a city word also matches the cities column', () => {
+    expect(searchWhere({ q: 'react developer pune' })!.sql).toContain('cities && $');
+    expect(searchWhere({ q: 'react developer' })!.args).toEqual(['react', 'developer']);
+  });
+  it('skills and the nl leftovers are search words, not an overlap filter', () => {
+    const w = searchWhere({ nl: 'python developer', skills: ['aws', 'docker'] })!;
+    expect(w.sql).not.toContain('skills &&');
+    expect(w.args).toEqual(expect.arrayContaining(['python', 'developer', 'aws', 'docker']));
+  });
+  it('match=any ORs the words', () => {
+    expect(searchWhere({ q: 'rust,go', match: 'any' })!.sql).toContain("search_tsv @@ (plainto_tsquery('english', $1) || plainto_tsquery('english', $2))");
+    expect(searchWhere({ q: 'rust,go' })!.sql).toContain('&&');
   });
   it('escapes LIKE wildcards in company and exclude', () => {
     const w = searchWhere({ company: '100%_co', exclude: 'intern' })!;

@@ -359,7 +359,8 @@ paths:
             with synonyms (`apim` = `azure api management`, `k8s` = `kubernetes`) scored a little lower. When no job
             has every word, the best partial matches are returned and `search.mode` is `partial`. Comma-separated terms
             (up to 5) are alternatives scored together, not ANDed. Known phrases (`github actions`) stay together.
-            Without an explicit `sort`, results are ordered by relevance.
+            A title counts as a title hit only when it has the word itself (or its plural): `Development Manager` ranks
+            below `Developer` for `developer`, though both are found. Without an explicit `sort`, results are ordered by relevance.
         - in: query
           name: must_skills
           schema:
@@ -501,7 +502,7 @@ paths:
                     description: What lifts the cap. Signing in (20 -> 200), upgrading (200 -> 400), or a narrower search.
                   total_capped:
                     type: boolean
-                    description: First page only. `total` stopped at the count cap; show it as "1,000+".
+                    description: First page only. `total` is a lower bound (the count stopped at the cap, or the planner expected more than 10,000 matches and nothing was counted); show it as "1,000+".
                   search:
                     type: object
                     description: With free-text `q` only. How the words matched.
@@ -1911,7 +1912,7 @@ paths:
         Like `POST /v1/searches` (same `params`, which must contain at least one filter that narrows jobs: `q`, `nl`,
         `company`, `country`, `workplace_type`, ...), plus `push`. At most 5 per account on every plan
         (`409 limit_reached`). Telegram push is Pro only. Alerts look at jobs created after creation, never the backlog.
-        Applied to alerts: q, match, nl, company, exclude, country (code only), workplace_type, location, cities, skills,
+        Alerts match the same jobs a search lists first: the words of q, the nl leftovers and skills are all required (a synonym or the city counts), with the search's own where-builder; `match=any` ORs them. Applied to alerts: q, match, nl, company, exclude, country (code only), workplace_type, location, cities, skills,
         job_category, seniority, employment_type, ats_provider, yoe_min/yoe_max; other keys are stored but do not narrow.
       security:
         - sessionCookie: []

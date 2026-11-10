@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app, { computeJobFingerprint, resetCompanyIndex } from '../src/app';
 import { DB, pool } from '../src/db';
+import { newJobsSince } from '../src/saas/follows';
 import { resetWarm } from '../src/warm';
 
 // Ranked free-text search against a real Postgres (the default vitest config: a throwaway database only).
@@ -116,6 +117,36 @@ describe('ranked search', () => {
     const res = await get('q=python');
     expect(res.search.partial).toBe(true);
     expect(res.jobs.map((j: any) => j.title)).toEqual(['Python Developer']);
+  });
+
+  it('a very common word: first page from the newest jobs, the count an estimate labelled total_capped (nothing walks every match)', async () => {
+    await pool.query(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, structured_metadata, posted_at)
+       SELECT gen_random_uuid(), 'fp' || g, 'Co ' || g, 'Engineer ' || g, 'https://boards.greenhouse.io/r/' || g, '{}', NOW() - (g || ' minutes')::interval
+       FROM generate_series(1, 12000) g`);
+    await pool.query('ANALYZE jobs');
+    const t0 = Date.now();
+    const res = await get('q=engineer&limit=5');
+    expect(res.jobs.map((j: any) => j.title)).toEqual(['Engineer 1', 'Engineer 2', 'Engineer 3', 'Engineer 4', 'Engineer 5']);
+    expect(res.total_capped).toBe(true);
+    expect(res.total).toBeGreaterThanOrEqual(1000);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
+  it('a saved-search alert matches the jobs the search lists as full matches', async () => {
+    await seed('Kubernetes Platform Engineer');
+    await seed('K8s Developer');
+    await seed('Python Developer', { desc: 'We deploy to kubernetes' });
+    await seed('Python Developer');
+    await seed('Software Development Manager');
+    for (const q of ['kubernetes', 'k8s developer', 'python developer', 'developer']) {
+      const res = await get(`q=${encodeURIComponent(q)}&limit=50`);
+      const listed = res.jobs.map((j: any) => j.id);
+      const alerted = (await newJobsSince({ kind: 'search', params: { q } }, new Date(0), 50)).map((j) => j.job_id);
+      // a thin search appends partial matches below the full ones, which are not alerted: the alert is the full matches, the list's head
+      expect(listed.slice(0, alerted.length).sort(), q).toEqual(alerted.sort());
+      if (res.search.mode === 'all') expect(alerted.length, q).toBe(listed.length);
+    }
   });
 
   it('keeps sort=recent and the no-text feed', async () => {

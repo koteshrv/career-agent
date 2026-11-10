@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, suggestions, textCond, type Cand } from '../src/search/rank';
+import { buildPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, suggestions, surfaceForms, textCond, windowSize, type Cand } from '../src/search/rank';
 import { synonymsOf } from '../src/search/synonyms';
 
 const marks = (s: string) => (s.match(/\?/g) ?? []).length;
@@ -121,6 +121,28 @@ describe('scoring', () => {
   });
   it('rarity is 1..3', () => {
     expect(rarity([0, 1000, 5000], 1000).map((x) => +x.toFixed(2))).toEqual([3, 1, 1]);
+  });
+});
+
+describe('stem collisions and the common-word window', () => {
+  const plan = buildPlan(['developer']);
+  const U = bits(plan, 0);
+  const score = (c: Partial<Cand>) => scoreCand(plan, cand({ id: 'x', ...c }), NOW);
+  it('the literal forms of a word: itself, plural, singular', () => {
+    expect(surfaceForms('developer')).toEqual(['developer', 'developers']);
+    expect(surfaceForms('jobs')).toEqual(['jobs', 'jobss', 'job']);
+  });
+  it('a title that only matches by stem (Development) ranks below the exact one, not below a text-only hit', () => {
+    const exact = score({ tm: U, xm: U, am: U }), stem = score({ tm: U, xm: 0, am: U }), body = score({ am: U });
+    expect(exact).toBeGreaterThan(stem);
+    expect(stem).toBeGreaterThanOrEqual(body);
+    expect(score({ tm: U, am: U })).toBe(exact); // no xm: every title hit is exact
+  });
+  it('windowSize: none for no hits or a word too rare for the window, else enough rows for 1.4 x K matches (at least the sample)', () => {
+    expect(windowSize(0, 3000, 300, 30000)).toBeNull();
+    expect(windowSize(4, 3000, 300, 30000)).toBeNull();
+    expect(windowSize(574, 3000, 300, 30000)).toBe(3000);
+    expect(windowSize(168, 3000, 300, 30000)).toBe(7500);
   });
 });
 
