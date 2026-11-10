@@ -2,6 +2,7 @@
 /** @typedef {import('./_types.js').Provider} Provider */
 import { decodeEntities } from './_html-entities.mjs';
 import { sleep, fetchTextWithRetry } from './_http.mjs';
+import { report } from './_slicing.mjs';
 
 // Avature provider — parses the public Avature career-site job list.
 // Auto-detects from a careers_url on `*.avature.net`; a branded custom domain
@@ -31,7 +32,7 @@ import { sleep, fetchTextWithRetry } from './_http.mjs';
 
 const PAGE_SIZE = 6; // Avature serves exactly 6 results per page
 const DEFAULT_MAX_PAGES = 50; // ~300 postings; override via entry.max_pages
-const HARD_MAX_PAGES = 200;
+const HARD_MAX_PAGES = 1000;
 // Pause between successive page requests. Avature's 6-results-per-page cap makes
 // large boards request-heavy (a 999+ board is ~170 pages); firing those with no
 // gap risks the tenant's WAF rate-limiting the burst. Mirrors workday's
@@ -186,6 +187,7 @@ export default {
       return fresh;
     };
 
+    let ended = false;
     for (let page = 0; page < maxPages; page++) {
       if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
       let articles = await getPage(offsetParam, page);
@@ -211,9 +213,8 @@ export default {
         }
       }
 
-      if (fresh === 0) break; // empty page / looped / offset ignored / last page
-      if (articles.length < PAGE_SIZE) break; // last page
+      if (fresh === 0 || articles.length < PAGE_SIZE) { ended = true; break; } // empty page / looped / offset ignored / last page
     }
-    return jobs;
+    return ended ? jobs : report(jobs, { truncated: true }); // ran out of max_pages: a partial board
   },
 };

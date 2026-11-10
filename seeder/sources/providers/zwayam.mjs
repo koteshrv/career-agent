@@ -19,6 +19,7 @@
 //   keywords       optional array, OR-ed into the site's own keyword search
 
 import { BROWSER_LIKE_USER_AGENT, fetchJsonWithRetry, sleep } from './_http.mjs';
+import { report } from './_slicing.mjs';
 import { htmlToText } from './_html-to-text.mjs';
 import { safeEncodeURIComponent } from './_safe-url.mjs';
 import { isValidCandidate } from './_generic-extract.mjs';
@@ -27,7 +28,7 @@ const BOUNDARY = '----WebKitFormBoundary7MA4YWxkTrZu0gW';
 // The page size is tenant-configured (10 on most, 9 on Persistent) and cannot
 // be requested, so the walk advances by the rows each page actually returned.
 const DEFAULT_MAX_PAGES = 150;
-const MAX_PAGES_CAP = 500;
+const MAX_PAGES_CAP = 2000;
 const INTER_PAGE_DELAY_MS = 150;
 
 function resolveMaxPages(entry) {
@@ -117,6 +118,7 @@ export default {
     const seen = new Set();
     let offset = 0;
     let truncated = false;
+    let total = null;
 
     for (let page = 0; page < maxPages; page++) {
       if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
@@ -136,7 +138,7 @@ export default {
         // A probe must see the original rejection; a real scan keeps what it has.
         if (probing || page === 0) throw err;
         console.warn(`⚠️ zwayam: page ${page + 1} failed — ${err.message} (keeping ${jobs.length} jobs)`);
-        return jobs;
+        return report(jobs, { total, truncated: true });
       }
 
       const parsed = parseZwayamResponse(json, company, jobBase);
@@ -146,12 +148,13 @@ export default {
         jobs.push(job);
       }
 
+      total = parsed.total ?? total;
       offset += parsed.rows;
       if (parsed.rows === 0 || !parsed.hasMore || (parsed.total !== null && offset >= parsed.total)) break;
       if (page === maxPages - 1 && !probing) truncated = true;
     }
 
     if (truncated) console.warn(`⚠️ zwayam: stopped at ${maxPages} pages — raise max_pages on this entry for the full board`);
-    return jobs;
+    return report(jobs, { total, truncated });
   },
 };
