@@ -1,7 +1,7 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
-import { hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany } from './matching.js';
-import { matchScore } from './matchscore.js';
+import { hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany, keywordQuery } from './matching.js';
+import { matchScore, skillParts, skillSpellings } from './matchscore.js';
 import { diversify } from './diversify.js';
 import { escapeLike } from '../app.js';
 import type { Profile } from './profile.js';
@@ -14,6 +14,7 @@ export interface RankWorkerData {
   minScore: number;
   exactSnapDepth: number;
   profileVec: string | null;
+  rankingMode?: 'exact' | 'skill_overlap';
 }
 
 export type RankWorkerMessage =
@@ -25,7 +26,7 @@ export async function executeRankBuild(
   data: RankWorkerData,
   onProgress?: (scanned: number, total_estimate: number | null) => void
 ): Promise<{ rankedIds: string[]; scanned: number; total_estimate: number | null }> {
-  const { userId, profile, filters, databaseUrl, minScore, exactSnapDepth, profileVec } = data;
+  const { userId, profile, filters, databaseUrl, minScore, exactSnapDepth, profileVec, rankingMode } = data;
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
 
@@ -52,57 +53,50 @@ export async function executeRankBuild(
       else where += ` AND (j.title ILIKE ${next(`%${escapeLike(q)}%`)} OR j.company ILIKE $${params.length})`;
     }
 
-    // Provable SQL prune condition
-    const prune = exactPruneCondition(profile, next);
-    if (prune.pruned) {
-      where += ` AND ${prune.whereClause}`;
-    }
+    if (rankingMode === 'skill_overlap') {
+      const parts = skillParts(profile.skills ?? []).slice(0, 30);
+      const spellings = skillSpellings(parts);
+      const titleQuery = keywordQuery([...(profile.target_roles ?? []), ...parts]);
+      const candidateFetchLimit = Math.max(exactSnapDepth, 3000);
 
-    const querySql = `
-      SELECT j.id, j.company, j.title, COALESCE(j.group_id, j.id::text) AS gk,
-             j.skills, j.yoe_min, j.yoe_max, j.seniority, s.score, s.verdict,
-             ${profileVec ? `1 - (e.embedding <=> $${params.length + 1}::vector)` : 'NULL::float'} AS similarity,
-             COALESCE(j.posted_at, j.created_at) AS posted_at
-      FROM jobs j
-      LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
-      ${profileVec ? 'LEFT JOIN job_embeddings e ON e.job_id = j.id' : ''}
-      WHERE ${where}
-    `;
-    const queryParams = profileVec ? [...params, profileVec] : params;
-
-    // Fast estimate of total rows using EXPLAIN (takes ~1-5ms)
-    try {
-      const explainRes = await client.query(`EXPLAIN (FORMAT JSON) ${querySql}`, queryParams);
-      const planRows = explainRes.rows?.[0]?.['QUERY PLAN']?.[0]?.Plan?.['Plan Rows'];
-      if (typeof planRows === 'number' && Number.isFinite(planRows)) {
-        totalEstimate = planRows;
+      const pools: string[] = [];
+      if (spellings.length > 0) {
+        const sk = next(spellings);
+        pools.push(`(SELECT j.id FROM jobs j WHERE ${where} AND j.skills && ${sk}::text[] ORDER BY j.created_at DESC LIMIT ${candidateFetchLimit})`);
       }
-    } catch {
-      // Non-fatal if EXPLAIN fails
-    }
+      if (titleQuery) {
+        const tq = next(titleQuery);
+        pools.push(`(SELECT j.id FROM jobs j WHERE ${where} AND to_tsvector('english', coalesce(j.title, '')) @@ websearch_to_tsquery('english', ${tq}) ORDER BY j.created_at DESC LIMIT ${candidateFetchLimit})`);
+      }
+      if (pools.length === 0) {
+        pools.push(`(SELECT j.id FROM jobs j WHERE ${where} ORDER BY j.created_at DESC LIMIT ${candidateFetchLimit})`);
+      }
 
-    onProgress?.(0, totalEstimate);
+      const querySql = `
+        WITH top AS (${pools.join(' UNION ')})
+        SELECT j.id, j.company, j.title, COALESCE(j.group_id, j.id::text) AS gk,
+               j.skills, j.yoe_min, j.yoe_max, j.seniority, s.score, s.verdict,
+               COALESCE(j.posted_at, j.created_at) AS posted_at
+        FROM jobs j
+        JOIN top ON top.id = j.id
+        LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
+      `;
 
-    await client.query('BEGIN');
-    await client.query("SET LOCAL statement_timeout = '300s'");
-    await client.query(`DECLARE exact_cur NO SCROLL CURSOR FOR ${querySql}`, queryParams);
-
-    while (true) {
-      const { rows } = await client.query('FETCH 5000 FROM exact_cur');
-      if (rows.length === 0) break;
-      scanned += rows.length;
+      const { rows } = await client.query(querySql, params);
+      scanned = rows.length;
+      totalEstimate = rows.length;
+      onProgress?.(scanned, totalEstimate);
 
       for (const r of rows) {
-        const sim = r.similarity != null ? Number(r.similarity) : null;
         const res = matchScore(
           profile,
           { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
-          sim
+          null
         );
         const score = r.score != null ? Number(r.score) : null;
         const shownScore = score ?? res.match;
 
-        if (!((shownScore > 0 || (sim != null && sim > 0)) && shownScore >= minScore)) {
+        if (!((shownScore > 0) && shownScore >= minScore)) {
           continue;
         }
 
@@ -110,7 +104,7 @@ export async function executeRankBuild(
           id: r.id as string,
           gk: r.gk as string,
           company: r.company as string,
-          similarity: sim,
+          similarity: null,
           match: res.match,
           score,
           shownScore,
@@ -122,21 +116,93 @@ export async function executeRankBuild(
           bestByGroup.set(cand.gk, cand);
         }
       }
-
-      if (bestByGroup.size > 10000) {
-        const sorted = Array.from(bestByGroup.values()).sort(compareCandidates);
-        const trimmed = diversify(sorted, exactSnapDepth + 1000, 10);
-        bestByGroup.clear();
-        for (const c of trimmed) bestByGroup.set(c.gk, c);
+    } else {
+      // Provable SQL prune condition
+      const prune = exactPruneCondition(profile, next);
+      if (prune.pruned) {
+        where += ` AND ${prune.whereClause}`;
       }
 
-      onProgress?.(scanned, totalEstimate);
+      const querySql = `
+        SELECT j.id, j.company, j.title, COALESCE(j.group_id, j.id::text) AS gk,
+               j.skills, j.yoe_min, j.yoe_max, j.seniority, s.score, s.verdict,
+               ${profileVec ? `1 - (e.embedding <=> $${params.length + 1}::vector)` : 'NULL::float'} AS similarity,
+               COALESCE(j.posted_at, j.created_at) AS posted_at
+        FROM jobs j
+        LEFT JOIN user_job_scores s ON s.user_id = $1 AND s.job_id = j.id
+        ${profileVec ? 'LEFT JOIN job_embeddings e ON e.job_id = j.id' : ''}
+        WHERE ${where}
+      `;
+      const queryParams = profileVec ? [...params, profileVec] : params;
 
-      // Low CPU impact: yield between 5000-row batches
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      // Fast estimate of total rows using EXPLAIN (takes ~1-5ms)
+      try {
+        const explainRes = await client.query(`EXPLAIN (FORMAT JSON) ${querySql}`, queryParams);
+        const planRows = explainRes.rows?.[0]?.['QUERY PLAN']?.[0]?.Plan?.['Plan Rows'];
+        if (typeof planRows === 'number' && Number.isFinite(planRows)) {
+          totalEstimate = planRows;
+        }
+      } catch {
+        // Non-fatal if EXPLAIN fails
+      }
+
+      onProgress?.(0, totalEstimate);
+
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout = '300s'");
+      await client.query(`DECLARE exact_cur NO SCROLL CURSOR FOR ${querySql}`, queryParams);
+
+      while (true) {
+        const { rows } = await client.query('FETCH 5000 FROM exact_cur');
+        if (rows.length === 0) break;
+        scanned += rows.length;
+
+        for (const r of rows) {
+          const sim = r.similarity != null ? Number(r.similarity) : null;
+          const res = matchScore(
+            profile,
+            { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
+            sim
+          );
+          const score = r.score != null ? Number(r.score) : null;
+          const shownScore = score ?? res.match;
+
+          if (!((shownScore > 0 || (sim != null && sim > 0)) && shownScore >= minScore)) {
+            continue;
+          }
+
+          const cand: CandidateRankItem = {
+            id: r.id as string,
+            gk: r.gk as string,
+            company: r.company as string,
+            similarity: sim,
+            match: res.match,
+            score,
+            shownScore,
+            posted_at: r.posted_at ? new Date(r.posted_at).getTime() : 0,
+          };
+
+          const existing = bestByGroup.get(cand.gk);
+          if (!existing || compareCandidates(cand, existing) < 0) {
+            bestByGroup.set(cand.gk, cand);
+          }
+        }
+
+        if (bestByGroup.size > 10000) {
+          const sorted = Array.from(bestByGroup.values()).sort(compareCandidates);
+          const trimmed = diversify(sorted, exactSnapDepth + 1000, 10);
+          bestByGroup.clear();
+          for (const c of trimmed) bestByGroup.set(c.gk, c);
+        }
+
+        onProgress?.(scanned, totalEstimate);
+
+        // Low CPU impact: yield between 5000-row batches
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      await client.query('COMMIT');
     }
-
-    await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;

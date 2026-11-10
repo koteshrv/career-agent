@@ -81,24 +81,57 @@ describe('POST /v1/matches/rank-all and GET /v1/matches/rank-all/status', () => 
     expect(r2.statusCode).toBe(401);
   });
 
-  it('free tier gets 403 upgrade_required', async () => {
+  it('free tier can trigger build and poll status with skill_overlap mode', async () => {
     const freeUser = await signIn('free');
-    await putProfile(freeUser.cookie, { skills: ['Rust'] });
+    await putProfile(freeUser.cookie, { skills: ['Rust', 'Postgres'], target_roles: ['Backend Engineer'], min_score: 50 });
+
+    await seedJob({
+      title: 'Backend Engineer',
+      company: 'RustCorp Free',
+      structured_metadata: { required_skills: ['Rust'] },
+      skills: ['Rust'],
+    });
+
+    const rGetInitial = await getStatus(freeUser.cookie);
+    expect(rGetInitial.statusCode).toBe(200);
+    expect(rGetInitial.json()).toMatchObject({ state: 'idle' });
 
     const rPost = await postRankAll(freeUser.cookie);
-    expect(rPost.statusCode).toBe(403);
-    expect(rPost.json()).toMatchObject({ code: 'upgrade_required' });
+    expect([200, 202]).toContain(rPost.statusCode);
+    if (rPost.statusCode === 202) {
+      expect(rPost.json()).toMatchObject({ state: 'running' });
+    }
 
-    const rGet = await getStatus(freeUser.cookie);
-    expect(rGet.statusCode).toBe(403);
-    expect(rGet.json()).toMatchObject({ code: 'upgrade_required' });
+    // Poll status until ready
+    let ready = false;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const s = (await getStatus(freeUser.cookie)).json();
+      if (s.state === 'ready') {
+        ready = true;
+        expect(s.mode).toBe('skill_overlap');
+        break;
+      }
+    }
+    expect(ready).toBe(true);
+
+    const rCand = await getCandidates(freeUser.cookie);
+    expect(rCand.statusCode).toBe(200);
+    expect(rCand.json().mode).toBe('skill_overlap');
   });
 
-  it('plus tier gets 403 upgrade_required', async () => {
-    const u = await signIn('plus');
-    const r = await postRankAll(u.cookie);
-    expect(r.statusCode).toBe(403);
-    expect(r.json()).toMatchObject({ code: 'upgrade_required' });
+  it('enforces per-user daily cooldown for free tier (RANK_ALL_DAILY_FREE)', async () => {
+    process.env.RANK_ALL_DAILY_FREE = '2';
+    const freeUser = await signIn('free');
+    await putProfile(freeUser.cookie, {});
+
+    const key = `rank_all:daily:${freeUser.id}`;
+    const now = Date.now();
+    await redis.zadd(key, now - 1000, `${now - 1000}`, now, `${now}`);
+
+    const res = await postRankAll(freeUser.cookie);
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ code: 'daily_limit' });
   });
 
   it('pro user can trigger build and poll status', async () => {
@@ -165,16 +198,21 @@ describe('POST /v1/matches/rank-all and GET /v1/matches/rank-all/status', () => 
     expect(res.json()).toMatchObject({ code: 'conflict' });
   });
 
-  it('enforces global concurrency 1: 429 when global builder is busy', async () => {
-    const proUser = await signIn('pro');
-    await putProfile(proUser.cookie, {});
+  it('allows multiple concurrent builds for different users without 429 busy', async () => {
+    const userA = await signIn('free');
+    const userB = await signIn('pro');
+    await putProfile(userA.cookie, { skills: ['Go'] });
+    await putProfile(userB.cookie, { skills: ['Rust'] });
 
-    // Set global lock in Redis
-    await redis.set('rank_all:global_lock', 'other-user', 'EX', 60);
+    const [resA, resB] = await Promise.all([
+      postRankAll(userA.cookie),
+      postRankAll(userB.cookie),
+    ]);
 
-    const res = await postRankAll(proUser.cookie);
-    expect(res.statusCode).toBe(429);
-    expect(res.json().error).toContain('busy, try again in a minute');
+    expect([200, 202]).toContain(resA.statusCode);
+    expect([200, 202]).toContain(resB.statusCode);
+    expect(resA.statusCode).not.toBe(429);
+    expect(resB.statusCode).not.toBe(429);
   });
 
   it('enforces per-user daily cooldown (RANK_ALL_DAILY)', async () => {
