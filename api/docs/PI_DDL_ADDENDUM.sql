@@ -54,3 +54,11 @@ CREATE TABLE IF NOT EXISTS company_logos (
     fetched_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     not_found BOOLEAN NOT NULL DEFAULT FALSE
 );
+
+-- 0076_company_domains: domain overrides/seeds for company logo resolution. Additive and idempotent.
+CREATE TABLE IF NOT EXISTS company_domains (
+    company_key VARCHAR(120) PRIMARY KEY,
+    domain TEXT NOT NULL,
+    source TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

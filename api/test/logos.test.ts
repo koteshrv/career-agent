@@ -103,4 +103,32 @@ describe('GET /v1/logos/:company (DB integration)', () => {
     expect(resCached.statusCode).toBe(200);
     expect(fetchCount).toBe(beforeCount);
   });
+
+  it('consults company_domains table first before jobs table', async () => {
+    const key = 'custom-corp';
+    await pool.query(
+      `INSERT INTO company_domains (company_key, domain, source)
+       VALUES ($1, 'example.com', 'manual')
+       ON CONFLICT (company_key) DO UPDATE SET domain = EXCLUDED.domain`,
+      [key]
+    );
+
+    let requestedHost = '';
+    setLogoFetchOverride(async (url) => {
+      const parsed = new URL(String(url));
+      requestedHost = parsed.hostname;
+      if (parsed.hostname === 'example.com') {
+        return new Response(samplePng, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const res = await app.inject({ method: 'GET', url: '/v1/logos/custom-corp' });
+    expect(res.statusCode).toBe(200);
+    expect(requestedHost).toBe('example.com');
+  });
 });
+

@@ -290,3 +290,76 @@ describe('ETag matching (matchesEtag)', () => {
     expect(matchesEtag(undefined, '"abc"')).toBe(false);
   });
 });
+
+describe('Company domains priority and seedDomain support', () => {
+  it('consults seedDomain first before job rows and fallbacks', () => {
+    const rows = [
+      { apply_url: 'https://careers.acme.org', url: 'https://acme.org/jobs' },
+    ];
+    // seedDomain override:
+    const candidates = resolveDomainCandidates('acme', rows, 'custom-acme.com');
+    expect(candidates[0]).toBe('custom-acme.com');
+    expect(candidates[1]).toBe('careers.acme.org');
+    expect(candidates[2]).toBe('acme.org');
+  });
+
+  it('supports seedDomain array and cleans URLs / www prefixes', () => {
+    const candidates = resolveDomainCandidates(
+      'my-company',
+      [],
+      ['https://www.primary-domain.io/about', 'secondary.net']
+    );
+    expect(candidates[0]).toBe('primary-domain.io');
+    expect(candidates[1]).toBe('secondary.net');
+  });
+
+  it('ignores ATS and aggregator hosts in seedDomain', () => {
+    const candidates = resolveDomainCandidates('my-co', [], 'boards.greenhouse.io');
+    expect(candidates).not.toContain('boards.greenhouse.io');
+  });
+});
+
+describe('Diagnostics reporting in safeFetchUrl', () => {
+  it('reports not_image when server returns 200 with HTML/text body', async () => {
+    const mockFetch: typeof fetch = async () => {
+      return new Response('<html><body>Not Found</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      });
+    };
+
+    const diagnostics: any[] = [];
+    const res = await safeFetchUrl('https://example.com/favicon.ico', {
+      fetchFn: mockFetch,
+      onDiagnostic: (d) => diagnostics.push(d),
+    });
+
+    expect(res).toBeNull();
+    expect(diagnostics.some((d) => d.reason === 'not_image')).toBe(true);
+  });
+
+  it('reports http_error on non-200 responses', async () => {
+    const mockFetch: typeof fetch = async () => {
+      return new Response('Server Error', { status: 500 });
+    };
+
+    const diagnostics: any[] = [];
+    const res = await safeFetchUrl('https://example.com/favicon.ico', {
+      fetchFn: mockFetch,
+      onDiagnostic: (d) => diagnostics.push(d),
+    });
+
+    expect(res).toBeNull();
+    expect(diagnostics.some((d) => d.reason === 'http_error' && d.status === 500)).toBe(true);
+  });
+
+  it('reports ssrf_blocked when hostname fails SSRF validation', async () => {
+    const diagnostics: any[] = [];
+    const res = await safeFetchUrl('http://127.0.0.1/favicon.ico', {
+      onDiagnostic: (d) => diagnostics.push(d),
+    });
+
+    expect(res).toBeNull();
+    expect(diagnostics.some((d) => d.reason === 'ssrf_blocked')).toBe(true);
+  });
+});
