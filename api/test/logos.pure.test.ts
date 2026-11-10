@@ -595,3 +595,12 @@ describe('domainLooksLikeCompany', () => {
     expect(domainLooksLikeCompany('wens', 'jobs.werkenvoornederland.nl')).toBe(false);
   });
 });
+
+import { isAtsOrAggregatorHost } from '../src/logos';
+describe('ATS host list', () => {
+  it('covers the biggest shared hosts', () => {
+    for (const h of ['recruiting.paylocity.com', 'x.teamtailor.com', 'jobs.gem.com', 'join.com', 'recruiting.ultipro.com'])
+      expect(isAtsOrAggregatorHost(h)).toBe(true);
+    expect(isAtsOrAggregatorHost('careers.epam.com')).toBe(false);
+  });
+});
