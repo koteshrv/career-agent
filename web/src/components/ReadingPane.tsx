@@ -262,7 +262,13 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             <div className="min-w-0 flex-1">
               <h2 className="text-[19px] font-medium leading-snug tracking-tight text-foreground">{current.title}</h2>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">{current.company}</span>
+                <Link
+                  to={`/companies/${current.company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`}
+                  className="font-medium text-foreground underline-offset-2 hover:underline"
+                  title={`About ${current.company}`}
+                >
+                  {current.company}
+                </Link>
                 {location && <span>· {location}</span>}
                 {current.country_code && (!location || !location.toUpperCase().includes(current.country_code.toUpperCase())) && (
                   <span>· {current.country_code}</span>
