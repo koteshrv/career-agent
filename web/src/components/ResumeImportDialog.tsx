@@ -82,6 +82,7 @@ export function ResumeImportDialog() {
 
   useEffect(() => {
     const onOpen = () => {
+      if (!signedIn) return;
       setResult(null);
       setError(null);
       setFileName(null);
@@ -90,7 +91,7 @@ export function ResumeImportDialog() {
     };
     window.addEventListener('open_onboarding_modal', onOpen);
     return () => window.removeEventListener('open_onboarding_modal', onOpen);
-  }, []);
+  }, [signedIn]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

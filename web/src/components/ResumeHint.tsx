@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { FileText, ArrowRight } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useExtensionStatus } from '../lib/useExtensionStatus';
 import { useStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { useResumes } from '../lib/saas/hooks';
@@ -20,7 +21,7 @@ export interface ResumeHintProps {
 
 /**
  * A gentle Graphite-styled hint showing when the extension is not connected and no resume exists yet.
- * Hides automatically when the extension connects or a resume exists.
+ * Hides automatically when signed out, when the extension connects, or when a resume exists.
  */
 export function ResumeHint({
   to = '/profile#resume',
@@ -29,6 +30,8 @@ export function ResumeHint({
   onClick,
   className,
 }: ResumeHintProps) {
+  const { session } = useAuth();
+  const isSignedIn = Boolean(session);
   const extension = useExtensionStatus();
   const profile = useStoredProfile();
   const profileReady = useProfileReadyForAi();
@@ -44,6 +47,7 @@ export function ResumeHint({
   const show = shouldShowResumeHint({
     isExtensionConnected: extension === true,
     hasResume,
+    isSignedIn,
   });
 
   if (!show) return null;
@@ -63,7 +67,10 @@ export function ResumeHint({
       {onClick ? (
         <button
           type="button"
-          onClick={onClick}
+          onClick={() => {
+            if (!isSignedIn) return;
+            onClick();
+          }}
           className="inline-flex items-center gap-1 font-medium text-primary-text underline-offset-4 hover:underline cursor-pointer"
         >
           <span>{actionLabel}</span>

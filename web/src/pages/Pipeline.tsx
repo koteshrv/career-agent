@@ -1008,6 +1008,7 @@ function ApplicationDetailsDialog({
   if (!app) return null;
 
   const sortedReplies = sortRepliesNewestFirst(app.replies);
+  const totalEvents = sortedReplies.length + (app.appliedDate ? 1 : 0);
 
   const handleAddReply = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1106,7 +1107,7 @@ function ApplicationDetailsDialog({
             />
           </div>
           <div className="flex items-center gap-3 text-muted-foreground">
-            <span>Applied {fmtDay(app.appliedDate)}</span>
+            <span>{app.status !== 'SAVED' ? 'Applied' : 'Added'} {fmtDay(app.appliedDate)}</span>
             {app.url && (
               <a
                 href={app.url}
@@ -1136,6 +1137,7 @@ function ApplicationDetailsDialog({
                 value={replyType}
                 onChange={(e) => setReplyType(e.target.value as ReplyType)}
                 autoFocus={initialFocusLog}
+                className="h-10 font-normal border-border-strong"
               >
                 {REPLY_TYPES.map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
@@ -1148,15 +1150,25 @@ function ApplicationDetailsDialog({
                 required
                 value={replyDate}
                 onChange={(e) => setReplyDate(e.target.value)}
+                className="h-10 font-normal border-border-strong"
               />
             </Field>
-            <Field label="Notes" hint="Optional" className="sm:col-span-2">
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Notes</span>
+                  <span className="text-xs font-normal text-muted-foreground">(optional)</span>
+                </span>
+              }
+              className="sm:col-span-2"
+            >
               <Textarea
                 value={replyNotes}
                 onChange={(e) => setReplyNotes(e.target.value)}
                 placeholder="e.g. Recruiter phone screen scheduled for Thursday, asked about salary expectations and notice period..."
                 maxLength={500}
                 rows={2}
+                className="font-normal"
               />
             </Field>
             <div className="sm:col-span-2 flex justify-end">
@@ -1179,16 +1191,16 @@ function ApplicationDetailsDialog({
             </span>
           </div>
 
-          {sortedReplies.length === 0 ? (
+          {totalEvents === 0 ? (
             <div className="rounded-md border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
-              No replies logged yet. Use the form above to add interview calls, assessments, or updates.
+              No activity recorded yet.
             </div>
           ) : (
-            <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
+            <div className={cn('relative pl-6 space-y-4', totalEvents > 1 && 'before:absolute before:left-[6px] before:top-3 before:bottom-3 before:w-0.5 before:bg-border')}>
               {sortedReplies.map((r) => (
                 <div key={r.id} className="relative group">
                   {/* Timeline dot */}
-                  <div className="absolute -left-6 top-2 size-3.5 rounded-full border-2 border-card bg-foreground/70" />
+                  <div className="absolute -left-6 top-3 size-3.5 rounded-full border-2 border-card bg-foreground/70" />
 
                   {editingId === r.id ? (
                     <form
@@ -1200,6 +1212,7 @@ function ApplicationDetailsDialog({
                           <Select
                             value={editType}
                             onChange={(e) => setEditType(e.target.value as ReplyType)}
+                            className="h-10 font-normal border-border-strong"
                           >
                             {REPLY_TYPES.map((t) => (
                               <option key={t.value} value={t.value}>{t.label}</option>
@@ -1212,15 +1225,24 @@ function ApplicationDetailsDialog({
                             required
                             value={editDate}
                             onChange={(e) => setEditDate(e.target.value)}
+                            className="h-10 font-normal border-border-strong"
                           />
                         </Field>
                       </div>
-                      <Field label="Notes" hint="Optional">
+                      <Field
+                        label={
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>Notes</span>
+                            <span className="text-xs font-normal text-muted-foreground">(optional)</span>
+                          </span>
+                        }
+                      >
                         <Textarea
                           value={editNotes}
                           onChange={(e) => setEditNotes(e.target.value)}
                           maxLength={500}
                           rows={2}
+                          className="font-normal"
                         />
                       </Field>
                       <div className="flex justify-end gap-2">
@@ -1275,25 +1297,27 @@ function ApplicationDetailsDialog({
                   )}
                 </div>
               ))}
-            </div>
-          )}
 
-          {/* Initial timeline event at bottom */}
-          <div className="relative pl-6 pt-1 before:absolute before:left-2 before:top-0 before:bottom-3 before:w-0.5 before:bg-border">
-            <div className="absolute -left-6 top-2.5 size-3.5 rounded-full border-2 border-card bg-dot-blue" />
-            <div className="rounded-md border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-foreground">Application added</span>
-                <span>{fmtDay(app.appliedDate)}</span>
-              </div>
-              <p className="mt-0.5">Stage set to {STATUS_CONFIG[app.status]?.label ?? app.status}</p>
-              {app.notes && (
-                <p className="mt-2 whitespace-pre-wrap text-foreground/80 font-normal italic border-t border-border/40 pt-2">
-                  Note: {app.notes}
-                </p>
+              {/* Initial timeline event at bottom */}
+              {app.appliedDate && (
+                <div className="relative group">
+                  <div className="absolute -left-6 top-3 size-3.5 rounded-full border-2 border-card bg-dot-blue" />
+                  <div className="rounded-md border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-foreground">Application added</span>
+                      <span>{fmtDay(app.appliedDate)}</span>
+                    </div>
+                    <p className="mt-0.5">Stage set to {STATUS_CONFIG[app.status]?.label ?? app.status}</p>
+                    {app.notes && (
+                      <p className="mt-2 whitespace-pre-wrap text-foreground/80 font-normal italic border-t border-border/40 pt-2">
+                        Note: {app.notes}
+                      </p>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
-          </div>
+          )}
         </section>
       </div>
     </Dialog>

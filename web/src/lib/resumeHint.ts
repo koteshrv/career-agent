@@ -3,6 +3,7 @@
 export interface ResumeHintState {
   isExtensionConnected: boolean;
   hasResume: boolean;
+  isSignedIn?: boolean;
 }
 
 export interface CheckHasResumeInput {
@@ -25,9 +26,9 @@ export function checkHasResume(input?: CheckHasResumeInput | null): boolean {
 }
 
 /**
- * Show a gentle resume hint when extension is not connected AND no resume exists.
- * Hide it whenever the extension is connected OR a resume exists.
+ * Show a gentle resume hint when user is signed in, extension is not connected AND no resume exists.
+ * Hide it whenever the user is signed out, the extension is connected, OR a resume exists.
  */
 export function shouldShowResumeHint(state: ResumeHintState): boolean {
-  return !state.isExtensionConnected && !state.hasResume;
+  return Boolean(state.isSignedIn) && !state.isExtensionConnected && !state.hasResume;
 }

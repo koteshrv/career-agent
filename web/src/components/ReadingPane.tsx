@@ -295,18 +295,6 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
             </Button>
             <SaveButton job={current} variant="labelled" />
             <FollowButton company={current.company} size="lg" />
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={() => {
-                addBlockedCompany(current.company);
-                toast(`Hidden postings from ${current.company}`, 'info');
-              }}
-              title={`Hide postings from ${current.company}`}
-            >
-              <EyeOff />
-              <span>Hide company</span>
-            </Button>
           </div>
           </div>
 
