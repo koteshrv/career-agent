@@ -1,6 +1,8 @@
 // @ts-check
 /** @typedef {import('./_types.js').Provider} Provider */
 
+import { fetchJsonWithRetry } from './_http.mjs';
+import { report } from './_slicing.mjs';
 // JibeApply provider — hits the /api/jobs endpoint on the same hostname.
 // Auto-detects from careers_url pattern `https://<slug>.jibeapply.com`.
 // iCIMS acquired Jibe in 2019; some tenants run it on a branded custom
@@ -102,6 +104,7 @@ export default {
     // set `count` to the total rather than the per-page count.
     const pageSize = first.jobs?.length || first.count || DEFAULT_PAGE_SIZE;
     const allJobs = [...(first.jobs ?? [])];
+    let truncated = false;
 
     if (total > pageSize && pageSize > 0) {
       const maxPages = resolveMaxPages(entry);
@@ -116,8 +119,9 @@ export default {
         u2.searchParams.set('page', String(page));
         let json;
         try {
-          json = await ctx.fetchJson(u2.toString(), { redirect: 'error' });
+          json = await fetchJsonWithRetry(ctx, u2.toString(), { redirect: 'error' }, { retries: 2 });
         } catch (err) {
+          truncated = true; // a stopped paging is a partial board, not a complete one (Keysight listed 220 of 805 and looked clean)
           console.error(`⚠️  jibeapply: ${entry.name} page ${page} fetch failed — ${err.message} (returning ${allJobs.length} jobs fetched so far)`);
           break;
         }
@@ -129,6 +133,7 @@ export default {
       // otherwise the user has no way to notice postings are missing from
       // their scan.
       if (Math.ceil(total / pageSize) > maxPages) {
+        truncated = true;
         console.error(
           `⚠️  jibeapply: ${entry.name} has more postings than max_pages allows ` +
           `(fetched ${allJobs.length} of ${total}) — ` +
@@ -137,6 +142,7 @@ export default {
       }
     }
 
-    return parseJibeapplyResponse({ jobs: allJobs }, entry);
+    const jobs = parseJibeapplyResponse({ jobs: allJobs }, entry);
+    return total > 0 ? report(jobs, { total, truncated }) : jobs;
   },
 };
