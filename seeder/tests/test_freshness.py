@@ -306,3 +306,11 @@ def test_board_brake_lets_go_of_a_board_that_lists_fine_but_churned():
     assert d.outcome == "clean" and d.close == fps(100) - fps(60)
     # same churn but the listing shrank to 60% of last run's: still held
     assert decide_board(st(last_listed=500), listed, fps(100), None, False, NOW).outcome == "board_brake"
+
+
+def test_board_brake_trusts_a_listing_that_matches_the_providers_total_but_not_a_collapsed_one():
+    listed = fps(40) | {f"n{i}" for i in range(60)}  # 100 listed (= the total), only 40 of the 100 active are in it
+    assert decide_board(st(last_listed=100), listed, fps(100), None, False, NOW, complete=True).close == fps(100) - fps(40)
+    assert decide_board(st(last_listed=100), listed, fps(100), None, False, NOW).outcome == "board_brake"
+    # a board whose listing collapsed (Autodesk: 1 job, total 1) is not trusted even when it is "complete"
+    assert decide_board(st(last_listed=300), fps(1), fps(100), None, False, NOW, complete=True).outcome != "clean"

@@ -56,7 +56,7 @@ class Decision:
 
 
 def decide_board(s: BoardState, listed: Set[str], active: Set[str], error, truncated, now: datetime,
-                 release: bool = False) -> Decision:
+                 release: bool = False, complete: bool = False) -> Decision:
     """One board's run. Updates `s` in place; closes only what this run proved gone."""
     s.first_run_at = s.first_run_at or now
     d = Decision(s.board, "clean")
@@ -104,7 +104,8 @@ def decide_board(s: BoardState, listed: Set[str], active: Set[str], error, trunc
     # The brake is for a listing that broke, not for a board that churns: once a board is held its stale jobs pile up, the gone share only grows
     # and it stayed held forever (~160 boards, every day since 2026-11-02, Jci/Microsoft/Wipro...). A listing that is as big as last run's and
     # still contains at least half of the active jobs is a working listing: close what is gone (a wrong close is reopened when the job is listed again).
-    working = n >= BRAKE_STABLE * prior and len(active & listed) >= BRAKE_OVERLAP * len(active)
+    # complete: the provider reported a total and we listed all of it (Ericsson, Worley, Ford: 45-58% of the stored jobs were gone, all genuinely).
+    working = n >= BRAKE_STABLE * prior and (complete or len(active & listed) >= BRAKE_OVERLAP * len(active))
     if len(gone) > max(BOARD_BRAKE_MIN, BOARD_BRAKE_PCT * len(active)) and not release and not working:
         d.outcome = "board_brake"  # e.g. the provider changed its URL shape: every job looks gone and new
         return d
@@ -167,8 +168,9 @@ def plan_run(boards: Dict[str, dict], listed: Dict[str, Set[str]], known: Dict[s
         got = listed.get(b, set())
         # A URL another board still lists is not gone, whichever board brought it in first.
         active = by_board.get(b, set()) - (everywhere - got)
+        total = rec.get("total_reported") or 0
         p.decisions.append(decide_board(s, got, active, rec.get("error"), rec.get("truncated"), now,
-                                        release=b in release_boards))
+                                        release=b in release_boards, complete=total > 0 and len(got) >= total))
         # Listed again after we closed it: back it comes. A row a person expired has no event of ours and stays shut.
         p.reopen += sorted(fp for fp in got if db.get(fp, {}).get("status") == "expired" and fp in closed_by_us)
 
