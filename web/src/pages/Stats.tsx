@@ -51,7 +51,29 @@ function Bars({ title, rows, href, fmt = label, limit = 10 }: { title: string; r
   );
 }
 
-function Shell({ h1, sub, jobs, search, loading, failed, children }: { h1: string; sub?: string; jobs?: number; search?: string; loading: boolean; failed: boolean; children?: React.ReactNode }) {
+function Shell({
+  h1,
+  sub,
+  jobs,
+  search,
+  loading,
+  failed,
+  children,
+  about,
+  aboutSource,
+  showAboutSkeleton,
+}: {
+  h1: string;
+  sub?: string;
+  jobs?: number;
+  search?: string;
+  loading: boolean;
+  failed: boolean;
+  children?: React.ReactNode;
+  about?: string;
+  aboutSource?: string;
+  showAboutSkeleton?: boolean;
+}) {
   return (
     <Page width="wide">
       <MarketTabs />
@@ -59,20 +81,67 @@ function Shell({ h1, sub, jobs, search, loading, failed, children }: { h1: strin
       {jobs != null && <p className="mt-3 text-base text-muted-foreground">{n(jobs)} open {sub ?? 'jobs'}.{search && <> <Link to={search} className="font-medium text-primary-text underline underline-offset-4">Browse them</Link></>}</p>}
       {loading && <Skeleton className="mt-3 h-5 w-64" />}
       {failed && <p className="mt-4 text-sm text-muted-foreground">The numbers could not load right now. <Link to="/jobs" className="underline underline-offset-4">Browse jobs</Link> instead.</p>}
+      {showAboutSkeleton && loading && (
+        <div className="mt-6 rounded-lg border border-border/60 bg-card p-4 sm:p-5" aria-hidden="true">
+          <Skeleton className="mb-2.5 h-3.5 w-16" />
+          <Skeleton className="mb-2 h-4 w-full" />
+          <Skeleton className="h-4 w-4/5" />
+        </div>
+      )}
+      {!loading && about && (
+        <section aria-labelledby="about-heading" className="mt-6 rounded-lg border border-border/60 bg-card p-4 sm:p-5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 id="about-heading" className="text-xs font-medium uppercase tracking-wider text-muted-foreground">About</h2>
+            {aboutSource && (
+              <span className="text-[11px] text-muted-foreground/75">
+                {aboutSource === 'computed' ? 'Synthesized from index' : `Source: ${aboutSource}`}
+              </span>
+            )}
+          </div>
+          <p className="text-sm font-normal leading-relaxed text-foreground/90">{about}</p>
+        </section>
+      )}
       <div className="mt-8 grid gap-8 md:grid-cols-2 xl:grid-cols-3">{children}</div>
     </Page>
   );
 }
 
-interface Company { name: string; slug: string; jobs: number; top_skills: KC[]; top_cities: KC[]; top_roles: KC[]; by_category: KC[]; by_seniority: KC[] }
+interface Company {
+  name: string;
+  slug: string;
+  jobs: number;
+  top_skills: KC[];
+  top_cities: KC[];
+  top_roles: KC[];
+  by_category: KC[];
+  by_seniority: KC[];
+  about?: string;
+  about_source?: string;
+}
+
 export function CompanyPage() {
   const { slug = '' } = useParams();
   const { data: d, notFound, failed } = useStat<Company>(`companies/${enc(slug)}`);
-  useDocumentMeta(d ? `${d.name} jobs and hiring: ${n(d.jobs)} open roles | CareerAgent` : null, d ? `${n(d.jobs)} open roles at ${d.name}. Top skills: ${d.top_skills.slice(0, 4).map((s) => s.key).join(', ')}. Top cities: ${d.top_cities.slice(0, 3).map((s) => s.key).join(', ')}.` : null);
+  useDocumentMeta(
+    d ? `${d.name} jobs and hiring: ${n(d.jobs)} open roles | CareerAgent` : null,
+    d
+      ? (d.about || `${n(d.jobs)} open roles at ${d.name}. Top skills: ${d.top_skills.slice(0, 4).map((s) => s.key).join(', ')}. Top cities: ${d.top_cities.slice(0, 3).map((s) => s.key).join(', ')}.`)
+      : null
+  );
   if (notFound) return <NotFound />;
   const co = d?.name ?? '';
   return (
-    <Shell h1={`${co} jobs`} jobs={d?.jobs} sub={`roles at ${co}`} search={d && jobsHref({ company: d.name })} loading={!d && !failed} failed={failed}>
+    <Shell
+      h1={`${co} jobs`}
+      jobs={d?.jobs}
+      sub={`roles at ${co}`}
+      search={d && jobsHref({ company: d.name })}
+      loading={!d && !failed}
+      failed={failed}
+      about={d?.about}
+      aboutSource={d?.about_source}
+      showAboutSkeleton={true}
+    >
       <Bars title="Top skills" rows={d?.top_skills} href={(k) => `/skills/${enc(k)}`} fmt={skillName} />
       <Bars title="Top cities" rows={d?.top_cities} href={(k) => jobsHref({ company: co, location: k })} />
       <Bars title="Top roles" rows={d?.top_roles} href={(k) => jobsHref({ company: co, q: k })} />

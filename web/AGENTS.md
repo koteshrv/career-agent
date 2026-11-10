@@ -3,7 +3,7 @@
 CareerAgent web: the React 19 / Vite / Tailwind v4 site at careeragent.fyi (static build on Cloudflare Pages) plus a separate admin build served by `career-agent-ops`. Talks to `career-agent-api` (`api.careeragent.fyi`, `/v1`) and the Chrome extension (`externally_connectable` bridge).
 
 ## Layout
-- `src/` app: `pages/` routes (router in `App.tsx`), `components/`, `lib/` (`saas/` API client + types, `extensionBridge.ts`), `admin/` admin app, `ssr/` build-time prerender helpers.
+- `src/` app: `pages/` routes (router in `App.tsx`; `Stats.tsx` includes `CompanyPage` with CLS-safe About section), `components/`, `lib/` (`saas/` API client + types, `extensionBridge.ts`), `admin/` admin app, `ssr/` build-time prerender helpers.
 - `admin.html` + `vite.admin.config.ts`: admin build, base `/admin/`, output `dist-admin/`.
 - `functions/`: Pages Functions (`api/geo.ts`, `jobs/[id].ts` crawler HTML, `sitemap.xml.ts`, `sitemap-jobs/`).
 - `public/`: `_headers` (CSP, HSTS), `_redirects` (SPA rewrites; rules beat files, so never cover a built page), `sw.js`, `llms.txt`, sitemaps.
