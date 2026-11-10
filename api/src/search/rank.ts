@@ -10,6 +10,11 @@
  * the more units hit the higher (coverage), then where they hit. Title 10, skills 6, anywhere 3 per unit (a synonym
  * counts 0.85 of that), a whole-phrase hit in the title or text, and a little recency. Whole words only, stemmed:
  * "java" never hits "javascript" (the tsquery is the same one the GIN index uses).
+ *
+ * The english stemmer folds developer/development, engineer/engineering, manager/management, accountant/accounting. Retrieval
+ * keeps the stems (recall), but a title hit only counts as a title hit when the typed word itself is in the title (the
+ * literal form, plural allowed: `xm` below); a stem-only title hit is worth an anywhere hit. So "react developer" lists
+ * "React Developer" before "Java and React Application Development Manager".
  */
 import { CITY_LOOKUP } from './nlquery';
 import { KNOWN_PHRASES, synonymsOf } from './synonyms';
@@ -86,6 +91,13 @@ const slotsOf = (plan: Plan, u: number) => plan.slots.filter((s) => s.unit === u
 const unitTsq = (plan: Plan, u: number): Frag => join(slotsOf(plan, u).filter((s) => s.kind !== 'city').map(tsq), ' || ');
 const cityOf = (plan: Plan, u: number) => slotsOf(plan, u).find((s) => s.kind === 'city')?.city;
 
+/** The literal forms of a typed word that count as "the word itself": it, its plural, its singular. */
+export const surfaceForms = (w: string): string[] => [...new Set([w, `${w}s`, w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : ''].filter(Boolean))];
+/** Unit slot as a tsquery of the 'simple' config (lower-cased, never stemmed): what a title must literally contain. */
+const surfaceTsq = (s: Slot): Frag => s.kind === 'phrase'
+  ? { sql: `phraseto_tsquery('simple', ?)`, params: [s.text] }
+  : join(surfaceForms(s.text).map((f): Frag => ({ sql: `plainto_tsquery('simple', ?)`, params: [f] })), ' || ');
+
 const COLS = {
   body: 'search_tsv',
   // Exactly the expression of idx_jobs_title_tsv, so the planner can use it.
@@ -120,56 +132,83 @@ export function textCond(plan: Plan, units: number[], mode: 'all' | 'any', scope
   return parts.length ? join(parts, ' AND ') : { sql: 'true', params: [] };
 }
 
+/**
+ * The newest k jobs satisfying `cond` among the newest `window` jobs that pass `filterWhere`, as a statement fragment (`SELECT id`).
+ * For a common word this reads the recency index a few thousand rows deep instead of sorting every match (a title hit on
+ * "engineer" is 150,000 rows). It is the exact newest-k only when it returns k rows: fewer means the window was too shallow.
+ * The inner LIMIT stops the planner pushing `cond` below it, so the cost is bounded by `window` whatever the plan.
+ */
+export const windowTier = (filterWhere: string, cond: string, window: number, k: number): string =>
+  `SELECT id FROM (SELECT id, title, cities, COALESCE(posted_at, created_at) AS ts FROM jobs WHERE ${filterWhere}
+     ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${window}) w WHERE ${cond} ORDER BY ts DESC NULLS LAST LIMIT ${k}`;
+
+/** How many of the newest `sample` filtered rows satisfy `cond` (cheap: the newest rows come off the recency index). */
+export const windowHits = (filterWhere: string, cond: string, sample: number): string =>
+  `SELECT count(*)::int AS hits FROM (SELECT title, cities FROM jobs WHERE ${filterWhere} ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST LIMIT ${sample}) w WHERE ${cond}`;
+
+/**
+ * How many of the newest filtered rows to scan to expect `k * 1.4` matches, from `hits` found in the newest `sample` (the real
+ * density: the planner's estimate is 4-8x low for phrases and synonyms). null when there were none, or the word is too rare for
+ * that to be cheap (needs more than `max` rows: the GIN bitmap reads only the matches, the better plan then).
+ */
+export function windowSize(hits: number, sample: number, k: number, max: number): number | null {
+  if (hits < 1) return null;
+  const w = Math.ceil((1.4 * k * sample) / hits);
+  return w <= max ? Math.max(w, sample) : null;
+}
+
 // ---- SQL: per-candidate hit bitmasks ---------------------------------------------------------------------------
 
 /**
  * The FROM-side pieces that give each candidate row (alias j) its hit bitmasks: bit k of tm / sm / am is set when slot k
- * hit in the title / the skills / anywhere (title and skills count as anywhere); pt / pb: the whole phrase in the
- * title / the text. The queries are built once per statement, not per row. Params belong to `joins`.
+ * hit in the title / the skills / anywhere (title and skills count as anywhere); xm: slot k's word itself (not only its
+ * stem) is in the title; pt / pb: the whole phrase in the title / the text. The queries are built once per statement, not per row. Params belong to `joins`.
  */
 export function flagsSql(plan: Plan, a = 'j'): { select: string; joins: string; params: any[] } {
   const params: any[] = [];
   const cols: string[] = [];
   plan.slots.forEach((s, k) => {
     if (s.kind === 'city') { cols.push(`?::text[] AS c${k}`); params.push([s.city]); return; }
-    const f = tsq(s);
-    cols.push(`${f.sql} AS q${k}`); params.push(...f.params);
+    const f = tsq(s), x = surfaceTsq(s);
+    cols.push(`${f.sql} AS q${k}`, `${x.sql} AS x${k}`); params.push(...f.params, ...x.params);
   });
   if (plan.phrase) { cols.push(`phraseto_tsquery('english', ?) AS qp`); params.push(plan.phrase); }
   const bit = (expr: string, k: number) => `((${expr})::int << ${k})`;
-  const t: string[] = [], s: string[] = [], m: string[] = [];
+  const t: string[] = [], s: string[] = [], m: string[] = [], x: string[] = [];
   plan.slots.forEach((sl, k) => {
     if (sl.kind === 'city') {
       const hit = `COALESCE(${a}.cities && q.c${k}, false)`;
-      t.push(bit(hit, k)); s.push(bit(hit, k)); m.push(bit(hit, k));
+      t.push(bit(hit, k)); s.push(bit(hit, k)); m.push(bit(hit, k)); x.push(bit(hit, k));
       return;
     }
     const ti = `COALESCE(d.tt @@ q.q${k}, false)`, si = `COALESCE(d.st @@ q.q${k}, false)`;
-    t.push(bit(ti, k)); s.push(bit(si, k));
+    t.push(bit(ti, k)); s.push(bit(si, k)); x.push(bit(`COALESCE(d.tx @@ q.x${k}, false)`, k));
     m.push(bit(`${ti} OR ${si} OR COALESCE(${a}.search_tsv @@ q.q${k}, false)`, k));
   });
   const or = (xs: string[]) => (xs.length ? xs.join(' | ') : '0');
-  const select = `${or(t)} AS tm, ${or(s)} AS sm, ${or(m)} AS am` + (plan.phrase
+  const select = `${or(t)} AS tm, ${or(s)} AS sm, ${or(m)} AS am, ${or(x)} AS xm` + (plan.phrase
     ? `, COALESCE(d.tt @@ q.qp, false) AS pt, COALESCE(d.tt @@ q.qp OR ${a}.search_tsv @@ q.qp, false) AS pb` : `, false AS pt, false AS pb`);
   const joins = `CROSS JOIN LATERAL (SELECT ${cols.join(', ')}) q
-    CROSS JOIN LATERAL (SELECT to_tsvector('english', ${a}.title) AS tt, to_tsvector('english', array_to_string(${a}.skills, ' ')) AS st) d`;
+    CROSS JOIN LATERAL (SELECT to_tsvector('english', ${a}.title) AS tt, to_tsvector('simple', ${a}.title) AS tx, to_tsvector('english', array_to_string(${a}.skills, ' ')) AS st) d`;
   return { select, joins, params };
 }
 
 // ---- scoring and order -------------------------------------------------------------------------------------------
 
-export interface Cand { id: string; gk: string; company: string; pa: number; tm: number; sm: number; am: number; pt: boolean; pb: boolean }
+/** `xm` absent = every title hit is the literal word. */
+export interface Cand { id: string; gk: string; company: string; pa: number; tm: number; sm: number; am: number; xm?: number; pt: boolean; pb: boolean }
 const PTS = { title: 10, skills: 6, any: 3 };
 const DAY = 86_400_000;
 
 /** Per unit: the best level any of its slots hit (title > skills > anywhere), times that slot's weight. */
-export function unitHits(plan: Plan, c: Pick<Cand, 'tm' | 'sm' | 'am'>, idf?: number[]) {
+export function unitHits(plan: Plan, c: Pick<Cand, 'tm' | 'sm' | 'am' | 'xm'>, idf?: number[]) {
   return plan.units.map((_, u) => {
     let pts = 0, title = false, skills = false, any = false;
     plan.slots.forEach((s, k) => {
       if (s.unit !== u) return;
       const b = 1 << k;
-      const t = (c.tm & b) !== 0, sk = (c.sm & b) !== 0, a = (c.am & b) !== 0;
+      // A title hit by the stem alone ("development" for "developer") is an anywhere hit, not a title hit.
+      const t = (c.tm & b) !== 0 && (c.xm === undefined || (c.xm & b) !== 0), sk = (c.sm & b) !== 0, a = (c.am & b) !== 0;
       title ||= t; skills ||= sk; any ||= a;
       const p = t ? PTS.title : sk ? PTS.skills : a ? PTS.any : 0;
       pts = Math.max(pts, p * s.weight * (idf?.[u] ?? 1));

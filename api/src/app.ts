@@ -20,7 +20,7 @@ import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { parseQuery, type NlFilters } from './search/nlquery';
-import { buildPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, type Cand, type Frag, type Plan } from './search/rank';
+import { buildPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -693,18 +693,27 @@ export const MATCH_POOL = 200;
 const SEARCH_CACHE_MS = 5 * 60_000;
 
 /**
- * The match count, or null when it cannot be had quickly. Two plans, each with a time budget: the LIMIT plan walks an
- * index until it has seen COUNT_CAP + 1 matches (instant for a common word, a walk of the whole table for a rare one),
- * so when it is cancelled the GIN bitmap plan takes over (reads only the matches: instant for a rare word). Before this
- * a rare word with a country (q=nurse&country=US) held the connection for the 10 s statement timeout and answered 500.
+ * The match count, or null when it cannot be had quickly. A text count walks no table: the planner's row estimate (EXPLAIN,
+ * nothing is read) of at least COUNT_SKIP_ROWS matches answers "COUNT_CAP+" at once (an exact count of a common word was 300 ms
+ * warm and 2.5 s cold, reading every match's search vector). Below that, the matches are few enough for the GIN bitmap plan to
+ * read only them; if the estimate was too low and that is cancelled, the LIMIT plan (walks an index until it has seen
+ * COUNT_CAP + 1 matches, instant for a common word) gets a short turn. Each has its own budget, so the count never holds a page back.
  */
-export const COUNT_BUDGET_MS = { limitPlan: 700, bitmapPlan: 1500 };
-function countMatches(sql: string, params: any[], textSearch: boolean): Promise<{ total?: number; n?: number } | null> {
+export const COUNT_BUDGET_MS = { bitmapPlan: 300, limitPlan: 150 };
+export const COUNT_SKIP_ROWS = COUNT_CAP * 10;
+/** The planner's estimate of how many rows `SELECT 1 FROM jobs WHERE <where>` returns, or null when it cannot be had. */
+async function estimateRows(where: string, params: any[]): Promise<number | null> {
+  try {
+    const r = await DB.read(`EXPLAIN (FORMAT JSON) SELECT 1 FROM jobs WHERE ${where}`).bind(...params).all();
+    const rows = Number(r.results[0]?.['QUERY PLAN']?.[0]?.Plan?.['Plan Rows']);
+    return Number.isFinite(rows) ? rows : null;
+  } catch { return null; }
+}
+function countMatches(sql: string, params: any[]): Promise<{ total?: number; n?: number } | null> {
   const stmt = DB.read(sql).bind(...params);
-  if (!textSearch) return stmt.all().then((r) => r.results[0] ?? null);
   return firstWithinBudget([
-    () => stmt.allUsingIndex({ timeoutMs: COUNT_BUDGET_MS.limitPlan }),
     () => stmt.allUsingIndex({ timeoutMs: COUNT_BUDGET_MS.bitmapPlan, bitmapOnly: true }),
+    () => stmt.allUsingIndex({ timeoutMs: COUNT_BUDGET_MS.limitPlan }),
   ]).then((r) => r?.results[0] ?? null);
 }
 
@@ -740,6 +749,11 @@ export interface SearchMeta {
 }
 type SearchResult = { rows: any[]; total: number | null; totalCapped?: boolean; search?: SearchMeta };
 
+/** The common-word shortcut of rankedSearch scans at most this many of the newest rows, and gives up after this long. */
+export const WINDOW_MAX_ROWS = 30_000;
+/** ... sized from how many of the newest WINDOW_SAMPLE_ROWS match, and only tried when the planner expects at least WINDOW_MIN_ESTIMATE title matches. */
+const WINDOW_SAMPLE_ROWS = 3000, WINDOW_MIN_ESTIMATE = 1000;
+const WINDOW_BUDGET_MS = 500;
 /** Each retrieval statement may run this long (SQLSTATE 57014 after it); the search then answers with what it has. */
 export const SEARCH_BUDGET_MS = 3000;
 const NEWEST = `COALESCE(posted_at, created_at) + INTERVAL '0' DESC NULLS LAST`;
@@ -814,8 +828,11 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
 }
 
 /** `COUNT_CAP`-capped count of the jobs a WHERE matches (distinct groups, and rows), within the time budgets of countMatches. */
-const countWhere = (where: string, params: any[]) =>
-  countMatches(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params, true);
+async function countWhere(where: string, params: any[]): Promise<{ total?: number; n?: number } | null> {
+  const est = await estimateRows(where, params);
+  if (est !== null && est >= COUNT_SKIP_ROWS) return { total: COUNT_CAP, n: COUNT_CAP + 1 };
+  return countMatches(`SELECT COUNT(DISTINCT gk)::int AS total, COUNT(*)::int AS n FROM (SELECT ${GROUP_KEY()} AS gk FROM jobs WHERE ${where} LIMIT ${COUNT_CAP + 1}) g`, params);
+}
 
 /** The whole ranked search is cached like any other (same words and filters repeat); each page is a slice of one ranked pool. */
 async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: string; params: any[] }): Promise<SearchResult> {
@@ -828,15 +845,16 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
   let timedOut = false;
 
   // One statement: the newest `k` jobs of each condition (the conditions are tiers or branches), then each candidate's hit bitmasks.
-  const retrieve = async (conds: Frag[], k: number, gated: boolean): Promise<Cand[]> => {
+  // `win`: the single condition is read from the newest `win` filtered rows only (see windowTier), under a short budget.
+  const retrieve = async (conds: Frag[], k: number, gated: boolean, win?: number): Promise<Cand[]> => {
     const flags = flagsSql(plan);
-    const ctes = conds.map((c, i) => `t${i} AS (SELECT id FROM jobs WHERE ${filter.where} AND ${c.sql}${gated && i > 0 ? ` AND (SELECT count(*) FROM t${i - 1}) < ${k}` : ''} ORDER BY ${NEWEST} LIMIT ${k})`);
+    const ctes = conds.map((c, i) => `t${i} AS (${win ? windowTier(filter.where, c.sql, win, k) : `SELECT id FROM jobs WHERE ${filter.where} AND ${c.sql}${gated && i > 0 ? ` AND (SELECT count(*) FROM t${i - 1}) < ${k}` : ''} ORDER BY ${NEWEST} LIMIT ${k}`})`);
     const sql = `WITH ${ctes.join(', ')}, c AS (${conds.map((_, i) => `SELECT id FROM t${i}`).join(' UNION ')})
       SELECT j.id, ${GROUP_KEY('j.')} AS gk, j.company, (EXTRACT(EPOCH FROM COALESCE(j.posted_at, j.created_at)) * 1000)::float8 AS pa, ${flags.select}
       FROM c JOIN jobs j ON j.id = c.id ${flags.joins}`;
     try {
-      const r = await DB.read(sql).bind(...conds.flatMap((c) => [...filter.params, ...c.params]), ...flags.params).allUsingIndex({ timeoutMs: SEARCH_BUDGET_MS });
-      return r.results.map((x: any) => ({ ...x, pa: Number(x.pa), tm: Number(x.tm), sm: Number(x.sm), am: Number(x.am) }));
+      const r = await DB.read(sql).bind(...conds.flatMap((c) => [...filter.params, ...c.params]), ...flags.params).allUsingIndex({ timeoutMs: win ? WINDOW_BUDGET_MS : SEARCH_BUDGET_MS });
+      return r.results.map((x: any) => ({ ...x, pa: Number(x.pa), tm: Number(x.tm), sm: Number(x.sm), am: Number(x.am), xm: Number(x.xm) }));
     } catch (e: any) {
       if (e?.code !== '57014') throw e;
       timedOut = true;
@@ -849,7 +867,20 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
   const allCond = textCond(plan, all, 'all'), titleCond = textCond(plan, all, 'all', 'title');
   const countFull = offset === 0 ? countWhere(`${filter.where} AND ${allCond.sql}`, [...filter.params, ...allCond.params]) : Promise.resolve(null);
   const byId = new Map<string, Cand>();
-  let first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
+  // A common word (the title tier would sort 150,000 matches): the newest K title matches are read from the newest rows through the
+  // recency index (windowTier), the same K the full plan returns. Too few found (the window was too shallow) = the full plan below.
+  let first: Cand[] = [];
+  if (titleCond.sql !== allCond.sql) {
+    const est = await estimateRows(`${filter.where} AND ${titleCond.sql}`, [...filter.params, ...titleCond.params]);
+    let win: number | null = null;
+    if (est !== null && est >= WINDOW_MIN_ESTIMATE) {
+      const h = await DB.read(windowHits(filter.where, titleCond.sql, WINDOW_SAMPLE_ROWS)).bind(...filter.params, ...titleCond.params).allUsingIndex({ timeoutMs: WINDOW_BUDGET_MS }).catch(() => null);
+      win = h ? windowSize(Number(h.results[0]?.hits), WINDOW_SAMPLE_ROWS, K, WINDOW_MAX_ROWS) : null;
+    }
+    if (win) first = await retrieve([titleCond], K, false, win);
+    if (first.length < K) { first = []; timedOut = false; }
+  }
+  if (!first.length) first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
   // Over budget (the text tier of a very common word): the title tier alone is a quick GIN lookup, so answer with that (`partial`).
   if (timedOut && !first.length && titleCond.sql !== allCond.sql) first = await retrieve([titleCond], K, false);
   for (const c of first) byId.set(c.id, c);
