@@ -5,6 +5,7 @@ import {
   HostPolitenessLimiter,
   parseArgs,
   resolveCompanyLogo,
+  seedBundledLogos,
 } from '../scripts/prefetch-logos';
 
 const samplePng = Buffer.from(
@@ -193,5 +194,119 @@ describe('GlobalRateLimiter and HostPolitenessLimiter', () => {
     await Promise.all([op('example.com'), op('example.com'), op('example.com')]);
     expect(maxConcurrent).toBe(1);
     expect(active).toBe(0);
+  });
+});
+
+describe('Guard against wrong guesses in resolveCompanyLogo', () => {
+  function makePng(width: number, height: number): Buffer {
+    const buf = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082',
+      'hex'
+    );
+    buf.writeUInt32BE(width, 16);
+    buf.writeUInt32BE(height, 20);
+    return buf;
+  }
+
+  it('accepts guessed domain when homepage title matches and logo >= 48px', async () => {
+    const validLogo = makePng(64, 64);
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u === 'https://foobartech.com') {
+        return new Response('<html><head><title>FooBar Tech | Modern Cloud</title></head></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      if (u === 'https://foobartech.com/favicon.ico') {
+        return new Response(validLogo, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await resolveCompanyLogo(
+      'foobar tech',
+      [],
+      undefined,
+      { fetchFn: mockFetch, assertSafeHost: async () => {} }
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.domain).toBe('foobartech.com');
+  });
+
+  it('rejects guessed domain when homepage title does not match company name', async () => {
+    const validLogo = makePng(64, 64);
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u === 'https://foobartech.com') {
+        return new Response('<html><head><title>Downtown Auto Repair Shop</title></head></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      if (u === 'https://foobartech.com/favicon.ico') {
+        return new Response(validLogo, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await resolveCompanyLogo(
+      'foobar tech',
+      [],
+      undefined,
+      { fetchFn: mockFetch, assertSafeHost: async () => {} }
+    );
+
+    expect(res.success).toBe(false);
+  });
+
+  it('rejects guessed domain when homepage matches but logo is < 48px', async () => {
+    const tinyLogo = makePng(16, 16);
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u === 'https://foobartech.com') {
+        return new Response('<html><head><title>FooBar Tech | Modern Cloud</title></head></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      if (u === 'https://foobartech.com/favicon.ico') {
+        return new Response(tinyLogo, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await resolveCompanyLogo(
+      'foobar tech',
+      [],
+      undefined,
+      { fetchFn: mockFetch, assertSafeHost: async () => {} }
+    );
+
+    expect(res.success).toBe(false);
+  });
+});
+
+describe('seedBundledLogos', () => {
+  it('reads and validates bundled web logos without errors in dry-run mode', async () => {
+    const res = await seedBundledLogos({
+      write: false,
+      logosJsonPath: '~/career-agent-web/src/data/logos.json',
+      logosDirPath: '~/career-agent-web/public/logos',
+    });
+
+    expect(res.total).toBeGreaterThanOrEqual(280);
+    expect(res.seeded).toBe(res.total);
+    expect(res.errors).toBe(0);
   });
 });
