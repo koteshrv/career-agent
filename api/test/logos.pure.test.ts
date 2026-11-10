@@ -586,3 +586,12 @@ describe('resolveDomainCandidatesDetailed', () => {
     expect(guessed?.isGuessed).toBe(true);
   });
 });
+
+import { domainLooksLikeCompany } from '../src/logos';
+describe('domainLooksLikeCompany', () => {
+  it('matches company labels, rejects unrelated job-board hosts', () => {
+    expect(domainLooksLikeCompany('citi', 'jobs.citi.com')).toBe(true);
+    expect(domainLooksLikeCompany('epam', 'careers.epam.com')).toBe(true);
+    expect(domainLooksLikeCompany('wens', 'jobs.werkenvoornederland.nl')).toBe(false);
+  });
+});
