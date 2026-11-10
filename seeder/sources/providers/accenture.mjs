@@ -5,6 +5,7 @@
 // Auto-detects from accenture careers url e.g. https://www.accenture.com/in-en/careers/jobsearch
 
 import { fetchJsonWithRetry, sleep } from './_http.mjs';
+import { report } from './_slicing.mjs';
 import { htmlToTextFull } from '../detail/_text.mjs';
 
 const PAGE_SIZE = 100;
@@ -66,6 +67,7 @@ export default {
       : [''];
 
     let jobs = [];
+    let truncated = false; // any early stop (error, time budget, page cap) is a partial board, not a complete one
     const started = Date.now();
 
     const fetchPage = (kw, page) => {
@@ -104,6 +106,7 @@ export default {
         if (page > 0 || kw !== keywords[0]) await sleep(INTER_PAGE_DELAY_MS, ctx);
         if (Date.now() - started > TIME_BUDGET_MS) {
           console.warn(`[accenture] stopped at page ${page} after ${Math.round(TIME_BUDGET_MS / 1000)}s to stay inside the caller's timeout (keeping ${jobs.length} jobs)`);
+          truncated = true;
           break;
         }
 
@@ -117,6 +120,7 @@ export default {
             if (ctx.maxPages) throw res.reason; // propagate probe errors
             console.warn(`[accenture] fetch error on keyword "${kw}", page ${batch[i]}:`, res.reason);
             done = true; // keep partial jobs
+            truncated = true;
             break;
           }
           const rows = Array.isArray(res.value?.data) ? res.value.data : [];
@@ -157,6 +161,7 @@ export default {
         page += batch.length;
       }
 
+      if (!done) truncated = true;
       if (!done && page === resolveMaxPages(entry) && !ctxMaxPages) {
         console.warn(`[accenture] raise max_pages on this entry, capped at ${page}`);
       }
@@ -172,6 +177,6 @@ export default {
       }
     }
     
-    return deduped;
+    return truncated ? report(deduped, { truncated: true }) : deduped;
   }
 };

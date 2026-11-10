@@ -74,3 +74,10 @@ test('a row carries its full JD inline (uncapped plain text); rows without one g
   assert.ok(a.description.length > 4000);
   assert.equal('description' in b, false);
 });
+
+test('a page error mid-walk keeps the jobs but flags the board truncated', async () => {
+  const ctx = mockCtx((start) => (start >= 300 ? new Error('HTTP 429') : page(start, 100)));
+  const jobs = await accenture.fetch({ ...entry, max_pages: 400 }, ctx);
+  assert.equal(jobs.length, 300);
+  assert.equal(jobs.truncated, true);
+});
