@@ -52,8 +52,9 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  const { pool } = await import('../src/db');
+  const { pool, bgPool } = await import('../src/db');
   const { redis } = await import('../src/redis');
   await pool.end();
+  await bgPool.end();
   redis.disconnect();
 });
