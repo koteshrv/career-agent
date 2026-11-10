@@ -7,9 +7,10 @@ interface CompanyLogoProps {
   size?: number;
   className?: string;
   fallbackIcon?: React.ReactNode;
+  loading?: 'lazy' | 'eager';
 }
 
-export function CompanyLogo({ name, size = 28, className = "", fallbackIcon }: CompanyLogoProps) {
+export function CompanyLogo({ name, size = 28, className = "", fallbackIcon, loading = "lazy" }: CompanyLogoProps) {
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -39,7 +40,7 @@ export function CompanyLogo({ name, size = 28, className = "", fallbackIcon }: C
         <img
           src={src}
           alt={`${name} logo`}
-          loading="lazy"
+          loading={loading}
           decoding="async"
           className="w-full h-full object-contain p-[12%]"
           onError={() => {

@@ -4,13 +4,10 @@ import { lazy, Suspense, useEffect } from 'react';
 import { Header } from './components/Header';
 import { AnnouncementBanner } from './components/AnnouncementBanner';
 import { BottomTabs } from './components/BottomTabs';
-import { Landing } from './pages/Landing';
-import { CompanyPage, SkillPage, SkillsIndex, InsightPage, InsightsIndex } from './pages/Stats';
 import { BotCheck, Verify } from './components/BotCheck';
 import { WorkspaceFooter } from './components/SiteFooter';
 import { InstallHint } from './components/InstallHint';
 import { ThemeProvider } from './components/ThemeProvider';
-import { ResumeImportDialog } from './components/ResumeImportDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/toast';
 import { hydrateFromExtension, refreshAccount } from './lib/profileStorage';
@@ -23,7 +20,14 @@ import { AuthCallback } from './pages/auth/AuthCallback';
 import { PageSkeleton } from './components/ui/skeleton';
 import { NotFound } from './pages/NotFound';
 
-// Pages other than the landing page and sign-in load on demand.
+// Pages load on demand.
+const Landing = lazy(() => import('./pages/Landing').then((m) => ({ default: m.Landing })));
+const CompanyPage = lazy(() => import('./pages/Stats').then((m) => ({ default: m.CompanyPage })));
+const SkillPage = lazy(() => import('./pages/Stats').then((m) => ({ default: m.SkillPage })));
+const SkillsIndex = lazy(() => import('./pages/Stats').then((m) => ({ default: m.SkillsIndex })));
+const InsightPage = lazy(() => import('./pages/Stats').then((m) => ({ default: m.InsightPage })));
+const InsightsIndex = lazy(() => import('./pages/Stats').then((m) => ({ default: m.InsightsIndex })));
+const ResumeImportDialog = lazy(() => import('./components/ResumeImportDialog').then((m) => ({ default: m.ResumeImportDialog })));
 const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })));
 const SkillCity = lazy(() => import('./pages/SkillCity').then((m) => ({ default: m.SkillCity })));
 const Pipeline = lazy(() => import('./pages/Pipeline').then((m) => ({ default: m.Pipeline })));
@@ -62,6 +66,30 @@ const AccountBilling = lazy(() => import('./pages/account/Billing').then((m) => 
 // Help and blog describe the hosted service (plans, credits, billing), so a self-hosted build leaves them out.
 const HOSTED = import.meta.env.VITE_APP_MODE !== 'selfhosted';
 
+function LandingFallback() {
+  return (
+    <div className="relative flex-1 min-h-0 overflow-y-auto">
+      <div className="flex min-h-full flex-col">
+        <div className="mx-auto flex w-full max-w-[1760px] flex-1 flex-col px-4 sm:px-6 xl:px-10">
+          <div className="w-full flex-1 pt-8 pb-12">
+            <div className="pt-2 sm:pt-8">
+              <div className="relative mx-auto max-w-[760px] text-center">
+                <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">
+                  Every job, straight from the company.
+                </h1>
+                <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
+                  375,000 open roles from 11,000 companies, taken from their own career sites, worldwide, remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
+                </p>
+                <div className="mx-auto mt-8 flex h-16 max-w-[640px] items-center gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   // When the tab regains focus: what another device changed in the account, then what the extension saved meanwhile.
   // (Sign-in loads the account, in AuthProvider.)
@@ -87,12 +115,14 @@ function App() {
                   <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-xs focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">Skip to content</a>
                   <AnnouncementBanner />
                   <Header />
-                  <ResumeImportDialog />
+                  <Suspense fallback={null}>
+                    <ResumeImportDialog />
+                  </Suspense>
                   <ErrorBoundary>
                     <main id="main" tabIndex={-1} className="flex-1 min-h-0 flex flex-col focus:outline-none">
                       <Suspense fallback={<PageSkeleton />}>
                       <Routes>
-                        <Route path="/" element={<Landing />} />
+                        <Route path="/" element={<Suspense fallback={<LandingFallback />}><Landing /></Suspense>} />
                         <Route path="/jobs" element={<Home mode="all" />} />
                         <Route path="/jobs/:id" element={<Home mode="all" />} />
                         <Route path="/jobs/:skill/:city" element={<SkillCity />} />

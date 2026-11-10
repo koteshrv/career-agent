@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { EXTENSION_INSTALL_URL } from '../lib/extensionBridge';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
@@ -30,11 +30,34 @@ const WALL = [
 ];
 /** The same names as one slow row: decorative, hidden from assistive tech, still when motion is reduced. */
 function LogoRow() {
-  const pair = [...WALL, ...WALL];
+  const [showDuplicate, setShowDuplicate] = useState(false);
+  useEffect(() => {
+    const win = window as unknown as {
+      requestIdleCallback?: (f: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const handle = win.requestIdleCallback(() => setShowDuplicate(true));
+      return () => win.cancelIdleCallback?.(handle);
+    }
+    const timer = setTimeout(() => setShowDuplicate(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const items = showDuplicate ? [...WALL, ...WALL] : WALL;
   return (
     <div aria-hidden="true" className="mt-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
       <ul className="ca-drift-x flex w-max gap-3 pr-3">
-        {pair.map((n, i) => <li key={`${n}-${i}`}><CompanyLogo name={n} size={48} className="size-12 rounded-xl border border-border bg-white p-1.5 shadow-sm" /></li>)}
+        {items.map((n, i) => (
+          <li key={`${n}-${i}`}>
+            <CompanyLogo
+              name={n}
+              size={48}
+              loading={i < 6 ? 'eager' : 'lazy'}
+              className="size-12 rounded-xl border border-border bg-white p-1.5 shadow-sm"
+            />
+          </li>
+        ))}
       </ul>
     </div>
   );
@@ -74,43 +97,68 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
         </label>
         <Button type="submit" variant="primary" size="lg" className="h-12 px-6">Search</Button>
       </form>
-      {(categories.length > 0 || places.length > 0) && (
-        <div className="mx-auto mt-6 flex max-w-[760px] flex-wrap justify-center gap-2">
-          <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
-          {places.map((c) => (
-            <Link key={c.code} to={`/jobs?country=${c.code}`} className={chip}>
-              {c.name} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
-            </Link>
-          ))}
-          {categories.map((c) => (
-            <Link key={c.key} to={`/jobs?q=${encodeURIComponent(c.key.replace(/_/g, ' '))}`} className={chip}>
-              {name(c.key)} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
-            </Link>
-          ))}
-        </div>
-      )}
+      <div className="mx-auto mt-6 flex min-h-[192px] sm:min-h-[72px] max-w-[760px] flex-wrap justify-center gap-2">
+        <Link to="/jobs?workplace_type=remote" className={chip}>Remote</Link>
+        {categories.length > 0 || places.length > 0 ? (
+          <>
+            {places.map((c) => (
+              <Link key={c.code} to={`/jobs?country=${c.code}`} className={chip}>
+                {c.name} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
+              </Link>
+            ))}
+            {categories.map((c) => (
+              <Link key={c.key} to={`/jobs?q=${encodeURIComponent(c.key.replace(/_/g, ' '))}`} className={chip}>
+                {name(c.key)} <span className="tabular-nums text-muted-foreground">{n(c.count)}</span>
+              </Link>
+            ))}
+          </>
+        ) : (
+          [100, 140, 130, 110, 105, 115, 160, 120, 150, 135, 95, 105].map((w, i) => (
+            <div
+              key={i}
+              aria-hidden="true"
+              style={{ width: `${w}px` }}
+              className="h-8 rounded-full border border-border/60 bg-card/60 motion-safe:animate-pulse"
+            />
+          ))
+        )}
+      </div>
       <LogoRow />
     </div>
     </div>
   );
 }
 
-/** The catalogue today, from the hourly stats snapshot. Renders nothing until it loads. */
+/** The catalogue today, from the hourly stats snapshot. Reserves space with a skeleton until it loads. */
 function Catalogue({ data }: { data?: Overview }) {
-  if (!data?.jobs) return null;
   const n = (v: number) => v.toLocaleString();
-  const stats: [string, string][] = [[n(data.jobs), 'open jobs'], [n(data.companies), 'companies'], [n(data.sources), 'job platforms'], ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in 24 hours'] as [string, string]] : [])];
+  const stats: [string, string][] = data?.jobs
+    ? [
+        [n(data.jobs), 'open jobs'],
+        [n(data.companies), 'companies'],
+        [n(data.sources), 'job platforms'],
+        ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in 24 hours'] as [string, string]] : []),
+      ]
+    : [
+        [n(SNAPSHOT_TOTALS.active_jobs), 'open jobs'],
+        [n(SNAPSHOT_TOTALS.companies), 'companies'],
+        ['40+', 'job platforms'],
+      ];
   return (
-    <section aria-label="Live totals" className="mx-auto mt-14 max-w-[820px]">
+    <section aria-label="Live totals" className="mx-auto mt-14 max-w-[820px] min-h-[110px]">
       <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-card" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
         {stats.map(([v, label]) => (
           <div key={label} className="px-3 py-5 text-center sm:py-6">
-            <dd className="whitespace-nowrap text-xl font-medium tabular-nums tracking-tight text-foreground min-[420px]:text-2xl sm:text-4xl">{v}</dd>
+            <dd className={cn("whitespace-nowrap text-xl font-medium tabular-nums tracking-tight text-foreground min-[420px]:text-2xl sm:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-muted-foreground")}>{v}</dd>
             <dt className="mt-1 text-xs text-muted-foreground sm:text-sm">{label}</dt>
           </div>
         ))}
       </dl>
-      {data.updated_at && <p className="mt-3 text-center text-xs text-muted-foreground">Counted {new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, straight from company career sites.</p>}
+      <p className="mt-3 text-center text-xs text-muted-foreground">
+        {data?.updated_at
+          ? `Counted ${new Date(data.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, straight from company career sites.`
+          : 'Counted hourly, straight from company career sites.'}
+      </p>
     </section>
   );
 }
