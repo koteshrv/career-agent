@@ -29,11 +29,14 @@ import fs from 'fs';
 import path from 'path';
 import { pool } from '../src/db';
 import {
+  decodeHtmlEntities,
   DOMAIN_OVERRIDES,
   fetchHomepageMeta,
   fetchLogoForDomain,
+  GENERIC_COMPANY_NAMES,
   getImageDimensions,
   isAtsOrAggregatorHost,
+  isGenericCompanyName,
   isValidImage,
   looselyMatchesCompany,
   normalizeCompanyKey,
@@ -41,6 +44,10 @@ import {
   type FetchLogoDiagnostic,
   type FetchLogoOptions,
 } from '../src/logos';
+
+export function cleanCompanyName(name: string): string {
+  return decodeHtmlEntities(name).replace(/\0/g, '').trim().toLowerCase();
+}
 
 export interface CliArgs {
   limit: number;
@@ -186,7 +193,13 @@ export class HostPolitenessLimiter {
   }
 }
 
-export type FailureReason = 'no_domain' | 'ats_only' | 'fetch_failed' | 'not_image';
+export type FailureReason =
+  | 'no_domain'
+  | 'ats_only'
+  | 'fetch_failed'
+  | 'not_image'
+  | 'shared_host'
+  | 'generic_name';
 
 export interface CompanyCandidate {
   company_key: string;
@@ -205,7 +218,89 @@ export interface PrefetchStats {
     ats_only: number;
     fetch_failed: number;
     not_image: number;
+    shared_host: number;
+    generic_name: number;
   };
+}
+
+/**
+ * Safety net tracker: detects shared hosts (>3 claimants in this run or in DB).
+ */
+export class SharedHostTracker {
+  private runClaimants = new Map<string, Set<string>>();
+  public sharedHosts = new Set<string>();
+  private dbCheckedDomains = new Map<string, number>();
+
+  constructor(
+    private readonly getDbClaimantsCount?: (domain: string) => Promise<number>,
+    initialSharedHosts?: Iterable<string>
+  ) {
+    if (initialSharedHosts) {
+      for (const h of initialSharedHosts) {
+        this.sharedHosts.add(h.toLowerCase().trim());
+      }
+    }
+  }
+
+  async isKnownSharedHost(domain: string): Promise<boolean> {
+    const d = domain.toLowerCase().trim();
+    if (this.sharedHosts.has(d)) return true;
+
+    if (this.getDbClaimantsCount) {
+      let count = this.dbCheckedDomains.get(d);
+      if (count === undefined) {
+        count = await this.getDbClaimantsCount(d);
+        this.dbCheckedDomains.set(d, count);
+      }
+      if (count > 3) {
+        this.sharedHosts.add(d);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async recordAndCheck(domain: string, companyKey: string): Promise<{ isShared: boolean; count: number }> {
+    const d = domain.toLowerCase().trim();
+    const key = cleanCompanyName(companyKey);
+
+    if (await this.isKnownSharedHost(d)) {
+      let claimants = this.runClaimants.get(d);
+      if (!claimants) {
+        claimants = new Set<string>();
+        this.runClaimants.set(d, claimants);
+      }
+      claimants.add(key);
+      const dbCount = this.dbCheckedDomains.get(d) || 0;
+      return { isShared: true, count: Math.max(dbCount, claimants.size) };
+    }
+
+    let claimants = this.runClaimants.get(d);
+    if (!claimants) {
+      claimants = new Set<string>();
+      this.runClaimants.set(d, claimants);
+    }
+    claimants.add(key);
+
+    if (claimants.size > 3) {
+      this.sharedHosts.add(d);
+      return { isShared: true, count: claimants.size };
+    }
+
+    return { isShared: false, count: claimants.size };
+  }
+
+  getClaimants(domain: string): Set<string> {
+    return this.runClaimants.get(domain.toLowerCase().trim()) || new Set();
+  }
+
+  getAllSharedHosts(): string[] {
+    return Array.from(this.sharedHosts);
+  }
+
+  getRunClaimantsMap(): Map<string, Set<string>> {
+    return this.runClaimants;
+  }
 }
 
 export function classifyFailureWithoutCandidates(rawJobUrls: string[]): FailureReason {
@@ -230,6 +325,7 @@ export async function resolveCompanyLogo(
     fetchFn?: typeof fetch;
     assertSafeHost?: (hostname: string) => Promise<void>;
     verbose?: boolean;
+    sharedHostTracker?: SharedHostTracker;
   } = {}
 ): Promise<{
   success: boolean;
@@ -238,14 +334,22 @@ export async function resolveCompanyLogo(
   source?: 'direct' | 'google';
   fetched?: { contentType: string; bytes: Buffer };
 }> {
-  const detailedCandidates = resolveDomainCandidatesDetailed(companyKey, jobRows, seedDomain);
+  const cleanKey = cleanCompanyName(companyKey);
+  if (isGenericCompanyName(cleanKey)) {
+    if (opts.verbose) {
+      console.log(`[${companyKey}] Skipped generic company name: ${cleanKey}`);
+    }
+    return { success: false, reason: 'generic_name' };
+  }
+
+  const detailedCandidates = resolveDomainCandidatesDetailed(cleanKey, jobRows, seedDomain);
   const rawUrls = jobRows.flatMap((r) => [r.apply_url, r.url]).filter(Boolean) as string[];
   const fallbackFailure = classifyFailureWithoutCandidates(rawUrls);
 
   // If no candidates at all
   if (detailedCandidates.length === 0) {
     if (opts.verbose) {
-      console.log(`[${companyKey}] FAILED: ${fallbackFailure} (candidates: 0, jobUrls: ${rawUrls.length})`);
+      console.log(`[${cleanKey}] FAILED: ${fallbackFailure} (candidates: 0, jobUrls: ${rawUrls.length})`);
     }
     return { success: false, reason: fallbackFailure };
   }
@@ -271,12 +375,12 @@ export async function resolveCompanyLogo(
       const meta = await fetchHomepageMeta(item.domain, fetchOpts);
       const titleMatch =
         meta &&
-        (looselyMatchesCompany(companyKey, meta.title || '') ||
-          looselyMatchesCompany(companyKey, meta.ogSiteName || ''));
+        (looselyMatchesCompany(cleanKey, meta.title || '') ||
+          looselyMatchesCompany(cleanKey, meta.ogSiteName || ''));
 
       if (!titleMatch) {
         if (opts.verbose) {
-          console.log(`[${companyKey}] Rejected guessed domain ${item.domain}: title mismatch ("${meta?.title || ''}")`);
+          console.log(`[${cleanKey}] Rejected guessed domain ${item.domain}: title mismatch ("${meta?.title || ''}")`);
         }
         continue;
       }
@@ -291,13 +395,22 @@ export async function resolveCompanyLogo(
       const dims = getImageDimensions(fetched.bytes);
       if (!dims || dims.width < 48 || dims.height < 48) {
         if (opts.verbose) {
-          console.log(`[${companyKey}] Rejected guessed domain ${item.domain}: logo < 48px (${dims?.width}x${dims?.height})`);
+          console.log(`[${cleanKey}] Rejected guessed domain ${item.domain}: logo < 48px (${dims?.width}x${dims?.height})`);
         }
         continue;
       }
 
+      // Check shared host safety net
+      if (opts.sharedHostTracker) {
+        const check = await opts.sharedHostTracker.recordAndCheck(item.domain, cleanKey);
+        if (check.isShared) {
+          console.warn(`[shared_host] Detected shared domain: ${item.domain} (claimed by ${check.count} companies)`);
+          return { success: false, reason: 'shared_host', domain: item.domain };
+        }
+      }
+
       if (opts.verbose) {
-        console.log(`[${companyKey}] HIT (guessed verified): ${item.domain} via ${fetched.source} (${fetched.contentType}, ${fetched.bytes.length} bytes, ${dims.width}x${dims.height})`);
+        console.log(`[${cleanKey}] HIT (guessed verified): ${item.domain} via ${fetched.source} (${fetched.contentType}, ${fetched.bytes.length} bytes, ${dims.width}x${dims.height})`);
       }
 
       return {
@@ -310,8 +423,17 @@ export async function resolveCompanyLogo(
       // Real job-row domain or seedDomain
       const fetched = await fetchLogoForDomain(item.domain, fetchOpts);
       if (fetched) {
+        // Check shared host safety net
+        if (opts.sharedHostTracker) {
+          const check = await opts.sharedHostTracker.recordAndCheck(item.domain, cleanKey);
+          if (check.isShared) {
+            console.warn(`[shared_host] Detected shared domain: ${item.domain} (claimed by ${check.count} companies)`);
+            return { success: false, reason: 'shared_host', domain: item.domain };
+          }
+        }
+
         if (opts.verbose) {
-          console.log(`[${companyKey}] HIT (job/seed): ${item.domain} via ${fetched.source} (${fetched.contentType}, ${fetched.bytes.length} bytes)`);
+          console.log(`[${cleanKey}] HIT (job/seed): ${item.domain} via ${fetched.source} (${fetched.contentType}, ${fetched.bytes.length} bytes)`);
         }
         return {
           success: true,
@@ -352,6 +474,7 @@ export async function selectEligibleCompanies(
       AND cl.fetched_at > NOW() - INTERVAL '30 days'
     WHERE j.status = 'active'
       AND j.is_flagged = false
+      AND lower(trim(j.company)) NOT IN ('apply', 'careers', 'jobs', 'empleos', 'nc')
       AND cl.company_key IS NULL
     GROUP BY lower(trim(j.company))
     HAVING count(*) >= 3
@@ -374,7 +497,7 @@ export async function selectEligibleCompanies(
   }
 
   const { rows } = await pool.query(sql, params);
-  return rows;
+  return rows.filter((r) => !isGenericCompanyName(r.company_key));
 }
 
 export async function processCompany(
@@ -383,25 +506,45 @@ export async function processCompany(
     fetchFn?: typeof fetch;
     write: boolean;
     verbose?: boolean;
+    tracker?: SharedHostTracker;
   }
 ): Promise<{ success: boolean; reason?: FailureReason; domain?: string; source?: 'direct' | 'google' }> {
+  const cleanKey = cleanCompanyName(companyKey);
+  if (isGenericCompanyName(cleanKey)) {
+    if (opts.verbose) console.log(`[${companyKey}] Skipped generic company name: ${cleanKey}`);
+    return { success: false, reason: 'generic_name' };
+  }
+
   // 1. Check company_domains override first
   const { rows: domainRows } = await pool.query<{ domain: string }>(
     `SELECT domain FROM company_domains WHERE company_key = $1`,
-    [companyKey]
+    [cleanKey]
   ).catch(() => ({ rows: [] }));
   const seedDomain = domainRows[0]?.domain;
 
   // 2. Fetch up to 5 job URLs for domain resolution
-  const { rows: jobRows } = await pool.query<{ apply_url: string | null; url: string | null }>(
+  let { rows: jobRows } = await pool.query<{ apply_url: string | null; url: string | null }>(
     `SELECT apply_url, url FROM jobs
      WHERE LOWER(TRIM(company)) = $1 AND status = 'active' AND is_flagged = false
      ORDER BY posted_at DESC NULLS LAST, created_at DESC
      LIMIT 5`,
     [companyKey]
   );
+  if (jobRows.length === 0 && companyKey !== cleanKey) {
+    const { rows: retryRows } = await pool.query<{ apply_url: string | null; url: string | null }>(
+      `SELECT apply_url, url FROM jobs
+       WHERE LOWER(TRIM(company)) = $1 AND status = 'active' AND is_flagged = false
+       ORDER BY posted_at DESC NULLS LAST, created_at DESC
+       LIMIT 5`,
+      [cleanKey]
+    );
+    jobRows = retryRows;
+  }
 
-  const result = await resolveCompanyLogo(companyKey, jobRows, seedDomain, opts);
+  const result = await resolveCompanyLogo(cleanKey, jobRows, seedDomain, {
+    ...opts,
+    sharedHostTracker: opts.tracker,
+  });
 
   if (opts.write) {
     if (result.success && result.fetched && result.domain) {
@@ -409,7 +552,7 @@ export async function processCompany(
         `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
          VALUES ($1, $2, $3, NOW(), FALSE)
          ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
-        [companyKey, result.fetched.contentType, result.fetched.bytes]
+        [cleanKey, result.fetched.contentType, result.fetched.bytes]
       ).catch(() => {});
 
       await pool.query(
@@ -417,19 +560,66 @@ export async function processCompany(
          VALUES ($1, $2, $3)
          ON CONFLICT (company_key) DO UPDATE SET domain = EXCLUDED.domain, source = EXCLUDED.source
          WHERE company_domains.source NOT IN ('manual', 'curated')`,
-        [companyKey, result.domain, result.source || 'direct']
+        [cleanKey, result.domain, result.source || 'direct']
       ).catch(() => {});
-    } else {
+    } else if (result.reason !== 'shared_host') {
+      // Do not store if it failed because it is a shared host!
       await pool.query(
         `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
          VALUES ($1, NULL, NULL, NOW(), TRUE)
          ON CONFLICT (company_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, not_found = TRUE, bytes = NULL, content_type = NULL`,
-        [companyKey]
+        [cleanKey]
       ).catch(() => {});
     }
   }
 
   return { success: result.success, reason: result.reason, domain: result.domain, source: result.source };
+}
+
+/**
+ * Re-checks chunk pairs for any domain shared by >3 companies.
+ * Deletes any company_domains/company_logos rows written for shared domains.
+ */
+export async function cleanupChunkSharedDomains(
+  chunkPairs: Array<{ company: string; domain: string }>,
+  write: boolean,
+  tracker?: SharedHostTracker
+): Promise<Array<{ domain: string; deletedCompanies: string[] }>> {
+  const domainToCompanies = new Map<string, string[]>();
+  for (const p of chunkPairs) {
+    const d = p.domain.toLowerCase().trim();
+    const list = domainToCompanies.get(d) || [];
+    list.push(p.company);
+    domainToCompanies.set(d, list);
+  }
+
+  const cleaned: Array<{ domain: string; deletedCompanies: string[] }> = [];
+
+  for (const [domain, companies] of domainToCompanies.entries()) {
+    let isShared = companies.length > 3 || (tracker ? tracker.sharedHosts.has(domain) : false);
+
+    if (!isShared) {
+      const { rows } = await pool.query<{ count: string }>(
+        `SELECT count(DISTINCT company_key)::int as count FROM company_domains WHERE lower(trim(domain)) = $1`,
+        [domain]
+      ).catch(() => ({ rows: [{ count: '0' }] }));
+      const dbCount = parseInt(rows[0]?.count || '0', 10);
+      if (dbCount > 3) isShared = true;
+    }
+
+    if (isShared) {
+      console.warn(`[shared_host_cleanup] Domain '${domain}' is shared by >3 companies. Cleaning up rows...`);
+      if (write) {
+        for (const comp of companies) {
+          await pool.query(`DELETE FROM company_domains WHERE company_key = $1 AND domain = $2`, [comp, domain]).catch(() => {});
+          await pool.query(`DELETE FROM company_logos WHERE company_key = $1`, [comp]).catch(() => {});
+        }
+      }
+      cleaned.push({ domain, deletedCompanies: companies });
+    }
+  }
+
+  return cleaned;
 }
 
 /**
@@ -575,6 +765,24 @@ export async function main() {
     return await hostLimiter.runWithHost(host, () => globalThis.fetch(url, init));
   };
 
+  // Setup shared host tracker
+  const getDbDomainClaimants = async (domain: string): Promise<number> => {
+    const { rows } = await pool.query<{ count: string }>(
+      `SELECT count(DISTINCT company_key)::int as count FROM company_domains WHERE lower(trim(domain)) = $1`,
+      [domain.toLowerCase().trim()]
+    ).catch(() => ({ rows: [{ count: '0' }] }));
+    return parseInt(rows[0]?.count || '0', 10);
+  };
+
+  const { rows: sharedRows } = await pool.query<{ domain: string }>(
+    `SELECT lower(trim(domain)) AS domain
+     FROM company_domains
+     GROUP BY lower(trim(domain))
+     HAVING count(DISTINCT company_key) > 3`
+  ).catch(() => ({ rows: [] }));
+  const initialShared = new Set<string>(sharedRows.map((r) => r.domain));
+  const tracker = new SharedHostTracker(getDbDomainClaimants, initialShared);
+
   const stats: PrefetchStats = {
     total: candidates.length,
     hits: 0,
@@ -587,10 +795,13 @@ export async function main() {
       ats_only: 0,
       fetch_failed: 0,
       not_image: 0,
+      shared_host: 0,
+      generic_name: 0,
     },
   };
 
   const sampledPairs: Array<{ company: string; domain: string; source: string }> = [];
+  const successfulChunkPairs: Array<{ company: string; domain: string }> = [];
 
   let processedCount = 0;
   const startTime = Date.now();
@@ -608,6 +819,7 @@ export async function main() {
           fetchFn: politeFetch,
           write: cliArgs.write,
           verbose: cliArgs.verbose,
+          tracker,
         });
 
         if (result.success && result.domain) {
@@ -617,7 +829,8 @@ export async function main() {
           } else {
             stats.sources.direct++;
           }
-          if (sampledPairs.length < 30) {
+          successfulChunkPairs.push({ company: cleanCompanyName(key), domain: result.domain });
+          if (sampledPairs.length < 50) {
             sampledPairs.push({ company: key, domain: result.domain, source: result.source || 'direct' });
           }
         } else if (result.reason) {
@@ -644,6 +857,17 @@ export async function main() {
   await Promise.all(workers);
   process.stdout.write('\n\n');
 
+  // Step (4): Re-check pairs of this chunk for any domain shared by >3 companies
+  const cleanedShared = await cleanupChunkSharedDomains(successfulChunkPairs, cliArgs.write, tracker);
+  if (cleanedShared.length > 0) {
+    console.log(`[shared_host_cleanup] Removed shared hosts written during run:`);
+    for (const c of cleanedShared) {
+      console.log(`  - Domain: ${c.domain} (${c.deletedCompanies.length} companies: ${c.deletedCompanies.slice(0, 5).join(', ')}${c.deletedCompanies.length > 5 ? '...' : ''})`);
+      stats.hits -= c.deletedCompanies.length;
+      stats.failures.shared_host += c.deletedCompanies.length;
+    }
+  }
+
   // Print final summary report
   const elapsedTotal = ((Date.now() - startTime) / 1000).toFixed(1);
   const totalProcessed = processedCount;
@@ -669,6 +893,8 @@ export async function main() {
   console.log(`  - no_domain:     ${stats.failures.no_domain.toString().padStart(5)} (${pctOfFailures(stats.failures.no_domain).padStart(5)}% of failures, ${pctOfTotal(stats.failures.no_domain).padStart(5)}% of total)`);
   console.log(`  - fetch_failed:  ${stats.failures.fetch_failed.toString().padStart(5)} (${pctOfFailures(stats.failures.fetch_failed).padStart(5)}% of failures, ${pctOfTotal(stats.failures.fetch_failed).padStart(5)}% of total)`);
   console.log(`  - not_image:     ${stats.failures.not_image.toString().padStart(5)} (${pctOfFailures(stats.failures.not_image).padStart(5)}% of failures, ${pctOfTotal(stats.failures.not_image).padStart(5)}% of total)`);
+  console.log(`  - shared_host:   ${stats.failures.shared_host.toString().padStart(5)} (${pctOfFailures(stats.failures.shared_host).padStart(5)}% of failures, ${pctOfTotal(stats.failures.shared_host).padStart(5)}% of total)`);
+  console.log(`  - generic_name:  ${stats.failures.generic_name.toString().padStart(5)} (${pctOfFailures(stats.failures.generic_name).padStart(5)}% of failures, ${pctOfTotal(stats.failures.generic_name).padStart(5)}% of total)`);
   console.log('------------------------------------------------------------');
   console.log('Sampled (Company, Domain, Source) Pairs:');
   sampledPairs.slice(0, 25).forEach((p, idx) => {

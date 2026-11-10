@@ -2,12 +2,20 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   classifyFailureWithoutCandidates,
+  cleanCompanyName,
+  cleanupChunkSharedDomains,
   GlobalRateLimiter,
   HostPolitenessLimiter,
   parseArgs,
   resolveCompanyLogo,
   seedBundledLogos,
+  SharedHostTracker,
 } from '../scripts/prefetch-logos';
+import {
+  decodeHtmlEntities,
+  isGenericCompanyName,
+  normalizeCompanyKey,
+} from '../src/logos';
 
 const samplePng = Buffer.from(
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082',
@@ -310,5 +318,152 @@ describe('seedBundledLogos', () => {
     expect(res.total).toBeGreaterThanOrEqual(280);
     expect(res.seeded).toBe(res.total);
     expect(res.errors).toBe(0);
+  });
+});
+
+describe('HTML entity decoding and generic company names', () => {
+  it('decodes HTML entities in company names', () => {
+    expect(decodeHtmlEntities('Johnson &amp; Johnson')).toBe('Johnson & Johnson');
+    expect(decodeHtmlEntities('AT&amp;T')).toBe('AT&T');
+    expect(decodeHtmlEntities('Ben &amp; Jerry&#39;s')).toBe("Ben & Jerry's");
+    expect(decodeHtmlEntities('Marks &amp; Spencer')).toBe('Marks & Spencer');
+    expect(decodeHtmlEntities('A &quot;Quote&quot; &lt;Test&gt;')).toBe('A "Quote" <Test>');
+  });
+
+  it('normalizeCompanyKey and cleanCompanyName decode HTML entities', () => {
+    expect(normalizeCompanyKey('Johnson &amp; Johnson')).toBe('johnson & johnson');
+    expect(cleanCompanyName('  Johnson &amp; Johnson  ')).toBe('johnson & johnson');
+    expect(normalizeCompanyKey('AT&amp;T')).toBe('at&t');
+  });
+
+  it('identifies generic company names (apply, careers, jobs, empleos, nc)', () => {
+    for (const name of ['apply', 'Apply', 'careers', 'Careers', 'jobs', 'JOBS', 'empleos', 'Empleos', 'nc', 'NC']) {
+      expect(isGenericCompanyName(name)).toBe(true);
+    }
+    expect(isGenericCompanyName('Google')).toBe(false);
+    expect(isGenericCompanyName('Stripe')).toBe(false);
+    expect(isGenericCompanyName('Razorpay')).toBe(false);
+  });
+
+  it('resolveCompanyLogo skips generic company names immediately', async () => {
+    for (const generic of ['apply', 'careers', 'jobs', 'empleos', 'nc']) {
+      const res = await resolveCompanyLogo(generic, [{ apply_url: 'https://example.com/apply', url: null }], undefined);
+      expect(res.success).toBe(false);
+      expect(res.reason).toBe('generic_name');
+    }
+  });
+
+  it('resolveCompanyLogo decodes HTML entities before resolving domains', async () => {
+    const mockFetch: typeof fetch = async (url) => {
+      const parsed = new URL(String(url));
+      if (parsed.hostname === 'johnsonjohnson.com') {
+        return new Response(samplePng, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await resolveCompanyLogo(
+      'Johnson &amp; Johnson',
+      [{ apply_url: 'https://johnsonjohnson.com/careers/1', url: null }],
+      undefined,
+      { fetchFn: mockFetch, assertSafeHost: async () => {} }
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.domain).toBe('johnsonjohnson.com');
+  });
+});
+
+describe('SharedHostTracker safety net', () => {
+  it('allows domain claimed by <= 3 companies in the same run', async () => {
+    const tracker = new SharedHostTracker();
+    const c1 = await tracker.recordAndCheck('mycorp.com', 'company-1');
+    expect(c1.isShared).toBe(false);
+    expect(c1.count).toBe(1);
+
+    const c2 = await tracker.recordAndCheck('mycorp.com', 'company-2');
+    expect(c2.isShared).toBe(false);
+    expect(c2.count).toBe(2);
+
+    const c3 = await tracker.recordAndCheck('mycorp.com', 'company-3');
+    expect(c3.isShared).toBe(false);
+    expect(c3.count).toBe(3);
+  });
+
+  it('flags domain as shared host when claimed by > 3 companies in the same run', async () => {
+    const tracker = new SharedHostTracker();
+    await tracker.recordAndCheck('shared-portal.com', 'company-1');
+    await tracker.recordAndCheck('shared-portal.com', 'company-2');
+    await tracker.recordAndCheck('shared-portal.com', 'company-3');
+
+    // 4th company triggers shared host threshold
+    const c4 = await tracker.recordAndCheck('shared-portal.com', 'company-4');
+    expect(c4.isShared).toBe(true);
+    expect(c4.count).toBe(4);
+    expect(tracker.sharedHosts.has('shared-portal.com')).toBe(true);
+
+    // Subsequent company is immediately flagged
+    const c5 = await tracker.recordAndCheck('shared-portal.com', 'company-5');
+    expect(c5.isShared).toBe(true);
+  });
+
+  it('flags domain if already in company_domains for > 3 companies', async () => {
+    const mockDbLookup = async (domain: string) => (domain === 'existing-shared.com' ? 5 : 1);
+    const tracker = new SharedHostTracker(mockDbLookup);
+
+    const res = await tracker.recordAndCheck('existing-shared.com', 'new-company');
+    expect(res.isShared).toBe(true);
+    expect(res.count).toBe(5);
+    expect(tracker.sharedHosts.has('existing-shared.com')).toBe(true);
+  });
+
+  it('resolveCompanyLogo rejects shared host and counts under shared_host', async () => {
+    const tracker = new SharedHostTracker();
+    const mockFetch: typeof fetch = async () => {
+      return new Response(samplePng, {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      });
+    };
+
+    // First 3 companies claim custom-board.org
+    for (let i = 1; i <= 3; i++) {
+      const res = await resolveCompanyLogo(
+        `corp-${i}`,
+        [{ apply_url: 'https://custom-board.org/apply', url: null }],
+        undefined,
+        { fetchFn: mockFetch, assertSafeHost: async () => {}, sharedHostTracker: tracker }
+      );
+      expect(res.success).toBe(true);
+    }
+
+    // 4th company attempts to claim custom-board.org -> rejected as shared host
+    const res4 = await resolveCompanyLogo(
+      'corp-4',
+      [{ apply_url: 'https://custom-board.org/apply', url: null }],
+      undefined,
+      { fetchFn: mockFetch, assertSafeHost: async () => {}, sharedHostTracker: tracker }
+    );
+    expect(res4.success).toBe(false);
+    expect(res4.reason).toBe('shared_host');
+    expect(res4.domain).toBe('custom-board.org');
+  });
+
+  it('cleanupChunkSharedDomains identifies domains with > 3 claimants', async () => {
+    const chunkPairs = [
+      { company: 'c1', domain: 'shared.org' },
+      { company: 'c2', domain: 'shared.org' },
+      { company: 'c3', domain: 'shared.org' },
+      { company: 'c4', domain: 'shared.org' },
+      { company: 'c5', domain: 'unique.com' },
+    ];
+
+    const cleaned = await cleanupChunkSharedDomains(chunkPairs, false);
+    expect(cleaned.length).toBe(1);
+    expect(cleaned[0].domain).toBe('shared.org');
+    expect(cleaned[0].deletedCompanies).toEqual(['c1', 'c2', 'c3', 'c4']);
   });
 });
