@@ -76,7 +76,7 @@ describe('GET /v1/logos/:company (DB integration)', () => {
     const jobId = crypto.randomUUID();
     await pool.query(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, apply_url, raw_description, status, is_flagged)
-       VALUES ($1, $2, 'Acme Direct', 'Engineer', 'https://boards.greenhouse.io/acme', 'https://example.com/apply', 'desc', 'active', false)`,
+       VALUES ($1, $2, 'Example Direct', 'Engineer', 'https://boards.greenhouse.io/acme', 'https://example.com/apply', 'desc', 'active', false)`,
       [jobId, `fp-${jobId}`]
     );
 
@@ -92,14 +92,14 @@ describe('GET /v1/logos/:company (DB integration)', () => {
       return new Response('Not found', { status: 404 });
     });
 
-    const res = await app.inject({ method: 'GET', url: '/v1/logos/acme%20direct' });
+    const res = await app.inject({ method: 'GET', url: '/v1/logos/example%20direct' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('image/png');
     expect(fetchCount).toBeGreaterThanOrEqual(1);
 
     // Second call should hit DB cache and not invoke fetchOverride again
     const beforeCount = fetchCount;
-    const resCached = await app.inject({ method: 'GET', url: '/v1/logos/acme%20direct' });
+    const resCached = await app.inject({ method: 'GET', url: '/v1/logos/example%20direct' });
     expect(resCached.statusCode).toBe(200);
     expect(fetchCount).toBe(beforeCount);
   });
