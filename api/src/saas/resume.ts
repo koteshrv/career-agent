@@ -330,7 +330,7 @@ async function rendering(userId: string, reply: FastifyReply, run: () => Promise
     reply.header('Cache-Control', 'no-store').header('Content-Disposition', 'inline; filename="resume.pdf"');
     return reply.type('application/pdf').send(pdf);
   } catch (err) {
-    if (err instanceof RenderUnavailable) throw new SaasError(503, 'render_unavailable', 'PDF rendering is not available on this server yet.');
+    if (err instanceof RenderUnavailable) throw new SaasError(503, 'render_unavailable', /busy/.test(err.message) ? 'PDF rendering is busy right now. Please try again in a moment.' : 'PDF rendering is not available on this server yet.');
     if (err instanceof LatexError) throw new SaasError(422, 'latex_error', `Your LaTeX did not compile: ${err.message}`);
     reply.log.error({ err: (err as Error).message }, 'resume render failed');
     throw new SaasError(500, 'render_failed', 'The PDF could not be made. Please try again.');

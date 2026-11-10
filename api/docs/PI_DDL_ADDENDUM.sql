@@ -62,3 +62,7 @@ CREATE TABLE IF NOT EXISTS company_domains (
     source TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 0073_drop_redundant_jobs_indexes: DDL does not replicate, so drop these on the Pi too (already done on the live Pi).
+DROP INDEX IF EXISTS idx_jobs_fingerprint;
+DROP INDEX IF EXISTS idx_jobs_status_active;

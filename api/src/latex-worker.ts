@@ -44,6 +44,8 @@ createServer((req, res) => {
     const problem = latexProblem(tex);
     if (problem) return json(res, 400, { error: problem });
     if (!(await acquire())) return json(res, 503, { error: 'busy' });
+    // The client gave up while queued: don't burn a core compiling for nobody.
+    if (res.destroyed) { release(); return; }
     try {
       const pdf = await runPdflatex(tex);
       res.writeHead(200, { 'content-type': 'application/pdf' }).end(pdf);
