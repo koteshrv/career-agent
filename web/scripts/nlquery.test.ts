@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuery } from '../src/lib/nlquery.ts';
+import { parseQuery, detectBox } from '../src/lib/nlquery.ts';
 import { chipsFromParams, dropParams, filtersToParams, passes } from '../src/lib/searchFilters.ts';
 
 test('a sentence becomes chips and leftover text', () => {
@@ -35,4 +35,17 @@ test('client filter keeps jobs whose data is missing and drops the ones that con
 test('"20+ lpa" (plus before the unit) is a salary floor', () => {
   for (const q of ['senior react developer in pune, 20+ lpa, remote', 'backend 20+ LPA', 'java 20 lpa+']) assert.equal(parseQuery(q).filters.salary_lpa_min, 20, q);
   assert.equal(parseQuery('react developer 20+ lpa').text, 'developer');
+});
+
+test('the search box takes out only a place, experience and remote; every other word stays text', () => {
+  const r = detectBox('azure apim pune 3 years remote');
+  assert.deepEqual(r.filters.cities, ['Pune']);
+  assert.equal(r.filters.yoe_min, 3);
+  assert.equal(r.filters.workplace, 'remote');
+  assert.equal(r.text, 'azure apim');
+  for (const q of ['senior react developer', 'react 20 lpa', 'azure apim']) {
+    const d = detectBox(q);
+    assert.deepEqual(d.filters, {}, q);
+    assert.equal(d.text, q);
+  }
 });

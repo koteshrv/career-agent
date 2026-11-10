@@ -501,18 +501,23 @@ const CONNECT = new Set(['and', 'or', '&', '-', '+', '/', ',']);
 
 // ---- parser --------------------------------------------------------------------------------------------------
 
-export function parseQuery(q: string): ParsedQuery {
+export function parseQuery(q: string, only?: ReadonlySet<string>): ParsedQuery {
   const f: NlFilters = {};
+  // `only` limits which kinds of words are taken out of the text (the search box takes just place, experience and remote).
+  let grp = '';
+  const on = (g: string) => !only || only.has(g);
   const explain: string[] = [];
   let s = ` ${String(q ?? '').toLowerCase().normalize('NFKC').replace(/[–—]/g, '-').slice(0, 500)} `;
   /** Replace every match with a space when cb accepts it (returns true). */
   const eat = (re: RegExp, cb: (m: string[], off: number) => boolean) => {
+    if (!on(grp)) return;
     s = s.replace(re, (...a) => { const m = a.slice(0, -2) as string[]; return cb(m, a[a.length - 2] as number) ? ' ' : m[0]; });
   };
   const mult = (u?: string) => (u && /^\s*cr/.test(u) ? 100 : 1); // crore = 100 lakh
   const lpa = (x: number) => Math.round(x * 100) / 100;
 
   // Notice period
+  grp = 'notice';
   const setNotice = (days: number, label: string) => { if (f.notice_max_days === undefined) { f.notice_max_days = days; explain.push(label); } return true; };
   eat(/\b(?:immediate(?:ly)?\s+(?:joiners?|joining|available|start)|join(?:ing)?\s+immediate(?:ly)?|0\s*days?\s+notice)\b/g,
     () => setNotice(0, 'Notice period: immediate'));
@@ -522,6 +527,7 @@ export function parseQuery(q: string): ParsedQuery {
   eat(/\b(\d+)\s*(days?|months?|weeks?)\s*(?:of\s+)?notice(?:\s+period)?\b/g, (m) => { const d = days(m[1], m[2]); return setNotice(d, `Notice period: up to ${d} days`); });
 
   // Salary
+  grp = 'salary';
   const setSal = (lo: number | undefined, hi: number | undefined) => {
     if (lo !== undefined && hi !== undefined && lo > hi) [lo, hi] = [hi, lo];
     if (f.salary_lpa_min === undefined && f.salary_lpa_max === undefined) {
@@ -545,6 +551,7 @@ export function parseQuery(q: string): ParsedQuery {
   });
 
   // Experience
+  grp = 'experience';
   const setYoe = (lo: number | undefined, hi: number | undefined, label: string) => {
     if (f.yoe_min === undefined && f.yoe_max === undefined) {
       if (lo !== undefined) f.yoe_min = lo;
@@ -571,6 +578,7 @@ export function parseQuery(q: string): ParsedQuery {
   });
 
   // Seniority
+  grp = 'seniority';
   const setSen = (v: string, label: string) => { if (!f.seniority) { f.seniority = v; explain.push(`Seniority: ${label}`); } return true; };
   eat(/\b(?:(?:team|tech|technical|technology)\s+)?lead(?![\s-]*(?:gen|generation|qualification|nurturing|scoring|management|conversion|capture|sources?)\b)\b(?!s\b)/g, () => setSen('lead', 'Lead'));
   eat(/\b(?:principal|staff(?=\s+(?:engineer|software|sde|developer|scientist|data|ml|product|designer)))\b/g, () => setSen('lead', 'Lead'));
@@ -581,6 +589,7 @@ export function parseQuery(q: string): ParsedQuery {
   eat(/\b(?:cto|ceo|cfo|coo|cxo|chief)\b/g, () => setSen('executive', 'Executive'));
 
   // Employment type (an "intern" is also a seniority)
+  grp = 'employment';
   const setEmp = (v: NlFilters['employment_type'], label: string) => { if (!f.employment_type) { f.employment_type = v; explain.push(`Type: ${label}`); } return true; };
   eat(/\b(internships?|interns?)\b/g, (m) => { setEmp('internship', 'Internship'); if (m[1] === 'intern' || m[1] === 'interns') setSen('intern', 'Intern'); return true; });
   eat(/\b(?:contract(?:ual|or)?|c2h|freelance|freelancer|contract to hire)\b/g, () => setEmp('contract', 'Contract'));
@@ -588,14 +597,17 @@ export function parseQuery(q: string): ParsedQuery {
   eat(/\b(?:full[- ]?time|permanent)\b/g, () => setEmp('full_time', 'Full-time'));
 
   // Work mode
+  grp = 'remote';
   eat(/\b(?:remote(?:ly)?[\s-]*(?:ok(?:ay)?|friendly|allowed|possible|optional|acceptable|also|preferred)|(?:ok|okay|open)\s+(?:with|to|for)\s+remote|wfh\s*(?:ok|okay|allowed|possible|optional)|or\s+remote)\b/g,
     () => { if (!f.remote) { f.remote = true; explain.push('Remote OK'); } return true; });
   eat(/\b(?:fully remote|100%\s*remote|remote only|remote[- ]first|work(?:ing)? from home|work from anywhere|wfh|remote|telecommut\w*)\b/g,
     () => { f.remote = true; if (!f.workplace) { f.workplace = 'remote'; explain.push('Work mode: Remote'); } return true; });
+  grp = 'workmode';
   eat(/\bhybrid\b/g, () => { if (!f.workplace) { f.workplace = 'hybrid'; explain.push('Work mode: Hybrid'); } return true; });
   eat(/\b(?:on-?site|work from office|wfo|in[- ]office|office[- ]based)\b/g, () => { if (!f.workplace) { f.workplace = 'onsite'; explain.push('Work mode: On-site'); } return true; });
 
   // Company type
+  grp = 'company';
   const setCo = (v: string, label: string) => { if (!f.company_type) { f.company_type = v; explain.push(`Company: ${label}`); } return true; };
   eat(/\b(?:gcc|gccs|global capability cent(?:er|re)s?)\b/g, () => setCo('gcc', 'GCC'));
   eat(/\b(?:product[- ]based|product compan(?:y|ies)|product firms?|product co\b|product startups?)\b/g, () => setCo('product', 'Product'));
@@ -604,6 +616,7 @@ export function parseQuery(q: string): ParsedQuery {
   eat(/\b(?:mncs?|multinationals?)\b/g, () => setCo('mnc', 'MNC'));
 
   // Location
+  grp = 'location';
   eat(/\b(?:pan[- ])?india\b|\bindian\b/g, () => { if (!f.country) { f.country = 'IN'; explain.push('Country: India'); } return true; });
   const cities: string[] = [];
   eat(CITY_RE, (m) => {
@@ -617,7 +630,7 @@ export function parseQuery(q: string): ParsedQuery {
   // Category (some words stay in the text: the title still has to match)
   for (const [cat, re, keep, label] of CATEGORIES) {
     if (!re.test(s)) continue;
-    if (f.job_category) continue;
+    if (f.job_category || !on('category')) continue;
     f.job_category = cat; explain.push(`Category: ${label}`);
     if (!keep) s = s.replace(new RegExp(re.source, 'g'), ' ');
   }
@@ -625,6 +638,7 @@ export function parseQuery(q: string): ParsedQuery {
   // Skills
   const skills: string[] = [];
   const src = s;
+  grp = 'skills';
   eat(SKILL_RE, (m, off) => {
     const block = SKILL_BLOCK[m[1]];
     if (block && block.test(src.slice(off + m[0].length))) return false;
@@ -641,4 +655,11 @@ export function parseQuery(q: string): ParsedQuery {
   while (toks.length && isJunk(toks[toks.length - 1])) toks.pop();
   toks = toks.filter((t, i) => !(isJunk(t) && isJunk(toks[i - 1] ?? 'x')));
   return { text: toks.join(' '), filters: f, explain };
+}
+
+const BOX = new Set(['location', 'experience', 'remote']);
+/** The search box: place, experience and remote are taken out as filters; every other word stays in `text`, as typed. */
+export function detectBox(q: string): ParsedQuery {
+  const r = parseQuery(q, BOX);
+  return r.explain.length ? r : { text: q.trim(), filters: {}, explain: [] };
 }

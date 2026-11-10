@@ -1,4 +1,5 @@
-/** One place that turns the page's filters and the profile's search defaults into /v1/jobs parameters. */
+import { FILTER_KEYS } from './searchFilters.ts';
+
 /** The profile's search defaults, kept in the account (getSearchDefaults in src/lib/profileStorage.ts). */
 export type SearchDefaults = { roles: string; keywords: string; excludes: string; location: string };
 
@@ -17,74 +18,46 @@ export interface PageFilters {
 }
 
 /**
- * Jobs: the user's own search. For you: target roles as alternatives (each comma-separated role is one search
- * term, so "Backend Engineer, Cloud Engineer" finds either), falling back to keywords when no roles are set,
- * and excluded title words. The API reads at most five terms.
+ * The page's URL params (or the filters dialog's draft) as /v1/jobs filters. `implicitCountry` is the country the page
+ * defaults to when the URL names none; it is visible as a removable pill. Nothing else is ever added.
  */
-export function jobsParams(mode: 'all' | 'matches', f: PageFilters, d: SearchDefaults, place?: Place): URLSearchParams {
+export function pageFilters(sp: URLSearchParams, implicitCountry = ''): PageFilters {
+  const anywhere = sp.get('anywhere') === '1';
+  const extra = new URLSearchParams(FILTER_KEYS.flatMap((k) => (sp.get(k) ? [[k, sp.get(k)!] as [string, string]] : [])));
+  return { q: sp.get('q') || '', company: sp.get('company') || '', date: sp.get('date') || '', country: sp.get('country') || (anywhere ? '' : implicitCountry), workplace: sp.get('workplace_type') || '', extra, anywhere };
+}
+
+/**
+ * THE one builder of /v1/jobs parameters: the results list, its header count and the filters dialog's count all call this,
+ * so they cannot disagree. `q` is free text (one string, no commas; the API ranks, it does not reject). Typed words are never
+ * filters. Skills filter only through `must_skills`, set explicitly in More filters. The profile's defaults add nothing.
+ */
+export function jobsParams(f: PageFilters): URLSearchParams {
   const p = new URLSearchParams();
-  let q = f.q.trim();
-  // The API ANDs comma-separated terms; the profile's roles and keywords are alternatives, so ask for any.
-  // A search typed in the toolbar keeps the default (all terms).
-  if (mode === 'matches' && !q) {
-    q = (terms(d.roles).length ? terms(d.roles) : terms(d.keywords)).slice(0, 5).join(', ');
-    if (q) p.set('match', 'any');
-  }
+  const q = f.q.replace(/[,\s]+/g, ' ').trim();
   if (q) p.set('q', q);
-  if (mode === 'matches') {
-    const ex = terms(d.excludes).slice(0, 10).join(',');
-    if (ex) p.set('exclude', ex);
-  }
-  // For you stays where the profile says the user works, unless the page's own country filter says otherwise.
-  // One city goes to the API as location= (city and country); several, or a city with two spellings, ask for the
-  // country and placeRank() orders the cities first.
-  // "Open to" beyond India (other countries, remote across APAC or the world) asks for each country (country= per
-  // code), the remote reach (remote=, which an older API ignores) and, with no country at all, remote postings only.
-  const wide = mode === 'matches' && place?.openTo && !f.country && !indiaOnly(place.openTo) ? place.openTo : null;
-  if (wide) {
-    openToCountries(wide).forEach((c) => p.append('country', c));
-    if (wide.remote !== 'none') p.set('remote', wide.remote);
-    if (!openToCountries(wide).length && wide.remote !== 'none' && !f.workplace) p.set('workplace_type', 'remote');
-  } else if (mode === 'matches' && place && !f.country) {
-    const city = place.cities.length === 1 && !CITY_ALIASES[place.cities[0].toLowerCase()] ? place.cities[0] : '';
-    const country = place.openTo?.india ? 'IN' : place.country;
-    if (city) p.set('location', country === 'IN' ? `${city}, India` : city);
-    else if (country) p.set('country', country);
-  }
-  if (mode === 'matches' && place?.remoteOnly && !f.workplace) p.set('workplace_type', 'remote');
   if (f.company) p.set('company', f.company);
   const days = f.date === '24h' ? 1 : f.date === 'week' ? 7 : f.date === 'month' ? 30 : 0;
   if (days) p.set('posted_within_days', String(days));
   if (f.country) p.set('country', f.country);
   if (f.workplace) p.set('workplace_type', f.workplace);
-  addExtra(p, f);
+  const x = f.extra;
+  if (x) {
+    for (const k of FILTER_KEYS) if (x.get(k)) p.set(k, x.get(k)!);
+    // One city goes to the API as `location`; several ask for the country and the page filters the rest.
+    const cities = (x.get('cities') || '').split(',').filter(Boolean);
+    if (cities.length === 1) p.set('location', `${cities[0]}, India`);
+  }
+  if (f.anywhere) p.set('anywhere', '1');
   return p;
 }
 
-/**
- * The structured filters go to the API by name (the nl-search contract); until it reads them, the ones /v1/jobs does read
- * carry the meaning: one city as `location`, skills as extra keyword terms. A request with several cities asks for the
- * country and the page filters the rest.
- */
-function addExtra(p: URLSearchParams, f: PageFilters) {
-  const x = f.extra;
-  if (x) {
-    for (const k of ['cities', 'skills', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'employment_type']) {
-      if (x.get(k)) p.set(k, x.get(k)!);
-    }
-    const cities = (x.get('cities') || '').split(',').filter(Boolean);
-    if (cities.length === 1 && !p.get('location')) p.set('location', `${cities[0]}, India`);
-    // ponytail: skills folded into q until the API filters on its skills column; then drop this and the double constraint goes.
-    const skills = (x.get('skills') || '').split(',').filter(Boolean);
-    if (skills.length) p.set('q', [...new Set([...(p.get('q') || '').split(',').map((t) => t.trim()).filter(Boolean), ...skills])].join(', '));
-  }
-  if (f.anywhere) p.set('anywhere', '1');
-}
-
-/** Title words to drop client-side too, for API versions that ignore `exclude`. */
-export function excludeTerms(d: SearchDefaults): string[] {
-  return terms(d.excludes).map((t) => t.toLowerCase());
-}
+/** The list's request for a page of results: the shared params plus paging. */
+export const listUrl = (f: PageFilters, page: Record<string, string> = {}) => `/v1/jobs?${new URLSearchParams([...jobsParams(f), ...Object.entries(page)])}`;
+/** The pending count's request: the list's request, one row. */
+export const countUrl = (f: PageFilters) => listUrl(f, { limit: '1' });
+/** "1,000+" when the API stopped counting at its cap. */
+export const countText = (total: number, capped?: boolean) => `${total.toLocaleString('en-US')}${capped ? '+' : ''}`;
 
 /** Where the profile says the user wants to work. */
 export interface Place {
@@ -108,8 +81,6 @@ export const DEFAULT_OPEN_TO: OpenTo = { india: true, remote: 'india', relocate_
 export const openToCountries = (o: OpenTo): string[] =>
   [...new Set([...(o.india ? ['IN'] : []), ...o.relocate_countries.map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c))])];
 
-/** India and nothing wider: For you searches as it did before "Open to" existed (one city, or the country). */
-const indiaOnly = (o: OpenTo) => o.remote !== 'apac' && o.remote !== 'worldwide' && openToCountries(o).join() === 'IN';
 const nothingChosen = (o: OpenTo) => openToCountries(o).length === 0 && o.remote === 'none';
 
 /** Asia-Pacific, for remote postings open across the region. */

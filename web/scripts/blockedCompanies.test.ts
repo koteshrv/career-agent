@@ -108,8 +108,8 @@ test('appliedFilters generates pills for blocked companies with onRemove callbac
     },
   });
 
-  assert.ok(filters.some((f) => f.id === 'blocked:badcorp' && f.label === 'Hide: BadCorp' && f.source === 'hidden'));
-  assert.ok(filters.some((f) => f.id === 'blocked:spamllc' && f.label === 'Hide: SpamLLC' && f.source === 'hidden'));
+  assert.ok(filters.some((f) => f.id === 'blocked:badcorp' && f.label === 'Hidden: BadCorp'));
+  assert.ok(filters.some((f) => f.id === 'blocked:spamllc' && f.label === 'Hidden: SpamLLC'));
 
   const badCorpFilter = filters.find((f) => f.id === 'blocked:badcorp');
   badCorpFilter?.onRemove?.();
@@ -123,7 +123,6 @@ test('appliedFilters generates pill for pay-floor and drops it on removal', () =
   const payFilter = filters.find((f) => f.id === 'salary_lpa_min,salary_lpa_max');
   assert.ok(payFilter);
   assert.equal(payFilter.label, '₹15+ LPA');
-  assert.equal(payFilter.source, 'search');
 
   const withoutPay = payFilter.without(sp);
   assert.equal(withoutPay.has('salary_lpa_min'), false);

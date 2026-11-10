@@ -14,12 +14,11 @@ export const SENIORITY: Record<string, string> = { intern: 'Intern', entry: 'Ent
 export const EMPLOYMENT: Record<string, string> = { full_time: 'Full-time', internship: 'Internship', contract: 'Contract', part_time: 'Part-time' };
 
 /** Every URL param a parsed or picked filter can set (workplace_type and date belong to the older toolbar controls). */
-export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'skills', 'employment_type'] as const;
+export const FILTER_KEYS = ['cities', 'yoe_min', 'yoe_max', 'salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'job_category', 'company_type', 'seniority', 'must_skills', 'employment_type'] as const;
 
 export function filtersToParams(f: NlFilters): Record<string, string> {
   const o: Record<string, string> = {};
   if (f.cities?.length) o.cities = f.cities.join(',');
-  if (f.skills?.length) o.skills = f.skills.join(',');
   if (f.yoe_min !== undefined) o.yoe_min = String(f.yoe_min);
   if (f.yoe_max !== undefined) o.yoe_max = String(f.yoe_max);
   if (f.salary_lpa_min !== undefined) o.salary_lpa_min = String(f.salary_lpa_min);
@@ -48,8 +47,8 @@ export function chipsFromParams(sp: URLSearchParams): FilterChip[] {
   const out: FilterChip[] = [];
   const list = (k: string) => g(k).split(',').filter(Boolean);
   list('cities').forEach((c) => out.push({ keys: 'cities:' + c, label: c }));
-  list('skills').forEach((c) => out.push({ keys: 'skills:' + c, label: c }));
-  if (g('yoe_min') || g('yoe_max')) out.push({ keys: 'yoe_min,yoe_max', label: g('yoe_min') && g('yoe_max') ? `${g('yoe_min')}–${g('yoe_max')} yrs` : g('yoe_min') ? `${g('yoe_min')}+ yrs` : `Up to ${g('yoe_max')} yrs` });
+  list('must_skills').forEach((c) => out.push({ keys: 'must_skills:' + c, label: `Must have ${c}` }));
+  if (g('yoe_min') || g('yoe_max')) out.push({ keys: 'yoe_min,yoe_max', label: g('yoe_min') && g('yoe_max') ? (g('yoe_min') === g('yoe_max') ? `${g('yoe_min')} yrs` : `${g('yoe_min')}–${g('yoe_max')} yrs`) : g('yoe_min') ? `${g('yoe_min')}+ yrs` : `Up to ${g('yoe_max')} yrs` });
   if (g('salary_lpa_min') || g('salary_lpa_max')) out.push({ keys: 'salary_lpa_min,salary_lpa_max', label: g('salary_lpa_min') && g('salary_lpa_max') ? `₹${g('salary_lpa_min')}–${g('salary_lpa_max')} LPA` : g('salary_lpa_min') ? `₹${g('salary_lpa_min')}+ LPA` : `Up to ₹${g('salary_lpa_max')} LPA` });
   if (g('notice_max_days')) out.push({ keys: 'notice_max_days', label: g('notice_max_days') === '0' ? 'Immediate joiners' : `Notice up to ${g('notice_max_days')} days` });
   if (g('seniority')) out.push({ keys: 'seniority', label: SENIORITY[g('seniority')] ?? g('seniority') });

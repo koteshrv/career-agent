@@ -1,49 +1,62 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jobsParams } from '../src/lib/jobQuery.ts';
+import { countText, countUrl, jobsParams, listUrl, pageFilters } from '../src/lib/jobQuery.ts';
 
-const none = { q: '', company: '', date: '', country: '', workplace: '' };
-const d = { roles: 'Backend Engineer, Cloud Engineer', keywords: 'Go', excludes: 'Intern', location: '' };
+const f = (qs: string, implicit = '') => pageFilters(new URLSearchParams(qs), implicit);
 
-test('For you searches the target roles as alternatives', () => {
-  const p = jobsParams('matches', none, d);
-  assert.equal(p.get('q'), 'Backend Engineer, Cloud Engineer');
-  assert.equal(p.get('match'), 'any');
-  assert.equal(p.get('exclude'), 'Intern');
+test('q is one free-text string: no commas, typed words are never filters', () => {
+  assert.equal(jobsParams(f('q=azure, apim')).get('q'), 'azure apim');
+  assert.equal(jobsParams(f('q=  azure   apim  ')).get('q'), 'azure apim');
+  const p = jobsParams(f('q=azure apim python'));
+  assert.deepEqual([...p.keys()], ['q']);
+  assert.equal(jobsParams(f('')).has('q'), false);
 });
 
-test('a typed search keeps the default (all terms)', () => {
-  assert.equal(jobsParams('matches', { ...none, q: 'go, kafka' }, d).get('match'), null);
-  assert.equal(jobsParams('all', { ...none, q: 'go, kafka' }, d).get('match'), null);
+test('skills never reach q or `skills`; only the explicit must-have control sends must_skills', () => {
+  const p = jobsParams(f('q=azure apim&must_skills=python,github actions'));
+  assert.equal(p.get('q'), 'azure apim');
+  assert.equal(p.get('must_skills'), 'python,github actions');
+  assert.equal(p.has('skills'), false);
+  // An old link's `skills` is not a filter any more.
+  assert.equal(jobsParams(f('q=react&skills=react')).has('skills'), false);
+  assert.equal(jobsParams(f('q=react&skills=react')).get('q'), 'react');
+});
+
+test('only what the user set (and the visible default country) is sent', () => {
+  assert.equal(jobsParams(f('')).toString(), '');
+  assert.equal(jobsParams(f('q=go', 'IN')).get('country'), 'IN');
+  assert.equal(jobsParams(f('q=go&country=US', 'IN')).get('country'), 'US');
+  assert.equal(jobsParams(f('q=go&anywhere=1', 'IN')).has('country'), false);
+  assert.equal(jobsParams(f('q=go&anywhere=1', 'IN')).get('anywhere'), '1');
+  const all = jobsParams(f('q=go&company=Acme&date=week&workplace_type=remote&yoe_min=3&yoe_max=5&cities=Pune'));
+  assert.equal(all.get('company'), 'Acme');
+  assert.equal(all.get('posted_within_days'), '7');
+  assert.equal(all.get('workplace_type'), 'remote');
+  assert.equal(all.get('yoe_min'), '3');
+  assert.equal(all.get('location'), 'Pune, India');
+  assert.equal(jobsParams(f('cities=Pune,Mumbai')).has('location'), false);
+});
+
+test('the dialog count and the results list use the same params, so they cannot differ', () => {
+  const sp = 'q=azure apim&cities=Pune&yoe_min=3&must_skills=python&workplace_type=remote';
+  const list = new URL('http://x' + listUrl(f(sp, 'IN'), { sort: 'match', limit: '50', offset: '0' }));
+  const count = new URL('http://x' + countUrl(f(sp, 'IN')));
+  for (const k of ['sort', 'limit', 'offset']) { list.searchParams.delete(k); count.searchParams.delete(k); }
+  assert.equal(count.search, list.search);
+  assert.equal(new URL('http://x' + countUrl(f(sp, 'IN'))).searchParams.get('limit'), '1');
+});
+
+test('the count shows 1,000+ when the API capped it', () => {
+  assert.equal(countText(1000, true), '1,000+');
+  assert.equal(countText(1234567, false), '1,234,567');
+  assert.equal(countText(11), '11');
 });
 
 import { profilePlace, placeRank } from '../src/lib/jobQuery.ts';
 
-test('For you asks the API for the one preferred city, in India', () => {
-  const place = profilePlace({ preferredCities: ['Pune'] }, { location: '' });
-  assert.deepEqual(place, { country: 'IN', cities: ['Pune'], remoteOnly: false });
-  const p = jobsParams('matches', none, d, place);
-  assert.equal(p.get('location'), 'Pune, India');
-  assert.equal(p.get('country'), null);
-});
-
-test('several cities, or a city spelled two ways, ask for the country', () => {
-  assert.equal(jobsParams('matches', none, d, profilePlace({ preferredCities: ['Pune', 'Hyderabad'] }, { location: '' })).get('country'), 'IN');
-  const blr = jobsParams('matches', none, d, profilePlace({ currentCity: 'Bengaluru' }, { location: '' }));
-  assert.equal(blr.get('country'), 'IN');
-  assert.equal(blr.get('location'), null);
-});
-
-test('the page country filter and Jobs ignore the profile place', () => {
-  const place = profilePlace({ preferredCities: ['Pune'] }, { location: '' });
-  assert.equal(jobsParams('matches', { ...none, country: 'US' }, d, place).get('location'), null);
-  assert.equal(jobsParams('all', none, d, place).get('location'), null);
-});
-
-test('search-default locations count, remote-only asks for remote', () => {
-  const place = profilePlace({}, { location: 'Remote' });
-  assert.deepEqual(place, { country: '', cities: [], remoteOnly: true });
-  assert.equal(jobsParams('matches', none, d, place).get('workplace_type'), 'remote');
+test('search-default locations count for the profile place (ordering only, never a filter)', () => {
+  assert.deepEqual(profilePlace({ preferredCities: ['Pune'] }, { location: '' }), { country: 'IN', cities: ['Pune'], remoteOnly: false });
+  assert.deepEqual(profilePlace({}, { location: 'Remote' }), { country: '', cities: [], remoteOnly: true });
   assert.deepEqual(profilePlace({}, { location: 'Remote, Chennai' }).cities, ['Chennai']);
 });
 
@@ -56,35 +69,7 @@ test('placeRank puts the user city first and abroad last', () => {
   assert.equal(placeRank({ location: 'London', country_code: null }, place), 0);
 });
 
-import { openToAllows, openToCountries, DEFAULT_OPEN_TO } from '../src/lib/jobQuery.ts';
-
-const fy = (openTo: Parameters<typeof openToCountries>[0], extra: Partial<{ cities: string[]; country: string }> = {}) =>
-  jobsParams('matches', none, d, { country: '', cities: [], remoteOnly: false, openTo, ...extra });
-
-test('Open to: India only searches as before (one city, or the country)', () => {
-  assert.equal(fy(DEFAULT_OPEN_TO).getAll('country').join(), 'IN');
-  assert.equal(fy(DEFAULT_OPEN_TO).get('remote'), null);
-  assert.equal(fy(DEFAULT_OPEN_TO, { cities: ['Pune'], country: 'IN' }).get('location'), 'Pune, India');
-  assert.equal(fy({ ...DEFAULT_OPEN_TO, remote: 'none' }).getAll('country').join(), 'IN');
-});
-
-test('Open to: relocation countries and remote reach become country= and remote=', () => {
-  const p = fy({ india: true, remote: 'apac', relocate_countries: ['de', 'SG', 'IN'] }, { cities: ['Pune'], country: 'IN' });
-  assert.deepEqual(p.getAll('country'), ['IN', 'DE', 'SG']);
-  assert.equal(p.get('remote'), 'apac');
-  assert.equal(p.get('location'), null); // a city would narrow the search to it; it only orders the list
-  const abroad = fy({ india: false, remote: 'none', relocate_countries: ['AE'] });
-  assert.deepEqual(abroad.getAll('country'), ['AE']);
-  assert.equal(abroad.get('remote'), null);
-  const remoteOnly = fy({ india: false, remote: 'worldwide', relocate_countries: [] });
-  assert.deepEqual(remoteOnly.getAll('country'), []);
-  assert.equal(remoteOnly.get('workplace_type'), 'remote');
-  assert.equal(remoteOnly.get('remote'), 'worldwide');
-  // The page's own country filter still wins.
-  assert.deepEqual(jobsParams('matches', { ...none, country: 'US' }, d, { country: '', cities: [], remoteOnly: false, openTo: { india: true, remote: 'worldwide', relocate_countries: ['DE'] } }).getAll('country'), ['US']);
-  // No openTo set: unchanged behaviour.
-  assert.equal(jobsParams('matches', none, d, { country: '', cities: [], remoteOnly: false }).get('country'), null);
-});
+import { openToAllows } from '../src/lib/jobQuery.ts';
 
 test('Open to filters postings in the browser for older APIs', () => {
   const o = { india: true, remote: 'apac' as const, relocate_countries: ['DE'] };

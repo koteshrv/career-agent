@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
@@ -8,8 +8,8 @@ import { appliedFilters } from '../lib/appliedFilters';
 import { useBlockedCompanies } from '../lib/blockedCompanies';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
-import { parseQuery } from '../lib/nlquery';
-import { FILTER_KEYS, filtersToParams } from '../lib/searchFilters';
+import { detectBox } from '../lib/nlquery';
+import { filtersToParams } from '../lib/searchFilters';
 import { paramsFromSaved, savedParamsFromUrl } from '../lib/savedSearch';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
@@ -29,6 +29,8 @@ interface JobsToolbarProps {
   servedCountry?: string;
   /** Why the API chose that country: the request, the profile, or the visitor's IP. */
   servedSource?: 'request' | 'profile' | 'ip' | null;
+  /** The country the page searches when the URL names none (the same one the results list uses, so the dialog's count matches it). */
+  implicitCountry?: string;
   /** Filters the API accepted but does not apply yet (response `parsed.ignored`). */
   ignored?: string[];
   /** Whether the filters dialog is open (controlled). */
@@ -37,11 +39,11 @@ interface JobsToolbarProps {
   onFiltersOpenChange?: (open: boolean) => void;
 }
 
-/** Search with keyword chips plus three filters, owned by the Jobs page. */
-export function JobsToolbar({ action, note, compact, servedCountry, servedSource, filtersOpen: controlledFiltersOpen, onFiltersOpenChange }: JobsToolbarProps) {
+/** One search box (free text; only place, experience and remote words become filters) and the Filters button. Owned by the Jobs page. */
+export function JobsToolbar({ action, note, compact, servedCountry, servedSource, implicitCountry, filtersOpen: controlledFiltersOpen, onFiltersOpenChange }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryParam = searchParams.get('q') || '';
-  const keywords = useMemo(() => queryParam.split(',').map((k) => k.trim()).filter(Boolean), [queryParam]);
+  // Older links carry comma terms; the box shows them as plain words.
+  const queryParam = (searchParams.get('q') || '').replace(/[,\s]+/g, ' ').trim();
 
   const { session } = useAuth();
   const toast = useToast();
@@ -57,41 +59,27 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   // Applied filters (detected country included) are only counted on the Filters button and listed in its dialog.
   const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
   const applied = appliedFilters(searchParams, implied, { blockedCompanies });
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(queryParam);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => setInput(''), [queryParam]);
-  // Keep the caret in view: many chips scroll the single line to the end.
-  useEffect(() => { const el = inputRef.current?.parentElement; if (el) el.scrollLeft = el.scrollWidth; }, [keywords.length]);
+  useEffect(() => setInput(queryParam), [queryParam]);
 
-  const update = (updates: Record<string, string | null>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [k, v] of Object.entries(updates)) {
-      if (v === null || v === '') next.delete(k);
-      else next.set(k, v);
-    }
-    next.delete('job');
-    setSearchParams(next);
-  };
-  const applyKeywords = (next: string[]) => update({ q: next.join(', ') || null });
-  /** Enter: a sentence like "java pune 3-5 yrs 20 lpa" becomes filter chips plus the leftover words as a keyword. */
+  /**
+   * Enter: the words in the box are the search. Only a place, experience and "remote" are taken out of them and become
+   * removable filters (shown under the box); every other word stays in the box and is ranked, never required.
+   */
   const commit = () => {
-    const t = input.trim();
-    setInput('');
-    if (!t) return;
-    const parsed = parseQuery(t);
-    if (!parsed.explain.length) {
-      if (!keywords.includes(t)) applyKeywords([...keywords, t]);
-      return;
-    }
+    const found = detectBox(input.trim());
+    const q = found.text.replace(/[,\s]+/g, ' ').trim();
     const next = new URLSearchParams(searchParams);
-    // New chips replace the same kind of old ones, except cities and skills, which accumulate.
-    for (const [k, v] of Object.entries(filtersToParams(parsed.filters))) {
+    // A new place adds to the cities already chosen; the other filters replace their old value.
+    for (const [k, v] of Object.entries(filtersToParams(found.filters))) {
       const old = next.get(k);
-      next.set(k, k === 'cities' || k === 'skills' ? [...new Set([...(old ? old.split(',') : []), ...v.split(',')])].join(',') : v);
+      next.set(k, k === 'cities' ? [...new Set([...(old ? old.split(',') : []), ...v.split(',')])].join(',') : v);
     }
-    if (parsed.filters.country) next.delete('anywhere');
-    if (parsed.text && !keywords.includes(parsed.text)) next.set('q', [...keywords, parsed.text].join(', '));
+    if (found.filters.country) next.delete('anywhere');
+    if (q) next.set('q', q); else next.delete('q');
     next.delete('job');
+    setInput(q);
     setSearchParams(next);
   };
 
@@ -148,59 +136,29 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
         )}
       >
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="flex flex-1 flex-nowrap items-center gap-1.5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {keywords.map((kw, idx) => (
-            <span key={`${kw}-${idx}`} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-muted pl-3 pr-1.5 text-sm font-medium text-foreground">
-              <span className="max-w-[160px] truncate">{kw}</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  applyKeywords(keywords.filter((_, i) => i !== idx));
-                  inputRef.current?.focus();
-                }}
-                aria-label={`Remove ${kw}`}
-                className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          ))}
-          <input
-            ref={inputRef}
-            type="search"
-            enterKeyHint="search"
-            aria-label="Describe the job you want, for example: react developer pune 3-5 yrs 20 lpa. Press Enter to search."
-            placeholder={keywords.length ? 'Add another keyword' : 'Try "react developer pune 3-5 yrs 20 lpa remote"'}
-            value={input}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v.includes(',')) {
-                const parts = v.split(',');
-                const terms = parts.slice(0, -1).map((t) => t.trim()).filter((t) => t && !keywords.includes(t));
-                if (terms.length) applyKeywords([...keywords, ...terms]);
-                setInput(parts[parts.length - 1]);
-              } else setInput(v);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Backspace' && !input && keywords.length) applyKeywords(keywords.slice(0, -1));
-            }}
-            className="min-w-[80px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
-          />
-        </div>
-        {input.trim() && (
+        <input
+          ref={inputRef}
+          type="search"
+          enterKeyHint="search"
+          aria-label="Search jobs. Words like a city, years of experience or remote become filters. Press Enter to search."
+          placeholder='Search jobs, e.g. "azure apim pune 3 years remote"'
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {input.trim() !== queryParam && (
           <span className="hidden sm:inline shrink-0 text-xs text-muted-foreground" aria-hidden="true">
             Press <kbd className="rounded-xs border border-border-strong bg-muted px-1 font-sans">Enter</kbd> to search
           </span>
         )}
-        {(keywords.length > 0 || input) && (
+        {input && (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               setInput('');
               const next = new URLSearchParams(searchParams);
-              ['q', ...FILTER_KEYS].forEach((k) => next.delete(k));
+              next.delete('q');
               next.delete('job');
               setSearchParams(next);
               inputRef.current?.focus();
@@ -244,6 +202,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
         compact={compact}
         servedCountry={servedCountry}
         servedSource={servedSource}
+        implicitCountry={implicitCountry}
         saved={saved?.searches}
         canSave={savable}
         onSave={saveSearch}

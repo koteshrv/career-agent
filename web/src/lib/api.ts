@@ -1,3 +1,4 @@
+import type { SearchInfo } from './searchNotice.ts';
 const defaultApiUrl = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_BASE_URL || 'https://api.careeragent.fyi');
 // The localStorage override points the app at another API; dev builds only, so a planted value can't redirect production.
 export const API_BASE_URL = import.meta.env.DEV && typeof window !== 'undefined'
@@ -189,6 +190,8 @@ export interface JobsResponse {
   /** ISO code the API applied (from the visitor's IP when the request named none). */
   country?: string | null;
   country_source?: 'request' | 'profile' | 'ip' | null;
+  /** How the free-text `q` matched: all words, only some (partial) or none, with alternatives (see searchNotice.ts). */
+  search?: SearchInfo;
   /** GET /v1/jobs?nl=: what the API parsed; `ignored` lists filters it accepted but does not apply yet. */
   parsed?: { text: string; explain: string[]; ignored: string[] };
   /** Filtered searches by a counted caller: whether the caller's result cap stopped this search, the cap, and what lifts it. */

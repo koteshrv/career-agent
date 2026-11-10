@@ -2,19 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useSWR from 'swr';
 import { Link } from 'react-router-dom';
-import { Bell, Bookmark, Sparkles, UserRound, X } from 'lucide-react';
+import { Bell, Bookmark, UserRound, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
 import { fetcher, type CountriesResponse, type JobsResponse } from '../lib/api';
 import { fetchExplore } from '../lib/statsApi';
-import { jobsParams, profilePlace, terms } from '../lib/jobQuery';
-import { parseQuery } from '../lib/nlquery';
-import { CATEGORIES, EMPLOYMENT, SENIORITY, filtersToParams } from '../lib/searchFilters';
+import { countText, countUrl, pageFilters, profilePlace, terms } from '../lib/jobQuery';
+import { CATEGORIES, EMPLOYMENT, SENIORITY } from '../lib/searchFilters';
 import { profileLadder } from '../lib/profileFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
-import { appliedFilters, SOURCE_LABEL, WORKPLACE, DATES } from '../lib/appliedFilters';
+import { appliedFilters, WORKPLACE, DATES } from '../lib/appliedFilters';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import { useBlockedCompanies } from '../lib/blockedCompanies';
 import type { SavedSearch } from '../lib/saas/client';
@@ -31,7 +30,7 @@ const entries = (o: Record<string, string>) => Object.entries(o).map(([value, la
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const SECTIONS = [
   ['role', 'Role & seniority'], ['location', 'Location'], ['work', 'Work type'], ['pay', 'Pay & notice'],
-  ['skills', 'Skills & tech stack'], ['company', 'Company'], ['posted', 'Posted date'], ['other', 'More options'],
+  ['skills', 'Must have skills'], ['company', 'Company'], ['posted', 'Posted date'], ['other', 'More options'],
 ] as const;
 
 interface Props {
@@ -44,6 +43,8 @@ interface Props {
   compact?: boolean;
   servedCountry?: string;
   servedSource?: 'request' | 'profile' | 'ip' | null;
+  /** The country the page searches when the URL names none: the same one the results list uses. */
+  implicitCountry?: string;
   saved?: SavedSearch[];
   canSave: boolean;
   onSave: (draft: URLSearchParams) => Promise<void>;
@@ -84,10 +85,8 @@ function Section({ id, title, hint, children }: { id: string; title: string; hin
 }
 const Sub = ({ children }: { children: React.ReactNode }) => <p className="mb-2 text-sm font-medium text-muted-foreground">{children}</p>;
 
-export function AllFiltersDialog({ open, onClose, params, onApply, compact, servedCountry, servedSource, saved, canSave, onSave, onAlert, onDeleteSaved, fromSaved, signedIn }: Props) {
+export function AllFiltersDialog({ open, onClose, params, onApply, compact, servedCountry, servedSource, implicitCountry = '', saved, canSave, onSave, onAlert, onDeleteSaved, fromSaved, signedIn }: Props) {
   const [draft, setDraft] = useState(params);
-  const [describe, setDescribe] = useState('');
-  const [understood, setUnderstood] = useState<string[]>([]);
   const [skillInput, setSkillInput] = useState('');
   const [active, setActive] = useState<string>(SECTIONS[0][0]);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -100,7 +99,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
 
   // A fresh draft each time the modal opens.
   useEffect(() => {
-    if (open) { setDraft(new URLSearchParams(params)); setDescribe(''); setUnderstood([]); setSkillInput(''); setBlockedInput(''); }
+    if (open) { setDraft(new URLSearchParams(params)); setSkillInput(''); setBlockedInput(''); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -109,7 +108,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
-    panel?.querySelector<HTMLElement>('input')?.focus();
+    panel?.focus();
     const { overflow } = document.body.style;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
@@ -155,55 +154,35 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const { data: countriesData } = useSWR<CountriesResponse>(open ? '/v1/countries' : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
   const topSkills = useMemo(() => (explore?.facets?.skill ?? []).slice(0, 14).map((r) => r.key), [explore]);
 
-  // Pending count: the same request the page would make, limit=1, after a pause. Counted searches cost quota, so only
-  // when the draft is a real filter set and differs from what is applied.
-  const draftKey = useMemo(() => {
-    const f = { q: g('q'), company: g('company'), date: g('date'), country: g('country'), workplace: g('workplace_type'), extra: draft, anywhere: g('anywhere') === '1' };
-    return jobsParams('all', f, { roles: '', keywords: '', excludes: '', location: '' }).toString();
-  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pending count: the page's own request (same builder, lib/jobQuery.ts) with limit=1, after a pause, so the button and the
+  // results header cannot differ. The draft's q is the box's text, kept as it is.
+  const draftKey = useMemo(() => countUrl(pageFilters(draft, implicitCountry)), [draft, implicitCountry]);
   const [debounced, setDebounced] = useState(draftKey);
   useEffect(() => { const t = setTimeout(() => setDebounced(draftKey), 500); return () => clearTimeout(t); }, [draftKey]);
   const settled = debounced === draftKey;
-  const { data: countData, error: countError } = useSWR<JobsResponse>(open && !compact && debounced ? `/v1/jobs?${debounced}&limit=1` : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const { data: countData, error: countError } = useSWR<JobsResponse>(open && !compact ? debounced : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
   const total = countData?.total;
-  const countLabel = compact || !draftKey ? null : countError ? null : !settled || (countData === undefined) ? '…' : total == null ? null : `${total.toLocaleString()}${countData?.total_capped ? '+' : ''}`;
+  const countLabel = compact ? null : countError ? null : !settled || (countData === undefined) ? '…' : total == null ? null : countText(total, countData?.total_capped);
 
-  const kws = terms(g('q'));
   const applied = appliedFilters(
     draft,
     servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined,
     { blockedCompanies, onRemoveBlockedCompany: removeBlockedCompany }
   );
-  const activeCount = applied.length + kws.length;
+  const activeCount = applied.length;
 
-  const runDescribe = () => {
-    const t = describe.trim();
-    if (!t) return;
-    const parsed = parseQuery(t);
-    const n = new URLSearchParams(draft);
-    for (const [k, v] of Object.entries(filtersToParams(parsed.filters))) n.set(k, k === 'cities' || k === 'skills' ? [...new Set([...(n.get(k)?.split(',') ?? []), ...v.split(',')])].join(',') : v);
-    if (parsed.filters.country) n.delete('anywhere');
-    if (parsed.text) n.set('q', [...terms(n.get('q') || ''), parsed.text].join(', '));
-    setDraft(n);
-    setUnderstood(parsed.explain);
-    setDescribe('');
-  };
-
-  // Profile -> filters: title, place and work mode are hard; skills are canonical, few and dropped first. Each rung's
-  // count is checked and the first with results wins, so "Apply my profile" never lands on 0.
+  // "Apply my profile" (a button, never automatic): title words, place and work mode. Each rung's count is checked and the
+  // first with results wins, so it never lands on 0. Skills are not used as filters.
   const [profileNote, setProfileNote] = useState('');
   const [applying, setApplying] = useState(false);
   const applyProfile = async () => {
     const place = profilePlace(profile, defaults);
-    const vocab = explore?.facets?.skill?.length ? new Set(explore.facets.skill.map((r) => r.key)) : undefined;
-    const ladder = profileLadder({ role: terms(defaults.roles)[0], skills: profile.skills, country: place.country, cities: place.cities, workMode: profile.workMode }, vocab);
+    const ladder = profileLadder({ role: terms(defaults.roles)[0], country: place.country, cities: place.cities, workMode: profile.workMode });
     const draftWith = (u: Record<string, string | null>) => { const n = new URLSearchParams(draft); for (const [k, v] of Object.entries(u)) { if (v) n.set(k, v); else n.delete(k); } return n; };
     setApplying(true); setProfileNote('');
     let pick = ladder[ladder.length - 1];
     for (const rung of ladder) {
-      const d = draftWith(rung.updates);
-      const f = { q: d.get('q') || '', company: d.get('company') || '', date: d.get('date') || '', country: d.get('country') || '', workplace: d.get('workplace_type') || '', extra: d, anywhere: d.get('anywhere') === '1' };
-      const r = await fetcher(`/v1/jobs?${jobsParams('all', f, { roles: '', keywords: '', excludes: '', location: '' })}&limit=1`).then((x) => x as JobsResponse).catch(() => null);
+      const r = await fetcher(countUrl(pageFilters(draftWith(rung.updates), implicitCountry))).then((x) => x as JobsResponse).catch(() => null);
       if (!r || (r.total ?? 1) > 0) { pick = rung; break; } // no count to go by: keep the strictest that the API accepted
     }
     set(pick.updates);
@@ -219,10 +198,11 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   };
 
   const apply = () => { const n = new URLSearchParams(draft); n.delete('job'); onApply(n); onClose(); };
-  const clear = () => { const n = new URLSearchParams(); setDraft(n); setUnderstood([]); };
+  // Clears the filters; the words in the search box stay.
+  const clear = () => setDraft(new URLSearchParams(g('q') ? { q: g('q') } : {}));
   const yoe = g('yoe_min') || g('yoe_max') ? `${g('yoe_min')}-${g('yoe_max')}` : '';
   const countryValue = g('country') || (g('anywhere') === '1' || !servedCountry ? ANYWHERE : servedCountry);
-  const addSkill = (s: string) => { const v = s.trim(); if (v && !list('skills').includes(v)) toggleList('skills', v); setSkillInput(''); };
+  const addSkill = (s: string) => { const v = s.trim().toLowerCase(); if (v && !list('must_skills').includes(v)) toggleList('must_skills', v); setSkillInput(''); };
 
   if (!open) return null;
   const select = 'h-9 w-full max-w-xs rounded-xs border border-border-strong bg-card px-3 text-base text-foreground';
@@ -230,7 +210,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-6">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="relative flex h-full w-full flex-col overflow-hidden bg-card text-foreground sm:h-[min(820px,90dvh)] sm:max-w-5xl sm:rounded-md sm:border sm:border-border-strong sm:shadow-md">
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="relative flex outline-none h-full w-full flex-col overflow-hidden bg-card text-foreground sm:h-[min(820px,90dvh)] sm:max-w-5xl sm:rounded-md sm:border sm:border-border-strong sm:shadow-md">
         <header className="flex items-center gap-2 border-b border-border px-4 py-3 sm:px-5">
           <h2 id={titleId} className="text-lg font-semibold">All filters</h2>
           <div className="ml-auto flex items-center gap-1">
@@ -241,21 +221,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           </div>
         </header>
 
-        <div className="border-b border-border bg-muted/40 px-4 py-3 sm:px-5">
-          <form onSubmit={(e) => { e.preventDefault(); runDescribe(); }} className="flex items-center gap-2">
-            <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <input aria-label="Describe with AI: type what you want" value={describe} onChange={(e) => setDescribe(e.target.value)} placeholder='Describe it: "senior react developer in pune, 20+ lpa, remote"'
-              className="h-9 min-w-0 flex-1 rounded-xs border border-border-strong bg-card px-3 text-base outline-none placeholder:text-muted-foreground/80 focus:border-foreground" />
-            <Button type="submit" size="md" disabled={!describe.trim()}>Understand</Button>
-          </form>
-          {(kws.length > 0 || understood.length > 0 || profileNote) && (
-            <div className="mt-2.5 flex max-h-[4.5rem] flex-wrap overflow-y-auto sm:max-h-none items-center gap-1.5" aria-label="Understood filters">
-              {profileNote && <span className="w-full text-xs text-muted-foreground" role="status">{profileNote}</span>}
-              {understood.length > 0 && <span className="text-xs text-muted-foreground">Understood: {understood.join(' · ')}</span>}
-              {kws.map((kw) => <Pill key={'q' + kw} label={kw} muted onRemove={() => set({ q: kws.filter((x) => x !== kw).join(', ') || null })} />)}
-            </div>
-          )}
-        </div>
+        {profileNote && <p role="status" className="border-b border-border bg-muted/40 px-4 py-2 text-sm text-muted-foreground sm:px-5">{profileNote}</p>}
 
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           <nav aria-label="Filter groups" className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-3 py-2 sm:w-52 sm:flex-col sm:overflow-y-auto sm:border-b-0 sm:border-r sm:px-3 sm:py-4">
@@ -277,11 +243,11 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
           <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             <section aria-labelledby="af-applied" className="mb-8 rounded-md border border-border bg-muted/40 p-4">
               <h3 id="af-applied" className="text-base font-semibold text-foreground">Applied ({applied.length})</h3>
-              {applied.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">Nothing narrows your results.</p> : (
+              {applied.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No filters. Your search words rank the results.</p> : (
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {applied.map((f) => (
                     <li key={f.id + f.label} className="inline-flex items-center gap-1 rounded-full bg-tint-blue py-1 pl-3 pr-1.5 text-sm font-medium text-foreground">
-                      {f.label} <span className="text-xs font-normal text-muted-foreground">{SOURCE_LABEL[f.source]}</span>
+                      {f.label}
                       <button type="button" onClick={() => (f.onRemove ? f.onRemove() : setDraft((d) => f.without(d)))} aria-label={`Remove ${f.label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"><X className="size-3.5" /></button>
                     </li>
                   ))}
@@ -302,7 +268,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
                   <option value={ANYWHERE}>Anywhere</option>
                   {(countriesData?.countries ?? countries()).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                 </select>
-                {!g('country') && g('anywhere') !== '1' && servedCountry && <p className="mt-1 text-xs text-muted-foreground">{servedCountry && servedSource === 'profile' ? 'From your profile' : 'Detected from your location'}. Pick another, or Anywhere, to change it.</p>}
+                {!g('country') && g('anywhere') !== '1' && servedCountry && <p className="mt-1 text-xs text-muted-foreground">Pick another country, or Anywhere, to change it.</p>}
               </div>
               <div><Sub>Cities</Sub><Chips label="Cities" options={CITIES.map((c) => ({ value: c, label: c }))} value={list('cities')} onPick={(v) => toggleList('cities', v)} counts={counts('city')} /></div>
             </Section>
@@ -350,12 +316,12 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               <div><Sub>Notice period</Sub><Chips label="Notice period" options={NOTICE} value={[g('notice_max_days')]} onPick={(v) => pickOne('notice_max_days', v)} /></div>
             </Section>
 
-            <Section id="skills" title="Skills & tech stack">
+            <Section id="skills" title="Must have skills" hint="Only jobs that list every skill you add here. Skills you type in the search box are never required; they just rank jobs higher.">
               <form onSubmit={(e) => { e.preventDefault(); addSkill(skillInput); }} className="flex max-w-sm gap-2">
-                <input aria-label="Add a skill" value={skillInput} onChange={(e) => setSkillInput(e.target.value)} placeholder="e.g. React, Kubernetes" className="h-9 min-w-0 flex-1 rounded-xs border border-border-strong bg-card px-3 text-base outline-none focus:border-foreground" />
+                <input aria-label="Add a must-have skill" value={skillInput} onChange={(e) => setSkillInput(e.target.value)} placeholder="e.g. React, Kubernetes" className="h-9 min-w-0 flex-1 rounded-xs border border-border-strong bg-card px-3 text-base outline-none focus:border-foreground" />
                 <Button type="submit" disabled={!skillInput.trim()}>Add</Button>
               </form>
-              <Chips label="Skills" options={[...new Set([...list('skills'), ...topSkills])].map((s) => ({ value: s, label: s }))} value={list('skills')} onPick={(v) => toggleList('skills', v)} counts={counts('skill')} />
+              <Chips label="Must have skills" options={[...new Set([...list('must_skills'), ...topSkills])].map((s) => ({ value: s, label: s }))} value={list('must_skills')} onPick={(v) => toggleList('must_skills', v)} counts={counts('skill')} />
             </Section>
 
             <Section id="company" title="Company">
@@ -438,15 +404,6 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
       </div>
     </div>,
     document.body
-  );
-}
-
-function Pill({ label, onRemove, muted }: { label: string; onRemove: () => void; muted?: boolean }) {
-  return (
-    <span className={cn('inline-flex h-7 items-center gap-1 rounded-full pl-3 pr-1.5 text-sm font-medium', muted ? 'bg-muted' : 'bg-tint-blue')}>
-      <span className="max-w-[180px] truncate">{label}</span>
-      <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} className="rounded-full p-0.5 hover:bg-foreground/10 cursor-pointer"><X className="size-3.5" /></button>
-    </span>
   );
 }
 

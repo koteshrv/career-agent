@@ -28,6 +28,7 @@ CareerAgent web: the React 19 / Vite / Tailwind v4 site at careeragent.fyi (stat
 
 ## Conventions and gotchas
 - The server matching profile (`GET`/`PUT /v1/profile`, `src/lib/serverProfile.ts`) carries optional bounded `resume_text` (max 6000 chars) feeding the profile embedding for matching.
+- Jobs search (`src/lib/jobQuery.ts`): one box; `q` is free text sent as one string (no commas, skills never folded into it). Only a place, experience and "remote" are lifted out of the box as filters (`detectBox` in `nlquery.ts`). Skills filter only through `must_skills` (More filters > Must have skills). One builder (`pageFilters` + `jobsParams`/`listUrl`/`countUrl`) feeds the list, the results count and the dialog count, so they cannot differ; `total_capped` shows "1,000+". The response `search` block (`mode` all/partial/none, suggestions) drives the notice (`searchNotice.ts`); older APIs omit it and nothing shows. Profile defaults never add filters.
 - Paid-only exact match ranking on the jobs page (`POST /v1/matches/rank-all`, `GET /v1/matches/rank-all/status`) scores the full filtered candidate set in the background and sets candidate feed `mode: 'exact'`; guarded by 3/day cooldown and builder concurrency.
 - Plans/limits copy lives in `src/lib/saas/limits.ts` (Plus and Pro paid tiers); `scripts/limits.test.ts` and `plans.test.ts` guard it.
 - Add a `_redirects` rule for any new SPA route, and keep the SEO allow-list (SEOUpdater) in step for public routes.

@@ -38,7 +38,7 @@ export function Header() {
             <Logo />
           </Link>
           <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
-            {(session || loading ? [...NAV, PUBLIC_NAV[2]] : PUBLIC_NAV).map((item) => (
+            {(session || loading ? [NAV[0], NAV[1], PUBLIC_NAV[1], PUBLIC_NAV[2]] : PUBLIC_NAV).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

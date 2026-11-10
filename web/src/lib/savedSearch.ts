@@ -6,7 +6,9 @@ const DAYS_TO_DATE: Record<string, string> = { '1': '24h', '7': 'week', '30': 'm
  * before that carries them as `nl` text, which is parsed again. */
 export function paramsFromSaved(p: Record<string, string>): URLSearchParams {
   const n = new URLSearchParams();
-  if (p.q) n.set('q', p.q);
+  // Older searches stored comma terms and a `skills` filter made from typed words; the box is one free-text string now.
+  const words = [...new Set([p.q, p.skills].flatMap((v) => String(v ?? '').split(/[,\s]+/)).filter(Boolean))].join(' ');
+  if (words) n.set('q', words);
   if (p.company) n.set('company', p.company);
   if (p.country) n.set('country', p.country);
   if (p.workplace_type) n.set('workplace_type', p.workplace_type);
@@ -16,7 +18,8 @@ export function paramsFromSaved(p: Record<string, string>): URLSearchParams {
   if (p.nl) {
     const parsed = parseQuery(p.nl);
     for (const [k, v] of Object.entries(filtersToParams(parsed.filters))) n.set(k, v);
-    if (parsed.text) n.set('q', [n.get('q'), parsed.text].filter(Boolean).join(', '));
+    const text = [parsed.text, ...(parsed.filters.skills ?? [])].join(' ').trim();
+    if (text) n.set('q', [n.get('q'), text].filter(Boolean).join(' '));
   }
   return n;
 }
@@ -24,15 +27,15 @@ export function paramsFromSaved(p: Record<string, string>): URLSearchParams {
 
 /** The Jobs page's URL params as the API's saved-search params (shared by saved searches and search alerts). */
 export function savedParamsFromUrl(sp: URLSearchParams) {
-  const kw = (sp.get('q') || '').split(',').map((k) => k.trim()).filter(Boolean);
+  const q = (sp.get('q') || '').trim();
   const company = sp.get('company'), country = sp.get('country'), workplace = sp.get('workplace_type');
   const days = ({ '24h': '1', week: '7', month: '30' } as Record<string, string>)[sp.get('date') || ''];
   const label = chipsFromParams(sp).map((c) => c.label).join(' ');
   const base: Record<string, string> = {
-    ...(kw.length ? { q: kw.join(', ') } : {}), ...(company ? { company } : {}), ...(country ? { country } : {}),
+    ...(q ? { q } : {}), ...(company ? { company } : {}), ...(country ? { country } : {}),
     ...(workplace ? { workplace_type: workplace } : {}), ...(days ? { posted_within_days: days } : {}),
   };
   const filters: Record<string, string> = Object.fromEntries(FILTER_KEYS.flatMap((k) => (sp.get(k) ? [[k, sp.get(k)!]] : [])));
   if (sp.get('anywhere') === '1') filters.anywhere = '1';
-  return { name: kw.join(', ') || label || undefined, base, filters, label };
+  return { name: q || label || undefined, base, filters, label };
 }

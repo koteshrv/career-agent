@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import { Search, AlertCircle, RefreshCw, ArrowLeft, SearchX, X } from 'lucide-react';
-import { appliedFilters, SOURCE_LABEL } from '../lib/appliedFilters';
+import { appliedFilters } from '../lib/appliedFilters';
+import { searchNotice } from '../lib/searchNotice';
 import { countryName } from '../lib/countries';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
-import { jobsParams, profilePlace } from '../lib/jobQuery';
+import { countText, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
 import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { defaultCountry } from '../lib/defaultCountry';
@@ -14,7 +15,7 @@ import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
-import { passes, FILTER_KEYS } from '../lib/searchFilters';
+import { passes } from '../lib/searchFilters';
 import { useBlockedCompanies, isCompanyBlocked } from '../lib/blockedCompanies';
 import { Onboarding } from '../components/Onboarding';
 import { AiWorking } from '../components/AiWorking';
@@ -59,18 +60,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else search everywhere (no country).
   const [implicitCountry, setImplicitCountry] = useState('');
   const [geoDone, setGeoDone] = useState(false);
-  const extraKey = new URLSearchParams(FILTER_KEYS.flatMap((k) => (searchParams.get(k) ? [[k, searchParams.get(k)!] as [string, string]] : []))).toString();
+  // The one place the page's URL becomes search filters; the results list and the filters dialog's count both use it (lib/jobQuery.ts).
+  const filters = pageFilters(searchParams, implicitCountry);
+  const extraKey = filters.extra!.toString();
   const extraParams = useMemo(() => new URLSearchParams(extraKey), [extraKey]);
-  const filters = {
-    q: searchParams.get('q') || '',
-    company: searchParams.get('company') || '',
-    date: searchParams.get('date') || '',
-    country: searchParams.get('country') || (searchParams.get('anywhere') === '1' ? '' : implicitCountry),
-    workplace: searchParams.get('workplace_type') || '',
-    // The search box's parsed filters and the filter bar's choices (see lib/searchFilters.ts).
-    extra: extraParams,
-    anywhere: searchParams.get('anywhere') === '1',
-  };
   const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace || extraKey || filters.anywhere);
 
   // The Jobs list uses the server ranking when signed in with a profile, so a reload shows the same order; filters the
@@ -98,8 +91,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const candLoadingMore = candActive && candSize > 0 && candPages !== undefined && typeof candPages[candSize - 1] === 'undefined';
 
   const selectedJobId = pathId || searchParams.get('job') || '';
-  const baseParams = jobsParams('all', filters, defaults, place);
-  const baseKey = baseParams.toString();
+  const baseKey = jobsParams(filters).toString();
 
   const setJob = useCallback((id: string | null) => {
     // If we're using path routing, we navigate preserving search params (but deleting the legacy ?job=)
@@ -130,12 +122,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     if (candPending || fromCand) return null;
     if (prev && !prev.has_more) return null;
     if (defaultFeed) return prev ? null : DEFAULT_FEED_URL;
-    const p = new URLSearchParams(baseKey);
     // Signed in with a profile: the API orders every page by the score the rows show (a keyword search is otherwise relevance-ordered).
-    if (session && profileReady && !p.has('sort')) p.set('sort', 'match');
-    p.set('limit', String(PAGE_SIZE));
-    p.set('offset', String(prev ? prev.offset + prev.limit : 0));
-    return `/v1/jobs?${p.toString()}`;
+    return listUrl(filters, { ...(session && profileReady ? { sort: 'match' } : {}), limit: String(PAGE_SIZE), offset: String(prev ? prev.offset + prev.limit : 0) });
   };
 
   // Each page remembers the search that produced it (`_k`), so a page kept from the previous search is told apart.
@@ -229,6 +217,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // The API stopped this search at the caller's result cap (20 signed out, 200 Free, 400 Pro).
   const capped = !fromCand && last?.capped ? last : null;
   const dailyLimit = error instanceof ApiError && error.daily;
+  // How the words matched (the API's `search`): only for the search on screen, not a page kept from the previous one.
+  const notice = searchNotice(data?.[0]?._k === baseKey ? data[0].search : undefined);
+  const trySearch = (q: string) => { const n = new URLSearchParams(searchParams); n.set('q', q); n.delete('job'); setSearchParams(n); };
   // An error on a later page keeps the postings already loaded; only an error with nothing to show replaces the list.
   const failedEmpty = Boolean(error) && jobs.length === 0;
   // The unfiltered feed stops at the API's shallow depth; say so instead of implying that is everything.
@@ -288,9 +279,9 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     : failedEmpty
     ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
     : total !== undefined && capped?.cap && total > capped.cap
-    ? `${total.toLocaleString()}${data?.[0]?.total_capped ? '+' : ''} matches, first ${capped.cap.toLocaleString()} shown`
+    ? `${countText(total, data?.[0]?.total_capped)} matches, first ${capped.cap.toLocaleString()} shown`
     : total !== undefined
-    ? `${total.toLocaleString()}${data?.[0]?.total_capped ? '+' : ''} ${total === 1 ? 'match' : 'matches'}`
+    ? `${countText(total, data?.[0]?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
     : !hasActiveFilters
     ? 'Latest postings'
     : `${jobs.length.toLocaleString()}${isReachingEnd ? '' : '+'} ${jobs.length === 1 ? 'posting' : 'postings'}`;
@@ -304,6 +295,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
           <JobsToolbar
             servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || 'IN')}
             servedSource={data?.[0]?.country ? data[0].country_source : (place.country ? 'profile' : implicitCountry ? 'ip' : 'ip')}
+            implicitCountry={implicitCountry}
             ignored={data?.[0]?.parsed?.ignored}
             resultSummary={summary}
             filtersOpen={filtersOpen}
@@ -314,47 +306,25 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
               {applied.map((f) => (
                 <span
                   key={f.id}
-                  className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-2 rounded-full border border-border bg-card pl-3.5 pr-1.5 py-1 text-sm shadow-xs transition-colors hover:border-border-strong"
+                  className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1 rounded-full border border-border bg-card pl-3.5 pr-1 py-1 text-sm shadow-xs transition-colors hover:border-border-strong"
                 >
                   <span className="font-medium text-foreground">{f.label}</span>
-                  <span className="text-xs text-muted-foreground">{SOURCE_LABEL[f.source]}</span>
-                  <span className="h-3.5 w-px bg-border/80 shrink-0" aria-hidden="true" />
-                  <div className="flex items-center gap-0.5">
-                    {f.source === 'profile' ? (
-                      <Link
-                        to="/profile#search-defaults"
-                        aria-label={`Edit ${f.label} in profile search defaults`}
-                        className="inline-flex min-h-[44px] sm:min-h-7 items-center justify-center px-2 text-xs font-medium text-primary-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs"
-                      >
-                        Edit
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setFiltersOpen(true)}
-                        aria-label={`Edit ${f.label} filter`}
-                        className="inline-flex min-h-[44px] sm:min-h-7 items-center justify-center px-2 text-xs font-medium text-primary-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground rounded-xs cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (f.onRemove) {
-                          f.onRemove();
-                        } else {
-                          const next = f.without(searchParams);
-                          next.delete('job');
-                          setSearchParams(next);
-                        }
-                      }}
-                      aria-label={`Remove ${f.label} filter`}
-                      className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground"
-                    >
-                      <X className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (f.onRemove) {
+                        f.onRemove();
+                      } else {
+                        const next = f.without(searchParams);
+                        next.delete('job');
+                        setSearchParams(next);
+                      }
+                    }}
+                    aria-label={`Remove ${f.label}`}
+                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
                 </span>
               ))}
               {session && hasProfile && (
@@ -371,6 +341,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         <div className="flex flex-1 min-h-0 gap-8">
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
+              <p className="px-1 pb-2 text-sm text-muted-foreground" aria-live="polite">{summary}</p>
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
                 {isLoadingInitialData && (
                   <div aria-label="Loading postings">
@@ -381,6 +352,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                       ))}
                     </ul>
                   </div>
+                )}
+
+                {notice?.line && (
+                  <p role="status" className="border-b border-border px-4 py-2.5 text-sm text-muted-foreground">{notice.line}</p>
                 )}
 
                 {rankingPreparing && (
@@ -414,8 +389,13 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   <EmptyState
                     icon={<Search />}
                     title="No postings match"
-                    body={hasActiveFilters ? 'Remove a keyword or widen the filters.' : 'The feed is empty right now. Check back soon.'}
-                    action={hasActiveFilters && <Button onClick={() => setSearchParams(new URLSearchParams())}>Clear filters</Button>}
+                    body={notice?.suggestions.length ? 'Try one of these instead:' : hasActiveFilters ? 'Remove a word or widen the filters.' : 'The feed is empty right now. Check back soon.'}
+                    action={
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {notice?.suggestions.map((q) => <Button key={q} onClick={() => trySearch(q)}>{q}</Button>)}
+                        {hasActiveFilters && <Button onClick={() => setSearchParams(new URLSearchParams())}>Clear filters</Button>}
+                      </div>
+                    }
                   />
                 )}
 
