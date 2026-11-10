@@ -1,56 +1,68 @@
 /**
  * scripts/prefetch-logos.ts
  *
- * One-off logo prefetcher for companies with >= 3 active, non-flagged jobs.
+ * Logo prefetcher for companies with >= 3 active, non-flagged jobs.
  *
  * Features:
- * - Selects companies with >=3 active, non-flagged jobs, ordered by job count desc.
+ * - Selects companies with >=3 active, non-flagged jobs, ordered by job count desc (or random sample).
  * - Skips companies already fresh in company_logos (30-day TTL).
  * - Reuses exported domain-resolution + SSRF-guarded fetch code from src/logos.ts.
- * - Bounded worker concurrency (<= 8).
- * - Global rate limiter (token bucket / interval).
- * - Per-host politeness (1 request at a time per host, polite spacing).
- * - Resumable via DB cache skip and --offset flag.
+ * - Enforces candidate domain order: seed -> real job-row domains -> guessed domains.
+ * - Google favicon service fallback (sz=256) when direct favicon fails, rejecting <48px images.
+ * - Wrong-guess guard: guessed domains require logo >= 48px AND homepage title/og:site_name match.
+ * - Bundled logo seeding via --seed-bundled (287 curated web logos from career-agent-web).
+ * - Bounded worker concurrency (default <= 4).
+ * - Polite rate limiting: global limiter + Google rate limiter (<=2 req/s) + per-host politeness.
  * - Flags:
- *     --limit N      Process at most N companies.
- *     --dry-run      No DB writes; reports hit rate and failure breakdown.
- *     --write        Persist fetched logos and negative cache to company_logos.
- *     --concurrency  Max concurrent workers (1-8, default 8).
- *     --rate         Max global requests per second (default 10).
- *     --offset N     Skip N candidates (for batching/resuming).
- *     --verbose      Print per-company resolution details.
- *
- * Run:
- *   npx tsx scripts/prefetch-logos.ts --dry-run --limit 200
- *   npx tsx scripts/prefetch-logos.ts --write --limit 500
+ *     --limit N         Process at most N companies.
+ *     --offset N        Skip N candidates (for batching/resuming).
+ *     --random          Sample randomly across eligible companies instead of top job count.
+ *     --dry-run         No DB writes; reports hit rate and failure breakdown (default).
+ *     --write           Persist fetched logos and negative cache to company_logos.
+ *     --seed-bundled    Idempotently seed bundled logos from career-agent-web.
+ *     --concurrency N   Max concurrent workers (1-8, default 4).
+ *     --rate N          Max global requests per second (default 4).
+ *     --verbose, -v     Print per-company resolution details.
  */
 
+import fs from 'fs';
+import path from 'path';
 import { pool } from '../src/db';
 import {
+  DOMAIN_OVERRIDES,
+  fetchHomepageMeta,
   fetchLogoForDomain,
+  getImageDimensions,
   isAtsOrAggregatorHost,
-  resolveDomainCandidates,
+  isValidImage,
+  looselyMatchesCompany,
+  normalizeCompanyKey,
+  resolveDomainCandidatesDetailed,
   type FetchLogoDiagnostic,
   type FetchLogoOptions,
 } from '../src/logos';
 
 export interface CliArgs {
   limit: number;
+  offset: number;
+  random: boolean;
   dryRun: boolean;
   write: boolean;
+  seedBundled: boolean;
   concurrency: number;
   rateLimitPerSec: number;
-  offset: number;
   verbose: boolean;
 }
 
 export function parseArgs(args: string[]): CliArgs {
   let limit = 0; // 0 = unlimited
+  let offset = 0;
+  let random = false;
   let dryRun = false;
   let write = false;
-  let concurrency = 8;
-  let rateLimitPerSec = 10;
-  let offset = 0;
+  let seedBundled = false;
+  let concurrency = 4;
+  let rateLimitPerSec = 4;
   let verbose = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -59,33 +71,39 @@ export function parseArgs(args: string[]): CliArgs {
       limit = parseInt(args[++i] || '0', 10);
     } else if (arg.startsWith('--limit=')) {
       limit = parseInt(arg.split('=')[1], 10);
-    } else if (arg === '--dry-run') {
-      dryRun = true;
-    } else if (arg === '--write') {
-      write = true;
-    } else if (arg === '--concurrency') {
-      concurrency = parseInt(args[++i] || '8', 10);
-    } else if (arg.startsWith('--concurrency=')) {
-      concurrency = parseInt(arg.split('=')[1], 10);
-    } else if (arg === '--rate') {
-      rateLimitPerSec = parseInt(args[++i] || '10', 10);
-    } else if (arg.startsWith('--rate=')) {
-      rateLimitPerSec = parseInt(arg.split('=')[1], 10);
     } else if (arg === '--offset') {
       offset = parseInt(args[++i] || '0', 10);
     } else if (arg.startsWith('--offset=')) {
       offset = parseInt(arg.split('=')[1], 10);
+    } else if (arg === '--random') {
+      random = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--write') {
+      write = true;
+    } else if (arg === '--seed-bundled') {
+      seedBundled = true;
+    } else if (arg === '--concurrency') {
+      concurrency = parseInt(args[++i] || '4', 10);
+    } else if (arg.startsWith('--concurrency=')) {
+      concurrency = parseInt(arg.split('=')[1], 10);
+    } else if (arg === '--rate') {
+      rateLimitPerSec = parseInt(args[++i] || '4', 10);
+    } else if (arg.startsWith('--rate=')) {
+      rateLimitPerSec = parseInt(arg.split('=')[1], 10);
     } else if (arg === '--verbose' || arg === '-v') {
       verbose = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(`Usage: npx tsx scripts/prefetch-logos.ts [options]
 Options:
   --dry-run          Run without writing to DB (default)
-  --write            Write results to company_logos
+  --write            Write results to company_logos and company_domains
+  --seed-bundled     Seed bundled logos from career-agent-web
   --limit N          Limit candidate companies to process (0 = all)
   --offset N         Skip first N candidate companies
-  --concurrency N    Worker concurrency (1-8, default 8)
-  --rate N           Max outbound HTTP requests per second (default 10)
+  --random           Sample randomly from candidates instead of ordering by job count
+  --concurrency N    Worker concurrency (1-8, default 4)
+  --rate N           Max outbound HTTP requests per second (default 4)
   --verbose, -v      Print per-company resolution details
   --help, -h         Show this message
 `);
@@ -102,15 +120,15 @@ Options:
     process.exit(1);
   }
 
-  // Bounded concurrency (<= 8)
+  // Concurrency bounds (1-8, default 4)
   if (Number.isNaN(concurrency)) {
-    concurrency = 8;
+    concurrency = 4;
   } else {
     concurrency = Math.max(1, Math.min(8, concurrency));
   }
-  rateLimitPerSec = Math.max(1, rateLimitPerSec || 10);
+  rateLimitPerSec = Math.max(1, rateLimitPerSec || 4);
 
-  return { limit, dryRun, write, concurrency, rateLimitPerSec, offset, verbose };
+  return { limit, offset, random, dryRun, write, seedBundled, concurrency, rateLimitPerSec, verbose };
 }
 
 /** Global rate limiter (sliding delay). */
@@ -178,6 +196,10 @@ export interface CompanyCandidate {
 export interface PrefetchStats {
   total: number;
   hits: number;
+  sources: {
+    direct: number;
+    google: number;
+  };
   failures: {
     no_domain: number;
     ats_only: number;
@@ -213,26 +235,25 @@ export async function resolveCompanyLogo(
   success: boolean;
   reason?: FailureReason;
   domain?: string;
+  source?: 'direct' | 'google';
   fetched?: { contentType: string; bytes: Buffer };
 }> {
-  const domainCandidates = resolveDomainCandidates(companyKey, jobRows, seedDomain);
+  const detailedCandidates = resolveDomainCandidatesDetailed(companyKey, jobRows, seedDomain);
+  const rawUrls = jobRows.flatMap((r) => [r.apply_url, r.url]).filter(Boolean) as string[];
+  const fallbackFailure = classifyFailureWithoutCandidates(rawUrls);
 
-  // Failure analysis when no candidates exist
-  if (domainCandidates.length === 0) {
-    const rawUrls = jobRows.flatMap((r) => [r.apply_url, r.url]).filter(Boolean) as string[];
-    const failureReason = classifyFailureWithoutCandidates(rawUrls);
-
+  // If no candidates at all
+  if (detailedCandidates.length === 0) {
     if (opts.verbose) {
-      console.log(`[${companyKey}] FAILED: ${failureReason} (candidates: 0, jobUrls: ${rawUrls.length})`);
+      console.log(`[${companyKey}] FAILED: ${fallbackFailure} (candidates: 0, jobUrls: ${rawUrls.length})`);
     }
-
-    return { success: false, reason: failureReason };
+    return { success: false, reason: fallbackFailure };
   }
 
-  // Attempt outbound fetch for each candidate domain under SSRF guard
+  const hasRealJobOrSeedCandidates = detailedCandidates.some((c) => !c.isGuessed);
   let sawNotImage = false;
 
-  for (const dom of domainCandidates) {
+  for (const item of detailedCandidates) {
     const diagnostics: FetchLogoDiagnostic[] = [];
     const fetchOpts: FetchLogoOptions = {
       fetchFn: opts.fetchFn,
@@ -243,20 +264,76 @@ export async function resolveCompanyLogo(
       },
     };
 
-    const fetched = await fetchLogoForDomain(dom, fetchOpts);
-    if (fetched) {
-      if (opts.verbose) {
-        console.log(`[${companyKey}] HIT: ${dom} (${fetched.contentType}, ${fetched.bytes.length} bytes)`);
+    if (item.isGuessed) {
+      // Guard 3: Guard against wrong guesses:
+      // accept a guessed (non-job-row) domain only if the logo passes the 48px check
+      // AND the homepage <title> or og:site_name loosely matches the company name
+      const meta = await fetchHomepageMeta(item.domain, fetchOpts);
+      const titleMatch =
+        meta &&
+        (looselyMatchesCompany(companyKey, meta.title || '') ||
+          looselyMatchesCompany(companyKey, meta.ogSiteName || ''));
+
+      if (!titleMatch) {
+        if (opts.verbose) {
+          console.log(`[${companyKey}] Rejected guessed domain ${item.domain}: title mismatch ("${meta?.title || ''}")`);
+        }
+        continue;
       }
-      return { success: true, domain: dom, fetched };
+
+      const fetched = await fetchLogoForDomain(item.domain, {
+        ...fetchOpts,
+        htmlIconUrl: meta?.htmlIconUrl,
+      });
+
+      if (!fetched) continue;
+
+      const dims = getImageDimensions(fetched.bytes);
+      if (!dims || dims.width < 48 || dims.height < 48) {
+        if (opts.verbose) {
+          console.log(`[${companyKey}] Rejected guessed domain ${item.domain}: logo < 48px (${dims?.width}x${dims?.height})`);
+        }
+        continue;
+      }
+
+      if (opts.verbose) {
+        console.log(`[${companyKey}] HIT (guessed verified): ${item.domain} via ${fetched.source} (${fetched.contentType}, ${fetched.bytes.length} bytes, ${dims.width}x${dims.height})`);
+      }
+
+      return {
+        success: true,
+        domain: item.domain,
+        source: fetched.source,
+        fetched: { contentType: fetched.contentType, bytes: fetched.bytes },
+      };
+    } else {
+      // Real job-row domain or seedDomain
+      const fetched = await fetchLogoForDomain(item.domain, fetchOpts);
+      if (fetched) {
+        if (opts.verbose) {
+          console.log(`[${companyKey}] HIT (job/seed): ${item.domain} via ${fetched.source} (${fetched.contentType}, ${fetched.bytes.length} bytes)`);
+        }
+        return {
+          success: true,
+          domain: item.domain,
+          source: fetched.source,
+          fetched: { contentType: fetched.contentType, bytes: fetched.bytes },
+        };
+      }
     }
   }
 
-  // Candidates existed but none yielded a valid logo
-  const failureReason: FailureReason = sawNotImage ? 'not_image' : 'fetch_failed';
+  // All candidates failed
+  let failureReason: FailureReason;
+  if (!hasRealJobOrSeedCandidates) {
+    // There were no real job-row domains, only guesses that failed verification
+    failureReason = fallbackFailure;
+  } else {
+    failureReason = sawNotImage ? 'not_image' : 'fetch_failed';
+  }
 
   if (opts.verbose) {
-    console.log(`[${companyKey}] FAILED: ${failureReason} (candidates: ${domainCandidates.join(', ')})`);
+    console.log(`[${companyKey}] FAILED: ${failureReason} (candidates: ${detailedCandidates.length})`);
   }
 
   return { success: false, reason: failureReason };
@@ -264,7 +341,8 @@ export async function resolveCompanyLogo(
 
 export async function selectEligibleCompanies(
   limit: number = 0,
-  offset: number = 0
+  offset: number = 0,
+  random: boolean = false
 ): Promise<CompanyCandidate[]> {
   // Select companies with >= 3 active non-flagged jobs, skipping ones already fresh in company_logos (< 30 days)
   let sql = `
@@ -277,8 +355,13 @@ export async function selectEligibleCompanies(
       AND cl.company_key IS NULL
     GROUP BY lower(trim(j.company))
     HAVING count(*) >= 3
-    ORDER BY job_count DESC
   `;
+
+  if (random) {
+    sql += ` ORDER BY random()`;
+  } else {
+    sql += ` ORDER BY job_count DESC`;
+  }
 
   const params: any[] = [];
   if (limit > 0) {
@@ -301,7 +384,7 @@ export async function processCompany(
     write: boolean;
     verbose?: boolean;
   }
-): Promise<{ success: boolean; reason?: FailureReason; domain?: string }> {
+): Promise<{ success: boolean; reason?: FailureReason; domain?: string; source?: 'direct' | 'google' }> {
   // 1. Check company_domains override first
   const { rows: domainRows } = await pool.query<{ domain: string }>(
     `SELECT domain FROM company_domains WHERE company_key = $1`,
@@ -331,9 +414,10 @@ export async function processCompany(
 
       await pool.query(
         `INSERT INTO company_domains (company_key, domain, source)
-         VALUES ($1, $2, 'prefetch')
-         ON CONFLICT (company_key) DO NOTHING`,
-        [companyKey, result.domain]
+         VALUES ($1, $2, $3)
+         ON CONFLICT (company_key) DO UPDATE SET domain = EXCLUDED.domain, source = EXCLUDED.source
+         WHERE company_domains.source NOT IN ('manual', 'curated')`,
+        [companyKey, result.domain, result.source || 'direct']
       ).catch(() => {});
     } else {
       await pool.query(
@@ -345,7 +429,91 @@ export async function processCompany(
     }
   }
 
-  return { success: result.success, reason: result.reason, domain: result.domain };
+  return { success: result.success, reason: result.reason, domain: result.domain, source: result.source };
+}
+
+/**
+ * Idempotently seed bundled web logos from ~/career-agent-web.
+ */
+export async function seedBundledLogos(opts: {
+  write: boolean;
+  verbose?: boolean;
+  logosJsonPath?: string;
+  logosDirPath?: string;
+}): Promise<{ total: number; seeded: number; errors: number }> {
+  const jsonPath =
+    opts.logosJsonPath ||
+    path.resolve(process.cwd(), '../career-agent-web/src/data/logos.json');
+  const dirPath =
+    opts.logosDirPath ||
+    path.resolve(process.cwd(), '../career-agent-web/public/logos');
+
+  const resolvedJsonPath = fs.existsSync(jsonPath)
+    ? jsonPath
+    : '~/career-agent-web/src/data/logos.json';
+  const resolvedDirPath = fs.existsSync(dirPath)
+    ? dirPath
+    : '~/career-agent-web/public/logos';
+
+  if (!fs.existsSync(resolvedJsonPath)) {
+    throw new Error(`logos.json not found at ${resolvedJsonPath}`);
+  }
+
+  const raw = fs.readFileSync(resolvedJsonPath, 'utf8');
+  const mapping: Record<string, string> = JSON.parse(raw);
+  const entries = Object.entries(mapping);
+
+  let seeded = 0;
+  let errors = 0;
+
+  for (const [companyName, fileName] of entries) {
+    const key = normalizeCompanyKey(companyName);
+    const filePath = path.join(resolvedDirPath, fileName);
+    if (!fs.existsSync(filePath)) {
+      if (opts.verbose) console.warn(`Missing logo file: ${filePath}`);
+      errors++;
+      continue;
+    }
+
+    const fileBytes = fs.readFileSync(filePath);
+    if (!isValidImage(fileBytes, 'image/png')) {
+      errors++;
+      continue;
+    }
+
+    // Derive domain: check DOMAIN_OVERRIDES or parse filename (accenture-com.png -> accenture.com)
+    let domain = DOMAIN_OVERRIDES[key];
+    if (!domain) {
+      domain = fileName.replace(/\.png$/i, '').replace(/-([a-z0-9]+)$/i, '.$1');
+    }
+
+    if (opts.write) {
+      try {
+        await pool.query(
+          `INSERT INTO company_logos (company_key, content_type, bytes, fetched_at, not_found)
+           VALUES ($1, 'image/png', $2, NOW(), FALSE)
+           ON CONFLICT (company_key) DO UPDATE SET content_type = EXCLUDED.content_type, bytes = EXCLUDED.bytes, fetched_at = EXCLUDED.fetched_at, not_found = FALSE`,
+          [key, fileBytes]
+        );
+
+        await pool.query(
+          `INSERT INTO company_domains (company_key, domain, source)
+           VALUES ($1, $2, 'bundled')
+           ON CONFLICT (company_key) DO UPDATE SET domain = EXCLUDED.domain, source = EXCLUDED.source
+           WHERE company_domains.source NOT IN ('manual', 'curated')`,
+          [key, domain]
+        );
+        seeded++;
+      } catch (err: any) {
+        errors++;
+        if (opts.verbose) console.error(`Error seeding ${key}: ${err.message}`);
+      }
+    } else {
+      seeded++;
+    }
+  }
+
+  return { total: entries.length, seeded, errors };
 }
 
 export async function main() {
@@ -356,13 +524,28 @@ export async function main() {
   console.log('============================================================');
   console.log(`Mode:            ${cliArgs.write ? 'WRITE (persisting to DB)' : 'DRY RUN (no DB writes)'}`);
   console.log(`Concurrency:     ${cliArgs.concurrency} workers`);
-  console.log(`Rate limit:      ${cliArgs.rateLimitPerSec} req/sec`);
+  console.log(`Rate limit:      ${cliArgs.rateLimitPerSec} req/sec (Google: <=2 req/s)`);
   console.log(`Limit:           ${cliArgs.limit > 0 ? cliArgs.limit : 'unlimited'}`);
   console.log(`Offset:          ${cliArgs.offset}`);
+  console.log(`Sampling:        ${cliArgs.random ? 'RANDOM SAMPLE' : 'TOP JOB COUNT'}`);
   console.log('------------------------------------------------------------');
 
+  if (cliArgs.seedBundled) {
+    console.log('Seeding bundled web logos from career-agent-web...');
+    const seedResult = await seedBundledLogos({
+      write: cliArgs.write,
+      verbose: cliArgs.verbose,
+    });
+    console.log(`Bundled logos: total ${seedResult.total}, seeded ${seedResult.seeded}, errors ${seedResult.errors}`);
+    if (cliArgs.limit === 0 && !cliArgs.random) {
+      console.log('Done with seed-bundled.');
+      await pool.end();
+      return;
+    }
+  }
+
   console.log('Querying candidate companies (>=3 active jobs, not fresh in company_logos)...');
-  const candidates = await selectEligibleCompanies(cliArgs.limit, cliArgs.offset);
+  const candidates = await selectEligibleCompanies(cliArgs.limit, cliArgs.offset, cliArgs.random);
   console.log(`Selected ${candidates.length} candidate companies.`);
 
   if (candidates.length === 0) {
@@ -372,9 +555,10 @@ export async function main() {
   }
 
   const globalLimiter = new GlobalRateLimiter(cliArgs.rateLimitPerSec);
+  const googleLimiter = new GlobalRateLimiter(2); // <= 2 req/s to Google
   const hostLimiter = new HostPolitenessLimiter(500);
 
-  // Wrapped fetch that enforces global rate limiting and per-host politeness
+  // Wrapped fetch enforcing global rate limiting, Google rate limiting, and per-host politeness
   const politeFetch: typeof fetch = async (url, init) => {
     await globalLimiter.acquire();
     let host: string;
@@ -383,12 +567,21 @@ export async function main() {
     } catch {
       return await globalThis.fetch(url, init);
     }
+
+    if (host.includes('google.com') || host.includes('gstatic.com')) {
+      await googleLimiter.acquire();
+    }
+
     return await hostLimiter.runWithHost(host, () => globalThis.fetch(url, init));
   };
 
   const stats: PrefetchStats = {
     total: candidates.length,
     hits: 0,
+    sources: {
+      direct: 0,
+      google: 0,
+    },
     failures: {
       no_domain: 0,
       ats_only: 0,
@@ -396,6 +589,8 @@ export async function main() {
       not_image: 0,
     },
   };
+
+  const sampledPairs: Array<{ company: string; domain: string; source: string }> = [];
 
   let processedCount = 0;
   const startTime = Date.now();
@@ -415,8 +610,16 @@ export async function main() {
           verbose: cliArgs.verbose,
         });
 
-        if (result.success) {
+        if (result.success && result.domain) {
           stats.hits++;
+          if (result.source === 'google') {
+            stats.sources.google++;
+          } else {
+            stats.sources.direct++;
+          }
+          if (sampledPairs.length < 30) {
+            sampledPairs.push({ company: key, domain: result.domain, source: result.source || 'direct' });
+          }
         } else if (result.reason) {
           stats.failures[result.reason]++;
         }
@@ -428,11 +631,11 @@ export async function main() {
       }
 
       processedCount++;
-      if (processedCount % 20 === 0 || processedCount === candidates.length) {
+      if (processedCount % 10 === 0 || processedCount === candidates.length) {
         const elapsedSec = ((Date.now() - startTime) / 1000).toFixed(1);
         const hitRate = ((stats.hits / processedCount) * 100).toFixed(1);
         process.stdout.write(
-          `\rProgress: ${processedCount}/${candidates.length} (${((processedCount / candidates.length) * 100).toFixed(0)}%) | Hits: ${stats.hits} (${hitRate}%) | Elapsed: ${elapsedSec}s`
+          `\rProgress: ${processedCount}/${candidates.length} (${((processedCount / candidates.length) * 100).toFixed(0)}%) | Hits: ${stats.hits} (${hitRate}%) [direct: ${stats.sources.direct}, google: ${stats.sources.google}] | Elapsed: ${elapsedSec}s`
         );
       }
     }
@@ -457,6 +660,8 @@ export async function main() {
   console.log(`Total Candidates:  ${totalProcessed}`);
   console.log(`Time Elapsed:      ${elapsedTotal}s`);
   console.log(`Hits (Found):      ${stats.hits} (${hitRate}%)`);
+  console.log(`  - Direct source: ${stats.sources.direct}`);
+  console.log(`  - Google source: ${stats.sources.google}`);
   console.log(`Failures:          ${totalFailures} (${(100 - parseFloat(hitRate)).toFixed(1)}%)`);
   console.log('------------------------------------------------------------');
   console.log('Failure Reason Breakdown:');
@@ -464,6 +669,11 @@ export async function main() {
   console.log(`  - no_domain:     ${stats.failures.no_domain.toString().padStart(5)} (${pctOfFailures(stats.failures.no_domain).padStart(5)}% of failures, ${pctOfTotal(stats.failures.no_domain).padStart(5)}% of total)`);
   console.log(`  - fetch_failed:  ${stats.failures.fetch_failed.toString().padStart(5)} (${pctOfFailures(stats.failures.fetch_failed).padStart(5)}% of failures, ${pctOfTotal(stats.failures.fetch_failed).padStart(5)}% of total)`);
   console.log(`  - not_image:     ${stats.failures.not_image.toString().padStart(5)} (${pctOfFailures(stats.failures.not_image).padStart(5)}% of failures, ${pctOfTotal(stats.failures.not_image).padStart(5)}% of total)`);
+  console.log('------------------------------------------------------------');
+  console.log('Sampled (Company, Domain, Source) Pairs:');
+  sampledPairs.slice(0, 20).forEach((p, idx) => {
+    console.log(`  ${(idx + 1).toString().padStart(2)}. ${p.company.padEnd(25)} -> ${p.domain.padEnd(25)} [${p.source}]`);
+  });
   console.log('============================================================');
 
   await pool.end();

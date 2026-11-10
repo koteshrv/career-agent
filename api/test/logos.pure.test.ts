@@ -3,16 +3,23 @@ import { describe, expect, it } from 'vitest';
 import {
   assertSafeHost,
   ATS_AND_AGGREGATOR_DOMAINS,
+  cleanCompanyForMatching,
   ConcurrencyLimiter,
+  DOMAIN_OVERRIDES,
   extractDomainFromUrl,
+  fetchHomepageMeta,
   fetchLogoForDomain,
+  getImageDimensions,
+  guessCompanyDomains,
   isAtsOrAggregatorHost,
   isPrivateOrBlockedIp,
   isValidImage,
+  looselyMatchesCompany,
   matchesEtag,
   normalizeCompanyKey,
   processImageBytes,
   resolveDomainCandidates,
+  resolveDomainCandidatesDetailed,
   safeFetchUrl,
 } from '../src/logos';
 
@@ -361,5 +368,221 @@ describe('Diagnostics reporting in safeFetchUrl', () => {
 
     expect(res).toBeNull();
     expect(diagnostics.some((d) => d.reason === 'ssrf_blocked')).toBe(true);
+  });
+});
+
+describe('guessCompanyDomains and DOMAIN_OVERRIDES', () => {
+  it('contains curated DOMAIN_OVERRIDES for major tech companies', () => {
+    expect(DOMAIN_OVERRIDES['anthropic']).toBe('anthropic.com');
+    expect(DOMAIN_OVERRIDES['openai']).toBe('openai.com');
+    expect(DOMAIN_OVERRIDES['google']).toBe('google.com');
+    expect(DOMAIN_OVERRIDES['stripe']).toBe('stripe.com');
+    expect(DOMAIN_OVERRIDES['hugging face']).toBe('huggingface.co');
+  });
+
+  it('uses DOMAIN_OVERRIDES when present', () => {
+    const domains = guessCompanyDomains('Anthropic');
+    expect(domains).toContain('anthropic.com');
+    expect(domains.length).toBe(1);
+  });
+
+  it('strips corporate suffixes and generates .com, .ai, .io, .co candidates', () => {
+    const domains = guessCompanyDomains('Acme Technologies LLC');
+    expect(domains).toEqual(['acme.com', 'acme.ai', 'acme.io', 'acme.co']);
+
+    const corpDomains = guessCompanyDomains('Cyber Systems Corp');
+    expect(corpDomains).toEqual(['cyber.com', 'cyber.ai', 'cyber.io', 'cyber.co']);
+
+    const gmbhDomains = guessCompanyDomains('Deep Insights GmbH');
+    expect(gmbhDomains).toEqual(['deepinsights.com', 'deepinsights.ai', 'deepinsights.io', 'deepinsights.co']);
+  });
+
+  it('handles empty or whitespace-only inputs gracefully', () => {
+    expect(guessCompanyDomains('')).toEqual([]);
+    expect(guessCompanyDomains('   ')).toEqual([]);
+  });
+});
+
+describe('looselyMatchesCompany guard against wrong guesses', () => {
+  it('matches company name within page title or og:site_name', () => {
+    expect(looselyMatchesCompany('Stripe', 'Stripe | Financial Infrastructure for the Internet')).toBe(true);
+    expect(looselyMatchesCompany('Anthropic', 'Anthropic \u2014 AI research and products')).toBe(true);
+    expect(looselyMatchesCompany('OpenAI', 'OpenAI Research & Platform')).toBe(true);
+  });
+
+  it('strips corporate suffixes when matching', () => {
+    expect(looselyMatchesCompany('Uber Technologies Inc', 'Uber - Earn Money or Ride')).toBe(true);
+    expect(looselyMatchesCompany('Acme Labs Ltd', 'Welcome to the Acme Portal')).toBe(true);
+  });
+
+  it('matches multi-word token overlap', () => {
+    expect(looselyMatchesCompany('Black Forest Labs', 'Black Forest Labs - Generative AI Models')).toBe(true);
+    expect(looselyMatchesCompany('Bland AI', 'Bland AI: Automated phone calls at scale')).toBe(true);
+  });
+
+  it('rejects parked domains and domain-for-sale pages', () => {
+    expect(looselyMatchesCompany('Acme', 'Buy this domain - acme.com is for sale on GoDaddy')).toBe(false);
+    expect(looselyMatchesCompany('Nexus', 'HugeDomains.com - nexus.com is for sale')).toBe(false);
+    expect(looselyMatchesCompany('Apex', 'Dan.com - buy apex.com')).toBe(false);
+    expect(looselyMatchesCompany('Solar', 'This domain is parked free, courtesy of Namecheap')).toBe(false);
+  });
+
+  it('rejects completely mismatched company names', () => {
+    expect(looselyMatchesCompany('Acme Technologies', 'Downtown Dental Clinic and Orthodontics')).toBe(false);
+    expect(looselyMatchesCompany('Zenith', 'San Francisco Plumbing & Rooter')).toBe(false);
+  });
+});
+
+describe('getImageDimensions', () => {
+  function makePng(width: number, height: number): Buffer {
+    const buf = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082',
+      'hex'
+    );
+    buf.writeUInt32BE(width, 16);
+    buf.writeUInt32BE(height, 20);
+    return buf;
+  }
+
+  it('correctly reads PNG dimensions', () => {
+    const png = makePng(128, 128);
+    expect(getImageDimensions(png)).toEqual({ width: 128, height: 128 });
+
+    const smallPng = makePng(16, 16);
+    expect(getImageDimensions(smallPng)).toEqual({ width: 16, height: 16 });
+  });
+
+  it('correctly reads GIF dimensions', () => {
+    const gif = Buffer.alloc(16, 0);
+    gif.write('GIF89a', 0, 'ascii');
+    gif.writeUInt16LE(64, 6);
+    gif.writeUInt16LE(48, 8);
+    expect(getImageDimensions(gif)).toEqual({ width: 64, height: 48 });
+  });
+
+  it('correctly reads ICO dimensions taking max width/height', () => {
+    const ico = Buffer.alloc(6 + 16 * 2, 0);
+    ico.writeUInt16LE(0, 0);
+    ico.writeUInt16LE(1, 2); // icon type
+    ico.writeUInt16LE(2, 4); // 2 images
+
+    // Entry 1: 16x16
+    ico[6] = 16;
+    ico[7] = 16;
+
+    // Entry 2: 64x64
+    ico[22] = 64;
+    ico[23] = 64;
+
+    expect(getImageDimensions(ico)).toEqual({ width: 64, height: 64 });
+  });
+
+  it('correctly reads SVG dimensions or defaults scalable vector', () => {
+    const svgWithVb = Buffer.from('<svg viewBox="0 0 256 128"></svg>');
+    expect(getImageDimensions(svgWithVb)).toEqual({ width: 256, height: 128 });
+
+    const svgWithAttrs = Buffer.from('<svg width="80px" height="80px"></svg>');
+    expect(getImageDimensions(svgWithAttrs)).toEqual({ width: 80, height: 80 });
+
+    const bareSvg = Buffer.from('<svg><path d="M0 0"/></svg>');
+    expect(getImageDimensions(bareSvg)).toEqual({ width: 100, height: 100 });
+  });
+
+  it('returns null on invalid or truncated buffers', () => {
+    expect(getImageDimensions(Buffer.alloc(0))).toBeNull();
+    expect(getImageDimensions(Buffer.from('not an image at all'))).toBeNull();
+    expect(getImageDimensions(Buffer.from('89504e', 'hex'))).toBeNull();
+  });
+});
+
+describe('fetchLogoForDomain with Google Favicon service fallback', () => {
+  function makePng(width: number, height: number): Buffer {
+    const buf = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2d450000000049454e44ae426082',
+      'hex'
+    );
+    buf.writeUInt32BE(width, 16);
+    buf.writeUInt32BE(height, 20);
+    return buf;
+  }
+
+  it('prefers direct favicon over Google fallback', async () => {
+    const directPng = makePng(32, 32);
+    const mockFetch: typeof fetch = async (url) => {
+      if (String(url) === 'https://direct-brand.com/favicon.ico') {
+        return new Response(directPng, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await fetchLogoForDomain('direct-brand.com', { fetchFn: mockFetch });
+    expect(res).not.toBeNull();
+    expect(res?.source).toBe('direct');
+    expect(res?.width).toBe(32);
+  });
+
+  it('falls back to Google favicon service when direct fails and icon is >= 48px', async () => {
+    const googlePng = makePng(128, 128);
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('google.com/s2/favicons')) {
+        return new Response(googlePng, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await fetchLogoForDomain('fallback-brand.com', {
+      fetchFn: mockFetch,
+      assertSafeHost: async () => {},
+    });
+    expect(res).not.toBeNull();
+    expect(res?.source).toBe('google');
+    expect(res?.width).toBe(128);
+    expect(res?.height).toBe(128);
+  });
+
+  it('rejects Google favicon service images with width or height < 48px', async () => {
+    const globe16Png = makePng(16, 16);
+    const mockFetch: typeof fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('google.com/s2/favicons')) {
+        return new Response(globe16Png, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    const res = await fetchLogoForDomain('unknown-domain.xyz', {
+      fetchFn: mockFetch,
+      assertSafeHost: async () => {},
+    });
+    expect(res).toBeNull();
+  });
+});
+
+describe('resolveDomainCandidatesDetailed', () => {
+  it('marks job-row and seed domains as not guessed, heuristics as guessed', () => {
+    const rows = [{ apply_url: 'https://careers.acme.com/job/1', url: null }];
+    const candidates = resolveDomainCandidatesDetailed('acme', rows, 'seed-acme.org');
+
+    const seed = candidates.find((c) => c.domain === 'seed-acme.org');
+    expect(seed).toBeDefined();
+    expect(seed?.isGuessed).toBe(false);
+
+    const job = candidates.find((c) => c.domain === 'careers.acme.com');
+    expect(job).toBeDefined();
+    expect(job?.isGuessed).toBe(false);
+
+    const guessed = candidates.find((c) => c.domain === 'acme.com');
+    expect(guessed).toBeDefined();
+    expect(guessed?.isGuessed).toBe(true);
   });
 });
