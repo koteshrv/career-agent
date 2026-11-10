@@ -17,6 +17,7 @@ from typing import Dict, Iterable, List, Optional, Set
 PARTIAL_RATIO = 0.5      # listed below this share of the last good run: not believed
 PARTIAL_MIN_BASELINE = 5
 PARTIAL_RELEASE_RUNS = 3  # ... until this many runs in a row agree on the lower count (+-20%)
+BRAKE_STABLE, BRAKE_OVERLAP = 0.8, 0.5  # a listing >= 80% of last run's that still holds >= 50% of the active jobs is not a broken listing: no brake
 BOARD_BRAKE_PCT, BOARD_BRAKE_MIN = 0.30, 20  # closes more than max(these) of a board: hold it for a person
 RUN_BRAKE_PCT, RUN_BRAKE_MIN = 0.05, 2000    # closes more than max(these) of all active jobs: close nothing today
 EMPTY_DAYS, EMPTY_MIN_RUNS = 14, 7
@@ -90,6 +91,7 @@ def decide_board(s: BoardState, listed: Set[str], active: Set[str], error, trunc
 
     n = len(listed)
     baseline = s.last_listed if s.last_listed is not None else len(active)
+    prior = baseline  # what the board listed last run, before this run replaces it
     if baseline >= PARTIAL_MIN_BASELINE and n < baseline * PARTIAL_RATIO:
         stable = s.held_listed is not None and abs(n - s.held_listed) <= 0.2 * s.held_listed
         s.hold_runs, s.held_listed = s.hold_runs + 1 if stable else 1, n
@@ -99,7 +101,11 @@ def decide_board(s: BoardState, listed: Set[str], active: Set[str], error, trunc
     s.hold_runs, s.held_listed, s.last_listed = 0, None, n
 
     gone = active - listed
-    if len(gone) > max(BOARD_BRAKE_MIN, BOARD_BRAKE_PCT * len(active)) and not release:
+    # The brake is for a listing that broke, not for a board that churns: once a board is held its stale jobs pile up, the gone share only grows
+    # and it stayed held forever (~160 boards, every day since 2026-11-02, Jci/Microsoft/Wipro...). A listing that is as big as last run's and
+    # still contains at least half of the active jobs is a working listing: close what is gone (a wrong close is reopened when the job is listed again).
+    working = n >= BRAKE_STABLE * prior and len(active & listed) >= BRAKE_OVERLAP * len(active)
+    if len(gone) > max(BOARD_BRAKE_MIN, BOARD_BRAKE_PCT * len(active)) and not release and not working:
         d.outcome = "board_brake"  # e.g. the provider changed its URL shape: every job looks gone and new
         return d
     d.close, d.verified = gone, True

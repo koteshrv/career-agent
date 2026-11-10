@@ -297,3 +297,12 @@ def test_country_follows_the_location_not_the_india_gate():
             "text": "Build things in Java. " * 40, "quality": "ok", "gate_rule": "india_named"}
     assert script.to_row(dict(base, location="Memphis, TN, United States"))["country_code"] == "US"
     assert script.to_row(dict(base, location="Syria"))["country_code"] is None
+
+
+def test_board_brake_lets_go_of_a_board_that_lists_fine_but_churned():
+    # 100 active, the source lists 60 of them plus 200 new: a healthy listing, the 40 gone jobs are really gone (was held forever)
+    listed = fps(60) | {f"n{i}" for i in range(200)}
+    d = decide_board(st(last_listed=250), listed, fps(100), None, False, NOW)
+    assert d.outcome == "clean" and d.close == fps(100) - fps(60)
+    # same churn but the listing shrank to 60% of last run's: still held
+    assert decide_board(st(last_listed=500), listed, fps(100), None, False, NOW).outcome == "board_brake"
