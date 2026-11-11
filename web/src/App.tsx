@@ -78,7 +78,7 @@ function LandingFallback() {
                   Every job, straight from the company.
                 </h1>
                 <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
-                  375,000 open roles from 11,000 companies, taken from their own career sites, worldwide, remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
+                  Open roles taken from companies' own career sites, worldwide, remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
                 </p>
                 <div className="mx-auto mt-8 flex h-16 max-w-[640px] items-center gap-2 rounded-lg border border-border-strong bg-card p-2 shadow-sm" />
               </div>

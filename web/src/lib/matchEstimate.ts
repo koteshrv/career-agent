@@ -11,7 +11,6 @@ export interface Estimate {
   verdict?: 'PASS' | 'MARGINAL' | 'FAIL' | null;
 }
 
-export const ESTIMATED_MATCH_LABEL = 'Estimated match';
 export const ESTIMATED_TITLE = 'Estimated: computed from skills, target roles and experience for every job, not read by AI';
 
 const WORD: Record<MatchLabel, string> = { strong: 'Strong match', good: 'Good match', fair: 'Fair match', low: 'Low match' };
@@ -23,29 +22,17 @@ export function labelOf(match: number, label?: MatchLabel): MatchLabel {
   return match >= 75 ? 'strong' : match >= 55 ? 'good' : match >= 35 ? 'fair' : 'low';
 }
 
-/** "Estimated match · 68", or null when the API sent no number. */
-export function estimateText(e: Pick<Estimate, 'match' | 'match_label'>): string | null {
-  return typeof e.match === 'number' ? `${ESTIMATED_MATCH_LABEL} · ${clamp(e.match)}` : null;
-}
-
-/** "est. 74", or null when the API sent no number. */
-export function mutedEstimateText(e?: Pick<Estimate, 'match'> | null): string | null {
-  return typeof e?.match === 'number' ? `est. ${clamp(e.match)}` : null;
-}
-
-
 export const TINT = { strong: 'bg-tint-green', good: 'bg-tint-green', fair: 'bg-tint-yellow', low: 'bg-muted' } as const;
 
-/** "You have: Python, FastAPI" (at most `max` names; all when omitted), null when empty or unknown. */
-export function haveLine(have?: string[], max?: number): string | null {
-  return have?.length ? `You have: ${have.slice(0, max).join(', ')}` : null;
-}
-export function missingLine(missing?: string[], max?: number): string | null {
-  return missing?.length ? `Missing: ${missing.slice(0, max).join(', ')}` : null;
-}
-/** The one short row line: "You have: A, B, C · Missing: D, E". */
-export function rowSkills(e: Pick<Estimate, 'skills_have' | 'skills_missing'>): string | null {
-  return [haveLine(e.skills_have, 3), missingLine(e.skills_missing, 2)].filter(Boolean).join(' · ') || null;
+/** Word for an estimate's number: "Strong match", "Good match"... */
+export const matchWord = (match: number, label?: MatchLabel) => WORD[labelOf(match, label)];
+
+/** The one line under a score: the AI's reason (first sentence), else "Matches A, B, C" from the skills in common. */
+export function scoreReason(aiReason?: string | null, e?: Pick<Estimate, 'skills_have'>): string | null {
+  const text = aiReason?.trim();
+  const first = text?.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
+  if (first) return first;
+  return e?.skills_have?.length ? `Matches ${e.skills_have.slice(0, 3).join(', ')}` : null;
 }
 /** Does the user's skill list contain this job chip (case-insensitive)? */
 export const hasSkill = (have: string[] | undefined, name: string) => Boolean(have?.some((s) => s.trim().toLowerCase() === name.trim().toLowerCase()));

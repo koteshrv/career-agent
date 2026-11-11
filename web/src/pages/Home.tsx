@@ -2,12 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
-import { Search, AlertCircle, RefreshCw, ArrowLeft, SearchX, X } from 'lucide-react';
-import { appliedFilters } from '../lib/appliedFilters';
+import { Search, AlertCircle, RefreshCw, ArrowLeft, SearchX } from 'lucide-react';
 import { searchNotice } from '../lib/searchNotice';
-import { countryName } from '../lib/countries';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
-import { countText, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
+import { countText, countUrl, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
 import { useProfileReadyForAi, useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import type { Job, JobDetailResponse, JobsResponse } from '../lib/api';
 import { defaultCountry } from '../lib/defaultCountry';
@@ -15,16 +13,15 @@ import { shownScore, sortByShownScore } from '../lib/shownScore';
 import { fetcher, ApiError, DEFAULT_FEED_URL, defaultFeedFetcher } from '../lib/api';
 import { cachedFetcher, swrFetch } from '../lib/pageCache';
 import { JobRow, JobRowSkeleton } from '../components/JobRow';
-import { passes } from '../lib/searchFilters';
 import { useBlockedCompanies, isCompanyBlocked } from '../lib/blockedCompanies';
 import { Onboarding } from '../components/Onboarding';
 import { AiWorking } from '../components/AiWorking';
 import { Skeleton } from '../components/ui/skeleton';
+import { ResumeHint } from '../components/ResumeHint';
 import { JobsToolbar } from '../components/JobsToolbar';
 import { ReadingPane } from '../components/ReadingPane';
 import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
-import { ResumeHint } from '../components/ResumeHint';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { saas, type Candidate, type CandidatesResponse } from '../lib/saas/client';
@@ -55,7 +52,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const { session } = useAuth();
   const profileReady = useProfileReadyForAi();
   const hasProfile = Boolean(profileReady || profile.skills?.length);
-  const [blockedCompanies, { removeBlockedCompany }] = useBlockedCompanies();
+  const [blockedCompanies] = useBlockedCompanies();
 
   // No country in the URL and the API named none (no Cloudflare header): ask /api/geo, else search everywhere (no country).
   const [implicitCountry, setImplicitCountry] = useState('');
@@ -63,7 +60,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   // The one place the page's URL becomes search filters; the results list and the filters dialog's count both use it (lib/jobQuery.ts).
   const filters = pageFilters(searchParams, implicitCountry);
   const extraKey = filters.extra!.toString();
-  const extraParams = useMemo(() => new URLSearchParams(extraKey), [extraKey]);
   const hasActiveFilters = Boolean(filters.q || filters.company || filters.date || filters.country || filters.workplace || extraKey || filters.anywhere);
 
   // The Jobs list uses the server ranking when signed in with a profile, so a reload shows the same order; filters the
@@ -156,21 +152,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return () => { live = false; };
   }, [needsCountry]);
 
-  const impliedCountry = useMemo(() => {
-    if (searchParams.get('country')) return undefined;
-    const country = data?.[0]?.country || implicitCountry || 'IN';
-    const source = data?.[0]?.country ? data[0].country_source : (place.country ? 'profile' : 'ip');
-    return {
-      country,
-      name: countryName(country),
-      source: (source ?? 'ip') as 'profile' | 'ip' | 'request',
-    };
-  }, [searchParams, data, implicitCountry, place.country]);
-  const applied = useMemo(
-    () => appliedFilters(searchParams, impliedCountry, { blockedCompanies, onRemoveBlockedCompany: removeBlockedCompany }),
-    [searchParams, impliedCountry, blockedCompanies, removeBlockedCompany]
-  );
-
   const rawJobs = useMemo(() => (data ? data.flatMap((page) => (page && Array.isArray(page.jobs) ? page.jobs : [])) : []), [data]);
   // One estimate per job: from the candidates themselves, else POST /v1/matches/estimate for the loaded postings (signed in only).
   const rawIds = useMemo(() => rawJobs.map((j) => j.id), [rawJobs]);
@@ -189,14 +170,11 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
   const jobs = useMemo(() => {
     const base = fromCand ? candidates.map((c) => c.job) : rawJobs;
-    const shown = base.filter((j) => {
-      if (isCompanyBlocked(j.company, blockedCompanies)) return false;
-      if (extraParams.size && !passes(j, extraParams, blockedCompanies)) return false;
-      return true;
-    });
+    // Only the companies the user hid are dropped here; every other filter is the API's, so the list is never narrowed behind the count's back.
+    const shown = base.filter((j) => !isCompanyBlocked(j.company, blockedCompanies));
     // Best shown score first (the AI score, else the estimate the row displays); unscored postings follow in the API's order.
     return fromCand ? shown : sortByShownScore(shown, scoreOf);
-  }, [fromCand, candidates, rawJobs, extraParams, scoreOf, blockedCompanies]);
+  }, [fromCand, candidates, rawJobs, scoreOf, blockedCompanies]);
 
   // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
   const haveRows = rawJobs.length > 0;
@@ -206,7 +184,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return () => clearTimeout(t);
   }, [haveRows]);
 
-  const total = fromCand ? undefined : data?.[0]?.total;
+  // The one count: the search response's total. A ranked (candidate) list carries none, so it asks the same search for just the count.
+  const { data: countData } = useSWR<JobsResponse>(fromCand ? countUrl(filters) : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const countSource = fromCand ? countData : data?.[0];
+  const total = countSource?.total;
   const last = data?.[data.length - 1];
   const isLoadingInitialData = candPending || (!fromCand && !data && !error);
   const isLoadingMore = isLoadingInitialData || (fromCand ? candLoadingMore : size > 0 && data !== undefined && typeof data[size - 1] === 'undefined');
@@ -279,18 +260,19 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     : failedEmpty
     ? dailyLimit ? 'Daily limit reached' : 'Feed unavailable'
     : total !== undefined && capped?.cap && total > capped.cap
-    ? `${countText(total, data?.[0]?.total_capped)} matches, first ${capped.cap.toLocaleString()} shown`
+    ? `${countText(total, countSource?.total_capped)} matches, first ${capped.cap.toLocaleString()} shown`
     : total !== undefined
-    ? `${countText(total, data?.[0]?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
+    ? `${countText(total, countSource?.total_capped)} ${total === 1 ? 'match' : 'matches'}`
     : !hasActiveFilters
     ? 'Latest postings'
-    : `${jobs.length.toLocaleString()}${isReachingEnd ? '' : '+'} ${jobs.length === 1 ? 'posting' : 'postings'}`;
+    : fromCand
+    ? 'Ranked for you'
+    : 'Matching postings';
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <Onboarding />
       <div className="mx-auto flex w-full max-w-[1760px] flex-1 min-h-0 flex-col gap-6 px-4 pt-6 pb-4 sm:px-6 xl:px-10 md:pb-8">
-        <ResumeHint className="-mt-2" to="/profile#resume" message="Browser extension not connected. Add your resume to get AI match scores." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
         <div className={cn(detailOpen && 'hidden lg:block')}>
           <JobsToolbar
             servedCountry={searchParams.get('country') ? undefined : (data?.[0]?.country || implicitCountry || 'IN')}
@@ -301,47 +283,19 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             filtersOpen={filtersOpen}
             onFiltersOpenChange={setFiltersOpen}
           />
-          {(applied.length > 0 || (session && hasProfile)) && (
-            <div className="mt-3 flex flex-wrap items-center gap-2.5" aria-label="Applied filters and ranking">
-              {applied.map((f) => (
-                <span
-                  key={f.id}
-                  className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1 rounded-full border border-border bg-card pl-3.5 pr-1 py-1 text-sm shadow-xs transition-colors hover:border-border-strong"
-                >
-                  <span className="font-medium text-foreground">{f.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (f.onRemove) {
-                        f.onRemove();
-                      } else {
-                        const next = f.without(searchParams);
-                        next.delete('job');
-                        setSearchParams(next);
-                      }
-                    }}
-                    aria-label={`Remove ${f.label}`}
-                    className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foreground"
-                  >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                </span>
-              ))}
-              {session && hasProfile && (
-                <RankAllControl
-                  filters={candFilters}
-                  mode={candPages?.[0]?.mode}
-                  onReady={() => { void candMutate(undefined, { revalidate: true }); }}
-                />
-              )}
-            </div>
-          )}
         </div>
+        {/* One resume prompt at a time: on a phone the list carries it, from lg up the posting's Draft panel does. */}
+        <ResumeHint className={cn('-mt-2 lg:hidden', detailOpen && 'hidden')} to="/profile#resume" message="Browser extension not connected. Add your resume to get AI match scores." actionLabel="Add resume" onClick={() => window.dispatchEvent(new CustomEvent('open_onboarding_modal'))} />
 
         <div className="flex flex-1 min-h-0 gap-8">
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
-              <p className="px-1 pb-2 text-sm text-muted-foreground" aria-live="polite">{summary}</p>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 pb-2">
+                <p className="text-sm text-muted-foreground" aria-live="polite">{summary}</p>
+                {session && hasProfile && (
+                  <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
+                )}
+              </div>
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
                 {isLoadingInitialData && (
                   <div aria-label="Loading postings">

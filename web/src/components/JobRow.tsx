@@ -10,7 +10,7 @@ import { IconButton } from './ui/icon-button';
 import { useToast } from './ui/toast';
 import { addBlockedCompany } from '../lib/blockedCompanies';
 import { ScoreBadge } from './MatchEstimate';
-import { rowSkills, type Estimate } from '../lib/matchEstimate';
+import { scoreReason, type Estimate } from '../lib/matchEstimate';
 import type { JobEvaluation } from '../lib/evaluations';
 
 export function primaryLocation(job: Job): string | null {
@@ -25,7 +25,7 @@ interface JobRowProps {
   /** The posting's own URL, so open-in-new-tab and copy-link work. A plain click still calls onSelect. */
   href?: string;
   evaluation?: JobEvaluation;
-  /** The estimate. Shown beside the AI score in muted text when evaluated, or as 'Estimated match' when not. */
+  /** The estimate: the score shown when the job has no AI review. */
   estimate?: Estimate;
   /** Whether the user has a profile with skills or experience. */
   hasProfile?: boolean;
@@ -42,10 +42,8 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
   const credit = sourceCredit(job);
   const hidden = hiddenReason(job);
   const where = [location, workplace === 'remote' ? 'Remote' : workplace === 'hybrid' ? 'Hybrid' : null].filter((x, i, a) => x && a.findIndex((y) => y?.toLowerCase() === x.toLowerCase()) === i).join(' · ');
-  const skillsLine = hasProfile && estimate ? rowSkills({
-    skills_have: estimate.skills_have?.slice(0, 3),
-    skills_missing: estimate.skills_missing?.slice(0, (estimate.skills_have?.length ?? 0) >= 3 ? 1 : 2),
-  }) : null;
+  // One score and one line why, only once a resume exists to score against.
+  const reason = hasProfile ? scoreReason(evaluation?.reason, estimate) : null;
 
   return (
     <li className={cn('group relative border-b border-border last:border-b-0 [content-visibility:auto] [contain-intrinsic-size:auto_140px]', selected ? 'bg-muted' : 'hover:bg-muted/60')}>
@@ -68,13 +66,9 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
           <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2 pr-8">{job.title}</h3>
           <p className="mt-2 truncate text-sm text-foreground">{job.company}</p>
           {where && <p className="mt-2 truncate text-xs text-muted-foreground">{where}</p>}
-          {hasProfile && (
-            <p className="mt-1.5 h-4 truncate text-xs text-muted-foreground" aria-hidden={!skillsLine || undefined}>
-              {skillsLine || '\u00A0'}
-            </p>
-          )}
+          {reason && <p className="mt-1.5 truncate text-xs text-muted-foreground" title={reason}>{reason}</p>}
           <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
-            <ScoreBadge evaluation={evaluation} estimate={estimate} />
+            {hasProfile && <ScoreBadge evaluation={evaluation} estimate={estimate} />}
             <span>{fresh.posted ?? 'Recently'}</span>
             {fresh.checked && <span className="text-success">{fresh.checked}</span>}
             {credit && <span>{credit.text}</span>}

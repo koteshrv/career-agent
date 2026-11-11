@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isCompanyBlocked, filterBlockedJobs } from '../src/lib/blockedCompanies.ts';
-import { passes } from '../src/lib/searchFilters.ts';
 import { appliedFilters } from '../src/lib/appliedFilters.ts';
 import type { Job } from '../src/lib/api.ts';
 
@@ -45,57 +44,6 @@ test('filterBlockedJobs excludes postings from blocked companies and retains oth
   assert.equal(filtered.length, 2);
   assert.deepEqual(filtered.map((j) => j.id), ['2', '5']);
   assert.deepEqual(filterBlockedJobs(jobs, []), jobs);
-});
-
-test('passes() drops jobs matching blocked companies', () => {
-  const job = makeJob({ company: 'Bad Employer' });
-  const sp = new URLSearchParams();
-
-  assert.equal(passes(job, sp, ['Bad Employer']), false);
-  assert.equal(passes(job, sp, ['bad employer']), false);
-  assert.equal(passes(job, sp, ['Good Employer']), true);
-  assert.equal(passes(job, sp, []), true);
-});
-
-test('passes() applies minimum pay floor correctly', () => {
-  const sp12 = new URLSearchParams({ salary_lpa_min: '12' });
-
-  // Job with no salary data is kept (facts missing never exclude)
-  const jobNoSalary = makeJob();
-  assert.equal(passes(jobNoSalary, sp12), true);
-
-  // Job with 10 LPA (< 12) is dropped
-  const job10 = makeJob({
-    country_code: 'IN',
-    structured_metadata: { salary_min: 1_000_000, currency: 'INR', salary_period: 'year' },
-  });
-  assert.equal(passes(job10, sp12), false);
-
-  // Job with 15 LPA (>= 12) is kept
-  const job15 = makeJob({
-    country_code: 'IN',
-    structured_metadata: { salary_min: 1_500_000, currency: 'INR', salary_period: 'year' },
-  });
-  assert.equal(passes(job15, sp12), true);
-
-  // Job with range 10-14 LPA covers 12 LPA -> kept
-  const jobRange1014 = makeJob({
-    country_code: 'IN',
-    structured_metadata: { salary_min: 1_000_000, salary_max: 1_400_000, currency: 'INR', salary_period: 'year' },
-  });
-  assert.equal(passes(jobRange1014, sp12), true);
-
-  // Job with range 8-11 LPA (max 11 < 12) -> dropped
-  const jobRange811 = makeJob({
-    country_code: 'IN',
-    structured_metadata: { salary_min: 800_000, salary_max: 1_100_000, currency: 'INR', salary_period: 'year' },
-  });
-  assert.equal(passes(jobRange811, sp12), false);
-
-  // Fallback to salary_min param if present
-  const spFallback = new URLSearchParams({ salary_min: '15' });
-  assert.equal(passes(job10, spFallback), false);
-  assert.equal(passes(job15, spFallback), true);
 });
 
 test('appliedFilters generates pills for blocked companies with onRemove callback', () => {

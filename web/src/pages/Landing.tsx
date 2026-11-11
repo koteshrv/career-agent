@@ -11,24 +11,41 @@ import { AutofillDemo } from '../components/AutofillDemo';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { useAuth } from '../context/AuthContext';
 import { fetcher, type CompaniesResponse, type CountriesResponse } from '../lib/api';
-import { fetchOverview } from '../lib/statsApi';
+import { useOverview } from '../lib/useOverview';
+import { companyLogoUrl } from '../utils/company';
+import { API_BASE_URL } from '../lib/api';
 import { label, type Overview } from '../lib/stats';
 import { cn } from '../lib/utils';
 
 const a = 'text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground';
 
-// Shown until the bot check passes, and to crawlers: the index totals, copied on 3 Nov 2026.
-// Refresh these numbers when the corpus changes materially (live: /v1/companies?limit=1 totals), or the page shows one count, then another.
-// ponytail: a hand-copied snapshot; refresh it now and then. Real visitors get the index's own numbers and rows,
-// except the remote count, which has no endpoint of its own.
-const SNAPSHOT_TOTALS = { active_jobs: 375_000, companies: 11_000 };
 /** Employers with a bundled, crisp logo: the hero's wall of names job seekers know. */
 const WALL = [
   'Google', 'HCLTech', 'Microsoft', 'TCS', 'Amazon', 'Accenture', 'Flipkart', 'Stripe', 'Wipro', 'Apple', 'Razorpay', 'Deloitte',
   'Swiggy', 'Atlassian', 'Goldman Sachs', 'Cognizant', 'Uber', 'Salesforce', 'PhonePe', 'Nvidia', 'Zoho', 'Spotify',
   'Kotak Mahindra Bank', 'Adobe', 'Paytm', 'Databricks', 'Capgemini', 'Airbnb', 'Groww', 'Oracle', 'CRED', 'Visa',
 ];
-/** The same names as one slow row: decorative, hidden from assistive tech, still when motion is reduced. */
+/** The WALL names whose logo really loads, once every probe has settled; null until then. A name without one is left out, not shown as a letter tile. */
+function useLoadedLogos(names: string[]): string[] | null {
+  const [ok, setOk] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const probe = (n: string) => new Promise<boolean>((done) => {
+      const src = companyLogoUrl(n, API_BASE_URL);
+      if (!src) return done(false);
+      const img = new Image();
+      img.onload = () => done(img.naturalWidth > 0);
+      img.onerror = () => done(false);
+      setTimeout(() => done(false), 6000);
+      img.src = src;
+    });
+    void Promise.all(names.map(probe)).then((r) => { if (live) setOk(names.filter((_, i) => r[i])); });
+    return () => { live = false; };
+  }, [names]);
+  return ok;
+}
+
+/** The same names as one slow row: decorative, hidden from assistive tech, still when motion is reduced. The strip keeps its height while the probes run, so nothing shifts. */
 function LogoRow() {
   const [showDuplicate, setShowDuplicate] = useState(false);
   useEffect(() => {
@@ -44,9 +61,11 @@ function LogoRow() {
     return () => clearTimeout(timer);
   }, []);
 
-  const items = showDuplicate ? [...WALL, ...WALL] : WALL;
+  const loaded = useLoadedLogos(WALL);
+  const names = loaded ?? [];
+  const items = showDuplicate ? [...names, ...names] : names;
   return (
-    <div aria-hidden="true" className="mt-10 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
+    <div aria-hidden="true" className="mt-10 h-[54px] overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
       <ul className="ca-drift-x flex w-max gap-3 pr-3">
         {items.map((n, i) => (
           <li key={`${n}-${i}`}>
@@ -64,7 +83,7 @@ function LogoRow() {
 }
 
 /** The hero: one search box, and the biggest categories and places as one-tap searches. */
-function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number; companies: number } }) {
+function Hero({ data, totals }: { data?: Overview; totals?: { active_jobs: number; companies: number } }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const n = (v: number) => v.toLocaleString();
@@ -78,8 +97,12 @@ function Hero({ data, totals }: { data?: Overview; totals: { active_jobs: number
     <div className="relative mx-auto max-w-[760px] text-center">
       <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-[48px]">Every job, straight from the company.</h1>
       <p className="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
-        {totals.active_jobs.toLocaleString()} open roles from {totals.companies.toLocaleString()} companies, taken from their own career sites, worldwide,
-        remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
+        {totals ? (
+          <>{totals.active_jobs.toLocaleString()} open roles from {totals.companies.toLocaleString()} companies</>
+        ) : (
+          <span aria-label="Open roles from many companies" className="inline-block h-[0.8em] w-[17ch] translate-y-[0.1em] rounded-sm bg-muted motion-safe:animate-pulse" />
+        )}
+        , taken from their own career sites, worldwide, remote roles included. Scored against your resume, with the skills you bring and the ones the job still wants.
       </p>
       <form
         role="search"
@@ -139,17 +162,13 @@ function Catalogue({ data }: { data?: Overview }) {
         [n(data.sources), 'job platforms'],
         ...(data.added_24h ? [[`+${n(data.added_24h)}`, 'added in 24 hours'] as [string, string]] : []),
       ]
-    : [
-        [n(SNAPSHOT_TOTALS.active_jobs), 'open jobs'],
-        [n(SNAPSHOT_TOTALS.companies), 'companies'],
-        ['40+', 'job platforms'],
-      ];
+    : [['0,000,000', 'open jobs'], ['00,000', 'companies'], ['00', 'job platforms']];
   return (
     <section aria-label="Live totals" className="mx-auto mt-14 max-w-[820px] min-h-[110px]">
       <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-card" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
         {stats.map(([v, label]) => (
           <div key={label} className="px-3 py-5 text-center sm:py-6">
-            <dd className={cn("whitespace-nowrap text-xl font-medium tabular-nums tracking-tight text-foreground min-[420px]:text-2xl sm:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-muted-foreground")}>{v}</dd>
+            <dd className={cn("whitespace-nowrap text-xl font-medium tabular-nums tracking-tight text-foreground min-[420px]:text-2xl sm:text-4xl", !data?.jobs && "motion-safe:animate-pulse text-transparent rounded-sm bg-muted")}>{v}</dd>
             <dt className="mt-1 text-xs text-muted-foreground sm:text-sm">{label}</dt>
           </div>
         ))}
@@ -252,12 +271,10 @@ function Band({ id, tag, title, intro, panel, titleClassName, children }: { id: 
 /** The front door for visitors: the latest postings first, then what it costs and how it differs. Signed-in users go straight to the jobs. */
 export function Landing() {
   const { session } = useAuth();
-  // Same key as the jobs toolbar. The snapshot shows (static, no animation) until the live totals arrive, then swaps in place.
-  const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
-  const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, opts);
-  // One source for every number on the page: the stats snapshot (visible jobs), else the index totals, else the copied snapshot.
-  const { data: overview } = useSWR('/v1/stats/overview', () => fetchOverview(), { refreshInterval: 60_000, ...opts });
-  const totals = overview?.jobs ? { active_jobs: overview.jobs, companies: overview.companies } : index?.totals ?? SNAPSHOT_TOTALS;
+  // One source for every number on the page: the stats snapshot (the last one seen shows first, then the live one), else the index totals. No number is written in code.
+  const { data: index } = useSWR<CompaniesResponse>('/v1/companies?limit=1', fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const { data: overview } = useOverview(60_000);
+  const totals = overview?.jobs ? { active_jobs: overview.jobs, companies: overview.companies } : index?.totals;
   if (session) return <Navigate to="/jobs" replace />;
 
   return (
@@ -268,7 +285,7 @@ export function Landing() {
       </div>
 
       <Band id="what" title="One application for everything." intro="Find the job, tailor your resume, apply, autofill the form and track it to an offer, in one place instead of five tools and a spreadsheet.">
-        <Bento jobs={thousands(totals.active_jobs)} />
+        <Bento jobs={totals ? `${thousands(totals.active_jobs)} postings` : 'Postings'} />
       </Band>
 
       <Band

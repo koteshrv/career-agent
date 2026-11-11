@@ -155,7 +155,7 @@ function Tile({ title, body, to, className, children }: { title: string; body: s
 export function Bento({ jobs }: { jobs: string }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-      <Tile className="lg:col-span-3" title="Search jobs straight from employers" body={`${jobs} postings from company career sites, worldwide. Filter by country, city, workplace and date. Every posting links to its source.`}><SearchPic /></Tile>
+      <Tile className="lg:col-span-3" title="Search jobs straight from employers" body={`${jobs} from company career sites, worldwide. Filter by country, city, workplace and date. Every posting links to its source.`}><SearchPic /></Tile>
       <Tile className="lg:col-span-3" title="A ranked list made for you" body="Add your resume once. Every job gets an instant, free match estimate from the meaning of your resume, and your list is sorted best fit first."><RankedPic /></Tile>
       <Tile className="lg:col-span-2" title="AI evaluation" body="For the jobs you care about, a full read of the posting against your resume: a score, the reasons, and the gaps. 1 credit."><EvaluatePic /></Tile>
       <Tile className="lg:col-span-2" title="Tailored resume and cover letter" body="Your own resume, reordered and reworded for the posting. Every change is checked against what your resume says."><TailorPic /></Tile>

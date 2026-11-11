@@ -1,9 +1,6 @@
-/** The search box's parsed filters as URL params, as removable chips, and as a client-side check on loaded jobs. */
+/** The search box's parsed filters as URL params, and as removable chips. The API applies them; nothing here hides results after the fact. */
 import type { NlFilters } from './nlquery.ts';
-import type { Job } from './api.ts';
-import { COMPANY_TYPES, jobPlaces, salaryLpa } from './jobFacts.ts';
-import { cityMatches } from './jobQuery.ts';
-import { isCompanyBlocked } from './blockedCompanies.ts';
+import { COMPANY_TYPES } from './jobFacts.ts';
 
 export const CATEGORIES: Record<string, string> = {
   software_engineering: 'Software engineering', data_ai: 'Data / AI', devops_cloud: 'DevOps / Cloud', qa_testing: 'QA / Testing', security: 'Security',
@@ -67,41 +64,3 @@ export function removeChip(sp: URLSearchParams, keys: string): URLSearchParams {
   if (rest.length) n.set(k, rest.join(',')); else n.delete(k);
   return n;
 }
-
-const num = (sp: URLSearchParams, k: string) => (sp.has(k) && sp.get(k) !== '' ? Number(sp.get(k)) : undefined);
-
-/**
- * Whether a loaded job fits the filters. The API will do this server-side once it supports the params; until then this
- * keeps results honest wherever the job carries the data. A fact the job lacks never excludes it.
- * ponytail: filters pages after the fetch, so a narrow filter can show short pages. Drop once the API filters.
- */
-export function passes(job: Job, sp: URLSearchParams, blockedCompanies?: string[]): boolean {
-  if (blockedCompanies?.length && isCompanyBlocked(job.company, blockedCompanies)) return false;
-  const m = job.structured_metadata;
-  const cities = (sp.get('cities') || '').split(',').filter(Boolean);
-  if (cities.length) {
-    const where = jobPlaces(job);
-    if (where && !cities.some((c) => cityMatches(where, c))) return false;
-  }
-  const lo = num(sp, 'yoe_min'), hi = num(sp, 'yoe_max');
-  if (m?.yoe_min != null || m?.yoe_max != null) {
-    const jl = m.yoe_min ?? 0, jh = m.yoe_max ?? Infinity;
-    if ((hi !== undefined && jl > hi) || (lo !== undefined && jh < lo)) return false;
-  }
-  const pay = salaryLpa(job);
-  const want = num(sp, 'salary_lpa_min') ?? num(sp, 'salary_min') ?? num(sp, 'minPay');
-  const cap = num(sp, 'salary_lpa_max');
-  if (pay) {
-    if (want !== undefined && (pay[1] ?? pay[0]) < want) return false;
-    if (cap !== undefined && pay[0] > cap) return false;
-  } else if (want !== undefined && (m?.salary_min != null || m?.salary_max != null)) {
-    const jm = m.salary_max ?? m.salary_min!;
-    const wantVal = want < 1000 && jm >= 100_000 ? want * 100_000 : want;
-    if (jm < wantVal) return false;
-  }
-  const notice = num(sp, 'notice_max_days');
-  if (notice !== undefined && m?.notice_period_days != null && m.notice_period_days > notice) return false;
-  const eq = (k: string, v?: string | null) => !sp.get(k) || !v || sp.get(k) === v.toLowerCase();
-  return eq('job_category', m?.job_category) && eq('seniority', m?.seniority) && eq('company_type', job.company_type) && eq('employment_type', job.employment_type);
-}
-

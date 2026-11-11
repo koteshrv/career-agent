@@ -19,7 +19,7 @@ export function Methodology() {
         <section aria-labelledby="overview-title">
           <h2 id="overview-title" className="text-lg font-medium text-foreground">Overview</h2>
           <p className="mt-2">
-            CareerAgent indexes about 375,000 live jobs scraped directly from employers' career sites.
+            CareerAgent indexes live jobs scraped directly from employers' career sites.
             Instead of treating job matching as a black box, every candidate view runs through three distinct,
             transparent steps: hard filters, deterministic estimate ranking, and optional deep AI review.
           </p>

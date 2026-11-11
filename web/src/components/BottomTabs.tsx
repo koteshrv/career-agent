@@ -8,6 +8,7 @@ import { cn } from '../lib/utils';
 
 const TABS = [
   { to: '/jobs', label: 'Jobs', icon: Briefcase },
+  { to: '/companies', label: 'Companies', icon: Building2 },
   { to: '/pipeline', label: 'Pipeline', icon: KanbanSquare },
   { to: '/analytics', label: 'Market', icon: ChartBar },
 ] as const;
@@ -43,7 +44,7 @@ export function BottomTabs() {
   const tabs = session ? TABS : SIGNED_OUT_TABS;
   return (
     <nav aria-label="Primary" className={cn('lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] transition-transform duration-200 motion-reduce:transition-none', hidden && 'translate-y-full')}>
-      <ul className="grid grid-cols-3">
+      <ul className={cn('grid', tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
         {tabs.map((t) => (
           <li key={t.to}>
             <NavLink to={t.to} className={({ isActive }) => cn(tab, isActive ? 'text-primary-text' : 'text-muted-foreground')}>

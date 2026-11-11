@@ -44,9 +44,9 @@ export function jobsParams(f: PageFilters): URLSearchParams {
   const x = f.extra;
   if (x) {
     for (const k of FILTER_KEYS) if (x.get(k)) p.set(k, x.get(k)!);
-    // One city goes to the API as `location`; several ask for the country and the page filters the rest.
+    // One city also goes as `location`, the city alone: the country is its own param, so this works for every country.
     const cities = (x.get('cities') || '').split(',').filter(Boolean);
-    if (cities.length === 1) p.set('location', `${cities[0]}, India`);
+    if (cities.length === 1) p.set('location', cities[0]);
   }
   if (f.anywhere) p.set('anywhere', '1');
   return p;
@@ -104,11 +104,6 @@ const CITY_ALIASES: Record<string, string> = {
   bengaluru: 'bangalore', bangalore: 'bengaluru', gurugram: 'gurgaon', gurgaon: 'gurugram', mumbai: 'bombay',
   chennai: 'madras', kochi: 'cochin', cochin: 'kochi', mysuru: 'mysore', mysore: 'mysuru', thiruvananthapuram: 'trivandrum',
   trivandrum: 'thiruvananthapuram', visakhapatnam: 'vizag', vizag: 'visakhapatnam', mangaluru: 'mangalore', mangalore: 'mangaluru',
-};
-/** Whether lower-cased location text names this city, under either of its spellings. */
-export const cityMatches = (where: string, city: string) => {
-  const k = city.toLowerCase();
-  return where.includes(k) || (CITY_ALIASES[k] ? where.includes(CITY_ALIASES[k]) : false);
 };
 const NOT_A_CITY = /^(remote|anywhere|any|india|work from home|wfh|hybrid|onsite)$/i;
 

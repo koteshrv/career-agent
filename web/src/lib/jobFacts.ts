@@ -113,8 +113,6 @@ export const HIDDEN_REASONS: Record<string, string> = {
 };
 export const hiddenReason = (job: Pick<Job, 'hidden_reason'>) => (job.hidden_reason ? HIDDEN_REASONS[job.hidden_reason] ?? 'Hidden by default.' : null);
 
-/** Cities a posting is in: the group's places, the enrichment's cities and the location text. */
-export const jobPlaces = (job: Job) => [job.location, ...(job.group_locations ?? []), ...(job.structured_metadata?.cities ?? [])].filter(Boolean).join(' ; ').toLowerCase();
 
 /** The enrichment's one-or-two-sentence summary of what the posting asks for. */
 export const requirementsLine = (job: Pick<Job, 'structured_metadata'>) => job.structured_metadata?.requirements_summary?.trim() || null;

@@ -6,20 +6,21 @@ import { Bell, Bookmark, UserRound, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
-import { fetcher, type CountriesResponse, type JobsResponse } from '../lib/api';
+import { fetcher, type JobsResponse } from '../lib/api';
 import { fetchExplore } from '../lib/statsApi';
 import { countText, countUrl, pageFilters, profilePlace, terms } from '../lib/jobQuery';
 import { CATEGORIES, EMPLOYMENT, SENIORITY } from '../lib/searchFilters';
 import { profileLadder } from '../lib/profileFilters';
 import { COMPANY_TYPES } from '../lib/jobFacts';
 import { countries, countryName } from '../lib/countries';
+import { cityOptions, countryOptions } from '../lib/searchBar';
+import { useOverview } from '../lib/useOverview';
 import { appliedFilters, WORKPLACE, DATES } from '../lib/appliedFilters';
 import { useSearchDefaults, useStoredProfile } from '../lib/profileStorage';
 import { useBlockedCompanies } from '../lib/blockedCompanies';
 import type { SavedSearch } from '../lib/saas/client';
 
 export const ANYWHERE = '__any';
-export const CITIES = ['Bengaluru', 'Hyderabad', 'Pune', 'Mumbai', 'Chennai', 'Delhi', 'Gurugram', 'Noida', 'Kolkata', 'Ahmedabad', 'Kochi', 'Coimbatore', 'Jaipur', 'Indore', 'Chandigarh', 'Thiruvananthapuram', 'Nagpur', 'Bhubaneswar'];
 export { WORKPLACE, DATES };
 // value is "min-max" in years; either side may be empty.
 const EXPERIENCE = [{ value: '0-1', label: 'Fresher (0–1)' }, { value: '1-3', label: '1–3 yrs' }, { value: '3-5', label: '3–5 yrs' }, { value: '5-8', label: '5–8 yrs' }, { value: '8-', label: '8+ yrs' }];
@@ -150,8 +151,7 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
 
   // Facet counts: the index-wide snapshot (public, cached). Not scoped to the pending selection.
   const { data: explore } = useSWR(open ? 'explore-all' : null, () => fetchExplore(new URLSearchParams()), { revalidateOnFocus: false, shouldRetryOnError: false });
-  const counts = (f: 'category' | 'seniority' | 'work_mode' | 'city' | 'skill') => Object.fromEntries((explore?.facets?.[f] ?? []).map((r) => [r.key, r.count]));
-  const { data: countriesData } = useSWR<CountriesResponse>(open ? '/v1/countries' : null, fetcher, { revalidateOnFocus: false, shouldRetryOnError: false });
+  const counts = (f: 'category' | 'seniority' | 'work_mode' | 'skill') => Object.fromEntries((explore?.facets?.[f] ?? []).map((r) => [r.key, r.count]));
   const topSkills = useMemo(() => (explore?.facets?.skill ?? []).slice(0, 14).map((r) => r.key), [explore]);
 
   // Pending count: the page's own request (same builder, lib/jobQuery.ts) with limit=1, after a pause, so the button and the
@@ -202,6 +202,17 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const clear = () => setDraft(new URLSearchParams(g('q') ? { q: g('q') } : {}));
   const yoe = g('yoe_min') || g('yoe_max') ? `${g('yoe_min')}-${g('yoe_max')}` : '';
   const countryValue = g('country') || (g('anywhere') === '1' || !servedCountry ? ANYWHERE : servedCountry);
+  // Countries and cities come from the live job data, most jobs first: the country list from the stats snapshot, the cities of
+  // the chosen country from its facet (the same request and cache as the location menu). Anywhere lists the biggest cities overall.
+  const { data: overview } = useOverview();
+  const countryList = overview?.by_country?.length ? countryOptions(overview.by_country, countryName) : countries().map((c) => ({ ...c, count: 0 }));
+  if (countryValue !== ANYWHERE && !countryList.some((c) => c.code === countryValue)) countryList.unshift({ code: countryValue, name: countryName(countryValue), count: 0 });
+  const { data: cityFacet, error: cityError } = useSWR(open && countryValue !== ANYWHERE ? ['explore-city', countryValue] : null, () => fetchExplore(new URLSearchParams({ country: countryValue })), {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+    refreshInterval: (d) => (d?.degraded || !d?.facets ? 3000 : 0),
+  });
+  const cityList = cityOptions(countryValue === ANYWHERE ? overview?.by_city : cityFacet?.facets?.city, list('cities'));
   const addSkill = (s: string) => { const v = s.trim().toLowerCase(); if (v && !list('must_skills').includes(v)) toggleList('must_skills', v); setSkillInput(''); };
 
   if (!open) return null;
@@ -264,13 +275,19 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
             <Section id="location" title="Location">
               <div>
                 <Sub>Country</Sub>
-                <select aria-label="Country" className={select} value={countryValue} onChange={(e) => (e.target.value === ANYWHERE ? set({ country: null, anywhere: '1' }) : set({ country: e.target.value, anywhere: null }))}>
+                <select aria-label="Country" className={select} value={countryValue} onChange={(e) => (e.target.value === ANYWHERE ? set({ country: null, cities: null, anywhere: '1' }) : set({ country: e.target.value, cities: null, anywhere: null }))}>
                   <option value={ANYWHERE}>Anywhere</option>
-                  {(countriesData?.countries ?? countries()).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  {countryList.map((c) => <option key={c.code} value={c.code}>{c.count ? `${c.name} · ${c.count.toLocaleString()}` : c.name}</option>)}
                 </select>
                 {!g('country') && g('anywhere') !== '1' && servedCountry && <p className="mt-1 text-xs text-muted-foreground">Pick another country, or Anywhere, to change it.</p>}
               </div>
-              <div><Sub>Cities</Sub><Chips label="Cities" options={CITIES.map((c) => ({ value: c, label: c }))} value={list('cities')} onPick={(v) => toggleList('cities', v)} counts={counts('city')} /></div>
+              <div>
+                <Sub>{countryValue === ANYWHERE ? 'Cities' : `Cities in ${countryName(countryValue)}`}</Sub>
+                <Chips label="Cities" options={cityList.map((c) => ({ value: c.key, label: c.key }))} value={list('cities')} onPick={(v) => toggleList('cities', v)} counts={Object.fromEntries(cityList.filter((c) => c.count).map((c) => [c.key, c.count]))} />
+                {countryValue !== ANYWHERE && !cityFacet?.facets?.city?.length && (
+                  <p role="status" className="mt-1 text-xs text-muted-foreground">{cityError ? 'Cities are not available right now. Type a city in the search box instead.' : 'Loading cities'}</p>
+                )}
+              </div>
             </Section>
 
             <Section id="work" title="Work type">

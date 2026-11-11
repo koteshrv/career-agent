@@ -28,7 +28,6 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
   const [status, setStatus] = useState<RankAllStatus | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rankedCount, setRankedCount] = useState<number | null>(null);
 
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -57,9 +56,6 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
           setStatus(st);
         } else if (st.state === 'ready') {
           setStatus(st);
-          if (typeof st.ranked === 'number') {
-            setRankedCount(st.ranked);
-          }
         }
       })
       .catch(() => undefined);
@@ -82,9 +78,6 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
         retryCountRef.current = 0;
         setStatus(next);
         if (next.state === 'ready') {
-          if (typeof next.ranked === 'number') {
-            setRankedCount(next.ranked);
-          }
           onReady();
           return;
         }
@@ -176,15 +169,7 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
           className="inline-flex items-center gap-2 py-1 px-1.5 text-sm text-muted-foreground"
         >
           <span className="size-2 rounded-full bg-success shrink-0" aria-hidden="true" />
-          <span>
-            {typeof rankedCount === 'number' && rankedCount > 0 ? (
-              <>
-                All <strong className="font-medium text-foreground">{rankedCount.toLocaleString()}</strong> matching jobs ranked
-              </>
-            ) : (
-              'All matching jobs ranked'
-            )}
-          </span>
+          <span>All matching jobs ranked</span>
         </span>
       ) : (
         <button

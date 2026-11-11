@@ -4,12 +4,14 @@ import { useSearchParams } from 'react-router-dom';
 import useSWR from 'swr';
 import { Search, X, SlidersHorizontal } from 'lucide-react';
 import { AllFiltersDialog } from './AllFiltersDialog';
+import { LocationMenu } from './LocationMenu';
 import { appliedFilters } from '../lib/appliedFilters';
 import { useBlockedCompanies } from '../lib/blockedCompanies';
 import { countryName } from '../lib/countries';
 import { cn } from '../lib/utils';
 import { detectBox } from '../lib/nlquery';
 import { filtersToParams } from '../lib/searchFilters';
+import { fitChips } from '../lib/searchBar';
 import { paramsFromSaved, savedParamsFromUrl } from '../lib/savedSearch';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saas } from '../lib/saas/client';
@@ -39,7 +41,10 @@ interface JobsToolbarProps {
   onFiltersOpenChange?: (open: boolean) => void;
 }
 
-/** One search box (free text; only place, experience and remote words become filters) and the Filters button. Owned by the Jobs page. */
+/**
+ * Location menu, one search box and the Filters button. Free text stays words; only a place, experience and "remote" become
+ * filters, shown as compact chips inside the box ("+N" when they overflow) and listed, removable, in the Filters dialog.
+ */
 export function JobsToolbar({ action, note, compact, servedCountry, servedSource, implicitCountry, filtersOpen: controlledFiltersOpen, onFiltersOpenChange }: JobsToolbarProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   // Older links carry comma terms; the box shows them as plain words.
@@ -56,9 +61,28 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   const { mutate: mutateAlerts } = useSearchAlerts();
   const { data: saved, error: savedError, mutate: mutateSaved } = useSWR(session && !compact ? 'saved-searches' : null, () => saas().listSearches(), { revalidateOnFocus: false, shouldRetryOnError: false });
   const [blockedCompanies] = useBlockedCompanies();
-  // Applied filters (detected country included) are only counted on the Filters button and listed in its dialog.
+  // Every applied filter is listed in the Filters dialog; the box shows the ones the location menu does not already say.
   const implied = servedCountry ? { country: servedCountry, name: countryName(servedCountry), source: servedSource ?? 'ip' } : undefined;
   const applied = appliedFilters(searchParams, implied, { blockedCompanies });
+  const chips = applied.filter((f) => f.id !== 'country' && f.id !== 'anywhere' && !f.id.startsWith('cities:'));
+  const country = searchParams.get('country') || (searchParams.get('anywhere') === '1' ? '' : servedCountry || implicitCountry || '');
+  // How many chips fit: the box's width in characters, measured.
+  const [budget, setBudget] = useState(30);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBudget(Math.max(0, (el.clientWidth - 170) / 7)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const { shown, hidden } = fitChips(chips, budget);
+  const removeChip = (f: (typeof chips)[number]) => {
+    if (f.onRemove) return f.onRemove();
+    const next = f.without(searchParams);
+    next.delete('job');
+    setSearchParams(next);
+  };
   const [input, setInput] = useState(queryParam);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => setInput(queryParam), [queryParam]);
@@ -111,18 +135,18 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   };
   const deleteSaved = async (id: string) => { await saas().deleteSearch(id).catch(() => toast('Could not delete it.', 'error')); void mutateSaved(); };
 
-  // From 1100px the one search form moves into the header's slot (Header.tsx); below that it stays here. Same element, so
+  // From 1280px the search row moves into the header's slot (Header.tsx); below that it stays here. Same element, so
   // one input and one state either way.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1100px)');
+    const mq = window.matchMedia('(min-width: 1280px)');
     const sync = () => setSlot(mq.matches ? document.getElementById('header-search') : null);
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  const filterCount = applied.length;
+  const filterCount = chips.length;
   const searchForm = (
       <form
         onSubmit={(e) => {
@@ -130,21 +154,35 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
           commit();
         }}
         onClick={() => inputRef.current?.focus()}
+        ref={formRef}
         className={cn(
-          'flex min-h-11 min-w-0 flex-1 items-center gap-2 min-[1100px]:min-h-9 rounded-md border border-border-strong bg-card px-3.5 cursor-text transition-colors',
+          'flex min-h-11 min-w-0 flex-1 items-center gap-1.5 min-[1280px]:min-h-9 rounded-md border border-border-strong bg-card px-3 cursor-text transition-colors',
           'focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/10'
         )}
       >
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {shown.map((f) => (
+          <span key={f.id + f.label} className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-muted pl-2 pr-0.5 text-xs font-medium text-foreground">
+            <span className="max-w-[9rem] truncate">{f.label}</span>
+            <button type="button" onClick={(e) => { e.stopPropagation(); removeChip(f); }} aria-label={`Remove ${f.label}`} className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground cursor-pointer">
+              <X className="size-3" aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        {hidden > 0 && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); setFiltersOpen(true); }} aria-label={`${hidden} more filters. Open all filters`} className="inline-flex h-6 shrink-0 items-center rounded-full bg-muted px-2 text-xs font-medium text-foreground hover:bg-foreground/10 cursor-pointer">
+            +{hidden}
+          </button>
+        )}
         <input
           ref={inputRef}
           type="search"
           enterKeyHint="search"
           aria-label="Search jobs. Words like a city, years of experience or remote become filters. Press Enter to search."
-          placeholder='Search jobs, e.g. "azure apim pune 3 years remote"'
+          placeholder={chips.length ? 'Search jobs' : 'Search jobs, e.g. "azure apim pune 3 years remote"'}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
+          className="min-w-[6ch] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"
         />
         {input.trim() !== queryParam && (
           <span className="hidden sm:inline shrink-0 text-xs text-muted-foreground" aria-hidden="true">
@@ -173,17 +211,18 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
   );
 
   const searchRow = (
-    // In the header the Filters button hangs off the search's right edge, so the input itself stays on the centre axis.
-    <div className={cn('flex w-full items-center gap-2', slot && 'relative')}>
+    <div className="flex w-full items-center gap-2">
+      <LocationMenu params={searchParams} country={country} onChange={setSearchParams} />
       {searchForm}
       <button
         type="button"
         aria-haspopup="dialog"
+        aria-label={filterCount ? `Filters, ${filterCount} applied` : 'Filters'}
         onClick={() => setFiltersOpen(true)}
-        className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer', slot && 'absolute left-full top-0 ml-2')}
+        className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xs border border-foreground px-3 text-sm font-medium text-foreground hover:bg-muted cursor-pointer min-[1280px]:h-9"
       >
         <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-        Filters
+        <span className="hidden sm:inline">Filters</span>
         {filterCount > 0 && <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-5 text-background">{filterCount}</span>}
       </button>
     </div>

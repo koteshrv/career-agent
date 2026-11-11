@@ -33,7 +33,7 @@ test('only what the user set (and the visible default country) is sent', () => {
   assert.equal(all.get('posted_within_days'), '7');
   assert.equal(all.get('workplace_type'), 'remote');
   assert.equal(all.get('yoe_min'), '3');
-  assert.equal(all.get('location'), 'Pune, India');
+  assert.equal(all.get('location'), 'Pune');
   assert.equal(jobsParams(f('cities=Pune,Mumbai')).has('location'), false);
 });
 
