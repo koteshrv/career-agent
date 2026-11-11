@@ -30,8 +30,10 @@ import { report } from './_slicing.mjs';
 // hire-type / posted-date); we extract it when a marker is present and leave it
 // empty otherwise. postedAt comes from the "Posted DD-Mon-YYYY" subtitle.
 
-const PAGE_SIZE = 6; // Avature serves exactly 6 results per page
-const DEFAULT_MAX_PAGES = 50; // ~300 postings; override via entry.max_pages
+// Results per page vary by tenant (6 Siemens/Synopsys, 9 Macquarie, 10 Tesco, 12 Bloomberg) and
+// jobOffset counts rows, so the walk steps by what page 0 actually returned. Stepping a fixed 6
+// re-read overlapping rows and, with the page cap, stopped at ~300 jobs (Macquarie 303 of 567).
+const DEFAULT_MAX_PAGES = 50; // used only when the page shows no total; override via entry.max_pages
 const HARD_MAX_PAGES = 1000;
 // Pause between successive page requests. Avature's 6-results-per-page cap makes
 // large boards request-heavy (a 999+ board is ~170 pages); firing those with no
@@ -86,6 +88,16 @@ function parseLocation(block) {
     // Macquarie-style: an icon whose alt names the field, then the value in <p>.
     block.match(/alt="[^"]*Location[^"]*"[\s\S]{0,200}?<p>\s*([^<]{2,60}?)\s*<\/p>/i);
   return m ? clean(m[1]) : '';
+}
+
+/**
+ * The board size the list page states ("of 567 results", aria-label="339 results"), or null
+ * when it says "999+" (Tesco, Siemens: an open-ended count) or nothing.
+ * @param {string} htmlText @returns {number|null}
+ */
+export function parseTotal(htmlText) {
+  const m = htmlText.match(/aria-label="([\d,]+)(\+?) results"/i) || htmlText.match(/\bof\s+([\d,]+)(\+?)\s+results\b/i);
+  return m && !m[2] ? Number(m[1].replace(/,/g, '')) : null;
 }
 
 /** @param {string} htmlText @param {string} origin */
@@ -145,10 +157,10 @@ export default {
   async fetch(entry, ctx) {
     const cfg = resolveConfig(entry);
     if (!cfg) throw new Error(`avature: cannot resolve origin for ${entry.name}`);
-    const maxPages = Math.min(
-      HARD_MAX_PAGES,
-      Number.isFinite(entry.max_pages) && entry.max_pages > 0 ? Number(entry.max_pages) : DEFAULT_MAX_PAGES,
-    );
+    const explicitPages = Number.isFinite(entry.max_pages) && entry.max_pages > 0 ? Number(entry.max_pages) : null;
+    let maxPages = Math.min(HARD_MAX_PAGES, explicitPages ?? DEFAULT_MAX_PAGES);
+    let pageSize = 6; // replaced by page 0's real size
+    let total = null;
 
     // Pagination key. An explicit `offset_param` pins it (and disables the
     // auto-switch below); otherwise start with `jobOffset` and self-heal. A
@@ -162,12 +174,20 @@ export default {
     const seen = new Set();
 
     const getPage = async (param, page) => {
-      const htmlText = await fetchTextWithRetry(ctx, `${cfg.searchUrl}?${param}=${page * PAGE_SIZE}`, {
+      const htmlText = await fetchTextWithRetry(ctx, `${cfg.searchUrl}?${param}=${page * pageSize}`, {
         redirect: 'error',
         timeoutMs: 30_000, // Siemens: ~150 pages at 6 per page; one slow page must not abort the board
         headers: { accept: 'text/html' },
       }, { retries: 2 });
-      return parseArticles(htmlText, cfg.origin);
+      const articles = parseArticles(htmlText, cfg.origin);
+      if (page === 0) {
+        total = parseTotal(htmlText);
+        if (articles.length > 0) pageSize = articles.length;
+        // No explicit max_pages: the budget follows the stated total, or, for an open-ended
+        // "999+", the hard ceiling (the walk still ends on the first empty page).
+        if (explicitPages === null) maxPages = total !== null ? Math.min(HARD_MAX_PAGES, Math.ceil(total / pageSize) + 1) : HARD_MAX_PAGES;
+      }
+      return articles;
     };
     // Absorb a page's articles, returning how many were not already seen.
     const absorb = (articles) => {
@@ -213,8 +233,8 @@ export default {
         }
       }
 
-      if (fresh === 0 || articles.length < PAGE_SIZE) { ended = true; break; } // empty page / looped / offset ignored / last page
+      if (fresh === 0 || articles.length < pageSize) { ended = true; break; } // empty page / looped / offset ignored / last page
     }
-    return ended ? jobs : report(jobs, { truncated: true }); // ran out of max_pages: a partial board
+    return report(jobs, { total, truncated: !ended }); // !ended: ran out of max_pages, a partial board
   },
 };
