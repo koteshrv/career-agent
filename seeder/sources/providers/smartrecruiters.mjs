@@ -11,7 +11,7 @@ import { report } from './_slicing.mjs';
 const ALLOWED_SMARTRECRUITERS_HOSTS = new Set(['api.smartrecruiters.com']);
 const SR_CAREERS_HOSTS = new Set(['careers.smartrecruiters.com', 'jobs.smartrecruiters.com']);
 const SR_PAGE_SIZE = 100;
-const SR_DEFAULT_MAX_PAGES = 50;  // 5,000 postings @ 100/page
+const SR_DEFAULT_MAX_PAGES = 50;  // 5,000 postings @ 100/page, unless totalFound says the board is bigger
 const SR_MAX_PAGES_CAP = 1000;    // absolute ceiling, so an entry's max_pages can't run away
 
 /**
@@ -85,7 +85,8 @@ export default {
     // verify-portals' liveness probe sets ctx.maxPages — cooperate the same way
     // workday.mjs / adp-workforcenow.mjs do, so the probe costs one request.
     const ctxCap = Number.isInteger(ctx?.maxPages) && ctx.maxPages > 0 ? ctx.maxPages : Infinity;
-    const pageLimit = Math.min(resolveMaxPages(entry), ctxCap);
+    const explicit = Number.isInteger(entry?.max_pages) && entry.max_pages > 0;
+    let pageLimit = Math.min(resolveMaxPages(entry), ctxCap);
 
     const all = [];
     let truncated = false;
@@ -96,6 +97,10 @@ export default {
       const json = await ctx.fetchJson(apiUrl, { redirect: 'error' });
       const parsed = parseSmartRecruitersResponse(json, entry.name);
       if (typeof json?.totalFound === 'number') total = json.totalFound;
+      // The API has no offset ceiling (verified past 24,000: Domino's), so without an
+      // explicit max_pages the page budget follows totalFound. Bosch/AECOM sat at
+      // 5,000 of ~5,100 only because of the flat default of 50 pages.
+      if (page === 0 && !explicit && total !== null) pageLimit = Math.min(Math.max(pageLimit, Math.ceil(total / SR_PAGE_SIZE)), SR_MAX_PAGES_CAP, ctxCap);
       if (parsed.length === 0) break;
       all.push(...parsed);
       if (parsed.length < SR_PAGE_SIZE) break;  // last page (short)
