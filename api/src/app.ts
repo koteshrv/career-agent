@@ -20,7 +20,7 @@ import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
 import { parseQuery, type NlFilters } from './search/nlquery';
-import { buildPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
+import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
   type Principal,
@@ -843,6 +843,9 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
   const K = Math.max(300, need * 5);
   const Kp = Math.max(150, need * 2);
   let timedOut = false;
+  // `rp` builds every retrieval/count condition. It is `plan` until a text tier runs out of time; then it is `plan` without the
+  // multi-word synonym phrases (see cheapPlan), which a cold cache cannot afford, and the answer says so (`partial`).
+  let rp = plan, degraded = false;
 
   // One statement: the newest `k` jobs of each condition (the conditions are tiers or branches), then each candidate's hit bitmasks.
   // `win`: the single condition is read from the newest `win` filtered rows only (see windowTier), under a short budget.
@@ -864,7 +867,7 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
 
   // Stage 1, every word: the jobs whose title has them all first (GIN on the title alone, fast), the rest by text only
   // when the title tier is short. ponytail: past K title matches an older, better-scored one is missed; raise K if that shows.
-  const allCond = textCond(plan, all, 'all'), titleCond = textCond(plan, all, 'all', 'title');
+  let allCond = textCond(plan, all, 'all'), titleCond = textCond(plan, all, 'all', 'title');
   const countFull = offset === 0 ? countWhere(`${filter.where} AND ${allCond.sql}`, [...filter.params, ...allCond.params]) : Promise.resolve(null);
   const byId = new Map<string, Cand>();
   // A common word (the title tier would sort 150,000 matches): the newest K title matches are read from the newest rows through the
@@ -881,7 +884,14 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
     if (first.length < K) { first = []; timedOut = false; }
   }
   if (!first.length) first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
-  // Over budget (the text tier of a very common word): the title tier alone is a quick GIN lookup, so answer with that (`partial`).
+  // Over budget: first the same search with only the words themselves (a synonym phrase like "azure api management" makes the GIN
+  // index return thousands of rows to recheck: 8 s cold, 0.3 s warm), then, for a very common word, the title tier alone (a quick GIN lookup).
+  // Either answers with what it found (`partial`), and the rest of the ranking (partial matches below) still runs on it.
+  if (timedOut && !first.length && cheapPlan(plan).slots.length < plan.slots.length) {
+    rp = cheapPlan(plan); degraded = true; timedOut = false;
+    allCond = textCond(rp, all, 'all'); titleCond = textCond(rp, all, 'all', 'title');
+    first = await retrieve(titleCond.sql === allCond.sql ? [allCond] : [titleCond, allCond], K, true);
+  }
   if (timedOut && !first.length && titleCond.sql !== allCond.sql) first = await retrieve([titleCond], K, false);
   for (const c of first) byId.set(c.id, c);
   let idf: number[] | undefined;
@@ -893,20 +903,21 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
   // one word, then jobs with any single word. The best of them go after the full matches (their scores are lower).
   if (multi && ranked.length < need && !timedOut) {
     df = await Promise.all(all.map(async (u) => {
-      const c = textCond(plan, [u], 'all');
-      const r = await countWhere(`${filter.where} AND ${c.sql}`, [...filter.params, ...c.params]);
+      const count = (p: Plan) => { const c = textCond(p, [u], 'all'); return countWhere(`${filter.where} AND ${c.sql}`, [...filter.params, ...c.params]); };
+      // A count that timed out is retried on the words alone, not read as "a very common word".
+      const r = (await count(rp)) ?? (rp === plan ? await count(cheapPlan(plan)) : null);
       return r ? Number(r.n) : COUNT_CAP + 1;
     }));
     idf = rarity(df, COUNT_CAP + 1);
     const live = all.filter((u) => df![u] > 0);
-    const anyCond = textCond(plan, live, 'any');
+    const anyCond = textCond(rp, live, 'any');
     if (offset === 0 && live.length) countAny = countWhere(`${filter.where} AND ${anyCond.sql}`, [...filter.params, ...anyCond.params]);
     const grow = (cs: Cand[]) => { for (const c of cs) if (!byId.has(c.id)) byId.set(c.id, c); ranked = rankRows(plan, [...byId.values()], Date.now(), idf); };
     const branches: Frag[] = [];
-    if (live.length && live.length < all.length) branches.push(textCond(plan, live, 'all'));
-    if (live.length >= 3) for (const u of live.slice(0, 8)) branches.push(textCond(plan, live.filter((x) => x !== u), 'all'));
+    if (live.length && live.length < all.length) branches.push(textCond(rp, live, 'all'));
+    if (live.length >= 3) for (const u of live.slice(0, 8)) branches.push(textCond(rp, live.filter((x) => x !== u), 'all'));
     if (branches.length) grow(await retrieve(branches, Kp, false));
-    if (live.length && ranked.length < need && !timedOut) grow(await retrieve(live.map((u) => textCond(plan, [u], 'all')), Kp, false));
+    if (live.length && ranked.length < need && !timedOut) grow(await retrieve(live.map((u) => textCond(rp, [u], 'all')), Kp, false));
   }
 
   const full = ranked.filter((r) => isFull(r.score)).length;
@@ -939,7 +950,7 @@ async function rankedSearch(search: JobSearch, plan: Plan, filter: { where: stri
   const meta: SearchMeta = {
     mode, expanded: plan.expanded, terms: df ? plan.units.map((term, i) => ({ term, jobs: Math.min(df![i], COUNT_CAP), ...(df![i] > COUNT_CAP ? { capped: true as const } : {}) })) : [],
     suggestions: mode === 'none' || mode === 'partial' ? suggestions(plan, df ?? plan.units.map(() => 0)) : [],
-    ...(mode === 'partial' ? { full_matches: full } : {}), ...(timedOut ? { partial: true as const } : {}),
+    ...(mode === 'partial' ? { full_matches: full } : {}), ...(timedOut || degraded ? { partial: true as const } : {}),
   };
   return { rows, total: counted ? (totalCapped ? COUNT_CAP : Number(counted.total ?? 0)) : null, ...(totalCapped ? { totalCapped } : {}), search: meta };
 }

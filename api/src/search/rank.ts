@@ -81,6 +81,9 @@ export function buildPlan(terms: string[], extra: string[] = []): Plan {
   return { units: units.map((u) => u.text), slots, expanded, phrase: free && words.length > 1 ? words.join(' ') : null, free };
 }
 
+/** The plan without its multi-word synonym phrases: only what was typed and the single-word synonyms. What a cold cache can afford. */
+export const cheapPlan = (plan: Plan): Plan => ({ ...plan, slots: plan.slots.filter((s) => s.kind !== 'phrase' || s.weight === 1) });
+
 // ---- SQL: retrieval ---------------------------------------------------------------------------------------------
 
 export interface Frag { sql: string; params: any[] }

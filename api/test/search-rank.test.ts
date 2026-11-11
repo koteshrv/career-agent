@@ -51,10 +51,15 @@ describe('ranked search', () => {
     await seed('Azure API Management Engineer');
     await seed('APIM Developer');
     await seed('Azure Developer');
-    const res = await get('q=azure%20apim');
-    expect(res.jobs.map((j: any) => j.title).slice(0, 2).sort()).toEqual(['APIM Developer', 'Azure API Management Engineer']);
-    expect(res.search.expanded).toEqual(expect.arrayContaining([{ from: 'azure apim', to: 'apim' }, { from: 'azure apim', to: 'azure api management' }]));
+    const res = await get('q=apim');
+    expect(res.jobs.map((j: any) => j.title).sort()).toEqual(['APIM Developer', 'Azure API Management Engineer']);
+    expect(res.search.expanded).toEqual([{ from: 'apim', to: 'azure api management' }]);
     expect(res.search.mode).toBe('all');
+    // typed together it is two words: the job with both first, then the partials (a job with one of them)
+    const two = await get('q=azure%20apim');
+    expect(two.jobs[0].title).toBe('Azure API Management Engineer');
+    expect(two.search.mode).toBe('partial');
+    expect(two.search.full_matches).toBe(1);
   });
 
   it('returns the best partial matches (never an empty page) with the words\' job counts and suggestions', async () => {
@@ -147,6 +152,80 @@ describe('ranked search', () => {
       expect(listed.slice(0, alerted.length).sort(), q).toEqual(alerted.sort());
       if (res.search.mode === 'all') expect(alerted.length, q).toBe(listed.length);
     }
+  });
+
+  // ---- `azure apim` + a country: the thin full-match case the live site got wrong (one job, no partials, no notice) ----
+  const seedIndia = async () => {
+    // 2 jobs have both words; 25 say apim only; 30 say azure only; 40 of each in the US (the filter must keep them out).
+    for (let i = 0; i < 2; i++) await seed(`Azure APIM Engineer ${i}`, { company: `Full${i}` });
+    for (let i = 0; i < 25; i++) await seed(`APIM Developer ${i}`, { company: `Apim${i}`, posted: i + 2 });
+    for (let i = 0; i < 30; i++) await seed(`Azure Cloud Engineer ${i}`, { company: `Az${i}`, posted: i + 2 });
+    for (let i = 0; i < 40; i++) { await seed(`APIM Lead US ${i}`, { company: `US${i}` }); await seed(`Azure Admin US ${i}`, { company: `UZ${i}` }); }
+    await pool.query(`UPDATE jobs SET country_code = CASE WHEN title LIKE '% US %' THEN 'US' ELSE 'IN' END`);
+  };
+  const full = (res: any) => res.search.full_matches ?? res.jobs.length;
+
+  it('azure apim + country: full matches first, then partials, at least a page, mode partial', async () => {
+    await seedIndia();
+    const res = await get('q=azure%20apim&country=IN&limit=20');
+    expect(res.jobs.length).toBeGreaterThanOrEqual(20);
+    expect(res.search.mode).toBe('partial');
+    expect(res.search.full_matches).toBe(2);
+    expect(res.jobs.slice(0, 2).map((j: any) => j.title).sort()).toEqual(['Azure APIM Engineer 0', 'Azure APIM Engineer 1']);
+    expect(res.jobs.every((j: any) => j.country_code === 'IN')).toBe(true);
+    expect(res.search.suggestions.length).toBeGreaterThan(0);
+    expect(res.total).toBe(57); // every India job with any word: the count is the list's set
+    // the rarer word (apim) ranks its partials above the common word's
+    expect(res.jobs.slice(2, 12).every((j: any) => /^APIM Developer/.test(j.title))).toBe(true);
+  });
+
+  it('azure apim + country still answers when the text tier runs out of time (cold cache): the cheap word-only plan fills the page', async () => {
+    await seedIndia();
+    const real = DB.read.bind(DB);
+    // The expensive statement is a retrieval whose condition holds the multi-word synonym phrase (a lossy GIN recheck); words-only ones
+    // pass. The ranking flags bind that phrase twice (stemmed + literal), so a third occurrence is the condition.
+    vi.spyOn(DB, 'read').mockImplementation(((sql: string) => {
+      const st: any = real(sql);
+      if (!/ t1 AS /.test(sql)) return st;
+      return { bind: (...a: any[]) => ({ ...st.bind(...a), allUsingIndex: async (o: any) => {
+        if (a.filter((x) => x === 'azure api management').length > 2) throw Object.assign(new Error('canceling statement'), { code: '57014' });
+        return st.bind(...a).allUsingIndex(o);
+      } }) };
+    }) as any);
+    const res = await get('q=azure%20apim&country=IN&limit=20');
+    expect(res.jobs.length).toBeGreaterThanOrEqual(20);
+    expect(res.search.partial).toBe(true);
+    expect(res.search.mode).toBe('partial');
+    expect(res.jobs.slice(0, 2).map((j: any) => j.title).sort()).toEqual(['Azure APIM Engineer 0', 'Azure APIM Engineer 1']);
+  });
+
+  it('two rare words, one rare + one common word: partials fill the page, rarer word first', async () => {
+    for (let i = 0; i < 3; i++) await seed(`Rustacean ${i}`, { company: `R${i}` });
+    for (let i = 0; i < 3; i++) await seed(`Zigger ${i}`, { company: `Z${i}` });
+    for (let i = 0; i < 30; i++) await seed(`Backend Developer ${i}`, { company: `B${i}` });
+    await seed('Rustacean Zigger Developer', { company: 'Both' });
+    const two = await get('q=rustacean%20zigger&limit=20');
+    expect(two.search.mode).toBe('partial');
+    expect(two.jobs[0].title).toBe('Rustacean Zigger Developer');
+    expect(two.jobs).toHaveLength(7); // 1 full + 3 + 3 partials, nothing with neither word
+    const mixed = await get('q=rustacean%20developer&limit=20');
+    expect(mixed.search.mode).toBe('partial');
+    expect(mixed.jobs[0].title).toBe('Rustacean Zigger Developer'); // both words
+    expect(mixed.jobs.slice(1, 4).every((j: any) => /^Rustacean/.test(j.title))).toBe(true); // the rare word's partials before the common word's
+    expect(mixed.jobs.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('a country filter keeps partial matches inside the country, and the count agrees with the list', async () => {
+    await seed('Kafka Streams Engineer', { company: 'A' });
+    await seed('Kafka Developer', { company: 'B' });
+    await seed('Streams Engineer', { company: 'C' });
+    await seed('Kafka Streams Engineer', { company: 'D' });
+    await pool.query(`UPDATE jobs SET country_code = 'US' WHERE company = 'D'`);
+    await pool.query(`UPDATE jobs SET country_code = 'IN' WHERE company <> 'D'`);
+    const res = await get('q=kafka%20streams&country=IN');
+    expect(res.jobs.map((j: any) => j.company).sort()).toEqual(['A', 'B', 'C']);
+    expect(full(res)).toBe(1);
+    expect(res.total).toBe(3);
   });
 
   it('keeps sort=recent and the no-text feed', async () => {

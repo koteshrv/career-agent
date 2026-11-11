@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, suggestions, surfaceForms, textCond, windowSize, type Cand } from '../src/search/rank';
+import { buildPlan, cheapPlan, flagsSql, isFull, MAX_UNITS, rankRows, rarity, scoreCand, suggestions, surfaceForms, textCond, windowSize, type Cand } from '../src/search/rank';
 import { synonymsOf } from '../src/search/synonyms';
 
 const marks = (s: string) => (s.match(/\?/g) ?? []).length;
@@ -12,10 +12,18 @@ const bits = (plan: ReturnType<typeof buildPlan>, ...us: number[]) => plan.slots
 describe('buildPlan', () => {
   it('keeps a known phrase as one unit and expands synonyms', () => {
     const p = buildPlan(['azure apim python github actions']);
-    expect(p.units).toEqual(['azure apim', 'python', 'github actions']);
-    expect(p.expanded).toEqual(expect.arrayContaining([{ from: 'azure apim', to: 'apim' }, { from: 'github actions', to: 'gh actions' }]));
+    // "azure apim" is two words (so a thin result gets partial matches); "azure api management" and "github actions" are one unit each
+    expect(p.units).toEqual(['azure', 'apim', 'python', 'github actions']);
+    expect(p.expanded).toEqual(expect.arrayContaining([{ from: 'apim', to: 'azure api management' }, { from: 'github actions', to: 'gh actions' }]));
+    expect(buildPlan(['azure api management']).units).toEqual(['azure api management']);
     expect(p.free).toBe(true);
     expect(p.phrase).toBe('azure apim python github actions');
+  });
+  it('cheapPlan drops the multi-word synonym phrases and keeps what was typed', () => {
+    const p = buildPlan(['azure apim github actions']);
+    const c = cheapPlan(p);
+    expect(c.slots.map((s) => s.text)).toEqual(['azure', 'apim', 'github actions']);
+    expect(textCond(c, [1], 'all').params).toEqual(['apim']);
   });
   it('turns a city into a column slot next to its word', () => {
     const p = buildPlan(['react developer pune']);
@@ -57,15 +65,15 @@ describe('text conditions', () => {
     expect(marks(f.joins)).toBe(f.params.length);
   });
   it('ANDs units and ORs synonyms inside one unit', () => {
-    const c = textCond(buildPlan(['azure apim python']), [0, 1], 'all');
+    const c = textCond(buildPlan(['azure apim python']), [1, 2], 'all');
     expect(c.sql).toMatch(/search_tsv @@ \(\(.*\|\|.*\) && \(.*\)\)/);
-    expect(c.params).toEqual(expect.arrayContaining(['azure apim', 'apim', 'azure api management', 'python']));
+    expect(c.params).toEqual(expect.arrayContaining(['apim', 'azure api management', 'python']));
   });
   it('title scope uses the title index expression; a city also matches the cities column', () => {
     const t = textCond(plan, all, 'all', 'title');
     expect(t.sql).toContain(`to_tsvector('english', coalesce(title, ''))`);
     expect(t.sql).toContain('cities && ?::text[]');
-    expect(textCond(plan, [2], 'any').sql).toContain('cities &&');
+    expect(textCond(plan, [3], 'any').sql).toContain('cities &&');
   });
   it('is `true` / `false` when empty', () => {
     expect(textCond(plan, [], 'all').sql).toBe('true');
@@ -170,7 +178,7 @@ describe('rankRows', () => {
 
 describe('suggestions', () => {
   it('drops the rarest word, and tries a synonym for a word nothing has', () => {
-    expect(suggestions(buildPlan(['apim python']), [0, 400])).toEqual(['python', 'azure api management python', 'azure apim python']);
+    expect(suggestions(buildPlan(['apim python']), [0, 400])).toEqual(['python', 'azure api management python']);
     const s = suggestions(buildPlan(['k8s engineer']), [0, 900]);
     expect(s).toContain('kubernetes engineer');
     expect(s).toContain('engineer');

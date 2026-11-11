@@ -8,7 +8,7 @@
  * Multi-word members double as known phrases, so "github actions" stays one search unit instead of two words.
  */
 const GROUPS: string[][] = [
-  ['apim', 'azure api management', 'azure apim'],
+  ['apim', 'azure api management'], // "azure apim" is not a member: typed, it is two words (azure + apim), so the thin case gets partial matches
   ['k8s', 'kubernetes'],
   ['js', 'javascript'],
   ['ts', 'typescript'],
