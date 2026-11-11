@@ -20,6 +20,9 @@ describe('companyKey', () => {
   it('trims and lower-cases, so "  Acme Corp " and "acme corp" are one follow', () => {
     expect(companyKey('  Acme Corp ')).toBe('acme corp');
     expect(companyKey('ACME\0')).toBe('acme');
+    // one canonical key: a follow on 'cisco' matches stored 'Cisco (cisco)', a real bracket stays
+    expect(companyKey('cisco')).toBe(companyKey('Cisco (cisco)'));
+    expect(companyKey('Acme (India)')).toBe('acme (india)');
   });
 });
 

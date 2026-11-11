@@ -23,7 +23,7 @@ export type Source = { kind: 'company'; key: string } | { kind: 'search'; params
 
 /** Jobs of a follow/search created after `since`, newest first. Company follows ride idx_jobs_active_company, searches the created_at index. */
 export async function newJobsSince(src: Source, since: Date, limit: number): Promise<FollowJob[]> {
-  const w = src.kind === 'company' ? { sql: 'LOWER(TRIM(company)) = $1', args: [src.key] } : searchWhere(src.params);
+  const w = src.kind === 'company' ? { sql: 'company_key(company) = $1', args: [companyKey(src.key)] } : searchWhere(src.params);
   if (!w) return [];
   const { rows } = await pool.query<FollowJob>(
     `SELECT id::text AS job_id, title, company, location FROM jobs

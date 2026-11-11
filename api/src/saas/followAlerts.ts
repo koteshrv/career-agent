@@ -1,3 +1,4 @@
+import { companyKey as canonKey } from '../companyName';
 import { parseQuery } from '../search/nlquery';
 import { buildPlan, textCond } from '../search/rank';
 
@@ -20,7 +21,8 @@ export const MAX_LOOKBACK_MS = 48 * 3600_000;
 export const NEW_COUNT_DAYS = 30;
 export const NEW_COUNT_CAP = 99;
 
-export const companyKey = (name: string) => name.replace(/\0/g, '').trim().toLowerCase();
+/** Follow key = the ONE canonical company key (companyName.ts), so a follow on 'cisco' matches 'Cisco (cisco)'. */
+export const companyKey = (name: string): string => canonKey(name.replace(/\0/g, ''));
 
 export type PushReason = 'upgrade_required' | 'telegram_not_linked' | null;
 

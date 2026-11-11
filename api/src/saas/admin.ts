@@ -113,7 +113,7 @@ async function findJob(raw: string) {
 }
 
 const HIDE_SQL = `structured_metadata = jsonb_set(jsonb_set(structured_metadata, '{hidden_reason}', '"admin"'), '{hidden_note}', to_jsonb($2::text))`;
-const COMPANY_MATCH = `status = 'active' AND LOWER(TRIM(company)) = LOWER(TRIM($1))`;
+const COMPANY_MATCH = `status = 'active' AND company_key(company) = company_key($1)`;
 
 // One admin task at a time, so a double click cannot start the same run twice in this process (the run locks cover the rest).
 // ponytail: per-process; the pg advisory locks inside each run are what stop a second process.
