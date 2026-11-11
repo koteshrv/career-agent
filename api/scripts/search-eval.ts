@@ -23,6 +23,7 @@ type Q = {
   min?: number;         // min results expected (default 10); 0 = may be empty (gibberish)
   not?: string;         // regex a top-10 title must not match
   ms?: number;          // latency budget for one page (default 300)
+  country?: string;     // thin-match case with a country filter: every result is in it, full matches come before partial ones
   collision?: boolean;  // stemmer-collision case: graded by the exact word, `not` = the stem-only sibling (development for developer)
 };
 
@@ -90,6 +91,10 @@ export const GOLDEN: Q[] = [
   T('developer', { extra: 'must_skills=python,django', min: 3, words: ['developer|engineer', 'python', 'django'] }), // the one hard skill filter
   T('zzzqqxx', { min: 0 }), T('qwxzv plorb', { min: 0 }),                                 // nothing matches: must be empty, not noisy
   ...COLLISIONS,
+  // Thin full-match cases under a country filter (live: `azure apim` + India listed one job). The page is filled with partial matches inside the country, full matches first.
+  ...[['azure apim', ''], ['apim kafka', ''], ['apim developer', ''], ['azure apim', '&yoe_max=4&seniority=mid']] // two rare words, rare + common, with more filters
+    // graded by the exact words: the default alias for developer also accepts engineer, which the ranking rightly does not call a full match
+    .map(([q, more]) => T(q, { extra: `country=IN${more}`, min: 20, country: 'IN', ...(q === 'apim developer' ? { words: ['apim|api management', '\\bdevelopers?\\b'] } : {}) })),
 ];
 
 const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)] : 0; };
@@ -130,9 +135,14 @@ async function main() {
     // Collision cases: a stem-only title only counts as a violation when it ranks above a job with the exact word (a thin
     // sample may hold too few exact ones to fill the page). Other cases: any hit in the top 10.
     const lastExact = g.collision && notRe ? top.reduce((m, j, k) => (words.every((w) => w.test(text(j))) && !notRe!.test(j.title) ? k : m), -1) : 10;
-    const bad = notRe ? top.filter((j, k) => k < lastExact && notRe.test(j.title)).length : 0;
+    // Country cases: a result outside the country, or a full match listed after a partial one, is a violation.
+    const gain = (j: any) => words.filter((w) => w.test(text(j))).length / words.length;
+    const badCountry = g.country ? jobs.filter((j) => j.country_code !== g.country).length + jobs.filter((j, k) => gain(j) === 1 && jobs.slice(0, k).some((p) => gain(p) < 1)).length : 0;
+    const bad = badCountry + (notRe ? top.filter((j, k) => k < lastExact && notRe.test(j.title)).length : 0);
     // The count and the list share a WHERE: a complete, uncapped, all-words list has exactly `total` rows (one per group).
-    const agree = !(body.search?.mode === 'all' && !body.has_more && !body.total_capped && body.total !== undefined) || body.total === jobs.length;
+    // Partial mode: the count is every job with any word, so it is never below what the list holds.
+    const agree = (!(body.search?.mode === 'all' && !body.has_more && !body.total_capped && body.total !== undefined) || body.total === jobs.length) &&
+      !(body.search?.mode === 'partial' && body.total !== undefined && body.total < jobs.length);
     rows.push({
       q: g.q + (g.extra ? ` [${g.extra}]` : ''), status, ms, first: first[i], n: jobs.length, total: body.total ?? null, mode: body.search?.mode ?? null,
       partialFlag: Boolean(body.search?.partial), ndcg, bad, minOk: jobs.length >= min, budgetOk: ms <= (g.ms ?? 300), agree, min,
