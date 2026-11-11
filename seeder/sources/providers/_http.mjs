@@ -208,6 +208,8 @@ export function isCloudflareChallenge(text, headers) {
 function isHtmlBody(text) {
   if (typeof text !== 'string') return false;
   const trimmed = text.trim();
+  // A JSON body is data: job descriptions embed whole "<html>" documents (Fluor on Eightfold: false 403 "cloudflare challenge").
+  if (/^[\[{]/.test(trimmed)) return false;
   return trimmed.startsWith('<') || /<!doctype\s+html/i.test(trimmed) || /<html[\s>]/i.test(trimmed);
 }
 

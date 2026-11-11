@@ -42,7 +42,8 @@ FRESH = CLAUDE / "fresh"
 ADDITIONS = CLAUDE / "additions"
 # Job-board pages (a VC feed's apply link that points at a board): blocked from VPN/datacenter IPs, readable from a home IP. They are not
 # fetched in the VPN lanes; the split writes them to work/new-home.jsonl for a slow lane on the host's own IP (pull --shard home).
-HOME_HOSTS = ("linkedin.com", "indeed.com", "instahyre.com", "glassdoor.com", "glassdoor.co.in", "naukri.com")
+# Also the SuccessFactors boards behind a Cloudflare that 403s VPN exits but answers the host IP (Mahindra & Mahindra, Orica: 200 from the host, checked 2026-11-11).
+HOME_HOSTS = ("linkedin.com", "indeed.com", "instahyre.com", "glassdoor.com", "glassdoor.co.in", "naukri.com", "mahindracareers.com", "careers.orica.com")
 RETRY_STATUS = ("blocked", "uncertain", "error", "throttled")  # as fetch_jds: left out of known.tsv, tried tomorrow
 # As push_final.py: rules that keep a job for a region or time zone rather than an Indian place.
 REGION_RULES = {"india_region", "remote_open", "remote_open_jd", "remote_company_in_india", "ist_timezone"}
@@ -167,6 +168,12 @@ def pull(args):
     day = day_dir(args)
     day.mkdir(parents=True, exist_ok=True)
     if args.finish:
+        home = day / "work" / "new-home.jsonl"
+        if home.exists() and home.stat().st_size:  # nothing else ran the home lane: this step runs on the host's own IP (no VPN), so do it here
+            try:
+                _fetch(day, args, "new-home")
+            except Exception as e:  # a failing home lane must not stop the run; its rows stay retryable
+                print(f"home lane failed: {e!r}", flush=True)
         (day / "PULLED").write_text((day / "work" / "counts.json").read_text(encoding="utf-8"), encoding="utf-8")
         return
     if args.shard:  # one slice of the descriptions, from the work/new-s<i>.jsonl that --split wrote (this may run on another host)

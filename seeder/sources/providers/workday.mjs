@@ -214,7 +214,11 @@ export function findCountryFacet(json, wanted) {
   // Indian jobs), so India also matches its major cities.
   const cities = want.includes('india') ? '|bengaluru|bangalore|hyderabad|pune|chennai|mumbai|gurgaon|gurugram|noida|kolkata|delhi|ahmedabad|kochi|coimbatore|jaipur|chandigarh|indore|vadodara|thiruvananthapuram|mysuru|nagpur|bhubaneswar|lucknow' : '';
   const re = new RegExp(`\\b(${want.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}${cities})\\b`, 'i');
-  const named_ok = (d) => re.test(d);
+  // "CA-Delhi", "Store 02274 Delhi Township OH", "Indianapolis, IN 46204": a US state code makes an Indian city
+  // name a false hit (Dollar Tree, O'Reilly). IN is left out: it is Indiana and India's own code.
+  const st = 'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TX|UT|VT|VA|WA|WV|WI|WY|DC';
+  const usState = new RegExp(`^(${st})[-:\\s]|[,\\s](${st})(\\s+\\d{4,5})?\\s*$`);
+  const named_ok = (d) => !usState.test(d) && re.test(d);
   const scan = (list) => { for (const f of Array.isArray(list) ? list : []) {
     if (f?.facetParameter === 'locations') for (const v of f.values || []) { if (v?.id && named_ok(String(v.descriptor || ''))) named.push(String(v.id)); }
     else if (Array.isArray(f?.values)) scan(f.values);
@@ -263,7 +267,8 @@ export default {
         referer: `${ep.jobBase}/`,
       },
     };
-    const makeBody = (offset, appliedFacets = {}, text) => JSON.stringify({ limit: PAGE_SIZE, offset, searchText: text ?? (ctx?.keyword || ''), appliedFacets });
+    // limit is a string on purpose: the WAF on newer Workday hosts (wd102/wd107: Vena Energy, Vialto) 403s any body with a numeric "limit"; Workday accepts "20" everywhere.
+    const makeBody = (offset, appliedFacets = {}, text) => JSON.stringify({ limit: String(PAGE_SIZE), offset, searchText: text ?? (ctx?.keyword || ''), appliedFacets });
     const sinceMs = typeof ctx?.sinceMs === 'number' ? ctx.sinceMs : null;
 
     // 1. Initial Pre-Flight Request to grab Facets & First Page
