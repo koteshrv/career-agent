@@ -185,6 +185,31 @@
       "response": []
     },
     {
+      "name": "Get Cities (Top Cities of a Country)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/v1/cities?country=IN",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "v1",
+            "cities"
+          ],
+          "query": [
+            {
+              "key": "country",
+              "value": "IN"
+            }
+          ]
+        },
+        "description": "The up to 100 cities with the most active jobs in a country, largest first. Built in the background, cached for hours."
+      },
+      "response": []
+    },
+    {
       "name": "Report a Job",
       "request": {
         "method": "POST",

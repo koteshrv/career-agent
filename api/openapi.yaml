@@ -816,6 +816,40 @@ paths:
                     items:
                       $ref: '#/components/schemas/CountryFacet'
 
+  /v1/cities:
+    get:
+      summary: Top Cities of a Country
+      description: >
+        The up to 100 cities with the most active jobs in a country, largest first, for the city filter. Served from a list
+        built in the background and kept for hours (no query at request time). A city is listed under the one country where most
+        of its jobs are (a posting with a wrong country does not put "Sydney" in the UK list); spellings are merged ("Bangalore" is
+        "Bengaluru", the name `cities=` takes) and regions (states) are dropped.
+      parameters:
+        - name: country
+          in: query
+          required: true
+          schema: { type: string, example: IN }
+          description: Two-letter country code.
+      responses:
+        '200':
+          description: Cities ordered by job count (empty for a country with none).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  country: { type: string, example: IN }
+                  cities:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        city: { type: string, example: Bengaluru }
+                        jobs: { type: integer, example: 53831 }
+        '400':
+          description: Missing or invalid country.
+
   /v1/jobs/check:
     post:
       summary: Bulk Job Fingerprint Lookup

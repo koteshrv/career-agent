@@ -6,6 +6,7 @@ import { DB, firstWithinBudget, pool, readPool, bgPool } from './db';
 import { GROUP_KEY, JOB_FLAG_COLUMNS, MAX_GROUP_MEMBERS, withGroupInfo, type LocationPref } from './groups';
 import { listingSignals } from './saas/listing-signals';
 import { statsRoutes } from './stats';
+import { citiesRoutes } from './cities';
 import { logoRoutes } from './logos';
 import { feedSnapshotRoutes, snapKeyFor, snapshotFresh } from './feedSnapshots';
 import { checkRateLimit, incrementCounter, redis } from './redis';
@@ -2010,6 +2011,7 @@ app.post('/v1/telemetry/autofill', { config: { budget: BUDGETS.autofill } }, asy
 
 app.register(saasPlugin);
 app.register(statsRoutes);
+app.register(citiesRoutes);
 app.register(feedSnapshotRoutes);
 app.register(logoRoutes);
 
