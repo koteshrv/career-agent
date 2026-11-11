@@ -123,12 +123,14 @@ describe('GET /v1/jobs?nl=', () => {
     expect(parsed.ignored).toEqual([]);
     expect(res.json().country).toBe('IN');
   });
-  it('accepts salary and notice but does not filter on them; the rest is free text', async () => {
+  it('applies salary and notice from structured_metadata; a job that states neither still passes', async () => {
     await seedJob({ title: 'Java Developer' });
+    await seedJob({ title: 'Java Developer Low Pay' }, { salary_min: 400000, salary_max: 600000, currency: 'INR', salary_period: 'year', country_code: 'IN' });
+    await seedJob({ title: 'Java Developer Long Notice' }, { notice_period_days: 90 });
     await seedJob({ title: 'Cook' });
     const res = await get('/v1/jobs?nl=' + encodeURIComponent('java developer 20 lpa notice 30 days'));
     expect(titles(res)).toEqual(['Java Developer']);
-    expect(res.json().parsed.ignored).toEqual(expect.arrayContaining(['salary_lpa_min', 'notice_max_days']));
+    expect(res.json().parsed.ignored).toEqual([]);
     expect(res.json().parsed.text).toContain('developer');
   });
 });
