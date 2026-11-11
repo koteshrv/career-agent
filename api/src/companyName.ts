@@ -5,7 +5,8 @@
  * and keeps a meaningful one ('Acme (India)', 'RTX (Collins Aerospace)').
  *
  * A tag is dropped when it:
- *   - repeats the name (equals it, or one starts with the other; at least 3 letters so 'Plus (US)' is safe),
+ *   - repeats the name (equals it, or one starts with the other; at least 3 letters so 'Plus (US)' is safe) or is its
+ *     initials ('Lehigh Valley Health Network (LVHN)'),
  *   - holds a '.' or '/' (a host or URL),
  *   - is a slug (a-b, cx_1001) or a short code with digits (R1111, 2023),
  *   - names a careers site or board (careers, postings, portfolio, external, internal, experienced, jobs, portal).
@@ -28,7 +29,8 @@ function isNoiseTag(base: string, tag: string): boolean {
   if (/[./]/.test(t) || SLUG.test(t) || CODE.test(t) || SITE.test(t)) return true;
   const a = alnum(base);
   const b = alnum(t);
-  return a === b || (b.length >= 3 && a.startsWith(b)) || (a.length >= 3 && b.startsWith(a));
+  const initials = base.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w[0]).join('');
+  return a === b || (b.length >= 3 && a.startsWith(b)) || (a.length >= 3 && b.startsWith(a)) || (b.length >= 2 && b === initials);
 }
 
 /** The company's name without a trailing ATS tag, trimmed, original case ('Cisco (cisco)' -> 'Cisco'). */

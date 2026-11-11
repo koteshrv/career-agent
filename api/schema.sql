@@ -1014,6 +1014,7 @@ CREATE OR REPLACE FUNCTION company_base(c text) RETURNS text LANGUAGE sql IMMUTA
            OR p.a = p.b
            OR (length(p.b) >= 3 AND starts_with(p.a, p.b))
            OR (length(p.a) >= 3 AND starts_with(p.b, p.a))
+           OR (length(p.b) >= 2 AND p.b = regexp_replace(regexp_replace(lower(p.base), '^[^a-z0-9]+', ''), '([a-z0-9])[a-z0-9]*[^a-z0-9]*', '\1', 'g'))
          ) THEN p.base ELSE p.fullname END
   FROM (
     SELECT f.fullname, btrim(m.m[1]) AS base, lower(btrim(m.m[2])) AS tag,

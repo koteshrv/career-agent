@@ -1,6 +1,6 @@
 -- 0077: one company key. Ingest leaves ATS tenant tags on names ('Cisco (cisco)', 'Pwc (Nonpublic Postings)'), so one
 -- employer was several GROUP BY keys. company_base() drops a trailing "(tag)" that repeats the name, holds a '.' or '/',
--- is a slug or code, or names a careers site; company_key() is its lower case. Same rules as src/companyName.ts
+-- is a slug or code, names a careers site, or is the initials of the name (LVHN); company_key() is its lower case. Same rules as src/companyName.ts
 -- (test/company-key.test.ts runs both over one table of cases): change them together.
 --
 -- The index serves the default feed and /v1/companies, which group by company_key(company). Like 0039 it cannot be
@@ -17,6 +17,7 @@ CREATE OR REPLACE FUNCTION company_base(c text) RETURNS text LANGUAGE sql IMMUTA
            OR p.a = p.b
            OR (length(p.b) >= 3 AND starts_with(p.a, p.b))
            OR (length(p.a) >= 3 AND starts_with(p.b, p.a))
+           OR (length(p.b) >= 2 AND p.b = regexp_replace(regexp_replace(lower(p.base), '^[^a-z0-9]+', ''), '([a-z0-9])[a-z0-9]*[^a-z0-9]*', '\1', 'g'))
          ) THEN p.base ELSE p.fullname END
   FROM (
     SELECT f.fullname, btrim(m.m[1]) AS base, lower(btrim(m.m[2])) AS tag,

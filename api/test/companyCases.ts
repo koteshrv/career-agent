@@ -3,6 +3,7 @@ export const COMPANY_CASES: Array<[string, string]> = [
   // name repeated as the tag
   ['Cisco (cisco)', 'Cisco'], ['Citi (citi)', 'Citi'], ['Pwc (pwc)', 'Pwc'], ['Hpe (hpe)', 'Hpe'], ['ICON (icon)', 'ICON'],
   ['Amgen (AMGEN)', 'Amgen'], ['Indiamart (India)', 'Indiamart'],
+  ['Lehigh Valley Health Network (LVHN)', 'Lehigh Valley Health Network'], ['Acme (AB)', 'Acme (AB)'],
   // hosts and URLs
   ['TJX (jobs.tjx.com)', 'TJX'], ['Aster DM Healthcare (hcdt.fa.us2.oraclecloud.com/hcmui/candidateexperience/en/sites/cx_1)', 'Aster DM Healthcare'],
   ['IHCL (IHCL/Taj)', 'IHCL'],
