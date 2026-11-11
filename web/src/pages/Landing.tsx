@@ -234,7 +234,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
   },
   {
     q: 'How does the match score work?',
-    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Pro members can run Rank everything to score all filtered jobs across the whole index. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
+    a: <>Each job gets a deterministic estimate from your skills, target roles and experience. Signed-in members can run Rank everything to score all filtered jobs across the whole index. For deep inspection, an AI review reads the entire job description against your resume. See our <Link to="/methodology" className={a}>methodology</Link>.</>,
   },
   {
     q: 'Does it apply to jobs for me?',
@@ -292,7 +292,7 @@ export function Landing() {
         id="ranking"
         tag={
           <span className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-foreground shadow-2xs">
-            <span className="rounded-full bg-tint-lavender px-2 py-0.5 text-xs font-semibold text-foreground">Pro</span>
+            <span className="rounded-full bg-tint-lavender px-2 py-0.5 text-xs font-semibold text-foreground">Matching</span>
             <span className="text-muted-foreground">Rank everything</span>
           </span>
         }
@@ -300,7 +300,7 @@ export function Landing() {
         titleClassName="text-3xl sm:text-4xl lg:text-[40px] lg:leading-[1.14]"
         intro={
           <>
-            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything (Pro)</strong> scores every job that passes your filters (often 100k to 300k roles) with deterministic match estimates, surfacing top matches vector search misses. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
+            The default feed shows the closest ~1,000 jobs by search. <strong className="font-medium text-foreground">Rank everything</strong> scores every job that passes your filters (often 100k to 300k roles) with deterministic match estimates, surfacing top matches vector search misses. See our <Link to="/methodology" className={a}>ranking methodology</Link>.
           </>
         }
       >

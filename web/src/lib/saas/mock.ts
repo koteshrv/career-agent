@@ -432,16 +432,14 @@ export const mockClient: SaasClient = {
   rankAll: () =>
     withState((s) => {
       const plan = planOf(s);
-      if (plan !== 'pro') {
-        throw new ApiError(403, 'Rank everything needs CareerAgent Pro.', { code: 'upgrade_required' });
-      }
       if (localStorage.getItem('careeragent-saas-mock-builder-busy') === '1') {
         throw new ApiError(429, 'busy, try again in a minute', { code: 'builder_busy' });
       }
       const day = new Date().toISOString().slice(0, 10);
       const count = s.rankAll?.last_day === day ? (s.rankAll.daily_count ?? 0) : 0;
-      if (count >= 3 || localStorage.getItem('careeragent-saas-mock-rank-all-daily') === '1') {
-        throw new ApiError(429, 'Daily rank-all limit reached (3 builds per 24 hours).', { code: 'daily_limit' });
+      const limit = plan === 'pro' ? 50 : 10;
+      if (count >= limit || localStorage.getItem('careeragent-saas-mock-rank-all-daily') === '1') {
+        throw new ApiError(429, `Daily rank-all limit reached (${limit} builds per 24 hours).`, { code: 'daily_limit' });
       }
       if (s.rankAll?.state === 'running') {
         throw new ApiError(409, 'A ranking build is already in progress for your account.', { code: 'conflict' });
@@ -449,6 +447,7 @@ export const mockClient: SaasClient = {
       const started_at = new Date().toISOString();
       const status: RankAllStatus = {
         state: 'running',
+        mode: plan === 'pro' ? 'exact' : 'skill_overlap',
         started_at,
         finished_at: null,
         ranked: null,
@@ -476,10 +475,6 @@ export const mockClient: SaasClient = {
     }),
   rankAllStatus: () =>
     withState((s) => {
-      const plan = planOf(s);
-      if (plan !== 'pro') {
-        throw new ApiError(403, 'Rank everything needs CareerAgent Pro.', { code: 'upgrade_required' });
-      }
       return (
         s.rankAll ?? {
           state: 'idle',

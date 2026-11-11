@@ -11,6 +11,7 @@ export interface RankAllProgress {
 
 export interface RankAllStatus {
   state: 'idle' | 'running' | 'ready';
+  mode?: 'exact' | 'skill_overlap';
   started_at?: string | null;
   finished_at?: string | null;
   ranked?: number | null;

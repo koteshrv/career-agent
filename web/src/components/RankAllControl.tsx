@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { saas, ApiError, type CandidatesResponse } from '../lib/saas/client';
 import { useAuth } from '../context/AuthContext';
-import { isPaidPlan } from '../lib/saas/limits';
 import {
   type RankAllFilterInput,
   type RankAllStatus,
@@ -12,8 +11,6 @@ import {
   rankAllProgressPercent,
   rankAllErrorMessage,
 } from '../lib/rankAll';
-
-const UPGRADE_REASON = 'Scores every job that passes your filters, not just the closest 1,000. Pro only.';
 
 interface RankAllControlProps {
   filters: RankAllFilterInput;
@@ -44,9 +41,9 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
     };
   }, []);
 
-  // Check initial status on mount for paid users (resumes running poll if build in progress)
+  // Check initial status on mount for signed-in users (resumes running poll if build in progress)
   useEffect(() => {
-    if (!session || !isPaidPlan(session.subscription.plan)) return;
+    if (!session) return;
     let active = true;
     saas()
       .rankAllStatus()
@@ -107,9 +104,9 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
   const handleClick = useCallback(async () => {
     setError(null);
 
-    // Free users: open upgrade path with explanation line
-    if (!session || !isPaidPlan(session.subscription.plan)) {
-      navigate(`/pricing?reason=${encodeURIComponent(UPGRADE_REASON)}`);
+    // Require authentication
+    if (!session) {
+      navigate(`/signin?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
 
@@ -123,10 +120,6 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
     } catch (err) {
       if (!mountedRef.current) return;
       if (err instanceof ApiError) {
-        if (err.status === 403 || err.code === 'upgrade_required') {
-          navigate(`/pricing?reason=${encodeURIComponent(UPGRADE_REASON)}`);
-          return;
-        }
         // Handle 409 by resuming polling
         if (err.status === 409 || err.code === 'conflict' || err.code === 'build_in_progress') {
           setStatus({ state: 'running' });
@@ -141,7 +134,7 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
     }
   }, [filters, navigate, session]);
 
-  const isExact = mode === 'exact' || status?.state === 'ready';
+  const isExact = mode === 'exact' || mode === 'skill_overlap' || status?.state === 'ready';
 
   return (
     <div className={`inline-flex flex-wrap items-center gap-1.5 ${className ?? ''}`}>
