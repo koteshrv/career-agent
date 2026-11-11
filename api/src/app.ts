@@ -1173,7 +1173,7 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
     includeExcerpt, includeHidden, sort: poolMode ? 'diverse' : sort, limit: searchLimit, offset: poolMode ? 0 : offset, pref,
   });
   const countryOnly = (offset === 0 || poolMode) && Boolean(country) && !nl && !hasText && !mustSkills.length && !company && !hasWorkplaceType &&
-    !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0;
+    !rawLocation && !atsProvider && !hasPostedWithin && excludeTerms.length === 0 && !Object.keys(explicitFilters).length;
   const found = countryOnly
     ? await warmCached(`country:${country}:${searchLimit}:${poolMode ? 'pool' : sort}:${includeExcerpt}:${includeHidden}`, FEED_CACHE_MS, search)
     : await search();

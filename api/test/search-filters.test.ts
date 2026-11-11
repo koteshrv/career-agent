@@ -110,6 +110,12 @@ describe('every filter applies to the list and the count alike', () => {
     expect(res.jobs.map((j: any) => j.company)).toEqual(['Beta']);
   });
 
+  it('a country plus a plain-param filter is not served from the country-only cache', async () => {
+    await get('country=IN');
+    const res = await get('country=IN&seniority=senior');
+    expect(res.jobs.map((j: any) => j.company)).toEqual(['Beta']);
+  });
+
   it('explicit params win over the same filter in nl=', async () => {
     const res = await get('nl=senior%20engineer&seniority=intern');
     expect(res.jobs.map((j: any) => j.company)).toEqual(['Delta']);
