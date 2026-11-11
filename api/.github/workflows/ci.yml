@@ -51,7 +51,7 @@ jobs:
 
       # Resume PDFs are read server-side with pdftotext; the runtime image installs the same package.
       - name: Install poppler
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+        run: for i in 1 2 3 4; do sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq poppler-utils && break; sleep 20; done; command -v pdftotext
 
       - name: Install dependencies
         run: npm ci
