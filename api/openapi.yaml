@@ -1507,11 +1507,11 @@ paths:
 
   /v1/matches/rank-all:
     post:
-      summary: Start On-Demand Full-Set Exact Ranking
+      summary: Start On-Demand Full-Set Exact or Skill-Overlap Ranking
       description: >
-        Kicks off a background build of the exact matchScore ranking across all jobs passing hard filters for the
-        signed-in user. Paid only (Plus or Pro). Gated by global concurrency 1, a per-user single build lock, and
-        a per-user daily cooldown (default 3 per 24 hours).
+        Kicks off a background build of the exact matchScore ranking (for Pro users) or cheap exact skill-overlap
+        ranking (for free and plus users) across all jobs passing hard filters for the signed-in user.
+        Gated by a per-user single build lock, and a per-user daily cooldown (default 50 per 24 hours for Pro, 10 for Free).
       security:
         - sessionCookie: []
       requestBody:
@@ -1534,7 +1534,10 @@ paths:
                 properties:
                   state:
                     type: string
-                    enum: [running]
+                    enum: [running, ready]
+                  mode:
+                    type: string
+                    enum: [exact, skill_overlap]
                   started_at:
                     type: string
                     format: date-time
@@ -1557,18 +1560,16 @@ paths:
                         nullable: true
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          description: Free accounts must upgrade to Plus or Pro.
         '409':
           description: A build is already in progress for this user.
         '429':
-          description: Global builder is busy or per-user daily cooldown reached.
+          description: Per-user daily cooldown reached.
 
   /v1/matches/rank-all/status:
     get:
-      summary: Status of On-Demand Exact Ranking
+      summary: Status of On-Demand Ranking
       description: >
-        Returns the current state of the exact ranking build for the signed-in paid user.
+        Returns the current state of the ranking build for the signed-in user.
       security:
         - sessionCookie: []
       responses:
@@ -1582,6 +1583,9 @@ paths:
                   state:
                     type: string
                     enum: [idle, running, ready]
+                  mode:
+                    type: string
+                    enum: [exact, skill_overlap]
                   started_at:
                     type: string
                     format: date-time
@@ -1606,8 +1610,6 @@ paths:
                         nullable: true
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '403':
-          description: Free accounts must upgrade to Plus or Pro.
 
   /v1/scores:
     get:
