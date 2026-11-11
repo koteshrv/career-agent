@@ -473,6 +473,7 @@ async function fetchRmk(entry, cfg, ctx, keyword, deadline = Infinity) {
   const jobs = [];
   const seen = new Set();
   let startrow = 0;
+  let pageSize = 0;
   const scope = typeof entry.sfLocation === 'string' && entry.sfLocation
     ? '&locationsearch=' + encodeURIComponent(entry.sfLocation)
     : '';
@@ -507,6 +508,11 @@ async function fetchRmk(entry, cfg, ctx, keyword, deadline = Infinity) {
     // No new ids this page → server ignored the offset (or we've looped). Stop.
     if (fresh === 0) break;
     if (jobs.length >= MAX_JOBS) break;
+    // A location-scoped search ends at its own total, and past it the server answers with
+    // the UNFILTERED board (Nestle India: 32 India rows, then Arlington/Bridgewater/...
+    // leaked in as 9 more). Pages are fixed-size, so a short page is the last real one.
+    if (!pageSize) pageSize = tiles.length;
+    if (scope && tiles.length < pageSize) break;
     startrow += tiles.length;
   }
   // The cap is checked between pages, so the last page can overshoot it.

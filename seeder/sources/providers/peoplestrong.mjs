@@ -13,6 +13,7 @@
 
 import { fetchJsonWithRetry, sleep } from './_http.mjs';
 import { safeEncodeURIComponent } from './_safe-url.mjs';
+import { report } from './_slicing.mjs';
 
 const PAGE_SIZE = 99; // the server returns at most 99 rows, so stepping by 100 would skip one per page
 const DEFAULT_MAX_PAGES = 150;
@@ -121,14 +122,14 @@ export default {
 
     const first = parsePeopleStrongResponse(await fetchPage(0), entry.name, origin);
     take(first);
-    if (first.rows === 0 || first.total === null) return jobs;
+    if (first.rows === 0 || first.total === null) return report(jobs, { total: first.total });
 
     // Our own ceiling bounds the walk; the source's total only shortens it.
     const pages = Math.min(Math.ceil(first.total / PAGE_SIZE), maxPages);
     for (let page = 1; page < pages; page += CONCURRENCY) {
       if (Date.now() - started > TIME_BUDGET_MS) {
         console.warn(`⚠️ peoplestrong: ${entry.name} stopped at page ${page} of ${pages} to stay inside the caller's timeout (keeping ${jobs.length} jobs)`);
-        return jobs;
+        return report(jobs, { total: first.total, truncated: true });
       }
       await sleep(INTER_BATCH_DELAY_MS, ctx);
       const batch = [];
@@ -140,14 +141,15 @@ export default {
           // A probe must see the original rejection; a real scan keeps what it has.
           if (probing) throw res.reason;
           console.warn(`⚠️ peoplestrong: ${entry.name} page ${batch[i] + 1} failed — ${res.reason?.message} (keeping ${jobs.length} jobs)`);
-          return jobs;
+          return report(jobs, { total: first.total, truncated: true });
         }
         take(parsePeopleStrongResponse(res.value, entry.name, origin));
       }
     }
-    if (!probing && pages === maxPages && first.total > maxPages * PAGE_SIZE) {
+    const capped = !probing && pages === maxPages && first.total > maxPages * PAGE_SIZE;
+    if (capped) {
       console.warn(`⚠️ peoplestrong: ${entry.name} stopped at ${maxPages} pages of ${Math.ceil(first.total / PAGE_SIZE)} — raise max_pages on this entry for the full board`);
     }
-    return jobs;
+    return report(jobs, { total: first.total, truncated: capped });
   },
 };
