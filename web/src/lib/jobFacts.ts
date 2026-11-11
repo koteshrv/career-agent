@@ -8,12 +8,25 @@ const daysSince = (iso?: string | null, now = Date.now()) => {
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
-/** "Posted 2d ago" and "Still open · checked today" (checked within two weeks; an older check says nothing useful). */
+/** "22 Oct, 1:30 pm" in the viewer's time zone; the year only when it is not this one. */
+const exactTime = (iso: string, now: number) => {
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', hour12: true });
+};
+
+/**
+ * "Posted 2d ago · 22 Oct, 1:30 pm" and "Still open · checked today" (checked within two weeks; an older check says nothing useful).
+ * A posting whose employer gave no date is "Added": the day we first saw it, not when it was posted.
+ */
 export function freshness(job: Pick<Job, 'posted_at' | 'created_at' | 'last_verified_at'>, now = Date.now()): { posted: string | null; checked: string | null } {
-  const p = daysSince(job.posted_at || job.created_at, now);
+  const iso = job.posted_at || job.created_at;
+  const p = daysSince(iso, now);
   const c = daysSince(job.last_verified_at, now);
+  const word = job.posted_at ? 'Posted' : 'Added';
+  const when = p === null || !iso ? null : `${p === 0 ? (word === 'Posted' ? 'Posted today' : 'Added today') : `${word} ${p}d ago`} · ${exactTime(iso, now)}`;
   return {
-    posted: p === null ? null : p === 0 ? 'Posted today' : `Posted ${p}d ago`,
+    posted: when,
     checked: c === null || c > 14 ? null : `Still open · checked ${c === 0 ? 'today' : c === 1 ? 'yesterday' : `${c}d ago`}`,
   };
 }

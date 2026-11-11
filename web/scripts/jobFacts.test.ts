@@ -8,7 +8,8 @@ const now = Date.parse('2026-10-24T12:00:00Z');
 
 test('freshness', () => {
   const f = freshness(job({ posted_at: '2026-10-22T08:00:00Z', last_verified_at: '2026-10-24T01:00:00Z' }), now);
-  assert.equal(f.posted, 'Posted 2d ago');
+  assert.match(f.posted!, /^Posted 2d ago · /);
+  assert.match(freshness(job({ posted_at: null, created_at: '2026-10-22T08:00:00Z' }), now).posted!, /^Added 2d ago · /);
   assert.equal(f.checked, 'Still open · checked today');
   assert.equal(freshness(job({ posted_at: '2026-10-22T08:00:00Z', last_verified_at: '2026-09-01T00:00:00Z' }), now).checked, null);
 });
