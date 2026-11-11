@@ -108,7 +108,7 @@ test('sfLocation is sent as locationsearch on every RMK page; absent means no pa
   assert.equal(jobs.length, 60);
   assert.equal(jobs[0].company, 'ExampleCo');
   assert.equal(jobs[0].location, 'Pune');
-  assert.deepEqual(scoped.calls.map((c) => new URL(c.url).searchParams.get('startrow')), ['0', '25', '50', '60']);
+  assert.deepEqual(scoped.calls.map((c) => new URL(c.url).searchParams.get('startrow')), ['0', '25', '50']); // the short last page ends a scoped search
   for (const c of scoped.calls) {
     assert.equal(new URL(c.url).searchParams.get('locationsearch'), 'New Delhi & NCR');
     assert.equal(c.opts.redirect, 'error');
@@ -117,6 +117,20 @@ test('sfLocation is sent as locationsearch on every RMK page; absent means no pa
   const plain = rmkCtx(10, 25);
   await successfactors.fetch(RMK_ENTRY, plain);
   assert.equal(plain.calls[0].url, 'https://jobs.exampleco.example/tile-search-results/?startrow=0');
+});
+
+test('a scoped RMK search stops at its short last page instead of walking into the unfiltered board', async () => {
+  // Server behaviour seen on Nestle: rows 0-31 are the scoped result, anything past it is the whole board.
+  const calls = [];
+  const ctx = { calls, sleep: async () => {}, fetchText: async (url) => {
+    const start = Number(new URL(url).searchParams.get('startrow'));
+    calls.push(start);
+    const from = start, n = start < 30 ? 10 : start === 30 ? 2 : 10; // 30..31 is the last scoped page
+    return rmkPage(from, n);
+  } };
+  const jobs = await successfactors.fetch({ ...RMK_ENTRY, sfLocation: 'India' }, ctx);
+  assert.equal(jobs.length, 32);
+  assert.deepEqual(calls, [0, 10, 20, 30]);
 });
 
 test('RMK stops at the time budget and returns the pages it has', async () => {

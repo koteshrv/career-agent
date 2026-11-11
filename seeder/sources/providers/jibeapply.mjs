@@ -22,6 +22,7 @@ const MAX_PAGES_CAP = 500;
 // reports this as `filter.displayLimit` and it has been 10 on every tenant
 // observed so far.
 const DEFAULT_PAGE_SIZE = 10;
+const PAGE_LIMIT = 100;
 
 /** Resolve the page cap: a positive integer `max_pages` on the entry, capped. */
 function resolveMaxPages(entry) {
@@ -95,9 +96,15 @@ export default {
 
     // Prefer an explicit entry.api (allows iCIMS-hosted, branded JibeApply sites
     // that share the same JSON schema but aren't on jibeapply.com).
-    const apiUrl = (typeof entry.api === 'string' && validateExplicitApi(entry.api))
+    const baseUrl = (typeof entry.api === 'string' && validateExplicitApi(entry.api))
       || toApiUrl(url);
-    if (!apiUrl) throw new Error(`jibeapply: cannot derive API URL for ${entry.name}`);
+    if (!baseUrl) throw new Error(`jibeapply: cannot derive API URL for ${entry.name}`);
+    // Ask for 100 per page: Jibe honours ?limit (Keysight: 809 jobs = 9 requests, not 81, which a
+    // max_pages of 80 cut to 800). A tenant that ignores or lowers it just returns fewer rows and
+    // pageSize below follows what came back.
+    const withLimit = new URL(baseUrl);
+    if (!withLimit.searchParams.has('limit')) withLimit.searchParams.set('limit', String(PAGE_LIMIT));
+    const apiUrl = withLimit.href;
     const first = await ctx.fetchJson(apiUrl, { redirect: 'error' });
     const total = first.totalCount ?? 0;
     // Use the actual number of items returned as page size — some implementations

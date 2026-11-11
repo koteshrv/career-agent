@@ -74,3 +74,30 @@ test('refuses to fetch for a host that is not a PeopleStrong tenant', async () =
   await assert.rejects(peoplestrong.fetch({ name: 'Acme', careers_url: 'https://evil.example/home' }, ctx), /cannot derive/);
   assert.equal(ctx.calls.length, 0);
 });
+
+test('reports the source total; a complete walk is not truncated', async () => {
+  const ctx = mockCtx((offset) => page(offset, Math.max(0, Math.min(99, 250 - offset)), 250));
+  const jobs = await peoplestrong.fetch(entry, ctx);
+  assert.equal(jobs.length, 250);
+  assert.equal(jobs.total_reported, 250);
+  assert.equal(jobs.truncated, false);
+});
+
+test('a tenant with no postings (KFin: totalRecords 0, response null) is an empty, complete board', async () => {
+  const ctx = mockCtx(() => ({ totalRecords: 0, response: null }));
+  const jobs = await peoplestrong.fetch(entry, ctx);
+  assert.equal(jobs.length, 0);
+  assert.equal(jobs.total_reported, 0);
+  assert.equal(jobs.truncated, false);
+});
+
+test('a failed page and the max_pages ceiling both flag the listing truncated', async () => {
+  const failing = mockCtx((offset) => (offset >= 198 ? new Error('HTTP 502') : page(offset, 99, 600)));
+  const partial = await peoplestrong.fetch(entry, failing);
+  assert.equal(partial.length, 198);
+  assert.equal(partial.total_reported, 600);
+  assert.equal(partial.truncated, true);
+
+  const capped = await peoplestrong.fetch({ ...entry, max_pages: 2 }, mockCtx((offset) => page(offset, 99, 600)));
+  assert.equal(capped.truncated, true);
+});

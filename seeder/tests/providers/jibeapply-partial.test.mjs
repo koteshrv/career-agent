@@ -17,3 +17,20 @@ test('jibeapply flags a board whose paging died as truncated', async () => {
   assert.equal(jobs.total_reported, 6);
   assert.equal(jobs.truncated, true);
 });
+
+test('jibeapply asks for 100 per page so max_pages 80 still covers 809 jobs (Keysight)', async () => {
+  const urls = [];
+  const ctx = {
+    fetchJson: async u => {
+      urls.push(u);
+      const page = Number(new URL(u).searchParams.get('page') || 1);
+      const n = Math.max(0, Math.min(100, 809 - (page - 1) * 100));
+      return { totalCount: 809, jobs: Array.from({ length: n }, (_, i) => job((page - 1) * 100 + i)) };
+    },
+  };
+  const jobs = await jibeapply.fetch({ name: 'K', careers_url: 'https://jobs.k.com/jobs', api: 'https://jobs.k.com/api/jobs', max_pages: 80 }, ctx);
+  assert.equal(jobs.length, 809);
+  assert.equal(jobs.truncated, false);
+  assert.equal(urls.length, 9);
+  assert.ok(urls.every(u => new URL(u).searchParams.get('limit') === '100'));
+});
