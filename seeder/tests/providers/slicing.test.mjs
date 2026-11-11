@@ -111,7 +111,7 @@ function fakeWorkday(rows) {
       calls.push(body);
       const sel = rows.filter((r) => Object.entries(body.appliedFacets).every(([k, v]) => v.includes(k === 'locationCountry' ? r.country : k === 'locations' ? r.city : r.category)));
       const facet = (param, key) => ({ facetParameter: param, values: [...countBy(sel, key)].map(([id, count]) => ({ descriptor: id, id, count })) });
-      const reachable = body.offset < WORKDAY_CAP ? sel.slice(body.offset, Math.min(body.offset + body.limit, WORKDAY_CAP)) : [];
+      const reachable = body.offset < WORKDAY_CAP ? sel.slice(body.offset, Math.min(body.offset + Number(body.limit), WORKDAY_CAP)) : [];
       return {
         total: Math.min(sel.length, WORKDAY_CAP),
         jobPostings: reachable.map((r) => ({ title: `Job ${r.id}`, externalPath: `/job/${r.city}/Job_${r.id}`, locationsText: r.city, postedOn: 'Posted 30+ Days Ago' })),
