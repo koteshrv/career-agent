@@ -444,7 +444,7 @@ describe('GET /v1/jobs - Search & Facets', () => {
   });
 
   it('serves diverse curated feed with at most 1 job per company when no search filters are provided', async () => {
-    // Seed 3 Capgemini jobs and 1 Stripe job
+    // Seed 3 Capgemini jobs (two under ATS-tagged spellings of the name) and 1 Stripe job
     const fp1 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job1');
     const fp2 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job2');
     const fp3 = computeJobFingerprint('https://boards.greenhouse.io/capgemini/job3');
@@ -455,8 +455,8 @@ describe('GET /v1/jobs - Search & Facets', () => {
        VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)`
     ).bind(
       crypto.randomUUID(), fp1, 'Capgemini', 'Developer 1', 'https://boards.greenhouse.io/capgemini/job1', 'greenhouse',
-      crypto.randomUUID(), fp2, 'Capgemini', 'Developer 2', 'https://boards.greenhouse.io/capgemini/job2', 'greenhouse',
-      crypto.randomUUID(), fp3, 'Capgemini', 'Developer 3', 'https://boards.greenhouse.io/capgemini/job3', 'greenhouse',
+      crypto.randomUUID(), fp2, 'Capgemini (capgemini)', 'Developer 2', 'https://boards.greenhouse.io/capgemini/job2', 'greenhouse',
+      crypto.randomUUID(), fp3, 'Capgemini (careers.capgemini.com)', 'Developer 3', 'https://boards.greenhouse.io/capgemini/job3', 'greenhouse',
       crypto.randomUUID(), fp4, 'Stripe', 'Software Engineer', 'https://boards.greenhouse.io/stripe/job1', 'greenhouse'
     ).run();
 
