@@ -73,6 +73,7 @@ const DEFAULT_MAX_PAGES = 20; // 20*100 = 2,000 postings
 // tenant is found sitting near this ceiling.
 const MAX_PAGES_CAP = 300;
 
+const MAX_PASSES = 8; // sweeps of one query when paging drops rows (see pullQuery)
 const PAGE_DELAY_MS = 150; // polite pacing between page requests
 
 // The widget is an Elasticsearch front; past its 10,000-result window a query
@@ -204,7 +205,7 @@ export default {
     const ctxCap = Number.isInteger(ctx?.maxPages) && ctx.maxPages > 0 ? ctx.maxPages : Infinity;
     let paced = false;
 
-    const request = async (from, selected) => {
+    const request = async (from, selected, sortBy = '') => {
       if (paced) await wait(PAGE_DELAY_MS);
       paced = true;
       // Retries transient failures (429/5xx/timeout) with backoff before
@@ -219,7 +220,7 @@ export default {
           country: cfg.country,
           pageName: 'search-results',
           ddoKey: 'refineSearch',
-          sortBy: '',
+          sortBy,
           subsearch: '',
           from,
           jobs: true,
@@ -249,41 +250,50 @@ export default {
       // rows on its own; a fetch failure keeps whatever was collected.
       let stopReason = 'complete';
       let page = 0;
-      for (; page < pages; page++) {
-        let json = page === 0 ? first : null;
-        if (!json) {
-          try {
-            json = await request(page * PAGE_SIZE, selected);
-          } catch (err) {
-            // Only reached past page 0 (a first-page failure propagates, so a
-            // dead or hard-blocked tenant is a failure, not "zero postings").
-            // Logged, so a rate-limit/WAF block on page N is distinguishable
-            // from a tenant that genuinely only has N*PAGE_SIZE postings.
-            const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
-            console.error(`⚠️  phenom: ${entry.name} truncated at page ${page + 1} of ${pages} (${jobsSummary}): ${err.message}`);
-            stopReason = 'fetch-error';
-            break;
+      // The widget's deep paging is unstable: rows tie on score, so the same jobId can come back on two
+      // pages while another is skipped (Cisco: 1,285 unique of 1,460 hits in one sweep). A sweep that
+      // ends short of totalHits is repeated (alternating the sort) and merged until the total is
+      // reached or a sweep adds nothing: Cisco 1,460/1,460 in 4 sweeps.
+      for (let pass = 0; pass < MAX_PASSES; pass++) {
+        const before = jobs.length;
+        for (page = 0; page < pages; page++) {
+          let json = page === 0 && pass === 0 ? first : null;
+          if (!json) {
+            try {
+              json = await request(page * PAGE_SIZE, selected, pass % 2 ? 'Most recent' : '');
+            } catch (err) {
+              // Only reached past page 0 of the first sweep (a first-page failure propagates, so a
+              // dead or hard-blocked tenant is a failure, not "zero postings").
+              // Logged, so a rate-limit/WAF block on page N is distinguishable
+              // from a tenant that genuinely only has N*PAGE_SIZE postings.
+              const jobsSummary = `${jobs.length}${total !== null ? ` of ${total}` : ''} jobs`;
+              console.error(`⚠️  phenom: ${entry.name} truncated at page ${page + 1} of ${pages} (${jobsSummary}): ${err.message}`);
+              stopReason = 'fetch-error';
+              break;
+            }
           }
-        }
-        const { total: pageTotal, rows } = parseRefineSearch(json, cfg);
-        if (total === null && pageTotal !== null) {
-          total = pageTotal;
-          // Derive the page count from the reported total, inside the window.
-          if (entryPages === null) pages = Math.min(Math.ceil(Math.min(total, PHENOM_WINDOW) / PAGE_SIZE), MAX_PAGES_CAP, ctxCap);
-        }
-        if (rows.length === 0) break;
+          const { total: pageTotal, rows } = parseRefineSearch(json, cfg);
+          if (total === null && pageTotal !== null) {
+            total = pageTotal;
+            // Derive the page count from the reported total, inside the window.
+            if (entryPages === null) pages = Math.min(Math.ceil(Math.min(total, PHENOM_WINDOW) / PAGE_SIZE), MAX_PAGES_CAP, ctxCap);
+          }
+          if (rows.length === 0) break;
 
-        let fresh = 0;
-        for (const row of rows) {
-          if (seen.has(row.id)) continue;
-          seen.add(row.id);
-          fresh++;
-          const job = { title: row.title, url: row.url, company: entry.name, location: row.location };
-          if (typeof row.postedAt === 'number') job.postedAt = row.postedAt;
-          jobs.push(job);
+          let fresh = 0;
+          for (const row of rows) {
+            if (seen.has(row.id)) continue;
+            seen.add(row.id);
+            fresh++;
+            const job = { title: row.title, url: row.url, company: entry.name, location: row.location };
+            if (typeof row.postedAt === 'number') job.postedAt = row.postedAt;
+            jobs.push(job);
+          }
+          if (fresh === 0 && pass === 0) break; // server ignored `from` (or we've looped)
+          if (total !== null && (page + 1) * PAGE_SIZE >= total) break;
         }
-        if (fresh === 0) break; // server ignored `from` (or we've looped)
-        if (total !== null && (page + 1) * PAGE_SIZE >= total) break;
+        if (stopReason !== 'complete' || ctxCap !== Infinity || total === null || total > PHENOM_WINDOW
+          || jobs.length >= total || jobs.length === before) break;
       }
       if (stopReason === 'complete' && page === pages && pages < ctxCap && (total === null || jobs.length < total)) stopReason = 'cap';
       if (stopReason === 'cap') {

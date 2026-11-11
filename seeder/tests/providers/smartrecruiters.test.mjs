@@ -21,17 +21,28 @@ test('max_pages: entry value wins, bad values fall back, absolute cap holds', ()
   }
 });
 
-test('a big board is truncated at 5,000 by default and whole with max_pages', async () => {
-  const c = ctx(12_050);
-  assert.equal((await sr.fetch(entry, c)).length, 5000);      // the silent truncation
-  assert.equal(c.calls.length, 50);
+test('without max_pages the page budget follows totalFound (Bosch 5,102, Domino\'s 12k)', async () => {
+  const c = ctx(5_102);
+  const jobs = await sr.fetch(entry, c);
+  assert.equal(jobs.length, 5_102);
+  assert.equal(jobs.truncated, false);
+  assert.equal(jobs.total_reported, 5_102);
+  assert.equal(c.calls.length, 52);
 
   const c2 = ctx(12_050);
-  const jobs = await sr.fetch({ ...entry, max_pages: 200 }, c2);
-  assert.equal(jobs.length, 12_050);
+  const big = await sr.fetch(entry, c2);
+  assert.equal(big.length, 12_050);
   assert.equal(c2.calls.length, 121);                         // last page is short, walk stops
   // no `ref` in this stub, so the url is synthesised from the company name
-  assert.match(jobs[0].url, /^https:\/\/jobs\.smartrecruiters\.com\/dominos\/0-driver-0$/);
+  assert.match(big[0].url, /^https:\/\/jobs\.smartrecruiters\.com\/dominos\/0-driver-0$/);
+});
+
+test('an explicit max_pages still caps the walk and flags truncated', async () => {
+  const c = ctx(12_050);
+  const jobs = await sr.fetch({ ...entry, max_pages: 10 }, c);
+  assert.equal(jobs.length, 1_000);
+  assert.equal(jobs.truncated, true);
+  assert.equal(jobs.total_reported, 12_050);
 });
 
 test("a probe's ctx.maxPages still costs one request", async () => {

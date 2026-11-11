@@ -119,6 +119,7 @@ export default {
     let offset = 0;
     let truncated = false;
     let total = null;
+    let rejected = 0; // rows the parser drops as non-jobs (title "NA", no slug): not a shortfall
 
     for (let page = 0; page < maxPages; page++) {
       if (page > 0) await sleep(INTER_PAGE_DELAY_MS, ctx);
@@ -149,12 +150,13 @@ export default {
       }
 
       total = parsed.total ?? total;
+      rejected += parsed.rows - parsed.jobs.length;
       offset += parsed.rows;
       if (parsed.rows === 0 || !parsed.hasMore || (parsed.total !== null && offset >= parsed.total)) break;
       if (page === maxPages - 1 && !probing) truncated = true;
     }
 
     if (truncated) console.warn(`⚠️ zwayam: stopped at ${maxPages} pages — raise max_pages on this entry for the full board`);
-    return report(jobs, { total, truncated });
+    return report(jobs, { total: total === null ? null : Math.max(0, total - rejected), truncated });
   },
 };

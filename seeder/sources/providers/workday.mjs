@@ -183,6 +183,31 @@ export function workdayFacets(json) {
   return out;
 }
 
+const GROUP_SEP = '|';
+// Workday answers 400/500 once a facet lists a few hundred ids (200 ok, 300 not, on TJX).
+const GROUP_MAX_IDS = 100;
+
+/**
+ * Pack the values of a many-valued, non-exclusive facet (a tenant's flat
+ * `locations`, thousands of one-store values) into groups whose counts sum
+ * below `cap` (and at most GROUP_MAX_IDS ids); Workday ORs several ids of one facet, so a group is one query.
+ * A group's id joins its members' ids with '|' (withFilters splits it back).
+ * Counts over-state a group (multi-location postings), never under-state it,
+ * so a group under the cap is a leaf. Facets with unknown counts, few values
+ * or exclusive splits are left alone.
+ */
+export function packFacets(facets, cap) {
+  return facets.map((f) => {
+    if (f.exclusive || f.values.length <= 20 || !f.values.every((v) => typeof v.count === 'number' && !v.id.includes(GROUP_SEP))) return f;
+    const bins = [];
+    for (const v of [...f.values].sort((a, b) => b.count - a.count)) {
+      const bin = v.count < cap ? bins.find((b) => b.count + v.count < cap && b.ids.length < GROUP_MAX_IDS) : null;
+      if (bin) { bin.ids.push(v.id); bin.count += v.count; } else bins.push({ ids: [v.id], count: v.count });
+    }
+    return { ...f, values: bins.map((b) => ({ id: b.ids.join(GROUP_SEP), count: b.count })) };
+  });
+}
+
 /**
  * The country facet values whose descriptor matches one of `wanted` (case-insensitive),
  * searched through nested location groups. Returns { param, ids } for the first
@@ -350,7 +375,7 @@ export default {
       && firstTotal !== null && firstTotal >= WORKDAY_CAP) {
       const withFilters = (filters) => ({
         ...activeFacets,
-        ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, [v]])),
+        ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v.split(GROUP_SEP)])),
       });
       return tag(await sliceCrawl({
         name: `workday: ${entry.name}`,
@@ -362,7 +387,7 @@ export default {
             await sleep(INTER_PAGE_DELAY_MS, ctx);
             json = await request(0, withFilters(filters));
           }
-          return { total: typeof json?.total === 'number' ? json.total : null, facets: workdayFacets(json), json };
+          return { total: typeof json?.total === 'number' ? json.total : null, facets: packFacets(workdayFacets(json), WORKDAY_CAP), json };
         },
         fetchAll: (filters, probed) => pullQuery(withFilters(filters), probed.json),
       }));
