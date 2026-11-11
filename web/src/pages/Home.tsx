@@ -290,13 +290,14 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
         <div className="flex flex-1 min-h-0 gap-8">
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 pb-2">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2">
                 <p className="text-sm text-muted-foreground" aria-live="polite">{summary}</p>
                 {session && hasProfile && (
                   <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                 )}
               </div>
-              <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border bg-card">
+              <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {isLoadingInitialData && (
                   <div aria-label="Loading postings">
                     <AiWorking className="border-b border-border px-5 py-4" steps={loadSteps} stepMs={3500} />
@@ -392,6 +393,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                     {shallowEnd ? 'That is the latest from every employer. Search or filter to see all of their postings.' : 'End of results'}
                   </p>
                 )}
+              </div>
               </div>
             </section>
 

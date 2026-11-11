@@ -179,7 +179,7 @@ export function JobsToolbar({ action, note, compact, servedCountry, servedSource
           type="search"
           enterKeyHint="search"
           aria-label="Search jobs. Words like a city, years of experience or remote become filters. Press Enter to search."
-          placeholder={chips.length ? 'Search jobs' : 'Search jobs, e.g. "azure apim pune 3 years remote"'}
+          placeholder={chips.length ? 'Search jobs' : 'Search jobs, e.g. java'}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           className="min-w-[6ch] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/80 [&::-webkit-search-cancel-button]:hidden"

@@ -31,7 +31,7 @@ export function Header() {
     <header className="shrink-0 z-30 w-full border-b border-border bg-background">
       <div className={cn('mx-auto flex min-h-16 w-full max-w-[1760px] items-center justify-between gap-6 px-4 sm:px-6 xl:px-10',
         // Jobs, 1280px up: logo | location, search and filters | account; the middle takes what the sides leave.
-        pathname.startsWith('/jobs') && 'xl:grid xl:grid-cols-[auto_minmax(0,1fr)_auto] xl:gap-6'
+        pathname.startsWith('/jobs') && 'xl:grid xl:grid-cols-[1fr_minmax(0,760px)_1fr] xl:gap-6'
       )}>
         <div className="flex items-center gap-4 xl:gap-10">
           <Link to={session ? '/jobs' : '/'} className="flex items-center" aria-label="CareerAgent home">
@@ -61,7 +61,7 @@ export function Header() {
           </nav>
         </div>
 
-        {pathname.startsWith('/jobs') && <div id="header-search" className="relative hidden w-full min-w-0 max-w-[760px] justify-self-center xl:block" />}
+        {pathname.startsWith('/jobs') && <div id="header-search" className="relative hidden w-full min-w-0 xl:block" />}
         <div className="flex shrink-0 items-center gap-2 xl:justify-self-end">
           {/* Blog and Help live in the footer. */}
           {/* Only an invitation to install: once the extension is connected, Settings shows its state. */}
