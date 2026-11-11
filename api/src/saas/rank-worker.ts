@@ -1,7 +1,7 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
 import { hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany, keywordQuery } from './matching.js';
-import { matchScore, skillParts, skillSpellings } from './matchscore.js';
+import { matchScore, skillParts, skillSpellings, SIM_NEUTRAL } from './matchscore.js';
 import { diversify } from './diversify.js';
 import { escapeLike } from '../app.js';
 import type { Profile } from './profile.js';
@@ -21,6 +21,32 @@ export type RankWorkerMessage =
   | { type: 'progress'; scanned: number; total_estimate: number | null }
   | { type: 'done'; rankedIds: string[]; scanned: number; total_estimate: number | null }
   | { type: 'error'; error: string };
+
+/**
+ * Keeps the best `keep` candidates in `m`, best first by compareCandidates. It applies the same per-company cap as the
+ * final diversify (not a looser one): a looser cap keeps rows the final pass drops, and the rows that would have filled
+ * their places were already trimmed. Greedy over a sorted list, so later chunks can only push kept rows down, never
+ * resurrect a trimmed one.
+ */
+export function trimCandidates(m: Map<string, CandidateRankItem>, keep: number): void {
+  const kept = diversify(Array.from(m.values()).sort(compareCandidates), keep, maxPerCompany());
+  m.clear();
+  for (const c of kept) m.set(c.gk, c);
+}
+
+/**
+ * One row's score, or null when it is below minScore. Pro (hasVec): a job without an embedding gets the neutral
+ * similarity, not +0, so fresh un-embedded jobs are not buried. minScore gates the skill/role score, never the vector
+ * bonus (else Pro lets marginal jobs through). Free (no vec): sim is null and this is the old rule exactly.
+ */
+export function scoreRow(profile: Profile, job: Parameters<typeof matchScore>[1], rawSim: number | null, score: number | null, hasVec: boolean, minScore: number) {
+  const sim = rawSim ?? (hasVec ? SIM_NEUTRAL : null);
+  const res = matchScore(profile, job, sim);
+  const shownScore = score ?? res.match;
+  const gateScore = score ?? (sim == null ? res.match : matchScore(profile, job, null).match);
+  if (!((shownScore > 0 || (sim != null && sim > 0)) && gateScore >= minScore)) return null;
+  return { sim, res, score, shownScore };
+}
 
 export async function executeRankBuild(
   data: RankWorkerData,
@@ -158,18 +184,10 @@ export async function executeRankBuild(
         scanned += rows.length;
 
         for (const r of rows) {
-          const sim = r.similarity != null ? Number(r.similarity) : null;
-          const res = matchScore(
-            profile,
-            { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
-            sim
-          );
-          const score = r.score != null ? Number(r.score) : null;
-          const shownScore = score ?? res.match;
-
-          if (!((shownScore > 0 || (sim != null && sim > 0)) && shownScore >= minScore)) {
-            continue;
-          }
+          const sc = scoreRow(profile, { title: r.title, skills: r.skills ?? [], yoe_min: r.yoe_min, yoe_max: r.yoe_max, seniority: r.seniority },
+            r.similarity != null ? Number(r.similarity) : null, r.score != null ? Number(r.score) : null, !!profileVec, minScore);
+          if (!sc) continue;
+          const { sim, res, score, shownScore } = sc;
 
           const cand: CandidateRankItem = {
             id: r.id as string,
@@ -188,12 +206,7 @@ export async function executeRankBuild(
           }
         }
 
-        if (bestByGroup.size > 10000) {
-          const sorted = Array.from(bestByGroup.values()).sort(compareCandidates);
-          const trimmed = diversify(sorted, exactSnapDepth + 1000, 10);
-          bestByGroup.clear();
-          for (const c of trimmed) bestByGroup.set(c.gk, c);
-        }
+        if (bestByGroup.size > 10000) trimCandidates(bestByGroup, exactSnapDepth + 1000);
 
         onProgress?.(scanned, totalEstimate);
 

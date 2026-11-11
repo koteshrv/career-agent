@@ -150,3 +150,61 @@ describe('Rank-all Worker: Provable SQL Pruning', () => {
     expect(prune.whereClause).toBe('');
   });
 });
+
+describe('Rank-all Worker: trimCandidates', () => {
+  it('streamed trim equals the in-memory final top list, even when many companies hold 10+ strong jobs', async () => {
+    const { trimCandidates } = await import('../src/saas/rank-worker');
+    const { compareCandidates, maxPerCompany } = await import('../src/saas/matching');
+    const { diversify } = await import('../src/saas/diversify');
+    // 150 hot companies x 12 strong jobs (more than the keep window at 10 per company), then 300 weaker companies x 6.
+    const all = Array.from({ length: 3600 }, (_, i) => {
+      const hot = i < 1800, sc = hot ? 90 + ((i * 13) % 9) : 60 + ((i * 13) % 20);
+      return { id: `j${String(i).padStart(5, '0')}`, gk: `g${i}`, company: hot ? `hot${i % 150}` : `cold${i % 300}`, title: `t${i}`,
+        similarity: 0.6 + ((i * 7) % 100) / 500, match: sc, score: null, shownScore: sc, posted_at: (i * 31) % 1000 };
+    });
+    const keep = 1500;
+    const reference = diversify([...all].sort(compareCandidates), keep - 500, maxPerCompany()).map((c) => c.id);
+    const m = new Map<string, (typeof all)[number]>();
+    for (let b = 0; b < all.length; b += 400) {
+      for (const c of all.slice(b, b + 400)) m.set(c.gk, c);
+      if (m.size > 1800) trimCandidates(m, keep);
+    }
+    const final = diversify([...m.values()].sort(compareCandidates), keep - 500, maxPerCompany()).map((c) => c.id);
+    expect(final).toEqual(reference);
+  });
+});
+
+describe('Rank-all Worker: neutral similarity and minScore gate', () => {
+  const profile = { skills: ['Java'], target_roles: ['Backend Engineer'], total_yoe: 5 } as unknown as Profile;
+  const job = { title: 'Backend Engineer', skills: ['Java', 'Go', 'Kafka', 'AWS'], yoe_min: 3, yoe_max: 7, seniority: 'mid' };
+  it('a neutral sim sits between no bonus and the full bonus', async () => {
+    const { SIM_NEUTRAL, SIM_LOW, SIM_SPAN } = await import('../src/saas/matchscore');
+    expect(SIM_NEUTRAL).toBeGreaterThan(0.5); // measured median of real sims (~0.58) sits just under SIM_LOW, so the neutral bonus is ~0 by design
+    expect(SIM_NEUTRAL).toBeLessThan(SIM_LOW + SIM_SPAN);
+    const none = matchScore(profile, job, null).match, mid = matchScore(profile, job, SIM_NEUTRAL).match, top = matchScore(profile, job, 0.95).match;
+    expect(none).toBeLessThanOrEqual(mid);
+    expect(mid).toBeLessThanOrEqual(top);
+  });
+  it('scoreRow: Pro imputes neutral sim for a missing embedding, gates minScore on the bonus-free match, free is unchanged', async () => {
+    const { scoreRow } = await import('../src/saas/rank-worker');
+    const { SIM_NEUTRAL } = await import('../src/saas/matchscore');
+    const j = { ...job, skills: ['Java', 'Go', 'Kafka', 'AWS', 'Spark'] };
+    const base = matchScore(profile, j, null).match, boosted = matchScore(profile, j, 0.95).match;
+    expect(boosted).toBeGreaterThan(base);
+    // bonus lifts it over the bar, base does not: Pro must reject, as free does
+    const bar = base + 1;
+    expect(scoreRow(profile, j, 0.95, null, true, bar)).toBeNull();
+    expect(scoreRow(profile, j, null, null, false, bar)).toBeNull();
+    // base clears the bar: both accept; free shows the bonus-free score
+    expect(scoreRow(profile, j, 0.95, null, true, base)?.shownScore).toBe(boosted);
+    expect(scoreRow(profile, j, null, null, false, base)?.shownScore).toBe(base);
+    // un-embedded in Pro == embedded at the neutral similarity, 
+    const u = scoreRow(profile, j, null, null, true, base)!;
+    expect(u.sim).toBe(SIM_NEUTRAL);
+    expect(u.shownScore).toBe(matchScore(profile, j, SIM_NEUTRAL).match);
+    expect(u.shownScore).toBeGreaterThanOrEqual(base);
+    // a stored AI score still decides both gate and display
+    expect(scoreRow(profile, j, 0.95, 90, true, 70)?.shownScore).toBe(90);
+    expect(scoreRow(profile, j, 0.95, 50, true, 70)).toBeNull();
+  });
+});
