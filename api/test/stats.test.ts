@@ -23,7 +23,8 @@ describe('stats api', () => {
   beforeAll(async () => {
     await app.ready();
     await pool.query('DELETE FROM jobs');
-    for (let i = 0; i < 6; i++) await insert({ company: 'Acme Corp.' });
+    // Half of Acme's postings carry an ATS tag: still one company, one slug, one count.
+    for (let i = 0; i < 6; i++) await insert({ company: i % 2 ? 'Acme Corp. (acme-corp)' : 'Acme Corp.' });
     await insert({ company: 'Acme Corp.', meta: { cities: ['Mumbai'], yoe_min: 0 }, workplace: 'remote' });
     await insert({ company: 'Hidden Co', hidden: 'scam' });
     await insert({ company: 'Flagged Co', flagged: true });

@@ -5,6 +5,7 @@ import { pool, readPool, bgPool } from './db';
 import { cronAuthorized } from './saas/matching';
 import { redis } from './redis';
 import { buildCompanyAbout, toCompanySlug } from './companyAbout';
+import { companyBase } from './companyName';
 
 /**
  * Public aggregate stats. Everything heavy happens in rollupStats() (cron, one transaction, into stats_snapshot);
@@ -15,7 +16,7 @@ import { buildCompanyAbout, toCompanySlug } from './companyAbout';
 
 const VISIBLE = `status = 'active' AND is_flagged = false AND hidden_reason IS NULL`;
 const BAND = `CASE WHEN yoe_min IS NULL THEN NULL WHEN yoe_min <= 1 THEN '0-1' WHEN yoe_min <= 4 THEN '2-4' WHEN yoe_min <= 8 THEN '5-8' WHEN yoe_min <= 14 THEN '9-14' ELSE '15+' END`;
-const SLUG = `trim(both '-' from regexp_replace(lower(company), '[^a-z0-9]+', '-', 'g'))`;
+const SLUG = `trim(both '-' from regexp_replace(company_key(company), '[^a-z0-9]+', '-', 'g'))`;
 const ROLE = `lower(btrim(title))`;
 
 /** facet name -> SQL yielding one key per (job, value); unnested for arrays. */
@@ -72,7 +73,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
     await client.query(`SET LOCAL statement_timeout = '600s'`); // this run only; the pool's default stays 10 s
     await client.query(
       `CREATE TEMP TABLE v ON COMMIT DROP AS
-         SELECT ${SLUG} AS slug, company, ${ROLE} AS role, job_category, seniority, yoe_min, workplace_type, skills, cities, country_code, created_at, ats_provider, last_verified_at
+         SELECT ${SLUG} AS slug, company_base(company) AS company, ${ROLE} AS role, job_category, seniority, yoe_min, workplace_type, skills, cities, country_code, created_at, ats_provider, last_verified_at
          FROM jobs WHERE ${VISIBLE}`
     );
     const q = async (sql: string) => (await client.query(sql)).rows;
@@ -238,7 +239,7 @@ async function loadCompanyFacts(companyName: string) {
        SELECT workplace_type, ats_provider, location, country_code, posted_at, created_at, structured_metadata,
               count(*) OVER (PARTITION BY workplace_type) AS wp_count
        FROM jobs
-       WHERE lower(trim(company)) = lower(trim($1))
+       WHERE company_key(company) = company_key($1)
          AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL
      ) t`,
     [companyName]
@@ -262,9 +263,9 @@ async function loadCompanyFacts(companyName: string) {
 async function loadCompanyFromJobs(slug: string): Promise<Record<string, any> | null> {
   const nameCandidate = slug.replace(/-/g, ' ');
   let { rows: nameRows } = await readPool.query(
-    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, count(*)::int AS count
+    `SELECT company_base(mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C")) AS name, count(*)::int AS count
      FROM jobs
-     WHERE lower(trim(company)) = lower(trim($1))
+     WHERE company_key(company) = company_key($1)
        AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL`,
     [nameCandidate]
   );
@@ -283,7 +284,7 @@ async function loadCompanyFromJobs(slug: string): Promise<Record<string, any> | 
     );
     const matched = trigram.rows.find((r: any) => toCompanySlug(r.company) === slug);
     if (matched) {
-      canonicalName = matched.company;
+      canonicalName = companyBase(matched.company);
     }
   }
 
@@ -297,7 +298,7 @@ async function loadCompanyFromJobs(slug: string): Promise<Record<string, any> | 
             structured_metadata->>'currency' AS currency,
             structured_metadata->>'salary_period' AS salary_period
      FROM jobs
-     WHERE lower(trim(company)) = lower(trim($1))
+     WHERE company_key(company) = company_key($1)
        AND status = 'active' AND is_flagged = false AND hidden_reason IS NULL
      ORDER BY posted_at DESC NULLS LAST, created_at DESC
      LIMIT 200`,

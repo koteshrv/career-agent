@@ -4,6 +4,8 @@
  * (job counts, locations, workplace mix, roles/skills, seniority, pay, trend, boards).
  */
 
+import { companyKey } from './companyName';
+
 export interface KeyCount {
   key: string;
   count: number;
@@ -82,7 +84,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export function toCompanySlug(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return companyKey(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 function extractKeys(items?: string[] | KeyCount[], max = 5): string[] {
