@@ -7,7 +7,7 @@ import { Button } from './ui/button';
 import { IconButton } from './ui/icon-button';
 import { cn } from '../lib/utils';
 import { fetcher, type JobsResponse } from '../lib/api';
-import { fetchExplore } from '../lib/statsApi';
+import { fetchCities, fetchExplore } from '../lib/statsApi';
 import { countText, countUrl, pageFilters, profilePlace, terms } from '../lib/jobQuery';
 import { CATEGORIES, EMPLOYMENT, SENIORITY } from '../lib/searchFilters';
 import { profileLadder } from '../lib/profileFilters';
@@ -207,12 +207,8 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
   const { data: overview } = useOverview();
   const countryList = overview?.by_country?.length ? countryOptions(overview.by_country, countryName) : countries().map((c) => ({ ...c, count: 0 }));
   if (countryValue !== ANYWHERE && !countryList.some((c) => c.code === countryValue)) countryList.unshift({ code: countryValue, name: countryName(countryValue), count: 0 });
-  const { data: cityFacet, error: cityError } = useSWR(open && countryValue !== ANYWHERE ? ['explore-city', countryValue] : null, () => fetchExplore(new URLSearchParams({ country: countryValue })), {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-    refreshInterval: (d) => (d?.degraded || !d?.facets ? 3000 : 0),
-  });
-  const cityList = cityOptions(countryValue === ANYWHERE ? overview?.by_city : cityFacet?.facets?.city, list('cities'));
+  const { data: cityData, error: cityError } = useSWR(open && countryValue !== ANYWHERE ? ['cities', countryValue] : null, () => fetchCities(countryValue), { revalidateOnFocus: false, shouldRetryOnError: false });
+  const cityList = cityOptions(countryValue === ANYWHERE ? overview?.by_city : cityData, list('cities'));
   const addSkill = (s: string) => { const v = s.trim().toLowerCase(); if (v && !list('must_skills').includes(v)) toggleList('must_skills', v); setSkillInput(''); };
 
   if (!open) return null;
@@ -284,8 +280,8 @@ export function AllFiltersDialog({ open, onClose, params, onApply, compact, serv
               <div>
                 <Sub>{countryValue === ANYWHERE ? 'Cities' : `Cities in ${countryName(countryValue)}`}</Sub>
                 <Chips label="Cities" options={cityList.map((c) => ({ value: c.key, label: c.key }))} value={list('cities')} onPick={(v) => toggleList('cities', v)} counts={Object.fromEntries(cityList.filter((c) => c.count).map((c) => [c.key, c.count]))} />
-                {countryValue !== ANYWHERE && !cityFacet?.facets?.city?.length && (
-                  <p role="status" className="mt-1 text-xs text-muted-foreground">{cityError ? 'Cities are not available right now. Type a city in the search box instead.' : 'Loading cities'}</p>
+                {countryValue !== ANYWHERE && !cityData?.length && (
+                  <p role="status" className="mt-1 text-xs text-muted-foreground">{cityError ? 'Cities are not available right now. Type a city in the search box instead.' : cityData ? 'No cities listed.' : 'Loading cities'}</p>
                 )}
               </div>
             </Section>

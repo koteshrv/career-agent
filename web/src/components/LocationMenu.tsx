@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { Check, ChevronDown, MapPin } from 'lucide-react';
-import { fetchExplore } from '../lib/statsApi';
+import { fetchCities } from '../lib/statsApi';
 import { useOverview } from '../lib/useOverview';
 import { cityOptions, countryOptions, locationLabel } from '../lib/searchBar';
 import { countryName } from '../lib/countries';
@@ -30,13 +30,8 @@ export function LocationMenu({ params, country, onChange }: { params: URLSearchP
   const { data: overview } = useOverview();
   const countryList = countryOptions(overview?.by_country, countryName);
   if (country && !countryList.some((c) => c.code === country)) countryList.unshift({ code: country, name: countryName(country), count: 0 });
-  // The facet times out on a cold cache (degraded); ask again while the menu is open.
-  const { data: explore, error } = useSWR(open && country ? ['explore-city', country] : null, () => fetchExplore(new URLSearchParams({ country })), {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-    refreshInterval: (d) => (d?.degraded || !d?.facets ? 3000 : 0),
-  });
-  const cityList = cityOptions(explore?.facets?.city, cities);
+  const { data: cityData, error } = useSWR(open && country ? ['cities', country] : null, () => fetchCities(country), { revalidateOnFocus: false, shouldRetryOnError: false });
+  const cityList = cityOptions(cityData, cities);
 
   const apply = (updates: Record<string, string | null>) => {
     const n = new URLSearchParams(params);
@@ -90,9 +85,9 @@ export function LocationMenu({ params, country, onChange }: { params: URLSearchP
                   );
                 })}
               </ul>
-              {!explore?.facets?.city?.length && (
+              {!cityData?.length && (
                 <p role="status" className="px-2 py-1 text-sm text-muted-foreground">
-                  {error ? 'Cities are not available right now. Type a city in the search box instead.' : 'Loading cities'}
+                  {error ? 'Cities are not available right now. Type a city in the search box instead.' : cityData ? 'No cities listed.' : 'Loading cities'}
                 </p>
               )}
             </>
