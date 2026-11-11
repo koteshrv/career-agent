@@ -1248,8 +1248,8 @@
   },
   {
     "company": "Microsoft",
-    "provider": "eightfold",
-    "api": "https://microsoft.eightfold.ai/careers?domain=microsoft.com",
+    "provider": "microsoft",
+    "api": "https://apply.careers.microsoft.com/api/pcsx/search?domain=microsoft.com",
     "careers_url": "https://apply.careers.microsoft.com/careers",
     "domain": "big-tech"
   },
