@@ -142,3 +142,11 @@ test('a failure on a later page keeps the pages already collected', async () => 
   const jobs = await zwayam.fetch(ENTRY, mockCtx([page(hits(10), 900, true), err]));
   assert.equal(jobs.length, 10);
 });
+
+test('rows the parser rejects as non-jobs (title "NA") do not read as a shortfall (Info Edge 283 of 298)', async () => {
+  const rows = [...hits(8), hit(9, { jobTitle: 'NA' }), hit(10, { jobTitle: 'NA' })];
+  const jobs = await zwayam.fetch(ENTRY, mockCtx([page(rows, 10, false)]));
+  assert.equal(jobs.length, 8);
+  assert.equal(jobs.total_reported, 8);
+  assert.equal(jobs.truncated, false);
+});
