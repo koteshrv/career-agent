@@ -18,9 +18,10 @@
 // Omit `country` / `categories` to widen the search. Paginates via `from` until
 // the result set is exhausted or MAX_RECORDS is reached.
 
+import { report } from './_slicing.mjs';
 const API_URL = 'https://www-api.ibm.com/search/api/v2';
 const PAGE_SIZE = 30;
-const MAX_RECORDS = 600; // safety cap on pagination
+const MAX_RECORDS = 6000; // safety cap on pagination (was 600: India alone has ~1,900 postings)
 
 /**
  * Builds the Elasticsearch post_filter from the entry's `ibm:` config.
@@ -87,6 +88,8 @@ export default {
     const postFilter = buildPostFilter(entry.ibm || {});
     /** @type {Array<{title: string, url: string, company: string, location: string}>} */
     const out = [];
+    let total = null;
+    let capped = true; // false once a short page ends the walk
 
     for (let from = 0; from < MAX_RECORDS; from += PAGE_SIZE) {
       const body = {
@@ -114,13 +117,15 @@ export default {
       });
 
       out.push(...parseIbmResponse(json));
+      const t = json.hits?.total?.value ?? json.hits?.total;
+      if (typeof t === 'number') total = t;
 
       // Stop on the first short page. IBM's `total` is unreliable (often
       // capped at the page size), so don't trust it for the loop bound —
       // MAX_RECORDS is the hard ceiling.
-      if (json.hits.hits.length < PAGE_SIZE) break;
+      if (json.hits.hits.length < PAGE_SIZE) { capped = false; break; }
     }
 
-    return out;
+    return report(out, { total, truncated: capped });
   },
 };
