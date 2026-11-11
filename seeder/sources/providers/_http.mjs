@@ -208,6 +208,9 @@ export function isCloudflareChallenge(text, headers) {
 function isHtmlBody(text) {
   if (typeof text !== 'string') return false;
   const trimmed = text.trim();
+  // A JSON body is data even when a job description inside it holds "<html>" (zwayam: Happiest
+  // Minds' page 3 read as a block page, so the board stopped at 20 of 380 jobs).
+  if (/^[[{]/.test(trimmed)) return false;
   return trimmed.startsWith('<') || /<!doctype\s+html/i.test(trimmed) || /<html[\s>]/i.test(trimmed);
 }
 

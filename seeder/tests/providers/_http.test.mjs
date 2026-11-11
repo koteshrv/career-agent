@@ -109,6 +109,17 @@ test('fetchJson parses valid JSON successfully', async () => {
   }
 });
 
+test('fetchJson accepts a JSON body whose job description contains "<html>"', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ data: [{ mediumDescription: '<html><head></head><body><p>Role</p></body></html>' }] }), { status: 200 });
+  try {
+    const res = await fetchJson('https://example.com/api/jobs');
+    assert.match(res.data[0].mediumDescription, /^<html>/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test('fetchJson throws SyntaxError on non-HTML malformed JSON', async () => {
   const origFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response('not valid json and not html {', {
