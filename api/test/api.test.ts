@@ -811,6 +811,18 @@ describe('GET /v1/companies - What the index covers', () => {
     });
   });
 
+  it('counts one employer once across its ATS tags, and keeps a real bracket apart', async () => {
+    await seedJob({ company: 'Cisco', title: 'A' });
+    await seedJob({ company: 'Cisco (cisco)', title: 'B' });
+    await seedJob({ company: 'Cisco (jobs.cisco.com)', title: 'C' });
+    await seedJob({ company: 'Acme (India)', title: 'D' });
+    const list = (await companies('?limit=50')).json().companies;
+    expect(list.find((c: any) => c.name === 'Cisco')).toEqual({ name: 'Cisco', job_count: 3 });
+    expect(list.filter((c: any) => /^cisco/i.test(c.name))).toHaveLength(1);
+    expect(list.find((c: any) => c.name === 'Acme (India)')).toEqual({ name: 'Acme (India)', job_count: 1 });
+    expect(list.find((c: any) => c.name === 'Acme')).toEqual({ name: 'Acme', job_count: 1 });
+  });
+
   it('narrows by name with q while the totals still describe the whole index', async () => {
     const body = (await companies('?q=AC')).json();
     expect(body.companies.map((c: any) => c.name)).toEqual(['Accenture', 'Acme']);

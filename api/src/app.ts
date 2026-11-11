@@ -640,10 +640,10 @@ function defaultFeed(country?: string | null, includeHidden = false): Promise<an
   const cond = country ? countryCondition([country]) : null;
   return warmCached(`default:${country ?? ''}:${includeHidden ? 'all' : 'visible'}`, FEED_CACHE_MS, async () => timed('feed_db', async () => withGroupInfo((await DB.read(`
     WITH newest AS (
-      SELECT DISTINCT ON (LOWER(TRIM(company))) id, COALESCE(posted_at, created_at) AS sort_at
+      SELECT DISTINCT ON (company_key(company)) id, COALESCE(posted_at, created_at) AS sort_at
       FROM jobs
       WHERE is_flagged = false AND status = 'active'${includeHidden ? '' : ' AND hidden_reason IS NULL'}${cond ? ` AND (${cond.sql})` : ''}
-      ORDER BY LOWER(TRIM(company)), posted_at DESC NULLS LAST, created_at DESC
+      ORDER BY company_key(company), posted_at DESC NULLS LAST, created_at DESC
     ), page AS (
       SELECT id, sort_at FROM newest ORDER BY sort_at DESC NULLS LAST, id LIMIT ?
     )
@@ -729,7 +729,7 @@ export const rankedCtes = (memberOrder: string) => `
       SELECT DISTINCT ON (gk) * FROM matched ORDER BY gk, ${memberOrder}
     ), ranked AS (
       SELECT reps.*, ROW_NUMBER() OVER (
-               PARTITION BY LOWER(TRIM(company))
+               PARTITION BY company_key(company)
                ORDER BY COALESCE(posted_at, created_at) DESC NULLS LAST, id
              ) AS company_rank
       FROM reps
@@ -1305,11 +1305,11 @@ export function loadCompanyIndex(): Promise<CompanyIndex> {
   // company, shown under its most common spelling. COLLATE "C" breaks a tie the same way under any server locale
   // (postgres:16-alpine's musl and pgvector/pgvector:pg16's glibc sort case differently): the capitalised spelling.
   return warmCached('companies', COMPANIES_CACHE_MS, () => timed('companies_db', () => DB.read(
-    `SELECT mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C") AS name, COUNT(*)::int AS job_count,
+    `SELECT company_base(mode() WITHIN GROUP (ORDER BY TRIM(company) COLLATE "C")) AS name, COUNT(*)::int AS job_count,
             (COUNT(*) FILTER (WHERE hidden_reason IS NULL))::int AS visible_count
      FROM jobs
      WHERE is_flagged = false AND status = 'active'
-     GROUP BY LOWER(TRIM(company))
+     GROUP BY company_key(company)
      ORDER BY job_count DESC, name`
   )
     .all<{ name: string; job_count: number; visible_count: number }>()
