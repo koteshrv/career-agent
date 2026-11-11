@@ -9,23 +9,26 @@
 
 SET LOCAL lock_timeout = '10s';
 
-CREATE OR REPLACE FUNCTION company_base(c text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-  SELECT CASE WHEN p.base <> '' AND p.tag IS NOT NULL AND (
-           p.tag = '' OR p.tag ~ '[./]'
-           OR p.tag ~ '^[a-z0-9]+([-_][a-z0-9]+)+$' OR p.tag ~ '^[a-z]{0,3}_?[0-9]{3,}$'
-           OR p.tag ~ '(careers?|postings?|portfolio|external|\y(jobs|portal|internal|experienced)\y)'
+CREATE OR REPLACE FUNCTION company_base_tagged(c text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT CASE WHEN p.tag IS NOT NULL AND p.base <> '' AND (
+           p.tag = '' OR p.tag ~ '[./]|^[a-z0-9]+([-_][a-z0-9]+)+$|^[a-z]{0,3}_?[0-9]{3,}$|careers?|postings?|portfolio|external|\y(jobs|portal|internal|experienced)\y'
            OR p.a = p.b
            OR (length(p.b) >= 3 AND starts_with(p.a, p.b))
            OR (length(p.a) >= 3 AND starts_with(p.b, p.a))
            OR (length(p.b) >= 2 AND p.b = regexp_replace(regexp_replace(lower(p.base), '^[^a-z0-9]+', ''), '([a-z0-9])[a-z0-9]*[^a-z0-9]*', '\1', 'g'))
          ) THEN p.base ELSE p.fullname END
   FROM (
-    SELECT f.fullname, btrim(m.m[1]) AS base, lower(btrim(m.m[2])) AS tag,
-           regexp_replace(lower(m.m[1]), '[^a-z0-9]', '', 'g') AS a,
-           regexp_replace(lower(m.m[2]), '[^a-z0-9]', '', 'g') AS b
+    SELECT f.fullname, btrim(left(f.fullname, length(f.fullname) - length(t.rawtag) - 2)) AS base, lower(btrim(t.rawtag)) AS tag,
+           regexp_replace(lower(left(f.fullname, length(f.fullname) - length(t.rawtag) - 2)), '[^a-z0-9]', '', 'g') AS a,
+           regexp_replace(lower(t.rawtag), '[^a-z0-9]', '', 'g') AS b
     FROM (SELECT btrim(c) AS fullname) f
-    LEFT JOIN LATERAL (SELECT regexp_match(f.fullname, '^(.*?)\s*\(([^()]*)\)$') AS m) m ON true
+    LEFT JOIN LATERAL (SELECT substring(f.fullname from '\(([^()]*)\)$') AS rawtag) t ON true
   ) p
+$$;
+
+-- Only a name ending in ')' can carry a tag: the other nine in ten skip the regexes.
+CREATE OR REPLACE FUNCTION company_base(c text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT CASE WHEN right(btrim(c), 1) = ')' THEN company_base_tagged(c) ELSE btrim(c) END
 $$;
 
 CREATE OR REPLACE FUNCTION company_key(c text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$

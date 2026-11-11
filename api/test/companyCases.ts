@@ -18,5 +18,5 @@ export const COMPANY_CASES: Array<[string, string]> = [
   ['RTX (Collins Aerospace)', 'RTX (Collins Aerospace)'], ['Plus (US)', 'Plus (US)'], ['Tata (TCS)', 'Tata (TCS)'],
   ['Acme (Externalities Group)', 'Acme'], // careers-site word inside a word: known false positive, kept simple
   // nothing to strip
-  ['Cisco', 'Cisco'], ['  Cisco  ', 'Cisco'], ['(cisco)', '(cisco)'], ['A (B) C', 'A (B) C'], ['Acme (x) (y)', 'Acme (x) (y)'], ['', ''],
+  ['Cisco', 'Cisco'], ['  Cisco  ', 'Cisco'], ['(cisco)', '(cisco)'], ['A (B) C', 'A (B) C'], ['Acme (x))', 'Acme (x))'], ['Acme (x) (y)', 'Acme (x) (y)'], ['', ''],
 ];
