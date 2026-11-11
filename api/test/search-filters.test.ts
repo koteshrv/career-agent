@@ -20,15 +20,16 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-type J = { title: string; company: string; country: string; wt: string; cities: string[] | null; yoe: [number | null, number | null]; sen: string; cat: string | null; emp: string; days: number; skills: string[] | null; ats?: string };
+type J = { title: string; company: string; country: string; wt: string; cities: string[] | null; yoe: [number | null, number | null]; sen: string; cat: string | null; emp: string; days: number; skills: string[] | null; ats?: string;
+  /** pay: [min, max, currency, period]; notice: days */ pay?: [number, number | null, string, string | null]; notice?: number };
 const DEFAULT: J = { title: '', company: '', country: 'IN', wt: 'onsite', cities: ['Pune'], yoe: [2, 5], sen: 'mid', cat: 'software_engineering', emp: 'full_time', days: 1, skills: ['python'] };
 const rows: Partial<J>[] = [
-  { title: 'Backend Engineer', company: 'Alpha' },
-  { title: 'Senior Backend Engineer', company: 'Beta', sen: 'senior', yoe: [6, 10], cities: ['Bengaluru'] },
-  { title: 'Data Engineer', company: 'Gamma', cat: 'data_ai', wt: 'remote', skills: ['python', 'spark'], cities: ['Mumbai'] },
-  { title: 'Backend Engineer Intern', company: 'Delta', sen: 'intern', yoe: [0, 1], emp: 'internship', days: 40, cities: ['Pune'] },
-  { title: 'Platform Engineer', company: 'Epsilon Labs', country: 'US', cities: ['Austin'], wt: 'hybrid', skills: ['go'], days: 9 },
-  { title: 'Staff Engineer', company: 'Zeta', sen: 'lead', yoe: [10, null], emp: 'contract', cities: ['Delhi'], skills: ['java', 'python'], days: 3 },
+  { title: 'Backend Engineer', company: 'Alpha', pay: [1_200_000, 1_800_000, 'INR', 'year'], notice: 30 },
+  { title: 'Senior Backend Engineer', company: 'Beta', sen: 'senior', yoe: [6, 10], cities: ['Bengaluru'], pay: [3_000_000, null, 'INR', 'year'], notice: 90 },
+  { title: 'Data Engineer', company: 'Gamma', cat: 'data_ai', wt: 'remote', skills: ['python', 'spark'], cities: ['Mumbai'], notice: 0 },
+  { title: 'Backend Engineer Intern', company: 'Delta', sen: 'intern', yoe: [0, 1], emp: 'internship', days: 40, cities: ['Pune'], pay: [25_000, null, 'INR', 'month'] },
+  { title: 'Platform Engineer', company: 'Epsilon Labs', country: 'US', cities: ['Austin'], wt: 'hybrid', skills: ['go'], days: 9, pay: [150_000, null, 'USD', 'year'] },
+  { title: 'Staff Engineer', company: 'Zeta', sen: 'lead', yoe: [10, null], emp: 'contract', cities: ['Delhi'], skills: ['java', 'python'], days: 3, pay: [40, 60, 'INR', null] },
   { title: 'QA Engineer', company: 'Eta', cat: 'qa_testing', yoe: [null, null], skills: null, cities: null, days: 20 },
   { title: 'Engineer', company: 'Theta', cat: null, yoe: [3, 4], skills: ['python'], days: 2, ats: 'lever' },
 ];
@@ -38,7 +39,8 @@ beforeEach(async () => {
   for (const j of all) {
     const id = crypto.randomUUID();
     // seniority, yoe, category, skills and cities are columns derived from structured_metadata by a trigger
-    const meta = { seniority: j.sen, yoe_min: j.yoe[0], yoe_max: j.yoe[1], job_category: j.cat, tech_stack: j.skills ?? [], cities: j.cities ?? [] };
+    const meta = { seniority: j.sen, yoe_min: j.yoe[0], yoe_max: j.yoe[1], job_category: j.cat, tech_stack: j.skills ?? [], cities: j.cities ?? [],
+      ...(j.pay ? { salary_min: j.pay[0], salary_max: j.pay[1], currency: j.pay[2], salary_period: j.pay[3] } : {}), ...(j.notice !== undefined ? { notice_period_days: j.notice } : {}) };
     await pool.query(
       `INSERT INTO jobs (id, job_fingerprint, company, title, url, country_code, workplace_type, location, employment_type, ats_provider, structured_metadata, posted_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, NOW() - ($12 || ' days')::interval)`,
@@ -51,6 +53,12 @@ beforeEach(async () => {
 
 const get = async (qs: string) => (await app.inject({ method: 'GET', url: `/v1/jobs?${qs}&anywhere=1&limit=50` })).json();
 // A filter and the jobs it must keep (by company), judged here in plain JS from the seed.
+// Pay in LPA as the card shows it: rupees per year or month, or a bare figure under 1,000 (already lakhs); anything else is unknown and passes.
+const lpa = (j: J): [number, number | null] | null => {
+  if (!j.pay || j.pay[2] !== 'INR') return null;
+  const [lo, hi, , per] = j.pay, k = per === 'month' ? 12 : 1, f = (n: number) => (per === null && lo < 1000 ? n : Math.round((n * k) / 1e4) / 10);
+  return [f(lo), hi && hi > lo ? f(hi) : null];
+};
 const CASES: [string, string, (j: J) => boolean][] = [
   ['country', 'country=IN', (j) => j.country === 'IN'],
   ['country list', 'country=IN,US', () => true],
@@ -66,6 +74,9 @@ const CASES: [string, string, (j: J) => boolean][] = [
   ['must_skills', 'must_skills=python,spark', (j) => !!j.skills?.includes('python') && j.skills.includes('spark')],
   ['company', 'company=alpha', (j) => j.company.toLowerCase().includes('alpha')],
   ['exclude', 'exclude=intern', (j) => !/intern/i.test(j.title)],
+  ['salary_lpa_min', 'salary_lpa_min=20', (j) => { const p = lpa(j); return !p || (p[1] ?? p[0]) >= 20; }],
+  ['salary_lpa_max', 'salary_lpa_max=10', (j) => { const p = lpa(j); return !p || p[0] <= 10; }],
+  ['notice_max_days', 'notice_max_days=30', (j) => j.notice === undefined || j.notice <= 30],
   ['ats_provider', 'ats_provider=lever', (j) => j.ats === 'lever'],
   ['combined', 'country=IN&seniority=mid&yoe_max=4&posted_within_days=30', (j) => j.country === 'IN' && j.sen === 'mid' && (j.yoe[0] === null || j.yoe[0] <= 4) && j.days <= 30],
 ];

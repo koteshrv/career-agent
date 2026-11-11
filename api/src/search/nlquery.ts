@@ -30,7 +30,7 @@ const EMPLOYMENT_TYPES = new Set(['full_time', 'internship', 'contract', 'part_t
 /**
  * The filters a client sets as plain query params (cities=Pune,Mumbai yoe_min=3 yoe_max=6 seniority= job_category= employment_type=): the
  * same NlFilters the `nl=` parser makes, so one where-builder (jobFilter) applies both and an explicit param wins. Bad values are
- * dropped, never an error. salary / notice / company type have no column, so they are not read (see NL_NOOP).
+ * dropped, never an error. company type has no data, so it is not read (see NL_NOOP).
  */
 export function filtersFromParams(q: Record<string, unknown>): NlFilters {
   const f: NlFilters = {};
@@ -41,6 +41,12 @@ export function filtersFromParams(q: Record<string, unknown>): NlFilters {
     const v = text(k), n = Number(v);
     if (v !== '' && Number.isFinite(n) && n >= 0 && n <= 50) f[k] = Math.round(n);
   }
+  for (const k of ['salary_lpa_min', 'salary_lpa_max'] as const) {
+    const v = text(k), n = Number(v);
+    if (v !== '' && Number.isFinite(n) && n >= 0 && n <= 1000) f[k] = n;
+  }
+  const notice = text('notice_max_days'), nd = Number(notice);
+  if (notice !== '' && Number.isFinite(nd) && nd >= 0 && nd <= 365) f.notice_max_days = Math.round(nd);
   const seniority = text('seniority').toLowerCase();
   if (/^[a-z_]{1,32}$/.test(seniority)) f.seniority = seniority;
   const category = text('job_category').toLowerCase().replace(/[ -]/g, '_');

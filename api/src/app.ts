@@ -20,6 +20,7 @@ import { saasPlugin } from './saas';
 import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
+import { payCond, noticeCond } from './search/pay';
 import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
 import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
@@ -596,8 +597,8 @@ function quotaReached(reply: FastifyReply, principal: Principal) {
   });
 }
 
-/** nl= filters accepted but not applied: no column holds the data yet (salary, notice: enrichment v2; company type: no classification). */
-const NL_NOOP = ['salary_lpa_min', 'salary_lpa_max', 'notice_max_days', 'company_type'];
+/** nl= filters accepted but not applied: no data yet (company type: no classification). */
+const NL_NOOP = ['company_type'];
 
 const DEFAULT_FEED_CACHE = 'public, max-age=300, s-maxage=900';
 
@@ -812,6 +813,17 @@ export function jobFilter(search: JobSearch, hasText: boolean): { where: string;
   // Unenriched jobs (category NULL) pass when keyword terms are left to match their text; with none they would all pass.
   if (nlf.job_category) { where += ` AND (job_category = ?${hasText ? ' OR job_category IS NULL' : ''})`; params.push(nlf.job_category); }
   if (nlf.employment_type) { where += ` AND employment_type = ?`; params.push(nlf.employment_type); }
+  // Pay (LPA) and notice live in structured_metadata (src/search/pay.ts); a job that does not say passes.
+  if (nlf.salary_lpa_min !== undefined || nlf.salary_lpa_max !== undefined) {
+    const pay = payCond(nlf.salary_lpa_min, nlf.salary_lpa_max);
+    where += ` AND ${pay.sql}`;
+    params.push(...pay.params);
+  }
+  if (nlf.notice_max_days !== undefined) {
+    const n = noticeCond(nlf.notice_max_days);
+    where += ` AND ${n.sql}`;
+    params.push(...n.params);
+  }
   // The city matches as whole words, so "IN" or "Indiana" never match inside "Indianapolis" or "Berlin".
   if (city) {
     where += ` AND (location ~* ? OR (workplace_type = 'remote' AND location IS NULL))`;

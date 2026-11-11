@@ -362,6 +362,14 @@ paths:
             A title counts as a title hit only when it has the word itself (or its plural): `Development Manager` ranks
             below `Developer` for `developer`, though both are found. Without an explicit `sort`, results are ordered by relevance.
         - in: query
+          name: cities
+          schema: { type: string, example: "Pune,Mumbai" }
+          description: >
+            Comma-separated cities (up to 20; spellings such as Bangalore are mapped). A job matches any of them (its `cities`, else its location text).
+            The same filters as `nl=` can be set as plain parameters, which win over `nl=`: `cities`, `yoe_min`, `yoe_max` (the job's range overlaps;
+            a job with no range passes), `seniority`, `job_category`, `employment_type`, `salary_lpa_min`, `salary_lpa_max` (LPA, rupee pay only; a job
+            that does not say passes) and `notice_max_days` (a job with none passes). The list, `total` and `has_more` always apply them all.
+        - in: query
           name: must_skills
           schema:
             type: string
@@ -434,7 +442,7 @@ paths:
           description: >
             A natural-language query (src/search/nlquery.ts). Its filters with a column apply (cities, years, seniority,
             skills, job category, employment type, workplace, country); explicit parameters win; the leftover words
-            join `q`. Salary, notice period and company type are parsed but not applied yet (`parsed.ignored`).
+            join `q`. Company type is parsed but not applied yet (`parsed.ignored`; no data).
         - in: query
           name: include_hidden
           schema:
@@ -573,7 +581,7 @@ paths:
                         type: array
                         items:
                           type: string
-                        description: Filters parsed but not applied yet (salary_lpa_min/max, notice_max_days, company_type).
+                        description: Filters parsed but not applied yet (company_type).
         '400':
           description: Search depth limit exceeded, or `country` is not a two-letter code.
         '429':
