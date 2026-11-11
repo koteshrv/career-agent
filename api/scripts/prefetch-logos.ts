@@ -468,15 +468,15 @@ export async function selectEligibleCompanies(
 ): Promise<CompanyCandidate[]> {
   // Select companies with >= 3 active non-flagged jobs, skipping ones already fresh in company_logos (< 30 days)
   let sql = `
-    SELECT lower(trim(j.company)) AS company_key, count(*)::int AS job_count
+    SELECT company_key(j.company) AS company_key, count(*)::int AS job_count
     FROM jobs j
-    LEFT JOIN company_logos cl ON cl.company_key = lower(trim(j.company))
+    LEFT JOIN company_logos cl ON cl.company_key = company_key(j.company)
       AND cl.fetched_at > NOW() - INTERVAL '30 days'
     WHERE j.status = 'active'
       AND j.is_flagged = false
-      AND lower(trim(j.company)) NOT IN ('apply', 'careers', 'jobs', 'empleos', 'nc')
+      AND company_key(j.company) NOT IN ('apply', 'careers', 'jobs', 'empleos', 'nc')
       AND cl.company_key IS NULL
-    GROUP BY lower(trim(j.company))
+    GROUP BY company_key(j.company)
     HAVING count(*) >= 3
   `;
 
@@ -525,7 +525,7 @@ export async function processCompany(
   // 2. Fetch up to 5 job URLs for domain resolution
   let { rows: jobRows } = await pool.query<{ apply_url: string | null; url: string | null }>(
     `SELECT apply_url, url FROM jobs
-     WHERE LOWER(TRIM(company)) = $1 AND status = 'active' AND is_flagged = false
+     WHERE company_key(company) = $1 AND status = 'active' AND is_flagged = false
      ORDER BY posted_at DESC NULLS LAST, created_at DESC
      LIMIT 5`,
     [companyKey]
@@ -533,7 +533,7 @@ export async function processCompany(
   if (jobRows.length === 0 && companyKey !== cleanKey) {
     const { rows: retryRows } = await pool.query<{ apply_url: string | null; url: string | null }>(
       `SELECT apply_url, url FROM jobs
-       WHERE LOWER(TRIM(company)) = $1 AND status = 'active' AND is_flagged = false
+       WHERE company_key(company) = $1 AND status = 'active' AND is_flagged = false
        ORDER BY posted_at DESC NULLS LAST, created_at DESC
        LIMIT 5`,
       [cleanKey]

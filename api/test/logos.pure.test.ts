@@ -603,3 +603,11 @@ describe('ATS host list', () => {
     expect(isAtsOrAggregatorHost('careers.epam.com')).toBe(false);
   });
 });
+
+describe('normalizeCompanyKey drops ATS tags', () => {
+  it('one logo key per employer', () => {
+    expect(normalizeCompanyKey('Cisco (cisco)')).toBe('cisco');
+    expect(normalizeCompanyKey('Pwc (Nonpublic Postings)')).toBe('pwc');
+    expect(normalizeCompanyKey('Acme (India)')).toBe('acme (india)');
+  });
+});
