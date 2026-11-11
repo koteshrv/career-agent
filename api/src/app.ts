@@ -19,7 +19,7 @@ import { saasPlugin } from './saas';
 import { rankByShownScore } from './saas/matching';
 import { getProfile } from './saas/profile';
 import { readCookie, sha256, SESSION_COOKIE } from './saas/session';
-import { parseQuery, type NlFilters } from './search/nlquery';
+import { filtersFromParams, parseQuery, type NlFilters } from './search/nlquery';
 import { buildPlan, cheapPlan, flagsSql, isFull, rankRows, rarity, suggestions, textCond, windowHits, windowSize, windowTier, type Cand, type Frag, type Plan } from './search/rank';
 import {
   CAP_REASON, cacheControlFor, chargeQuota, principalFor, quotaExhausted, resultCaps, searchPrincipal, secondsToUtcMidnight, seoPrincipalFor,
@@ -1033,7 +1033,9 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   // for them and explicit parameters win; the leftover words join the keyword terms.
   const nlText = typeof query.nl === 'string' ? query.nl.trim().slice(0, 300) : '';
   const nl = nlText ? parseQuery(nlText) : null;
-  const nlf: NlFilters = nl?.filters ?? {};
+  // Filters set as plain params (what the web's filter bar sends) are the same filters: explicit wins over the parsed ones.
+  const explicitFilters = filtersFromParams(query);
+  const nlf: NlFilters = { ...(nl?.filters ?? {}), ...explicitFilters };
   // Typed words are never filters: comma parts are alternatives scored together (rank.ts), and the words the parser
   // pulled out of `nl=` (its leftover text, its skills) and the legacy `skills=` param are scored the same way.
   const splitTerms = (v: string) => v.split(',').map((term) => sanitizeText(term)).filter((term) => term.length > 0);
@@ -1084,10 +1086,10 @@ app.get('/v1/jobs', { preValidation: [(app as any).authenticate] }, async (reque
   const city = rawLocation.split(',')[0].trim();
   const hasCity = city.length > 0 && !/^(india|in)$/i.test(city);
 
-  // `exclude`, `include`, `match` and `sort` only shape results; they do not make a query "filtered".
+  // `include`, `match` and `sort` only shape results; they do not make a query "filtered". `exclude` does narrow, but is broad (not a "narrowed" search).
   // A one- or two-letter company substring matches most employers, so it only counts as a broad filter.
   const narrowed = hasText || mustSkills.length > 0 || company.length >= 3 || hasCity;
-  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || mustSkills.length || country || rawLocation || atsProvider || hasPostedWithin || nl);
+  const hasFilter = narrowed || Boolean(company || hasWorkplaceType || mustSkills.length || country || rawLocation || atsProvider || hasPostedWithin || nl || excludeTerms.length > 0 || Object.keys(explicitFilters).length);
 
   // No country asked for (and no location, which says where): the user's saved country, else the visitor's (CF-IPCountry).
   // It narrows the results but is not a filter for quota and depth purposes, so the unfiltered feed stays unfiltered.

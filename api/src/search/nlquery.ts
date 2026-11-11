@@ -26,6 +26,30 @@ export interface NlFilters {
   skills?: string[]; job_category?: string; company_type?: string;
   employment_type?: 'full_time' | 'internship' | 'contract' | 'part_time';
 }
+const EMPLOYMENT_TYPES = new Set(['full_time', 'internship', 'contract', 'part_time']);
+/**
+ * The filters a client sets as plain query params (cities=Pune,Mumbai yoe_min=3 yoe_max=6 seniority= job_category= employment_type=): the
+ * same NlFilters the `nl=` parser makes, so one where-builder (jobFilter) applies both and an explicit param wins. Bad values are
+ * dropped, never an error. salary / notice / company type have no column, so they are not read (see NL_NOOP).
+ */
+export function filtersFromParams(q: Record<string, unknown>): NlFilters {
+  const f: NlFilters = {};
+  const text = (k: string) => (typeof q[k] === 'string' ? (q[k] as string).replace(/\0/g, '').trim() : '');
+  const cities = [...new Set(text('cities').split(',').map((c) => c.trim()).filter(Boolean).map((c) => CITY_LOOKUP.get(c.toLowerCase()) ?? c))].slice(0, 20);
+  if (cities.length) f.cities = cities;
+  for (const k of ['yoe_min', 'yoe_max'] as const) {
+    const v = text(k), n = Number(v);
+    if (v !== '' && Number.isFinite(n) && n >= 0 && n <= 50) f[k] = Math.round(n);
+  }
+  const seniority = text('seniority').toLowerCase();
+  if (/^[a-z_]{1,32}$/.test(seniority)) f.seniority = seniority;
+  const category = text('job_category').toLowerCase().replace(/[ -]/g, '_');
+  if (/^[a-z_]{1,48}$/.test(category)) f.job_category = category;
+  const employment = text('employment_type').toLowerCase().replace(/[ -]/g, '_');
+  if (EMPLOYMENT_TYPES.has(employment)) f.employment_type = employment as NlFilters['employment_type'];
+  return f;
+}
+
 export interface ParsedQuery { text: string; filters: NlFilters; explain: string[] }
 
 // ---- vocabulary ----------------------------------------------------------------------------------------------

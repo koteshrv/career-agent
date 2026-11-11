@@ -1,0 +1,106 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import app, { computeJobFingerprint, resetCompanyIndex } from '../src/app';
+import { pool } from '../src/db';
+import { resetWarm } from '../src/warm';
+
+// Every /v1/jobs filter, with and without free text: the list, the total and the has_more flag come from one where-builder, and a
+// filter set as a plain query param (what the web sends) is applied by the API, not left to the page. Throwaway database only.
+let testJwt: string;
+app.addHook('onRequest', async (request) => {
+  if (!request.headers.authorization && testJwt) request.headers.authorization = `Bearer ${testJwt}`;
+});
+beforeAll(async () => {
+  await app.ready();
+  testJwt = (app as any).jwt.sign({ human: true, ip: 'test-ip-hash' }, { expiresIn: '1h' });
+});
+beforeEach(async () => {
+  resetCompanyIndex();
+  resetWarm();
+  await pool.query('TRUNCATE TABLE job_reports, jobs, client_nodes, hiring_telemetry, company_intelligence, discovered_boards CASCADE');
+});
+afterEach(() => vi.restoreAllMocks());
+
+type J = { title: string; company: string; country: string; wt: string; cities: string[] | null; yoe: [number | null, number | null]; sen: string; cat: string | null; emp: string; days: number; skills: string[] | null; ats?: string };
+const DEFAULT: J = { title: '', company: '', country: 'IN', wt: 'onsite', cities: ['Pune'], yoe: [2, 5], sen: 'mid', cat: 'software_engineering', emp: 'full_time', days: 1, skills: ['python'] };
+const rows: Partial<J>[] = [
+  { title: 'Backend Engineer', company: 'Alpha' },
+  { title: 'Senior Backend Engineer', company: 'Beta', sen: 'senior', yoe: [6, 10], cities: ['Bengaluru'] },
+  { title: 'Data Engineer', company: 'Gamma', cat: 'data_ai', wt: 'remote', skills: ['python', 'spark'], cities: ['Mumbai'] },
+  { title: 'Backend Engineer Intern', company: 'Delta', sen: 'intern', yoe: [0, 1], emp: 'internship', days: 40, cities: ['Pune'] },
+  { title: 'Platform Engineer', company: 'Epsilon Labs', country: 'US', cities: ['Austin'], wt: 'hybrid', skills: ['go'], days: 9 },
+  { title: 'Staff Engineer', company: 'Zeta', sen: 'lead', yoe: [10, null], emp: 'contract', cities: ['Delhi'], skills: ['java', 'python'], days: 3 },
+  { title: 'QA Engineer', company: 'Eta', cat: 'qa_testing', yoe: [null, null], skills: null, cities: null, days: 20 },
+  { title: 'Engineer', company: 'Theta', cat: null, yoe: [3, 4], skills: ['python'], days: 2, ats: 'lever' },
+];
+let all: J[] = [];
+beforeEach(async () => {
+  all = rows.map((r) => ({ ...DEFAULT, ...r }));
+  for (const j of all) {
+    const id = crypto.randomUUID();
+    // seniority, yoe, category, skills and cities are columns derived from structured_metadata by a trigger
+    const meta = { seniority: j.sen, yoe_min: j.yoe[0], yoe_max: j.yoe[1], job_category: j.cat, tech_stack: j.skills ?? [], cities: j.cities ?? [] };
+    await pool.query(
+      `INSERT INTO jobs (id, job_fingerprint, company, title, url, country_code, workplace_type, location, employment_type, ats_provider, structured_metadata, posted_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, NOW() - ($12 || ' days')::interval)`,
+      [id, computeJobFingerprint(`https://boards.greenhouse.io/r/${id}`), j.company, j.title, `https://boards.greenhouse.io/r/${id}`, j.country, j.wt,
+        j.cities ? `${j.cities[0]}, ${j.country === 'IN' ? 'India' : 'USA'}` : null, j.emp, j.ats ?? 'greenhouse', JSON.stringify(meta), String(j.days)]);
+    if (!j.skills) await pool.query('UPDATE jobs SET skills = NULL WHERE id = $1', [id]);
+    if (!j.cities) await pool.query('UPDATE jobs SET cities = NULL WHERE id = $1', [id]);
+  }
+});
+
+const get = async (qs: string) => (await app.inject({ method: 'GET', url: `/v1/jobs?${qs}&anywhere=1&limit=50` })).json();
+// A filter and the jobs it must keep (by company), judged here in plain JS from the seed.
+const CASES: [string, string, (j: J) => boolean][] = [
+  ['country', 'country=IN', (j) => j.country === 'IN'],
+  ['country list', 'country=IN,US', () => true],
+  ['workplace_type', 'workplace_type=remote', (j) => j.wt === 'remote'],
+  ['posted_within_days', 'posted_within_days=7', (j) => j.days <= 7],
+  ['cities (param)', 'cities=Pune,Mumbai', (j) => !!j.cities?.some((c) => ['Pune', 'Mumbai'].includes(c))],
+  ['yoe_min', 'yoe_min=8', (j) => j.yoe[0] === null || j.yoe[1] === null || j.yoe[1] >= 8],
+  ['yoe_max', 'yoe_max=1', (j) => j.yoe[0] === null || j.yoe[0] <= 1],
+  ['yoe range', 'yoe_min=3&yoe_max=5', (j) => (j.yoe[0] === null || j.yoe[0] <= 5) && (j.yoe[1] === null || j.yoe[1] >= 3)],
+  ['seniority', 'seniority=senior', (j) => j.sen === 'senior'],
+  ['job_category', 'job_category=data_ai', (j) => j.cat === 'data_ai'],
+  ['employment_type', 'employment_type=contract', (j) => j.emp === 'contract'],
+  ['must_skills', 'must_skills=python,spark', (j) => !!j.skills?.includes('python') && j.skills.includes('spark')],
+  ['company', 'company=alpha', (j) => j.company.toLowerCase().includes('alpha')],
+  ['exclude', 'exclude=intern', (j) => !/intern/i.test(j.title)],
+  ['ats_provider', 'ats_provider=lever', (j) => j.ats === 'lever'],
+  ['combined', 'country=IN&seniority=mid&yoe_max=4&posted_within_days=30', (j) => j.country === 'IN' && j.sen === 'mid' && (j.yoe[0] === null || j.yoe[0] <= 4) && j.days <= 30],
+];
+
+describe('every filter applies to the list and the count alike', () => {
+  for (const withText of [false, true]) for (const [name, qs, keep] of CASES) {
+    it(`${name}${withText ? ' + free text' : ''}`, async () => {
+      const res = await get(`${qs}${withText ? '&q=engineer' : ''}`);
+      // text "engineer" is in every title but "Data Engineer"'s sibling rows alike: the expected set is the filter alone, with the title word `engineer`
+      const want = all.filter((j) => keep(j) && (!withText || /engineer/i.test(j.title)) &&
+        // job_category with text: an unenriched job (no category) passes (its text decides)
+        (name !== 'job_category' || true)).map((j) => j.company);
+      const wantWithNull = name === 'job_category' && withText ? [...want, ...all.filter((j) => j.cat === null && /engineer/i.test(j.title)).map((j) => j.company)] : want;
+      const got = res.jobs.map((j: any) => j.company);
+      expect([...got].sort(), name).toEqual([...new Set(wantWithNull)].sort());
+      expect(res.total, `${name} total`).toBe(got.length);
+      expect(res.has_more).toBe(false);
+    });
+  }
+
+  it('the count request (limit=1) says the same as the list', async () => {
+    for (const [name, qs] of CASES) {
+      const list = await get(`${qs}&q=engineer`);
+      const one = (await app.inject({ method: 'GET', url: `/v1/jobs?${qs}&q=engineer&anywhere=1&limit=1` })).json();
+      expect(one.total, name).toBe(list.total);
+    }
+  });
+
+  it('a filter alone (no text, no nl) is applied, not served from the default feed', async () => {
+    const res = await get('seniority=senior');
+    expect(res.jobs.map((j: any) => j.company)).toEqual(['Beta']);
+  });
+
+  it('explicit params win over the same filter in nl=', async () => {
+    const res = await get('nl=senior%20engineer&seniority=intern');
+    expect(res.jobs.map((j: any) => j.company)).toEqual(['Delta']);
+  });
+});
