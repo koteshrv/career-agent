@@ -211,11 +211,11 @@ def test_prepare_new_retries_failures_and_settles_the_dropped():
     assert keep == [] and set(settled) == {"b", "c"}
 
 
-def test_staffing_name_list_hides_a_new_job():
+def test_staffing_name_list_flags_but_does_not_hide_a_new_job():
     r = {"fingerprint": "a", "status": "ok", "final": "keep", "company": "Agency", "title": "Dev",
          "url": "https://x.example/1", "text": "Build things. " * 40, "quality": "ok"}
     keep, _ = script.prepare_new({"a": r}, {}, {"Agency"})
-    assert script.extra_meta(keep[0])["hidden_reason"] == "staffing"
+    assert "hidden_reason" not in script.extra_meta(keep[0])  # shown, not hidden
 
 
 def test_new_row_has_rules_only_metadata_and_is_indian():

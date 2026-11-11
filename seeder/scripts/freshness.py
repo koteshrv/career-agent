@@ -292,9 +292,7 @@ def extra_meta(r):
     if flags:
         meta["flags"] = flags
         meta["apply_process"] = flags.get("apply_process") or "unknown"
-        reason = next((name for key, name in HIDDEN_ORDER if flags.get(key)), None)
-        if reason:
-            meta["hidden_reason"] = reason
+        # flags are recorded but nothing is hidden: the product shows every job (HIDDEN_ORDER kept for reference)
     src = SOURCES.get(urlsplit(r["url"]).netloc.lower())
     if src:
         meta["source"], meta["source_url"] = src, r["url"]

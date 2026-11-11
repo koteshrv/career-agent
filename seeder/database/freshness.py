@@ -261,9 +261,9 @@ def execute(conn, plan: Plan, board_fps: Dict[str, List[str]], listed_counts: Di
             with conn.transaction():
                 cur.execute(_REOPEN, (b,))
         for d in plan.decisions:
-            if d.hide or d.unhide:
+            if d.unhide:  # nothing is hidden any more (flags stay in metadata); only clear stray board_down
                 with conn.transaction():
-                    cur.execute(_HIDE if d.hide else _UNHIDE, (board_fps.get(d.board, []),))
+                    cur.execute(_UNHIDE, (board_fps.get(d.board, []),))
         with conn.transaction():
             for fp, prev in plan.reposts:
                 cur.execute(_REPOST, (fp, prev))
