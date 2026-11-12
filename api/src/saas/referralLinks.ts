@@ -284,6 +284,15 @@ export async function referralLinkRoutes(app: FastifyInstance) {
     return { link: { ...rows[0], url: urlOf(rows[0].code) } };
   });
 
+  app.delete('/v1/admin/referrals/:id', async (request) => {
+    const admin = await requireAdmin(request);
+    const id = linkId(request);
+    const { rows } = await pool.query(`DELETE FROM referral_links WHERE id = $1 AND kind = 'admin' RETURNING code, note`, [id]); // clicks and redemption rows cascade; granted passes stay
+    if (!rows[0]) throw new SaasError(404, 'not_found', 'No such link.');
+    await audit(admin, 'delete_referral', id, { code: rows[0].code, note: rows[0].note });
+    return { ok: true };
+  });
+
   app.get('/v1/admin/referrals/:id', async (request, reply) => {
     await requireAdmin(request);
     const id = linkId(request);

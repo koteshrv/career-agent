@@ -140,6 +140,16 @@ describe('matchScore: weights, bonus, labels', () => {
   });
 });
 
+describe('skill coverage bar', () => {
+  it('7 of 21 job skills is not full marks; all of a short list still is', () => {
+    const mine = ['s0', 's1', 's2', 's3', 's4', 's5', 's6'];
+    const long = matchScore({ skills: mine }, { skills: Array.from({ length: 21 }, (_, i) => `s${i}`) }, null);
+    expect(long.match).toBeLessThan(100);
+    expect(long.match).toBe(78); // 7 / 9
+    expect(matchScore({ skills: mine }, { skills: mine }, null).match).toBe(100);
+  });
+});
+
 describe('job metadata helpers', () => {
   it('unions tech_stack, required_skills and rules.skills, deduped', () => {
     expect(jobSkills({ tech_stack: ['Node.js', 'Go'], required_skills: ['nodejs', 'SQL'], rules: { skills: ['golang', 'AWS'] } }))

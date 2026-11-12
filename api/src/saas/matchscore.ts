@@ -33,7 +33,10 @@ const SENIORITY_UP = 12, SENIORITY_DOWN = 10, SENIORITY_MAX = 36; // points per 
 const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
 // Job lists run to 20-30 skills (the AI's stack plus the rules' list); having SKILL_CAP of them counts as full coverage.
 // Tuned on prod: dividing by the whole list put most AI-scored 60-90 jobs at 0-30.
-export const SKILL_CAP = 6;
+// A flat cap of 6 gave full marks to anyone with 6 of a job's 21 skills, so a broad profile scored ~100 on almost every job:
+// the bar now grows with the list: all of up to 6 skills, then one more per 4 extra, at most 10.
+export const SKILL_CAP = 10;
+export const skillBar = (total: number) => (total <= 6 ? total : Math.min(SKILL_CAP, 6 + Math.floor((total - 6) / 4)));
 
 interface SkillEntry {
   name: string;
@@ -289,7 +292,7 @@ export function matchScore(p: MatchProfile, job: MatchJob, similarity: number | 
     };
     const hit = theirs.filter(has);
     have = hit; missing = theirs.filter((s) => !has(s));
-    matched = hit.length; total = theirs.length; skills = Math.min(matched / Math.min(total, SKILL_CAP), 1);
+    matched = hit.length; total = theirs.length; skills = Math.min(matched / skillBar(total), 1);
   } else if (mine.length) {
     have = mine.filter((s) => spellings(s).some((x) => hasWord(hay, x)));
     total = Math.min(mine.length, FALLBACK_SKILLS); matched = Math.min(have.length, total);
