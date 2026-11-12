@@ -48,6 +48,7 @@ export const config = {
   // x-api-key instead of a reader JWT. Empty disables the API-key path.
   nodeApiKey: process.env.NODE_API_KEY || '',
   // Temporary key for load tests through the public URL (x-api-key). Unset = disabled; set only for the test window.
+  shedMax: Number(process.env.SHED_MAX) || 40,
   loadtestApiKey: process.env.LOADTEST_API_KEY || '',
   // Shared secret for the cron-only routes (POST /v1/billing/reconcile).
   // Empty leaves them answering 404.

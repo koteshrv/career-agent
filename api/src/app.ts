@@ -338,6 +338,22 @@ app.addHook('onResponse', async (request, reply) => {
   if (reply.elapsedTime >= SLOW_REQUEST_MS) request.log.info({ timing: reply.getHeader('Server-Timing') }, 'Slow request');
 });
 
+// Load shedding: the Pi serves about 15 requests a second. Past SHED_MAX requests in flight, signed-out visitors get a quick
+// 503 + Retry-After instead of a slow timeout; a session cookie (signed in) gets twice the room; health and webhooks never shed.
+let inFlight = 0, lastShedAlert = 0;
+app.addHook('onRequest', async (request, reply) => {
+  inFlight++;
+  reply.raw.once('close', () => { inFlight--; });
+  const path = request.url.split('?')[0];
+  if (path === '/health' || path.startsWith('/v1/billing/webhooks/')) return;
+  if (inFlight <= (readCookie(request, SESSION_COOKIE) ? config.shedMax * 2 : config.shedMax)) return;
+  if (Date.now() - lastShedAlert > 600_000) {
+    lastShedAlert = Date.now();
+    void notifyAdmins(`Load shedding: ${inFlight} requests in flight (limit ${config.shedMax}). Visitors get a busy page for a moment.`, request.log);
+  }
+  return reply.status(503).header('Retry-After', 5).send({ error: 'Busy right now, try again in a few seconds', code: 'busy' });
+});
+
 app.addHook('onRequest', async (request, reply) => {
   reply.header('x-request-id', request.id);
   if (isLoadtestKey(request)) return;
@@ -665,9 +681,11 @@ function defaultFeed(country?: string | null, includeHidden = false): Promise<an
 app.get('/v1/jobs/default', async (request, reply) => {
   const query = (request.query ?? {}) as Record<string, unknown>;
   // anywhere=1: the worldwide feed even when Cloudflare says where the visitor is.
-  const ip = flagParam(query.anywhere) ? null : ipCountry(request);
+  // ?country=XX (the web asks /api/geo first): the country is in the URL, so the edge can cache one feed per country.
+  const asked = typeof query.country === 'string' && /^[A-Za-z]{2}$/.test(query.country) ? query.country.toUpperCase() : null;
+  const ip = asked ?? (flagParam(query.anywhere) ? null : ipCountry(request));
   const jobs = await defaultFeed(ip, flagParam(query.include_hidden));
-  reply.header('Cache-Control', ip ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
+  reply.header('Cache-Control', ip && !asked ? 'private, max-age=300' : DEFAULT_FEED_CACHE);
   return reply.send({ success: true, jobs, limit: DEFAULT_FEED_SIZE, offset: 0, has_more: false, country: ip, country_source: ip ? 'ip' : null });
 });
 
