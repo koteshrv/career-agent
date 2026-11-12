@@ -2,10 +2,10 @@ export const DEFAULT_DESCRIPTION = 'One application for everything: find jobs st
 /** Title and description per route: SEOUpdater sets them in the SPA, src/ssr/legal.tsx in the static legal pages. */
 export const routeConfig: Record<string, { title: string; description?: string }> = {
   '/': { title: 'CareerAgent: one application for everything in your job search', description: DEFAULT_DESCRIPTION },
-  '/jobs': { title: 'Jobs | CareerAgent', description: 'Search open roles straight from employers’ own career sites. Free, no account needed.' },
+  '/jobs': { title: 'Jobs | CareerAgent', description: 'Search open jobs straight from employers’ own career sites. Free, no account needed.' },
   '/matches': { title: 'Matched Jobs | CareerAgent' },
-  '/companies': { title: 'Companies | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-role counts.' },
-  '/analytics': { title: 'Job market explorer | CareerAgent', description: 'Open roles by city, skill, category, seniority and work mode, with live counts you can filter.' },
+  '/companies': { title: 'Companies | CareerAgent', description: 'Every employer CareerAgent indexes, with live open-job counts.' },
+  '/analytics': { title: 'Job market explorer | CareerAgent', description: 'Open jobs by city, skill, category, seniority and work mode, with live counts you can filter.' },
   '/status': { title: 'Status | CareerAgent', description: 'Live status of CareerAgent: website, API, job feed freshness, search, AI features and sign-in, with 24-hour uptime and incident notes.' },
   '/about': { title: 'About | CareerAgent', description: 'Who builds CareerAgent, how the job index is made, and how your data is handled.' },
   '/methodology': { title: 'Ranking methodology | CareerAgent', description: 'How CareerAgent filters, ranks, and evaluates jobs against your profile and resume.' },

@@ -123,9 +123,9 @@ export function CompanyPage() {
   const { slug = '' } = useParams();
   const { data: d, notFound, failed } = useStat<Company>(`companies/${enc(slug)}`);
   useDocumentMeta(
-    d ? `${d.name} jobs and hiring: ${n(d.jobs)} open roles | CareerAgent` : null,
+    d ? `${d.name} jobs and hiring: ${n(d.jobs)} open jobs | CareerAgent` : null,
     d
-      ? (d.about || `${n(d.jobs)} open roles at ${d.name}. Top skills: ${d.top_skills.slice(0, 4).map((s) => s.key).join(', ')}. Top cities: ${d.top_cities.slice(0, 3).map((s) => s.key).join(', ')}.`)
+      ? (d.about || `${n(d.jobs)} open jobs at ${d.name}. Top skills: ${d.top_skills.slice(0, 4).map((s) => s.key).join(', ')}. Top cities: ${d.top_cities.slice(0, 3).map((s) => s.key).join(', ')}.`)
       : null
   );
   if (notFound) return <NotFound />;
@@ -151,7 +151,7 @@ export function CompanyPage() {
   );
 }
 
-/** The companies with the most open roles, for the Market page: ten rows, then 25 more each time, from one /stats/companies fetch. */
+/** The companies with the most open jobs, for the Market page: ten rows, then 25 more each time, from one /stats/companies fetch. */
 export function CompaniesHiring() {
   const { data, failed } = useStat<Company[]>('companies?limit=100');
   const [shown, setShown] = useState(10);
@@ -171,7 +171,7 @@ interface Skill { skill: string; jobs: number; related_skills: KC[]; top_compani
 export function SkillPage() {
   const { skill = '' } = useParams();
   const { data: d, notFound, failed } = useStat<Skill>(`skills/${enc(skill)}`);
-  useDocumentMeta(d ? `${skillName(d.skill)} jobs: ${n(d.jobs)} open roles | CareerAgent` : null, d ? `${n(d.jobs)} open ${skillName(d.skill)} roles. Top hiring companies: ${d.top_companies.slice(0, 3).map((s) => s.key).join(', ')}. Related skills: ${d.related_skills.slice(0, 3).map((s) => s.key).join(', ')}.` : null);
+  useDocumentMeta(d ? `${skillName(d.skill)} jobs: ${n(d.jobs)} open jobs | CareerAgent` : null, d ? `${n(d.jobs)} open ${skillName(d.skill)} jobs. Top hiring companies: ${d.top_companies.slice(0, 3).map((s) => s.key).join(', ')}. Related skills: ${d.related_skills.slice(0, 3).map((s) => s.key).join(', ')}.` : null);
   if (notFound) return <NotFound />;
   const s = d?.skill ?? skill;
   const nm = skillName(s);
@@ -222,7 +222,7 @@ export function InsightPage() {
   const { category = '' } = useParams();
   const { data: d, notFound, failed } = useStat<Sector>(`sectors/${enc(category)}`);
   const c = label(d?.category ?? category);
-  useDocumentMeta(d ? `${c} jobs: skills, roles and companies hiring | CareerAgent` : null, d ? `${n(d.jobs)} open ${c} roles. Top skills: ${d.top_skills.slice(0, 4).map((s) => s.key).join(', ')}.` : null);
+  useDocumentMeta(d ? `${c} jobs: skills, roles and companies hiring | CareerAgent` : null, d ? `${n(d.jobs)} open ${c} jobs. Top skills: ${d.top_skills.slice(0, 4).map((s) => s.key).join(', ')}.` : null);
   if (notFound) return <NotFound />;
   const q = { job_category: d?.category ?? category };
   return (

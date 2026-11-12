@@ -9,6 +9,7 @@ import { SegmentedControl } from '../components/ui/segmented';
 import { EmptyState } from '../components/ui/empty-state';
 import { MarketTabs } from '../components/MarketTabs';
 import { Page, PageHeader } from '../components/ui/page';
+import { useOverview } from '../lib/useOverview';
 import { fetcher } from '../lib/api';
 import type { CompaniesResponse, CompanySummary } from '../lib/api';
 import { LINKS } from '../config/links';
@@ -31,7 +32,10 @@ export function Portals() {
     () => (sort === 'name' ? [...loaded].sort((a, b) => a.name.localeCompare(b.name)) : [...loaded].sort((a, b) => b.job_count - a.job_count)),
     [loaded, sort]
   );
-  const totals = data?.[0]?.totals;
+  const { data: overview } = useOverview();
+  const totals = overview?.jobs
+    ? { active_jobs: overview.jobs, companies: overview.companies }
+    : data?.[0]?.totals;
   const hasMore = data ? data[data.length - 1]?.has_more : false;
   const loadingMore = isLoading || (size > 0 && data && typeof data[size - 1] === 'undefined');
 
@@ -40,17 +44,17 @@ export function Portals() {
       <MarketTabs />
       <PageHeader
         title="Companies"
-        description="Every posting in Jobs is read from one of these employers' own applicant systems. Nothing is scraped from job boards."
+        description="Every posting in Jobs is read from one of these companies' own applicant systems. Nothing is scraped from job boards."
       />
 
       {totals && (
         <dl className="mb-6 grid grid-cols-2 gap-3 sm:max-w-md">
           <div className="rounded-md border border-border bg-card px-4 py-3">
-            <dt className="text-xs text-muted-foreground">Employers</dt>
+            <dt className="text-xs text-muted-foreground">Companies</dt>
             <dd className="text-2xl font-medium tabular-nums text-foreground">{totals.companies.toLocaleString()}</dd>
           </div>
           <div className="rounded-md border border-border bg-card px-4 py-3">
-            <dt className="text-xs text-muted-foreground">Open roles</dt>
+            <dt className="text-xs text-muted-foreground">Open jobs</dt>
             <dd className="text-2xl font-medium tabular-nums text-foreground">{totals.active_jobs.toLocaleString()}</dd>
           </div>
         </dl>
@@ -91,13 +95,13 @@ export function Portals() {
                 <Link
                   to={`/jobs?company=${encodeURIComponent(c.name)}`}
                   className="group flex items-center gap-3 rounded-md border border-border bg-card p-4 transition-colors hover:border-border-strong hover:bg-muted/40"
-                  aria-label={`${c.name}: ${c.job_count.toLocaleString()} open roles`}
+                  aria-label={`${c.name}: ${c.job_count.toLocaleString()} open jobs`}
                 >
                   <CompanyLogo name={c.name} size={40} className="shrink-0 rounded-xs" />
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate text-base font-medium text-foreground">{c.name}</h2>
                     <p className="text-sm text-muted-foreground tabular-nums">
-                      {c.job_count.toLocaleString()} open {c.job_count === 1 ? 'role' : 'roles'}
+                      {c.job_count.toLocaleString()} open {c.job_count === 1 ? 'job' : 'jobs'}
                     </p>
                   </div>
                   <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden="true" />
