@@ -19,10 +19,12 @@ const BAND = `CASE WHEN yoe_min IS NULL THEN NULL WHEN yoe_min <= 1 THEN '0-1' W
 const SLUG = `trim(both '-' from regexp_replace(company_key(company), '[^a-z0-9]+', '-', 'g'))`;
 const ROLE = `lower(btrim(title))`;
 
+/** Jobs with no parsable city (remote, state-only) fall under one name in the city facet instead of vanishing from it. */
+const NO_CITY = 'No city listed';
 /** facet name -> SQL yielding one key per (job, value); unnested for arrays. */
 const DIMS: Record<string, string> = {
   country: 'country_code',
-  city: 'unnest(cities)',
+  city: `unnest(COALESCE(cities, ARRAY['${NO_CITY}']))`,
   category: 'job_category',
   skill: 'unnest(skills)',
   seniority: 'seniority',
@@ -32,7 +34,7 @@ const DIMS: Record<string, string> = {
 /** facet name -> WHERE predicate over one bound array parameter. */
 const FILTERS: Record<string, string> = {
   country: 'country_code = ANY($N::text[])',
-  city: 'cities && $N::text[]',
+  city: `COALESCE(cities, ARRAY['${NO_CITY}']) && $N::text[]`,
   category: 'job_category = ANY($N::text[])',
   skill: 'skills && $N::text[]',
   seniority: 'seniority = ANY($N::text[])',
@@ -86,7 +88,7 @@ export async function rollupStats(): Promise<{ keys: number }> {
     const updated_at = new Date().toISOString();
     data.set('overview', {
       jobs: tot.jobs, companies: tot.companies, sources: tot.sources, added_24h: tot.added_24h, added_1h: tot.added_1h, updated_at,
-      by_city: dims.city, by_category: dims.category, by_skill: dims.skill, by_seniority: dims.seniority,
+      by_city: dims.city.filter((r: { key: string }) => r.key !== NO_CITY), by_category: dims.category, by_skill: dims.skill, by_seniority: dims.seniority,
       by_country: dims.country, by_work_mode: dims.work_mode, by_experience: dims.experience, added_last_30d: added,
     });
     data.set('explore', {
