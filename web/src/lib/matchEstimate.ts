@@ -33,8 +33,8 @@ export function scoreReason(aiReason?: string | null, e?: Pick<Estimate, 'skills
   const first = text?.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
   if (first) return first;
   if (!e?.skills_have?.length) return null;
-  const have = `Matches ${e.skills_have.slice(0, 3).join(', ')}`;
-  return e.skills_missing?.length ? `${have} · Missing ${e.skills_missing.slice(0, 2).join(', ')}` : have;
+  const have = `Matches ${e.skills_have.slice(0, 4).join(', ')}`;
+  return e.skills_missing?.length ? `${have} · Missing ${e.skills_missing.slice(0, 3).join(', ')}` : have;
 }
 /** Does the user's skill list contain this job chip (case-insensitive)? */
 export const hasSkill = (have: string[] | undefined, name: string) => Boolean(have?.some((s) => s.trim().toLowerCase() === name.trim().toLowerCase()));

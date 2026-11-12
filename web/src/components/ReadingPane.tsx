@@ -26,7 +26,7 @@ import { ScoreBadge } from './MatchEstimate';
 import { hasSkill, scoreReason, type Estimate } from '../lib/matchEstimate';
 import { Skeleton } from './ui/skeleton';
 import { AiWorking } from './AiWorking';
-import { saveEvaluations, type JobEvaluation } from '../lib/evaluations';
+import { saveEvaluations, score100, type JobEvaluation } from '../lib/evaluations';
 import { getStoredProfile, useProfileReadyForAi } from '../lib/profileStorage';
 import { BETA_FREE } from '../lib/beta';
 import { aiError, evaluateJobs } from '../lib/saas/ai';
@@ -372,12 +372,32 @@ export function ReadingPane({ job, onBack , evaluation, forYou, estimate }: Read
               </button>
             </div>
           </section>
-          {profileReady && reason && (
-            <section aria-label="Match" className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/50 px-5 py-4">
-              <ScoreBadge evaluation={evaluation} estimate={estimate} />
-              <p className="min-w-0 flex-1 text-sm text-foreground">{reason}</p>
-            </section>
-          )}
+          {profileReady && (evaluation || estimate) && (() => {
+            const bring = evaluation ? evaluation.matches : estimate?.skills_have ?? [];
+            const want = evaluation ? evaluation.gaps : estimate?.skills_missing ?? [];
+            const pct = evaluation ? score100(evaluation) : Math.max(0, Math.min(100, Math.round(estimate?.match ?? 0)));
+            return (
+              <section aria-label={evaluation ? 'AI evaluation' : 'Estimated match'} className="mt-8 rounded-md border border-border bg-muted/50 p-5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <ScoreBadge evaluation={evaluation} estimate={estimate} />
+                  <span className="text-xs text-muted-foreground">
+                    {evaluation ? `AI reviewed, read against the full description and your resume · ${new Date(evaluation.evaluatedAt).toLocaleDateString()}` : 'Estimated from skills, target roles and experience, not read by AI'}
+                  </span>
+                </div>
+                <div role="meter" aria-label={`${pct} out of 100`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="mt-3 h-1 overflow-hidden rounded-full bg-muted-foreground/20">
+                  <div className="h-full rounded-full bg-foreground/70" style={{ width: `${pct}%` }} />
+                </div>
+                {reason && evaluation && <p className="mt-3 text-sm text-foreground">{evaluation.reason}</p>}
+                {(bring.length > 0 || want.length > 0) && (
+                  <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm">
+                    {bring.length > 0 && <div><dt className="text-xs text-muted-foreground">You bring</dt><dd className="text-foreground">{bring.join(' · ')}</dd></div>}
+                    {want.length > 0 && <div><dt className="text-xs text-muted-foreground">They also want</dt><dd className="text-foreground">{want.join(' · ')}</dd></div>}
+                  </dl>
+                )}
+                {!evaluation && <p className="mt-3 text-xs text-muted-foreground">Run an AI evaluation for a full read.</p>}
+              </section>
+            );
+          })()}
           </div>
 
 

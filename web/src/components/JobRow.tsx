@@ -66,7 +66,7 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
           <h3 className="text-[15px] font-medium leading-snug text-primary-text line-clamp-2 pr-8">{job.title}</h3>
           <p className="mt-2 truncate text-sm text-foreground">{job.company}</p>
           {where && <p className="mt-2 truncate text-xs text-muted-foreground">{where}</p>}
-          {reason && <p className="mt-1.5 truncate text-xs text-muted-foreground" title={reason}>{reason}</p>}
+          {reason && <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground" title={reason}>{reason}</p>}
           <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" title={formatFullDate(posted)}>
             {hasProfile && <ScoreBadge evaluation={evaluation} estimate={estimate} />}
             <span>{fresh.posted ?? 'Recently'}</span>
