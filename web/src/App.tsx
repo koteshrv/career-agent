@@ -102,7 +102,7 @@ function App() {
   }, []);
 
   return (
-    <ThemeProvider defaultTheme="light" storageKey="careeragent-theme">
+    <ThemeProvider defaultTheme="dark" storageKey="careeragent-theme">
       <ToastProvider>
         <AuthProvider>
         <Router>
