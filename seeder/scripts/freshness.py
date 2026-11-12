@@ -405,6 +405,7 @@ def apply(args):
     if args.apply and (day / "APPLIED").exists() and not args.force:
         sys.exit(f"{day}: already applied. A second pass would count the same run twice in the nets; --force overrides.")
     boards, listed, results = read_day(day)
+    flushed = flushed_set(day)  # already in Postgres, the queue and known.tsv (see flush)
     known, roles = read_known(FRESH / "known.tsv")
     names = read_json(ADDITIONS / "company_names.json", {})
     staffing = set(read_json(ADDITIONS / "staffing_companies.json", []))
@@ -416,17 +417,19 @@ def apply(args):
     for fp, r in settled.items():
         board = r.get("company_raw") or r["company"]
         known[fp], roles[fp] = board, role_key(r.get("title"))
-        new_lines.append(known_line(fp, board, r.get("title")))
+        if fp not in flushed:
+            new_lines.append(known_line(fp, board, r.get("title")))
     for r in keep:
         new_by_board[r.get("company_raw") or r["company"]] += 1
     plan = fr.plan_run(boards, listed, known, db, states, names, datetime.now(timezone.utc), closed_by_us, roles,
                        [r["fingerprint"] for r in keep], args.allow_mass_close, args.release_board)
-    report(plan, boards, keep, day, args, conn)
+    report(plan, boards, keep, day, args, conn, flushed)
     if not args.apply:
         print("DRY RUN: nothing written. Add --apply to do this.")
         return
-    for i in range(0, len(keep), 500):
-        pg.upsert_jobs(conn, [to_row(r) for r in keep[i:i + 500]])
+    rest = [r for r in keep if r["fingerprint"] not in flushed]
+    for i in range(0, len(rest), 500):
+        pg.upsert_jobs(conn, [to_row(r) for r in rest[i:i + 500]])
     board_fps = collections.defaultdict(list)
     for fp, b in known.items():
         if fp in db:
@@ -437,7 +440,56 @@ def apply(args):
     (day / "APPLIED").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
 
 
-def report(plan, boards, keep, day, args, conn):
+def flushed_set(day):
+    f = day / "flushed.txt"
+    return set(f.read_text(encoding="utf-8").split()) if f.exists() else set()
+
+
+def flush(args):
+    """
+    Writes the jobs fetched so far to Postgres in batches (--batch, default 100) while the descriptions are still being pulled, so
+    embeddings and enrichment start at once instead of after the whole pass: the rows go to the DB, the full result rows to
+    enrichment_queue.jsonl (appended; the enrich loop follows it) and the fingerprints to known.tsv and flushed.txt. The final
+    `apply` skips what is already here and still does the closes, reopens and per-board accounting. --once = one pass, then exit.
+    Prints how many rows it wrote.
+    """
+    from database import pg
+    day = day_dir(args)
+    done = flushed_set(day)
+    names = read_json(ADDITIONS / "company_names.json", {})
+    staffing = set(read_json(ADDITIONS / "staffing_companies.json", []))
+    finished = (day / "PULLED").exists()  # last pass: the remainder goes out whatever its size
+    results = {}
+    for f in sorted((day / "results").glob("new*.jsonl")):
+        for r in stream(f):
+            results[r["fingerprint"]] = r
+    pending = {fp: r for fp, r in results.items() if fp not in done}
+    keep, settled = prepare_new(pending, names, staffing)
+    if len(settled) < args.batch and not finished:
+        print({"flushed": 0, "waiting": len(settled)}, flush=True)
+        return
+    keep_fps = {r["fingerprint"] for r in keep}
+    items = list(settled.items())
+    conn = pg.connect()
+    wrote = 0
+    for i in range(0, len(items), args.batch):
+        chunk = items[i:i + args.batch]
+        if len(chunk) < args.batch and not finished:
+            break  # a part batch waits for the next pass
+        rows = [r for fp, r in chunk if fp in keep_fps]
+        if rows:
+            pg.upsert_jobs(conn, [to_row(r) for r in rows])
+            with open(day / "enrichment_queue.jsonl", "a", encoding="utf-8") as q:
+                q.writelines(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in rows)
+        with open(FRESH / "known.tsv", "a", encoding="utf-8") as k:
+            k.writelines(known_line(fp, r.get("company_raw") or r["company"], r.get("title")) for fp, r in chunk)
+        with open(day / "flushed.txt", "a", encoding="utf-8") as d:
+            d.writelines(fp + "\n" for fp, _ in chunk)
+        wrote += len(rows)
+    print({"flushed": wrote, "settled": len(items)}, flush=True)
+
+
+def report(plan, boards, keep, day, args, conn, flushed=frozenset()):
     outcomes = collections.Counter(d.outcome for d in plan.decisions)
     rows = {}
     fps = [fp for fp, _, _ in plan.closes]
@@ -459,8 +511,10 @@ def report(plan, boards, keep, day, args, conn):
     print(json.dumps(summary, default=dict), flush=True)
     name = "report.json" if args.apply else "report-dry.json"
     (day / name).write_text(json.dumps(summary, default=dict), encoding="utf-8")
-    with open(day / "enrichment_queue.jsonl", "w", encoding="utf-8") as f:
-        for r in keep:
+    if flushed and not args.apply:
+        return  # the queue is appended to by flush and apply: a dry run must not touch it
+    with open(day / "enrichment_queue.jsonl", "a" if flushed else "w", encoding="utf-8") as f:
+        for r in (r for r in keep if r["fingerprint"] not in flushed):
             # the whole result row: scripts/enrich_new.py enriches from it and builds the final row with to_row
             f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
 
@@ -490,8 +544,12 @@ def main():
     p.add_argument("--allow-mass-close", action="store_true", help="override the per-run brake, this run")
     p.add_argument("--release-board", action="append", default=[], help="override the per-board brake for a board")
     p.add_argument("--force", action="store_true", help="apply a day already applied")
+    p = sub.add_parser("flush")
+    p.add_argument("--date", default=date.today().isoformat())
+    p.add_argument("--run", default="", help="folder suffix when several runs share a day")
+    p.add_argument("--batch", type=int, default=100, help="rows per write; a smaller remainder waits (until PULLED)")
     a = ap.parse_args()
-    {"init": init, "pull": lambda: pull(a), "apply": lambda: apply(a)}[a.cmd]()
+    {"init": init, "pull": lambda: pull(a), "apply": lambda: apply(a), "flush": lambda: flush(a)}[a.cmd]()
 
 
 if __name__ == "__main__":
