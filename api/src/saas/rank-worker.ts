@@ -1,6 +1,6 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Client } from 'pg';
-import { hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany, keywordQuery } from './matching.js';
+import { extraFilterSql, hardFilters, CandidateRankItem, CandidateFilters, compareCandidates, exactPruneCondition, maxPerCompany, keywordQuery } from './matching.js';
 import { matchScore, skillParts, skillSpellings, SIM_NEUTRAL } from './matchscore.js';
 import { diversify } from './diversify.js';
 import { escapeLike } from '../app.js';
@@ -67,6 +67,7 @@ export async function executeRankBuild(
 
     if (filters.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(filters.company)}%`)}`;
     if (filters.country) where += ` AND j.country_code = ${next(filters.country)}`;
+    where += extraFilterSql(filters, next);
     if (filters.workplace_type) where += ` AND j.workplace_type = ${next(filters.workplace_type)}`;
     if (!filters.include_hidden) where += ` AND j.hidden_reason IS NULL`;
     if (filters.posted_within_days) {

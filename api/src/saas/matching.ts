@@ -9,6 +9,7 @@ import { config } from '../config';
 import { createHash } from 'node:crypto';
 import { pool } from '../db';
 import { redis } from '../redis';
+import { filtersFromParams } from '../search/nlquery';
 import { escapeLike, INDIA_PLACE_SQL_RE, locationPattern, secretEquals } from '../app';
 import { executeRankBuild, type RankWorkerData, type RankWorkerMessage } from './rank-worker.js';
 import { evaluateJobs, geminiClient, payLpa, storeScores, type Job, type ModelClient } from './ai';
@@ -165,6 +166,22 @@ export interface CandidateFilters {
   q?: string; company?: string; country?: string; workplace_type?: string; posted_within_days?: number;
   /** Also jobs the seeder hid (hidden_reason: staffing, scam, junk, ghost). */
   include_hidden?: boolean;
+  /** Canonical city names (as GET /v1/jobs?cities=); a job matches any, by its `cities`, else its location text. */
+  cities?: string[];
+  yoe_min?: number; yoe_max?: number; seniority?: string;
+}
+
+/** The cities / experience / seniority conditions on `jobs j`, with the exact semantics of GET /v1/jobs (jobFilter in app.ts). */
+export function extraFilterSql(f: CandidateFilters, next: (v: unknown) => string): string {
+  let w = '';
+  if (f.cities?.length) {
+    w += ` AND (j.cities && ${next(f.cities)}::text[] OR (j.cities IS NULL AND j.location ~* ${next(`(${f.cities.map((c) => locationPattern(c)).join('|')})`)}))`;
+  }
+  if (f.yoe_min !== undefined || f.yoe_max !== undefined) {
+    w += ` AND (j.yoe_min IS NULL OR j.yoe_min <= ${next(f.yoe_max ?? 1000)}) AND (j.yoe_max IS NULL OR j.yoe_max >= ${next(f.yoe_min ?? 0)})`;
+  }
+  if (f.seniority) w += ` AND j.seniority = ${next(f.seniority)}`;
+  return w;
 }
 
 const KEYWORD_TERMS = 30; // profile skills stage 1's keyword path retrieves on (a profile may list 100)
@@ -229,6 +246,7 @@ export async function stage1(
       SELECT g.group_id FROM user_job_scores us JOIN jobs g ON g.id = us.job_id WHERE us.user_id = $1 AND g.group_id IS NOT NULL))`;
   if (f.company) where += ` AND j.company ILIKE ${next(`%${escapeLike(f.company)}%`)}`;
   if (f.country) where += ` AND j.country_code = ${next(f.country)}`;
+  where += extraFilterSql(f, next);
   if (f.workplace_type) where += ` AND j.workplace_type = ${next(f.workplace_type)}`;
   if (!f.include_hidden) where += ` AND j.hidden_reason IS NULL`;
   if (f.posted_within_days) where += ` AND COALESCE(j.posted_at, j.created_at) >= now() - (INTERVAL '1 day' * ${next(f.posted_within_days)}::int)`;
@@ -596,6 +614,11 @@ export function parseCandidateFilters(raw: Record<string, unknown>): CandidateFi
     if (!(d >= 1) || d > 3650) throw new SaasError(400, 'invalid_input', '`posted_within_days` must be a positive integer.');
     filters.posted_within_days = d;
   }
+  // cities may be an array (JSON body) or comma-separated (query string); same parser as GET /v1/jobs.
+  const rawCities = (raw as Record<string, unknown>)?.cities;
+  const x = filtersFromParams({ ...q, cities: Array.isArray(rawCities) ? rawCities.join(',') : q.cities });
+  if (x.cities) filters.cities = x.cities;
+  for (const k of ['yoe_min', 'yoe_max', 'seniority'] as const) if (x[k] !== undefined) (filters as any)[k] = x[k];
   if (q.include_hidden === '1' || q.include_hidden === 'true') filters.include_hidden = true;
   return filters;
 }
