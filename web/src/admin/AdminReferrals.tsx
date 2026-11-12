@@ -18,6 +18,7 @@ export function AdminReferrals() {
   const [busy, setBusy] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [confirmDel, setConfirmDel] = useState<AdminReferral | null>(null);
 
   const copy = async (url: string) => {
     try { await navigator.clipboard.writeText(url); toast('Link copied', 'success'); } catch { toast(url, 'info'); }
@@ -42,9 +43,8 @@ export function AdminReferrals() {
   };
 
   const remove = async (l: AdminReferral) => {
-    if (!window.confirm(`Delete the link "${l.note}"? Its clicks and signup history go too (passes already granted stay).`)) return;
     setBusy(l.id);
-    try { await adminDeleteReferral(l.id); reload(); } catch (err) { toast(errText(err), 'error'); } finally { setBusy(null); }
+    try { await adminDeleteReferral(l.id); setConfirmDel(null); reload(); } catch (err) { toast(errText(err), 'error'); } finally { setBusy(null); }
   };
 
   return (
@@ -73,7 +73,7 @@ export function AdminReferrals() {
                 <Td className="tabular-nums">{num(l.conversions)}</Td>
                 <Td><Button size="sm" variant="ghost" loading={busy === l.id} onClick={() => toggle(l)}><Pill tone={l.active ? 'ok' : 'muted'}>{l.active ? 'on' : 'off'}</Pill></Button></Td>
                 <Td>{when(l.created_at)}</Td>
-                <Td><Button size="sm" variant="ghost" onClick={() => setOpen(l.id)}>Details</Button> <Button size="sm" variant="ghost" loading={busy === l.id} onClick={() => remove(l)}>Delete</Button></Td>
+                <Td><Button size="sm" variant="ghost" onClick={() => setOpen(l.id)}>Details</Button> <Button size="sm" variant="ghost" loading={busy === l.id} onClick={() => setConfirmDel(l)}>Delete</Button></Td>
               </tr>
             ))}
           </Table>
@@ -82,6 +82,9 @@ export function AdminReferrals() {
       )}
       {data && <UserLinks d={data} onOpen={setOpen} />}
       {open && <Detail id={open} onClose={() => setOpen(null)} />}
+      <Dialog open={!!confirmDel} onClose={() => setConfirmDel(null)} size="sm" title="Delete this link?"
+        description={confirmDel ? `"${confirmDel.note}": its clicks and signup history go too (passes already granted stay).` : undefined}
+        footer={<><Button variant="ghost" onClick={() => setConfirmDel(null)}>Cancel</Button><Button variant="primary" loading={!!confirmDel && busy === confirmDel.id} onClick={() => confirmDel && remove(confirmDel)}>Delete</Button></>} />
     </div>
   );
 }

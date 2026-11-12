@@ -151,7 +151,7 @@ export function AccountBilling() {
               {sub.provider && (
                 <div className="flex justify-between gap-4 py-3">
                   <dt className="text-muted-foreground">Paid with</dt>
-                  <dd className="text-foreground text-right">{sub.provider === 'razorpay' ? 'Razorpay (UPI or card)' : 'Stripe (card)'}</dd>
+                  <dd className="text-foreground text-right">{'Card or UPI'}</dd>
                 </div>
               )}
             </dl>

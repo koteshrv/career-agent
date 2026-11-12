@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 
-const TABS = [['/companies', 'Companies'], ['/analytics', 'Market'], ['/skills', 'Skills'], ['/insights', 'Insights']] as const;
+const TABS = [['/analytics', 'Market'], ['/companies', 'Companies'], ['/skills', 'Skills'], ['/insights', 'Insights']] as const;
 /** The Market pages' own index paths; detail pages (/skills/react) get no tab strip. */
 export const MARKET_PATHS: string[] = TABS.map(([to]) => to);
 

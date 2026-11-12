@@ -49,6 +49,12 @@ export function SignIn() {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState<'google' | 'github' | 'send' | 'verify' | null>(null);
   const [resendIn, setResendIn] = useState(0);
+  // Back from the Google/GitHub page restores this page from the browser cache with the spinner still on.
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => { if (e.persisted) setBusy(null); };
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
   const codeRef = useRef<HTMLInputElement>(null);
   const freeCredits = usePlanCredits().free;
   const [offer] = useState(pendingRefOffer);
