@@ -16,10 +16,12 @@ interface RankAllControlProps {
   filters: RankAllFilterInput;
   mode?: CandidatesResponse['mode'];
   onReady: () => void;
+  /** Reports whether every matching job is ranked, so the list header can show the dot. */
+  onRanked?: (ranked: boolean) => void;
   className?: string;
 }
 
-export function RankAllControl({ filters, mode, onReady, className }: RankAllControlProps) {
+export function RankAllControl({ filters, mode, onReady, onRanked, className }: RankAllControlProps) {
   const { session } = useAuth();
   const navigate = useNavigate();
   const [status, setStatus] = useState<RankAllStatus | null>(null);
@@ -135,6 +137,7 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
   }, [filters, navigate, session]);
 
   const isExact = mode === 'exact' || mode === 'skill_overlap' || status?.state === 'ready';
+  useEffect(() => { onRanked?.(isExact); }, [isExact, onRanked]);
 
   return (
     <div className={`inline-flex flex-wrap items-center gap-1.5 ${className ?? ''}`}>
@@ -157,13 +160,7 @@ export function RankAllControl({ filters, mode, onReady, className }: RankAllCon
           </div>
         </div>
       ) : isExact ? (
-        <span
-          role="status"
-          className="inline-flex items-center gap-2 py-1 px-1.5 text-sm text-muted-foreground"
-        >
-          <span className="size-2 rounded-full bg-success shrink-0" aria-hidden="true" />
-          <span>All matching jobs ranked</span>
-        </span>
+        <span role="status" className="sr-only">All matching jobs ranked</span>
       ) : (
         <button
           type="button"

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useSearchParams, useParams, useNavigate, useLocation } from 'react-router-dom';
 import useSWR from 'swr';
 import useSWRInfinite from 'swr/infinite';
-import { Search, AlertCircle, RefreshCw, ArrowLeft, SearchX } from 'lucide-react';
+import { Search, AlertCircle, Loader2, RefreshCw, ArrowLeft, SearchX } from 'lucide-react';
 import { searchNotice } from '../lib/searchNotice';
 import { fromServerMatch, useEvaluations } from '../lib/evaluations';
 import { countText, countUrl, jobsParams, listUrl, pageFilters, profilePlace } from '../lib/jobQuery';
@@ -37,6 +37,18 @@ const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
 const feedScroll = new Map<string, number>();
 
+/** Next page loading: a spinner with a label and two skeleton rows (static under reduced motion). */
+function LoadingMore() {
+  return (
+    <>
+      <li role="status" className="flex items-center justify-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />Loading more jobs
+      </li>
+      <JobRowSkeleton />
+      <JobRowSkeleton />
+    </>
+  );
+}
 
 /** Jobs (`all`) is the whole feed with the user's own filters. For you (`matches`) searches with the profile's defaults and can triage with AI. */
 export function Home({ mode }: { mode: 'all' | 'matches' }) {
@@ -204,6 +216,8 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return n;
   }), []);
   const canBulk = Boolean(session) && hasProfile;
+  const [rankedLocal, setRankedLocal] = useState(false);
+  const ranked = rankedLocal || candPages?.[0]?.mode === 'exact';
 
   // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
   const haveRows = rawJobs.length > 0;
@@ -320,10 +334,16 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
             {/* List */}
             <section aria-label="Job postings" className={cn('min-h-0 w-full flex-col lg:flex lg:w-[400px] xl:w-[440px] lg:shrink-0', detailOpen ? 'hidden' : 'flex')}>
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-border bg-card">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2">
-                <p className="text-sm text-muted-foreground" aria-live="polite">{summary}</p>
+              {canBulk && pickedJobs.length > 0 ? (
+                <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />
+              ) : (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-3 py-2">
+                <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite" title={ranked ? 'All matching jobs ranked' : undefined}>
+                  {ranked && <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />}
+                  {summary}
+                </p>
                 {session && hasProfile && (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                   {reviewedCount > 0 && (['aiOnly', 'aiSort'] as const).map((k) => {
                     const on = k === 'aiOnly' ? aiOnly : aiSort;
                     return (
@@ -334,12 +354,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                     );
                   })}
                   <EvaluateTopButton jobs={jobs} cost={weights.evaluate_bulk} />
-                  <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
+                  <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onRanked={setRankedLocal} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}
               </div>
-              {canBulk && pickedJobs.length > 0 && (
-                <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />
               )}
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {isLoadingInitialData && (
@@ -359,10 +377,6 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
 
                 {rankingPreparing && (
                   <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Your ranking is still being prepared. It improves as jobs are indexed.</p>
-                )}
-
-                {candPages?.[0]?.mode === 'exact' && (
-                  <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Exact ranking: every job matching your filters is scored and ranked for your profile.</p>
                 )}
 
                 {failedEmpty && dailyLimit && <QuotaNotice className="px-5 py-6" />}
@@ -401,18 +415,20 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 {shownJobs.length > 0 && !isLoadingInitialData && (
                   <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
                     {shownJobs.map((job) => (
-                      <JobRow key={job.id} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={'/jobs/' + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
+                      <JobRow key={job.id} selecting={pickedIds.size > 0} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={'/jobs/' + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
                     ))}
-                    {!isReachingEnd && !error && !fromCand && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
+                    {!isReachingEnd && !error && !fromCand && <LoadingMore />}
                   </ul>
                 )}
                 <div ref={sentinelRef} aria-hidden="true" className="h-px" />
 
                 {fromCand && candLast?.has_more && (
-                  <div className="flex justify-center p-3">
-                    <Button size="sm" onClick={() => (candError ? candMutate() : setCandSize((n) => n + 1))} disabled={candLoadingMore || candValidating}>
-                      {candLoadingMore ? 'Loading' : candError ? 'Try again' : 'Load more'}
-                    </Button>
+                  <div className={candLoadingMore ? undefined : 'flex justify-center p-3'}>
+                    {candLoadingMore ? <ul><LoadingMore /></ul> : (
+                      <Button size="sm" onClick={() => (candError ? candMutate() : setCandSize((n) => n + 1))} disabled={candValidating}>
+                        {candError ? 'Try again' : 'Load more'}
+                      </Button>
+                    )}
                   </div>
                 )}
 
