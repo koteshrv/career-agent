@@ -27,8 +27,8 @@ export interface MatchResult {
 export const W_SKILLS = 0.5, W_TITLE = 0.3, W_EXPERIENCE = 0.2;
 export const SIM_BONUS = 10, SIM_LOW = 0.6, SIM_SPAN = 0.2, SIM_NEUTRAL = 0.58; // SIM_NEUTRAL: sim imputed for a job with no embedding = median cosine of 26 fixture profiles vs a 20% sample of 146k prod embeddings (median 0.576, p25 0.54, p75 0.61) // bonus = clamp((sim - SIM_LOW) / SIM_SPAN, 0, 1) * SIM_BONUS
 export const LABELS = { strong: 75, good: 60, fair: 40 }; // minimum match for each label; below fair is 'low'
-const YOE_BEFORE = 1, YOE_AFTER = 2; // years outside [min, max] that still count as in range
-const YOE_OVER_PENALTY = 0.6; // score for a candidate well above the job's maximum
+const YOE_BEFORE = 1, YOE_AFTER = 1; // years outside [min, max] that still count as in range
+const YOE_OVER_PENALTY = 0.4; // score for a candidate well above the job's maximum
 const SENIORITY_UP = 12, SENIORITY_DOWN = 10, SENIORITY_MAX = 36; // points per level above / below the profile's, and the cap
 const FALLBACK_SKILLS = 8, MAX_LISTED = 8, MAX_PROFILE_SKILLS = 40;
 // Job lists run to 20-30 skills (the AI's stack plus the rules' list); having SKILL_CAP of them counts as full coverage.
@@ -265,7 +265,7 @@ export function seniorityPenalty(yoe: number | undefined, title: string, seniori
   const job = jobLevel(title, seniority);
   if (yoe === undefined || job === null) return 0;
   const me = profileLevel(yoe), gap = job - me;
-  const pts = gap > 0 ? gap * SENIORITY_UP : me >= 3 && gap < 0 ? -gap * SENIORITY_DOWN : 0;
+  const pts = gap > 0 ? gap * SENIORITY_UP : me >= 2 && gap < 0 ? -gap * SENIORITY_DOWN : 0;
   return Math.min(pts, SENIORITY_MAX);
 }
 

@@ -54,7 +54,7 @@ export function geminiClient(fetchImpl: typeof fetch = (...a) => globalThis.fetc
 
 /** maxOutputTokens per feature: a runaway answer is cut off, not billed at length. */
 export const MAX_OUTPUT = {
-  scorePerJob: 250, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
+  scorePerJob: 350, draft: 1200, resumeImport: 8000, autofillPerField: 40, autofillMax: 4000, draftAnswer: 400, answerForm: 2500,
   tailor: 1500,
 } as const;
 
@@ -393,7 +393,7 @@ Candidate profile:
 ${data(promptProfile(profile, { maxChars: 800, drop: CURRENT_PAY }))}
 Jobs:
 ${data(trimmed)}
-Return JSON only, one entry per job in the order given: {"results":[{"id":"<job id>","matches":["must-haves they have: at most 4, each at most 6 words"],"gaps":["missing must-haves or mismatches: at most 4, each at most 6 words"],"reason":"one sentence, at most 25 words: the steps that set the score","score":0}]}`;
+Return JSON only, one entry per job in the order given: {"results":[{"id":"<job id>","matches":["must-haves they have: at most 4, each at most 6 words"],"gaps":["missing must-haves or mismatches: at most 4, each at most 6 words"],"reason":"one or two sentences, at most 40 words: the strongest fit, then the main gap or penalty, in plain words (no arithmetic)","score":0}]}`;
 };
 
 /** What a draft may say: only what the profile sets. A real letter said "do not require visa sponsorship" unasked. */

@@ -96,15 +96,16 @@ describe('matchScore: experience', () => {
   it('in range (min-1 .. max+2) is 1', () => {
     expect(e(4, 3, 5)).toBe(100);
     expect(e(2, 3, 5)).toBe(100);
-    expect(e(7, 3, 5)).toBe(100);
+    expect(e(6, 3, 5)).toBe(100);
     expect(e(9, 5, null)).toBe(100);
   });
   it('below the minimum falls off, floored at 0', () => {
     expect(e(1, 5, 8)).toBe(20); // 1 - 4/5
     expect(e(0, 2, 3)).toBe(0);
   });
-  it('far above the maximum is 0.6', () => {
-    expect(e(12, 2, 4)).toBe(60);
+  it('far above the maximum is 0.4', () => {
+    expect(e(12, 2, 4)).toBe(40);
+    expect(e(4, 0, 2)).toBe(40); // 4 years for a 0-2 year job
   });
   it('leaves the part out without job or profile years', () => {
     expect(matchScore({ total_yoe: 4, skills: ['a'] }, { skills: ['a', 'b'] }, null).match).toBe(50);
@@ -201,7 +202,7 @@ describe('matchScore: seniority penalty', () => {
   it('ranks junior roles down for a 12-year profile, not for a 4-year one', () => {
     expect(score(twelve, 'Backend Engineer Intern')).toBeLessThan(score(twelve, 'Staff Backend Engineer'));
     expect(score(twelve, 'Junior Backend Engineer')).toBeLessThan(score(twelve, 'Backend Engineer'));
-    expect(score(four, 'Junior Backend Engineer')).toBe(score(four, 'Backend Engineer'));
+    expect(score(four, 'Junior Backend Engineer')).toBeLessThan(score(four, 'Backend Engineer')); // 4 years is already past entry
   });
   it('prefers the seniority column to the title, and does nothing without years or level', () => {
     expect(score(four, 'Backend Engineer', { seniority: 'director' })).toBeLessThan(score(four, 'Backend Engineer'));
