@@ -28,11 +28,13 @@ export const TINT = { strong: 'bg-tint-green', good: 'bg-tint-green', fair: 'bg-
 export const matchWord = (match: number, label?: MatchLabel) => WORD[labelOf(match, label)];
 
 /** The one line under a score: the AI's reason (first sentence), else "Matches A, B, C" from the skills in common. */
-export function scoreReason(aiReason?: string | null, e?: Pick<Estimate, 'skills_have'>): string | null {
+export function scoreReason(aiReason?: string | null, e?: Pick<Estimate, 'skills_have' | 'skills_missing'>): string | null {
   const text = aiReason?.trim();
   const first = text?.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
   if (first) return first;
-  return e?.skills_have?.length ? `Matches ${e.skills_have.slice(0, 3).join(', ')}` : null;
+  if (!e?.skills_have?.length) return null;
+  const have = `Matches ${e.skills_have.slice(0, 3).join(', ')}`;
+  return e.skills_missing?.length ? `${have} · Missing ${e.skills_missing.slice(0, 2).join(', ')}` : have;
 }
 /** Does the user's skill list contain this job chip (case-insensitive)? */
 export const hasSkill = (have: string[] | undefined, name: string) => Boolean(have?.some((s) => s.trim().toLowerCase() === name.trim().toLowerCase()));
