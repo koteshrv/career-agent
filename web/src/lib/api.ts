@@ -209,8 +209,15 @@ export const DEFAULT_FEED_URL = '/v1/jobs/default';
  * GET /v1/jobs/default, without the bot check or cookies, so the edge can cache it. An API older than the route
  * answers 400/401/404: fall back to the first page of the counted unfiltered feed.
  */
+let geoCountry: Promise<string | null> | undefined;
+/** The visitor's country from our own /api/geo (null when unknown); asked once. */
+const visitorCountry = () =>
+  (geoCountry ??= fetch('/api/geo').then((r) => r.json()).then((g) => (/^[A-Z]{2}$/.test(g?.country) ? g.country : null)).catch(() => null));
+
 export async function defaultFeedFetcher(): Promise<JobsResponse> {
-  const res = await fetch(API_BASE_URL + DEFAULT_FEED_URL).catch(() => null);
+  // The country goes in the URL, so the edge caches one feed per country (an old API ignores it and still answers).
+  const c = await visitorCountry();
+  const res = await fetch(API_BASE_URL + DEFAULT_FEED_URL + (c ? `?country=${c}` : '')).catch(() => null);
   if (res?.ok) return res.json();
   if (res && res.status >= 500) throw new ApiError(res.status, null);
   return { ...((await fetcher('/v1/jobs?limit=20')) as JobsResponse), has_more: false };

@@ -91,7 +91,7 @@ for (const section of /** @type {const} */ (['help', 'blog'])) {
       jsonLd: {
         '@context': 'https://schema.org', '@type': section === 'blog' ? 'BlogPosting' : 'Article',
         headline: a.title, description: a.description, datePublished: a.date, dateModified: a.updated,
-        url, mainEntityOfPage: url, author: org, publisher: org, image: `${SITE}/social-preview-v2.png`,
+        url, mainEntityOfPage: url, author: org, publisher: org, image: `${SITE}/social-preview-v3.png`,
       },
     });
     sitemap.push({ loc: url, lastmod: a.updated });
