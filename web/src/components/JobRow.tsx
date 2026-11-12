@@ -29,10 +29,13 @@ interface JobRowProps {
   estimate?: Estimate;
   /** Whether the user has a profile with skills or experience. */
   hasProfile?: boolean;
+  /** Bulk selection: when onCheck is set the row shows a checkbox. */
+  checked?: boolean;
+  onCheck?: (job: Job, on: boolean) => void;
 }
 
 /** One posting as a scannable row: logo, title in the accent, company, location, age. The whole row selects; applying lives in the pane. */
-export const JobRow = memo(function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile }: JobRowProps) {
+export const JobRow = memo(function JobRow({ job, selected, onSelect, href, evaluation, estimate, hasProfile, checked, onCheck }: JobRowProps) {
   const toast = useToast();
   const meta = job.structured_metadata;
   const location = locationSummary(job) ?? primaryLocation(job);
@@ -78,6 +81,10 @@ export const JobRow = memo(function JobRow({ job, selected, onSelect, href, eval
         </div>
       </div>
       <div className="absolute right-3 top-3 z-10 flex items-center gap-0.5 pointer-events-auto">
+        {onCheck && (
+          <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onCheck(job, e.target.checked)}
+            aria-label={`Select ${job.title} at ${job.company}`} className="mr-1 size-4 cursor-pointer accent-foreground" />
+        )}
         <IconButton
           label={`Hide postings from ${job.company}`}
           size="sm"

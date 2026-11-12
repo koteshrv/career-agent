@@ -31,6 +31,7 @@ import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
 import { useCreditWeights } from '../lib/saas/hooks';
 import { RankAllControl } from '../components/RankAllControl';
 import { EvaluateTopButton } from '../components/EvaluateTopButton';
+import { BulkEvaluateBar, BULK_MAX } from '../components/BulkEvaluateBar';
 
 const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
@@ -181,6 +182,29 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
     return fromCand ? shown : sortByShownScore(shown, scoreOf);
   }, [fromCand, candidates, rawJobs, scoreOf, blockedCompanies]);
 
+  // AI-review view: only jobs with a stored AI review, optionally best score first (client-side over the loaded list).
+  const [aiOnly, setAiOnly] = useState(false);
+  const [aiSort, setAiSort] = useState(false);
+  const reviewedCount = useMemo(() => jobs.filter((j) => evaluations[j.id]).length, [jobs, evaluations]);
+  const shownJobs = useMemo(() => {
+    let list = aiOnly ? jobs.filter((j) => evaluations[j.id]) : jobs;
+    if (aiSort) {
+      const s = (j: Job) => evaluations[j.id]?.score ?? -1;
+      list = [...list].sort((a, b) => s(b) - s(a)); // stable: unreviewed keep list order after the reviewed
+    }
+    return list;
+  }, [jobs, evaluations, aiOnly, aiSort]);
+  // Bulk selection (ids, capped); ids no longer in the list drop out of the count.
+  const [pickedIds, setPickedIds] = useState<Set<string>>(new Set());
+  const pickedJobs = useMemo(() => jobs.filter((j) => pickedIds.has(j.id)), [jobs, pickedIds]);
+  const toggleJob = useCallback((job: Job, on: boolean) => setPickedIds((s) => {
+    const n = new Set(s);
+    if (!on) n.delete(job.id);
+    else if (n.size < BULK_MAX) n.add(job.id);
+    return n;
+  }), []);
+  const canBulk = Boolean(session) && hasProfile;
+
   // Fetch the description renderer once a list is on screen, so the first posting opens without a chunk wait.
   const haveRows = rawJobs.length > 0;
   useEffect(() => {
@@ -300,11 +324,23 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                 <p className="text-sm text-muted-foreground" aria-live="polite">{summary}</p>
                 {session && hasProfile && (
                   <div className="flex flex-wrap items-center gap-2">
+                  {reviewedCount > 0 && (['aiOnly', 'aiSort'] as const).map((k) => {
+                    const on = k === 'aiOnly' ? aiOnly : aiSort;
+                    return (
+                      <button key={k} type="button" aria-pressed={on} onClick={() => (k === 'aiOnly' ? setAiOnly : setAiSort)(!on)}
+                        className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-foreground text-foreground' : 'border-border text-muted-foreground hover:text-foreground')}>
+                        {k === 'aiOnly' ? 'AI reviewed' : 'Sort by AI score'}
+                      </button>
+                    );
+                  })}
                   <EvaluateTopButton jobs={jobs} cost={weights.evaluate_bulk} />
                   <RankAllControl filters={candFilters} mode={candPages?.[0]?.mode} onReady={() => { void candMutate(undefined, { revalidate: true }); }} />
                   </div>
                 )}
               </div>
+              {canBulk && pickedJobs.length > 0 && (
+                <BulkEvaluateBar picked={pickedJobs} page={shownJobs} onPick={(js) => setPickedIds(new Set(js.map((j) => j.id)))} onClear={() => setPickedIds(new Set())} />
+              )}
               <div ref={scrollRef} onScroll={rememberScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {isLoadingInitialData && (
                   <div aria-label="Loading postings">
@@ -362,10 +398,10 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
                   />
                 )}
 
-                {jobs.length > 0 && !isLoadingInitialData && (
+                {shownJobs.length > 0 && !isLoadingInitialData && (
                   <ul className={cn(stale && 'opacity-60 transition-opacity')} aria-busy={stale || undefined}>
-                    {jobs.map((job) => (
-                      <JobRow key={job.id} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={'/jobs/' + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
+                    {shownJobs.map((job) => (
+                      <JobRow key={job.id} checked={pickedIds.has(job.id)} onCheck={canBulk ? toggleJob : undefined} estimate={estimateOf[job.id]} evaluation={evaluationOf(job)} job={job} selected={selectedJob?.id === job.id} hasProfile={hasProfile} href={'/jobs/' + job.id + (searchParams.toString() ? '?' + searchParams.toString() : '')} onSelect={handleSelectJob} />
                     ))}
                     {!isReachingEnd && !error && !fromCand && Array.from({ length: 3 }).map((_, i) => <JobRowSkeleton key={`tail${i}`} />)}
                   </ul>
