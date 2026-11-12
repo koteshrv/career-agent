@@ -44,11 +44,13 @@ export function Admin() {
 
   return (
     <Page width="wide" footer={false}>
-      <a href="/" aria-label="CareerAgent dashboard" className="mb-4 inline-flex"><Logo markSize={24} /></a>
+      <header className="mb-6 flex items-center justify-between gap-4 border-b border-border pb-3">
+        <a href="/" aria-label="CareerAgent dashboard" className="inline-flex"><Logo markSize={24} /></a>
+        <div className="flex items-center gap-4"><a href="/" className="text-sm underline underline-offset-4">Dashboard</a><a href="/cdn-cgi/access/logout" className="text-sm underline underline-offset-4">Sign out</a></div>
+      </header>
       <PageHeader
         title="Admin"
         description="Owner tools. Every change here is written to the audit log."
-        actions={<><a href="/" className="text-sm underline underline-offset-4">Dashboard</a><a href="/cdn-cgi/access/logout" className="text-sm underline underline-offset-4">Sign out</a></>}
         tabs={
           <nav aria-label="Admin sections" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
             {TABS.map(([id, label]) => (

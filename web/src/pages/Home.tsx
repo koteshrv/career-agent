@@ -31,7 +31,7 @@ import { QuotaNotice, ResultCapNotice } from '../components/QuotaNotice';
 import { useCreditWeights } from '../lib/saas/hooks';
 import { RankAllControl } from '../components/RankAllControl';
 import { EvaluateTopButton } from '../components/EvaluateTopButton';
-import { BulkEvaluateBar, BULK_MAX } from '../components/BulkEvaluateBar';
+import { BulkEvaluateBar } from '../components/BulkEvaluateBar';
 
 const PAGE_SIZE = 50;
 /** The list's scroll offset per feed (mode + filters) for this tab: back, or the tab bar, returns to the same row. */
@@ -200,7 +200,7 @@ export function Home({ mode }: { mode: 'all' | 'matches' }) {
   const toggleJob = useCallback((job: Job, on: boolean) => setPickedIds((s) => {
     const n = new Set(s);
     if (!on) n.delete(job.id);
-    else if (n.size < BULK_MAX) n.add(job.id);
+    else n.add(job.id);
     return n;
   }), []);
   const canBulk = Boolean(session) && hasProfile;

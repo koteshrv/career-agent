@@ -4,7 +4,7 @@ import { Dialog } from '../components/ui/dialog';
 import { Field, Input } from '../components/ui/field';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { useToast } from '../components/ui/toast';
-import { adminCreateReferral, adminPatchReferral, adminReferral, adminReferrals, type AdminReferral, type AdminReferrals } from './api';
+import { adminCreateReferral, adminDeleteReferral, adminPatchReferral, adminReferral, adminReferrals, type AdminReferral, type AdminReferrals } from './api';
 import { Err, Pill, Stat, Table, Td, errText, num, useLoad, when } from './AdminKit';
 
 /** Owner pass links: /r/<code> on the public site grants a pass for N days. Clicks, signups (redeemed) and conversions (redeemers who later paid). */
@@ -41,6 +41,12 @@ export function AdminReferrals() {
     try { await adminPatchReferral(l.id, { active: !l.active }); reload(); } catch (err) { toast(errText(err), 'error'); } finally { setBusy(null); }
   };
 
+  const remove = async (l: AdminReferral) => {
+    if (!window.confirm(`Delete the link "${l.note}"? Its clicks and signup history go too (passes already granted stay).`)) return;
+    setBusy(l.id);
+    try { await adminDeleteReferral(l.id); reload(); } catch (err) { toast(errText(err), 'error'); } finally { setBusy(null); }
+  };
+
   return (
     <div className="space-y-6">
       <form onSubmit={create} className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end">
@@ -67,7 +73,7 @@ export function AdminReferrals() {
                 <Td className="tabular-nums">{num(l.conversions)}</Td>
                 <Td><Button size="sm" variant="ghost" loading={busy === l.id} onClick={() => toggle(l)}><Pill tone={l.active ? 'ok' : 'muted'}>{l.active ? 'on' : 'off'}</Pill></Button></Td>
                 <Td>{when(l.created_at)}</Td>
-                <Td><Button size="sm" variant="ghost" onClick={() => setOpen(l.id)}>Details</Button></Td>
+                <Td><Button size="sm" variant="ghost" onClick={() => setOpen(l.id)}>Details</Button> <Button size="sm" variant="ghost" loading={busy === l.id} onClick={() => remove(l)}>Delete</Button></Td>
               </tr>
             ))}
           </Table>

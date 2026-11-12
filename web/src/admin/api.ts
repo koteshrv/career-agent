@@ -111,6 +111,7 @@ export const adminCreateReferral = (b: { note: string; days: number; max_redempt
   post<{ code: string; url: string }>('/v1/admin/referrals', b);
 export const adminPatchReferral = (id: string, b: { note?: string; active?: boolean; max_redemptions?: number | null; expires_at?: string | null }) =>
   call<unknown>(`/v1/admin/referrals/${id}`, { method: 'PATCH', body: JSON.stringify(b) });
+export const adminDeleteReferral = (id: string) => call<unknown>(`/v1/admin/referrals/${id}`, { method: 'DELETE' });
 export const adminReferral = (id: string) => call<AdminReferralDetail>(`/v1/admin/referrals/${id}`);
 export const adminUser = (id: string) => call<AdminUserDetail>(`/v1/admin/users/${id}`);
 export const adminGrantCredits = (id: string, amount: number, reason: string) => post(`/v1/admin/users/${id}/credits`, { amount, reason });
