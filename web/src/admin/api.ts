@@ -6,7 +6,7 @@ import type { Subscription, Usage } from '../lib/saas/types';
 const BASE = import.meta.env.VITE_ADMIN_API_BASE || '/v1/admin-api';
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const json = init.body !== undefined || (init.method ?? 'GET') !== 'GET';
+  const json = init.body !== undefined; // a content-type with an empty body is a 400 from Fastify (DELETE)
   const res = await fetch(BASE + path.replace(/^\/v1\/admin/, ''), {
     ...init,
     credentials: 'include',
